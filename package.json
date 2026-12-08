@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "npx serve out",
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts",
+    "build:artifact": "next build && node scripts/artifact.mjs"
   },
   "dependencies": {
     "dompurify": "3.5.1",

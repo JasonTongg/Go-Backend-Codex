@@ -11,6 +11,7 @@ npm install
 npm run dev      # http://localhost:3000
 npm run build    # static site in out/
 npm test         # checks that "Tanya dokumentasi" still finds the right chapters
+npm run build:artifact  # out-artifact/: same build with _next/ renamed to assets/, for hosts that reserve "_" paths
 ```
 
 ## Where things are
