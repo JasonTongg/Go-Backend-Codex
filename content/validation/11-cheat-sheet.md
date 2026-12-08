@@ -1,0 +1,124 @@
+Halaman ini adalah ringkasan untuk dibuka cepat saat menulis kode: cara menulis tag, fungsi-fungsi yang ada, tag yang paling sering dipakai, dan kesalahan yang paling sering terjadi. Penjelasan lengkapnya ada di bab-bab sebelumnya.
+
+## Cara menulis tag
+
+| Tulis | Arti |
+| --- | --- |
+| `validate:"a,b"` | a **dan** b (dua-duanya harus lolos) |
+| `validate:"a\|b"` | a **atau** b (cukup salah satu) |
+| `validate:"min=3"` | tag dengan parameter |
+| `validate:"oneof=x y z"` | parameter berisi beberapa nilai, dipisah spasi |
+| `validate:"required_if=Field val"` | parameter berisi nama field Go + nilainya |
+| `validate:"omitempty,..."` | opsional: kalau kosong, lewati tag sisanya |
+| `validate:"dive,..."` | tag sesudahnya berlaku untuk setiap isi slice/map |
+| `validate:"dive,keys,...,endkeys,..."` | tag untuk key map, lalu tag untuk value |
+| `validate:"-"` | jangan cek field ini |
+| `0x2C`, `0x7C` | cara menulis koma dan pipe (`\|`) di dalam parameter |
+
+## Fungsi yang tersedia
+
+| Kebutuhan | Kode |
+| --- | --- |
+| Buat validator (cukup sekali) | `validator.New(validator.WithRequiredStructEnabled())` |
+| Cek satu nilai | `Var(v, "tag")`, `VarCtx(ctx, v, "tag")` |
+| Bandingkan dua nilai | `VarWithValue(a, b, "eqfield")` |
+| Cek struct | `Struct(s)`, `StructCtx(ctx, s)` |
+| Cek sebagian field | `StructPartial(s, "A", "B.C")`, `StructExcept(s, "A")` |
+| Cek map | `ValidateMap(data, rules)` |
+| Ganti nama tag (misalnya untuk Gin) | `SetTagName("binding")` |
+| Nama JSON di error | `RegisterTagNameFunc(fn)` |
+| Alias (gabungan tag) | `RegisterAlias("name", "tags")` |
+| Aturan buatan sendiri | `RegisterValidation("tag", fn)`, `RegisterValidationCtx` |
+| Aturan yang melibatkan banyak field | `RegisterStructValidation(fn, T{})` |
+| Tag untuk struct dari package lain | `RegisterStructValidationMapRules(rules, T{})` |
+| Tipe pembungkus (`sql.Null*`, dll.) | `RegisterCustomTypeFunc(fn, sql.NullString{})` |
+| Terjemahan pesan | `id_translations.RegisterDefaultTranslations(v, trans)`, `RegisterTranslation` |
+| Membaca error | `errors.As(err, &verrs)`; `fe.Field()`, `fe.Tag()`, `fe.Param()`, `fe.Namespace()`, `fe.Translate(trans)` |
+
+## Tag yang paling sering dipakai
+
+| Kebutuhan | Tag |
+| --- | --- |
+| Wajib diisi | `required` |
+| Boleh kosong | `omitempty` |
+| Panjang teks | `min=3,max=100`, `len=16` |
+| Rentang angka | `gte=0,lte=100`, `gt=0` |
+| Pilihan dari daftar | `oneof=a b c` |
+| Email, URL, telepon | `email`, `url`, `http_url`, `e164` |
+| ID | `uuid4`, `ulid`, `number` |
+| Tanggal dalam bentuk teks | `datetime=2006-01-02` |
+| Konfirmasi (harus sama) | `eqfield=Password` |
+| Rentang tanggal | `gtfield=StartDate` |
+| Wajib dengan syarat | `required_if=Type company`, `required_without=Phone` |
+| Isi slice | `required,min=1,dive,...` |
+| Tidak boleh kembar | `unique`, `unique=Email` |
+
+## Kesalahan yang sering terjadi
+
+| Kesalahan | Akibatnya | Perbaikannya |
+| --- | --- | --- |
+| `validator.New()` di dalam handler | Ingatan validator tentang struct (cache) dibuang setiap request, jadi lambat | Buat satu validator global saat program mulai |
+| Spasi setelah koma: `"required, email"` | Panic: undefined validation function `' email'` | Tanpa spasi: `"required,email"` |
+| `required` pada `int`/`bool` yang boleh `0`/`false` | `0` dan `false` ikut ditolak | Pakai `*int`/`*bool`, atau hapus `required` |
+| Lupa `dive` di `[]Struct` | Struct di dalam slice tidak dicek sama sekali | `validate:"dive"` |
+| `omitempty` tidak ditaruh paling depan | Tag sebelumnya tetap jalan walaupun nilainya kosong | Taruh `omitempty` paling depan |
+| `eqfield=password` (pakai nama JSON) | Field tidak ditemukan, selalu gagal | Pakai nama Go: `eqfield=Password` |
+| `required` pada field struct tanpa option | Diabaikan, struct kosong tetap lolos | Pasang `WithRequiredStructEnabled()` |
+| `RegisterTagNameFunc` dipanggil setelah validasi pertama | Nama di error tetap nama Go | Daftarkan semua pengaturan saat setup |
+| `err.(validator.ValidationErrors)` | Panic kalau error-nya ternyata `InvalidValidationError` | `errors.As(err, &verrs)` |
+| Menampilkan `err.Error()` ke user | User melihat pesan teknis: `Key: 'User.Email' Error:Field validation...` | Pakai terjemahan atau `switch fe.Tag()` |
+| Mencari tag `regexp` | Tag ini tidak ada, jadi panic undefined | Buat custom validation yang memakai `regexp` |
+| Query database di custom validation | Lambat, dan error teknis (misalnya DB mati) terlihat seperti input salah | Cek di service |
+| Input tidak di-trim (dibuang spasinya) | `" a@b.co "` gagal `email` | `strings.TrimSpace` sebelum validasi |
+| `url` untuk `example.com` | Gagal, karena wajib ada skema (`https://`) | Tambah skema, atau pakai `hostname`/`fqdn` |
+| `e164` untuk `0812...` | Gagal, karena harus berformat `+62...` | Ubah format nomornya dulu |
+
+## Menguji (testing) aturan validasi
+
+Cara yang rapi adalah **table-driven test**: semua kasus uji ditulis dalam satu tabel (slice), lalu dijalankan satu per satu dengan loop. Isinya:
+
+- satu kasus yang **valid**
+- lalu satu kasus untuk **setiap aturan** yang dilanggar, beserta field dan tag yang diharapkan gagal
+
+```go
+func TestCreateUserRequest(t *testing.T) {
+	valid := CreateUserRequest{Name: "Budi", Email: "budi@example.com", Password: "rahasia123"}
+
+	tests := []struct {
+		name    string
+		modify  func(r *CreateUserRequest)
+		field   string // "" = harus valid
+		tag     string
+	}{
+		{"valid", func(r *CreateUserRequest) {}, "", ""},
+		{"nama kosong", func(r *CreateUserRequest) { r.Name = "" }, "name", "required"},
+		{"email salah", func(r *CreateUserRequest) { r.Email = "budi" }, "email", "email"},
+		{"password pendek", func(r *CreateUserRequest) { r.Password = "abc" }, "password", "password"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := valid
+			tt.modify(&req)
+			err := validation.V.Struct(req)
+
+			if tt.field == "" {
+				if err != nil {
+					t.Fatalf("harus valid, dapat: %v", err)
+				}
+				return
+			}
+
+			var verrs validator.ValidationErrors
+			if !errors.As(err, &verrs) || len(verrs) != 1 {
+				t.Fatalf("harus 1 error, dapat: %v", err)
+			}
+			if verrs[0].Field() != tt.field || verrs[0].Tag() != tt.tag {
+				t.Errorf("dapat %s/%s, harusnya %s/%s", verrs[0].Field(), verrs[0].Tag(), tt.field, tt.tag)
+			}
+		})
+	}
+}
+```
+
+Trik pentingnya: **mulai dari struct yang valid, lalu ubah satu field saja di setiap kasus.** Dengan begitu setiap kasus hanya menghasilkan satu error. Test juga tidak bisa lolos karena alasan yang salah, misalnya gagal di field lain yang tidak sedang diuji.

@@ -1,0 +1,260 @@
+Bab ini membahas tiga cara menyusun query yang lebih kompleks:
+
+- **Subquery**: query di dalam query. Hasil query dalam dipakai oleh query luar.
+- **`UNION`**: menumpuk hasil beberapa query menjadi satu daftar.
+- **CTE** (`WITH`): memberi nama pada subquery, supaya query panjang lebih mudah dibaca dari atas ke bawah.
+
+## Scalar subquery: satu nilai
+
+Kadang syarat sebuah query bergantung pada hasil query lain. Contohnya "produk yang harganya di atas rata-rata". Kita tidak tahu rata-ratanya berapa, jadi rata-rata itu dihitung dulu oleh query di dalam kurung, lalu hasilnya dipakai query luar.
+
+**Scalar** artinya hasilnya hanya **satu nilai** (satu kolom, satu baris), jadi bisa dipakai di mana pun satu nilai biasa bisa dipakai.
+
+```sql
+-- produk dengan harga di atas rata-rata
+SELECT * FROM products
+WHERE price > (SELECT AVG(price) FROM products);
+
+-- tampilkan rata-rata di setiap baris
+SELECT id, price, (SELECT AVG(price) FROM products) AS avg_price FROM products;
+```
+
+Cara membaca query pertama: MySQL menghitung `SELECT AVG(price) FROM products` dulu, misalnya hasilnya 18000. Lalu query luar menjadi `WHERE price > 18000`.
+
+Aturannya: scalar subquery harus menghasilkan satu kolom dan paling banyak satu baris.
+
+- Kalau nol baris, hasilnya `NULL`.
+- Kalau lebih dari satu baris, error `Subquery returns more than 1 row`.
+
+## Subquery dengan `IN` / `NOT IN`
+
+Kalau subquery menghasilkan **daftar** nilai (satu kolom, banyak baris), pakai `IN` untuk mengecek "apakah nilai ini ada di daftar itu".
+
+```sql
+-- email guestbook yang juga terdaftar sebagai customer
+SELECT DISTINCT email FROM guestbooks
+WHERE email IN (SELECT email FROM customers);
+
+-- email guestbook yang BUKAN customer
+SELECT DISTINCT email FROM guestbooks
+WHERE email NOT IN (SELECT email FROM customers);
+```
+
+> **Jebakan `NOT IN` dengan NULL.** Kalau subquery menghasilkan satu saja NULL, `NOT IN` mengembalikan **nol baris**.
+>
+> Contohnya, kolom `email` di `customers` berisi `'a@x.com'` dan satu baris `NULL`. Kita cek email guestbook `'b@x.com'`:
+>
+> `'b@x.com' NOT IN ('a@x.com', NULL)` artinya `'b@x.com' <> 'a@x.com' AND 'b@x.com' <> NULL`. Bagian pertama benar. Tapi `x <> NULL` selalu NULL ("tidak tahu", bukan benar, lihat bab 4). Benar AND tidak tahu = tidak tahu, jadi barisnya tidak lolos. Ini terjadi untuk **semua** email, sehingga hasilnya kosong.
+>
+> Solusinya: pakai `NOT EXISTS`, atau tambahkan `WHERE kolom IS NOT NULL` di subquery.
+
+## `EXISTS` / `NOT EXISTS`
+
+`EXISTS` mengecek "ada minimal satu baris yang cocok atau tidak?". Begitu menemukan baris pertama, pengecekan langsung berhenti. Kita tidak peduli isinya, hanya ada atau tidaknya.
+
+```sql
+-- customer yang pernah bayar sukses
+SELECT c.*
+FROM customers c
+WHERE EXISTS (
+    SELECT 1 FROM payments p
+    WHERE p.customer_id = c.id AND p.status = 'success'
+);
+
+-- customer yang belum pernah bayar
+SELECT c.*
+FROM customers c
+WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
+```
+
+Cara membaca query pertama: untuk setiap customer `c`, cek apakah ada pembayaran sukses yang `customer_id`-nya sama dengan `c.id`. Kalau ada, customer itu ikut di hasil.
+
+- Ini disebut **correlated subquery**: subquery memakai kolom dari query luar (`c.id`), jadi secara logika dijalankan sekali untuk setiap baris luar. MySQL biasanya mengoptimalkannya menjadi semi-join, jadi tidak selambat kedengarannya.
+- Isi `SELECT` di dalam `EXISTS` tidak penting, karena yang dicek hanya ada barisnya atau tidak. `SELECT 1` adalah kebiasaan umum.
+- `NOT EXISTS` aman terhadap NULL, jadi lebih disarankan daripada `NOT IN`.
+
+Tiga cara mencari data yang **tidak punya pasangan** (misalnya customer yang belum pernah bayar):
+
+| Cara | Aman terhadap NULL | Catatan |
+| --- | --- | --- |
+| `LEFT JOIN ... WHERE kanan.id IS NULL` | ya | cocok kalau juga butuh kolom lain dari join (bab 8) |
+| `NOT EXISTS (...)` | ya | paling jelas maksudnya |
+| `NOT IN (subquery)` | **tidak** | hanya aman kalau kolom subquery `NOT NULL` |
+
+## Derived table: subquery di `FROM`
+
+Hasil sebuah query juga bisa dipakai seolah-olah **tabel**, lalu di-query lagi. Subquery seperti ini ditaruh di `FROM` dan disebut **derived table** (tabel turunan). Tabel ini hanya ada selama query berjalan.
+
+Contoh di bawah: gabungkan dulu semua email dari dua tabel, lalu hitung berapa kali setiap email muncul.
+
+```sql
+SELECT ue.email, COUNT(*) AS total
+FROM (
+    SELECT email FROM guestbooks
+    UNION ALL
+    SELECT email FROM customers
+) AS ue                 -- alias WAJIB
+GROUP BY ue.email;
+```
+
+Derived table **wajib** diberi alias (di sini `ue`), supaya query luar bisa menyebut namanya.
+
+Derived table berguna untuk memakai hasil window function atau agregat sebagai tabel. Contohnya memfilter hasil `ROW_NUMBER()` (bab 10), yang tidak bisa difilter langsung di `WHERE`.
+
+## Subquery di `UPDATE` dan `DELETE`
+
+Ada satu batasan khas MySQL: saat meng-update atau menghapus sebuah tabel, subquery di dalamnya **tidak boleh** membaca tabel yang sama secara langsung.
+
+```sql
+-- MySQL tidak mengizinkan subquery membaca tabel yang sama yang sedang di-update:
+DELETE FROM products WHERE price < (SELECT AVG(price) FROM products);
+-- Error 1093: You can't specify target table 'products' for update in FROM clause
+
+-- solusi: bungkus dalam derived table, atau hitung dulu ke variabel
+DELETE FROM products
+WHERE price < (SELECT avg_price FROM (SELECT AVG(price) AS avg_price FROM products) AS t);
+```
+
+Trik bungkus derived table berhasil karena MySQL menghitung derived table itu lebih dulu dan menyimpan hasilnya sementara. Jadi saat `DELETE` jalan, yang dibaca adalah hasil simpanan itu, bukan tabel `products` yang sedang diubah.
+
+## `UNION` dan `UNION ALL`
+
+`UNION` menumpuk hasil beberapa `SELECT` menjadi satu daftar, **ke bawah**. (Bandingkan dengan `JOIN`, yang menempelkan kolom **ke samping**.)
+
+```sql
+SELECT email FROM guestbooks
+UNION
+SELECT email FROM customers;      -- hasil digabung, duplikat DIHAPUS
+
+SELECT name FROM customers
+UNION ALL
+SELECT name FROM merchants;       -- hasil digabung apa adanya, duplikat tetap ada
+```
+
+| | `UNION` | `UNION ALL` |
+| --- | --- | --- |
+| Baris dobel | dihapus | tetap ada |
+| Kecepatan | lebih lambat (harus mencari dobel) | lebih cepat |
+
+Contoh: `jason@mail.com` ada di `guestbooks` dan di `customers`. Dengan `UNION` dia muncul sekali, dengan `UNION ALL` muncul dua kali.
+
+Aturan:
+
+- Jumlah dan urutan kolom setiap `SELECT` harus sama. Nama kolom hasil diambil dari `SELECT` pertama.
+- Pakai `UNION` hanya kalau memang perlu menghapus duplikat. Kalau tidak, `UNION ALL`.
+- `ORDER BY` dan `LIMIT` yang ditulis di akhir berlaku untuk **hasil gabungan**, bukan hanya `SELECT` terakhir.
+
+Tips: tambahkan kolom penanda supaya kelihatan setiap baris berasal dari tabel mana.
+
+```sql
+-- tambahkan kolom penanda asal data
+SELECT name, 'customer' AS type FROM customers
+UNION ALL
+SELECT name, 'merchant' FROM merchants
+ORDER BY name;
+```
+
+MySQL 8.0.31+ juga mendukung `INTERSECT` (hanya baris yang ada di kedua hasil, irisan) dan `EXCEPT` (baris di hasil pertama yang tidak ada di hasil kedua, selisih).
+
+## CTE: `WITH`
+
+Kalau query punya subquery bertumpuk, membacanya jadi susah: harus dari dalam ke luar. **CTE** (*Common Table Expression*) menyelesaikan ini. Subquery diberi nama dan ditulis di **awal** query dengan `WITH`, lalu query utama cukup menyebut namanya, seperti tabel biasa.
+
+Analoginya seperti resep masakan: "siapkan bumbu dulu (langkah 1), lalu masak dengan bumbu tadi (langkah 2)". Dibaca berurutan dari atas ke bawah.
+
+```sql
+WITH merchant_success AS (
+    SELECT m.id, m.name, COUNT(p.id) AS success_count, SUM(p.amount) AS success_amount
+    FROM merchants m
+    JOIN payments p ON p.merchant_id = m.id
+    WHERE p.status = 'success'
+    GROUP BY m.id, m.name
+)
+SELECT *
+FROM merchant_success
+WHERE success_amount > 3000
+ORDER BY success_amount DESC;
+```
+
+Cara membacanya: langkah 1, hitung jumlah dan total pembayaran sukses per merchant, beri nama `merchant_success`. Langkah 2, ambil dari `merchant_success` yang totalnya di atas 3000.
+
+Bisa juga beberapa CTE sekaligus, dipisah koma. CTE berikutnya boleh memakai CTE sebelumnya:
+
+```sql
+WITH
+paid AS (
+    SELECT user_id, SUM(total_amount) AS spent FROM orders WHERE status = 'PAID' GROUP BY user_id
+),
+ranked AS (
+    SELECT user_id, spent, RANK() OVER (ORDER BY spent DESC) AS rnk FROM paid
+)
+SELECT u.name, r.spent
+FROM ranked r
+JOIN users u ON u.id = r.user_id
+WHERE r.rnk <= 3;
+```
+
+Urutannya: `paid` (total belanja per user) → `ranked` (beri peringkat dari `paid`) → query utama (ambil 3 teratas dan tampilkan namanya).
+
+### Subquery (derived table) vs CTE
+
+Hasilnya sama saja. Bedanya ada di cara menulis dan membaca:
+
+| | Derived table | CTE |
+| --- | --- | --- |
+| Letak | di dalam `FROM` | di awal, sebelum `SELECT` |
+| Dipakai berkali-kali dalam satu query | tulis ulang | cukup sebut namanya |
+| Keterbacaan query panjang | menumpuk ke dalam | berurutan dari atas ke bawah |
+| Rekursif | tidak | bisa (`WITH RECURSIVE`) |
+
+Gampangnya: subquery pendek boleh langsung ditulis di tempat. Kalau query mulai panjang atau bertingkat-tingkat, pindahkan ke CTE.
+
+## `WITH RECURSIVE` (lanjutan)
+
+CTE rekursif adalah CTE yang **memanggil dirinya sendiri**. Dipakai untuk data bertingkat (kategori induk-anak, struktur organisasi) atau untuk membuat deret, misalnya daftar tanggal.
+
+```sql
+-- deret tanggal 1–7 Maret (berguna untuk laporan harian yang tidak boleh bolong)
+WITH RECURSIVE dates AS (
+    SELECT DATE('2026-03-01') AS d
+    UNION ALL
+    SELECT d + INTERVAL 1 DAY FROM dates WHERE d < '2026-03-07'
+)
+SELECT dates.d, COALESCE(SUM(o.total_amount), 0) AS revenue
+FROM dates
+LEFT JOIN orders o ON DATE(o.ordered_at) = dates.d AND o.status = 'PAID'
+GROUP BY dates.d
+ORDER BY dates.d;
+
+-- semua sub-kategori dari kategori 1
+WITH RECURSIVE tree AS (
+    SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1
+    UNION ALL
+    SELECT c.id, c.name, c.parent_id, t.depth + 1
+    FROM categories c
+    JOIN tree t ON c.parent_id = t.id
+)
+SELECT * FROM tree;
+```
+
+Cara kerjanya dua bagian:
+
+1. Bagian sebelum `UNION ALL` adalah titik awal (*anchor*). Dijalankan sekali.
+2. Bagian setelah `UNION ALL` dijalankan **berulang**, setiap kali memakai baris yang dihasilkan putaran sebelumnya. Pengulangan berhenti saat tidak ada baris baru lagi.
+
+Contoh deret tanggal:
+
+```text
+anchor     → 2026-03-01
+putaran 1  → 2026-03-02   (03-01 < 03-07, lanjut)
+putaran 2  → 2026-03-03
+...
+putaran 6  → 2026-03-07
+putaran 7  → tidak ada baris baru (03-07 tidak < 03-07), berhenti
+```
+
+Lalu deret tanggal itu di-`LEFT JOIN` ke `orders`, supaya hari tanpa order tetap muncul dengan revenue 0 (laporan tidak bolong).
+
+Contoh kategori: anchor mengambil kategori 1. Putaran pertama mengambil anak-anaknya, putaran kedua mengambil cucu-cucunya, dan seterusnya. `depth` mencatat tingkatnya.
+
+Batas jumlah pengulangan diatur `cte_max_recursion_depth` (default 1000). Ini mencegah query berputar selamanya kalau syarat berhentinya lupa ditulis.

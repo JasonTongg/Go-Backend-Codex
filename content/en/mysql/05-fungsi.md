@@ -1,0 +1,200 @@
+MySQL has many **built-in functions**, functions that are already there and ready to use in a query. Some work on text, numbers, and dates. Others pick a value based on a condition ("if this, then that, otherwise something else"), such as `CASE`, `IF`, and `COALESCE`.
+
+Functions run **per row**. For example `UPPER(name)` in `SELECT` turns the name in every row into uppercase.
+
+## String functions
+
+String functions work on text: joining, cutting, replacing, and measuring its length.
+
+| Function | Example | Result |
+| --- | --- | --- |
+| `CONCAT(a, b, ...)` | `CONCAT('Customer #', 1, ': ', 'Alice')` | `Customer #1: Alice` |
+| `CONCAT_WS(sep, a, b)` | `CONCAT_WS(' ', 'Joko', NULL, 'Morro')` | `Joko Morro` (skips `NULL`) |
+| `UPPER(s)` / `LOWER(s)` | `UPPER('tech')` | `TECH` |
+| `LENGTH(s)` | `LENGTH('é')` | `2` (**bytes**) |
+| `CHAR_LENGTH(s)` | `CHAR_LENGTH('é')` | `1` (**characters**) |
+| `TRIM(s)`, `LTRIM`, `RTRIM` | `TRIM('  08 ')` | `08` |
+| `SUBSTRING(s, pos, len)` | `SUBSTRING('alice@x.com', 1, 5)` | `alice` (positions start at 1, not 0) |
+| `LEFT(s, n)` / `RIGHT(s, n)` | `RIGHT('4111222233334444', 4)` | `4444` |
+| `SUBSTRING_INDEX(s, delim, n)` | `SUBSTRING_INDEX('alice@x.com', '@', -1)` | `x.com` |
+| `REPLACE(s, from, to)` | `REPLACE('08-123', '-', '')` | `08123` |
+| `LOCATE(sub, s)` | `LOCATE('@', 'a@b.com')` | `2` |
+| `LPAD(s, n, pad)` | `LPAD(7, 4, '0')` | `0007` |
+| `GROUP_CONCAT(...)` | see chapter 6 | joins many rows into one string |
+
+A quick word on the ones that often confuse people:
+
+- `CONCAT_WS`: WS = "with separator". The first argument is the separator placed between the other values.
+- `SUBSTRING_INDEX(s, '@', -1)`: cut the text at the `@` sign. A positive number takes the part **before** it, a negative number takes the part **after** it.
+- `LPAD(7, 4, '0')`: add `'0'` on the left until the length is 4.
+
+**Gotchas and tips:**
+
+- `CONCAT` returns `NULL` if any argument is `NULL`. For example `CONCAT('Hello ', NULL)` gives `NULL`, not `'Hello '`. Use `CONCAT_WS`, or wrap the values in `COALESCE`.
+- `LENGTH` counts **bytes**, `CHAR_LENGTH` counts **letters**. Letters like `é` or emoji take more than 1 byte. To check the length of user input (which can contain non-Latin letters or emoji), use `CHAR_LENGTH`, not `LENGTH`.
+
+```sql
+-- get the email domain
+SELECT email, SUBSTRING_INDEX(email, '@', -1) AS domain FROM customers;
+
+-- mask a phone number: 0811****1111
+SELECT CONCAT(LEFT(phone, 4), '****', RIGHT(phone, 4)) FROM customers;
+```
+
+## Numeric functions
+
+Numeric functions are for rounding, cutting off decimals, remainders, and the like.
+
+| Function | Example | Result |
+| --- | --- | --- |
+| `ROUND(x, d)` | `ROUND(12.345, 2)` | `12.35` |
+| `FLOOR(x)` / `CEIL(x)` | `CEIL(4.1)` | `5` |
+| `TRUNCATE(x, d)` | `TRUNCATE(12.349, 2)` | `12.34` (cut off, no rounding) |
+| `ABS(x)` | `ABS(-5)` | `5` |
+| `a DIV b` | `17000 DIV 1000` | `17` |
+| `a MOD b` / `a % b` | `10 MOD 3` | `1` |
+| `GREATEST(...)` / `LEAST(...)` | `GREATEST(0, balance - 100)` | the largest value in the list |
+| `RAND()` | `RAND()` | random number between 0 and 1 |
+
+- `FLOOR` always rounds **down**, `CEIL` always rounds **up**, `ROUND` goes to the nearest.
+- `GREATEST(0, balance - 100)` is handy so the result never goes below 0.
+- `CEIL(total / size)` is the formula for the number of pages in pagination. For example 95 rows at 10 per page: `CEIL(95 / 10)` = `CEIL(9.5)` = 10 pages.
+
+## Date and time functions
+
+Date functions are for getting the current time, taking parts of a date (year, month, day), calculating differences, and moving forward or back by some amount of time.
+
+```sql
+SELECT NOW();            -- 2026-03-01 14:30:00 (date + time)
+SELECT CURRENT_DATE();   -- 2026-03-01  (same as CURDATE())
+SELECT CURRENT_TIME();   -- 14:30:00
+SELECT UTC_TIMESTAMP();  -- UTC time
+
+SELECT YEAR(created_at), MONTH(created_at), DAY(created_at),
+       HOUR(created_at), MINUTE(created_at), SECOND(created_at),
+       DATE(created_at),          -- drop the time part
+       DAYNAME(created_at),       -- 'Monday'
+       WEEKDAY(created_at)        -- 0 = Monday
+FROM payments;
+```
+
+| Function | Example | Result |
+| --- | --- | --- |
+| `DATEDIFF(a, b)` | `DATEDIFF('2026-03-10', '2026-03-01')` | `9` (days, a − b) |
+| `TIMESTAMPDIFF(unit, a, b)` | `TIMESTAMPDIFF(YEAR, birth_date, CURDATE())` | age in years |
+| `DATE_ADD(d, INTERVAL n unit)` | `DATE_ADD(NOW(), INTERVAL 7 DAY)` | 7 days from now |
+| `DATE_SUB(d, INTERVAL n unit)` | `DATE_SUB(NOW(), INTERVAL 1 MONTH)` | one month ago |
+| `d + INTERVAL n unit` | `NOW() - INTERVAL 30 MINUTE` | 30 minutes ago |
+| `DATE_FORMAT(d, fmt)` | `DATE_FORMAT(created_at, '%Y-%m')` | `2026-03` |
+| `STR_TO_DATE(s, fmt)` | `STR_TO_DATE('01/03/2026', '%d/%m/%Y')` | `2026-03-01` |
+| `UNIX_TIMESTAMP(d)` / `FROM_UNIXTIME(n)` | convert to/from epoch (seconds since 1 January 1970) | |
+| `LAST_DAY(d)` | `LAST_DAY('2026-02-10')` | `2026-02-28` |
+
+Watch the argument order: `DATEDIFF(a, b)` calculates **a minus b**, while `TIMESTAMPDIFF(unit, a, b)` calculates **b minus a**. That is why the age example puts `birth_date` first, then `CURDATE()`.
+
+`DATE_FORMAT` turns a date into text in the format you choose. Common format codes: `%Y` 4-digit year, `%m` month 01–12, `%d` day of month, `%H` hour 00–23, `%i` minutes, `%s` seconds, `%M` month name, `%W` weekday name.
+
+`STR_TO_DATE` does the opposite: it turns text into a date.
+
+```sql
+-- successful payments per month
+SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, SUM(amount) AS total
+FROM payments
+WHERE status = 'success'
+GROUP BY month
+ORDER BY month;
+
+-- how many days since the payment was created
+SELECT id, DATEDIFF(CURRENT_DATE, created_at) AS days_passed FROM payments;
+```
+
+## `CASE`
+
+`CASE` is how you write "if ... then ..." in SQL. It is like `if / else if / else` in a programming language. It produces one value per row.
+
+The **searched** form (the most flexible, any condition):
+
+```sql
+SELECT id, amount,
+    CASE
+        WHEN amount < 1000  THEN 'small'
+        WHEN amount <= 2000 THEN 'medium'
+        ELSE 'large'
+    END AS size
+FROM payments;
+```
+
+Example results: amount 500 → `small`, amount 1500 → `medium`, amount 5000 → `large`.
+
+The **simple** form (compares one column with several values using `=`):
+
+```sql
+SELECT id,
+    CASE category
+        WHEN 'Makanan' THEN 'Tasty'
+        WHEN 'Minuman' THEN 'Fresh'
+        ELSE 'Other'
+    END AS label
+FROM products;
+```
+
+Rules to remember:
+
+- `WHEN` branches are checked in order from the top, and stop at the first match. That is why `amount <= 2000` is enough on the second line. There is no need for `amount >= 1000 AND amount <= 2000`, because anything below 1000 was already "taken" by the first line.
+- Without `ELSE`, values that match no `WHEN` become `NULL`.
+- The simple form cannot detect `NULL` (`CASE x WHEN NULL` never matches, because `x = NULL` is never true, see chapter 4). Use `CASE WHEN x IS NULL THEN ...`.
+- `CASE` can be used in `SELECT`, `WHERE`, `ORDER BY`, `GROUP BY`, `UPDATE ... SET`, and inside aggregate functions (chapter 6).
+
+A useful example: sorting in your own custom order instead of alphabetical order.
+
+```sql
+-- custom order: PENDING first, then PAID, then CANCELLED
+SELECT * FROM orders
+ORDER BY CASE status WHEN 'PENDING' THEN 1 WHEN 'PAID' THEN 2 ELSE 3 END, ordered_at DESC;
+
+-- MySQL also has FIELD() for the same thing
+SELECT * FROM orders ORDER BY FIELD(status, 'PENDING', 'PAID', 'CANCELLED');
+```
+
+## `IF`, `IFNULL`, `COALESCE`, `NULLIF`
+
+These functions are short versions for common cases: pick one of two values, or replace `NULL` with something else.
+
+```sql
+SELECT IF(price <= 15000, 'Cheap', 'Expensive') FROM products;
+
+-- nested IF: cleaner when written with CASE
+SELECT IF(price <= 15000, 'Cheap', IF(price <= 20000, 'Medium', 'Expensive')) FROM products;
+
+SELECT IFNULL(description, 'no description') FROM products;    -- 2 arguments
+SELECT COALESCE(phone, email, 'no contact') FROM customers;    -- the first value that is not NULL
+SELECT total / NULLIF(qty, 0) FROM report;                      -- avoids division by 0: the result is NULL
+```
+
+| Function | Result |
+| --- | --- |
+| `IF(cond, a, b)` | `a` if the condition is true, otherwise `b` (MySQL only) |
+| `IFNULL(x, alt)` | `alt` if `x` is NULL (MySQL only) |
+| `COALESCE(a, b, c, ...)` | the first argument that is not NULL (standard SQL, accepts many arguments) |
+| `NULLIF(a, b)` | `NULL` if `a = b`, otherwise `a` |
+
+Example `COALESCE(phone, email, 'no contact')`: if the customer has a phone, the phone is shown. If phone is empty (NULL) but email exists, the email is shown. If both are empty, `'no contact'` is shown.
+
+Example `NULLIF(qty, 0)`: dividing by 0 is not allowed. `NULLIF` turns 0 into `NULL`, so the division result is `NULL` instead of an error.
+
+Use `COALESCE` if you want queries that also run on other databases such as PostgreSQL.
+
+## Type conversion
+
+Sometimes a value needs a different type, for example the text `'123'` as the number 123. That is what `CAST` and `CONVERT` are for.
+
+```sql
+SELECT CAST('123' AS UNSIGNED);          -- 123
+SELECT CAST(amount AS CHAR);
+SELECT CAST('2026-03-01' AS DATE);
+SELECT CONVERT('123', SIGNED);
+```
+
+MySQL also converts types automatically when needed (`'10' + 5` = `15`).
+
+> **Gotcha:** don't rely on automatic conversion in a `WHERE` on an indexed column. For example `WHERE phone = 81111` (a number compared with a `VARCHAR` column) stops the index from being used, so the query is slow. Write it with the right type: `WHERE phone = '81111'`.

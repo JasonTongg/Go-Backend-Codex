@@ -1,0 +1,161 @@
+An **aggregate function** sums up many rows into one value, for example `COUNT` (number of rows) or `SUM` (total). `GROUP BY` makes that summary per group, for example total sales per merchant.
+
+It works the same as in MySQL. The main differences:
+
+- PostgreSQL has **`FILTER`** for counting with a condition (for example "count only the successful ones").
+- There are `string_agg` and `array_agg` for combining many values.
+- The `GROUP BY` rule is **always strict** and cannot be turned off.
+
+## Aggregate functions
+
+```sql
+SELECT COUNT(*), COUNT(phone), COUNT(DISTINCT customer_id),
+       SUM(amount), AVG(amount), MIN(amount), MAX(amount)
+FROM payments;
+```
+
+| Function | Notes |
+| --- | --- |
+| `COUNT(*)` vs `COUNT(column)` | same as MySQL: `COUNT(*)` counts every row, `COUNT(column)` does not count NULLs |
+| `SUM(int)` | the result is `bigint`. `SUM(bigint)` and `SUM(numeric)` give `numeric` |
+| `AVG(int)` | the result is `numeric` with many decimal places, so wrap it in `round(..., 2)` |
+| `bool_and(x)`, `bool_or(x)` | are **all** true / is **any** true |
+| `string_agg(text, sep)` | joins many texts into one (MySQL: `GROUP_CONCAT`) |
+| `array_agg(x)` | collects many values into one array |
+| `jsonb_agg(x)`, `jsonb_object_agg(k, v)` | collects into JSON |
+| `percentile_cont(0.5) WITHIN GROUP (ORDER BY x)` | median (the middle value) |
+| `mode() WITHIN GROUP (ORDER BY x)` | the value that appears most often |
+
+## `GROUP BY` and `HAVING`
+
+`GROUP BY` groups the rows, then the aggregate functions are computed per group. `HAVING` filters the groups **after** they are computed (while `WHERE` filters rows **before** they are grouped).
+
+Example: total successful payments per merchant, only those with a total above 3000.
+
+```sql
+SELECT m.id, m.name, SUM(p.amount) AS total
+FROM merchants m
+JOIN payments p ON p.merchant_id = m.id
+WHERE p.status = 'success'
+GROUP BY m.id                      -- m.name is allowed because m.id is the primary key
+HAVING SUM(p.amount) > 3000;       -- the alias "total" can NOT be used in HAVING
+```
+
+Rules to remember:
+
+- **Every column in `SELECT` must be in `GROUP BY`, or wrapped in an aggregate function.**
+  - In MySQL, this rule (`ONLY_FULL_GROUP_BY`) can be turned off.
+  - In PostgreSQL, this rule **always applies** and cannot be turned off.
+- **Exception:** if the table's primary key is in `GROUP BY`, the other columns of that table may be in `SELECT`. In the example, `m.name` is allowed because `m.id` is the primary key. One `id` always has one `name`, so there is no doubt.
+- **`GROUP BY 1, 2`** means group by the 1st and 2nd columns in `SELECT`. Handy for quick queries.
+- **In `HAVING`, write the expression again** (`SUM(p.amount)`). An alias like `total` is not recognised there.
+
+## `FILTER`: conditional aggregation
+
+A common problem: in one query, we want to count several things at once. For example per merchant: the number of all payments, the number of successful ones, the number of failed ones, and the total amount of successful ones.
+
+- **In MySQL**, you do it with `CASE` inside the aggregate, for example `SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END)`. Long and hard to read.
+- **In PostgreSQL**, there is `FILTER (WHERE ...)`. It is a standard SQL feature that MySQL does not have, and it is much tidier.
+
+```sql
+SELECT
+    m.id, m.name,
+    COUNT(p.id)                                          AS total,
+    COUNT(*) FILTER (WHERE p.status = 'success')         AS success_count,
+    COUNT(*) FILTER (WHERE p.status = 'failed')          AS failed_count,
+    COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_amount
+FROM merchants m
+LEFT JOIN payments p ON p.merchant_id = m.id
+GROUP BY m.id, m.name;
+```
+
+How to read it: `COUNT(*) FILTER (WHERE p.status = 'success')` means "count rows, but **only** those whose status is `success`".
+
+`FILTER (WHERE ...)` can be added to any aggregate: `COUNT`, `SUM`, `AVG`, `string_agg`, `array_agg`. It also works on aggregates used as a window, for example `SUM(...) FILTER (WHERE ...) OVER (...)`. But pure window functions like `row_number()` or `lag()` do **not** accept `FILTER`.
+
+### The MySQL trick `SUM(status = 'success')` does not work
+
+In MySQL, people often write `SUM(status = 'success')` to count successful rows. It works because in MySQL a comparison gives the number 1 or 0.
+
+In PostgreSQL, a comparison gives a `boolean` (true/false), not a number. So `SUM` cannot add it up:
+
+```sql
+SUM(status = 'success')                 -- ERROR: function sum(boolean) does not exist
+SUM((status = 'success')::int)          -- works
+COUNT(*) FILTER (WHERE status = 'success')   -- clearest
+AVG((status = 'success')::int)          -- success ratio 0–1
+```
+
+- Option 1: turn the boolean into a number with `::int` (true = 1, false = 0).
+- Option 2 (the clearest): use `FILTER`.
+- `AVG((status = 'success')::int)` gives the success ratio between 0 and 1. For example 0.75 means 75% succeeded.
+
+**Safe with `LEFT JOIN`:** a merchant with no payments still shows up with a row full of NULLs. That NULL row does not match the `WHERE` condition in the filter, so `COUNT(*) FILTER (...)` for that merchant is 0, not 1.
+
+## `string_agg` and `array_agg`
+
+Used to combine many values from one group into one. Example: for each order, show the list of its product names in one row.
+
+```sql
+SELECT o.id,
+       string_agg(p.name, ', ' ORDER BY p.name)  AS product_names,
+       array_agg(p.id ORDER BY p.id)            AS product_ids
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+-- 1 | Keyboard Mechanical, Mouse Wireless | {1,2}
+```
+
+- `string_agg(p.name, ', ' ORDER BY p.name)`: join the product names with a comma separator, sorted by name.
+- `array_agg(p.id ORDER BY p.id)`: collect the product ids into the array `{1,2}`.
+
+Differences from MySQL's `GROUP_CONCAT`:
+
+- **No length limit.** In MySQL, the `GROUP_CONCAT` result is cut off when it exceeds `group_concat_max_len`.
+- **The argument must be `text`.** To join numbers, cast them first: `string_agg(id::text, ',')`.
+
+## `COALESCE` for empty results
+
+Same as MySQL: `SUM` over zero rows gives NULL, not 0. For example a category that has no products at all. Wrap it in `COALESCE(..., 0)` so the result is 0:
+
+```sql
+SELECT c.name, COUNT(p.id) AS product_count, COALESCE(SUM(p.stock), 0) AS total_stock
+FROM categories c
+LEFT JOIN products p ON p.category_id = c.id
+GROUP BY c.id, c.name;
+```
+
+`COUNT(p.id)` does not need `COALESCE`, because `COUNT` already gives 0 when there is no data.
+
+## `ROLLUP`, `CUBE`, `GROUPING SETS` (advanced, fine to skip for now)
+
+These are for reports that need **subtotals and a total** in one query, like an Excel table with a "Total" row at the bottom.
+
+```sql
+-- subtotal per merchant + grand total (MySQL: WITH ROLLUP)
+SELECT merchant_id, status, SUM(amount)
+FROM payments
+GROUP BY ROLLUP (merchant_id, status);
+
+-- all subtotal combinations
+GROUP BY CUBE (merchant_id, status);
+
+-- choose the combinations you want in one query
+GROUP BY GROUPING SETS ((merchant_id), (status), ());
+```
+
+- **`ROLLUP (merchant_id, status)`**: totals per merchant per status, then a subtotal per merchant, then a grand total. In MySQL it is called `WITH ROLLUP`.
+- **`CUBE (merchant_id, status)`**: every combination of subtotals: per merchant, per status, per both, and the grand total.
+- **`GROUPING SETS (...)`**: choose the combinations you want yourself. The example above: a subtotal per merchant, a subtotal per status, and the grand total (`()`).
+
+In a subtotal row, the column being "summed over" holds NULL. To give it a clear label, use `GROUPING(column)`. It is 1 when that row is a subtotal row for that column:
+
+```sql
+SELECT CASE WHEN GROUPING(merchant_id) = 1 THEN 'TOTAL' ELSE merchant_id::text END AS merchant,
+       SUM(amount)
+FROM payments
+GROUP BY ROLLUP (merchant_id);
+```
+
+As a result, the grand total row is labelled `TOTAL` instead of NULL.

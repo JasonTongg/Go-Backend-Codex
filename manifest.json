@@ -1,0 +1,1084 @@
+{
+  "collections": [
+    {
+      "id": "redis",
+      "title": "Golang Redis",
+      "lang": "go",
+      "summary": "Catatan belajar Redis dengan Go (go-redis v9): setup client, tipe data String, List, Set, Sorted Set, Hash, Geo, dan HyperLogLog, pipeline dan transaction, Stream dengan consumer group, Pub/Sub, serta cheat sheet perintah.",
+      "pages": [
+        {
+          "id": "setup",
+          "title": "Pengantar & Setup",
+          "file": "content/redis/01-setup.md",
+          "file_en": "content/en/redis/01-setup.md"
+        },
+        {
+          "id": "string",
+          "title": "String & TTL",
+          "file": "content/redis/02-string.md",
+          "file_en": "content/en/redis/02-string.md"
+        },
+        {
+          "id": "list",
+          "title": "List",
+          "file": "content/redis/03-list.md",
+          "file_en": "content/en/redis/03-list.md"
+        },
+        {
+          "id": "set",
+          "title": "Set",
+          "file": "content/redis/04-set.md",
+          "file_en": "content/en/redis/04-set.md"
+        },
+        {
+          "id": "sorted-set",
+          "title": "Sorted Set",
+          "file": "content/redis/05-sorted-set.md",
+          "file_en": "content/en/redis/05-sorted-set.md"
+        },
+        {
+          "id": "hash",
+          "title": "Hash",
+          "file": "content/redis/06-hash.md",
+          "file_en": "content/en/redis/06-hash.md"
+        },
+        {
+          "id": "geo",
+          "title": "Geo",
+          "file": "content/redis/07-geo.md",
+          "file_en": "content/en/redis/07-geo.md"
+        },
+        {
+          "id": "hyperloglog",
+          "title": "HyperLogLog",
+          "file": "content/redis/08-hyperloglog.md",
+          "file_en": "content/en/redis/08-hyperloglog.md"
+        },
+        {
+          "id": "pipeline-transaction",
+          "title": "Pipeline & Transaction",
+          "file": "content/redis/09-pipeline-transaction.md",
+          "file_en": "content/en/redis/09-pipeline-transaction.md"
+        },
+        {
+          "id": "stream",
+          "title": "Stream",
+          "file": "content/redis/10-stream.md",
+          "file_en": "content/en/redis/10-stream.md"
+        },
+        {
+          "id": "pubsub",
+          "title": "Pub/Sub",
+          "file": "content/redis/11-pubsub.md",
+          "file_en": "content/en/redis/11-pubsub.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/redis/12-cheat-sheet.md",
+          "file_en": "content/en/redis/12-cheat-sheet.md"
+        }
+      ],
+      "short": "Tipe data, pipeline, stream, dan pub/sub dengan go-redis.",
+      "en": {
+        "short": "Data types, pipeline, stream, and pub/sub with go-redis.",
+        "summary": "Notes on learning Redis with Go (go-redis v9): client setup, the String, List, Set, Sorted Set, Hash, Geo, and HyperLogLog data types, pipeline and transaction, Stream with consumer groups, Pub/Sub, and a command cheat sheet.",
+        "titles": {
+          "setup": "Introduction & Setup",
+          "string": "String & TTL",
+          "list": "List",
+          "set": "Set",
+          "sorted-set": "Sorted Set",
+          "hash": "Hash",
+          "geo": "Geo",
+          "hyperloglog": "HyperLogLog",
+          "pipeline-transaction": "Pipeline & Transaction",
+          "stream": "Stream",
+          "pubsub": "Pub/Sub",
+          "cheat-sheet": "Cheat Sheet"
+        }
+      }
+    },
+    {
+      "id": "gorm",
+      "title": "Golang GORM",
+      "lang": "go",
+      "summary": "Catatan belajar GORM v1.31 dengan MySQL: urutan method, koneksi, model dan tag, raw SQL, CRUD, transaction, relasi, Preload dan Joins, Association, aggregation, context, scopes, migrator, hooks, kesalahan umum, serta perbedaan implementasi di MySQL dan PostgreSQL.",
+      "pages": [
+        {
+          "id": "ringkasan",
+          "title": "Ringkasan cepat",
+          "file": "content/gorm/01-ringkasan.md",
+          "file_en": "content/en/gorm/01-ringkasan.md"
+        },
+        {
+          "id": "urutan-method",
+          "title": "Urutan Method: Syarat & Aksi",
+          "file": "content/gorm/02-urutan-method.md",
+          "file_en": "content/en/gorm/02-urutan-method.md"
+        },
+        {
+          "id": "koneksi",
+          "title": "Koneksi",
+          "file": "content/gorm/03-koneksi.md",
+          "file_en": "content/en/gorm/03-koneksi.md"
+        },
+        {
+          "id": "model-tag",
+          "title": "Model & Tag",
+          "file": "content/gorm/04-model-tag.md",
+          "file_en": "content/en/gorm/04-model-tag.md"
+        },
+        {
+          "id": "raw-sql",
+          "title": "Raw SQL",
+          "file": "content/gorm/05-raw-sql.md",
+          "file_en": "content/en/gorm/05-raw-sql.md"
+        },
+        {
+          "id": "create",
+          "title": "Create",
+          "file": "content/gorm/06-create.md",
+          "file_en": "content/en/gorm/06-create.md"
+        },
+        {
+          "id": "query",
+          "title": "Query",
+          "file": "content/gorm/07-query.md",
+          "file_en": "content/en/gorm/07-query.md"
+        },
+        {
+          "id": "update-delete",
+          "title": "Update & Delete",
+          "file": "content/gorm/08-update-delete.md",
+          "file_en": "content/en/gorm/08-update-delete.md"
+        },
+        {
+          "id": "transaction",
+          "title": "Transaction",
+          "file": "content/gorm/09-transaction.md",
+          "file_en": "content/en/gorm/09-transaction.md"
+        },
+        {
+          "id": "relasi",
+          "title": "Relasi",
+          "file": "content/gorm/10-relasi.md",
+          "file_en": "content/en/gorm/10-relasi.md"
+        },
+        {
+          "id": "preload-joins",
+          "title": "Preload & Joins",
+          "file": "content/gorm/11-preload-joins.md",
+          "file_en": "content/en/gorm/11-preload-joins.md"
+        },
+        {
+          "id": "association",
+          "title": "Association",
+          "file": "content/gorm/12-association.md",
+          "file_en": "content/en/gorm/12-association.md"
+        },
+        {
+          "id": "aggregation",
+          "title": "Aggregation",
+          "file": "content/gorm/13-aggregation.md",
+          "file_en": "content/en/gorm/13-aggregation.md"
+        },
+        {
+          "id": "context-scopes-hooks",
+          "title": "Context, Scopes, Migrator & Hooks",
+          "file": "content/gorm/14-context-scopes-hooks.md",
+          "file_en": "content/en/gorm/14-context-scopes-hooks.md"
+        },
+        {
+          "id": "kesalahan-umum",
+          "title": "Kesalahan Umum",
+          "file": "content/gorm/15-kesalahan-umum.md",
+          "file_en": "content/en/gorm/15-kesalahan-umum.md"
+        },
+        {
+          "id": "mysql-vs-postgresql",
+          "title": "MySQL vs PostgreSQL",
+          "file": "content/gorm/16-mysql-vs-postgresql.md",
+          "file_en": "content/en/gorm/16-mysql-vs-postgresql.md"
+        }
+      ],
+      "short": "CRUD, relasi, dan query database MySQL/PostgreSQL dengan GORM.",
+      "en": {
+        "short": "CRUD, relations, and MySQL/PostgreSQL database queries with GORM.",
+        "summary": "Notes on learning GORM v1.31 with MySQL: method order, connection, models and tags, raw SQL, CRUD, transactions, relations, Preload and Joins, Association, aggregation, context, scopes, migrator, hooks, common mistakes, and the differences between MySQL and PostgreSQL.",
+        "titles": {
+          "ringkasan": "Quick Summary",
+          "urutan-method": "Method Order: Conditions & Actions",
+          "koneksi": "Connection",
+          "model-tag": "Models & Tags",
+          "raw-sql": "Raw SQL",
+          "create": "Create",
+          "query": "Query",
+          "update-delete": "Update & Delete",
+          "transaction": "Transaction",
+          "relasi": "Relations",
+          "preload-joins": "Preload & Joins",
+          "association": "Association",
+          "aggregation": "Aggregation",
+          "context-scopes-hooks": "Context, Scopes, Migrator & Hooks",
+          "kesalahan-umum": "Common Mistakes",
+          "mysql-vs-postgresql": "MySQL vs PostgreSQL"
+        }
+      }
+    },
+    {
+      "id": "validation",
+      "title": "Golang Validation",
+      "lang": "go",
+      "color": "#ff9ccf",
+      "colorInk": "#c2397f",
+      "summary": "Panduan umum validasi data di Go dengan go-playground/validator v10: syntax tag, Var dan Struct, daftar tag bawaan, slice/map/nested struct dengan dive, error handling untuk respons API, alias dan custom validation, validasi level struct dan custom type, pesan error dan terjemahan, integrasi dengan net/http, Gin, Echo, dan Fiber, cheat sheet dan kesalahan umum, serta template siap pakai untuk API: versi simpel dan versi lengkap.",
+      "short": "Memvalidasi input dengan go-playground/validator: tag, custom rule, pesan error, dan integrasi framework.",
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Pengantar & Setup",
+          "file": "content/validation/01-pengantar.md",
+          "file_en": "content/en/validation/01-pengantar.md"
+        },
+        {
+          "id": "syntax-tag",
+          "title": "Syntax Tag",
+          "file": "content/validation/02-syntax-tag.md",
+          "file_en": "content/en/validation/02-syntax-tag.md"
+        },
+        {
+          "id": "var-struct",
+          "title": "Validasi Variabel & Struct",
+          "file": "content/validation/03-var-struct.md",
+          "file_en": "content/en/validation/03-var-struct.md"
+        },
+        {
+          "id": "tag-bawaan",
+          "title": "Tag Bawaan",
+          "file": "content/validation/04-tag-bawaan.md",
+          "file_en": "content/en/validation/04-tag-bawaan.md"
+        },
+        {
+          "id": "koleksi-nested",
+          "title": "Slice, Map & Nested Struct",
+          "file": "content/validation/05-koleksi-nested.md",
+          "file_en": "content/en/validation/05-koleksi-nested.md"
+        },
+        {
+          "id": "error-handling",
+          "title": "Error Handling",
+          "file": "content/validation/06-error-handling.md",
+          "file_en": "content/en/validation/06-error-handling.md"
+        },
+        {
+          "id": "alias-custom",
+          "title": "Alias & Custom Validation",
+          "file": "content/validation/07-alias-custom.md",
+          "file_en": "content/en/validation/07-alias-custom.md"
+        },
+        {
+          "id": "struct-level",
+          "title": "Struct Level & Custom Type",
+          "file": "content/validation/08-struct-level.md",
+          "file_en": "content/en/validation/08-struct-level.md"
+        },
+        {
+          "id": "terjemahan",
+          "title": "Pesan Error & Terjemahan",
+          "file": "content/validation/09-terjemahan.md",
+          "file_en": "content/en/validation/09-terjemahan.md"
+        },
+        {
+          "id": "integrasi",
+          "title": "Integrasi HTTP, Gin, Echo & Fiber",
+          "file": "content/validation/10-integrasi.md",
+          "file_en": "content/en/validation/10-integrasi.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet & Kesalahan Umum",
+          "file": "content/validation/11-cheat-sheet.md",
+          "file_en": "content/en/validation/11-cheat-sheet.md"
+        },
+        {
+          "id": "template-simple",
+          "title": "Template Simple",
+          "file": "content/validation/12-template-simple.md",
+          "file_en": "content/en/validation/12-template-simple.md"
+        },
+        {
+          "id": "template",
+          "title": "Template Lengkap: Dua Bahasa & Aturan Sendiri",
+          "file": "content/validation/13-template-lengkap.md",
+          "file_en": "content/en/validation/13-template-lengkap.md"
+        }
+      ],
+      "en": {
+        "short": "Validating input with go-playground/validator: tags, custom rules, error messages, and framework integration.",
+        "summary": "A general guide to validating data in Go with go-playground/validator v10: tag syntax, Var and Struct, the built-in tags, slices/maps/nested structs with dive, error handling for API responses, aliases and custom validation, struct-level validation and custom types, error messages and translation, integration with net/http, Gin, Echo, and Fiber, a cheat sheet of common mistakes, and ready-to-use API templates: a simple one and a full one.",
+        "titles": {
+          "pengantar": "Introduction & Setup",
+          "syntax-tag": "Tag Syntax",
+          "var-struct": "Validating Variables & Structs",
+          "tag-bawaan": "Built-in Tags",
+          "koleksi-nested": "Slices, Maps & Nested Structs",
+          "error-handling": "Error Handling",
+          "alias-custom": "Aliases & Custom Validation",
+          "struct-level": "Struct-Level Validation & Custom Types",
+          "terjemahan": "Error Messages & Translation",
+          "integrasi": "Integrating with net/http, Gin, Echo & Fiber",
+          "cheat-sheet": "Cheat Sheet & Common Mistakes",
+          "template": "Full Template: Two Languages & Custom Rules",
+          "template-simple": "Simple Template"
+        }
+      }
+    },
+    {
+      "id": "viper",
+      "title": "Golang Viper",
+      "lang": "go",
+      "color": "#ffd966",
+      "colorInk": "#a07800",
+      "summary": "Panduan umum konfigurasi aplikasi Go dengan Viper v1.21: membaca file YAML/JSON/TOML/.env, mengambil nilai per tipe, default dan urutan prioritas, environment variable, unmarshal ke struct, flag pflag/Cobra, menulis dan memantau config, pola pemakaian, kesalahan umum, cheat sheet, serta template siap pakai: versi simpel (YAML + .env) dan versi gabungan (YAML, TOML, JSON, dan .env).",
+      "short": "Membaca config dari file, env var, dan flag, lalu memuatnya ke struct.",
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Apa itu Viper & Setup",
+          "file": "content/viper/01-pengantar.md",
+          "file_en": "content/en/viper/01-pengantar.md"
+        },
+        {
+          "id": "membaca-file",
+          "title": "Membaca File Config",
+          "file": "content/viper/02-membaca-file.md",
+          "file_en": "content/en/viper/02-membaca-file.md"
+        },
+        {
+          "id": "mengambil-nilai",
+          "title": "Mengambil Nilai",
+          "file": "content/viper/03-mengambil-nilai.md",
+          "file_en": "content/en/viper/03-mengambil-nilai.md"
+        },
+        {
+          "id": "default-precedence",
+          "title": "Default, Set & Urutan Prioritas",
+          "file": "content/viper/04-default-precedence.md",
+          "file_en": "content/en/viper/04-default-precedence.md"
+        },
+        {
+          "id": "env",
+          "title": "Environment Variable",
+          "file": "content/viper/05-env.md",
+          "file_en": "content/en/viper/05-env.md"
+        },
+        {
+          "id": "unmarshal",
+          "title": "Unmarshal ke Struct",
+          "file": "content/viper/06-unmarshal.md",
+          "file_en": "content/en/viper/06-unmarshal.md"
+        },
+        {
+          "id": "flag-watch",
+          "title": "Flag, Menulis & Memantau Config",
+          "file": "content/viper/07-flag-watch.md",
+          "file_en": "content/en/viper/07-flag-watch.md"
+        },
+        {
+          "id": "pola-checklist",
+          "title": "Pola Pemakaian, Kesalahan Umum & Cheat Sheet",
+          "file": "content/viper/08-pola-checklist.md",
+          "file_en": "content/en/viper/08-pola-checklist.md"
+        },
+        {
+          "id": "template-simple",
+          "title": "Template Simple: YAML + .env",
+          "file": "content/viper/09-template-simple.md",
+          "file_en": "content/en/viper/09-template-simple.md"
+        },
+        {
+          "id": "template-gabungan",
+          "title": "Template: Gabung YAML, TOML, JSON & .env",
+          "file": "content/viper/10-template-gabungan.md",
+          "file_en": "content/en/viper/10-template-gabungan.md"
+        }
+      ],
+      "en": {
+        "short": "Reading config from files, env vars, and flags, then loading it into a struct.",
+        "summary": "A general guide to configuring Go apps with Viper v1.21: reading YAML/JSON/TOML/.env files, typed getters, defaults and precedence, environment variables, unmarshalling into structs, pflag/Cobra flags, writing and watching config, usage patterns, common mistakes, a cheat sheet, and ready-to-use templates: a simple one (YAML + .env) and a combined one (YAML, TOML, JSON, and .env).",
+        "titles": {
+          "pengantar": "What Is Viper & Setup",
+          "membaca-file": "Reading Config Files",
+          "mengambil-nilai": "Getting Values",
+          "default-precedence": "Defaults, Set & Precedence",
+          "env": "Environment Variables",
+          "unmarshal": "Unmarshalling into Structs",
+          "flag-watch": "Flags, Writing & Watching Config",
+          "pola-checklist": "Usage Patterns, Common Mistakes & Cheat Sheet",
+          "template-gabungan": "Template: Combining YAML, TOML, JSON & .env",
+          "template-simple": "Simple Template: YAML + .env"
+        }
+      }
+    },
+    {
+      "id": "wire",
+      "title": "Golang Google Wire",
+      "lang": "go",
+      "color": "#7fd3ee",
+      "colorInk": "#0b7f9e",
+      "summary": "Panduan umum dependency injection di Go dengan Google Wire v0.7: konsep provider dan injector, generate wire_gen.go, provider set, wire.Bind untuk interface, wire.Struct, wire.Value, wire.FieldsOf, provider dengan error dan cleanup, tipe kembar, pesan error, testing, cheat sheet, serta template simple cara merakit Viper, GORM, Redis, validator, repository, service, dan controller.",
+      "short": "Merakit dependency aplikasi secara otomatis dengan code generation.",
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Apa itu Wire & Dependency Injection",
+          "file": "content/wire/01-pengantar.md",
+          "file_en": "content/en/wire/01-pengantar.md"
+        },
+        {
+          "id": "provider-injector",
+          "title": "Provider & Injector",
+          "file": "content/wire/02-provider-injector.md",
+          "file_en": "content/en/wire/02-provider-injector.md"
+        },
+        {
+          "id": "provider-set",
+          "title": "Provider Set",
+          "file": "content/wire/03-provider-set.md",
+          "file_en": "content/en/wire/03-provider-set.md"
+        },
+        {
+          "id": "binding-interface",
+          "title": "Binding Interface",
+          "file": "content/wire/04-binding-interface.md",
+          "file_en": "content/en/wire/04-binding-interface.md"
+        },
+        {
+          "id": "struct-value",
+          "title": "Struct Provider, Value & FieldsOf",
+          "file": "content/wire/05-struct-value.md",
+          "file_en": "content/en/wire/05-struct-value.md"
+        },
+        {
+          "id": "error-cleanup",
+          "title": "Error, Cleanup & Parameter Injector",
+          "file": "content/wire/06-error-cleanup.md",
+          "file_en": "content/en/wire/06-error-cleanup.md"
+        },
+        {
+          "id": "kesalahan-checklist",
+          "title": "Tipe Kembar, Pesan Error & Cheat Sheet",
+          "file": "content/wire/07-kesalahan-checklist.md",
+          "file_en": "content/en/wire/07-kesalahan-checklist.md"
+        },
+        {
+          "id": "template-simple",
+          "title": "Template Simple",
+          "file": "content/wire/08-template-simple.md",
+          "file_en": "content/en/wire/08-template-simple.md"
+        }
+      ],
+      "en": {
+        "short": "Wiring up application dependencies automatically with code generation.",
+        "summary": "A general guide to dependency injection in Go with Google Wire v0.7: providers and injectors, generating wire_gen.go, provider sets, wire.Bind for interfaces, wire.Struct, wire.Value, wire.FieldsOf, providers with errors and cleanup, duplicate types, error messages, testing, a cheat sheet, plus a simple template showing how to wire up Viper, GORM, Redis, the validator, repository, service, and controller.",
+        "titles": {
+          "pengantar": "What Is Wire & Dependency Injection",
+          "provider-injector": "Providers & Injectors",
+          "provider-set": "Provider Sets",
+          "binding-interface": "Binding Interfaces",
+          "struct-value": "Struct Providers, Values & FieldsOf",
+          "error-cleanup": "Errors, Cleanup & Injector Parameters",
+          "kesalahan-checklist": "Duplicate Types, Error Messages & Cheat Sheet",
+          "template-simple": "Simple Template"
+        }
+      }
+    },
+    {
+      "id": "pointer",
+      "title": "Golang Pointer",
+      "lang": "go",
+      "color": "#f2b0ff",
+      "colorInk": "#9b3db0",
+      "summary": "Pointer di Go dari nol, dijelaskan pelan-pelan dengan contoh yang dijalankan: arti & dan *, pointer di parameter dan return, kenapa Go selalu menyalin, kapan pakai pointer dan kapan tidak, serta slice dan map.",
+      "pages": [
+        {
+          "id": "arti",
+          "title": "Arti & dan *",
+          "file": "content/pointer/01-arti.md",
+          "file_en": "content/en/pointer/01-arti.md"
+        },
+        {
+          "id": "parameter-return",
+          "title": "Pointer di Parameter & Return",
+          "file": "content/pointer/02-parameter-return.md",
+          "file_en": "content/en/pointer/02-parameter-return.md"
+        },
+        {
+          "id": "salinan",
+          "title": "Go Selalu Menyalin",
+          "file": "content/pointer/03-salinan.md",
+          "file_en": "content/en/pointer/03-salinan.md"
+        },
+        {
+          "id": "kapan-pakai",
+          "title": "Kapan Pakai Pointer, Kapan Tidak",
+          "file": "content/pointer/04-kapan-pakai.md",
+          "file_en": "content/en/pointer/04-kapan-pakai.md"
+        },
+        {
+          "id": "slice-map",
+          "title": "Slice & Map",
+          "file": "content/pointer/05-slice-map.md",
+          "file_en": "content/en/pointer/05-slice-map.md"
+        }
+      ],
+      "short": "Arti & dan *, kapan pakai pointer, dan kenapa slice tidak perlu pointer.",
+      "en": {
+        "title": "Golang Pointer",
+        "short": "What & and * mean, when to use a pointer, and why slices don't need one.",
+        "summary": "Pointers in Go from scratch, explained slowly with examples that were actually run: what & and * mean, pointers in parameters and returns, why Go always copies, when to use a pointer and when not, and slices and maps.",
+        "titles": {
+          "arti": "What & and * Mean",
+          "parameter-return": "Pointers in Parameters & Returns",
+          "salinan": "Go Always Copies",
+          "kapan-pakai": "When to Use a Pointer, and When Not",
+          "slice-map": "Slices & Maps"
+        }
+      }
+    },
+    {
+      "id": "caching",
+      "title": "Golang Caching",
+      "lang": "konsep",
+      "color": "#7fe0b5",
+      "colorInk": "#138a5c",
+      "summary": "Panduan caching secara umum dengan Go dan Redis: kapan dan apa yang di-cache, pola caching, cache-aside, desain key dan TTL, invalidasi, stampede/penetration/avalanche, cache berlapis, memori dan eviction, monitoring, testing, dan checklist, library go-redis/cache, serta template cache yang siap dipakai, termasuk versi lanjutan yang tahan stampede, penetration, avalanche, dan masalah memori.",
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Kapan & Apa yang Di-cache",
+          "file": "content/caching/01-pengantar.md",
+          "file_en": "content/en/caching/01-pengantar.md"
+        },
+        {
+          "id": "pola",
+          "title": "Pola Caching",
+          "file": "content/caching/02-pola.md",
+          "file_en": "content/en/caching/02-pola.md"
+        },
+        {
+          "id": "cache-aside",
+          "title": "Cache-Aside di Go",
+          "file": "content/caching/03-cache-aside.md",
+          "file_en": "content/en/caching/03-cache-aside.md"
+        },
+        {
+          "id": "key-ttl",
+          "title": "Desain Key & TTL",
+          "file": "content/caching/04-key-ttl.md",
+          "file_en": "content/en/caching/04-key-ttl.md"
+        },
+        {
+          "id": "invalidasi",
+          "title": "Invalidasi",
+          "file": "content/caching/05-invalidasi.md",
+          "file_en": "content/en/caching/05-invalidasi.md"
+        },
+        {
+          "id": "masalah-klasik",
+          "title": "Stampede, Penetration & Avalanche",
+          "file": "content/caching/06-masalah-klasik.md",
+          "file_en": "content/en/caching/06-masalah-klasik.md"
+        },
+        {
+          "id": "multi-level",
+          "title": "Cache Berlapis (Lokal + Redis)",
+          "file": "content/caching/07-multi-level.md",
+          "file_en": "content/en/caching/07-multi-level.md"
+        },
+        {
+          "id": "memori-eviction",
+          "title": "Memori & Eviction",
+          "file": "content/caching/08-memori-eviction.md",
+          "file_en": "content/en/caching/08-memori-eviction.md"
+        },
+        {
+          "id": "checklist",
+          "title": "Monitoring, Testing & Checklist",
+          "file": "content/caching/09-checklist.md",
+          "file_en": "content/en/caching/09-checklist.md"
+        },
+        {
+          "id": "library",
+          "title": "Library go-redis/cache",
+          "file": "content/caching/10-library.md",
+          "file_en": "content/en/caching/10-library.md"
+        },
+        {
+          "id": "template",
+          "title": "Template Cache",
+          "file": "content/caching/11-template.md",
+          "file_en": "content/en/caching/11-template.md"
+        },
+        {
+          "id": "template-lanjutan",
+          "title": "Template Cache Lanjutan",
+          "file": "content/caching/12-template-lanjutan.md",
+          "file_en": "content/en/caching/12-template-lanjutan.md"
+        }
+      ],
+      "short": "Kapan, apa, dan bagaimana meng-cache dengan benar: pola, invalidasi, dan jebakannya.",
+      "en": {
+        "short": "When, what, and how to cache correctly: patterns, invalidation, and the pitfalls.",
+        "summary": "A general guide to caching with Go and Redis: when and what to cache, caching patterns, cache-aside, key and TTL design, invalidation, stampede/penetration/avalanche, layered caches, memory and eviction, monitoring, testing, and a checklist, the go-redis/cache library, plus ready-to-use cache templates, including an advanced one that handles stampede, penetration, avalanche, and memory problems.",
+        "titles": {
+          "pengantar": "When & What to Cache",
+          "pola": "Caching Patterns",
+          "cache-aside": "Cache-Aside in Go",
+          "key-ttl": "Key & TTL Design",
+          "invalidasi": "Invalidation",
+          "masalah-klasik": "Stampede, Penetration & Avalanche",
+          "multi-level": "Layered Cache (Local + Redis)",
+          "memori-eviction": "Memory & Eviction",
+          "checklist": "Monitoring, Testing & Checklist",
+          "template": "Cache Template",
+          "template-lanjutan": "Advanced Cache Template",
+          "library": "go-redis/cache Library"
+        }
+      }
+    },
+    {
+      "id": "rate-limit",
+      "title": "Golang Rate Limiting",
+      "lang": "konsep",
+      "color": "#ffb877",
+      "colorInk": "#c06a10",
+      "summary": "Panduan umum rate limiting dengan Go dan Redis: kenapa dan apa yang dibatasi, desain key, fixed window, sliding window log dan counter, token bucket dan leaky bucket, library redis_rate (GCRA), middleware HTTP dan respons 429, fail open atau fail closed, kesalahan umum, serta testing dan checklist.",
+      "short": "Membatasi request per user, IP, atau API key dengan Redis: algoritma, middleware, dan jebakannya.",
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Apa itu Rate Limiting",
+          "file": "content/rate-limit/01-pengantar.md",
+          "file_en": "content/en/rate-limit/01-pengantar.md"
+        },
+        {
+          "id": "fixed-window",
+          "title": "Fixed Window Counter",
+          "file": "content/rate-limit/02-fixed-window.md",
+          "file_en": "content/en/rate-limit/02-fixed-window.md"
+        },
+        {
+          "id": "sliding-window",
+          "title": "Sliding Window: Log & Counter",
+          "file": "content/rate-limit/03-sliding-window.md",
+          "file_en": "content/en/rate-limit/03-sliding-window.md"
+        },
+        {
+          "id": "token-bucket",
+          "title": "Token Bucket & Leaky Bucket",
+          "file": "content/rate-limit/04-token-bucket.md",
+          "file_en": "content/en/rate-limit/04-token-bucket.md"
+        },
+        {
+          "id": "library",
+          "title": "Library: redis_rate",
+          "file": "content/rate-limit/05-library.md",
+          "file_en": "content/en/rate-limit/05-library.md"
+        },
+        {
+          "id": "middleware",
+          "title": "Middleware HTTP & Respons 429",
+          "file": "content/rate-limit/06-middleware.md",
+          "file_en": "content/en/rate-limit/06-middleware.md"
+        },
+        {
+          "id": "kesalahan-umum",
+          "title": "Kesalahan Umum",
+          "file": "content/rate-limit/07-kesalahan-umum.md",
+          "file_en": "content/en/rate-limit/07-kesalahan-umum.md"
+        },
+        {
+          "id": "checklist",
+          "title": "Memilih Algoritma, Testing & Checklist",
+          "file": "content/rate-limit/08-checklist.md",
+          "file_en": "content/en/rate-limit/08-checklist.md"
+        }
+      ],
+      "en": {
+        "short": "Limiting requests per user, IP, or API key with Redis: algorithms, middleware, and the pitfalls.",
+        "summary": "A general guide to rate limiting with Go and Redis: why and what to limit, key design, fixed window, sliding window log and counter, token bucket and leaky bucket, the redis_rate library (GCRA), HTTP middleware and 429 responses, fail open or fail closed, common mistakes, and testing and a checklist.",
+        "titles": {
+          "pengantar": "What Is Rate Limiting",
+          "fixed-window": "Fixed Window Counter",
+          "sliding-window": "Sliding Window: Log & Counter",
+          "token-bucket": "Token Bucket & Leaky Bucket",
+          "library": "Library: redis_rate",
+          "middleware": "HTTP Middleware & 429 Responses",
+          "kesalahan-umum": "Common Mistakes",
+          "checklist": "Choosing an Algorithm, Testing & Checklist"
+        }
+      }
+    },
+    {
+      "id": "jwt",
+      "title": "Golang JWT",
+      "lang": "konsep",
+      "color": "#bfa2ff",
+      "colorInk": "#7a4fd6",
+      "summary": "Panduan umum JWT dengan Go (golang-jwt v5): struktur token, membuat dan memverifikasi token, middleware, access dan refresh token, logout dan pencabutan token dengan Redis, algoritma dan rotasi kunci, penyimpanan token di client, checklist keamanan, serta template JWT yang siap dipakai.",
+      "short": "Membuat, memverifikasi, dan mencabut JWT dengan aman.",
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Apa itu JWT",
+          "file": "content/jwt/01-pengantar.md",
+          "file_en": "content/en/jwt/01-pengantar.md"
+        },
+        {
+          "id": "membuat-token",
+          "title": "Setup & Membuat Token",
+          "file": "content/jwt/02-membuat-token.md",
+          "file_en": "content/en/jwt/02-membuat-token.md"
+        },
+        {
+          "id": "verifikasi",
+          "title": "Verifikasi Token",
+          "file": "content/jwt/03-verifikasi.md",
+          "file_en": "content/en/jwt/03-verifikasi.md"
+        },
+        {
+          "id": "middleware",
+          "title": "Middleware",
+          "file": "content/jwt/04-middleware.md",
+          "file_en": "content/en/jwt/04-middleware.md"
+        },
+        {
+          "id": "refresh-token",
+          "title": "Access Token & Refresh Token",
+          "file": "content/jwt/05-refresh-token.md",
+          "file_en": "content/en/jwt/05-refresh-token.md"
+        },
+        {
+          "id": "logout-revoke",
+          "title": "Logout & Mencabut Token",
+          "file": "content/jwt/06-logout-revoke.md",
+          "file_en": "content/en/jwt/06-logout-revoke.md"
+        },
+        {
+          "id": "algoritma-kunci",
+          "title": "Algoritma & Kunci",
+          "file": "content/jwt/07-algoritma-kunci.md",
+          "file_en": "content/en/jwt/07-algoritma-kunci.md"
+        },
+        {
+          "id": "penyimpanan-client",
+          "title": "Menyimpan Token di Client",
+          "file": "content/jwt/08-penyimpanan-client.md",
+          "file_en": "content/en/jwt/08-penyimpanan-client.md"
+        },
+        {
+          "id": "checklist",
+          "title": "Checklist & Cheat Sheet",
+          "file": "content/jwt/09-checklist.md",
+          "file_en": "content/en/jwt/09-checklist.md"
+        },
+        {
+          "id": "template",
+          "title": "Template JWT",
+          "file": "content/jwt/10-template.md",
+          "file_en": "content/en/jwt/10-template.md"
+        }
+      ],
+      "en": {
+        "short": "Creating, verifying, and revoking JWTs safely.",
+        "summary": "A general guide to JWT in Go (golang-jwt v5): token structure, creating and verifying tokens, middleware, access and refresh tokens, logout and revocation with Redis, algorithms and key rotation, storing tokens on the client, a security checklist, and a ready-to-use JWT template.",
+        "titles": {
+          "pengantar": "What Is a JWT",
+          "membuat-token": "Setup & Creating Tokens",
+          "verifikasi": "Verifying Tokens",
+          "middleware": "Middleware",
+          "refresh-token": "Access Tokens & Refresh Tokens",
+          "logout-revoke": "Logout & Revoking Tokens",
+          "algoritma-kunci": "Algorithms & Keys",
+          "penyimpanan-client": "Storing Tokens on the Client",
+          "checklist": "Checklist & Cheat Sheet",
+          "template": "JWT Template"
+        }
+      }
+    },
+    {
+      "id": "mysql",
+      "title": "MySQL",
+      "lang": "database",
+      "color": "#c6e77b",
+      "colorInk": "#5a7a10",
+      "summary": "Panduan umum MySQL 8: database dan tipe data, DDL, CRUD, select dan fungsi bawaan, aggregate, constraint dan index, relasi dan join, subquery, CTE, window function, JSON, transaksi dan locking, view, stored procedure dan function, trigger dan event, user dan EXPLAIN, tips dan trik query dari latihan soal, serta cheat sheet.",
+      "short": "SQL lengkap dengan MySQL 8, dari CRUD sampai window function, transaksi, dan trik query.",
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Pengantar, Database & Tipe Data",
+          "file": "content/mysql/01-pengantar.md",
+          "file_en": "content/en/mysql/01-pengantar.md"
+        },
+        {
+          "id": "tabel",
+          "title": "Membuat & Mengubah Tabel",
+          "file": "content/mysql/02-tabel.md",
+          "file_en": "content/en/mysql/02-tabel.md"
+        },
+        {
+          "id": "crud",
+          "title": "Insert, Update & Delete",
+          "file": "content/mysql/03-crud.md",
+          "file_en": "content/en/mysql/03-crud.md"
+        },
+        {
+          "id": "select",
+          "title": "Select, Where, Order & Limit",
+          "file": "content/mysql/04-select.md",
+          "file_en": "content/en/mysql/04-select.md"
+        },
+        {
+          "id": "fungsi",
+          "title": "Fungsi Bawaan & CASE",
+          "file": "content/mysql/05-fungsi.md",
+          "file_en": "content/en/mysql/05-fungsi.md"
+        },
+        {
+          "id": "aggregate",
+          "title": "Aggregate, Group By & Having",
+          "file": "content/mysql/06-aggregate.md",
+          "file_en": "content/en/mysql/06-aggregate.md"
+        },
+        {
+          "id": "constraint-index",
+          "title": "Constraint & Index",
+          "file": "content/mysql/07-constraint-index.md",
+          "file_en": "content/en/mysql/07-constraint-index.md"
+        },
+        {
+          "id": "relasi-join",
+          "title": "Relasi, Join & Desain Tabel",
+          "file": "content/mysql/08-relasi-join.md",
+          "file_en": "content/en/mysql/08-relasi-join.md"
+        },
+        {
+          "id": "subquery-union-cte",
+          "title": "Subquery, Union & CTE",
+          "file": "content/mysql/09-subquery-union-cte.md",
+          "file_en": "content/en/mysql/09-subquery-union-cte.md"
+        },
+        {
+          "id": "window-function",
+          "title": "Window Function",
+          "file": "content/mysql/10-window-function.md",
+          "file_en": "content/en/mysql/10-window-function.md"
+        },
+        {
+          "id": "json",
+          "title": "Tipe JSON",
+          "file": "content/mysql/11-json.md",
+          "file_en": "content/en/mysql/11-json.md"
+        },
+        {
+          "id": "transaction-lock",
+          "title": "Transaction & Locking",
+          "file": "content/mysql/12-transaction-lock.md",
+          "file_en": "content/en/mysql/12-transaction-lock.md"
+        },
+        {
+          "id": "view-procedure-function",
+          "title": "View, Stored Procedure & Function",
+          "file": "content/mysql/13-view-procedure-function.md",
+          "file_en": "content/en/mysql/13-view-procedure-function.md"
+        },
+        {
+          "id": "trigger-event",
+          "title": "Trigger & Event",
+          "file": "content/mysql/14-trigger-event.md",
+          "file_en": "content/en/mysql/14-trigger-event.md"
+        },
+        {
+          "id": "user-explain",
+          "title": "User, Hak Akses & EXPLAIN",
+          "file": "content/mysql/15-user-explain.md",
+          "file_en": "content/en/mysql/15-user-explain.md"
+        },
+        {
+          "id": "tips-trik",
+          "title": "Tips & Trik Query",
+          "file": "content/mysql/16-tips-trik.md",
+          "file_en": "content/en/mysql/16-tips-trik.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/mysql/17-cheat-sheet.md",
+          "file_en": "content/en/mysql/17-cheat-sheet.md"
+        }
+      ],
+      "en": {
+        "short": "Complete SQL with MySQL 8, from CRUD to window functions, transactions, and query tricks.",
+        "summary": "A general guide to MySQL 8: databases and data types, DDL, CRUD, select and built-in functions, aggregates, constraints and indexes, relations and joins, subqueries, CTEs, window functions, JSON, transactions and locking, views, stored procedures and functions, triggers and events, users and EXPLAIN, query tips and tricks from practice exercises, and a cheat sheet.",
+        "titles": {
+          "pengantar": "Introduction, Databases & Data Types",
+          "tabel": "Creating & Altering Tables",
+          "crud": "Insert, Update & Delete",
+          "select": "Select, Where, Order & Limit",
+          "fungsi": "Built-in Functions & CASE",
+          "aggregate": "Aggregates, Group By & Having",
+          "constraint-index": "Constraints & Indexes",
+          "relasi-join": "Relations, Joins & Table Design",
+          "subquery-union-cte": "Subqueries, Union & CTEs",
+          "window-function": "Window Functions",
+          "json": "The JSON Type",
+          "transaction-lock": "Transactions & Locking",
+          "view-procedure-function": "Views, Stored Procedures & Functions",
+          "trigger-event": "Triggers & Events",
+          "user-explain": "Users, Privileges & EXPLAIN",
+          "tips-trik": "Query Tips & Tricks",
+          "cheat-sheet": "Cheat Sheet"
+        }
+      }
+    },
+    {
+      "id": "postgresql",
+      "title": "PostgreSQL",
+      "lang": "database",
+      "color": "#b8c2d6",
+      "colorInk": "#475a7d",
+      "summary": "Panduan umum PostgreSQL 16–18 dengan susunan yang sama seperti catatan MySQL, plus perbedaannya: schema dan psql, identity dan sequence, RETURNING dan ON CONFLICT, ILIKE dan DISTINCT ON, FILTER, index GIN/partial/expression dan fulltext, LATERAL dan array, generate_series dan writable CTE, JSONB, MVCC dan locking, PL/pgSQL, trigger dan pg_cron, role dan pg_hba.conf, EXPLAIN, tips dan trik, serta tabel perbandingan MySQL vs PostgreSQL.",
+      "short": "SQL dengan PostgreSQL: materi yang sama dengan MySQL, plus semua perbedaan syntax dan fiturnya.",
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Pengantar, Schema & Tipe Data",
+          "file": "content/postgresql/01-pengantar.md",
+          "file_en": "content/en/postgresql/01-pengantar.md"
+        },
+        {
+          "id": "tabel",
+          "title": "Membuat & Mengubah Tabel",
+          "file": "content/postgresql/02-tabel.md",
+          "file_en": "content/en/postgresql/02-tabel.md"
+        },
+        {
+          "id": "crud",
+          "title": "Insert, Update, Delete & RETURNING",
+          "file": "content/postgresql/03-crud.md",
+          "file_en": "content/en/postgresql/03-crud.md"
+        },
+        {
+          "id": "select",
+          "title": "Select, ILIKE, DISTINCT ON & Limit",
+          "file": "content/postgresql/04-select.md",
+          "file_en": "content/en/postgresql/04-select.md"
+        },
+        {
+          "id": "fungsi",
+          "title": "Fungsi Bawaan, Cast & CASE",
+          "file": "content/postgresql/05-fungsi.md",
+          "file_en": "content/en/postgresql/05-fungsi.md"
+        },
+        {
+          "id": "aggregate",
+          "title": "Aggregate, FILTER & Group By",
+          "file": "content/postgresql/06-aggregate.md",
+          "file_en": "content/en/postgresql/06-aggregate.md"
+        },
+        {
+          "id": "constraint-index",
+          "title": "Constraint, Index & Fulltext",
+          "file": "content/postgresql/07-constraint-index.md",
+          "file_en": "content/en/postgresql/07-constraint-index.md"
+        },
+        {
+          "id": "relasi-join",
+          "title": "Relasi, Join, LATERAL & Array",
+          "file": "content/postgresql/08-relasi-join.md",
+          "file_en": "content/en/postgresql/08-relasi-join.md"
+        },
+        {
+          "id": "subquery-union-cte",
+          "title": "Subquery, CTE & generate_series",
+          "file": "content/postgresql/09-subquery-union-cte.md",
+          "file_en": "content/en/postgresql/09-subquery-union-cte.md"
+        },
+        {
+          "id": "window-function",
+          "title": "Window Function",
+          "file": "content/postgresql/10-window-function.md",
+          "file_en": "content/en/postgresql/10-window-function.md"
+        },
+        {
+          "id": "jsonb-array",
+          "title": "JSONB & Array",
+          "file": "content/postgresql/11-jsonb-array.md",
+          "file_en": "content/en/postgresql/11-jsonb-array.md"
+        },
+        {
+          "id": "transaction-lock",
+          "title": "Transaction, MVCC & Locking",
+          "file": "content/postgresql/12-transaction-lock.md",
+          "file_en": "content/en/postgresql/12-transaction-lock.md"
+        },
+        {
+          "id": "view-function-procedure",
+          "title": "View, Function & Procedure (PL/pgSQL)",
+          "file": "content/postgresql/13-view-function-procedure.md",
+          "file_en": "content/en/postgresql/13-view-function-procedure.md"
+        },
+        {
+          "id": "trigger-jadwal",
+          "title": "Trigger & Tugas Terjadwal",
+          "file": "content/postgresql/14-trigger-jadwal.md",
+          "file_en": "content/en/postgresql/14-trigger-jadwal.md"
+        },
+        {
+          "id": "role-explain",
+          "title": "Role, pg_hba.conf & EXPLAIN",
+          "file": "content/postgresql/15-role-explain.md",
+          "file_en": "content/en/postgresql/15-role-explain.md"
+        },
+        {
+          "id": "tips-trik",
+          "title": "Tips & Trik Query",
+          "file": "content/postgresql/16-tips-trik.md",
+          "file_en": "content/en/postgresql/16-tips-trik.md"
+        },
+        {
+          "id": "mysql-vs-cheat-sheet",
+          "title": "MySQL vs PostgreSQL & Cheat Sheet",
+          "file": "content/postgresql/17-mysql-vs-cheat-sheet.md",
+          "file_en": "content/en/postgresql/17-mysql-vs-cheat-sheet.md"
+        }
+      ],
+      "en": {
+        "short": "SQL with PostgreSQL: the same topics as MySQL, plus every syntax and feature difference.",
+        "summary": "A general guide to PostgreSQL 16–18 laid out like the MySQL notes, plus the differences: schemas and psql, identity and sequences, RETURNING and ON CONFLICT, ILIKE and DISTINCT ON, FILTER, GIN/partial/expression indexes and full-text search, LATERAL and arrays, generate_series and writable CTEs, JSONB, MVCC and locking, PL/pgSQL, triggers and pg_cron, roles and pg_hba.conf, EXPLAIN, tips and tricks, and a MySQL vs PostgreSQL comparison table.",
+        "titles": {
+          "pengantar": "Introduction, Schemas & Data Types",
+          "tabel": "Creating & Altering Tables",
+          "crud": "Insert, Update, Delete & RETURNING",
+          "select": "Select, ILIKE, DISTINCT ON & Limit",
+          "fungsi": "Built-in Functions, Casts & CASE",
+          "aggregate": "Aggregates, FILTER & Group By",
+          "constraint-index": "Constraints, Indexes & Full-Text Search",
+          "relasi-join": "Relations, Joins, LATERAL & Arrays",
+          "subquery-union-cte": "Subqueries, CTEs & generate_series",
+          "window-function": "Window Functions",
+          "jsonb-array": "JSONB & Arrays",
+          "transaction-lock": "Transactions, MVCC & Locking",
+          "view-function-procedure": "Views, Functions & Procedures (PL/pgSQL)",
+          "trigger-jadwal": "Triggers & Scheduled Jobs",
+          "role-explain": "Roles, pg_hba.conf & EXPLAIN",
+          "tips-trik": "Query Tips & Tricks",
+          "mysql-vs-cheat-sheet": "MySQL vs PostgreSQL & Cheat Sheet"
+        }
+      }
+    }
+  ]
+}

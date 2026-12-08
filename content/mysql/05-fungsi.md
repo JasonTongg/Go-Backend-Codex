@@ -1,0 +1,200 @@
+MySQL punya banyak **fungsi bawaan**, yaitu fungsi yang sudah tersedia dan tinggal dipakai di query. Ada yang untuk mengolah teks, angka, dan tanggal. Ada juga fungsi untuk memilih nilai berdasarkan kondisi ("kalau begini hasilnya ini, kalau tidak hasilnya itu"), seperti `CASE`, `IF`, dan `COALESCE`.
+
+Fungsi dijalankan **per baris**. Contohnya `UPPER(name)` di `SELECT` akan mengubah nama di setiap baris menjadi huruf besar.
+
+## Fungsi string
+
+Fungsi string mengolah teks: menggabungkan, memotong, mengganti, dan mengukur panjangnya.
+
+| Fungsi | Contoh | Hasil |
+| --- | --- | --- |
+| `CONCAT(a, b, ...)` | `CONCAT('Customer #', 1, ': ', 'Alice')` | `Customer #1: Alice` |
+| `CONCAT_WS(sep, a, b)` | `CONCAT_WS(' ', 'Joko', NULL, 'Morro')` | `Joko Morro` (melewati `NULL`) |
+| `UPPER(s)` / `LOWER(s)` | `UPPER('tech')` | `TECH` |
+| `LENGTH(s)` | `LENGTH('é')` | `2` (**byte**) |
+| `CHAR_LENGTH(s)` | `CHAR_LENGTH('é')` | `1` (**karakter**) |
+| `TRIM(s)`, `LTRIM`, `RTRIM` | `TRIM('  08 ')` | `08` |
+| `SUBSTRING(s, pos, len)` | `SUBSTRING('alice@x.com', 1, 5)` | `alice` (posisi mulai dari 1, bukan 0) |
+| `LEFT(s, n)` / `RIGHT(s, n)` | `RIGHT('4111222233334444', 4)` | `4444` |
+| `SUBSTRING_INDEX(s, delim, n)` | `SUBSTRING_INDEX('alice@x.com', '@', -1)` | `x.com` |
+| `REPLACE(s, from, to)` | `REPLACE('08-123', '-', '')` | `08123` |
+| `LOCATE(sub, s)` | `LOCATE('@', 'a@b.com')` | `2` |
+| `LPAD(s, n, pad)` | `LPAD(7, 4, '0')` | `0007` |
+| `GROUP_CONCAT(...)` | lihat bab 6 | gabung banyak baris jadi satu string |
+
+Penjelasan singkat beberapa yang sering membingungkan:
+
+- `CONCAT_WS`: WS = "with separator". Argumen pertama adalah pemisah yang diselipkan di antara nilai lainnya.
+- `SUBSTRING_INDEX(s, '@', -1)`: potong teks di tanda `@`. Angka positif mengambil bagian **sebelum** tanda itu, angka negatif mengambil bagian **sesudahnya**.
+- `LPAD(7, 4, '0')`: tambahkan `'0'` di kiri sampai panjangnya 4.
+
+**Jebakan dan tips:**
+
+- `CONCAT` menghasilkan `NULL` kalau salah satu argumennya `NULL`. Contohnya `CONCAT('Halo ', NULL)` hasilnya `NULL`, bukan `'Halo '`. Pakai `CONCAT_WS`, atau bungkus nilainya dengan `COALESCE`.
+- `LENGTH` menghitung **byte**, `CHAR_LENGTH` menghitung **huruf**. Huruf seperti `é` atau emoji memakai lebih dari 1 byte. Untuk mengecek panjang input dari user (yang bisa berisi huruf non-Latin atau emoji), pakai `CHAR_LENGTH`, bukan `LENGTH`.
+
+```sql
+-- ambil domain email
+SELECT email, SUBSTRING_INDEX(email, '@', -1) AS domain FROM customers;
+
+-- samarkan nomor HP: 0811****1111
+SELECT CONCAT(LEFT(phone, 4), '****', RIGHT(phone, 4)) FROM customers;
+```
+
+## Fungsi angka
+
+Fungsi angka dipakai untuk membulatkan, memotong desimal, sisa bagi, dan sejenisnya.
+
+| Fungsi | Contoh | Hasil |
+| --- | --- | --- |
+| `ROUND(x, d)` | `ROUND(12.345, 2)` | `12.35` |
+| `FLOOR(x)` / `CEIL(x)` | `CEIL(4.1)` | `5` |
+| `TRUNCATE(x, d)` | `TRUNCATE(12.349, 2)` | `12.34` (dipotong, tanpa pembulatan) |
+| `ABS(x)` | `ABS(-5)` | `5` |
+| `a DIV b` | `17000 DIV 1000` | `17` |
+| `a MOD b` / `a % b` | `10 MOD 3` | `1` |
+| `GREATEST(...)` / `LEAST(...)` | `GREATEST(0, balance - 100)` | nilai terbesar dari daftar |
+| `RAND()` | `RAND()` | angka acak 0–1 |
+
+- `FLOOR` selalu membulatkan ke **bawah**, `CEIL` selalu ke **atas**, `ROUND` ke yang terdekat.
+- `GREATEST(0, balance - 100)` berguna supaya hasilnya tidak pernah di bawah 0.
+- `CEIL(total / ukuran)` adalah rumus jumlah halaman untuk pagination. Contohnya 95 data dengan 10 per halaman: `CEIL(95 / 10)` = `CEIL(9.5)` = 10 halaman.
+
+## Fungsi tanggal dan waktu
+
+Fungsi tanggal dipakai untuk mengambil waktu sekarang, mengambil bagian tanggal (tahun, bulan, hari), menghitung selisih, dan maju-mundur sekian hari.
+
+```sql
+SELECT NOW();            -- 2026-03-01 14:30:00 (tanggal + jam)
+SELECT CURRENT_DATE();   -- 2026-03-01  (sama dengan CURDATE())
+SELECT CURRENT_TIME();   -- 14:30:00
+SELECT UTC_TIMESTAMP();  -- waktu UTC
+
+SELECT YEAR(created_at), MONTH(created_at), DAY(created_at),
+       HOUR(created_at), MINUTE(created_at), SECOND(created_at),
+       DATE(created_at),          -- buang jam
+       DAYNAME(created_at),       -- 'Monday'
+       WEEKDAY(created_at)        -- 0 = Senin
+FROM payments;
+```
+
+| Fungsi | Contoh | Hasil |
+| --- | --- | --- |
+| `DATEDIFF(a, b)` | `DATEDIFF('2026-03-10', '2026-03-01')` | `9` (hari, a − b) |
+| `TIMESTAMPDIFF(unit, a, b)` | `TIMESTAMPDIFF(YEAR, birth_date, CURDATE())` | umur dalam tahun |
+| `DATE_ADD(d, INTERVAL n unit)` | `DATE_ADD(NOW(), INTERVAL 7 DAY)` | 7 hari lagi |
+| `DATE_SUB(d, INTERVAL n unit)` | `DATE_SUB(NOW(), INTERVAL 1 MONTH)` | sebulan lalu |
+| `d + INTERVAL n unit` | `NOW() - INTERVAL 30 MINUTE` | 30 menit lalu |
+| `DATE_FORMAT(d, fmt)` | `DATE_FORMAT(created_at, '%Y-%m')` | `2026-03` |
+| `STR_TO_DATE(s, fmt)` | `STR_TO_DATE('01/03/2026', '%d/%m/%Y')` | `2026-03-01` |
+| `UNIX_TIMESTAMP(d)` / `FROM_UNIXTIME(n)` | ubah ke/dari epoch (jumlah detik sejak 1 Januari 1970) | |
+| `LAST_DAY(d)` | `LAST_DAY('2026-02-10')` | `2026-02-28` |
+
+Perhatikan urutan argumen: `DATEDIFF(a, b)` menghitung **a dikurangi b**, sedangkan `TIMESTAMPDIFF(unit, a, b)` menghitung **b dikurangi a**. Itu sebabnya contoh umur menaruh `birth_date` dulu, baru `CURDATE()`.
+
+`DATE_FORMAT` mengubah tanggal menjadi teks dengan format yang kita tentukan. Kode format yang sering dipakai: `%Y` tahun 4 digit, `%m` bulan 01–12, `%d` tanggal, `%H` jam 00–23, `%i` menit, `%s` detik, `%M` nama bulan, `%W` nama hari.
+
+`STR_TO_DATE` kebalikannya: mengubah teks menjadi tanggal.
+
+```sql
+-- pembayaran sukses per bulan
+SELECT DATE_FORMAT(created_at, '%Y-%m') AS bulan, SUM(amount) AS total
+FROM payments
+WHERE status = 'success'
+GROUP BY bulan
+ORDER BY bulan;
+
+-- berapa hari sejak pembayaran dibuat
+SELECT id, DATEDIFF(CURRENT_DATE, created_at) AS days_passed FROM payments;
+```
+
+## `CASE`
+
+`CASE` adalah cara menulis "kalau ... maka ..." di SQL. Mirip `if / else if / else` di bahasa pemrograman. Hasilnya satu nilai per baris.
+
+Bentuk **searched** (paling fleksibel, kondisinya bebas):
+
+```sql
+SELECT id, amount,
+    CASE
+        WHEN amount < 1000  THEN 'small'
+        WHEN amount <= 2000 THEN 'medium'
+        ELSE 'large'
+    END AS size
+FROM payments;
+```
+
+Contoh hasilnya: amount 500 → `small`, amount 1500 → `medium`, amount 5000 → `large`.
+
+Bentuk **simple** (membandingkan satu kolom dengan beberapa nilai pakai `=`):
+
+```sql
+SELECT id,
+    CASE category
+        WHEN 'Makanan' THEN 'Enak'
+        WHEN 'Minuman' THEN 'Segar'
+        ELSE 'Lainnya'
+    END AS label
+FROM products;
+```
+
+Aturan yang perlu diingat:
+
+- `WHEN` dicek berurutan dari atas, dan berhenti di yang pertama cocok. Karena itu di baris kedua cukup `amount <= 2000`. Tidak perlu `amount >= 1000 AND amount <= 2000`, karena yang di bawah 1000 sudah "diambil" baris pertama.
+- Tanpa `ELSE`, nilai yang tidak cocok dengan `WHEN` mana pun menjadi `NULL`.
+- Bentuk simple tidak bisa mendeteksi `NULL` (`CASE x WHEN NULL` tidak pernah cocok, karena `x = NULL` tidak pernah benar, lihat bab 4). Pakai `CASE WHEN x IS NULL THEN ...`.
+- `CASE` bisa dipakai di `SELECT`, `WHERE`, `ORDER BY`, `GROUP BY`, `UPDATE ... SET`, dan di dalam fungsi agregat (bab 6).
+
+Contoh berguna: mengurutkan dengan urutan buatan sendiri, bukan urutan abjad.
+
+```sql
+-- urutan custom: PENDING dulu, lalu PAID, lalu CANCELLED
+SELECT * FROM orders
+ORDER BY CASE status WHEN 'PENDING' THEN 1 WHEN 'PAID' THEN 2 ELSE 3 END, ordered_at DESC;
+
+-- MySQL juga punya FIELD() untuk hal yang sama
+SELECT * FROM orders ORDER BY FIELD(status, 'PENDING', 'PAID', 'CANCELLED');
+```
+
+## `IF`, `IFNULL`, `COALESCE`, `NULLIF`
+
+Fungsi-fungsi ini adalah versi pendek untuk kasus yang sering muncul: pilih satu dari dua nilai, atau ganti `NULL` dengan nilai lain.
+
+```sql
+SELECT IF(price <= 15000, 'Murah', 'Mahal') FROM products;
+
+-- IF bersarang: lebih rapi ditulis dengan CASE
+SELECT IF(price <= 15000, 'Murah', IF(price <= 20000, 'Sedang', 'Mahal')) FROM products;
+
+SELECT IFNULL(description, 'tidak ada deskripsi') FROM products;    -- 2 argumen
+SELECT COALESCE(phone, email, 'tidak ada kontak') FROM customers;   -- nilai pertama yang bukan NULL
+SELECT total / NULLIF(qty, 0) FROM report;                           -- hindari bagi 0: hasilnya NULL
+```
+
+| Fungsi | Hasil |
+| --- | --- |
+| `IF(cond, a, b)` | `a` kalau kondisi benar, selain itu `b` (khusus MySQL) |
+| `IFNULL(x, alt)` | `alt` kalau `x` NULL (khusus MySQL) |
+| `COALESCE(a, b, c, ...)` | argumen pertama yang bukan NULL (standar SQL, bisa banyak argumen) |
+| `NULLIF(a, b)` | `NULL` kalau `a = b`, selain itu `a` |
+
+Contoh `COALESCE(phone, email, 'tidak ada kontak')`: kalau customer punya phone, yang tampil phone. Kalau phone kosong (NULL) tapi email ada, yang tampil email. Kalau dua-duanya kosong, tampil `'tidak ada kontak'`.
+
+Contoh `NULLIF(qty, 0)`: membagi dengan 0 itu tidak boleh. `NULLIF` mengubah 0 menjadi `NULL`, sehingga hasil pembagiannya `NULL`, bukan error.
+
+Pakai `COALESCE` kalau ingin query yang juga jalan di database lain seperti PostgreSQL.
+
+## Konversi tipe
+
+Kadang nilai perlu diubah tipenya, misalnya teks `'123'` menjadi angka 123. Untuk itu ada `CAST` dan `CONVERT`.
+
+```sql
+SELECT CAST('123' AS UNSIGNED);          -- 123
+SELECT CAST(amount AS CHAR);
+SELECT CAST('2026-03-01' AS DATE);
+SELECT CONVERT('123', SIGNED);
+```
+
+MySQL juga mengubah tipe secara otomatis kalau perlu (`'10' + 5` = `15`).
+
+> **Jebakan:** jangan mengandalkan konversi otomatis di `WHERE` terhadap kolom yang punya index. Contohnya `WHERE phone = 81111` (angka dibandingkan dengan kolom `VARCHAR`) membuat index tidak terpakai, jadi query lambat. Tulis sesuai tipenya: `WHERE phone = '81111'`.

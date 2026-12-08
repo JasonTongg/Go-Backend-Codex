@@ -1,0 +1,156 @@
+**Intinya:** setiap perintah GORM dibaca dari kiri ke kanan: **pasang syarat dulu, jalankan aksi terakhir**. Syarat hanya bisa dipasang selama yang kamu pegang masih bertipe `*gorm.DB`.
+
+```text
+Baris atas    db / tx ──► Model / Table ──► syarat (Where, Joins, Preload, Order, Limit …) ──► aksi (Find, First, Create, Delete …)
+
+Baris tengah  db.Migrator()        db.DB()               … syarat ──► Association("X")     … syarat ──► Rows() / Row()
+                   │                   │                                   │                                 │
+Baris bawah   AutoMigrate,         Ping, Close,          Find, Append, Replace,            Next, Scan
+              CreateTable,         SetMaxOpenConns …     Delete, Clear, Count
+              HasTable …
+```
+
+Baris atas adalah alur biasa: `db`, lalu `Model`, lalu syarat sebanyak yang dibutuhkan, dan terakhir satu aksi. Baris tengah adalah **pindah tipe**. `Migrator()` dan `DB()` dipanggil langsung dari `db`, sedangkan `Association(...)` dan `Rows()` dipanggil setelah syarat. Setelah pindah tipe, yang kamu pegang bukan `*gorm.DB` lagi, jadi yang bisa dipanggil hanya aksi milik tipe itu (baris paling bawah). Syarat seperti `Where` tidak bisa dipasang.
+
+## Urutan lengkap
+
+1. **`db` atau `tx`**: titik awal, bertipe `*gorm.DB`.
+2. **`Model(&User{})` atau `Table("users")`**: memilih tabel. Biasakan ditaruh **paling depan** supaya langsung terlihat tabel mana yang dipakai. Boleh dilewati kalau GORM bisa menebak tabelnya dari variabel di aksi, misalnya `db.Find(&users)` (lihat [Model & Tag](#/gorm/model-tag)).
+3. **Syarat**: sebanyak yang dibutuhkan, urutannya bebas. Contohnya `Where`, `Joins`, `Preload`, `Order`, `Limit`.
+4. **Penutup**: pilih salah satu:
+   - **Aksi** (`Find`, `Create`, `Delete`, ...): SQL dijalankan, selesai.
+   - **Pindah tipe** (`Association`, `Rows`, ...): berganti ke tipe lain, lalu pakai method milik tipe itu.
+
+```go
+db.Model(&User{}).Where("first_name LIKE ?", "Joko%").Order("id").Limit(10).Find(&users)
+// 1  2              3 (syarat)                          3            3          4 (aksi)
+```
+
+`Model` sebenarnya juga termasuk syarat, jadi secara teknis boleh ditaruh di tengah. `db.Where(...).Model(&User{}).Count(&n)` menghasilkan SQL yang sama. Paling depan hanya kebiasaan supaya mudah dibaca.
+
+`Migrator()` dan `DB()` adalah pengecualian. Keduanya dipanggil **langsung dari `db`**, tanpa Model atau syarat.
+
+## Tiga jenis method
+
+| Jenis | Fungsinya | Contoh |
+| --- | --- | --- |
+| **Syarat** (penyusun) | Menambah syarat ke query. **Belum menjalankan apa-apa.** Mengembalikan `*gorm.DB`. | `Model`, `Table`, `Where`, `Or`, `Not`, `Select`, `Omit`, `Order`, `Limit`, `Offset`, `Group`, `Having`, `Joins`, `Preload`, `Scopes`, `Unscoped`, `WithContext`, `Raw` |
+| **Aksi** (penjalan) | Mengirim SQL ke database **sekarang juga**. Selalu ditulis paling akhir. | `Find`, `First`, `Last`, `Take`, `Scan`, `Pluck`, `Count`, `Create`, `Save`, `Update`, `Updates`, `Delete`, `Exec` |
+| **Pindah tipe** | Mengganti yang kamu pegang menjadi tipe lain yang punya method sendiri. Bukan `*gorm.DB` lagi. | `Association(...)` → `*gorm.Association`, `DB()` → `*sql.DB`, `Migrator()` → `gorm.Migrator` |
+
+Contoh membaca satu baris:
+
+```go
+db.Model(&User{}).Where("first_name LIKE ?", "Joko%").Order("id").Limit(10).Find(&users)
+// Model, Where, Order, Limit = syarat (belum jalan)
+// Find = aksi (SQL dikirim di sini)
+```
+
+`Raw` termasuk syarat: ia hanya menyimpan SQL-nya, lalu baru jalan saat diberi aksi `Scan` atau `Find`. `Exec` adalah aksi, jadi langsung jalan.
+
+## Semua pindah tipe
+
+| Method | Berubah jadi | Dipanggil dari | Dipakai untuk | Method yang bisa dipakai setelahnya |
+| --- | --- | --- | --- | --- |
+| `Association("Field")` | `*gorm.Association` | Setelah `Model` (dan syarat) | Mengubah relasi | `Find`, `Append`, `Delete`, `Replace`, `Clear`, `Count`, `Unscoped` |
+| `Migrator()` | `gorm.Migrator` | Langsung dari `db` | Mengubah struktur tabel | `AutoMigrate`, `CreateTable`, `DropTable`, `HasTable`, `AddColumn`, `HasColumn`, `RenameColumn`, `CreateIndex`, ... |
+| `DB()` | `*sql.DB` (+ `error`) | Langsung dari `db` | Mengatur connection pool | `SetMaxOpenConns`, `SetMaxIdleConns`, `SetConnMaxLifetime`, `SetConnMaxIdleTime`, `Ping`, `Close` |
+| `Rows()` | `*sql.Rows` (+ `error`) | Setelah `Raw` atau syarat | Membaca hasil satu baris demi satu | `Next`, `Close`. Isi ke struct dengan `db.ScanRows(rows, &x)` |
+| `Row()` | `*sql.Row` | Setelah `Raw` atau syarat | Membaca satu baris langsung ke variabel | `Scan(&a, &b)` |
+
+Contoh:
+
+```go
+// Association: mengubah relasi
+db.Model(&product).Association("LikedByUsers").Append(&user)
+
+// Migrator: mengubah struktur tabel
+err := db.Migrator().AutoMigrate(&GuestBook{})
+
+// DB(): mengatur connection pool
+sqlDB, err := db.DB()
+sqlDB.SetMaxOpenConns(100)
+
+// Rows(): membaca hasil satu baris demi satu
+rows, err := db.Raw("select id, name from sample").Rows()
+defer rows.Close()
+for rows.Next() {
+	db.ScanRows(rows, &samples)
+}
+```
+
+`Rows()` dan `Row()` juga langsung menjalankan query, jadi sekaligus berperan sebagai aksi.
+
+**Bukan pindah tipe:** `WithContext`, `Session`, `Debug`, `Unscoped`, dan `Begin` tetap mengembalikan `*gorm.DB`, jadi syarat masih bisa disambung. `Transaction(...)` mengembalikan `error`, tapi `tx` di dalamnya tetap `*gorm.DB`.
+
+## Aturan utama: syarat hanya bisa dipasang ke \*gorm.DB
+
+`Where`, `Order`, `Limit`, dan syarat lainnya adalah method milik tipe `*gorm.DB`. Setiap syarat juga **mengembalikan** `*gorm.DB`, jadi hasilnya bisa langsung diberi syarat lagi. Inilah alasan kita bisa menulis `.Where(...).Order(...).Limit(...)` berderet.
+
+`db` dan `tx` (di dalam `Transaction`) sama-sama bertipe `*gorm.DB`, jadi aturannya sama.
+
+Begitu yang kamu pegang **bukan** `*gorm.DB` lagi, syarat tidak bisa dipasang.
+
+### Contoh dengan Association
+
+```go
+db.Model(&product).Where("first_name LIKE ?", "Joko%").Association("LikedByUsers").Find(&users)
+```
+
+| Bagian | Yang kamu pegang setelahnya | Syarat masih bisa? |
+| --- | --- | --- |
+| `db` | `*gorm.DB` | Bisa |
+| `.Model(&product)` | `*gorm.DB` | Bisa |
+| `.Where(...)` | `*gorm.DB` | Bisa |
+| `.Association("LikedByUsers")` | `*gorm.Association` | **Tidak** |
+| `.Find(&users)` | `error` | Tidak, sudah selesai |
+
+Jadi `Where` harus ditaruh **sebelum** `Association`. Kalau ditaruh sesudahnya, Go langsung menolak:
+
+```go
+db.Model(&product).Association("LikedByUsers").Where("first_name LIKE ?", "Joko%").Find(&users)
+// error: type *gorm.Association has no field or method Where
+```
+
+`*gorm.Association` hanya punya method aksi: `Find`, `Append`, `Delete`, `Replace`, `Clear`, dan `Count`. Satu-satunya pengecualian adalah `Unscoped()`, yang mengembalikan `*gorm.Association` lagi.
+
+### Jangan pasang syarat setelah aksi
+
+```go
+db.Find(&users).Where("id = ?", "1") // bisa di-compile, tapi Where tidak berpengaruh
+```
+
+`Find` sudah mengirim `SELECT * FROM users` lebih dulu, jadi `users` berisi **semua** user. `Where` yang ditulis sesudahnya sudah terlambat.
+
+### Cara cek tipe di VS Code
+
+Arahkan kursor (hover) ke nama method. Bagian paling akhir dari tulisan yang muncul adalah tipe yang dikembalikan:
+
+```go
+func (db *gorm.DB) Where(query interface{}, args ...interface{}) (tx *gorm.DB)
+//                                                               ^ mengembalikan *gorm.DB
+func (db *gorm.DB) Association(column string) *gorm.Association
+//                                            ^ mengembalikan *gorm.Association
+```
+
+`(tx *gorm.DB)` artinya method itu mengembalikan `*gorm.DB`. `tx` hanya nama. Kalau yang dikembalikan `*gorm.DB`, syarat masih bisa disambung di belakangnya.
+
+## Apa yang dikembalikan aksi
+
+| Aksi | Mengembalikan | Cara ambil hasilnya |
+| --- | --- | --- |
+| `db.Find`, `First`, `Create`, `Save`, `Updates`, `Delete`, `Count`, `Scan`, `Exec` | `*gorm.DB` | `.Error` untuk error, `.RowsAffected` untuk jumlah baris |
+| `Association(...)` + `Find`, `Append`, `Delete`, `Replace`, `Clear` | `error` | Langsung `err := ...` |
+| `Association(...).Count()` | `int64` | Langsung `total := ...` |
+| `db.Transaction(...)` | `error` | Langsung `err := ...` |
+
+```go
+result := db.Create(&user)
+result.Error        // nil kalau berhasil
+result.RowsAffected // jumlah baris yang ditulis
+
+err := db.Model(&product).Association("LikedByUsers").Append(&user)
+total := db.Model(&product).Association("LikedByUsers").Count()
+```
+
+Aksi milik `db` mengembalikan `*gorm.DB` hanya supaya kamu bisa membaca `.Error` dan `.RowsAffected`, bukan untuk diberi syarat lagi.

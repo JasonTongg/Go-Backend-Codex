@@ -1,0 +1,131 @@
+Satu struct = satu tabel. Pengaturan kolom ditulis di tag `gorm:"..."`, dipisah titik koma.
+
+```go
+type Name struct {
+	FirstName  string `gorm:"column:first_name"`
+	MiddleName string `gorm:"column:middle_name"`
+	LastName   string `gorm:"column:last_name"`
+}
+
+type User struct {
+	ID          string    `gorm:"primary_key;column:id;<-:create"`
+	Password    string    `gorm:"column:password"`
+	Name        Name      `gorm:"embedded"`
+	CreatedAt   time.Time `gorm:"column:created_at;autoCreateTime;<-:create"`
+	UpdatedAt   time.Time `gorm:"column:updated_at;autoCreateTime;autoUpdateTime"`
+	Information string    `gorm:"-"`
+}
+
+func (u *User) TableName() string {
+	return "users"
+}
+```
+
+| Tag | Arti |
+| --- | --- |
+| `column:first_name` | Nama kolom di database |
+| `primaryKey` (atau `primary_key`) | Primary key; dipakai `First`, `Last`, `Save`, `Delete` |
+| `autoIncrement` | Nilai dibuat MySQL; setelah `Create`, GORM mengisinya balik ke struct |
+| `embedded` | Field struct lain (`Name`) disimpan sebagai kolom di tabel yang sama |
+| `-` | Diabaikan, tidak disimpan dan tidak dibaca |
+| `<-:create` | Hanya boleh ditulis saat INSERT, diabaikan saat UPDATE |
+| `autoCreateTime` | Diisi waktu sekarang saat INSERT |
+| `autoUpdateTime` | Diisi waktu sekarang saat INSERT dan UPDATE |
+| `autoCreateTime:milli` | Untuk field `int64`: diisi Unix timestamp dalam milidetik |
+| `size:100` | Panjang kolom saat AutoMigrate (`varchar(100)`); tanpa ini `string` jadi `longtext` |
+
+`autoCreateTime` / `autoUpdateTime` hanya bekerja untuk field `time.Time` atau integer. Pada field `string` tag ini diabaikan dan kolom tetap kosong.
+
+**Nama tabel:** tanpa `TableName()`, GORM memakai nama struct dalam snake\_case jamak: `User` → `users`, `OrderDetail` → `order_details`. Untuk tabel seperti `sample` (bukan `samples`), wajib buat `TableName()`.
+
+## Kapan pakai `db.Model()`
+
+GORM perlu tahu tabelnya, dan ia menebak dari **variabel yang kamu kirim** (yang pakai `&`).
+
+**Apa yang dimaksud "variabel"?** Variabel adalah **wadah** yang kamu berikan ke GORM dengan `&`: tempat GORM menaruh hasil query, atau data yang mau disimpan. Letaknya di dalam kurung method terakhir (`Find`, `First`, `Take`, `Count`, `Create`, `Save`).
+
+```go
+var users []User                // buat variabel users, tipenya []User
+db.Find(&users)                 // &users = variabel yang dikirim, tipenya []User → GORM tahu: tabel users
+
+var count int64                 // buat variabel count, tipenya int64 (angka)
+db.Model(&User{}).Count(&count) // &count = variabel yang dikirim, tipenya int64 → angka tidak punya tabel, jadi perlu Model
+
+user := User{ID: "1"}           // buat variabel user, tipenya User
+db.Create(&user)                // &user = variabel yang dikirim, tipenya User → GORM tahu: tabel users
+```
+
+Jadi GORM melihat **tipe** variabel itu (`[]User`, `User`, `int64`, `UserResponse`), lalu mencari tabel dari tipe tersebut. Kalau tipenya bukan model, GORM tidak tahu tabelnya.
+
+**Aturannya cuma satu:** apakah variabel itu struct model, yaitu struct yang punya tabel sendiri seperti `User` atau `Wallet`?
+
+- **Ya** → tidak perlu `Model`. GORM sudah tahu tabelnya.
+- **Bukan model, atau tidak ada variabel sama sekali** → pakai `Model` untuk menyebut tabelnya.
+
+| Variabel yang dikirim | Model? | Pakai `Model`? | Contoh |
+| --- | --- | --- | --- |
+| `&users` (`[]User`) | Ya | Tidak | `db.Find(&users)` |
+| `&user` (`User`) | Ya | Tidak | `db.First(&user, "id = ?", "1")` |
+| `&count` (`int64`) | Bukan | Ya | `db.Model(&User{}).Count(&count)` |
+| `&responses` (`[]UserResponse`) | Bukan | Ya | `db.Model(&User{}).Select("id", "first_name").Find(&responses)` |
+| `&result` (`AggregationResult`) | Bukan | Ya | `db.Model(&Wallet{}).Select("sum(balance) as total_balance").Take(&result)` |
+| Tidak ada variabel | — | Ya | `db.Model(&User{}).Where("id = ?", "3").Update("first_name", "x")` |
+
+**Satu pengecualian:** `Association` selalu pakai `Model` berisi data induknya, karena GORM perlu tahu relasi itu milik siapa: `db.Model(&product).Association("LikedByUsers")`.
+
+`db.Model()` berbeda dengan `gorm.Model`. `gorm.Model` adalah struct berisi `ID`, `CreatedAt`, `UpdatedAt`, dan `DeletedAt` untuk di-embed ke model (lihat soft delete di bawah).
+
+## Cara kerja `embedded`
+
+| Di mana | Bentuk data |
+| --- | --- |
+| Kode Go | Bertingkat: `user.Name.FirstName` |
+| Tabel MySQL | Datar: kolom `first_name`, `middle_name`, `last_name` langsung di tabel `users` |
+| JSON (`json.Marshal`) | Bertingkat: `"Name": {"FirstName": "Joko"}`, karena mengikuti bentuk struct Go, bukan tabel |
+
+## Cara membuat soft delete
+
+Soft delete artinya data tidak benar-benar dihapus: kolom `deleted_at` diisi waktu hapus, lalu GORM otomatis menyembunyikan baris itu dari semua query.
+
+**Langkah 1: tabel harus punya kolom `deleted_at` yang boleh NULL**
+
+```sql
+ALTER TABLE todos ADD COLUMN deleted_at TIMESTAMP NULL;
+-- atau langsung di CREATE TABLE: deleted_at TIMESTAMP NULL
+```
+
+**Langkah 2: struct harus punya field bertipe `gorm.DeletedAt`.** Pilih salah satu cara:
+
+```go
+// Cara A: embed gorm.Model
+// isinya ID (uint), CreatedAt, UpdatedAt, DeletedAt; tabel wajib punya keempat kolom itu
+type Todo struct {
+	gorm.Model
+	UserId      string `gorm:"column:user_id"`
+	Title       string `gorm:"column:title"`
+	Description string `gorm:"column:description"`
+}
+
+// Cara B: tulis field DeletedAt sendiri
+type Todo struct {
+	ID        int64          `gorm:"primaryKey;autoIncrement"`
+	Title     string         `gorm:"column:title"`
+	DeletedAt gorm.DeletedAt `gorm:"column:deleted_at;index"`
+}
+```
+
+Tipenya harus `gorm.DeletedAt`, bukan `time.Time`. Dari tipe inilah GORM tahu model ini memakai soft delete.
+
+**Langkah 3: pakai seperti biasa.** SQL yang dihasilkan GORM:
+
+| Kode | SQL |
+| --- | --- |
+| `db.Delete(&todo)` | `UPDATE todos SET deleted_at = '2026-11-25 ...' WHERE id = 1 AND deleted_at IS NULL` |
+| `db.Find(&todos)` | `SELECT * FROM todos WHERE deleted_at IS NULL` |
+| `db.Unscoped().Find(&todos)` | `SELECT * FROM todos` (termasuk yang terhapus) |
+| `db.Unscoped().Delete(&todo)` | `DELETE FROM todos WHERE id = 1` (hapus permanen) |
+| `db.Unscoped().Model(&todo).Update("deleted_at", nil)` | Mengembalikan data yang sudah di-soft-delete |
+
+`First`, `Take`, `Count`, `Update` juga otomatis menambahkan `deleted_at IS NULL`. Untuk melihat atau mengubah baris yang sudah terhapus, selalu pakai `Unscoped()`.
+
+Kolom database yang berkaitan: `default current_timestamp` mengisi waktu saat INSERT, `on update current_timestamp` mengganti waktu otomatis setiap UPDATE yang benar-benar mengubah nilai.

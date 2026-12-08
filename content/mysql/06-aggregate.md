@@ -1,0 +1,179 @@
+**Fungsi agregat** meringkas banyak baris menjadi **satu nilai**. Contohnya: ada berapa pembayaran, berapa totalnya, berapa rata-ratanya, mana yang terkecil dan terbesar.
+
+Dengan `GROUP BY`, ringkasan itu dihitung **per kelompok**. Contohnya bukan "total semua pembayaran", tapi "total pembayaran untuk setiap merchant".
+
+## Fungsi agregat
+
+Tanpa `GROUP BY`, fungsi agregat meringkas seluruh tabel menjadi satu baris hasil.
+
+```sql
+SELECT
+    COUNT(*)     AS total_payment,   -- jumlah baris
+    SUM(amount)  AS sum_amount,
+    AVG(amount)  AS avg_amount,
+    MAX(amount)  AS highest_amount,
+    MIN(amount)  AS lowest_amount
+FROM payments;
+```
+
+| Fungsi | Menghitung |
+| --- | --- |
+| `COUNT(*)` | semua baris, termasuk yang berisi NULL |
+| `COUNT(kolom)` | baris yang kolomnya **bukan NULL** |
+| `COUNT(DISTINCT kolom)` | jumlah nilai unik yang bukan NULL |
+| `SUM(kolom)` | total. Hasilnya **NULL** kalau tidak ada baris sama sekali |
+| `AVG(kolom)` | rata-rata, NULL diabaikan (tidak dihitung) |
+| `MIN(kolom)`, `MAX(kolom)` | terkecil / terbesar, berlaku juga untuk tanggal dan teks |
+| `GROUP_CONCAT(kolom)` | gabung nilai jadi satu teks |
+
+Perbedaan `COUNT(*)` dan `COUNT(kolom)` terlihat sepele, tapi sangat menentukan hasil saat memakai `LEFT JOIN` (lihat bagian conditional aggregation di bawah, dan bab 16). Contoh singkatnya: merchant yang belum punya pembayaran tetap muncul satu baris di `LEFT JOIN`, dengan kolom `p.id` berisi NULL. `COUNT(*)` menghitung baris itu (hasil 1), sedangkan `COUNT(p.id)` tidak (hasil 0, yang benar).
+
+## `GROUP BY`
+
+`GROUP BY` mengumpulkan baris yang nilainya sama ke dalam satu kelompok, lalu fungsi agregat dihitung untuk setiap kelompok. Hasilnya satu baris per kelompok.
+
+Ilustrasi dengan tabel `payments` kecil:
+
+```text
+payments                          hasil GROUP BY merchant_id
+id | merchant_id | amount         merchant_id | COUNT(*) | SUM(amount)
+1  | 1           | 1000           1           | 2        | 3000
+2  | 1           | 2000           2           | 1        | 1500
+3  | 2           | 1500
+```
+
+Baris id 1 dan 2 punya `merchant_id` yang sama, jadi digabung menjadi satu kelompok.
+
+```sql
+SELECT category_id, COUNT(*) AS total_product, SUM(stock) AS total_stock
+FROM products
+GROUP BY category_id;
+
+-- beberapa kolom
+SELECT merchant_id, status, COUNT(*), SUM(amount)
+FROM payments
+GROUP BY merchant_id, status;
+```
+
+Kalau `GROUP BY` berisi beberapa kolom, satu kelompok = satu **kombinasi** nilai. Contohnya (merchant 1, success) dan (merchant 1, failed) adalah dua kelompok berbeda.
+
+**Aturan penting:** setiap kolom di `SELECT` harus ada di `GROUP BY`, atau dibungkus fungsi agregat. MySQL 8 menegakkan aturan ini lewat mode `ONLY_FULL_GROUP_BY`:
+
+```sql
+-- ERROR: name tidak di GROUP BY dan tidak diagregasi
+SELECT category_id, name, COUNT(*) FROM products GROUP BY category_id;
+```
+
+Alasannya masuk akal. Satu kategori berisi banyak produk dengan nama berbeda-beda. Kalau hasilnya hanya satu baris per kategori, nama produk mana yang harus ditampilkan? MySQL tidak bisa memilih, jadi query ditolak.
+
+Pengecualian: kolom yang pasti hanya punya satu nilai per kelompok. Kalau `GROUP BY m.id` (primary key), maka setiap kelompok pasti hanya berisi satu merchant, jadi `m.name` boleh ditampilkan.
+
+**Group by id, bukan nama.** Dua merchant bisa saja punya nama yang sama. `GROUP BY m.name` akan menggabungkan keduanya jadi satu baris, dan totalnya tercampur. Tulis `GROUP BY m.id, m.name`.
+
+## `HAVING`: filter setelah dikelompokkan
+
+`WHERE` tidak bisa menyaring berdasarkan hasil agregat, karena `WHERE` jalan **sebelum** pengelompokan (lihat urutan eksekusi di bab 4). Saat `WHERE` jalan, `COUNT(*)` belum dihitung. Untuk menyaring kelompok berdasarkan hasil agregat, pakai `HAVING`.
+
+```sql
+-- user dengan lebih dari 1 transaksi
+SELECT user_id, COUNT(*) AS total_transaksi
+FROM orders
+GROUP BY user_id
+HAVING COUNT(*) > 1;
+
+-- merchant dengan total sukses di atas 3000
+SELECT m.id, m.name, SUM(p.amount) AS total
+FROM payments p
+JOIN merchants m ON m.id = p.merchant_id
+WHERE p.status = 'success'          -- filter BARIS sebelum grouping
+GROUP BY m.id, m.name
+HAVING SUM(p.amount) > 3000;        -- filter KELOMPOK setelah grouping
+```
+
+Pada contoh kedua, urutannya:
+
+1. `WHERE p.status = 'success'`: buang dulu pembayaran yang tidak sukses.
+2. `GROUP BY m.id, m.name`: kelompokkan per merchant, lalu hitung `SUM`.
+3. `HAVING SUM(p.amount) > 3000`: buang merchant yang totalnya 3000 ke bawah.
+
+| | `WHERE` | `HAVING` |
+| --- | --- | --- |
+| Kapan | sebelum `GROUP BY` | sesudah `GROUP BY` |
+| Menyaring | baris | kelompok |
+| Boleh pakai agregat (`SUM`, `COUNT`) | tidak | ya |
+
+Kondisi yang tidak butuh agregat sebaiknya ditaruh di `WHERE`. Dengan begitu baris yang tidak perlu sudah dibuang sebelum dihitung, jadi lebih cepat.
+
+Gampangnya: `WHERE` menyaring **baris**, `HAVING` menyaring **hasil hitungan per kelompok**.
+
+## Conditional aggregation
+
+Teknik ini menghitung beberapa kondisi sekaligus dalam satu query. Contohnya: untuk setiap merchant, berapa pembayaran total, berapa yang sukses, berapa yang gagal. Tanpa teknik ini, kita perlu satu query terpisah untuk setiap status.
+
+Caranya: taruh `CASE` di dalam fungsi agregat, sehingga hanya baris yang cocok yang ikut dihitung.
+
+```sql
+SELECT
+    m.id,
+    m.name,
+    COUNT(p.id)                                         AS total_payment,
+    COUNT(CASE WHEN p.status = 'success' THEN 1 END)    AS total_success,
+    COUNT(CASE WHEN p.status = 'failed'  THEN 1 END)    AS total_failed,
+    SUM(CASE WHEN p.status = 'success' THEN p.amount ELSE 0 END) AS success_amount
+FROM merchants m
+LEFT JOIN payments p ON p.merchant_id = m.id
+GROUP BY m.id, m.name;
+```
+
+Versi singkat khas MySQL. Di MySQL, perbandingan seperti `p.status = 'success'` menghasilkan angka 1 (benar) atau 0 (salah), jadi bisa langsung dijumlahkan:
+
+```sql
+SUM(p.status = 'success')                       -- jumlah sukses
+SUM(IF(p.status = 'success', p.amount, 0))       -- nominal sukses
+AVG(p.status = 'success') * 100                  -- persentase sukses
+```
+
+`AVG` dari deretan 1 dan 0 sama dengan persentase yang bernilai 1. Contohnya 1, 0, 1, 1 → rata-rata 0,75 → 75% sukses.
+
+Jebakan yang perlu diingat:
+
+- `COUNT(CASE WHEN ... THEN 1 END)`: tanpa `ELSE`, baris yang tidak cocok menjadi NULL dan tidak dihitung. **Jangan** tulis `ELSE 0` di `COUNT`, karena 0 bukan NULL dan tetap ikut dihitung. Hasilnya jadi sama dengan jumlah semua baris.
+- Di `SUM`, pakai `ELSE 0` supaya hasilnya 0, bukan NULL.
+
+## `COALESCE` untuk hasil agregat yang kosong
+
+Kategori yang belum punya produk menghasilkan `SUM(...) = NULL`, bukan 0. Supaya tampil 0, bungkus dengan `COALESCE` (bab 5):
+
+```sql
+SELECT c.name, COUNT(p.id) AS jumlah_produk, COALESCE(SUM(p.stock), 0) AS total_stok
+FROM categories c
+LEFT JOIN products p ON p.category_id = c.id
+GROUP BY c.id, c.name;
+```
+
+## `GROUP_CONCAT`
+
+`GROUP_CONCAT` menggabungkan nilai dari banyak baris dalam satu kelompok menjadi satu teks. Contohnya daftar nama produk dalam satu order.
+
+```sql
+SELECT o.id, GROUP_CONCAT(p.name ORDER BY p.name SEPARATOR ', ') AS produk
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+-- 1 | Keyboard Mechanical, Mouse Wireless
+```
+
+Panjang hasilnya dibatasi `group_concat_max_len` (default 1024 byte). Kalau lebih panjang, hasilnya **terpotong diam-diam** tanpa error. Naikkan batasnya kalau perlu: `SET SESSION group_concat_max_len = 100000;`.
+
+## `WITH ROLLUP`: subtotal dan grand total (jarang dipakai)
+
+`WITH ROLLUP` menambahkan baris subtotal dan total keseluruhan ke hasil `GROUP BY`, mirip laporan di Excel.
+
+```sql
+SELECT merchant_id, status, SUM(amount)
+FROM payments
+GROUP BY merchant_id, status WITH ROLLUP;
+```
+
+MySQL menambah baris subtotal untuk setiap `merchant_id` dan satu baris total keseluruhan di akhir. Di baris tambahan itu, kolom yang dirangkum berisi `NULL` (misalnya `status` bernilai `NULL` di baris subtotal merchant). Fungsi `GROUPING(kolom)` mengembalikan 1 untuk baris subtotal seperti itu, berguna untuk memberi label "TOTAL".

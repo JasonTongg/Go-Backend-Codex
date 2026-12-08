@@ -1,0 +1,161 @@
+**Fungsi agregat** adalah fungsi yang meringkas banyak baris jadi satu nilai, misalnya `COUNT` (jumlah baris) atau `SUM` (total). `GROUP BY` membuat ringkasan itu per kelompok, misalnya total penjualan per merchant.
+
+Cara kerjanya sama seperti di MySQL. Perbedaan utamanya:
+
+- PostgreSQL punya **`FILTER`** untuk menghitung dengan syarat (misalnya "hitung yang sukses saja").
+- Ada `string_agg` dan `array_agg` untuk menggabungkan banyak nilai.
+- Aturan `GROUP BY` **selalu ketat** dan tidak bisa dimatikan.
+
+## Fungsi agregat
+
+```sql
+SELECT COUNT(*), COUNT(phone), COUNT(DISTINCT customer_id),
+       SUM(amount), AVG(amount), MIN(amount), MAX(amount)
+FROM payments;
+```
+
+| Fungsi | Catatan |
+| --- | --- |
+| `COUNT(*)` vs `COUNT(kolom)` | sama dengan MySQL: `COUNT(*)` menghitung semua baris, `COUNT(kolom)` tidak menghitung yang NULL |
+| `SUM(int)` | hasilnya `bigint`. `SUM(bigint)` dan `SUM(numeric)` hasilnya `numeric` |
+| `AVG(int)` | hasilnya `numeric` dengan banyak angka di belakang koma, jadi bungkus dengan `round(..., 2)` |
+| `bool_and(x)`, `bool_or(x)` | apakah **semua** true / apakah **ada** yang true |
+| `string_agg(teks, sep)` | gabung banyak teks jadi satu (MySQL: `GROUP_CONCAT`) |
+| `array_agg(x)` | kumpulkan banyak nilai jadi satu array |
+| `jsonb_agg(x)`, `jsonb_object_agg(k, v)` | kumpulkan jadi JSON |
+| `percentile_cont(0.5) WITHIN GROUP (ORDER BY x)` | median (nilai tengah) |
+| `mode() WITHIN GROUP (ORDER BY x)` | nilai yang paling sering muncul |
+
+## `GROUP BY` dan `HAVING`
+
+`GROUP BY` mengelompokkan baris, lalu fungsi agregat dihitung per kelompok. `HAVING` menyaring kelompoknya **setelah** dihitung (kalau `WHERE` menyaring baris **sebelum** dikelompokkan).
+
+Contoh: total pembayaran sukses per merchant, hanya yang totalnya di atas 3000.
+
+```sql
+SELECT m.id, m.name, SUM(p.amount) AS total
+FROM merchants m
+JOIN payments p ON p.merchant_id = m.id
+WHERE p.status = 'success'
+GROUP BY m.id                      -- m.name boleh karena m.id primary key
+HAVING SUM(p.amount) > 3000;       -- alias "total" TIDAK boleh dipakai di HAVING
+```
+
+Aturan yang perlu diingat:
+
+- **Setiap kolom di `SELECT` harus ada di `GROUP BY`, atau dibungkus fungsi agregat.**
+  - Di MySQL, aturan ini (`ONLY_FULL_GROUP_BY`) bisa dimatikan.
+  - Di PostgreSQL, aturan ini **selalu berlaku** dan tidak bisa dimatikan.
+- **Pengecualian:** kalau primary key tabel ada di `GROUP BY`, kolom lain dari tabel itu boleh di `SELECT`. Di contoh, `m.name` boleh karena `m.id` adalah primary key. Satu `id` pasti punya satu `name`, jadi tidak ada keraguan.
+- **`GROUP BY 1, 2`** artinya kelompokkan berdasarkan kolom ke-1 dan ke-2 di `SELECT`. Praktis untuk query cepat.
+- **Di `HAVING`, tulis ulang rumusnya** (`SUM(p.amount)`). Alias seperti `total` tidak dikenali di sana.
+
+## `FILTER`: agregasi bersyarat
+
+Masalah yang sering muncul: dalam satu query, kita ingin menghitung beberapa hal sekaligus. Misalnya per merchant: jumlah semua payment, jumlah yang sukses, jumlah yang gagal, dan total uang yang sukses.
+
+- **Di MySQL**, caranya dengan `CASE` di dalam agregat, misalnya `SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END)`. Panjang dan susah dibaca.
+- **Di PostgreSQL**, ada `FILTER (WHERE ...)`. Ini fitur standar SQL yang tidak ada di MySQL, dan jauh lebih rapi.
+
+```sql
+SELECT
+    m.id, m.name,
+    COUNT(p.id)                                          AS total,
+    COUNT(*) FILTER (WHERE p.status = 'success')         AS success_count,
+    COUNT(*) FILTER (WHERE p.status = 'failed')          AS failed_count,
+    COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_amount
+FROM merchants m
+LEFT JOIN payments p ON p.merchant_id = m.id
+GROUP BY m.id, m.name;
+```
+
+Cara bacanya: `COUNT(*) FILTER (WHERE p.status = 'success')` artinya "hitung baris, tapi **hanya** yang statusnya `success`".
+
+`FILTER (WHERE ...)` bisa dipasang di agregat apa pun: `COUNT`, `SUM`, `AVG`, `string_agg`, `array_agg`. Juga bisa di agregat yang dipakai sebagai window, misalnya `SUM(...) FILTER (WHERE ...) OVER (...)`. Tapi window function murni seperti `row_number()` atau `lag()` **tidak** menerima `FILTER`.
+
+### Trik MySQL `SUM(status = 'success')` tidak jalan
+
+Di MySQL, orang sering menulis `SUM(status = 'success')` untuk menghitung yang sukses. Ini jalan karena di MySQL hasil perbandingan adalah angka 1 atau 0.
+
+Di PostgreSQL, hasil perbandingan adalah `boolean` (true/false), bukan angka. Jadi `SUM` tidak bisa menjumlahkannya:
+
+```sql
+SUM(status = 'success')                 -- ERROR: function sum(boolean) does not exist
+SUM((status = 'success')::int)          -- jalan
+COUNT(*) FILTER (WHERE status = 'success')   -- paling jelas
+AVG((status = 'success')::int)          -- rasio sukses 0–1
+```
+
+- Cara 1: ubah boolean jadi angka dengan `::int` (true = 1, false = 0).
+- Cara 2 (paling jelas): pakai `FILTER`.
+- `AVG((status = 'success')::int)` memberi rasio sukses antara 0 dan 1. Contohnya 0.75 artinya 75% sukses.
+
+**Aman dipakai dengan `LEFT JOIN`:** merchant yang belum punya payment tetap muncul dengan baris berisi NULL. Baris NULL itu tidak memenuhi syarat `WHERE` di filter, jadi `COUNT(*) FILTER (...)` untuk merchant itu hasilnya 0, bukan 1.
+
+## `string_agg` dan `array_agg`
+
+Dipakai untuk menggabungkan banyak nilai dari satu kelompok jadi satu. Contoh: untuk setiap order, tampilkan daftar nama produknya dalam satu baris.
+
+```sql
+SELECT o.id,
+       string_agg(p.name, ', ' ORDER BY p.name)  AS produk,
+       array_agg(p.id ORDER BY p.id)            AS product_ids
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+-- 1 | Keyboard Mechanical, Mouse Wireless | {1,2}
+```
+
+- `string_agg(p.name, ', ' ORDER BY p.name)`: gabungkan nama produk dengan pemisah koma, urut berdasarkan nama.
+- `array_agg(p.id ORDER BY p.id)`: kumpulkan id produk jadi array `{1,2}`.
+
+Perbedaan dengan `GROUP_CONCAT` di MySQL:
+
+- **Tidak ada batas panjang.** Di MySQL, hasil `GROUP_CONCAT` dipotong kalau melebihi `group_concat_max_len`.
+- **Argumennya harus `text`.** Kalau mau menggabungkan angka, cast dulu: `string_agg(id::text, ',')`.
+
+## `COALESCE` untuk hasil kosong
+
+Sama dengan MySQL: `SUM` dari nol baris hasilnya NULL, bukan 0. Contohnya kategori yang belum punya produk sama sekali. Bungkus dengan `COALESCE(..., 0)` supaya hasilnya 0:
+
+```sql
+SELECT c.name, COUNT(p.id) AS jumlah_produk, COALESCE(SUM(p.stock), 0) AS total_stok
+FROM categories c
+LEFT JOIN products p ON p.category_id = c.id
+GROUP BY c.id, c.name;
+```
+
+`COUNT(p.id)` tidak perlu `COALESCE`, karena `COUNT` memang sudah memberi 0 kalau tidak ada data.
+
+## `ROLLUP`, `CUBE`, `GROUPING SETS` (lanjutan, boleh dilewati dulu)
+
+Fitur ini dipakai untuk laporan yang butuh **subtotal dan total** dalam satu query, seperti tabel di Excel yang punya baris "Total" di bawahnya.
+
+```sql
+-- subtotal per merchant + grand total (MySQL: WITH ROLLUP)
+SELECT merchant_id, status, SUM(amount)
+FROM payments
+GROUP BY ROLLUP (merchant_id, status);
+
+-- semua kombinasi subtotal
+GROUP BY CUBE (merchant_id, status);
+
+-- pilih sendiri kombinasi yang diinginkan dalam satu query
+GROUP BY GROUPING SETS ((merchant_id), (status), ());
+```
+
+- **`ROLLUP (merchant_id, status)`**: total per merchant per status, lalu subtotal per merchant, lalu grand total. Di MySQL namanya `WITH ROLLUP`.
+- **`CUBE (merchant_id, status)`**: semua kombinasi subtotal: per merchant, per status, per keduanya, dan grand total.
+- **`GROUPING SETS (...)`**: pilih sendiri kombinasi yang diinginkan. Contoh di atas: subtotal per merchant, subtotal per status, dan grand total (`()`).
+
+Di baris subtotal, kolom yang "dirangkum" berisi NULL. Untuk memberi label yang jelas, pakai `GROUPING(kolom)`. Nilainya 1 kalau baris itu adalah baris subtotal untuk kolom tersebut:
+
+```sql
+SELECT CASE WHEN GROUPING(merchant_id) = 1 THEN 'TOTAL' ELSE merchant_id::text END AS merchant,
+       SUM(amount)
+FROM payments
+GROUP BY ROLLUP (merchant_id);
+```
+
+Hasilnya, baris grand total diberi label `TOTAL`, bukan NULL.

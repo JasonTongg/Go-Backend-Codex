@@ -1,0 +1,203 @@
+Banyak fungsi di PostgreSQL namanya sama dengan MySQL. Tapi beberapa yang paling sering dipakai ternyata berbeda:
+
+- menggabungkan teks pakai `||`
+- mengubah tipe data (cast) pakai `::`
+- mengolah tanggal pakai `date_trunc`, `EXTRACT`, dan `to_char`
+- **tidak ada** `IF()` dan `IFNULL()`
+
+## Cast: `::`
+
+**Cast** artinya mengubah nilai dari satu tipe ke tipe lain, misalnya teks `'123'` menjadi angka `123`. Di PostgreSQL, cara singkatnya adalah menulis `::` lalu nama tipenya.
+
+```sql
+SELECT '123'::INTEGER;            -- 123
+SELECT '2026-03-01'::DATE;
+SELECT now()::DATE;               -- buang jam
+SELECT price::TEXT FROM products;
+SELECT CAST('123' AS INTEGER);    -- standar SQL, sama saja
+```
+
+`::` dan `CAST(... AS ...)` hasilnya sama. `::` hanya cara tulis yang lebih pendek.
+
+Kenapa cast lebih sering dibutuhkan di PostgreSQL?
+
+- **Di MySQL**, tipe data sering diubah otomatis. Angka dan teks bisa dicampur begitu saja.
+- **Di PostgreSQL**, aturan tipe jauh lebih ketat. `WHERE id = '5'` masih diterima, karena `'5'` di situ belum punya tipe pasti, jadi PostgreSQL menyesuaikan. Tapi menggabungkan angka dengan teks, atau membandingkan dua tipe berbeda, sering harus di-cast secara eksplisit (ditulis sendiri).
+
+## Fungsi string
+
+Fungsi untuk mengolah teks:
+
+| Fungsi | Contoh | Hasil |
+| --- | --- | --- |
+| `a \|\| b` | `'Customer #' \|\| 1 \|\| ': ' \|\| name` | `Customer #1: Alice` |
+| `concat(a, b, ...)` | `concat('a', NULL, 'b')` | `ab` (NULL diabaikan) |
+| `concat_ws(sep, ...)` | `concat_ws(' ', first, middle, last)` | gabung dengan pemisah |
+| `upper`, `lower`, `initcap` | `initcap('joko morro')` | `Joko Morro` |
+| `length(s)` / `char_length(s)` | `length('é')` | `1` (jumlah **karakter**, beda dengan MySQL) |
+| `octet_length(s)` | `octet_length('é')` | `2` (jumlah byte) |
+| `trim`, `ltrim`, `rtrim`, `btrim` | `trim('  08 ')` | `08` |
+| `substring(s from 1 for 5)` / `substr(s, 1, 5)` | | ambil sebagian teks |
+| `left(s, n)`, `right(s, n)` | `right('4111222233334444', 4)` | `4444` |
+| `split_part(s, delim, n)` | `split_part('alice@x.com', '@', 2)` | `x.com` |
+| `replace(s, a, b)` | | ganti teks a dengan b |
+| `position(sub in s)` / `strpos(s, sub)` | `strpos('a@b.com', '@')` | `2` |
+| `lpad(s, n, pad)` | `lpad('7', 4, '0')` | `0007` |
+| `regexp_replace(s, pola, ganti, 'g')` | `regexp_replace('08-12 3', '\D', '', 'g')` | `08123` |
+| `string_agg(col, sep)` | bab 6 | setara `GROUP_CONCAT` |
+| `format('%s: %s', a, b)` | | seperti `sprintf` |
+
+Beberapa contoh di tabel dijelaskan:
+
+- `split_part('alice@x.com', '@', 2)`: potong teks di setiap `@`, lalu ambil potongan ke-2.
+- `regexp_replace(..., '\D', '', 'g')`: hapus semua yang **bukan** angka (`\D`). `'g'` artinya ganti semua, bukan hanya yang pertama.
+
+Tiga perbedaan dengan MySQL yang perlu diingat:
+
+1. **`||` dengan NULL hasilnya NULL.** `'a' || NULL` = NULL. Kalau ingin NULL diabaikan, pakai `concat()`.
+2. **Arti `||` berbeda.** Di MySQL, `||` adalah `OR` (logika "atau"), kecuali di mode tertentu. Di PostgreSQL, `||` adalah penggabung teks.
+3. **`length` menghitung karakter.** Di PostgreSQL, `length('é')` = 1. Di MySQL, `LENGTH` menghitung byte, jadi hasilnya 2.
+
+## Fungsi angka
+
+| Fungsi | Contoh | Catatan |
+| --- | --- | --- |
+| `round(x, d)` | `round(12.345::numeric, 2)` | `round(double, d)` **tidak ada**: cast ke `numeric` dulu |
+| `floor`, `ceil`, `trunc(x, d)`, `abs` | | bulatkan ke bawah, ke atas, potong desimal, nilai mutlak |
+| `div(a, b)` | `div(17000, 1000)` | `17` (hasil bagi bulat) |
+| `a % b` / `mod(a, b)` | `10 % 3` | `1` (sisa bagi) |
+| `greatest`, `least` | `greatest(0, balance - 100)` | nilai terbesar / terkecil dari daftar |
+| `random()` | | angka acak 0–1 |
+
+**Jebakan:** `round(nilai, 2)` hanya bisa untuk tipe `numeric`. Kalau nilainya `double precision` (angka desimal biasa), cast dulu ke `numeric`.
+
+```sql
+SELECT round(AVG(price), 2) FROM products;                  -- AVG integer → numeric, aman
+SELECT round((total::numeric / count) * 100, 2) FROM ...;   -- cast supaya tidak dibagi bulat
+```
+
+- Baris pertama aman, karena `AVG` dari kolom integer hasilnya sudah `numeric`.
+- Baris kedua: `total` di-cast ke `numeric` supaya pembagiannya tidak dibulatkan (ingat, di PostgreSQL integer dibagi integer hasilnya integer).
+
+## Tanggal dan waktu
+
+Bagian ini berisi cara mengambil waktu sekarang, mengambil bagian tanggal (tahun, bulan, hari), dan menghitung dengan tanggal.
+
+```sql
+SELECT now();                -- timestamptz: awal transaksi
+SELECT CURRENT_DATE;         -- tanpa tanda kurung
+SELECT CURRENT_TIMESTAMP;    -- sama dengan now()
+SELECT clock_timestamp();    -- waktu nyata saat dipanggil (berubah di dalam transaksi)
+
+SELECT EXTRACT(YEAR FROM created_at),
+       EXTRACT(MONTH FROM created_at),
+       EXTRACT(DOW FROM created_at),        -- 0 = Minggu
+       date_part('day', created_at),
+       created_at::date
+FROM payments;
+```
+
+Perbedaan `now()` dan `clock_timestamp()`:
+
+- `now()` (dan `CURRENT_TIMESTAMP`) memberi waktu **saat transaction dimulai**. Dipanggil berkali-kali di transaction yang sama, hasilnya tetap sama.
+- `clock_timestamp()` memberi waktu **saat itu juga**, jadi bisa berubah walaupun masih di transaction yang sama.
+
+`EXTRACT(... FROM ...)` mengambil satu bagian dari tanggal. Untuk `DOW` (day of week, hari dalam minggu), 0 = Minggu.
+
+Tabel padanan dengan MySQL:
+
+| Kebutuhan | PostgreSQL | MySQL |
+| --- | --- | --- |
+| tambah waktu | `now() + INTERVAL '7 days'` | `DATE_ADD(NOW(), INTERVAL 7 DAY)` |
+| kurangi waktu | `now() - INTERVAL '30 minutes'` | `NOW() - INTERVAL 30 MINUTE` |
+| selisih hari (date) | `date '2026-03-10' - date '2026-03-01'` → `9` | `DATEDIFF(a, b)` |
+| selisih timestamp | `a - b` → `interval` | `TIMESTAMPDIFF` |
+| umur | `age(birth_date)` → `25 years 3 mons` | `TIMESTAMPDIFF(YEAR, ...)` |
+| awal bulan/hari | `date_trunc('month', created_at)` | `DATE_FORMAT(x, '%Y-%m-01')` |
+| format | `to_char(created_at, 'YYYY-MM')` | `DATE_FORMAT(x, '%Y-%m')` |
+| ubah teks jadi tanggal (parse) | `to_date('01/03/2026', 'DD/MM/YYYY')`, `to_timestamp(...)` | `STR_TO_DATE` |
+| epoch (jumlah detik sejak 1970) | `EXTRACT(EPOCH FROM ts)`, `to_timestamp(1772323200)` | `UNIX_TIMESTAMP`, `FROM_UNIXTIME` |
+| akhir bulan | `(date_trunc('month', d) + INTERVAL '1 month - 1 day')::date` | `LAST_DAY` |
+| deret tanggal | `generate_series('2026-03-01'::date, '2026-03-07', '1 day')` | `WITH RECURSIVE` |
+
+Hal yang enak di PostgreSQL: tanggal bisa langsung dijumlah dan dikurangi dengan operator biasa (`+`, `-`). Tanggal dikurangi tanggal hasilnya jumlah hari. Timestamp dikurangi timestamp hasilnya `interval` (lama waktu).
+
+Kode format `to_char` yang sering dipakai:
+
+| Kode | Arti | Contoh |
+| --- | --- | --- |
+| `YYYY` | tahun | 2026 |
+| `MM` | bulan (angka) | 03 |
+| `DD` | tanggal | 01 |
+| `HH24` | jam (00–23) | 14 |
+| `MI` | menit | 05 |
+| `SS` | detik | 09 |
+| `Mon`, `Month` | nama bulan (singkat, panjang) | Mar, March |
+| `Day` | nama hari | Sunday |
+
+Contoh pemakaian:
+
+```sql
+-- total sukses per bulan
+SELECT date_trunc('month', created_at) AS bulan, SUM(amount)
+FROM payments
+WHERE status = 'success'
+GROUP BY 1          -- 1 = kolom pertama di SELECT
+ORDER BY 1;
+
+-- berapa hari sejak dibuat
+SELECT id, CURRENT_DATE - created_at::date AS days_passed FROM payments;
+```
+
+- `GROUP BY 1` dan `ORDER BY 1` artinya "kelompokkan/urutkan berdasarkan kolom pertama di `SELECT`", supaya tidak perlu menulis ulang `date_trunc(...)`.
+- `CURRENT_DATE - created_at::date`: tanggal dikurangi tanggal, hasilnya jumlah hari.
+
+**Kapan pakai `date_trunc`, kapan `to_char`:**
+
+- `date_trunc` membulatkan waktu ke awal bulan/hari dan hasilnya tetap **timestamp** (misalnya `2026-03-01 00:00:00`). Cocok untuk dikelompokkan dan diurutkan.
+- `to_char` hasilnya **teks** (misalnya `'2026-03'`). Cocok untuk ditampilkan.
+
+## `CASE`, `COALESCE`, `NULLIF`
+
+`CASE` adalah "if-else" di dalam SQL. Cara tulisnya sama persis dengan MySQL (bentuk `CASE WHEN ...` maupun `CASE kolom WHEN ...`).
+
+```sql
+SELECT id, amount,
+    CASE
+        WHEN amount < 1000  THEN 'small'
+        WHEN amount <= 2000 THEN 'medium'
+        ELSE 'large'
+    END AS size
+FROM payments;
+```
+
+Yang berbeda adalah fungsi pendek milik MySQL yang tidak ada di PostgreSQL:
+
+| MySQL | PostgreSQL |
+| --- | --- |
+| `IF(cond, a, b)` | `CASE WHEN cond THEN a ELSE b END` |
+| `IFNULL(x, alt)` | `COALESCE(x, alt)` |
+| `COALESCE(...)` | sama |
+| `NULLIF(a, b)` | sama |
+| `FIELD(status, 'a', 'b')` | `array_position(ARRAY['a','b'], status)` (kalau tidak ketemu hasilnya NULL, bukan 0) |
+
+Arti singkatnya:
+
+- `COALESCE(x, alt)`: pakai `x`, tapi kalau `x` NULL, pakai `alt`.
+- `NULLIF(a, b)`: kalau `a` sama dengan `b`, hasilnya NULL. Kalau beda, hasilnya `a`. Contoh berguna: `total / NULLIF(jumlah, 0)` supaya tidak error dibagi nol.
+
+**Jebakan:** semua pilihan hasil di `CASE` atau `COALESCE` harus bertipe sama. `COALESCE(price, 'tidak ada')` error, karena mencampur angka (`price`) dan teks (`'tidak ada'`). Tulis `COALESCE(price::text, 'tidak ada')`.
+
+## Fungsi lain yang berguna
+
+```sql
+SELECT gen_random_uuid();                       -- UUID v4
+SELECT md5('teks'), encode(sha256('teks'), 'hex');
+SELECT pg_typeof(price) FROM products LIMIT 1;  -- cek tipe sebuah ekspresi
+SELECT version();
+```
+
+- `gen_random_uuid()`: membuat UUID acak (versi 4).
+- `md5`, `sha256`: membuat hash dari teks. `encode(..., 'hex')` mengubah hasil `sha256` jadi teks heksadesimal.
+- `pg_typeof(...)`: cek tipe data sebuah nilai atau kolom. Berguna saat bingung kenapa cast diperlukan.
+- `version()`: melihat versi PostgreSQL.

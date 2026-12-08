@@ -1,0 +1,164 @@
+Cache bisa disusun **berlapis**, seperti beberapa lapis penyaring. Request dicek di lapisan pertama dulu. Kalau datanya tidak ada, baru lanjut ke lapisan berikutnya. Request berhenti di lapisan pertama yang punya datanya.
+
+Aturannya: lapisan yang lebih depan lebih cepat, tapi lebih sedikit dibagi (hanya dipakai oleh satu browser atau satu instance aplikasi).
+
+```text
+browser / CDN   ──miss──▶  L1: memori proses  ──miss──▶  L2: Redis  ──miss──▶  database
+ (header HTTP)              (~100 ns, per instance)       (~0,5 ms, dibagi)      (sumber kebenaran)
+```
+
+| Lapisan | Kecepatan | Dibagi antar instance | Bertahan saat restart | Invalidasi |
+| --- | --- | --- | --- | --- |
+| Browser / CDN | request tidak sampai ke server sama sekali | — | ya | sulit: tunggu `max-age` atau purge CDN |
+| L1: memori di proses Go | ~100 ns | **tidak**, tiap instance punya salinan sendiri | tidak | harus memberi tahu semua instance |
+| L2: Redis | ~0,2–1 ms | ya | tergantung persistence | satu `Del` |
+| Database | 1 ms – detik | ya | ya | — |
+
+Istilah:
+
+- **L1 / L2**: lapisan 1 dan lapisan 2 (*level 1, level 2*).
+- **Instance**: satu salinan aplikasi yang sedang jalan. Aplikasi besar biasanya jalan di beberapa instance sekaligus.
+- **CDN**: jaringan server di banyak lokasi yang menyimpan salinan response, dekat dengan user.
+- **Purge**: perintah untuk menghapus isi cache CDN.
+
+## Kapan menambah cache L1 (lokal)
+
+Cache L1 disimpan di memori aplikasi Go itu sendiri, jadi tidak perlu lewat jaringan sama sekali. Ini cocok untuk:
+
+- Key yang **sangat panas** (sangat sering dibaca): pengaturan, feature flag, pohon kategori, homepage.
+- Nilai yang **kecil** dan **jarang berubah**.
+- Data yang boleh berbeda beberapa detik antar instance.
+
+Buat TTL L1 **pendek** (5–60 detik). Alasannya: dengan 10 instance, ada 10 salinan terpisah, dan masing-masing bisa ketinggalan dengan cara yang berbeda.
+
+## Cache lokal sederhana
+
+Kode berikut adalah cache di memori yang paling sederhana: sebuah `map` yang dijaga `sync.RWMutex` (kunci supaya aman dipakai banyak goroutine sekaligus), dan setiap entry punya waktu kadaluarsa.
+
+```go
+type entry struct {
+	val     []byte
+	expires time.Time
+}
+
+type LocalCache struct {
+	mu   sync.RWMutex
+	data map[string]entry
+}
+
+func NewLocalCache() *LocalCache {
+	return &LocalCache{data: map[string]entry{}}
+}
+
+func (c *LocalCache) Get(key string) ([]byte, bool) {
+	c.mu.RLock()
+	e, ok := c.data[key]
+	c.mu.RUnlock()
+	if !ok || time.Now().After(e.expires) {
+		return nil, false
+	}
+	return e.val, true
+}
+
+func (c *LocalCache) Set(key string, val []byte, ttl time.Duration) {
+	c.mu.Lock()
+	c.data[key] = entry{val: val, expires: time.Now().Add(ttl)}
+	c.mu.Unlock()
+}
+
+func (c *LocalCache) Delete(key string) {
+	c.mu.Lock()
+	delete(c.data, key)
+	c.mu.Unlock()
+}
+```
+
+**Peringatan:** kode ini hanya untuk belajar. Cache ini **tidak punya batas ukuran**, dan entry yang sudah kadaluarsa tidak pernah dibuang dari `map`. Akibatnya memori terus bertambah.
+
+Di production, pakai library yang punya batas ukuran dan *eviction* (membuang entry lama otomatis saat penuh). Contohnya: `hashicorp/golang-lru/v2` (package `expirable`), `dgraph-io/ristretto`, atau `maypok86/otter`.
+
+## Membaca melewati dua lapisan
+
+Fungsi ini menggabungkan L1 dan L2. Urutannya: cek memori lokal, lalu Redis, lalu database.
+
+```go
+type TwoLevel struct {
+	local *LocalCache
+	rdb   *redis.Client
+}
+
+func (c *TwoLevel) Get(ctx context.Context, key string,
+	load func(context.Context) ([]byte, error)) ([]byte, error) {
+
+	if v, ok := c.local.Get(key); ok {
+		return v, nil // hit L1: tanpa jaringan sama sekali
+	}
+	if v, err := c.rdb.Get(ctx, key).Bytes(); err == nil {
+		c.local.Set(key, v, 30*time.Second)
+		return v, nil // hit L2: isi L1 untuk baca berikutnya
+	}
+	// miss di keduanya (atau Redis error): ambil dari sumber
+	v, err := load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.rdb.Set(ctx, key, v, 30*time.Minute)
+	c.local.Set(key, v, 30*time.Second)
+	return v, nil
+}
+```
+
+Alurnya:
+
+1. Ada di L1? Langsung kembalikan, tanpa jaringan sama sekali.
+2. Ada di L2 (Redis)? Simpan juga ke L1 untuk baca berikutnya, lalu kembalikan.
+3. Tidak ada di keduanya (atau Redis error)? Ambil dari database, simpan ke L2 dan L1.
+
+TTL L1 (30 detik) jauh lebih pendek daripada L2 (30 menit). Alasannya: Redis hanya punya satu salinan yang dibagi semua instance, jadi cukup satu `Del` untuk memperbaikinya. Sedangkan memori tiap instance tidak bisa melihat perubahan yang terjadi di tempat lain.
+
+## Invalidasi semua instance dengan Pub/Sub
+
+Masalahnya: `Del` di Redis hanya menghapus salinan di Redis. Salinan di memori instance lain tidak ikut terhapus.
+
+Solusinya: kirim pesan ke semua instance lewat [Pub/Sub](#/redis/pubsub) (fitur Redis untuk mengirim pesan ke semua yang sedang "berlangganan" sebuah channel). Setiap instance yang menerima pesan menghapus key itu dari memorinya sendiri.
+
+```go
+// instance yang mengubah data, setelah commit database
+rdb.Del(ctx, key)
+rdb.Publish(ctx, "cache:invalidate", key)
+
+// SETIAP instance, sekali saat start
+go func() {
+	sub := rdb.Subscribe(ctx, "cache:invalidate")
+	defer sub.Close()
+	for msg := range sub.Channel() {
+		local.Delete(msg.Payload)
+	}
+}()
+```
+
+**Jebakan:** Pub/Sub tidak menyimpan pesan. Kalau ada instance yang sedang reconnect (menyambung ulang ke Redis) saat pesan dikirim, instance itu melewatkan pesannya dan tetap memegang salinan lama. Karena itu L1 tetap butuh TTL pendek sebagai jaring pengaman.
+
+*(Lanjutan, boleh dilewati dulu.)* Ada fitur **server-assisted client-side caching** (Redis 6+, `CLIENT TRACKING`) yang melakukan ini secara otomatis: Redis sendiri yang memberi tahu client key mana yang berubah. Fitur ini butuh dukungan dari library client-nya. Contohnya, client `rueidis` menyediakannya lewat `DoCache`.
+
+## HTTP caching: lapisan paling luar
+
+Untuk data publik (sama untuk semua orang), request tercepat adalah request yang tidak pernah sampai ke server. Caranya: pasang header HTTP supaya browser atau CDN menyimpan response-nya.
+
+```go
+app.Get("/categories", func(c *fiber.Ctx) error {
+	c.Set("Cache-Control", "public, max-age=60") // browser dan CDN boleh memakai ulang selama 60 detik
+	return c.JSON(categories)
+})
+```
+
+| Header | Artinya |
+| --- | --- |
+| `Cache-Control: public, max-age=60` | siapa pun (browser, CDN) boleh menyimpan selama 60 detik |
+| `Cache-Control: private, max-age=60` | hanya browser user, bukan CDN (data pribadi) |
+| `Cache-Control: no-store` | jangan pernah disimpan (saldo, data sensitif) |
+| `ETag` + `If-None-Match` | client bertanya "sudah berubah?"; server menjawab `304 Not Modified` tanpa body |
+
+Penjelasan baris terakhir: `ETag` adalah semacam "sidik jari" isi response. Browser mengirim sidik jari itu lagi lewat `If-None-Match`. Kalau isinya belum berubah, server cukup menjawab `304` tanpa mengirim ulang datanya.
+
+**Jebakan:** response yang sudah keluar dari server dengan `max-age` tidak bisa dihapus dari browser user. Jadi buat `max-age` pendek untuk data yang bisa berubah.
