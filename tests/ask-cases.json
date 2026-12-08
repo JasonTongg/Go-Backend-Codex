@@ -1,0 +1,461 @@
+[
+[
+"id",
+"apa itu cache stampede",
+"caching/masalah-klasik"
+],
+[
+"id",
+"bagaimana cara mencegah cache penetration",
+"caching/masalah-klasik"
+],
+[
+"id",
+"kenapa pakai singleflight",
+"caching/masalah-klasik"
+],
+[
+"id",
+"apa itu avalanche di cache",
+"caching/masalah-klasik"
+],
+[
+"id",
+"jitter ttl untuk apa",
+[
+"caching/masalah-klasik",
+"caching/key-ttl"
+]
+],
+[
+"id",
+"negative cache itu apa",
+"caching/masalah-klasik"
+],
+[
+"id",
+"maxmemory dan eviction policy",
+"caching/memori-eviction"
+],
+[
+"id",
+"allkeys-lru vs noeviction",
+"caching/memori-eviction"
+],
+[
+"id",
+"kenapa getOrLoad pakai context.WithoutCancel",
+"caching/template-lanjutan"
+],
+[
+"id",
+"cara pakai GetOrLoad helper cache",
+"caching/template-lanjutan"
+],
+[
+"id",
+"go-redis/cache aman dipakai?",
+"caching/library"
+],
+[
+"id",
+"cara pakai cache.Once",
+"caching/library"
+],
+[
+"id",
+"apa itu cache aside",
+"caching/cache-aside"
+],
+[
+"id",
+"kapan harus hapus cache setelah update",
+[
+"caching/invalidasi",
+"caching/template"
+]
+],
+[
+"id",
+"cache lokal dan redis berlapis",
+"caching/multi-level"
+],
+[
+"id",
+"template cache sederhana",
+"caching/template"
+],
+[
+"id",
+"cara buat key cache yang baik",
+"caching/key-ttl"
+],
+[
+"id",
+"apa itu fixed window",
+"rate-limit/fixed-window"
+],
+[
+"id",
+"set ttl di fixed window kapan",
+"rate-limit/fixed-window"
+],
+[
+"id",
+"sliding window log",
+"rate-limit/sliding-window"
+],
+[
+"id",
+"token bucket",
+"rate-limit/token-bucket"
+],
+[
+"id",
+"cara pakai redis_rate",
+"rate-limit/library"
+],
+[
+"id",
+"respons 429 di middleware",
+"rate-limit/middleware"
+],
+[
+"id",
+"header Retry-After",
+"rate-limit/middleware"
+],
+[
+"id",
+"fail open atau fail closed rate limit",
+"rate-limit/middleware"
+],
+[
+"id",
+"apa itu JWT",
+"jwt/pengantar"
+],
+[
+"id",
+"cara membuat token jwt",
+"jwt/membuat-token"
+],
+[
+"id",
+"cara verifikasi token jwt",
+"jwt/verifikasi"
+],
+[
+"id",
+"middleware jwt fiber",
+"jwt/middleware"
+],
+[
+"id",
+"RequireRole admin",
+"jwt/middleware"
+],
+[
+"id",
+"refresh token rotation",
+"jwt/refresh-token"
+],
+[
+"id",
+"logout jwt",
+"jwt/logout-revoke"
+],
+[
+"id",
+"denylist jti",
+"jwt/logout-revoke"
+],
+[
+"id",
+"HS256 atau RS256",
+"jwt/algoritma-kunci"
+],
+[
+"id",
+"simpan token di cookie atau localStorage",
+"jwt/penyimpanan-client"
+],
+[
+"id",
+"template jwt",
+"jwt/template"
+],
+[
+"id",
+"secret jwt minimal 32 byte",
+[
+"jwt/template",
+"jwt/membuat-token"
+]
+],
+[
+"id",
+"apa arti & dan * di go",
+"pointer/arti"
+],
+[
+"id",
+"kapan pakai pointer",
+"pointer/kapan-pakai"
+],
+[
+"id",
+"kenapa slice tidak perlu pointer",
+"pointer/slice-map"
+],
+[
+"id",
+"Kapan perlu SetConfigType di Viper?",
+"viper"
+],
+[
+"id",
+"Bagaimana cara cleanup koneksi DB di Wire?",
+"wire"
+],
+[
+"id",
+"Apa beda Preload dan Joins di GORM?",
+"gorm/preload-joins"
+],
+[
+"en",
+"what is a cache stampede",
+"caching/masalah-klasik"
+],
+[
+"en",
+"how to prevent cache penetration",
+"caching/masalah-klasik"
+],
+[
+"en",
+"eviction policy maxmemory",
+"caching/memori-eviction"
+],
+[
+"en",
+"is go-redis/cache safe",
+"caching/library"
+],
+[
+"en",
+"rate limit middleware 429",
+"rate-limit/middleware"
+],
+[
+"en",
+"how to use redis_rate",
+"rate-limit/library"
+],
+[
+"en",
+"jwt refresh token",
+"jwt/refresh-token"
+],
+[
+"en",
+"how to logout with jwt",
+"jwt/logout-revoke"
+],
+[
+"en",
+"where to store jwt on the client",
+"jwt/penyimpanan-client"
+],
+[
+"en",
+"jwt template",
+"jwt/template"
+],
+[
+"en",
+"when to use a pointer",
+"pointer/kapan-pakai"
+],
+[
+"id",
+"ttl di fixed window dipasang kapan",
+"rate-limit/fixed-window",
+"rate-limit/fixed-window"
+],
+[
+"id",
+"di sliding windows ini untuk apa now oldest",
+"rate-limit/sliding-window",
+"rate-limit/sliding-window"
+],
+[
+"id",
+"redis_rate aku kurang paham cara pakainya gimana",
+"rate-limit/library"
+],
+[
+"id",
+"apakah go-redis/cache sudah aman dari stampede penetration avalanche",
+"caching/library"
+],
+[
+"id",
+"jwt tidak bisa ditarik kembali, cara logout gimana",
+"jwt/logout-revoke"
+],
+[
+"id",
+"header Retry-After isinya apa",
+"rate-limit/middleware"
+],
+[
+"id",
+"allkeys-lru",
+"caching/memori-eviction"
+],
+[
+"id",
+"apa itu rate limit",
+"rate-limit/pengantar"
+],
+[
+"id",
+"caching",
+"caching/pengantar"
+],
+[
+"id",
+"pointer",
+"pointer/arti"
+],
+[
+"id",
+"GetDel refresh token dipakai ulang",
+"jwt/refresh-token"
+],
+[
+"id",
+"cookie HttpOnly SameSite",
+"jwt/penyimpanan-client"
+],
+[
+"id",
+"WithoutCancel",
+"caching"
+],
+[
+"id",
+"singleflight",
+"caching"
+],
+[
+"id",
+"ZAdd",
+"redis/sorted-set"
+],
+[
+"id",
+"transaction di gorm",
+"gorm/transaction"
+],
+[
+"id",
+"validasi email di struct",
+"validation"
+],
+[
+"id",
+"window function row_number",
+[
+"mysql/window-function",
+"postgresql/window-function"
+]
+],
+[
+"id",
+"ON CONFLICT postgresql",
+"postgresql/crud"
+],
+[
+"en",
+"what is jwt",
+"jwt/pengantar"
+],
+[
+"en",
+"what do & and * mean in go",
+"pointer/arti"
+],
+[
+"en",
+"Retry-After header",
+"rate-limit/middleware"
+],
+[
+"en",
+"allkeys-lru vs noeviction",
+"caching/memori-eviction"
+],
+[
+"en",
+"what is rate limiting",
+"rate-limit/pengantar"
+],
+[
+"id",
+"Apa itu cache stampede dan cara mencegahnya?",
+"caching/masalah-klasik"
+],
+[
+"id",
+"Bagaimana cara logout kalau pakai JWT?",
+"jwt/logout-revoke"
+],
+[
+"id",
+"Bagaimana membalas 429 di middleware rate limit?",
+"rate-limit/middleware"
+],
+[
+"id",
+"Kapan harus pakai pointer?",
+"pointer/kapan-pakai"
+],
+[
+"en",
+"What is a cache stampede and how do I prevent it?",
+"caching/masalah-klasik"
+],
+[
+"en",
+"How do I log out when using JWT?",
+"jwt/logout-revoke"
+],
+[
+"en",
+"How do I return 429 from rate limit middleware?",
+"rate-limit/middleware"
+],
+[
+"en",
+"When should I use a pointer?",
+"pointer/kapan-pakai"
+],
+[
+"en",
+"What is the difference between Preload and Joins in GORM?",
+"gorm/preload-joins"
+],
+[
+"id",
+"Kapan perlu SetConfigType di Viper?",
+"viper"
+],
+[
+"id",
+"Apa beda Preload dan Joins di GORM?",
+"gorm/preload-joins"
+]
+]

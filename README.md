@@ -1,0 +1,32 @@
+# Go Backend Codex
+
+Bilingual (Indonesian / English) reference for building Go backends: Redis, GORM, Validation, Viper, Wire, Pointer, Caching, Rate Limiting, JWT, MySQL and PostgreSQL.
+
+Built with Next.js (App Router, TypeScript) as a static export.
+
+## Run
+
+```bash
+npm install
+npm run dev      # http://localhost:3000
+npm run build    # static site in out/
+npm test         # checks that "Tanya dokumentasi" still finds the right chapters
+```
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `public/manifest.json` | Collections, chapter order, titles (ID + EN), colours |
+| `public/content/<collection>/NN-name.md` | Indonesian chapters |
+| `public/content/en/<collection>/NN-name.md` | English chapters (falls back to Indonesian if missing) |
+| `components/` | UI: `Codex` (app shell, routing, sidebar), `Views` (home, chapter list, chapter), `SearchBox`, `AskPanel` |
+| `lib/ask.ts` | "Tanya dokumentasi": a local keyword search over every section. No AI, no network calls |
+| `lib/markdown.ts` | Markdown → sanitized HTML, code highlighting, Copy buttons, table of contents |
+| `tests/ask-cases.json` | Real questions and the chapter each should land on |
+
+To add a chapter: put the `.md` files in `public/content/...` and add an entry to the collection's `pages` in `public/manifest.json`.
+
+## Routing
+
+Pages live in the URL hash (`#caching--masalah-klasik`), and asset paths are relative, so `out/` works from any static host or sub-folder.
