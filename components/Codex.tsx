@@ -167,7 +167,7 @@ export default function Codex() {
 
   return (
     <>
-      <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px]">
+      <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg/75 backdrop-blur-md pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px]">
         <button
           className="hidden h-10 w-10 flex-none cursor-pointer place-items-center rounded-[9px] border border-line bg-bg hover:border-brand hover:text-brand max-tablet:grid"
           type="button"
@@ -222,8 +222,8 @@ export default function Codex() {
       <div className="grid grid-cols-[280px_minmax(0,1fr)] max-tablet:grid-cols-[minmax(0,1fr)]">
         <nav
           className={cx(
-            'sticky top-[calc(60px_+_env(safe-area-inset-top,0px))] h-[calc(100vh_-_60px_-_env(safe-area-inset-top,0px))] overflow-auto border-r border-line bg-bg pt-4 pr-3 pb-10 pl-[max(12px,env(safe-area-inset-left,0px))]',
-            'max-tablet:fixed max-tablet:bottom-0 max-tablet:left-0 max-tablet:z-25 max-tablet:h-auto max-tablet:w-[min(300px,86vw)] max-tablet:transition-transform max-tablet:duration-200 motion-reduce:transition-none',
+            'sticky top-[calc(60px_+_env(safe-area-inset-top,0px))] h-[calc(100vh_-_60px_-_env(safe-area-inset-top,0px))] overflow-auto border-r border-line bg-transparent pt-4 pr-3 pb-10 pl-[max(12px,env(safe-area-inset-left,0px))]',
+            'max-tablet:fixed max-tablet:bottom-0 max-tablet:bg-bg max-tablet:left-0 max-tablet:z-25 max-tablet:h-auto max-tablet:w-[min(300px,86vw)] max-tablet:transition-transform max-tablet:duration-200 motion-reduce:transition-none',
             drawer ? 'max-tablet:translate-x-0' : 'max-tablet:-translate-x-[105%]',
           )}
         >

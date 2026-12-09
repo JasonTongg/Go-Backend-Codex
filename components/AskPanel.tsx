@@ -89,7 +89,7 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
 
   return (
     <aside
-      className="fixed top-[calc(60px_+_env(safe-area-inset-top,0px))] right-0 bottom-0 z-35 flex w-[min(460px,100vw)] flex-col border-l border-line bg-bg shadow-[-12px_0_32px_var(--shadow)]"
+      className="fixed top-[calc(60px_+_env(safe-area-inset-top,0px))] right-0 bottom-0 z-35 flex w-[min(460px,100vw)] flex-col border-l border-line bg-bg/90 shadow-[-12px_0_32px_var(--shadow)] backdrop-blur-xl"
       hidden={!open}
     >
       <div className="flex items-center gap-2 border-b border-line py-3 pr-3 pl-4">
