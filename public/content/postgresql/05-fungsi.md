@@ -233,6 +233,10 @@ SELECT id, CASE WHEN status = 'success' THEN 'paid' ELSE 'unpaid' END FROM payme
 SELECT name, COALESCE(category, '-') FROM products;
 -- NULLIF: deskripsi kosong ('') dianggap NULL, lalu diganti '-'
 SELECT name, COALESCE(NULLIF(description, ''), '-') FROM products;
+-- kontak pertama yang tidak NULL: phone, lalu email, lalu teks pengganti
+SELECT COALESCE(phone, email, 'tidak ada kontak') FROM customers;
+-- sama, tapi phone berisi '' juga dianggap kosong
+SELECT COALESCE(NULLIF(phone, ''), email, 'tidak ada kontak') FROM customers;
 -- pengganti FIELD(): Makanan dulu, lalu Minuman, sisanya (NULL) di akhir
 SELECT * FROM products ORDER BY array_position(ARRAY['Makanan','Minuman'], category);
 ```
@@ -251,6 +255,26 @@ Arti singkatnya:
 
 - `COALESCE(x, alt)`: pakai `x`, tapi kalau `x` NULL, pakai `alt`.
 - `NULLIF(a, b)`: kalau `a` sama dengan `b`, hasilnya NULL. Kalau beda, hasilnya `a`. Contoh berguna: `total / NULLIF(jumlah, 0)` supaya tidak error dibagi nol.
+
+Contoh `COALESCE(phone, email, 'tidak ada kontak')`. `COALESCE` memeriksa argumennya satu per satu **dari kiri ke kanan**, lalu mengembalikan nilai pertama yang tidak NULL. Jadi urutan argumen adalah urutan pilihan:
+
+| Argumen | Fungsinya |
+| --- | --- |
+| 1. `phone` | pilihan utama: kalau ada, ini yang tampil |
+| 2. `email` | cadangan: dipakai kalau `phone` NULL |
+| 3. `'tidak ada kontak'` | nilai terakhir: dipakai kalau `phone` dan `email` dua-duanya NULL |
+
+Hasilnya untuk tiap customer:
+
+| phone | email | Hasil |
+| --- | --- | --- |
+| 0812-1111-2222 | budi@mail.com | 0812-1111-2222 (phone ada, email tidak dilihat lagi) |
+| NULL | ani@mail.com | ani@mail.com |
+| NULL | NULL | tidak ada kontak |
+
+- Jumlah argumen bebas, misalnya `COALESCE(phone, whatsapp, email, 'tidak ada kontak')`.
+- Argumen terakhir biasanya nilai tetap, supaya hasilnya tidak pernah NULL. Tanpa `'tidak ada kontak'`, customer yang phone dan email-nya NULL tetap menghasilkan NULL.
+- String kosong `''` **bukan** NULL. Kalau phone berisi `''`, yang tampil `''` (kosong), bukan email. Supaya `''` juga dianggap kosong, ubah dulu jadi NULL dengan `NULLIF(phone, '')`, seperti baris terakhir di contoh atas.
 
 **Jebakan:** semua pilihan hasil di `CASE` atau `COALESCE` harus bertipe sama. `COALESCE(price, 'tidak ada')` error, karena mencampur angka (`price`) dan teks (`'tidak ada'`). Tulis `COALESCE(price::text, 'tidak ada')`.
 

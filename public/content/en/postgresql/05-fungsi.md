@@ -233,6 +233,10 @@ SELECT id, CASE WHEN status = 'success' THEN 'paid' ELSE 'unpaid' END FROM payme
 SELECT name, COALESCE(category, '-') FROM products;
 -- NULLIF: treat an empty description ('') as NULL, then show '-'
 SELECT name, COALESCE(NULLIF(description, ''), '-') FROM products;
+-- the first contact that is not NULL: phone, then email, then a fallback text
+SELECT COALESCE(phone, email, 'no contact') FROM customers;
+-- same, but a phone that is '' also counts as empty
+SELECT COALESCE(NULLIF(phone, ''), email, 'no contact') FROM customers;
 -- instead of FIELD(): Makanan first, then Minuman, the rest (NULL) last
 SELECT * FROM products ORDER BY array_position(ARRAY['Makanan','Minuman'], category);
 ```
@@ -251,6 +255,26 @@ What they mean, briefly:
 
 - `COALESCE(x, alt)`: use `x`, but if `x` is NULL, use `alt`.
 - `NULLIF(a, b)`: if `a` equals `b`, the result is NULL. Otherwise the result is `a`. A useful example: `total / NULLIF(count, 0)` so you don't get a division-by-zero error.
+
+Example `COALESCE(phone, email, 'no contact')`. `COALESCE` checks its arguments one by one **from left to right** and returns the first value that is not NULL. So the order of the arguments is the order of preference:
+
+| Argument | What it is for |
+| --- | --- |
+| 1. `phone` | first choice: if it is there, it is shown |
+| 2. `email` | fallback: used when `phone` is NULL |
+| 3. `'no contact'` | last resort: used when both `phone` and `email` are NULL |
+
+The result for each customer:
+
+| phone | email | Result |
+| --- | --- | --- |
+| 0812-1111-2222 | budi@mail.com | 0812-1111-2222 (phone is there, email is not looked at) |
+| NULL | ani@mail.com | ani@mail.com |
+| NULL | NULL | no contact |
+
+- You can pass any number of arguments, e.g. `COALESCE(phone, whatsapp, email, 'no contact')`.
+- The last argument is usually a fixed value, so the result is never NULL. Without `'no contact'`, a customer whose phone and email are both NULL still gives NULL.
+- An empty string `''` is **not** NULL. If phone is `''`, you get `''` (blank), not the email. To treat `''` as empty too, turn it into NULL first with `NULLIF(phone, '')`, as in the last line of the example above.
 
 **Gotcha:** every possible result in `CASE` or `COALESCE` must have the same type. `COALESCE(price, 'tidak ada')` is an error, because it mixes a number (`price`) with text (`'tidak ada'`). Write `COALESCE(price::text, 'tidak ada')`.
 

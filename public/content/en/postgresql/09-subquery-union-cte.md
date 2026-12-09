@@ -33,6 +33,35 @@ SELECT * FROM guestbooks WHERE email = ANY (SELECT email FROM customers);
 
 **The `NOT IN` with NULL gotcha** (same as in MySQL): if the subquery result contains even one NULL, `NOT IN` returns an empty result. The reason is that the database cannot be sure a value is "not equal" to NULL. Use `NOT EXISTS` to be safe.
 
+### Why `SELECT 1`?
+
+`EXISTS` only asks: "does this subquery return **at least one row**?" The answer is TRUE or FALSE. Whatever columns the subquery selects are thrown away and never used.
+
+Say the data looks like this, for the `EXISTS` query above:
+
+| c.id | name | Subquery result (their successful payments) | `EXISTS` |
+| --- | --- | --- | --- |
+| 1 | Budi | 2 rows, containing `1` and `1` | TRUE, Budi is in the result |
+| 2 | Ani | 0 rows (her payment failed) | FALSE, Ani is left out |
+| 3 | Citra | 0 rows (never paid) | FALSE, Citra is left out |
+
+For Budi the subquery returns the number `1` on every row. That number is not used. All that matters is "there are rows". That is why these four queries give exactly the same result:
+
+```sql
+-- SELECT 1: the common habit, meaning "the contents don't matter"
+SELECT c.* FROM customers c WHERE EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
+-- SELECT *: same result, the columns are not read
+SELECT c.* FROM customers c WHERE EXISTS (SELECT * FROM payments p WHERE p.customer_id = c.id);
+-- SELECT p.id: also the same result
+SELECT c.* FROM customers c WHERE EXISTS (SELECT p.id FROM payments p WHERE p.customer_id = c.id);
+-- even SELECT NULL is TRUE when the row exists: the row is there, even if it holds NULL
+SELECT c.* FROM customers c WHERE EXISTS (SELECT NULL FROM payments p WHERE p.customer_id = c.id);
+```
+
+People pick `SELECT 1` because it is the shortest and tells the reader right away that the column values are not needed. There is no speed difference, because PostgreSQL ignores the column list inside `EXISTS`. MySQL does the same.
+
+**Don't mix it up:** the `1` in `SELECT 1` is just the number one, not "the first column" or "the first row". That is different from `ORDER BY 1`, which really does mean "sort by the first column".
+
 ## Derived tables
 
 A **derived table** is a subquery in the `FROM` part, used like a normal table. Example: combine the emails from two tables, then count how many times each email appears.

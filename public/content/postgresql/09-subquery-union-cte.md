@@ -33,6 +33,35 @@ SELECT * FROM guestbooks WHERE email = ANY (SELECT email FROM customers);
 
 **Jebakan `NOT IN` dengan NULL** (sama seperti di MySQL): kalau hasil subquery berisi satu NULL saja, `NOT IN` mengembalikan hasil kosong. Alasannya, database tidak bisa memastikan suatu nilai "tidak sama" dengan NULL. Pakai `NOT EXISTS` supaya aman.
 
+### Kenapa `SELECT 1`?
+
+`EXISTS` hanya bertanya: "subquery ini menghasilkan **minimal satu baris** atau tidak?" Jawabannya TRUE atau FALSE. Isi kolom yang dipilih subquery langsung dibuang, tidak pernah dipakai.
+
+Misalnya datanya seperti ini, untuk query `EXISTS` di atas:
+
+| c.id | name | Hasil subquery (payment sukses miliknya) | `EXISTS` |
+| --- | --- | --- | --- |
+| 1 | Budi | 2 baris, isinya `1` dan `1` | TRUE, Budi ikut di hasil |
+| 2 | Ani | 0 baris (payment-nya gagal) | FALSE, Ani tidak ikut |
+| 3 | Citra | 0 baris (belum pernah bayar) | FALSE, Citra tidak ikut |
+
+Untuk Budi, subquery menghasilkan angka `1` di setiap baris. Angka itu tidak dipakai. Yang penting hanya "ada barisnya". Karena itu keempat query ini hasilnya sama persis:
+
+```sql
+-- SELECT 1: kebiasaan umum, artinya "isinya tidak penting"
+SELECT c.* FROM customers c WHERE EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
+-- SELECT *: hasilnya sama, kolomnya tidak dibaca
+SELECT c.* FROM customers c WHERE EXISTS (SELECT * FROM payments p WHERE p.customer_id = c.id);
+-- SELECT p.id: hasilnya juga sama
+SELECT c.* FROM customers c WHERE EXISTS (SELECT p.id FROM payments p WHERE p.customer_id = c.id);
+-- bahkan SELECT NULL tetap TRUE kalau barisnya ada: barisnya ada, walau isinya NULL
+SELECT c.* FROM customers c WHERE EXISTS (SELECT NULL FROM payments p WHERE p.customer_id = c.id);
+```
+
+Orang memilih `SELECT 1` karena paling pendek dan langsung memberi tahu pembaca bahwa isi kolomnya tidak dibutuhkan. Dari sisi kecepatan tidak ada bedanya, karena PostgreSQL mengabaikan daftar kolom di dalam `EXISTS`. MySQL juga sama.
+
+**Jangan tertukar:** `1` di `SELECT 1` hanya angka satu, bukan "kolom pertama" atau "baris pertama". Ini berbeda dengan `ORDER BY 1`, yang memang berarti "urutkan berdasarkan kolom pertama".
+
 ## Derived table
 
 **Derived table** adalah subquery di bagian `FROM`, yang dipakai seperti tabel biasa. Contoh: gabungkan email dari dua tabel, lalu hitung berapa kali setiap email muncul.

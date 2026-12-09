@@ -112,6 +112,58 @@ Catatan: `INSERT IGNORE` di MySQL mengabaikan banyak jenis error. `ON CONFLICT D
 
 **Jebakan:** kolom yang ditulis di `ON CONFLICT (...)` harus punya `UNIQUE` constraint atau unique index yang **cocok persis**. Kalau tidak ada, query-nya error.
 
+### Nilai lama vs nilai baru: `EXCLUDED`
+
+Di dalam `ON CONFLICT ... DO UPDATE` ada dua versi baris yang bisa dipakai:
+
+- **Nilai lama**, yang sudah tersimpan di tabel: tulis dengan nama tabelnya, misalnya `products.price`.
+- **Nilai baru**, yang tadi mau di-insert: tulis dengan `EXCLUDED`, misalnya `EXCLUDED.price`.
+
+Misalnya `P-001` sudah ada dengan harga `15000`, lalu kita kirim harga `16000`:
+
+```sql
+INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON CONFLICT (sku) DO UPDATE
+SET price = EXCLUDED.price;  -- harga jadi 16000 (nilai baru)
+```
+
+| Isi `SET` | Yang dipakai | Hasil |
+| --- | --- | --- |
+| `price = products.price` | nilai lama di tabel | tetap `15000`, tidak berubah |
+| `price = EXCLUDED.price` | nilai baru dari `VALUES` | jadi `16000` |
+| `price = products.price + EXCLUDED.price` | nilai lama + nilai baru | jadi `31000` |
+
+`EXCLUDED` adalah **nama bawaan** PostgreSQL, jadi langsung bisa dipakai tanpa dibuat dulu. Ini berbeda dengan MySQL, yang harus menulis alias `AS new` sendiri.
+
+**Jebakan: nama kolom tanpa nama tabel.** Di sisi kanan `=`, menulis `price` saja akan error. PostgreSQL tidak tahu yang dimaksud harga lama (`products.price`) atau harga baru (`EXCLUDED.price`):
+
+```sql
+INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON CONFLICT (sku) DO UPDATE
+SET price = price + 1;  -- price yang mana: lama atau baru?
+-- ERROR: column reference "price" is ambiguous
+```
+
+Di sisi kiri `=` (kolom yang mau diubah), cukup tulis nama kolomnya: `SET price = ...`. Karena aturan ini pula, contoh counter di atas menulis `product_views.views + 1`, bukan `views + 1`.
+
+Nama tabel yang panjang bisa disingkat dengan alias:
+
+```sql
+-- p = baris lama yang sudah tersimpan, EXCLUDED = baris baru
+INSERT INTO products AS p (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON CONFLICT (sku) DO UPDATE
+SET price = p.price + EXCLUDED.price;  -- harga lama + harga baru
+```
+
+Perbandingan dengan MySQL:
+
+| | MySQL | PostgreSQL |
+| --- | --- | --- |
+| Nilai lama | `price` | `products.price` (atau alias tabelnya) |
+| Nilai baru | `new.price`, setelah menulis `AS new` | `EXCLUDED.price`, langsung bisa |
+
+Jangan tertukar dengan `NEW` dan `OLD` di trigger (bab 14). Keduanya juga nama bawaan, tapi hanya berlaku di dalam function trigger.
+
 ## `MERGE` (PostgreSQL 15+)
 
 `MERGE` adalah perintah standar SQL untuk **menyinkronkan** satu tabel dengan tabel sumber. Contohnya: data produk dari supplier dimasukkan dulu ke tabel `staging_products`, lalu disamakan ke tabel `products`.

@@ -132,6 +132,56 @@ Perbedaan dengan `GROUP_CONCAT` di MySQL:
 - **Tidak ada batas panjang.** Di MySQL, hasil `GROUP_CONCAT` dipotong kalau melebihi `group_concat_max_len`.
 - **Argumennya harus `text`.** Kalau mau menggabungkan angka, cast dulu: `string_agg(id::text, ',')`.
 
+Cara kerja query di atas, langkah demi langkah:
+
+**1. JOIN menghasilkan satu baris per item.** Satu order bisa punya beberapa item, jadi id order yang sama muncul berkali-kali:
+
+| o.id | p.name |
+| --- | --- |
+| 1 | Mouse Wireless |
+| 1 | Keyboard Mechanical |
+| 2 | Mouse Wireless |
+
+**2. `GROUP BY o.id` mengelompokkan baris per order.** Order 1 punya kelompok berisi 2 baris, order 2 berisi 1 baris. Hasil akhirnya nanti satu baris per kelompok.
+
+**3. `string_agg` menggabungkan nama produk di tiap kelompok jadi satu teks:**
+
+| id | produk |
+| --- | --- |
+| 1 | Keyboard Mechanical, Mouse Wireless |
+| 2 | Mouse Wireless |
+
+Arti tiap bagian di dalam `string_agg(...)`:
+
+| Bagian | Fungsinya |
+| --- | --- |
+| `p.name` | nilai yang digabung (harus teks) |
+| `', '` | pemisah antar nilai. **Wajib ditulis**: `string_agg(p.name)` tanpa pemisah langsung error, karena fungsinya butuh dua argumen |
+| `ORDER BY p.name` | urutan nilai di dalam teks (di sini A-Z, jadi Keyboard sebelum Mouse). Ditulis di dalam kurung, tanpa koma sebelumnya. Ini bukan urutan baris hasil |
+
+Tanpa `string_agg`, kita harus memilih: dapat beberapa baris per order (satu per item), atau hanya satu nama produk per order. `string_agg` memberi satu baris per order **dan** semua nama produknya. Ini cocok untuk tampilan daftar, misalnya kolom "Produk" di halaman riwayat order.
+
+Variasi lain yang sering dipakai:
+
+```sql
+-- tanpa ORDER BY: urutan nama di dalam teks tidak dijamin
+SELECT o.id, string_agg(p.name, ', ') AS produk
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+
+-- DISTINCT: nama yang sama hanya ditulis sekali
+SELECT o.id, string_agg(DISTINCT p.name, ', ' ORDER BY p.name) AS produk
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+
+-- tanpa GROUP BY: semua baris jadi satu kelompok, hasilnya satu teks saja
+SELECT string_agg(name, ', ' ORDER BY name) AS semua_produk FROM products;
+```
+
 ## `COALESCE` untuk hasil kosong
 
 Sama dengan MySQL: `SUM` dari nol baris hasilnya NULL, bukan 0. Contohnya kategori yang belum punya produk sama sekali. Bungkus dengan `COALESCE(..., 0)` supaya hasilnya 0:

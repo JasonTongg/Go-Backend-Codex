@@ -132,6 +132,56 @@ Differences from MySQL's `GROUP_CONCAT`:
 - **No length limit.** In MySQL, the `GROUP_CONCAT` result is cut off when it exceeds `group_concat_max_len`.
 - **The argument must be `text`.** To join numbers, cast them first: `string_agg(id::text, ',')`.
 
+How the query above works, step by step:
+
+**1. The JOIN gives one row per item.** One order can have several items, so the same order id shows up several times:
+
+| o.id | p.name |
+| --- | --- |
+| 1 | Mouse Wireless |
+| 1 | Keyboard Mechanical |
+| 2 | Mouse Wireless |
+
+**2. `GROUP BY o.id` groups the rows per order.** Order 1 has a group of 2 rows, order 2 a group of 1 row. The final result has one row per group.
+
+**3. `string_agg` joins the product names in each group into one piece of text:**
+
+| id | product_names |
+| --- | --- |
+| 1 | Keyboard Mechanical, Mouse Wireless |
+| 2 | Mouse Wireless |
+
+What each part inside `string_agg(...)` does:
+
+| Part | What it is for |
+| --- | --- |
+| `p.name` | the value being joined (must be text) |
+| `', '` | what goes between the values. **Required**: `string_agg(p.name)` without a separator is an error, because the function takes two arguments |
+| `ORDER BY p.name` | the order of the values inside the text (A-Z here, so Keyboard comes before Mouse). Written inside the parentheses, with no comma before it. It is not the order of the result rows |
+
+Without `string_agg` you would have to choose: several rows per order (one per item), or only one product name per order. `string_agg` gives one row per order **and** all of its product names. That suits list screens, such as a "Products" column on an order history page.
+
+Other common variations:
+
+```sql
+-- no ORDER BY: the order of the names inside the text is not guaranteed
+SELECT o.id, string_agg(p.name, ', ') AS product_names
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+
+-- DISTINCT: the same name is written only once
+SELECT o.id, string_agg(DISTINCT p.name, ', ' ORDER BY p.name) AS product_names
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+
+-- no GROUP BY: all rows form one group, so the result is a single piece of text
+SELECT string_agg(name, ', ' ORDER BY name) AS all_products FROM products;
+```
+
 ## `COALESCE` for empty results
 
 Same as MySQL: `SUM` over zero rows gives NULL, not 0. For example a category that has no products at all. Wrap it in `COALESCE(..., 0)` so the result is 0:

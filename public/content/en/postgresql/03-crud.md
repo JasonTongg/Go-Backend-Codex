@@ -112,6 +112,58 @@ Note: MySQL's `INSERT IGNORE` ignores many kinds of errors. `ON CONFLICT DO NOTH
 
 **Gotcha:** the columns written in `ON CONFLICT (...)` must have a `UNIQUE` constraint or unique index that **matches exactly**. If there is none, the query fails.
 
+### Old value vs new value: `EXCLUDED`
+
+Inside `ON CONFLICT ... DO UPDATE` there are two versions of the row you can use:
+
+- **The old value**, already stored in the table: write it with the table name, e.g. `products.price`.
+- **The new value**, the one you tried to insert: write it with `EXCLUDED`, e.g. `EXCLUDED.price`.
+
+Say `P-001` already exists with price `15000`, and we send price `16000`:
+
+```sql
+INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON CONFLICT (sku) DO UPDATE
+SET price = EXCLUDED.price;  -- price becomes 16000 (the new value)
+```
+
+| `SET` part | What it uses | Result |
+| --- | --- | --- |
+| `price = products.price` | old value in the table | stays `15000`, nothing changes |
+| `price = EXCLUDED.price` | new value from `VALUES` | becomes `16000` |
+| `price = products.price + EXCLUDED.price` | old value + new value | becomes `31000` |
+
+`EXCLUDED` is a **built-in name** in PostgreSQL, so you can use it right away without creating it. That is different from MySQL, where you write the `AS new` alias yourself.
+
+**Gotcha: a column name without the table name.** On the right side of `=`, writing just `price` is an error. PostgreSQL can't tell whether you mean the old price (`products.price`) or the new one (`EXCLUDED.price`):
+
+```sql
+INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON CONFLICT (sku) DO UPDATE
+SET price = price + 1;  -- which price: old or new?
+-- ERROR: column reference "price" is ambiguous
+```
+
+On the left side of `=` (the column being changed), just write the column name: `SET price = ...`. This rule is also why the counter example above writes `product_views.views + 1`, not `views + 1`.
+
+A long table name can be shortened with an alias:
+
+```sql
+-- p = the old row already stored, EXCLUDED = the new row
+INSERT INTO products AS p (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON CONFLICT (sku) DO UPDATE
+SET price = p.price + EXCLUDED.price;  -- old price + new price
+```
+
+Compared with MySQL:
+
+| | MySQL | PostgreSQL |
+| --- | --- | --- |
+| Old value | `price` | `products.price` (or the table alias) |
+| New value | `new.price`, after writing `AS new` | `EXCLUDED.price`, available right away |
+
+Don't confuse it with `NEW` and `OLD` in triggers (chapter 14). Those are built-in names too, but only inside a trigger function.
+
 ## `MERGE` (PostgreSQL 15+)
 
 `MERGE` is a standard SQL command for **syncing** one table with a source table. For example: product data from a supplier is first loaded into a `staging_products` table, then matched into the `products` table.

@@ -472,7 +472,10 @@
 [
 "id",
 "exists select 1 artinya apa",
-"mysql/subquery-union-cte"
+[
+"mysql/subquery-union-cte",
+"postgresql/subquery-union-cte"
+]
 ],
 [
 "id",
