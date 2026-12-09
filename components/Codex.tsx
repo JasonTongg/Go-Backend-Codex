@@ -132,6 +132,11 @@ export default function Codex() {
   /* Every navigation closes the phone drawer */
   useEffect(() => setDrawer(false), [hash]);
 
+  /* while the phone drawer is open the page behind it does not scroll */
+  useEffect(() => {
+    document.documentElement.style.overflow = drawer ? 'hidden' : '';
+  }, [drawer]);
+
   useEffect(() => {
     document.title = pg ? pgTitle(pg, lang) + ' · ' + colTitle(pg.col, lang) : col ? colTitle(col, lang) + ' · ' + t.site : t.site;
   }, [pg, col, lang, t.site]);
@@ -186,9 +191,9 @@ export default function Codex() {
 
   return (
     <>
-      <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg/75 backdrop-blur-md pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px]">
+      <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg/75 backdrop-blur-md pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px] max-narrow:gap-1 max-narrow:pr-[max(10px,env(safe-area-inset-right,0px))] max-narrow:pl-[max(10px,env(safe-area-inset-left,0px))]">
         <button
-          className="hidden h-10 w-10 flex-none cursor-pointer place-items-center rounded-[9px] border border-line bg-bg hover:border-brand hover:text-brand max-tablet:grid"
+          className="hidden h-10 w-10 flex-none cursor-pointer place-items-center rounded-[9px] border border-line bg-bg hover:border-brand hover:text-brand max-tablet:grid max-narrow:h-9 max-narrow:w-9"
           type="button"
           aria-label={t.menu}
           onClick={() => setDrawer((d) => !d)}
@@ -198,7 +203,7 @@ export default function Codex() {
         <Logo />
         <SearchBox lang={lang} pages={docs?.pages || []} ready={ready} placeholder={t.ph} where="top" inputRef={topSearch} />
         <button
-          className="inline-flex h-10 flex-none cursor-pointer items-center gap-[6px] rounded-[9px] border border-line bg-bg px-3 font-sans text-[14px] leading-[normal] font-semibold text-ink hover:border-brand hover:text-brand max-phone:px-[10px]"
+          className="inline-flex h-10 flex-none cursor-pointer items-center gap-[6px] rounded-[9px] border border-line bg-bg px-3 font-sans text-[14px] leading-[normal] font-semibold text-ink hover:border-brand hover:text-brand max-phone:px-[10px] max-narrow:h-9 max-narrow:px-2"
           type="button"
           title={a.open}
           aria-label={a.open}

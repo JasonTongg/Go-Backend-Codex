@@ -32,7 +32,7 @@ export function Logo() {
       href="#"
       aria-label="Go Backend Codex"
     >
-      <LogoMark className="h-8 w-8" />
+      <LogoMark className="h-8 w-8 max-narrow:h-7 max-narrow:w-7" />
       <span className="max-phone:hidden">
         Go Backend <span className="text-brand">Codex</span>
       </span>

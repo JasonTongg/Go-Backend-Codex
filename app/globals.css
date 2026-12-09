@@ -54,9 +54,10 @@
   * {
     @apply box-border min-w-0;
   }
-  html,
+  /* no fixed height on html/body: the sticky top bar can only stick inside its parent (body),
+     so body must grow with the page, or the bar scrolls away after one screen */
   body {
-    @apply h-full;
+    @apply min-h-screen;
   }
   /* covers the notch area above the sticky top bar */
   body::before {

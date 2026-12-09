@@ -1,10 +1,11 @@
 'use client';
-/* Search box with a results dropdown: arrow keys move, Enter opens, Escape closes. */
-import { useEffect, useRef, useState, type Ref } from 'react';
+/* Search box with a results dropdown: arrow keys move, Enter opens, Escape closes.
+   In the top bar on phones (≤640px) it is a search icon; tapping it opens a full-width bar over the top bar. */
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { T, type Lang } from '@/lib/i18n';
 import { colTitle, href, pgTitle, type Page } from '@/lib/docs';
 import { search, snippetHtml, terms } from '@/lib/search';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { cx } from './cx';
 
 type Props = {
@@ -23,7 +24,11 @@ export default function SearchBox({ lang, pages, ready, placeholder, where, inpu
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(0);
+  /* phone top bar: whether the full-width search bar is open */
+  const [wide, setWide] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useImperativeHandle(inputRef, () => input.current as HTMLInputElement);
   const list = useRef<HTMLDivElement>(null);
   const query = q.trim();
   const hits = query && ready ? search(query, pages, lang) : [];
@@ -41,23 +46,48 @@ export default function SearchBox({ lang, pages, ready, placeholder, where, inpu
     list.current?.children[sel]?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
 
-  const close = (input?: HTMLInputElement) => {
+  const close = () => {
     setQ('');
     setOpen(false);
-    input?.blur();
+    setWide(false);
+    input.current?.blur();
+  };
+
+  const openWide = () => {
+    setWide(true);
+    setTimeout(() => input.current?.focus(), 0);
   };
 
   return (
+    <>
+      {top && (
+        <button
+          type="button"
+          className="ml-auto hidden h-10 w-10 flex-none cursor-pointer place-items-center rounded-[9px] border border-line bg-bg hover:border-brand hover:text-brand max-phone:grid max-narrow:h-9 max-narrow:w-9"
+          aria-label={placeholder}
+          title={placeholder}
+          onClick={openWide}
+        >
+          <Search className="h-[18px] w-[18px]" aria-hidden />
+        </button>
+      )}
     <div
       className={cx(
-        'relative',
-        top ? 'ml-auto w-[min(400px,100%)] max-narrow:hidden' : 'mt-7 w-[min(560px,100%)]',
+        top
+          ? cx(
+              'ml-auto w-[min(400px,100%)]',
+              wide
+                ? 'max-phone:absolute max-phone:inset-0 max-phone:z-40 max-phone:m-0 max-phone:flex max-phone:w-auto max-phone:items-center max-phone:gap-2 max-phone:bg-bg max-phone:px-3'
+                : 'max-phone:hidden',
+            )
+          : 'mt-7 w-[min(560px,100%)]',
       )}
       ref={box}
     >
+      <div className="relative w-full">
       <Search className={cx('pointer-events-none absolute left-3 h-4 w-4 text-mute', top ? 'top-3' : 'top-4')} aria-hidden />
       <input
-        ref={inputRef}
+        ref={input}
         type="search"
         autoComplete="off"
         placeholder={placeholder}
@@ -76,6 +106,7 @@ export default function SearchBox({ lang, pages, ready, placeholder, where, inpu
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             setOpen(false);
+            setWide(false);
             e.currentTarget.blur();
             return;
           }
@@ -88,7 +119,7 @@ export default function SearchBox({ lang, pages, ready, placeholder, where, inpu
             e.preventDefault();
             const h = hits[sel] || hits[0];
             location.hash = href(h.p.col.id, h.p.id);
-            close(e.currentTarget);
+            close();
           }
         }}
       />
@@ -131,6 +162,19 @@ export default function SearchBox({ lang, pages, ready, placeholder, where, inpu
           )}
         </div>
       )}
+      </div>
+      {top && wide && (
+        <button
+          type="button"
+          className="hidden h-10 w-10 flex-none cursor-pointer place-items-center rounded-[9px] border border-line bg-bg hover:border-brand hover:text-brand max-phone:grid"
+          aria-label={t.closeSearch}
+          title={t.closeSearch}
+          onClick={close}
+        >
+          <X className="h-[18px] w-[18px]" aria-hidden />
+        </button>
+      )}
     </div>
+    </>
   );
 }
