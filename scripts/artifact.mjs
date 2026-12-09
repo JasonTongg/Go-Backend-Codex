@@ -1,6 +1,6 @@
 /* Builds out-artifact/ from out/ for hosts that reserve paths starting with "_" (such as claude.ai artifacts).
    Next.js puts its files in _next/; this copies them to assets/ and rewrites the references.
-   Only index.html, the favicon and the JS/CSS it loads are copied; manifest.json and content/ are served as they are. */
+   Only index.html, the favicon, the JS/CSS it loads and the self-hosted font files are copied; manifest.json and content/ are served as they are. */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -17,7 +17,7 @@ const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirect
 writeFileSync(join(dst, 'index.html'), rewriteHtml(readFileSync(join(src, 'index.html'), 'utf8')));
 cpSync(join(src, 'icon.svg'), join(dst, 'icon.svg'));
 const files = ['index.html', 'icon.svg'];
-for (const f of walk(join(src, '_next/static/chunks'))) {
+for (const f of ['chunks', 'media'].flatMap((d) => (existsSync(join(src, '_next/static', d)) ? walk(join(src, '_next/static', d)) : []))) {
   const out = join(dst, 'assets', relative(join(src, '_next'), f));
   mkdirSync(join(out, '..'), { recursive: true });
   if (/\.(js|css)$/.test(f)) writeFileSync(out, rewrite(readFileSync(f, 'utf8')));

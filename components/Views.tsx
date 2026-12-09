@@ -1,8 +1,8 @@
 'use client';
 /* The three main views: home (all collections), a collection's chapter list, and a chapter. */
-import { Fragment, useEffect, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { A, T, type Lang } from '@/lib/i18n';
-import { colShort, colTitle, groups, href, initial, norm, pgTitle, type Col, type Page } from '@/lib/docs';
+import { colShort, colTitle, groups, href, initial, norm, pageText, pgTitle, type Col, type Page } from '@/lib/docs';
 import { renderDoc } from '@/lib/markdown';
 import SearchBox from './SearchBox';
 import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark } from 'lucide-react';
@@ -107,9 +107,9 @@ const PN = 'block rounded-xl border border-line px-4 py-[14px] font-medium text-
 const PN_SMALL = 'flex items-center gap-1 text-[13px] font-normal text-mute';
 
 export function DocPage({
-  lang, pg, pages, ready, pendingH, jumpTick,
+  lang, pg, pages, pendingH, jumpTick,
 }: {
-  lang: Lang; pg: Page; pages: Page[]; ready: boolean; pendingH: RefObject<string | null>; jumpTick: number;
+  lang: Lang; pg: Page; pages: Page[]; pendingH: RefObject<string | null>; jumpTick: number;
 }) {
   const t = T[lang];
   const col = pg.col,
@@ -117,7 +117,18 @@ export function DocPage({
     i = list.indexOf(pg),
     prev = list[i - 1],
     next = list[i + 1];
-  const md = ready ? pg.md : null;
+  /* This chapter's own file, loaded on its own: it does not wait for the rest of the docs.
+     After a language switch the old text stays up until the new file arrives (same page). */
+  const [src, setSrc] = useState<{ pg: Page; md: string; fallback: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    pageText(pg, lang).then((r) => live && setSrc({ pg, ...r }));
+    return () => {
+      live = false;
+    };
+  }, [pg, lang]);
+  const cur = src?.pg === pg ? src : null;
+  const md = cur?.md ?? null;
   const doc = useMemo(() => (md == null ? null : renderDoc(md, t.copy)), [md, t.copy]);
   const body = useRef<HTMLDivElement>(null);
 
@@ -173,7 +184,7 @@ export function DocPage({
           <span>{t.of(pg.n, list.length)}</span>
         </div>
         <h1 className={H1}>{pgTitle(pg, lang)}</h1>
-        {doc && pg.fallback && <p className="mb-5 rounded-lg bg-brand-bg px-[14px] py-[10px] text-[14px] text-ink">{t.fallback}</p>}
+        {doc && cur?.fallback && <p className="mb-5 rounded-lg bg-brand-bg px-[14px] py-[10px] text-[14px] text-ink">{t.fallback}</p>}
         {doc ? (
           <div className="md" ref={body} onClick={onCopy} dangerouslySetInnerHTML={{ __html: doc.html }} />
         ) : (

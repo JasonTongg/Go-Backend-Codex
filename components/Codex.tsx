@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { A, T, type Lang } from '@/lib/i18n';
 import {
-  buildDocs, colTitle, groups, href, loadTexts, parseHash, pgTitle, store,
+  buildDocs, colTitle, groups, href, loadTexts, pageText, parseHash, pgTitle, store,
   type Col, type ManifestCol, type Page,
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
@@ -45,7 +45,7 @@ export default function Codex() {
   const t = T[lang],
     a = A[lang];
 
-  /* Boot: saved preferences, then the manifest, then every chapter */
+  /* Boot: saved preferences, then the manifest, then the open chapter, then every chapter (for search) */
   useEffect(() => {
     const l: Lang = store.get('lang') === 'en' ? 'en' : 'id';
     setLang(l);
@@ -81,8 +81,11 @@ export default function Codex() {
       }
       const d = buildDocs(man.collections);
       setDocs(d);
-      await loadTexts(d.pages, l);
-      setReady(true);
+      /* fetch the chapter in the URL before the other 127, so it is not queued behind them */
+      const { c, p } = parseHash(location.hash);
+      const open = d.pages.find((x) => x.col.id === c && x.id === p);
+      if (open) await pageText(open, l);
+      if (await loadTexts(d.pages, l)) setReady(true);
     })();
     return () => {
       removeEventListener('hashchange', readHash);
@@ -138,9 +141,11 @@ export default function Codex() {
     store.set('lang', l);
     setLang(l);
     if (!docs) return;
+    /* the open chapter switches as soon as its own file arrives (DocPage loads it);
+       search and ask wait for the full set in the new language */
     setReady(false);
-    await loadTexts(docs.pages, l);
-    setReady(true);
+    if (pg) await pageText(pg, l);
+    if (await loadTexts(docs.pages, l)) setReady(true);
   };
 
   const switchTheme = () => {
@@ -175,7 +180,7 @@ export default function Codex() {
   let main;
   if (failed) main = <p className={MSG}>{t.err}</p>;
   else if (!docs) main = <p className={MSG}>{t.loading}</p>;
-  else if (pg) main = <DocPage lang={lang} pg={pg} pages={docs.pages} ready={ready} pendingH={pendingH} jumpTick={jumpTick} />;
+  else if (pg) main = <DocPage lang={lang} pg={pg} pages={docs.pages} pendingH={pendingH} jumpTick={jumpTick} />;
   else if (col) main = <Overview lang={lang} col={col} pages={docs.pages} />;
   else main = <Home lang={lang} cols={docs.cols} pages={docs.pages} ready={ready} onAsk={openAsk} searchRef={homeSearch} />;
 

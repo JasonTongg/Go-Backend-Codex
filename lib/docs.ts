@@ -37,7 +37,6 @@ export type Page = ManifestPage & {
   fallback: boolean;
   text: string;
   heads: string[];
-  cache: Record<string, string>;
   /* section cache for the ask engine */
   _secs?: Section[];
   _secLang?: Lang;
@@ -59,7 +58,7 @@ export function buildDocs(collections: ManifestCol[]): { cols: Col[]; pages: Pag
   const pages: Page[] = [];
   cols.forEach((c) =>
     c.pages.forEach((p, i) =>
-      pages.push({ ...p, col: c, n: i + 1, md: null, fallback: false, text: '', heads: [], cache: {} }),
+      pages.push({ ...p, col: c, n: i + 1, md: null, fallback: false, text: '', heads: [] }),
     ),
   );
   return { cols, pages };
@@ -125,7 +124,7 @@ export function plain(md: string) {
 export const norm = (s: string) =>
   String(s).toLowerCase().replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
 
-async function getText(f: string) {
+async function fetchText(f: string) {
   try {
     const r = await fetch(f);
     if (!r.ok) throw new Error(String(r.status));
@@ -135,23 +134,45 @@ async function getText(f: string) {
   }
 }
 
-/* Loads every chapter in the chosen language; an English page that is missing falls back to Indonesian. */
+/* One request per file, shared: the open chapter and the background load can ask for the same file
+   at the same time without fetching it twice. Failed loads are dropped so a later visit retries. */
+const texts = new Map<string, Promise<string>>();
+function getText(f: string) {
+  let t = texts.get(f);
+  if (!t) {
+    t = fetchText(f).then((s) => {
+      if (!s) texts.delete(f);
+      return s;
+    });
+    texts.set(f, t);
+  }
+  return t;
+}
+
+/* One chapter's markdown in a language; an English page that is missing falls back to Indonesian. */
+export async function pageText(p: Page, lang: Lang): Promise<{ md: string; fallback: boolean }> {
+  const f = pgFile(p, lang);
+  const md = await getText(f);
+  if (md || f === p.file) return { md, fallback: false };
+  return { md: await getText(p.file), fallback: true };
+}
+
+/* Loads every chapter in the chosen language; an English page that is missing falls back to Indonesian.
+   This feeds search and the ask panel; reading a chapter does not wait for it (see pageText).
+   Returns false when a newer call (another language) started meanwhile, so its result wins. */
+let loadGen = 0;
 export async function loadTexts(pages: Page[], lang: Lang) {
-  await Promise.all(
-    pages.map(async (p) => {
-      const f = pgFile(p, lang);
-      if (p.cache[f] == null) p.cache[f] = await getText(f);
-      p.md = p.cache[f];
-      p.fallback = false;
-      if (!p.md && f !== p.file) {
-        if (p.cache[p.file] == null) p.cache[p.file] = await getText(p.file);
-        p.md = p.cache[p.file];
-        p.fallback = true;
-      }
-      p.text = plain(p.md);
-      p.heads = [...p.md.matchAll(/^#{2,3}\s+(.+)$/gm)].map((m) => m[1].replace(/[*`]/g, ''));
-    }),
-  );
+  const gen = ++loadGen;
+  const got = await Promise.all(pages.map((p) => pageText(p, lang)));
+  if (gen !== loadGen) return false;
+  pages.forEach((p, i) => {
+    const { md, fallback } = got[i];
+    p.md = md;
+    p.fallback = fallback;
+    p.text = plain(md);
+    p.heads = [...md.matchAll(/^#{2,3}\s+(.+)$/gm)].map((m) => m[1].replace(/[*`]/g, ''));
+  });
+  return true;
 }
 
 /* localStorage can be missing or throw inside a sandboxed frame */

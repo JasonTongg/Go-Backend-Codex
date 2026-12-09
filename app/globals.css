@@ -38,9 +38,10 @@
   --color-hl-type: light-dark(#0b7f9e, #7fd3ee);
   --color-hl-attr: light-dark(#7a4fd6, #bfa2ff);
 
-  --font-sans: Inter, system-ui, sans-serif;
-  --font-display: 'Inter Tight', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  /* the --font-* variables come from next/font in app/layout.tsx */
+  --font-sans: var(--font-inter), Inter, system-ui, sans-serif;
+  --font-display: var(--font-inter-tight), 'Inter Tight', sans-serif;
+  --font-mono: var(--font-jetbrains), 'JetBrains Mono', monospace;
 
   /* max-narrow: = width ≤ 420px, max-phone: ≤ 640px, max-tablet: ≤ 900px, max-wide: ≤ 1180px */
   --breakpoint-narrow: 421px;
