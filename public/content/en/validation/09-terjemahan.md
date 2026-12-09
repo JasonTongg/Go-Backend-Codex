@@ -159,6 +159,19 @@ Example output in Indonesian (field names already follow JSON through `RegisterT
 | `eqfield=Password` | `confirm_password harus sama dengan Password` |
 | `unique` | `tags harus berisi nilai yang unik` |
 
+The struct that produces the messages above:
+
+```go
+type RegisterRequest struct {
+	Email           string   `json:"email" validate:"required,email"`              // empty → required, bad format → email
+	Password        string   `json:"password" validate:"required,min=8"`           // min=8 on a string: number of characters
+	Age             int      `json:"age" validate:"min=17"`                        // min=17 on a number: the value itself
+	Role            string   `json:"role" validate:"oneof=admin user"`             // only admin or user is allowed
+	ConfirmPassword string   `json:"confirm_password" validate:"eqfield=Password"` // must equal Password (the Go name)
+	Tags            []string `json:"tags" validate:"unique"`                       // the slice items must not repeat
+}
+```
+
 **Gotcha with `eqfield`:** the parameter stays the Go name (`Password`), so the sentence mixes names: `confirm_password` (JSON name) but `Password` (Go name). If that bothers you, override the translation with your own sentence (how to do it is below).
 
 ## Choosing the language per request

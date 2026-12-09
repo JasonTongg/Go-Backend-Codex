@@ -54,6 +54,22 @@ Misalnya harga diubah dari 10000 menjadi 12000, maka `OLD.price` = 10000 dan `NE
 | `UPDATE` | nilai sebelum diubah | nilai sesudah diubah |
 | `DELETE` | baris yang dihapus | tidak ada |
 
+Contoh `NEW` dan `OLD` untuk setiap kejadian (trigger berisi satu perintah tidak butuh `DELIMITER` dan `BEGIN ... END`):
+
+```sql
+-- INSERT: hanya ada NEW, dan di BEFORE boleh diubah
+CREATE TRIGGER trg_round_price_insert BEFORE INSERT ON products
+FOR EACH ROW SET NEW.price = ROUND(NEW.price, 2);   -- rapikan harga baru jadi 2 desimal
+
+-- UPDATE: ada OLD (nilai lama) dan NEW (nilai baru)
+CREATE TRIGGER trg_keep_price_update BEFORE UPDATE ON products
+FOR EACH ROW SET NEW.price = IF(NEW.price <= 0, OLD.price, NEW.price);  -- harga 0/minus? pakai harga lama
+
+-- DELETE: hanya ada OLD (baris yang dihapus)
+CREATE TRIGGER trg_remember_deleted_product AFTER DELETE ON products
+FOR EACH ROW SET @last_deleted_product_id = OLD.id;   -- simpan id produk yang dihapus di variabel sesi
+```
+
 - Di trigger `BEFORE`, `NEW.kolom` boleh **diubah**, misalnya `SET NEW.price = ROUND(NEW.price, 2);`. Nilai yang diubah inilah yang nanti disimpan. Di `AFTER`, `NEW` hanya bisa dibaca, karena barisnya sudah tersimpan.
 - Untuk mengecek apakah nilai berubah, pakai `<>` atau `!=`.
 - **Jebakan NULL:** untuk kolom yang bisa NULL, pakai `NOT (NEW.x <=> OLD.x)`. Alasannya, `NULL <> 'a'` hasilnya NULL (bukan TRUE), jadi perubahan dari atau ke NULL dianggap "tidak berubah". Operator `<=>` membandingkan dengan aman walaupun ada NULL.

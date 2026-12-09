@@ -51,6 +51,18 @@ The difference between `DIV` and `/`: `DIV` throws away the digits after the dec
 | `LIKE` | `name LIKE 'A%'` |
 | `IS NULL`, `IS NOT NULL` | `phone IS NULL` |
 
+Examples of the operators above:
+
+```sql
+SELECT * FROM payments WHERE status = 'success' AND amount >= 1000; -- success, min. 1000
+SELECT * FROM payments WHERE amount BETWEEN 500 AND 2500;     -- 500 to 2500, ends included
+SELECT * FROM payments WHERE status IN ('pending', 'failed'); -- any value in the list
+SELECT * FROM orders WHERE status NOT IN ('CANCELLED');       -- everything not cancelled
+SELECT * FROM products WHERE name LIKE 'A%';                  -- names starting with A
+SELECT * FROM customers WHERE phone IS NULL;                  -- no phone number yet
+SELECT * FROM customers WHERE phone IS NOT NULL;              -- has a phone number
+```
+
 `IN (...)` is a short way to write many `OR`s. `status IN ('pending', 'failed')` is the same as `status = 'pending' OR status = 'failed'`.
 
 ## `AND`, `OR`, and parentheses
@@ -97,6 +109,16 @@ In short: when you mix `AND` and `OR`, **always use parentheses**.
 | `'%ayam%'` | contains "ayam" anywhere (including at the start and end) |
 | `'p00_1'` | `_` = exactly one character of any kind: `p0001`, `p0011`, … |
 | `'%\_%'` | contains a literal `_` character (a `\` in front stops it from being special, called escaping) |
+
+Examples:
+
+```sql
+SELECT * FROM products WHERE name LIKE 'ayam%';        -- starts with "ayam", e.g. Ayam Geprek
+SELECT * FROM products WHERE description LIKE '%ayam'; -- description ends with "ayam"
+SELECT * FROM products WHERE name LIKE '%ayam%';       -- contains "ayam" anywhere
+SELECT * FROM products WHERE id LIKE 'p00_1';          -- p0001, p0011, p0021, ...
+SELECT * FROM products WHERE name LIKE '%\_%';         -- names with a literal _ in them
+```
 
 - `'%ayam%'` already covers `'ayam%'` and `'%ayam'`, so there is no need to write all three with `OR`.
 - With the default collation (`_ci`), `LIKE` is not case sensitive: `'%ayam%'` matches "Mie Ayam".

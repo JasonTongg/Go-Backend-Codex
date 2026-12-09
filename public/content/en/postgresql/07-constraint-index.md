@@ -222,6 +222,16 @@ WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'kripik & peda
 WHERE to_tsvector('indonesian', nama) @@ plainto_tsquery('indonesian', 'kripik pedas')
 -- Google style: -manis is excluded, "..." is searched as a phrase
 WHERE to_tsvector('indonesian', nama) @@ websearch_to_tsquery('indonesian', 'kripik -manis "singkong pedas"')
+
+-- other tsquery operators (see the table below)
+-- either word is present: 'kripik' or 'keripik'
+WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'kripik | keripik')
+-- has 'kripik' but does not contain 'manis'
+WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'kripik & !manis')
+-- words starting with 'sing', e.g. 'singkong'
+WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'sing:*')
+-- 'pedas' right after 'singkong' (phrase search)
+WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'singkong <-> pedas')
 ```
 
 - `'indonesian'` is the language configuration: words are processed with Indonesian rules. `'simple'` means no stemming, just lowercase.

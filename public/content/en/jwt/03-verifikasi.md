@@ -57,6 +57,21 @@ By default, the library only checks the basics. Options add rules so the check i
 | `WithLeeway(30*time.Second)` | tolerates clock differences between servers | tokens can be rejected because clocks differ by a few seconds |
 | `WithIssuedAt()` | rejects tokens whose `iat` is in the future | – |
 
+An example that sets all six options from the table:
+
+```go
+claims := &Claims{}
+_, err := jwt.ParseWithClaims(tokenString, claims,
+	func(t *jwt.Token) (any, error) { return secret, nil },
+	jwt.WithValidMethods([]string{"HS256"}), // accept HS256 only
+	jwt.WithExpirationRequired(),            // the token must have exp
+	jwt.WithIssuer("auth.example.com"),      // iss must match exactly
+	jwt.WithAudience("api.example.com"),     // aud must contain this API
+	jwt.WithLeeway(30*time.Second),          // allow 30s of clock difference
+	jwt.WithIssuedAt(),                      // reject an iat in the future
+)
+```
+
 What is **checked automatically**, without any option:
 
 - the signature
@@ -95,6 +110,14 @@ case errors.Is(err, jwt.ErrTokenNotValidYet):
 	// nbf is still in the future
 default:
 	// iss, aud, or another rule did not match
+}
+
+// two more errors from the table, checked the same way
+if errors.Is(err, jwt.ErrTokenUnverifiable) {
+	// keyFunc failed, e.g. the kid is unknown
+}
+if errors.Is(err, jwt.ErrTokenInvalidClaims) {
+	// a claim did not pass: iss, aud, exp, nbf, etc.
 }
 ```
 

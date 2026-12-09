@@ -49,6 +49,20 @@ Say the document is:
 | `$.tags[last]` | the last array element | `"new"` |
 | `$."key with space"` | a key that contains spaces | – |
 
+Examples of the items in the table above:
+
+```sql
+-- store the sample document in the variable @doc
+SET @doc = '{"source": "web", "customer": {"city": "Jakarta"}, "tags": ["promo", "new"]}';
+
+-- read the value at each path (JSON_EXTRACT is covered below)
+SELECT
+    JSON_EXTRACT(@doc, '$.customer.city')    AS city,       -- "Jakarta"
+    JSON_EXTRACT(@doc, '$.tags[0]')          AS first_tag,  -- "promo"
+    JSON_EXTRACT(@doc, '$.tags[last]')       AS last_tag,   -- "new"
+    JSON_EXTRACT(@doc, '$."key with space"') AS spaced;     -- NULL, this key does not exist
+```
+
 ## Reading values
 
 Two ways to read the `source` value from the `metadata` column:
@@ -117,6 +131,22 @@ A short explanation of each example:
 | `JSON_VALID(str)` | `1` if the string is valid JSON |
 | `JSON_PRETTY(doc)` | nicely formatted JSON |
 
+Examples of the items in the table above:
+
+```sql
+-- look at the structure of payment 1's metadata
+SELECT
+    JSON_KEYS(metadata)             AS key_list,   -- list of top-level keys
+    JSON_LENGTH(metadata, '$.tags') AS tag_count,  -- number of tags
+    JSON_TYPE(metadata->'$.tags')   AS tags_type,  -- ARRAY
+    JSON_PRETTY(metadata)           AS pretty      -- nicely formatted JSON
+FROM payments WHERE id = 1;
+
+-- check whether a text is valid JSON before saving it
+SELECT JSON_VALID('{"source": "web"}') AS valid_json,    -- 1
+       JSON_VALID('{source: web}')     AS invalid_json;  -- 0
+```
+
 ## Changing JSON
 
 Important: the functions below **do not change the column directly**. They only **produce a new JSON document**. To save it, use them inside `UPDATE ... SET metadata = JSON_SET(...)`.
@@ -148,6 +178,12 @@ UPDATE payments SET metadata = JSON_REMOVE(metadata, '$.campaign') WHERE id = 1;
 
 -- add 'vip' to the end of the tags array
 UPDATE payments SET metadata = JSON_ARRAY_APPEND(metadata, '$.tags', 'vip') WHERE id = 1;
+
+-- add retry_count = 0 only if the key does not exist yet
+UPDATE payments SET metadata = JSON_INSERT(metadata, '$.retry_count', 0) WHERE id = 1;
+
+-- change source only if the key already exists
+UPDATE payments SET metadata = JSON_REPLACE(metadata, '$.source', 'instagram') WHERE id = 1;
 
 -- metadata still NULL? JSON_SET(NULL, ...) returns NULL. Start from an empty object:
 UPDATE payments

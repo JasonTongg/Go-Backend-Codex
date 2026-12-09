@@ -159,6 +159,19 @@ Contoh hasil dalam bahasa Indonesia (nama field sudah mengikuti JSON lewat `Regi
 | `eqfield=Password` | `confirm_password harus sama dengan Password` |
 | `unique` | `tags harus berisi nilai yang unik` |
 
+Struct yang menghasilkan pesan-pesan di atas:
+
+```go
+type RegisterRequest struct {
+	Email           string   `json:"email" validate:"required,email"`              // kosong → required, salah format → email
+	Password        string   `json:"password" validate:"required,min=8"`           // min=8 untuk string: jumlah karakter
+	Age             int      `json:"age" validate:"min=17"`                        // min=17 untuk angka: nilainya
+	Role            string   `json:"role" validate:"oneof=admin user"`             // hanya boleh admin atau user
+	ConfirmPassword string   `json:"confirm_password" validate:"eqfield=Password"` // harus sama dengan Password (nama Go)
+	Tags            []string `json:"tags" validate:"unique"`                       // isi slice tidak boleh kembar
+}
+```
+
 **Jebakan di `eqfield`:** parameternya tetap nama Go (`Password`), jadi kalimatnya campur: `confirm_password` (nama JSON) tapi `Password` (nama Go). Kalau ini mengganggu, timpa terjemahannya dengan kalimat sendiri (caranya di bawah).
 
 ## Memilih bahasa sesuai request

@@ -96,4 +96,18 @@ Ada nama-nama claim yang sudah disepakati bersama, supaya semua library mengerti
 | `iat` | Issued At | kapan token dibuat |
 | `jti` | JWT ID | ID unik token, dipakai untuk mencabut token |
 
+Contoh payload yang memakai semua claim di tabel:
+
+```json
+{
+  "iss": "auth.example.com", // server yang membuat token
+  "sub": "user-123",         // ID user pemilik token
+  "aud": "api.example.com",  // API yang boleh menerima token
+  "exp": 1796112900,         // kadaluarsa 15 menit setelah iat
+  "nbf": 1796112000,         // mulai berlaku saat dibuat
+  "iat": 1796112000,         // waktu token dibuat (Unix detik)
+  "jti": "9f1c2e7a-4b3d-4c8e-a1f0-2d6b5e8c7a91" // ID unik token
+}
+```
+
 **Jebakan:** waktu di JWT selalu dalam **Unix detik** (jumlah detik sejak 1 Januari 1970), bukan milidetik. Kalau `exp` diisi milidetik, token baru kadaluarsa ribuan tahun lagi.

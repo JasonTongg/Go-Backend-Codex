@@ -84,6 +84,38 @@ Aturan saat mendaftarkan:
 | `GetStructFieldOK2()` | Nilai field lain, yang namanya ditulis di `Param()` |
 | `GetStructFieldOKAdvanced2(val, ns)` | (jarang dipakai) Nilai field lain berdasarkan jalur field `ns`, dimulai dari `val` |
 
+Contoh aturan `notsame` yang memakai method-method di tabel ini:
+
+```go
+// tag: notsame=Username → nilainya tidak boleh sama dengan field Username
+func notSame(fl validator.FieldLevel) bool {
+	// info field yang sedang dicek, berguna untuk log saat debug
+	log.Printf("field=%s go=%s tag=%s param=%s",
+		fl.FieldName(), fl.StructFieldName(), fl.GetTag(), fl.Param())
+
+	// tipe struct pembungkus field ini, dan struct paling luar
+	log.Printf("parent=%s top=%s", fl.Parent().Type(), fl.Top().Type())
+
+	// ambil field lain di struct yang sama, namanya dari Param()
+	other, kind, _, ok := fl.GetStructFieldOK2()
+	if !ok {
+		// tidak ketemu: cari lagi mulai dari struct paling luar
+		other, kind, _, ok = fl.GetStructFieldOKAdvanced2(fl.Top(), fl.Param())
+	}
+	if !ok || kind != reflect.String {
+		return false // field lain tidak ditemukan atau bukan string
+	}
+	return fl.Field().String() != other.String()
+}
+
+validate.RegisterValidation("notsame", notSame)
+
+type ChangePassword struct {
+	Username    string `validate:"required,username"`
+	NewPassword string `validate:"required,min=8,notsame=Username"` // password baru tidak boleh sama dengan username
+}
+```
+
 ### Membaca nilai dari `reflect.Value`
 
 `reflect.Value` adalah "bungkus" yang bisa menampung nilai tipe apa saja. Untuk mengambil nilai aslinya, panggil method sesuai tipenya:

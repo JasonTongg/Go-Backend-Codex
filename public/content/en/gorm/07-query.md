@@ -11,6 +11,9 @@ GORM picks the table from the type of the variable you pass: `&user` is of type 
 ```go
 db.First(&user, "id = ?", "2")   // inline condition
 db.Take(&user, "id = ?", "2")
+
+var lastUser User  // a new, still empty struct
+db.Last(&lastUser) // ORDER BY id DESC LIMIT 1
 ```
 
 An `id` column of type `varchar` is sorted as text: `"1" < "10" < "2" < "9"`. So `Last` can return `"9"`, not `"10"`.

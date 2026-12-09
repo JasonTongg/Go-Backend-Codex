@@ -50,6 +50,23 @@ Arti setiap isi dari hasil `Allow`:
 | `RetryAfter` | `time.Duration` | kapan boleh mencoba lagi; `-1` kalau tidak sedang dibatasi |
 | `ResetAfter` | `time.Duration` | kapan limiter kembali ke kondisi awal (kuota penuh) |
 
+Contoh membaca keempat field itu:
+
+```go
+res, err := limiter.Allow(ctx, "user:42", redis_rate.PerMinute(3))
+if err != nil {
+	return err
+}
+
+// Remaining dan ResetAfter: info kuota untuk client
+fmt.Println("sisa:", res.Remaining, "penuh lagi dalam:", res.ResetAfter)
+
+// Allowed dan RetryAfter: kalau ditolak, kapan boleh coba lagi
+if res.Allowed == 0 {
+	fmt.Println("coba lagi dalam:", res.RetryAfter)
+}
+```
+
 ## Menentukan batas
 
 Ada fungsi siap pakai untuk batas per detik, per menit, dan per jam. **Burst** di sini artinya berapa request boleh lewat sekaligus. Di fungsi siap pakai, burst sama dengan batasnya.
@@ -77,6 +94,22 @@ Di contoh terakhir, rata-ratanya 10 per detik, artinya 1 jatah setiap 100ms. Bur
 | `AllowN(ctx, key, limit, n)` | n unit sekaligus, misalnya upload 5 file dihitung 5 |
 | `AllowAtMost(ctx, key, limit, n)` | ambil sebanyak yang tersedia, maksimal n; `PerMinute(3)` dengan n = 5 → `Allowed` = 3 |
 | `Reset(ctx, key)` | hapus semua batasan key, misalnya setelah login berhasil |
+
+Contoh pemakaian dari tabel di atas:
+
+```go
+// Allow: hitung 1 request
+res, err := limiter.Allow(ctx, "user:42", redis_rate.PerMinute(3))
+
+// AllowN: upload 5 file dihitung 5 sekaligus
+res, err = limiter.AllowN(ctx, "upload:user:42", redis_rate.PerMinute(20), 5)
+
+// AllowAtMost: ambil jatah yang tersisa, maksimal 5
+res, err = limiter.AllowAtMost(ctx, "export:user:42", redis_rate.PerMinute(3), 5)
+
+// Reset: hapus batasan percobaan login setelah login berhasil
+err = limiter.Reset(ctx, "login:user:42")
+```
 
 ## GCRA secara singkat (lanjutan, boleh dilewati dulu)
 

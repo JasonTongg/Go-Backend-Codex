@@ -81,6 +81,32 @@ If you use the local cache, remember that every app instance has its own local c
 | `Exists(ctx, key)` | check whether it exists |
 | `Delete(ctx, key)` | delete from Redis and the local cache |
 
+Examples of the items in the table above:
+
+```go
+key := contactCacheKey(userId, id)
+
+// Set: store directly, without Do
+err := mycache.Set(&cache.Item{
+	Ctx:   ctx,
+	Key:   key,
+	Value: response, // *model.ContactResponse
+	TTL:   15 * time.Minute,
+})
+
+// Get: read only, ErrCacheMiss if the key is missing
+var cached model.ContactResponse
+if err := mycache.Get(ctx, key, &cached); errors.Is(err, cache.ErrCacheMiss) {
+	// miss: load from the database
+}
+
+// Exists: true if the key exists
+ada := mycache.Exists(ctx, key)
+
+// Delete: remove from Redis and the local cache
+err = mycache.Delete(ctx, key)
+```
+
 ## Is it safe from the problems in chapters 06 and 08?
 
 Only partly. Test results against a real Redis (the database query pretends to take 100 ms):

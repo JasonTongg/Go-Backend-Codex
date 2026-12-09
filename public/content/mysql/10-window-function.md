@@ -255,6 +255,27 @@ FROM monthly;
 | `NTILE(n)` | bagi baris menjadi n kelompok sama besar (kuartil: `NTILE(4)`) |
 | `PERCENT_RANK()`, `CUME_DIST()` | posisi relatif, angka 0 sampai 1 |
 
+Contoh pemakaian dari tabel di atas:
+
+```sql
+-- amount payment pertama, terakhir, dan ke-2 per merchant
+SELECT id, merchant_id, amount, created_at,
+       FIRST_VALUE(amount) OVER (PARTITION BY merchant_id ORDER BY created_at
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS first_amount,
+       LAST_VALUE(amount) OVER (PARTITION BY merchant_id ORDER BY created_at
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS last_amount,
+       NTH_VALUE(amount, 2) OVER (PARTITION BY merchant_id ORDER BY created_at
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS second_amount
+FROM payments;
+
+-- kuartil (1-4) dan posisi relatif amount (0 sampai 1)
+SELECT id, amount,
+       NTILE(4)       OVER (ORDER BY amount) AS quartile,
+       PERCENT_RANK() OVER (ORDER BY amount) AS pct_rank,
+       CUME_DIST()    OVER (ORDER BY amount) AS cume_dist
+FROM payments;
+```
+
 **Jebakan `LAST_VALUE`:** dengan `ORDER BY`, frame bawaannya hanya sampai baris saat ini. Jadi tanpa frame eksplisit, "baris terakhir" yang dilihat adalah baris itu sendiri, bukan baris terakhir kelompok.
 
 ## Frame: rentang baris (lanjutan)
@@ -265,6 +286,16 @@ FROM monthly;
 -- rata-rata bergerak 3 baris (baris ini + 2 sebelumnya)
 SELECT d, revenue,
        AVG(revenue) OVER (ORDER BY d ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving_avg_3
+FROM daily_revenue;
+
+-- batas frame lain
+SELECT d, revenue,
+       -- total berjalan: dari baris pertama sampai baris ini
+       SUM(revenue) OVER (ORDER BY d ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total,
+       -- rata-rata 1 baris sebelum, baris ini, dan 1 baris sesudah
+       AVG(revenue) OVER (ORDER BY d ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS centered_avg_3,
+       -- sisa total: dari baris ini sampai baris terakhir
+       SUM(revenue) OVER (ORDER BY d ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS remaining_total
 FROM daily_revenue;
 ```
 

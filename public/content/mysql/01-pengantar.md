@@ -79,6 +79,18 @@ Setiap kolom harus punya **tipe data**, yaitu jenis isi yang boleh disimpan: ang
 | `DECIMAL(p,s)` | bervariasi | angka **pasti**. `p` = jumlah digit total, `s` = jumlah digit di belakang koma. `DECIMAL(15,2)` → 13 digit + 2 desimal |
 | `FLOAT`, `DOUBLE` | 4 / 8 byte | angka perkiraan (floating point), bisa sedikit meleset |
 
+Contoh pemakaiannya sebagai tipe kolom (potongan isi `CREATE TABLE`, dibahas di bab 2):
+
+```sql
+-- kolom angka di tabel products
+id        BIGINT UNSIGNED,  -- id produk, muat angka sangat besar
+min_order TINYINT UNSIGNED, -- minimal beli: 0–255 sudah cukup
+quantity  INT UNSIGNED,     -- stok produk, tidak bisa negatif
+price     DECIMAL(15,2),    -- harga pasti: 13 digit + 2 desimal
+rating    FLOAT,            -- rata-rata ulasan, boleh sedikit meleset
+weight_kg DOUBLE            -- berat perkiraan, lebih teliti dari FLOAT
+```
+
 `UNSIGNED` artinya "tanpa tanda minus": angka tidak bisa negatif, dan sebagai gantinya batas atasnya jadi dua kali lipat. Cocok untuk ID, stok, dan harga.
 
 > **Uang selalu pakai `DECIMAL` atau `BIGINT`** (dalam satuan terkecil, misalnya sen), **jangan `FLOAT`/`DOUBLE`**. Floating point menyimpan angka secara perkiraan. Contohnya `0.1 + 0.2` hasilnya bukan tepat `0.3`. Untuk uang, selisih sekecil apa pun tetap masalah.
@@ -93,6 +105,18 @@ Setiap kolom harus punya **tipe data**, yaitu jenis isi yang boleh disimpan: ang
 | `MEDIUMTEXT`, `LONGTEXT` | 16 MB / 4 GB | konten sangat panjang |
 | `ENUM('a','b')` | satu nilai dari daftar | status: `ENUM('pending','success','failed')` |
 
+Contoh pemakaiannya:
+
+```sql
+-- kolom teks di tabel products
+origin_country CHAR(2),        -- kode negara asal, selalu 2 huruf: 'ID'
+name           VARCHAR(100),   -- nama produk, tipe teks paling umum
+description    TEXT,           -- deskripsi produk
+detail_page    MEDIUMTEXT,     -- isi halaman detail yang sangat panjang
+raw_import     LONGTEXT,       -- data mentah hasil impor, sampai 4 GB
+status         ENUM('active','inactive') -- hanya boleh salah satu nilai ini
+```
+
 Gampangnya: kalau ragu, pakai `VARCHAR`. Pakai `TEXT` hanya untuk tulisan panjang.
 
 ### Waktu
@@ -105,6 +129,17 @@ Gampangnya: kalau ragu, pakai `VARCHAR`. Pakai `TEXT` hanya untuk tulisan panjan
 | `TIMESTAMP` | `2026-03-01 14:30:00` | disimpan sebagai UTC, lalu saat dibaca diubah ke zona waktu (`time_zone`) koneksi yang membaca. Hanya sampai tahun 2038 |
 | `YEAR` | `2026` | tahun saja |
 
+Contoh pemakaiannya:
+
+```sql
+-- kolom waktu di tabel merchants
+joined_date  DATE,       -- tanggal gabung saja: '2026-03-01'
+open_time    TIME,       -- jam buka toko saja: '08:00:00'
+verified_at  DATETIME,   -- disimpan apa adanya, tanpa zona waktu
+created_at   TIMESTAMP,  -- disimpan UTC, dibaca sesuai time_zone koneksi
+founded_year YEAR        -- tahun berdiri saja: 2026
+```
+
 Bedanya `DATETIME` dan `TIMESTAMP`: `DATETIME` seperti mencatat jam di kertas, apa yang ditulis itulah yang dibaca. `TIMESTAMP` menyesuaikan zona waktu, jadi koneksi yang memakai zona waktu Jakarta dan koneksi yang memakai zona waktu London akan melihat jam yang berbeda untuk momen yang sama.
 
 ### Lainnya
@@ -114,6 +149,16 @@ Bedanya `DATETIME` dan `TIMESTAMP`: `DATETIME` seperti mencatat jam di kertas, a
 | `BOOLEAN` / `BOOL` | sebenarnya `TINYINT(1)`. `TRUE` = 1, `FALSE` = 0 |
 | `JSON` | dokumen JSON yang dicek dulu formatnya. Dibahas di bab 11 |
 | `BLOB` | data biner (isi file). File besar lebih baik disimpan di object storage, database cukup menyimpan URL-nya |
+
+Contoh pemakaiannya:
+
+```sql
+-- kolom lain di tabel users
+is_active BOOLEAN,  -- TRUE / FALSE, disimpan sebagai 1 / 0
+married   BOOL,     -- nama lain BOOLEAN
+settings  JSON,     -- pengaturan user dalam format JSON (bab 11)
+avatar    BLOB      -- gambar kecil. File besar: simpan URL-nya saja
+```
 
 ## Komentar
 

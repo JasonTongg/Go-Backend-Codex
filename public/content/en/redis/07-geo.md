@@ -54,6 +54,27 @@ pos := client.GeoPos(ctx, "sellers", "Toko A").Val()[0]
 // slightly different from the input because Redis stores it as a geohash
 
 client.GeoPos(ctx, "sellers", "Toko X").Val() // [<nil>], location does not exist
+
+// GeoDist: distance between two locations in km
+client.GeoDist(ctx, "sellers", "Toko A", "Toko B", "km").Val() // 0.3543
+
+// GeoSearch: location names within 5 km of Toko A
+client.GeoSearch(ctx, "sellers", &redis.GeoSearchQuery{
+	Member: "Toko A", Radius: 5, RadiusUnit: "km", Sort: "ASC",
+}).Val() // [Toko A Toko B Toko C]
+
+// GeoSearchLocation: the same, plus each result's distance
+locs := client.GeoSearchLocation(ctx, "sellers", &redis.GeoSearchLocationQuery{
+	GeoSearchQuery: redis.GeoSearchQuery{
+		Member: "Toko A", Radius: 5, RadiusUnit: "km", Sort: "ASC",
+	},
+	WithDist: true, // fill the Dist field
+}).Val()
+fmt.Println(locs[1].Name, locs[1].Dist) // Toko B 0.3543
+
+// ZRem: delete a location (Geo is stored as a Sorted Set)
+client.GeoAdd(ctx, "sellers", &redis.GeoLocation{Name: "Toko Tutup", Longitude: 106.83, Latitude: -6.18})
+client.ZRem(ctx, "sellers", "Toko Tutup").Val() // 1, location deleted
 ```
 
 ## GeoDist distance units

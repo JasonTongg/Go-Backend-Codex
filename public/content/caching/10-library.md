@@ -81,6 +81,32 @@ Kalau memakai cache lokal, ingat bahwa setiap instance aplikasi punya cache loka
 | `Exists(ctx, key)` | cek ada atau tidak |
 | `Delete(ctx, key)` | hapus dari Redis dan cache lokal |
 
+Contoh pemakaian dari tabel di atas:
+
+```go
+key := contactCacheKey(userId, id)
+
+// Set: simpan langsung, tanpa Do
+err := mycache.Set(&cache.Item{
+	Ctx:   ctx,
+	Key:   key,
+	Value: response, // *model.ContactResponse
+	TTL:   15 * time.Minute,
+})
+
+// Get: baca saja, ErrCacheMiss kalau key tidak ada
+var cached model.ContactResponse
+if err := mycache.Get(ctx, key, &cached); errors.Is(err, cache.ErrCacheMiss) {
+	// miss: ambil dari database
+}
+
+// Exists: true kalau key ada
+ada := mycache.Exists(ctx, key)
+
+// Delete: hapus dari Redis dan cache lokal
+err = mycache.Delete(ctx, key)
+```
+
 ## Sudah aman dari masalah di bab 06 dan 08?
 
 Hanya sebagian. Hasil uji dengan Redis sungguhan (query database pura-pura butuh 100 ms):

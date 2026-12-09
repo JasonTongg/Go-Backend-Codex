@@ -97,6 +97,40 @@ An `AFTER` trigger runs **after** the goods are already inside. So whatever it r
 | `BEFORE DELETE ... FOR EACH ROW` | use `RETURN OLD` so the delete goes through | the delete is silently skipped |
 | `AFTER ... ` | value is ignored | value is ignored (usually written as `RETURN NULL`) |
 
+Examples of the items in the table above:
+
+```sql
+-- BEFORE INSERT/UPDATE: change NEW then RETURN NEW, the row is saved
+CREATE OR REPLACE FUNCTION trim_product_name() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.name := trim(NEW.name);   -- remove spaces at the start/end of the name
+    RETURN NEW;                   -- save the changed row
+END;
+$$;
+
+-- attach: tidy the name before insert or update
+CREATE TRIGGER trg_products_trim_name
+BEFORE INSERT OR UPDATE ON products
+FOR EACH ROW EXECUTE FUNCTION trim_product_name();
+
+-- BEFORE DELETE: RETURN OLD = delete, RETURN NULL = silently skip
+CREATE OR REPLACE FUNCTION skip_delete_in_stock() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.stock > 0 THEN
+        RETURN NULL;   -- product still has stock: delete is skipped, no error
+    END IF;
+    RETURN OLD;        -- go on with the delete (NEW is empty on DELETE)
+END;
+$$;
+
+-- attach: check the stock before delete
+CREATE TRIGGER trg_products_skip_delete
+BEFORE DELETE ON products
+FOR EACH ROW EXECUTE FUNCTION skip_delete_in_stock();
+```
+
 Why does `BEFORE DELETE` use `RETURN OLD`? Because a delete has no new row, so `NEW` is empty (`NULL`). Writing `RETURN NEW` would be the same as `RETURN NULL`, and the delete would be cancelled.
 
 **The most common trap:** copying a trigger function from an `AFTER` trigger (which ends with `RETURN NULL`) and using it for a `BEFORE` trigger. The insert/update looks successful, but the data is **not saved, with no error at all**.
@@ -115,6 +149,29 @@ Inside a trigger function, PostgreSQL automatically provides some variables:
 | `TG_TABLE_NAME`, `TG_TABLE_SCHEMA` | the table that fired the trigger |
 | `TG_WHEN` | `'BEFORE'` / `'AFTER'` / `'INSTEAD OF'` |
 | `TG_ARGV[]` | arguments written in `EXECUTE FUNCTION f('arg')` |
+
+Examples of the items in the table above:
+
+```sql
+-- function that prints the trigger variables (for learning/debugging)
+CREATE OR REPLACE FUNCTION debug_trigger() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    -- RAISE NOTICE only prints a message, the statement still runs
+    RAISE NOTICE 'op=% table=%.% when=% arg=%',
+        TG_OP, TG_TABLE_SCHEMA, TG_TABLE_NAME, TG_WHEN, TG_ARGV[0];   -- TG_ARGV starts at index 0
+    IF TG_OP = 'UPDATE' THEN
+        RAISE NOTICE 'price % -> %', OLD.price, NEW.price;   -- OLD and NEW both exist on UPDATE
+    END IF;
+    RETURN NULL;   -- AFTER: value is ignored
+END;
+$$;
+
+-- 'products-debug' goes into TG_ARGV[0]
+CREATE TRIGGER trg_products_debug
+AFTER INSERT OR UPDATE OR DELETE ON products
+FOR EACH ROW EXECUTE FUNCTION debug_trigger('products-debug');
+```
 
 Example: for `UPDATE products SET price = 120 WHERE id = 1` (old price 100), `OLD.price` is `100`, `NEW.price` is `120`, and `TG_OP` is `'UPDATE'`.
 

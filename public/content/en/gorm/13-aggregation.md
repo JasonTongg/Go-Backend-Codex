@@ -20,6 +20,16 @@ Each aggregate function reads the `balance` column from those three rows and pro
 | `max(balance)` | Largest | 500000 |
 | `avg(balance)` | Average | 300000 |
 
+Examples of the items in the table above, on that `wallets` table:
+
+```sql
+SELECT count(*)     FROM wallets; -- 3 (number of rows)
+SELECT sum(balance) FROM wallets; -- 900000 (total)
+SELECT min(balance) FROM wallets; -- 100000 (smallest)
+SELECT max(balance) FROM wallets; -- 500000 (largest)
+SELECT avg(balance) FROM wallets; -- 300000 (average)
+```
+
 ## Count
 
 ```go
@@ -91,6 +101,18 @@ Two terms first:
 | `count(*)` + `Where(...)` | No. The result is one number for the rows that match the condition |
 | `user_id, count(*)` | **Yes**, `Group("user_id")` |
 
+Examples of the first two rows of the table above, both without `Group`:
+
+```go
+// aggregate functions only: one number for all wallets
+var result AggregationResult
+db.Model(&Wallet{}).Select("sum(balance) as total_balance", "min(balance) as min_balance").Take(&result)
+
+// count(*) + Where: one number for the rows that pass the filter
+var count int64
+db.Model(&Address{}).Where("user_id = ?", "50").Count(&count) // 2
+```
+
 **Why?** The `user_id` values in the `addresses` table are 50, 50, 51, 51. `count(*)` wants to summarize those four rows into one row containing the number 4. But `user_id` has two different values. So what should go next to the 4?
 
 | user\_id | count(\*) |
@@ -122,6 +144,13 @@ db.Model(&Address{}).Select("user_id, count(*) as total").
 	Having("count(*) > ?", 1).
 	Find(&results)
 // only users with more than 1 address
+
+// Where and Having in one query
+db.Model(&Address{}).Select("user_id, count(*) as total").
+	Where("address LIKE ?", "Jalan%"). // 1. filter rows first
+	Group("user_id").                  // 2. group per user
+	Having("count(*) > ?", 1).         // 3. filter the counted results
+	Find(&results)
 ```
 
 |  | What it filters | Example |

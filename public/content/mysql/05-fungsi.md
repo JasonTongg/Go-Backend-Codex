@@ -43,6 +43,35 @@ SELECT email, SUBSTRING_INDEX(email, '@', -1) AS domain FROM customers;
 SELECT CONCAT(LEFT(phone, 4), '****', RIGHT(phone, 4)) FROM customers;
 ```
 
+Contoh fungsi string lain dari tabel di atas:
+
+```sql
+-- gabung dengan pemisah spasi, NULL dilewati: 'Joko Morro'
+SELECT CONCAT_WS(' ', 'Joko', NULL, 'Morro');
+
+-- samakan huruf: email jadi huruf kecil, nama produk huruf besar
+SELECT LOWER(email) FROM customers;
+SELECT UPPER(name) FROM products;
+
+-- panjang dalam byte vs dalam huruf: 2 dan 1
+SELECT LENGTH('é'), CHAR_LENGTH('é');
+
+-- buang spasi kiri+kanan, kiri saja, kanan saja: '08', '08 ', '  08'
+SELECT TRIM('  08 '), LTRIM('  08 '), RTRIM('  08 ');
+
+-- buang tanda strip di nomor HP: '08123'
+SELECT REPLACE('08-123', '-', '');
+
+-- posisi '@' di email (0 kalau tidak ada)
+SELECT email, LOCATE('@', email) FROM customers;
+
+-- nomor urut 4 digit: '0007'
+SELECT LPAD(7, 4, '0');
+
+-- semua nama produk dalam satu teks (dibahas di bab 6)
+SELECT GROUP_CONCAT(name SEPARATOR ', ') FROM products;
+```
+
 ## Fungsi angka
 
 Fungsi angka dipakai untuk membulatkan, memotong desimal, sisa bagi, dan sejenisnya.
@@ -62,6 +91,29 @@ Fungsi angka dipakai untuk membulatkan, memotong desimal, sisa bagi, dan sejenis
 - `GREATEST(0, balance - 100)` berguna supaya hasilnya tidak pernah di bawah 0.
 - `CEIL(total / ukuran)` adalah rumus jumlah halaman untuk pagination. Contohnya 95 data dengan 10 per halaman: `CEIL(95 / 10)` = `CEIL(9.5)` = 10 halaman.
 
+Contoh pemakaian fungsi angka di atas:
+
+```sql
+SELECT ROUND(12.345, 2);       -- bulat ke terdekat: 12.35
+SELECT FLOOR(4.1), CEIL(4.1);  -- ke bawah 4, ke atas 5
+SELECT TRUNCATE(12.349, 2);    -- dipotong tanpa pembulatan: 12.34
+
+-- selisih harga dari 15000, selalu positif
+SELECT name, ABS(price - 15000) FROM products;
+
+-- harga dalam ribuan dan sisanya: 17500 → 17 dan 500
+SELECT price DIV 1000 AS price_k, price MOD 1000 AS remainder FROM products;
+SELECT 10 % 3;                 -- sama dengan 10 MOD 3: 1
+
+-- saldo setelah dipotong 100, tidak pernah di bawah 0
+SELECT GREATEST(0, balance - 100) FROM users;
+-- jumlah yang boleh dibeli: sebanyak stok, tapi maksimal 10
+SELECT LEAST(quantity, 10) FROM products;
+
+-- ambil 3 produk acak (lambat di tabel besar)
+SELECT * FROM products ORDER BY RAND() LIMIT 3;
+```
+
 ## Fungsi tanggal dan waktu
 
 Fungsi tanggal dipakai untuk mengambil waktu sekarang, mengambil bagian tanggal (tahun, bulan, hari), menghitung selisih, dan maju-mundur sekian hari.
@@ -79,6 +131,27 @@ SELECT YEAR(created_at), MONTH(created_at), DAY(created_at),
        DAYNAME(created_at),       -- 'Monday'
        WEEKDAY(created_at)        -- 0 = Senin
 FROM payments;
+
+-- umur user dalam tahun (b dikurangi a)
+SELECT TIMESTAMPDIFF(YEAR, birth_date, CURDATE()) AS age FROM users;
+
+-- maju / mundur dari waktu sekarang
+SELECT DATE_ADD(NOW(), INTERVAL 7 DAY);    -- 7 hari lagi
+SELECT DATE_SUB(NOW(), INTERVAL 1 MONTH);  -- sebulan lalu
+SELECT NOW() + INTERVAL 1 HOUR;            -- 1 jam lagi (cara singkat DATE_ADD)
+-- pembayaran dalam 30 menit terakhir
+SELECT * FROM payments WHERE created_at >= NOW() - INTERVAL 30 MINUTE;
+
+-- teks jadi tanggal: 2026-03-01
+SELECT STR_TO_DATE('01/03/2026', '%d/%m/%Y');
+
+-- tanggal jadi epoch (detik sejak 1970), lalu dibalik lagi jadi tanggal
+SELECT UNIX_TIMESTAMP(created_at) AS epoch,
+       FROM_UNIXTIME(UNIX_TIMESTAMP(created_at)) AS back_to_date
+FROM payments;
+
+-- tanggal terakhir di bulan itu: 2026-02-28
+SELECT LAST_DAY('2026-02-10');
 ```
 
 | Fungsi | Contoh | Hasil |

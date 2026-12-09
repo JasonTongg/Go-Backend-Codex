@@ -11,6 +11,9 @@ GORM menentukan tabel dari tipe variabel yang dikirim: `&user` bertipe `User`, j
 ```go
 db.First(&user, "id = ?", "2")   // inline condition
 db.Take(&user, "id = ?", "2")
+
+var lastUser User  // struct baru yang masih kosong
+db.Last(&lastUser) // ORDER BY id DESC LIMIT 1
 ```
 
 Kolom `id` bertipe `varchar` diurutkan sebagai teks: `"1" < "10" < "2" < "9"`. Jadi `Last` bisa mengembalikan `"9"`, bukan `"10"`.

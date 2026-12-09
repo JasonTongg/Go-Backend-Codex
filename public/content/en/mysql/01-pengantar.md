@@ -79,6 +79,18 @@ Every column needs a **data type**, the kind of value it is allowed to hold: num
 | `DECIMAL(p,s)` | varies | **exact** numbers. `p` = total digits, `s` = digits after the decimal point. `DECIMAL(15,2)` → 13 digits + 2 decimals |
 | `FLOAT`, `DOUBLE` | 4 / 8 bytes | approximate numbers (floating point), can be slightly off |
 
+Examples of these as column types (a piece of a `CREATE TABLE`, covered in chapter 2):
+
+```sql
+-- number columns in the products table
+id        BIGINT UNSIGNED,  -- product id, fits very large numbers
+min_order TINYINT UNSIGNED, -- minimum order: 0–255 is enough
+quantity  INT UNSIGNED,     -- product stock, cannot be negative
+price     DECIMAL(15,2),    -- exact price: 13 digits + 2 decimals
+rating    FLOAT,            -- average review score, may be slightly off
+weight_kg DOUBLE            -- approximate weight, more precise than FLOAT
+```
+
 `UNSIGNED` means "no minus sign": the number cannot be negative, and in exchange its upper limit doubles. Good for IDs, stock, and prices.
 
 > **Always use `DECIMAL` or `BIGINT` for money** (in the smallest unit, such as cents), **never `FLOAT`/`DOUBLE`**. Floating point stores numbers approximately. For example `0.1 + 0.2` is not exactly `0.3`. For money, even a tiny difference is a problem.
@@ -93,6 +105,18 @@ Every column needs a **data type**, the kind of value it is allowed to hold: num
 | `MEDIUMTEXT`, `LONGTEXT` | 16 MB / 4 GB | very long content |
 | `ENUM('a','b')` | one value from a list | status: `ENUM('pending','success','failed')` |
 
+Examples:
+
+```sql
+-- text columns in the products table
+origin_country CHAR(2),        -- country of origin, always 2 letters: 'ID'
+name           VARCHAR(100),   -- product name, the most common text type
+description    TEXT,           -- product description
+detail_page    MEDIUMTEXT,     -- a very long detail page
+raw_import     LONGTEXT,       -- raw imported data, up to 4 GB
+status         ENUM('active','inactive') -- only one of these values
+```
+
 In short: when in doubt, use `VARCHAR`. Use `TEXT` only for long writing.
 
 ### Date and time
@@ -105,6 +129,17 @@ In short: when in doubt, use `VARCHAR`. Use `TEXT` only for long writing.
 | `TIMESTAMP` | `2026-03-01 14:30:00` | stored as UTC, then converted to the reading connection's time zone (`time_zone`) when read. Only goes up to the year 2038 |
 | `YEAR` | `2026` | year only |
 
+Examples:
+
+```sql
+-- date and time columns in the merchants table
+joined_date  DATE,       -- join date only: '2026-03-01'
+open_time    TIME,       -- opening time only: '08:00:00'
+verified_at  DATETIME,   -- stored as is, no time zone
+created_at   TIMESTAMP,  -- stored as UTC, read in the connection's time_zone
+founded_year YEAR        -- founding year only: 2026
+```
+
 The difference between `DATETIME` and `TIMESTAMP`: `DATETIME` is like writing a time on paper, what you write is what you read. `TIMESTAMP` adjusts to the time zone, so a connection using Jakarta time and a connection using London time will see different clock times for the same moment.
 
 ### Others
@@ -114,6 +149,16 @@ The difference between `DATETIME` and `TIMESTAMP`: `DATETIME` is like writing a 
 | `BOOLEAN` / `BOOL` | actually `TINYINT(1)`. `TRUE` = 1, `FALSE` = 0 |
 | `JSON` | a JSON document whose format is checked first. Covered in chapter 11 |
 | `BLOB` | binary data (file contents). Large files are better kept in object storage, with the database storing only the URL |
+
+Examples:
+
+```sql
+-- other columns in the users table
+is_active BOOLEAN,  -- TRUE / FALSE, stored as 1 / 0
+married   BOOL,     -- another name for BOOLEAN
+settings  JSON,     -- user settings in JSON format (chapter 11)
+avatar    BLOB      -- a small image. Large files: store only the URL
+```
 
 ## Comments
 

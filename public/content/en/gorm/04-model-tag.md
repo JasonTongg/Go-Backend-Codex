@@ -19,6 +19,14 @@ type User struct {
 func (u *User) TableName() string {
 	return "users"
 }
+
+// user_logs table: example of primaryKey, autoIncrement, size, milli
+type UserLog struct {
+	ID        int64  `gorm:"column:id;primaryKey;autoIncrement"`     // id set by MySQL
+	UserId    string `gorm:"column:user_id"`                         // user who owns the log
+	Action    string `gorm:"column:action;size:100"`                 // varchar(100)
+	CreatedAt int64  `gorm:"column:created_at;autoCreateTime:milli"` // Unix milliseconds
+}
 ```
 
 | Tag | Meaning |
@@ -82,6 +90,17 @@ So GORM looks at the variable's **type** (`[]User`, `User`, `int64`, `UserRespon
 | Go code | Nested: `user.Name.FirstName` |
 | MySQL table | Flat: `first_name`, `middle_name`, `last_name` columns directly in the `users` table |
 | JSON (`json.Marshal`) | Nested: `"Name": {"FirstName": "Joko"}`, because it follows the Go struct, not the table |
+
+Examples of the three shapes in the table above:
+
+```go
+user := User{ID: "1", Name: Name{FirstName: "Joko"}}
+fmt.Println(user.Name.FirstName) // Joko: nested in Go
+db.Create(&user)                 // INSERTs first_name straight into users
+
+data, _ := json.Marshal(user) // turn the struct into JSON
+fmt.Println(string(data))     // {"ID":"1",...,"Name":{"FirstName":"Joko",...},...}
+```
 
 ## How to set up soft delete
 

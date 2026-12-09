@@ -381,6 +381,18 @@ to := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
 if err := validate.VarWithValue(to, from, "gtfield"); err != nil { // to must be > from
 	fmt.Println("end date must be after start date")
 }
+
+// nefield: the new password must differ from the old one
+oldPw, newPw := "rahasia123", "rahasia123"
+if err := validate.VarWithValue(newPw, oldPw, "nefield"); err != nil {
+	fmt.Println("new password must differ from the old one")
+}
+
+// gtefield, ltefield, ltfield: promo price vs normal price
+price, promo := 100000, 100000
+validate.VarWithValue(price, promo, "gtefield") // <nil>: 100000 >= 100000
+validate.VarWithValue(promo, price, "ltefield") // <nil>: 100000 <= 100000
+validate.VarWithValue(promo, price, "ltfield")  // fails: must be < 100000
 ```
 
 | Rule | Meaning |
@@ -430,6 +442,20 @@ In an HTTP handler, just change `validate.Struct(req)` to `validate.StructCtx(r.
 | `Var` | checking a single value | `validate.Var(id, "required,numeric")` |
 | `VarWithValue` | comparing two values | `validate.VarWithValue(confirm, pw, "eqfield")` |
 | `StructCtx` / `VarCtx` / `VarWithValueCtx` | same as above, plus passing data through a context | `validate.StructCtx(r.Context(), req)` |
+
+Examples of the items in the table above:
+
+```go
+ctx := r.Context() // context from the HTTP request
+
+// each function returns an error; nil means it passed
+validate.Struct(req)                                  // every field in a struct
+validate.Var(id, "required,numeric")                  // a single value
+validate.VarWithValue(confirm, pw, "eqfield")         // two values
+validate.StructCtx(ctx, req)                          // Struct + context
+validate.VarCtx(ctx, id, "required,numeric")          // Var + context
+validate.VarWithValueCtx(ctx, confirm, pw, "eqfield") // VarWithValue + context
+```
 
 ## Example in an HTTP handler
 

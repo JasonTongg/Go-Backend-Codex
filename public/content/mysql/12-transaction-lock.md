@@ -165,6 +165,23 @@ Kegunaan lain: memotong saldo wallet, memakai kupon yang hanya boleh dipakai sek
 | `FOR UPDATE NOWAIT` | langsung error kalau baris sedang dikunci, tidak menunggu |
 | `FOR UPDATE SKIP LOCKED` | lewati baris yang sedang dikunci. Cocok untuk antrian job: banyak worker mengambil job berbeda |
 
+Contoh pemakaian dari tabel di atas (semuanya dijalankan di dalam transaksi):
+
+```sql
+START TRANSACTION;  -- mulai transaksi
+
+-- lock bersama: yang lain boleh baca dengan FOR SHARE, tidak boleh ubah
+SELECT stock FROM products WHERE id = 1 FOR SHARE;
+
+-- sama dengan FOR SHARE, sintaks lama (sebelum MySQL 8.0)
+SELECT stock FROM products WHERE id = 1 LOCK IN SHARE MODE;
+
+-- jangan menunggu: langsung error kalau baris sedang dikunci
+SELECT stock FROM products WHERE id = 1 FOR UPDATE NOWAIT;
+
+COMMIT;  -- lepas semua lock
+```
+
 Contoh `SKIP LOCKED`: ada tabel `jobs` berisi pekerjaan yang harus diproses, dan beberapa worker (program pemroses) berjalan bersamaan. Setiap worker mengambil job yang **belum dikunci** worker lain, jadi tidak ada job yang dikerjakan dua kali:
 
 ```sql
@@ -233,6 +250,11 @@ Cara melihat dan mengganti isolation level untuk koneksi saat ini:
 ```sql
 SELECT @@transaction_isolation;                          -- lihat isolation level saat ini
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;  -- ganti ke READ COMMITTED untuk koneksi ini
+
+-- level lain dari tabel di atas
+SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;  -- boleh baca data yang belum commit
+SET SESSION TRANSACTION ISOLATION LEVEL SERIALIZABLE;      -- paling ketat, paling banyak menunggu
+SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;   -- kembali ke default InnoDB
 ```
 
 **Yang perlu diingat dari level default (`REPEATABLE READ`):** di dalam satu transaksi, `SELECT` biasa selalu melihat snapshot (foto) yang sama, yaitu foto saat `SELECT` pertama dijalankan. Perubahan yang di-commit transaksi lain setelah itu tidak terlihat.

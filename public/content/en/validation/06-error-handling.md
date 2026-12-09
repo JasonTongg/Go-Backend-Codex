@@ -362,4 +362,32 @@ Why does `min` check `Kind()` first? Because `min` means different things depend
 | The JSON is valid, but validation failed | `422 Unprocessable Entity` (or `400`, as long as it is consistent across the whole API) |
 | `InvalidValidationError` | `500`, and logged because it is a bug |
 
+An example in a handler, one status for each row of the table above:
+
+```go
+var req RegisterRequest
+if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	http.Error(w, "body is not valid JSON", http.StatusBadRequest) // 400
+	return
+}
+
+err := validate.Struct(req)
+var invalid *validator.InvalidValidationError
+switch {
+case errors.As(err, &invalid):
+	log.Printf("bug: validate.Struct called wrongly: %v", err) // write to log
+	http.Error(w, "internal server error", http.StatusInternalServerError) // 500
+	return
+case err != nil:
+	// wrong user input: send the list of invalid fields
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnprocessableEntity) // 422
+	json.NewEncoder(w).Encode(map[string]any{
+		"message": "validation failed",
+		"errors":  toFieldErrors(err),
+	})
+	return
+}
+```
+
 **In short:** keep errors caused by bugs (500) separate from errors caused by user input (400/422). For user input, send the list of invalid fields with their messages, and use `Namespace()` so the frontend knows exactly which field is wrong.

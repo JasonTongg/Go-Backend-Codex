@@ -302,6 +302,14 @@ Bagian ini bukan soal GORM, tapi soal sifat database-nya. Kode GORM-nya sama per
 | Isolation level bawaan transaksi | `REPEATABLE READ` | `READ COMMITTED` |
 | `Order("score DESC")` kalau ada `NULL` | `NULL` di paling bawah | `NULL` di paling atas |
 
+Contoh kasus pertama dan cara amannya:
+
+```go
+db.Where("name LIKE ?", "jason%").Find(&users)        // MySQL: Jason ikut. PostgreSQL: tidak
+db.Where("name ILIKE ?", "jason%").Find(&users)       // hanya PostgreSQL: abaikan besar/kecil
+db.Where("LOWER(name) LIKE ?", "jason%").Find(&users) // jalan sama di kedua database
+```
+
 Contoh kasus kedua, yang paling sering bikin bingung saat pindah ke PostgreSQL:
 
 ```go

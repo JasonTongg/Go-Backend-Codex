@@ -52,6 +52,18 @@ Bentuk return yang diizinkan Wire:
 | `func(...) (T, func())` | provider dengan fungsi cleanup (fungsi untuk "beres-beres", misalnya menutup koneksi) |
 | `func(...) (T, func(), error)` | bisa gagal dan punya cleanup |
 
+Contoh bentuk paling lengkap, `(T, func(), error)`:
+
+```go
+func NewDB(cfg DatabaseConfig) (*sql.DB, func(), error) {
+	db, err := sql.Open("mysql", cfg.DSN)
+	if err != nil {
+		return nil, nil, err // gagal: cleanup dan barangnya nil
+	}
+	return db, func() { db.Close() }, nil // cleanup menutup koneksi
+}
+```
+
 Bentuk lain, misalnya `(T, U)` atau `(T, bool)`, ditolak Wire. Error dan cleanup dibahas di bab Error, Cleanup & Parameter Injector.
 
 ## Injector
@@ -195,3 +207,17 @@ Flag yang berguna untuk `wire gen`:
 | `-tags "integration"` | tambah build tag saat membaca package |
 | `-header_file header.txt` | sisipkan header (misalnya teks lisensi) di atas file hasil |
 | `-output_file_prefix prod_` | ubah nama file hasil menjadi `prod_wire_gen.go` |
+
+Contoh pemakaian perintah dan flag di atas:
+
+```bash
+wire                  # sama dengan: wire gen .
+wire gen ./app        # generate wire_gen.go untuk package app
+wire check ./...      # cek semua injector tanpa menulis file
+wire diff ./...       # tampilkan beda dengan wire_gen.go sekarang
+wire show ./app       # lihat provider set dan tipe yang disediakan
+
+wire gen -tags "integration" ./app        # ikut baca file bertag integration
+wire gen -header_file header.txt ./app    # header.txt ditaruh di atas hasil
+wire gen -output_file_prefix prod_ ./app  # hasilnya prod_wire_gen.go
+```

@@ -79,6 +79,32 @@ Perintah yang diawali backslash (`\`) disebut **perintah meta**. Perintah ini ha
 | `\i file.sql` | jalankan isi file SQL | `source file.sql` |
 | `\q` | keluar | `exit` |
 
+Contoh sesi `psql` yang memakai perintah di tabel atas:
+
+```sql
+-- komentar ditulis di baris sendiri, jangan di belakang perintah meta
+-- daftar database, lalu pindah ke database belajar
+\l
+\c belajar
+-- daftar schema dan tabel
+\dn
+\dt
+-- struktur lengkap tabel products
+\d products
+-- daftar index, view, dan function
+\di
+\dv
+\df
+-- daftar role/user
+\du
+-- hasil vertikal on/off, tampilkan lama query on/off
+\x
+\timing
+-- jalankan isi file SQL, lalu keluar
+\i file.sql
+\q
+```
+
 Kalau butuh info yang sama lewat SQL biasa (yang juga jalan di pgAdmin dan dari kode), pakai query ini:
 
 ```sql
@@ -130,6 +156,25 @@ Sebagian besar tipe data mirip MySQL. Bagian ini fokus ke yang berbeda.
 | `SERIAL`, `BIGSERIAL` | 4 / 8 byte | integer yang nomornya otomatis naik (cara lama) |
 | `GENERATED ALWAYS AS IDENTITY` | – | auto increment sesuai standar SQL (**disarankan**) |
 
+Contoh pemakaian dari tabel di atas:
+
+```sql
+CREATE TABLE products (
+    id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,  -- id otomatis
+    stock     INTEGER NOT NULL DEFAULT 0,     -- bilangan bulat biasa
+    min_order SMALLINT NOT NULL DEFAULT 1,    -- angka kecil, cukup 2 byte
+    weight_g  INT,                            -- INT = INTEGER
+    price     NUMERIC(12,2) NOT NULL,         -- uang: angka pasti, 2 desimal
+    discount  DECIMAL(5,2),                   -- DECIMAL sama dengan NUMERIC
+    rating    REAL,                           -- desimal 4 byte, bisa tidak pas
+    score     DOUBLE PRECISION                -- desimal 8 byte
+);
+
+-- cara lama: SERIAL / BIGSERIAL
+CREATE TABLE categories (id SERIAL PRIMARY KEY, name TEXT);         -- id INTEGER
+CREATE TABLE product_views (id BIGSERIAL PRIMARY KEY, views INT);  -- id BIGINT
+```
+
 Dua hal yang tidak ada di PostgreSQL:
 
 - **Tidak ada `UNSIGNED`.** Di MySQL, `INT UNSIGNED` artinya tidak boleh negatif. Di PostgreSQL, tulis aturannya sendiri: `CHECK (stock >= 0)`.
@@ -142,6 +187,16 @@ Dua hal yang tidak ada di PostgreSQL:
 | `TEXT` | panjang bebas, dan **tidak lebih lambat** dari `VARCHAR`. Ini pilihan default di PostgreSQL |
 | `VARCHAR(n)` | teks dengan batas maksimal n karakter |
 | `CHAR(n)` | panjangnya selalu n, sisanya diisi spasi. Jarang dipakai |
+
+Contoh pemakaian dari tabel di atas:
+
+```sql
+CREATE TABLE merchants (
+    name         TEXT NOT NULL,          -- panjang bebas, pilihan default
+    phone        VARCHAR(15),            -- maksimal 15 karakter
+    country_code CHAR(2) DEFAULT 'ID'    -- selalu 2 karakter
+);
+```
 
 Perbedaannya dengan MySQL:
 
@@ -156,6 +211,20 @@ Perbedaannya dengan MySQL:
 | `TIMESTAMP` | tanggal + jam **tanpa** zona waktu |
 | `TIMESTAMPTZ` | tanggal + jam **dengan** zona waktu. Disimpan dalam UTC, lalu ditampilkan sesuai setting `TimeZone` di session (koneksi) yang sedang dipakai. **Disarankan** untuk mencatat kapan sesuatu terjadi |
 | `INTERVAL` | lama waktu (durasi), misalnya `'2 days 3 hours'` atau `'30 minutes'` |
+
+Contoh pemakaian dari tabel di atas:
+
+```sql
+CREATE TABLE orders (
+    delivery_date DATE,                 -- tanggal kirim, tanpa jam
+    delivery_time TIME,                 -- jam kirim, tanpa tanggal
+    imported_at   TIMESTAMP,            -- tanggal + jam tanpa zona waktu
+    ordered_at    TIMESTAMPTZ NOT NULL DEFAULT now(),  -- kapan order dibuat
+    pay_within    INTERVAL NOT NULL DEFAULT '30 minutes'  -- batas waktu bayar
+);
+-- waktu order + durasi = batas akhir pembayaran
+SELECT ordered_at + pay_within AS pay_deadline FROM orders;
+```
 
 Contoh `TIMESTAMPTZ`: order dibuat pukul 10:00 WIB. Yang disimpan adalah 03:00 UTC. User yang session-nya memakai zona `Asia/Jakarta` melihat 10:00, user dengan zona `Asia/Makassar` melihat 11:00. Waktu kejadiannya sama, hanya tampilannya menyesuaikan.
 
@@ -175,6 +244,25 @@ Tipe-tipe ini tidak ada di MySQL, atau ada tapi cara kerjanya beda.
 | `INET`, `CIDR` | `'192.168.1.10'` | alamat IP |
 | `TSVECTOR` | `to_tsvector('indonesian', nama)` | untuk fulltext search, dibahas di bab 7 |
 | `BYTEA` | | data biner (file, gambar, dll.) |
+
+Contoh pemakaian dari tabel di atas:
+
+```sql
+CREATE TABLE users (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),  -- ID acak
+    is_active  BOOLEAN NOT NULL DEFAULT true,   -- true / false sungguhan
+    settings   JSONB NOT NULL DEFAULT '{}',     -- data JSON, bisa di-index
+    raw_signup JSON,                            -- JSON disimpan apa adanya
+    tags       TEXT[] NOT NULL DEFAULT '{}',    -- daftar label
+    last_ip    INET,                            -- satu alamat IP
+    office_net CIDR,                            -- satu jaringan IP
+    search     TSVECTOR,                        -- untuk fulltext search
+    avatar     BYTEA                            -- file gambar profil
+);
+-- isi beberapa kolom di atas
+INSERT INTO users (tags, last_ip, office_net, settings)
+VALUES (ARRAY['promo','new'], '192.168.1.10', '10.0.0.0/24', '{"a":1}');
+```
 
 #### ENUM: cara kerjanya beda dari MySQL
 
@@ -207,6 +295,15 @@ Ini perbedaan yang **paling sering bikin bingung** saat pindah dari MySQL. Ada e
 | `` `nama` `` (backtick) | identifier | tidak dikenal |
 | `'a' = 'A'` | true (karena collation `_ci`, artinya tidak peka huruf besar-kecil) | **false** |
 | nama tabel huruf besar tanpa kutip | dipertahankan (di Linux jadi peka huruf besar-kecil) | diubah jadi huruf kecil |
+
+Contoh aturan di atas:
+
+```sql
+SELECT * FROM products WHERE name = 'Mouse';  -- benar: kutip tunggal = teks
+SELECT * FROM products WHERE name = "Mouse";  -- error: "Mouse" dianggap kolom
+SELECT "name" FROM Products;                  -- jalan: sama dengan name, products
+SELECT 'a' = 'A';                             -- false: peka huruf besar-kecil
+```
 
 **Gampangnya:** tulis semua nama tabel dan kolom dengan huruf kecil (`snake_case`), dan selalu pakai kutip tunggal untuk teks.
 

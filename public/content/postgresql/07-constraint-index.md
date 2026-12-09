@@ -222,6 +222,16 @@ WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'kripik & peda
 WHERE to_tsvector('indonesian', nama) @@ plainto_tsquery('indonesian', 'kripik pedas')
 -- gaya Google: -manis dikecualikan, "..." dicari sebagai frasa
 WHERE to_tsvector('indonesian', nama) @@ websearch_to_tsquery('indonesian', 'kripik -manis "singkong pedas"')
+
+-- operator tsquery lainnya (lihat tabel di bawah)
+-- salah satu kata ada: 'kripik' atau 'keripik'
+WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'kripik | keripik')
+-- berisi 'kripik' tapi tidak mengandung 'manis'
+WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'kripik & !manis')
+-- kata yang diawali 'sing', mis. 'singkong'
+WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'sing:*')
+-- 'pedas' tepat setelah 'singkong' (pencarian frasa)
+WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'singkong <-> pedas')
 ```
 
 - `'indonesian'` adalah konfigurasi bahasa: kata diolah dengan aturan bahasa Indonesia. `'simple'` artinya tanpa stemming, hanya huruf kecil.

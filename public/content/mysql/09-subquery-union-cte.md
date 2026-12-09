@@ -65,6 +65,12 @@ WHERE EXISTS (
 SELECT c.*
 FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
+
+-- hasil yang sama dengan LEFT JOIN ... IS NULL
+SELECT c.*
+FROM customers c
+LEFT JOIN payments p ON p.customer_id = c.id
+WHERE p.id IS NULL;  -- tidak ada pasangan di payments
 ```
 
 Cara membaca query pertama: untuk setiap customer `c`, cek apakah ada pembayaran sukses yang `customer_id`-nya sama dengan `c.id`. Kalau ada, customer itu ikut di hasil.

@@ -54,6 +54,20 @@ Atribut adalah aturan tambahan yang ditempel ke kolom. Ini yang paling sering di
 | `ON UPDATE CURRENT_TIMESTAMP` | diperbarui otomatis ke waktu sekarang setiap baris di-update |
 | `COMMENT 'teks'` | catatan untuk kolom |
 
+Contoh beberapa atribut itu dalam satu tabel:
+
+```sql
+-- tabel admin: id otomatis, email unik, ada catatan kolom
+CREATE TABLE admin (
+    id          INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, -- 1, 2, 3, ...
+    first_name  VARCHAR(50)  NOT NULL,          -- wajib diisi
+    last_name   VARCHAR(50)  NULL,              -- boleh kosong
+    email       VARCHAR(100) NULL UNIQUE,       -- tidak boleh dobel
+    -- tidak bisa negatif, mulai dari 0, diberi catatan
+    login_count INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'jumlah login'
+) ENGINE = InnoDB;
+```
+
 Pola kolom waktu yang sangat umum. Hampir setiap tabel punya tiga kolom ini:
 
 ```sql
@@ -113,6 +127,14 @@ RENAME TABLE user TO users;       -- cara lain, hasilnya sama
 
 -- tambah primary key ke tabel yang belum punya
 ALTER TABLE category ADD PRIMARY KEY (id);
+
+-- tambah / hapus constraint (detail di bab 7)
+ALTER TABLE products ADD CONSTRAINT price_check CHECK (price >= 1000); -- harga min. 1000
+ALTER TABLE products DROP CONSTRAINT price_check; -- hapus aturan itu (MySQL 8.0.19+)
+
+-- tambah / hapus index (detail di bab 7)
+ALTER TABLE products ADD INDEX name_index (name); -- percepat cari produk per nama
+ALTER TABLE products DROP INDEX name_index;       -- hapus index itu lagi
 ```
 
 | Klausa | Fungsi |

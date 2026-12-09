@@ -13,6 +13,10 @@ client.LPop(ctx, "names").Val() // "Eko"
 client.LPop(ctx, "names").Val() // "Kurniawan"
 client.LPop(ctx, "names").Val() // "Khannedy"
 
+// stack: RPush then RPop, take and remove from the right
+client.RPush(ctx, "names", "Eko", "Kurniawan", "Khannedy")
+client.RPop(ctx, "names").Val() // "Khannedy", the last one pushed
+
 // delete the key
 client.Del(ctx, "names")
 ```

@@ -151,6 +151,30 @@ result.RowsAffected // number of rows written
 
 err := db.Model(&product).Association("LikedByUsers").Append(&user)
 total := db.Model(&product).Association("LikedByUsers").Count()
+
+// other db actions: read the result through .Error / .RowsAffected too
+err = db.Find(&users).Error                // fill users with all rows
+err = db.First(&user, "id = ?", "1").Error // error when nothing is found
+err = db.Save(&user).Error                 // save every column of user
+
+// number of rows changed, then rows deleted
+n := db.Model(&User{}).Where("id = ?", "5").Updates(User{Password: "rahasia"}).RowsAffected
+n = db.Delete(&User{}, "id = ?", "10").RowsAffected
+
+// Raw + Scan and Exec are read through .Error too
+err = db.Raw("select id,name from sample").Scan(&samples).Error // fill samples
+err = db.Exec("DELETE FROM user_logs").Error                    // SQL with no rows back
+
+// other Association actions: return error directly
+err = db.Model(&product).Association("LikedByUsers").Find(&users)    // load who likes it
+err = db.Model(&product).Association("LikedByUsers").Delete(&user)   // unlink one user
+err = db.Model(&product).Association("LikedByUsers").Replace(&users) // swap the list
+err = db.Model(&product).Association("LikedByUsers").Clear()         // unlink everyone
+
+// Transaction: returns error directly
+err = db.Transaction(func(tx *gorm.DB) error {
+	return tx.Save(&user).Error // an error here rolls the transaction back
+})
 ```
 
 Actions on `db` return `*gorm.DB` only so you can read `.Error` and `.RowsAffected`, not so you can add more conditions.

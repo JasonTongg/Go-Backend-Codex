@@ -50,6 +50,23 @@ What each part of the `Allow` result means:
 | `RetryAfter` | `time.Duration` | when to try again; `-1` when not currently limited |
 | `ResetAfter` | `time.Duration` | when the limiter returns to its initial state (full quota) |
 
+An example that reads all four fields:
+
+```go
+res, err := limiter.Allow(ctx, "user:42", redis_rate.PerMinute(3))
+if err != nil {
+	return err
+}
+
+// Remaining and ResetAfter: quota info for the client
+fmt.Println("left:", res.Remaining, "full again in:", res.ResetAfter)
+
+// Allowed and RetryAfter: if rejected, when to try again
+if res.Allowed == 0 {
+	fmt.Println("try again in:", res.RetryAfter)
+}
+```
+
 ## Setting the limit
 
 There are ready-made functions for limits per second, per minute, and per hour. **Burst** here means how many requests may pass at once. With the ready-made functions, the burst equals the limit.
@@ -77,6 +94,22 @@ In the last example the average is 10 per second, which means 1 slot every 100ms
 | `AllowN(ctx, key, limit, n)` | n units at once, for example uploading 5 files counts as 5 |
 | `AllowAtMost(ctx, key, limit, n)` | take as many as available, up to n; `PerMinute(3)` with n = 5 → `Allowed` = 3 |
 | `Reset(ctx, key)` | clear all limits for the key, for example after a successful login |
+
+Examples of the items in the table above:
+
+```go
+// Allow: count 1 request
+res, err := limiter.Allow(ctx, "user:42", redis_rate.PerMinute(3))
+
+// AllowN: uploading 5 files counts as 5 at once
+res, err = limiter.AllowN(ctx, "upload:user:42", redis_rate.PerMinute(20), 5)
+
+// AllowAtMost: take what is left, up to 5
+res, err = limiter.AllowAtMost(ctx, "export:user:42", redis_rate.PerMinute(3), 5)
+
+// Reset: clear the login-attempt limit after a successful login
+err = limiter.Reset(ctx, "login:user:42")
+```
 
 ## GCRA in brief (advanced, fine to skip for now)
 

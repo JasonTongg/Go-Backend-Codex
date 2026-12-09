@@ -33,6 +33,21 @@ timeout  := v.GetDuration("server.read_timeout") // "15s" → 15 * time.Second
 origins  := v.GetStringSlice("server.allowed_origins")
 labels   := v.GetStringMapString("app.labels")
 maxBody  := v.GetSizeInBytes("server.max_body")   // "10mb" → 10485760
+
+// bilangan bulat dengan ukuran lain, sesuai tipe field-nya
+conns32  := v.GetInt32("database.max_open_conns")  // int32
+conns64  := v.GetInt64("database.max_open_conns")  // int64
+workers  := v.GetUint("app.workers")               // uint
+retry    := v.GetUint8("app.max_retry")            // uint8
+port16   := v.GetUint16("database.port")           // uint16
+burst    := v.GetUint32("app.rate_limit")          // uint32
+maxRows  := v.GetUint64("app.max_rows")            // uint64
+
+// desimal, waktu, list angka, dan blok berisi list string
+ratio    := v.GetFloat64("app.sample_ratio")       // 0.75
+mulai    := v.GetTime("app.start_at")              // "2026-01-31T10:00:00Z" → time.Time
+ports    := v.GetIntSlice("server.ports")          // [1, 2, 3] → []int{1, 2, 3}
+roles    := v.GetStringMapStringSlice("app.roles") // admin: [read, write] → map[admin:[read write]]
 ```
 
 Dua yang sangat praktis:
@@ -57,6 +72,11 @@ Untuk key yang **wajib** ada, cek dengan `IsSet`, atau validasi struct setelah `
 ```go
 if !v.IsSet("database.dsn") {
 	return errors.New("database.dsn wajib diisi")
+}
+
+// InConfig: true hanya kalau key tertulis di file config
+if !v.InConfig("database.dsn") {
+	log.Println("database.dsn tidak ada di file, dari env var atau default")
 }
 ```
 

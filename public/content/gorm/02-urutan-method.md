@@ -151,6 +151,30 @@ result.RowsAffected // jumlah baris yang ditulis
 
 err := db.Model(&product).Association("LikedByUsers").Append(&user)
 total := db.Model(&product).Association("LikedByUsers").Count()
+
+// aksi db lain: hasilnya juga dibaca lewat .Error / .RowsAffected
+err = db.Find(&users).Error                // isi users dengan semua baris
+err = db.First(&user, "id = ?", "1").Error // error kalau tidak ketemu
+err = db.Save(&user).Error                 // simpan semua kolom user
+
+// jumlah baris yang diubah, lalu yang dihapus
+n := db.Model(&User{}).Where("id = ?", "5").Updates(User{Password: "rahasia"}).RowsAffected
+n = db.Delete(&User{}, "id = ?", "10").RowsAffected
+
+// Raw + Scan dan Exec juga dibaca lewat .Error
+err = db.Raw("select id,name from sample").Scan(&samples).Error // isi samples
+err = db.Exec("DELETE FROM user_logs").Error                    // SQL tanpa hasil baris
+
+// aksi Association lain: langsung mengembalikan error
+err = db.Model(&product).Association("LikedByUsers").Find(&users)    // ambil yang suka
+err = db.Model(&product).Association("LikedByUsers").Delete(&user)   // lepas satu user
+err = db.Model(&product).Association("LikedByUsers").Replace(&users) // ganti daftarnya
+err = db.Model(&product).Association("LikedByUsers").Clear()         // lepas semua
+
+// Transaction: langsung mengembalikan error
+err = db.Transaction(func(tx *gorm.DB) error {
+	return tx.Save(&user).Error // error di sini membatalkan transaksi
+})
 ```
 
 Aksi milik `db` mengembalikan `*gorm.DB` hanya supaya kamu bisa membaca `.Error` dan `.RowsAffected`, bukan untuk diberi syarat lagi.

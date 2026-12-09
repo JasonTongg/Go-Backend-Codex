@@ -101,6 +101,27 @@ The key type you pass to `SignedString` depends on the algorithm:
 | `ES256` | `*ecdsa.PrivateKey` |
 | `EdDSA` | `ed25519.PrivateKey` |
 
+Examples of the items in the table above (`claims` and `secret` come from the earlier example):
+
+```go
+// HS256, HS384, HS512: the key is a []byte
+signed, err := jwt.NewWithClaims(jwt.SigningMethodHS384, claims).SignedString(secret)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodHS512, claims).SignedString(secret)
+
+// RS256 and PS256: the key is an *rsa.PrivateKey (at least 2048 bits)
+rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(rsaKey)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodPS256, claims).SignedString(rsaKey)
+
+// ES256: the key is an *ecdsa.PrivateKey on the P-256 curve
+ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(ecKey)
+
+// EdDSA: the key is an ed25519.PrivateKey
+_, edKey, err := ed25519.GenerateKey(rand.Reader)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(edKey)
+```
+
 **Gotcha:** the wrong type, for example `SignedString("rahasia")` with a plain `string`, returns the error `key is of invalid type`. For HS256 it must be `[]byte`.
 
 ## Only put in what you need
@@ -112,6 +133,21 @@ Remember, anyone can read what is inside a token. So only include what is needed
 | the user ID (`sub`) | the password or its hash |
 | role or scope | personal data: address, ID number, phone number |
 | `jti`, `exp`, `iat`, `iss`, `aud` | data that changes often, such as a balance |
+
+A payload with just enough, as created by `CreateAccessToken` above:
+
+```json
+{
+  "role": "admin",                     // the user's role (our own claim)
+  "iss": "auth.example.com",           // who created the token
+  "sub": "user-123",                   // the user ID
+  "aud": ["api.example.com"],          // the API the token is for
+  "exp": 1796112900,                   // expiry time (Unix seconds)
+  "nbf": 1796112000,                   // valid from this time
+  "iat": 1796112000,                   // when the token was created
+  "jti": "9f1c2e7a-4b3d-4c8e-a1f0-2d6b5e8c7a91" // unique token ID
+}
+```
 
 One more thing people often forget. The token **does not change** when the database does. For example, a user's admin role is removed in the database. Their old token still says `"role": "admin"` until it expires. That is one more reason to keep tokens short-lived.
 

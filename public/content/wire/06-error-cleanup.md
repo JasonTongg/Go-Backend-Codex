@@ -146,6 +146,28 @@ Pilih bentuk return injector sesuai provider yang dipakainya:
 | `(T, func())` | ada provider dengan cleanup, tidak ada yang bisa gagal |
 | `(T, func(), error)` | ada error dan cleanup |
 
+Contoh tiap bentuk (bentuk `(T, error)` sudah ada di `InitializeServer` di atas):
+
+```go
+// T: provider tidak bisa gagal dan tidak punya cleanup
+func InitializeEvent() Event {
+	wire.Build(NewMessage, NewGreeter, NewEvent)
+	return Event{}
+}
+
+// (T, func()): NewRedis punya cleanup dan tidak bisa gagal
+func InitializeRedis(cfg RedisConfig) (*redis.Client, func()) {
+	wire.Build(NewRedis)
+	return nil, nil
+}
+
+// (T, func(), error): NewDB bisa gagal, NewDB dan NewRedis punya cleanup
+func InitializeApp(cfg *Config) (*App, func(), error) {
+	wire.Build(NewDB, NewRedis, NewUserRepository, NewApp)
+	return nil, nil, nil
+}
+```
+
 ## Shutdown yang rapi untuk server HTTP
 
 **Graceful shutdown** artinya mematikan server dengan sopan: berhenti menerima request baru, menunggu request yang sedang diproses selesai, baru mati. Cleanup dari Wire cocok dipadukan dengan ini:

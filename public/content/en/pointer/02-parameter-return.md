@@ -13,6 +13,16 @@ To keep things clear, this page only uses the word **address**.
 | in a **type** (parameter, return, `var`) | "this holds an address" |
 | before a **variable** in code (`*p`) | "open that address and get what's inside" |
 
+Both meanings in code:
+
+```go
+coffee := Product{Name: "Coffee", Price: 25000}
+
+var p *Product = &coffee  // * in a var type: p holds the address of a Product
+value := *p               // * before a variable: open the address, get the value
+fmt.Println(value.Name)   // Coffee
+```
+
 So:
 
 - `p *Product` means: `p` holds the **address** of a Product.

@@ -37,6 +37,19 @@ Hasil tes dengan Viper v1.21:
 | `app.conf` (ekstensi tidak dikenal) | tidak | error `Unsupported Config Type "conf"` |
 | `app.conf` | `SetConfigType("yaml")` | terbaca |
 
+Contoh pemakaian dari tabel di atas:
+
+```go
+// ekstensi dikenal: cukup SetConfigFile, tanpa SetConfigType
+v.SetConfigFile("config.yml") // sama untuk "config.json" dan ".env"
+err := v.ReadInConfig()       // terbaca
+
+// ekstensi tidak dikenal (.conf): format harus disebut
+v.SetConfigFile("app.conf")
+v.SetConfigType("yaml")
+err = v.ReadInConfig() // terbaca sebagai YAML
+```
+
 Jadi `SetConfigType` hanya dipakai di tiga keadaan:
 
 1. File tidak punya ekstensi.
@@ -148,6 +161,15 @@ v.SetConfigFile("config.local.yaml")
 if err := v.MergeInConfig(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 	return err // file local opsional
 }
+
+// MergeConfig: gabungkan dari reader, misalnya teks YAML
+v.SetConfigType("yaml") // format reader harus disebut
+v.MergeConfig(strings.NewReader("server:\n  port: 9090\n"))
+
+// MergeConfigMap: gabungkan dari map, tanpa format file
+v.MergeConfigMap(map[string]any{
+	"database": map[string]any{"host": "localhost"},
+})
 ```
 
 Bedanya dua method ini:

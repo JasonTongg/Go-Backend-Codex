@@ -6,6 +6,15 @@ Bentuk umumnya seperti ini:
 
 ```go
 Field Type `validate:"tag1,tag2=param,tag3|tag4"`
+
+// contoh setiap simbol di tabel
+Email   string `validate:"required,email"`         // koma: wajib DAN format email
+Name    string `validate:"min=3"`                  // =: parameter 3
+Contact string `validate:"email|e164"`             // pipe: email ATAU nomor telepon
+Role    string `validate:"oneof=admin user guest"` // spasi: tiga pilihan nilai
+Secret  string `validate:"-"`                      // -: tidak dicek
+Tags    string `validate:"excludesall=0x2C"`       // 0x2C: tidak boleh ada koma
+Title   string `validate:"excludesall=0x7C"`       // 0x7C: tidak boleh ada pipe (|)
 ```
 
 Setiap kata di dalamnya (`required`, `email`, `min=3`, dan seterusnya) disebut **tag**, yaitu satu aturan. Simbol di antaranya menentukan bagaimana aturan-aturan itu digabung:
@@ -166,6 +175,17 @@ Tag yang sama bisa berarti beda, tergantung tipe field-nya:
 | angka | nilainya minimal 3 |
 | slice, array, map | isinya minimal 3 item |
 | `time.Duration` | durasi minimal, ditulis sebagai durasi: `min=1m` (1 menit) |
+
+Contoh pemakaian dari tabel di atas:
+
+```go
+type CreateProduct struct {
+	Name     string        `validate:"min=3"`  // minimal 3 karakter
+	Stock    int           `validate:"min=3"`  // nilainya minimal 3
+	Tags     []string      `validate:"min=3"`  // minimal 3 item
+	CacheTTL time.Duration `validate:"min=1m"` // durasi minimal 1 menit
+}
+```
 
 Aturan ini juga berlaku untuk `max`, `len`, `eq`, `ne`, `gt`, `gte`, `lt`, dan `lte`.
 

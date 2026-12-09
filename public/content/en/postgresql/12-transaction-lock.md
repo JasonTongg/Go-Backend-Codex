@@ -106,6 +106,10 @@ How to check and change the isolation level:
 SHOW transaction_isolation;                     -- see which isolation level is in use
 BEGIN ISOLATION LEVEL REPEATABLE READ;          -- start a transaction at REPEATABLE READ
 SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;   -- change this transaction's level (must come first)
+
+-- default level for the next transactions on this connection
+-- READ UNCOMMITTED is accepted, but it runs like READ COMMITTED
+SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 ```
 
 | Level | Behavior in PostgreSQL |
@@ -151,6 +155,21 @@ PostgreSQL has several lock strengths. The one you use most is `FOR UPDATE`. The
 | `FOR KEY SHARE` | only deletes and key changes (used automatically by foreign key checks) |
 | `NOWAIT` | don't wait: fail immediately if the row is locked |
 | `SKIP LOCKED` | skip rows that are locked and take the next one (good for job queues) |
+
+Examples of the items in the table above:
+
+```sql
+BEGIN;  -- start the transaction
+-- like FOR UPDATE, but inserts into child tables are still allowed
+SELECT stock FROM products WHERE id = 1 FOR NO KEY UPDATE;
+-- shared lock: others may FOR SHARE too, but not change it
+SELECT stock FROM products WHERE id = 1 FOR SHARE;
+-- only block deletes and key changes (like a foreign key check)
+SELECT id FROM categories WHERE id = 1 FOR KEY SHARE;
+-- don't wait: error right away if the row is locked
+SELECT stock FROM products WHERE id = 1 FOR UPDATE NOWAIT;
+COMMIT;  -- save and release all locks
+```
 
 An example of `SKIP LOCKED`: several workers take jobs from a `jobs` table. If worker 1 is locking job #1, worker 2 doesn't need to wait. Worker 2 skips job #1 and takes job #2.
 

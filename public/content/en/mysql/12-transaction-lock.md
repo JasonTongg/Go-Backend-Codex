@@ -165,6 +165,23 @@ Other uses: deducting a wallet balance, using a coupon that can only be used onc
 | `FOR UPDATE NOWAIT` | errors immediately if the row is locked, without waiting |
 | `FOR UPDATE SKIP LOCKED` | skips locked rows. Good for job queues: many workers pick different jobs |
 
+Examples of the items in the table above (all run inside a transaction):
+
+```sql
+START TRANSACTION;  -- start the transaction
+
+-- shared lock: others may read with FOR SHARE, but not change it
+SELECT stock FROM products WHERE id = 1 FOR SHARE;
+
+-- same as FOR SHARE, old syntax (before MySQL 8.0)
+SELECT stock FROM products WHERE id = 1 LOCK IN SHARE MODE;
+
+-- don't wait: error right away if the row is locked
+SELECT stock FROM products WHERE id = 1 FOR UPDATE NOWAIT;
+
+COMMIT;  -- release all locks
+```
+
 `SKIP LOCKED` example: a `jobs` table holds work to be processed, and several workers (processing programs) run at the same time. Each worker takes a job that is **not locked** by another worker, so no job is done twice:
 
 ```sql
@@ -233,6 +250,11 @@ How to see and change the isolation level for the current connection:
 ```sql
 SELECT @@transaction_isolation;                          -- see the isolation level in use now
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;  -- switch this connection to READ COMMITTED
+
+-- the other levels from the table above
+SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;  -- may read data not yet committed
+SET SESSION TRANSACTION ISOLATION LEVEL SERIALIZABLE;      -- strictest, the most waiting
+SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;   -- back to the InnoDB default
 ```
 
 **What to remember about the default level (`REPEATABLE READ`):** inside one transaction, a plain `SELECT` always sees the same snapshot (photo), taken when the first `SELECT` ran. Changes committed by other transactions after that are not visible.

@@ -37,6 +37,45 @@ The full explanation of each row is in the earlier chapters.
 | `BLOB` | `BYTEA` |
 | – | `UUID`, arrays, `INTERVAL`, `INET`, ranges |
 
+Short MySQL and PostgreSQL examples of the rows above:
+
+```sql
+-- MySQL: the products table with MySQL types
+CREATE TABLE products (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    stock       INT UNSIGNED NOT NULL DEFAULT 0,
+    is_active   TINYINT(1) NOT NULL DEFAULT 1,          -- same as BOOLEAN in MySQL
+    score       DOUBLE,
+    price       DECIMAL(12,2) NOT NULL,
+    name        VARCHAR(100) NOT NULL,
+    description TEXT,
+    status      ENUM('draft','active') NOT NULL DEFAULT 'draft',
+    metadata    JSON,
+    photo       BLOB,
+    imported_at DATETIME,                                -- no time zone
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE = InnoDB;
+
+-- PostgreSQL: the same table
+CREATE TABLE products (
+    id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,   -- replaces AUTO_INCREMENT
+    stock       INT NOT NULL DEFAULT 0 CHECK (stock >= 0),      -- replaces UNSIGNED
+    is_active   BOOLEAN NOT NULL DEFAULT true,                  -- a real boolean
+    score       DOUBLE PRECISION,
+    price       NUMERIC(12,2) NOT NULL,
+    name        TEXT NOT NULL,                                  -- or VARCHAR(100) if you want a limit
+    description TEXT,
+    status      TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'active')),          -- replaces a column ENUM
+    metadata    JSONB,
+    photo       BYTEA,                                          -- replaces BLOB
+    imported_at TIMESTAMP,                                      -- = MySQL DATETIME
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),             -- = MySQL TIMESTAMP
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()              -- filled by a BEFORE UPDATE trigger
+);
+```
+
 Watch the two time rows: MySQL `DATETIME` (no time zone) matches PostgreSQL `TIMESTAMP`, while MySQL `TIMESTAMP` (stored in UTC) is closer to `TIMESTAMPTZ`.
 
 ### DDL
@@ -53,6 +92,37 @@ Watch the two time rows: MySQL `DATETIME` (no time zone) matches PostgreSQL `TIM
 | DDL causes an implicit commit | DDL can be rolled back |
 | `TRUNCATE` resets auto increment | `TRUNCATE ... RESTART IDENTITY` |
 | `FULLTEXT` + `MATCH AGAINST` | `tsvector` + `@@` + a GIN index |
+
+Short MySQL and PostgreSQL examples of the rows above:
+
+```sql
+-- altering a table in MySQL
+ALTER TABLE products ADD COLUMN sku VARCHAR(50) AFTER name;         -- new column after name
+ALTER TABLE products MODIFY stock BIGINT NOT NULL;                  -- change the column type
+ALTER TABLE payments DROP FOREIGN KEY fk_payment_customer;          -- drop a foreign key
+DROP INDEX idx_payments_merchant ON payments;                       -- drop an index, table required
+TRUNCATE TABLE payments;                                            -- empty it, auto increment resets too
+ALTER TABLE products ADD FULLTEXT INDEX ft_products_name (name);    -- fulltext index
+SELECT * FROM products WHERE MATCH(name) AGAINST('kripik');         -- search for the word 'kripik'
+
+-- the same things in PostgreSQL
+ALTER TABLE products ADD COLUMN sku TEXT;                           -- always added at the end
+ALTER TABLE products ALTER COLUMN stock TYPE BIGINT USING stock::bigint,
+                     ALTER COLUMN stock SET NOT NULL;               -- type and NOT NULL are set separately
+ALTER TABLE payments DROP CONSTRAINT fk_payment_customer;           -- an FK is dropped as a constraint
+DROP INDEX idx_payments_merchant;                                   -- no ON table
+CREATE INDEX idx_payments_customer ON payments (customer_id);       -- create the FK index yourself
+TRUNCATE payments RESTART IDENTITY;                                 -- RESTART IDENTITY resets the id
+CREATE INDEX idx_products_name_fts ON products
+    USING gin (to_tsvector('indonesian', name));                    -- replaces FULLTEXT
+SELECT * FROM products
+WHERE to_tsvector('indonesian', name) @@ plainto_tsquery('indonesian', 'kripik');  -- replaces MATCH AGAINST
+
+-- DDL inside a transaction can be undone
+BEGIN;
+ALTER TABLE products ADD COLUMN tmp TEXT;
+ROLLBACK;                                                           -- the tmp column is never created
+```
 
 ### DML and queries
 
@@ -84,6 +154,82 @@ Watch the two time rows: MySQL `DATETIME` (no time zone) matches PostgreSQL `TIM
 | `JSON_CONTAINS(col, '"x"', '$.tags')` | `col @> '{"tags":["x"]}'` |
 | `JSON_SET(col, '$.k', 'v')` | `jsonb_set(col, '{k}', '"v"')` / `col \|\| '{"k":"v"}'` |
 
+Short MySQL and PostgreSQL examples of the rows above:
+
+```sql
+-- id of the newly inserted row
+INSERT INTO categories (name) VALUES ('Minuman');                         -- MySQL
+SELECT LAST_INSERT_ID();                                                  -- MySQL
+INSERT INTO categories (name) VALUES ('Minuman') RETURNING id;            -- PostgreSQL
+
+-- skip it if it already exists
+INSERT IGNORE INTO categories (name) VALUES ('Makanan');                  -- MySQL
+INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT DO NOTHING;  -- PostgreSQL
+
+-- upsert: change the price if the sku exists
+INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON DUPLICATE KEY UPDATE price = VALUES(price);           -- MySQL (VALUES() deprecated since 8.0.20)
+INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price;  -- PostgreSQL
+
+-- update and delete using another table
+UPDATE orders o JOIN users u ON u.id = o.user_id
+SET o.status = 'CANCELLED' WHERE u.is_blocked = true;                     -- MySQL
+UPDATE orders o SET status = 'CANCELLED'
+FROM users u WHERE u.id = o.user_id AND u.is_blocked = true;              -- PostgreSQL
+DELETE o FROM orders o JOIN users u ON u.id = o.user_id
+WHERE u.is_blocked = true;                                                -- MySQL
+DELETE FROM orders o USING users u
+WHERE u.id = o.user_id AND u.is_blocked = true;                           -- PostgreSQL
+
+-- delete in batches, 1000 rows per run
+DELETE FROM user_logs WHERE created_at < '2025-01-01' LIMIT 1000;         -- MySQL
+DELETE FROM user_logs WHERE id IN (SELECT id FROM user_logs
+    WHERE created_at < '2025-01-01' LIMIT 1000);                          -- PostgreSQL
+
+-- page 3, 10 rows per page
+SELECT * FROM products ORDER BY id LIMIT 20, 10;                          -- MySQL
+SELECT * FROM products ORDER BY id LIMIT 10 OFFSET 20;                    -- PostgreSQL
+
+-- everyday functions: NULL, condition, text, dates
+SELECT IFNULL(description, '-'), IF(stock > 0, 'in stock', 'sold out'),
+       CONCAT(name, ' #', id), DATE_FORMAT(created_at, '%Y-%m'),
+       DATE_ADD(created_at, INTERVAL 1 DAY), DATEDIFF(NOW(), created_at)
+FROM products;                                                            -- MySQL
+SELECT COALESCE(description, '-'), CASE WHEN stock > 0 THEN 'in stock' ELSE 'sold out' END,
+       name || ' #' || id, to_char(created_at, 'YYYY-MM'),
+       created_at + INTERVAL '1 day', now()::date - created_at::date
+FROM products;                                                            -- PostgreSQL
+
+-- aggregates: join text, count with a condition, plus a total row
+SELECT merchant_id, GROUP_CONCAT(reference SEPARATOR ','), SUM(status = 'success')
+FROM payments GROUP BY merchant_id WITH ROLLUP;                           -- MySQL
+SELECT merchant_id, string_agg(reference, ','), COUNT(*) FILTER (WHERE status = 'success')
+FROM payments GROUP BY ROLLUP (merchant_id);                              -- PostgreSQL
+
+-- latest payment per customer (top-1 per group)
+SELECT * FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY customer_id
+                                              ORDER BY created_at DESC) AS rn
+               FROM payments p) x
+WHERE rn = 1;                                                             -- MySQL
+SELECT DISTINCT ON (customer_id) * FROM payments
+ORDER BY customer_id, created_at DESC;                                    -- PostgreSQL
+
+-- dates from 1 to 7 March 2026
+WITH RECURSIVE s AS (SELECT DATE '2026-03-01' AS d
+                     UNION ALL SELECT d + INTERVAL 1 DAY FROM s WHERE d < '2026-03-07')
+SELECT d FROM s;                                                          -- MySQL
+SELECT generate_series('2026-03-01'::date, '2026-03-07', INTERVAL '1 day')::date AS d;  -- PostgreSQL
+
+-- JSON: read a nested value, check an array, set one key
+SELECT metadata->>'$.customer.city' FROM payments
+WHERE JSON_CONTAINS(metadata, '"promo"', '$.tags');                       -- MySQL
+UPDATE payments SET metadata = JSON_SET(metadata, '$.source', 'web');     -- MySQL
+SELECT metadata #>> '{customer,city}' FROM payments
+WHERE metadata @> '{"tags": ["promo"]}';                                   -- PostgreSQL
+UPDATE payments SET metadata = jsonb_set(metadata, '{source}', '"web"');   -- PostgreSQL
+```
+
 ### Programs and administration
 
 | MySQL | PostgreSQL |
@@ -99,6 +245,59 @@ Watch the two time rows: MySQL `DATETIME` (no time zone) matches PostgreSQL `TIM
 | error in a transaction: continues | transaction is broken until `ROLLBACK` |
 | slow query log | `log_min_duration_statement` + `pg_stat_statements` |
 
+Short MySQL and PostgreSQL examples of the rows above:
+
+```sql
+-- MySQL: a procedure with DELIMITER, SIGNAL and EXIT HANDLER
+DELIMITER //
+CREATE PROCEDURE merchant_payments(IN p_merchant BIGINT)
+BEGIN
+    -- on any error: roll back, then raise the error again
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+    IF p_merchant <= 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'invalid merchant';  -- a custom error
+    END IF;
+    SELECT id, amount FROM payments WHERE merchant_id = p_merchant;  -- result to the client
+END //
+DELIMITER ;
+CALL merchant_payments(1);
+
+-- PostgreSQL: a RETURNS TABLE function, body between $$ ... $$
+CREATE OR REPLACE FUNCTION merchant_payments(p_merchant BIGINT)
+RETURNS TABLE (id BIGINT, amount NUMERIC) LANGUAGE plpgsql AS $$
+BEGIN
+    IF p_merchant <= 0 THEN
+        RAISE EXCEPTION 'invalid merchant';  -- replaces SIGNAL
+    END IF;
+    RETURN QUERY SELECT p.id, p.amount FROM payments p WHERE p.merchant_id = p_merchant;
+EXCEPTION WHEN others THEN                 -- replaces DECLARE EXIT HANDLER
+    RAISE NOTICE 'failed: %', SQLERRM;     -- show the error message
+    RAISE;                                 -- raise the error again
+END;
+$$;
+SELECT * FROM merchant_payments(1);        -- called like a table
+
+-- a scheduled job every day at 02:00
+CREATE EVENT cleanup_test_payments
+ON SCHEDULE EVERY 1 DAY STARTS '2026-01-01 02:00:00'
+DO DELETE FROM payments WHERE reference LIKE 'TEST-%';                   -- MySQL
+SELECT cron.schedule('cleanup-test-payments', '0 2 * * *',
+    $$DELETE FROM payments WHERE reference LIKE 'TEST-%'$$);              -- PostgreSQL + pg_cron
+
+-- an app user allowed only from the 10.0.0.x network
+CREATE USER 'app'@'10.0.0.%' IDENTIFIED BY 'rahasia';                    -- MySQL: user and host together
+CREATE ROLE app LOGIN PASSWORD 'rahasia';                                -- PostgreSQL: host is set in pg_hba.conf
+-- line in pg_hba.conf: host  belajar  app  10.0.0.0/24  scram-sha-256
+
+-- check the default isolation level
+SELECT @@transaction_isolation;                -- MySQL: REPEATABLE-READ
+SHOW transaction_isolation;                    -- PostgreSQL: read committed
+
+-- PostgreSQL: log queries slower than 500 ms
+ALTER SYSTEM SET log_min_duration_statement = '500ms';
+SELECT pg_reload_conf();                       -- apply without a restart
+```
+
 ## PostgreSQL cheat sheet
 
 ### psql
@@ -111,6 +310,31 @@ Commands that start with `\` are special psql commands (PostgreSQL's command-lin
 | `\dt` · `\d t` · `\d+ t` | tables, structure, full structure |
 | `\di` · `\dv` · `\df` · `\du` | indexes, views, functions, roles |
 | `\x` · `\timing` · `\i file.sql` · `\q` | vertical display, timing, run a file, quit |
+
+Examples of the items in the table above:
+
+```sql
+-- put comments on their own line, not after a meta command
+-- list databases, switch to the belajar database, list schemas
+\l
+\c belajar
+\dn
+-- list tables, structure of products, full structure of products
+\dt
+\d products
+\d+ products
+-- list indexes, views, functions, and roles
+\di
+\dv
+\df
+\du
+-- toggle vertical output, toggle query timing
+\x
+\timing
+-- run the commands in setup.sql, then quit
+\i setup.sql
+\q
+```
 
 ### Tables
 

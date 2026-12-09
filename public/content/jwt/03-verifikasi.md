@@ -57,6 +57,21 @@ Secara bawaan, library hanya mengecek hal dasar. Opsi (options) menambah aturan 
 | `WithLeeway(30*time.Second)` | toleransi selisih jam antar server | token bisa ditolak karena jam server berbeda beberapa detik |
 | `WithIssuedAt()` | menolak token dengan `iat` di masa depan | – |
 
+Contoh memasang keenam opsi di tabel sekaligus:
+
+```go
+claims := &Claims{}
+_, err := jwt.ParseWithClaims(tokenString, claims,
+	func(t *jwt.Token) (any, error) { return secret, nil },
+	jwt.WithValidMethods([]string{"HS256"}), // hanya terima HS256
+	jwt.WithExpirationRequired(),            // token wajib punya exp
+	jwt.WithIssuer("auth.example.com"),      // iss harus sama persis
+	jwt.WithAudience("api.example.com"),     // aud harus berisi API ini
+	jwt.WithLeeway(30*time.Second),          // toleransi selisih jam 30 detik
+	jwt.WithIssuedAt(),                      // tolak iat di masa depan
+)
+```
+
 Yang **dicek otomatis** tanpa opsi apa pun:
 
 - tanda tangan
@@ -95,6 +110,14 @@ case errors.Is(err, jwt.ErrTokenNotValidYet):
 	// nbf masih di masa depan
 default:
 	// iss, aud, atau aturan lain tidak cocok
+}
+
+// dua error lain dari tabel, dicek dengan cara yang sama
+if errors.Is(err, jwt.ErrTokenUnverifiable) {
+	// keyFunc gagal, misalnya kid tidak dikenal
+}
+if errors.Is(err, jwt.ErrTokenInvalidClaims) {
+	// ada claim yang tidak lolos: iss, aud, exp, nbf, dll.
 }
 ```
 

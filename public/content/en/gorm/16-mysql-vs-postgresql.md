@@ -302,6 +302,14 @@ This part is not about GORM, but about how each database behaves. The GORM code 
 | Default transaction isolation level | `REPEATABLE READ` | `READ COMMITTED` |
 | `Order("score DESC")` with `NULL` values | `NULL` at the bottom | `NULL` at the top |
 
+An example of the first case and the safe way to write it:
+
+```go
+db.Where("name LIKE ?", "jason%").Find(&users)        // MySQL: Jason matches. PostgreSQL: no
+db.Where("name ILIKE ?", "jason%").Find(&users)       // PostgreSQL only: ignores case
+db.Where("LOWER(name) LIKE ?", "jason%").Find(&users) // behaves the same on both databases
+```
+
 An example of the second case, which confuses people most when moving to PostgreSQL:
 
 ```go

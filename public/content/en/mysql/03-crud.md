@@ -51,6 +51,12 @@ ON DUPLICATE KEY UPDATE view_count = view_count + 1;
 -- MySQL 8.0.19+: refer to the new values through an alias
 INSERT INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam', 16000) AS new
 ON DUPLICATE KEY UPDATE name = new.name, price = new.price;
+
+-- p0001 already exists: this row is skipped with no error
+INSERT IGNORE INTO product_stats (product_id, view_count) VALUES ('p0001', 1);
+
+-- old p0001 is deleted first, then the new row goes in: view_count = 1
+REPLACE INTO product_stats (product_id, view_count) VALUES ('p0001', 1);
 ```
 
 In the first example: if `p0001` is not in `product_stats` yet, a new row is created with `view_count = 1`. If it is already there, its `view_count` goes up by 1.

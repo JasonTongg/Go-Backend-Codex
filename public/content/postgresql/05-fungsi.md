@@ -47,6 +47,35 @@ Fungsi untuk mengolah teks:
 | `string_agg(col, sep)` | bab 6 | setara `GROUP_CONCAT` |
 | `format('%s: %s', a, b)` | | seperti `sprintf` |
 
+Contoh pemakaian dari tabel di atas:
+
+```sql
+-- gabung teks
+SELECT concat('a', NULL, 'b');                    -- ab (NULL diabaikan)
+SELECT concat_ws(' ', 'Budi', NULL, 'Santoso');   -- Budi Santoso
+-- huruf besar/kecil
+SELECT upper('mie ayam'), lower('MIE'), initcap('joko morro');  -- MIE AYAM, mie, Joko Morro
+-- panjang teks: karakter vs byte
+SELECT length('é'), char_length('é'), octet_length('é');  -- 1, 1, 2
+-- buang spasi (atau karakter lain) di pinggir
+SELECT trim('  08 '), ltrim('  08 '), rtrim('  08 ');  -- '08', '08 ', '  08'
+SELECT btrim('xx08xx', 'x');                      -- 08
+-- ambil sebagian teks
+SELECT substring('Mie Ayam Bakso' from 1 for 8);  -- Mie Ayam
+SELECT substr('Mie Ayam Bakso', 5, 4);            -- Ayam
+SELECT left('4111222233334444', 4), right('4111222233334444', 4);  -- 4111, 4444
+SELECT split_part('alice@x.com', '@', 2);         -- x.com
+-- cari dan ganti
+SELECT replace('Mie Ayam', 'Ayam', 'Bakso');      -- Mie Bakso
+SELECT position('@' in 'a@b.com'), strpos('a@b.com', '@');  -- 2, 2
+SELECT lpad('7', 4, '0');                         -- 0007
+SELECT regexp_replace('08-12 3', '\D', '', 'g');  -- 08123
+-- semua nama produk jadi satu teks, dipisah koma
+SELECT string_agg(name, ', ') FROM products;
+-- teks dengan placeholder, misalnya 'Mie Ayam: 16000.00'
+SELECT format('%s: %s', name, price) FROM products;
+```
+
 Beberapa contoh di tabel dijelaskan:
 
 - `split_part('alice@x.com', '@', 2)`: potong teks di setiap `@`, lalu ambil potongan ke-2.
@@ -74,6 +103,13 @@ Tiga perbedaan dengan MySQL yang perlu diingat:
 ```sql
 SELECT round(AVG(price), 2) FROM products;                  -- AVG integer → numeric, aman
 SELECT round((total::numeric / count) * 100, 2) FROM ...;   -- cast supaya tidak dibagi bulat
+
+-- fungsi angka lain dari tabel di atas
+SELECT floor(12.7), ceil(12.1), trunc(12.345, 2), abs(-5);  -- 12, 13, 12.34, 5
+SELECT div(17000, 1000), mod(10, 3), 10 % 3;                 -- 17, 1, 1
+SELECT greatest(0, balance - 100) FROM users;    -- saldo dikurangi 100, minimal 0
+SELECT least(price, 50000) FROM products;        -- harga, paling tinggi 50000
+SELECT * FROM products ORDER BY random() LIMIT 3;  -- ambil 3 produk acak
 ```
 
 - Baris pertama aman, karena `AVG` dari kolom integer hasilnya sudah `numeric`.
@@ -96,6 +132,19 @@ SELECT EXTRACT(YEAR FROM created_at),       -- tahun
        date_part('day', created_at),        -- tanggal dalam bulan (1-31)
        created_at::date                     -- tanggal saja, jam dibuang
 FROM payments;
+
+-- hitung dengan tanggal (padanan MySQL ada di tabel di bawah)
+SELECT now() + INTERVAL '7 days', now() - INTERVAL '30 minutes';  -- 7 hari lagi, 30 menit lalu
+SELECT date '2026-03-10' - date '2026-03-01';    -- 9 (jumlah hari)
+SELECT now() - created_at FROM payments;         -- hasilnya interval
+SELECT age(birth_date) FROM users;               -- misalnya 25 years 3 mons
+-- teks atau epoch jadi tanggal, dan tanggal jadi epoch
+SELECT to_date('01/03/2026', 'DD/MM/YYYY');      -- 2026-03-01
+SELECT to_timestamp(1772323200);                 -- 2026-03-01 00:00 UTC
+SELECT EXTRACT(EPOCH FROM created_at) FROM payments;  -- detik sejak 1970
+-- akhir bulan dan deret tanggal
+SELECT (date_trunc('month', created_at) + INTERVAL '1 month - 1 day')::date FROM payments;
+SELECT generate_series('2026-03-01'::date, '2026-03-07', '1 day');  -- 7 baris
 ```
 
 Perbedaan `now()` dan `clock_timestamp()`:
@@ -148,6 +197,12 @@ ORDER BY 1;         -- urutkan per bulan
 
 -- berapa hari sejak dibuat
 SELECT id, CURRENT_DATE - created_at::date AS days_passed FROM payments;
+
+-- tampilkan tanggal sebagai teks dengan kode format to_char
+SELECT to_char(created_at, 'YYYY-MM-DD HH24:MI:SS') FROM payments;  -- 2026-03-01 14:05:09
+SELECT to_char(created_at, 'DD Mon YYYY') FROM payments;   -- 01 Mar 2026
+-- nama hari dan bulan (diisi spasi di kanan sampai 9 huruf)
+SELECT to_char(created_at, 'Day'), to_char(created_at, 'Month') FROM payments;
 ```
 
 - `GROUP BY 1` dan `ORDER BY 1` artinya "kelompokkan/urutkan berdasarkan kolom pertama di `SELECT`", supaya tidak perlu menulis ulang `date_trunc(...)`.
@@ -171,6 +226,15 @@ SELECT id, amount,
         ELSE 'large'
     END AS size
 FROM payments;
+
+-- pengganti IF(): CASE WHEN satu baris
+SELECT id, CASE WHEN status = 'success' THEN 'paid' ELSE 'unpaid' END FROM payments;
+-- pengganti IFNULL(): category NULL ditampilkan sebagai '-'
+SELECT name, COALESCE(category, '-') FROM products;
+-- NULLIF: deskripsi kosong ('') dianggap NULL, lalu diganti '-'
+SELECT name, COALESCE(NULLIF(description, ''), '-') FROM products;
+-- pengganti FIELD(): Makanan dulu, lalu Minuman, sisanya (NULL) di akhir
+SELECT * FROM products ORDER BY array_position(ARRAY['Makanan','Minuman'], category);
 ```
 
 Yang berbeda adalah fungsi pendek milik MySQL yang tidak ada di PostgreSQL:

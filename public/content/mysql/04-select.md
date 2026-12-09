@@ -51,6 +51,18 @@ Beda `DIV` dan `/`: `DIV` membuang angka di belakang koma (15500 `DIV` 1000 = 15
 | `LIKE` | `name LIKE 'A%'` |
 | `IS NULL`, `IS NOT NULL` | `phone IS NULL` |
 
+Contoh pemakaian operator di atas:
+
+```sql
+SELECT * FROM payments WHERE status = 'success' AND amount >= 1000; -- sukses, min. 1000
+SELECT * FROM payments WHERE amount BETWEEN 500 AND 2500;     -- 500 s/d 2500, ujungnya ikut
+SELECT * FROM payments WHERE status IN ('pending', 'failed'); -- salah satu dari daftar
+SELECT * FROM orders WHERE status NOT IN ('CANCELLED');       -- selain yang dibatalkan
+SELECT * FROM products WHERE name LIKE 'A%';                  -- nama diawali huruf A
+SELECT * FROM customers WHERE phone IS NULL;                  -- belum punya nomor HP
+SELECT * FROM customers WHERE phone IS NOT NULL;              -- sudah punya nomor HP
+```
+
 `IN (...)` adalah cara singkat menulis banyak `OR`. `status IN ('pending', 'failed')` sama dengan `status = 'pending' OR status = 'failed'`.
 
 ## `AND`, `OR`, dan tanda kurung
@@ -97,6 +109,16 @@ Gampangnya: kalau mencampur `AND` dan `OR`, **selalu pakai kurung**.
 | `'%ayam%'` | mengandung "ayam" di mana saja (termasuk di awal dan akhir) |
 | `'p00_1'` | `_` = tepat satu karakter apa saja: `p0001`, `p0011`, … |
 | `'%\_%'` | mengandung karakter `_` asli (diberi `\` supaya tidak dianggap karakter khusus, disebut escape) |
+
+Contoh pemakaiannya:
+
+```sql
+SELECT * FROM products WHERE name LIKE 'ayam%';        -- diawali "ayam", mis. Ayam Geprek
+SELECT * FROM products WHERE description LIKE '%ayam'; -- deskripsi diakhiri "ayam"
+SELECT * FROM products WHERE name LIKE '%ayam%';       -- mengandung "ayam" di mana saja
+SELECT * FROM products WHERE id LIKE 'p00_1';          -- p0001, p0011, p0021, ...
+SELECT * FROM products WHERE name LIKE '%\_%';         -- nama yang berisi karakter _
+```
 
 - `'%ayam%'` sudah mencakup `'ayam%'` dan `'%ayam'`, jadi tidak perlu menulis ketiganya dengan `OR`.
 - Dengan collation default (`_ci`), `LIKE` tidak peka huruf besar-kecil: `'%ayam%'` cocok dengan "Mie Ayam".

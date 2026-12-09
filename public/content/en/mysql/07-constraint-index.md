@@ -119,6 +119,8 @@ The three actions written inside a `CREATE TABLE`:
 CONSTRAINT fk_order_details_orders   FOREIGN KEY (order_id)   REFERENCES orders(id)   ON DELETE CASCADE,
 -- a product still used in order details cannot be deleted
 CONSTRAINT fk_order_details_products FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
+-- a merchant that still has payments cannot be deleted (= RESTRICT)
+CONSTRAINT fk_payment_merchant FOREIGN KEY (merchant_id) REFERENCES merchants(id) ON DELETE NO ACTION,
 -- deleting a payment method sets payment_method_id to NULL
 CONSTRAINT fk_payment_method FOREIGN KEY (payment_method_id) REFERENCES payment_methods(id) ON DELETE SET NULL
 ```

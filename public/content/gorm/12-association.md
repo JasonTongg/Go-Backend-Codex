@@ -127,6 +127,15 @@ Untuk melepas **semua** yang suka P001: `db.Model(&product).Association("LikedBy
 | `Delete(&user)` | User ini tidak suka lagi | Hapus baris di `user_like_product`. **Data user tetap ada** |
 | `Replace(&users)` | Ganti semua yang suka dengan daftar baru | Hubungan lama dilepas, yang baru dipasang |
 
+Contoh pemakaian dari tabel di atas:
+
+```go
+db.Model(&product).Association("LikedByUsers").Find(&users)    // baca siapa saja yang suka
+db.Model(&product).Association("LikedByUsers").Append(&user)   // tambah satu hubungan
+db.Model(&product).Association("LikedByUsers").Delete(&user)   // lepas satu hubungan
+db.Model(&product).Association("LikedByUsers").Replace(&users) // ganti seluruh daftar
+```
+
 ## Dari arah mana pun boleh
 
 ```go

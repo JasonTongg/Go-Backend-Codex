@@ -14,6 +14,31 @@ There are two main kinds:
 | `ES256` | ECDSA P-256 (asymmetric) | private key | public key | same as RS256, with a smaller signature |
 | `EdDSA` | Ed25519 (asymmetric) | private key | public key | same, fast and compact |
 
+The signing and verifying keys for each row of the table:
+
+```go
+// HS256: the same secret signs and verifies
+secret := []byte(os.Getenv("JWT_SECRET"))
+signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
+
+// RS256: sign with a 2048-bit RSA private key
+rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(rsaKey)
+rsaPub := &rsaKey.PublicKey // used for verification
+
+// ES256: sign with an ECDSA private key on the P-256 curve
+ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(ecKey)
+ecPub := &ecKey.PublicKey // used for verification
+
+// EdDSA: an Ed25519 key pair
+edPub, edKey, err := ed25519.GenerateKey(rand.Reader)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(edKey)
+// edPub is used for verification
+```
+
+The verifying key (`secret`, `rsaPub`, `ecPub`, `edPub`) is what `keyFunc` returns in `ParseWithClaims`.
+
 The simple rule:
 
 - **Only one service** creates and checks tokens: `HS256` is enough.

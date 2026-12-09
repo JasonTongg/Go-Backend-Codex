@@ -54,6 +54,27 @@ pos := client.GeoPos(ctx, "sellers", "Toko A").Val()[0]
 // sedikit berbeda dari input karena Redis menyimpannya sebagai geohash
 
 client.GeoPos(ctx, "sellers", "Toko X").Val() // [<nil>], lokasi tidak ada
+
+// GeoDist: jarak dua lokasi dalam km
+client.GeoDist(ctx, "sellers", "Toko A", "Toko B", "km").Val() // 0.3543
+
+// GeoSearch: nama lokasi dalam radius 5 km dari Toko A
+client.GeoSearch(ctx, "sellers", &redis.GeoSearchQuery{
+	Member: "Toko A", Radius: 5, RadiusUnit: "km", Sort: "ASC",
+}).Val() // [Toko A Toko B Toko C]
+
+// GeoSearchLocation: sama, plus jarak tiap hasil
+locs := client.GeoSearchLocation(ctx, "sellers", &redis.GeoSearchLocationQuery{
+	GeoSearchQuery: redis.GeoSearchQuery{
+		Member: "Toko A", Radius: 5, RadiusUnit: "km", Sort: "ASC",
+	},
+	WithDist: true, // isi field Dist
+}).Val()
+fmt.Println(locs[1].Name, locs[1].Dist) // Toko B 0.3543
+
+// ZRem: hapus lokasi (Geo disimpan sebagai Sorted Set)
+client.GeoAdd(ctx, "sellers", &redis.GeoLocation{Name: "Toko Tutup", Longitude: 106.83, Latitude: -6.18})
+client.ZRem(ctx, "sellers", "Toko Tutup").Val() // 1, lokasi terhapus
 ```
 
 ## Satuan jarak GeoDist

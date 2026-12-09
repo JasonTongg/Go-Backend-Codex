@@ -10,6 +10,20 @@ When reading from a cache, many people think there are only two results: found o
 | `errors.Is(err, redis.Nil)` | **miss**, the key doesn't exist | load from the database, store in the cache |
 | any other `err` | **Redis has a problem** (down, timeout) | log it, load from the database, **don't fail the request** |
 
+Examples of the items in the table above:
+
+```go
+raw, err := rdb.Get(ctx, key).Bytes()
+switch {
+case err == nil:
+	// hit: decode raw and return it
+case errors.Is(err, redis.Nil):
+	// miss: load from the database, store in the cache
+default:
+	// any other err: Redis has a problem, log it, use the database
+}
+```
+
 - **Hit**: the data is in the cache.
 - **Miss**: the key simply doesn't exist. This is normal, not an error. go-redis marks it with `redis.Nil`.
 - **Other errors**: Redis itself has a problem, for example it is down or takes too long to answer (timeout).
@@ -309,5 +323,19 @@ Data in Redis can be stored in a few formats. The choice affects size, speed, an
 | msgpack / protobuf | smaller, faster to decode | not readable by humans | very high traffic, large values |
 
 ("Flat fields only" means you can't have an object inside an object.)
+
+An example of the Hash format from the table above:
+
+```go
+key := "shop:product:v1:42"
+
+// HSet: store each product field as a Hash field
+rdb.HSet(ctx, key, "name", "Kopi", "price", 25000, "views", 0)
+rdb.Expire(ctx, key, 10*time.Minute) // the TTL is for the whole key
+
+// HGet and HIncrBy: read or change just one field
+rdb.HGet(ctx, key, "name").Val()        // "Kopi"
+rdb.HIncrBy(ctx, key, "views", 1).Val() // 1
+```
 
 Whatever the format, include a **version** in the key name (`v1`). When the struct's shape changes, change it to `v2`. The old `v1` data is simply no longer read, so there are no errors from the old format. The next chapter explains this.

@@ -47,6 +47,35 @@ Functions for working with text:
 | `string_agg(col, sep)` | chapter 6 | equivalent of `GROUP_CONCAT` |
 | `format('%s: %s', a, b)` | | like `sprintf` |
 
+Examples of the functions in the table above:
+
+```sql
+-- join text
+SELECT concat('a', NULL, 'b');                    -- ab (NULL is ignored)
+SELECT concat_ws(' ', 'Budi', NULL, 'Santoso');   -- Budi Santoso
+-- upper/lower case
+SELECT upper('mie ayam'), lower('MIE'), initcap('joko morro');  -- MIE AYAM, mie, Joko Morro
+-- text length: characters vs bytes
+SELECT length('é'), char_length('é'), octet_length('é');  -- 1, 1, 2
+-- strip spaces (or other characters) from the edges
+SELECT trim('  08 '), ltrim('  08 '), rtrim('  08 ');  -- '08', '08 ', '  08'
+SELECT btrim('xx08xx', 'x');                      -- 08
+-- take part of the text
+SELECT substring('Mie Ayam Bakso' from 1 for 8);  -- Mie Ayam
+SELECT substr('Mie Ayam Bakso', 5, 4);            -- Ayam
+SELECT left('4111222233334444', 4), right('4111222233334444', 4);  -- 4111, 4444
+SELECT split_part('alice@x.com', '@', 2);         -- x.com
+-- find and replace
+SELECT replace('Mie Ayam', 'Ayam', 'Bakso');      -- Mie Bakso
+SELECT position('@' in 'a@b.com'), strpos('a@b.com', '@');  -- 2, 2
+SELECT lpad('7', 4, '0');                         -- 0007
+SELECT regexp_replace('08-12 3', '\D', '', 'g');  -- 08123
+-- all product names as one text, separated by commas
+SELECT string_agg(name, ', ') FROM products;
+-- text with placeholders, e.g. 'Mie Ayam: 16000.00'
+SELECT format('%s: %s', name, price) FROM products;
+```
+
 A few examples from the table explained:
 
 - `split_part('alice@x.com', '@', 2)`: cut the text at every `@`, then take the 2nd piece.
@@ -74,6 +103,13 @@ Three differences from MySQL to remember:
 ```sql
 SELECT round(AVG(price), 2) FROM products;                  -- AVG integer → numeric, safe
 SELECT round((total::numeric / count) * 100, 2) FROM ...;   -- cast so it is not integer division
+
+-- other number functions from the table above
+SELECT floor(12.7), ceil(12.1), trunc(12.345, 2), abs(-5);  -- 12, 13, 12.34, 5
+SELECT div(17000, 1000), mod(10, 3), 10 % 3;                 -- 17, 1, 1
+SELECT greatest(0, balance - 100) FROM users;    -- balance minus 100, at least 0
+SELECT least(price, 50000) FROM products;        -- the price, at most 50000
+SELECT * FROM products ORDER BY random() LIMIT 3;  -- pick 3 random products
 ```
 
 - The first line is safe, because `AVG` of an integer column is already `numeric`.
@@ -96,6 +132,19 @@ SELECT EXTRACT(YEAR FROM created_at),       -- year
        date_part('day', created_at),        -- day of the month (1-31)
        created_at::date                     -- date only, time dropped
 FROM payments;
+
+-- date math (the MySQL equivalents are in the table below)
+SELECT now() + INTERVAL '7 days', now() - INTERVAL '30 minutes';  -- in 7 days, 30 min ago
+SELECT date '2026-03-10' - date '2026-03-01';    -- 9 (number of days)
+SELECT now() - created_at FROM payments;         -- the result is an interval
+SELECT age(birth_date) FROM users;               -- e.g. 25 years 3 mons
+-- text or epoch to a date, and a date to epoch
+SELECT to_date('01/03/2026', 'DD/MM/YYYY');      -- 2026-03-01
+SELECT to_timestamp(1772323200);                 -- 2026-03-01 00:00 UTC
+SELECT EXTRACT(EPOCH FROM created_at) FROM payments;  -- seconds since 1970
+-- end of month and a series of dates
+SELECT (date_trunc('month', created_at) + INTERVAL '1 month - 1 day')::date FROM payments;
+SELECT generate_series('2026-03-01'::date, '2026-03-07', '1 day');  -- 7 rows
 ```
 
 The difference between `now()` and `clock_timestamp()`:
@@ -148,6 +197,12 @@ ORDER BY 1;         -- sort by month
 
 -- how many days since creation
 SELECT id, CURRENT_DATE - created_at::date AS days_passed FROM payments;
+
+-- show a date as text using to_char format codes
+SELECT to_char(created_at, 'YYYY-MM-DD HH24:MI:SS') FROM payments;  -- 2026-03-01 14:05:09
+SELECT to_char(created_at, 'DD Mon YYYY') FROM payments;   -- 01 Mar 2026
+-- day and month names (padded with spaces to 9 letters)
+SELECT to_char(created_at, 'Day'), to_char(created_at, 'Month') FROM payments;
 ```
 
 - `GROUP BY 1` and `ORDER BY 1` mean "group/sort by the first column in `SELECT`", so you don't have to write `date_trunc(...)` again.
@@ -171,6 +226,15 @@ SELECT id, amount,
         ELSE 'large'
     END AS size
 FROM payments;
+
+-- instead of IF(): a one-line CASE WHEN
+SELECT id, CASE WHEN status = 'success' THEN 'paid' ELSE 'unpaid' END FROM payments;
+-- instead of IFNULL(): show a NULL category as '-'
+SELECT name, COALESCE(category, '-') FROM products;
+-- NULLIF: treat an empty description ('') as NULL, then show '-'
+SELECT name, COALESCE(NULLIF(description, ''), '-') FROM products;
+-- instead of FIELD(): Makanan first, then Minuman, the rest (NULL) last
+SELECT * FROM products ORDER BY array_position(ARRAY['Makanan','Minuman'], category);
 ```
 
 What differs are MySQL's short functions that PostgreSQL does not have:

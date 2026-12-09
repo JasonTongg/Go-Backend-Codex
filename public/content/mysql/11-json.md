@@ -49,6 +49,20 @@ Misalnya dokumennya:
 | `$.tags[last]` | elemen terakhir array | `"new"` |
 | `$."key with space"` | key yang mengandung spasi | – |
 
+Contoh pemakaian dari tabel di atas:
+
+```sql
+-- simpan dokumen contoh di variabel @doc
+SET @doc = '{"source": "web", "customer": {"city": "Jakarta"}, "tags": ["promo", "new"]}';
+
+-- ambil nilai di setiap path (JSON_EXTRACT dibahas di bawah)
+SELECT
+    JSON_EXTRACT(@doc, '$.customer.city')    AS city,       -- "Jakarta"
+    JSON_EXTRACT(@doc, '$.tags[0]')          AS first_tag,  -- "promo"
+    JSON_EXTRACT(@doc, '$.tags[last]')       AS last_tag,   -- "new"
+    JSON_EXTRACT(@doc, '$."key with space"') AS spaced;     -- NULL, key ini tidak ada
+```
+
 ## Membaca nilai
 
 Dua cara mengambil nilai `source` dari kolom `metadata`:
@@ -117,6 +131,22 @@ Penjelasan singkat setiap contoh:
 | `JSON_VALID(str)` | `1` kalau string adalah JSON valid |
 | `JSON_PRETTY(doc)` | JSON yang diformat rapi |
 
+Contoh pemakaian dari tabel di atas:
+
+```sql
+-- lihat struktur metadata payment 1
+SELECT
+    JSON_KEYS(metadata)             AS key_list,   -- daftar key level atas
+    JSON_LENGTH(metadata, '$.tags') AS tag_count,  -- jumlah elemen tags
+    JSON_TYPE(metadata->'$.tags')   AS tags_type,  -- ARRAY
+    JSON_PRETTY(metadata)           AS pretty      -- JSON yang rapi
+FROM payments WHERE id = 1;
+
+-- cek apakah teks adalah JSON valid sebelum disimpan
+SELECT JSON_VALID('{"source": "web"}') AS valid_json,    -- 1
+       JSON_VALID('{source: web}')     AS invalid_json;  -- 0
+```
+
 ## Mengubah JSON
 
 Penting: fungsi-fungsi di bawah **tidak langsung mengubah kolom**. Fungsi ini hanya **menghasilkan dokumen JSON baru**. Supaya tersimpan, pakai di dalam `UPDATE ... SET metadata = JSON_SET(...)`.
@@ -148,6 +178,12 @@ UPDATE payments SET metadata = JSON_REMOVE(metadata, '$.campaign') WHERE id = 1;
 
 -- tambah 'vip' ke akhir array tags
 UPDATE payments SET metadata = JSON_ARRAY_APPEND(metadata, '$.tags', 'vip') WHERE id = 1;
+
+-- tambah retry_count = 0 hanya kalau key-nya belum ada
+UPDATE payments SET metadata = JSON_INSERT(metadata, '$.retry_count', 0) WHERE id = 1;
+
+-- ganti source hanya kalau key-nya sudah ada
+UPDATE payments SET metadata = JSON_REPLACE(metadata, '$.source', 'instagram') WHERE id = 1;
 
 -- metadata masih NULL? JSON_SET(NULL, ...) menghasilkan NULL. Mulai dari objek kosong:
 UPDATE payments

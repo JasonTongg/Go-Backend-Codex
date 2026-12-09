@@ -262,6 +262,11 @@ err := db.Save(&Wallet{ID: "60", UserId: "60", Balance: -5}).Error
 func (w *Wallet) AfterUpdate(tx *gorm.DB) error {
 	return tx.Create(&UserLog{UserId: w.UserId, Action: "Update Wallet"}).Error
 }
+
+// Updates also calls BeforeUpdate and AfterUpdate
+var wallet Wallet
+db.First(&wallet, "id = ?", "60")
+db.Model(&wallet).Updates(Wallet{Balance: 2000000}) // an "Update Wallet" log is written too
 ```
 
 Every time a wallet is successfully updated, a new entry is added to `user_logs`. If `BeforeUpdate` rejects the update, `AfterUpdate` isn't called.
@@ -318,6 +323,10 @@ func (u *User) AfterFind(tx *gorm.DB) error {
 var users []User
 db.Find(&users)
 // user 1 → Information = "Halo Joko"
+
+var user User
+db.Take(&user, "id = ?", "1") // Take also calls AfterFind
+// user.Information = "Halo Joko"
 ```
 
 `Information` has the `gorm:"-"` tag, so there's no column for it in the table. `AfterFind` fills it in every time data is loaded. There is no `BeforeFind`.

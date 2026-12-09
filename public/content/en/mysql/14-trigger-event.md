@@ -54,6 +54,22 @@ For example, if the price changes from 10000 to 12000, then `OLD.price` = 10000 
 | `UPDATE` | the values before the change | the values after the change |
 | `DELETE` | the deleted row | none |
 
+Examples of `NEW` and `OLD` for each event (a one-statement trigger needs no `DELIMITER` or `BEGIN ... END`):
+
+```sql
+-- INSERT: only NEW exists, and in BEFORE it can be changed
+CREATE TRIGGER trg_round_price_insert BEFORE INSERT ON products
+FOR EACH ROW SET NEW.price = ROUND(NEW.price, 2);   -- round the new price to 2 decimals
+
+-- UPDATE: OLD (old values) and NEW (new values) both exist
+CREATE TRIGGER trg_keep_price_update BEFORE UPDATE ON products
+FOR EACH ROW SET NEW.price = IF(NEW.price <= 0, OLD.price, NEW.price);  -- price 0 or negative? keep the old price
+
+-- DELETE: only OLD exists (the deleted row)
+CREATE TRIGGER trg_remember_deleted_product AFTER DELETE ON products
+FOR EACH ROW SET @last_deleted_product_id = OLD.id;   -- keep the deleted product's id in a session variable
+```
+
 - In a `BEFORE` trigger, `NEW.column` can be **changed**, for example `SET NEW.price = ROUND(NEW.price, 2);`. The changed value is what gets saved. In `AFTER`, `NEW` is read-only, because the row is already saved.
 - To check whether a value changed, use `<>` or `!=`.
 - **NULL gotcha:** for nullable columns, use `NOT (NEW.x <=> OLD.x)`. The reason is that `NULL <> 'a'` gives NULL (not TRUE), so a change from or to NULL is treated as "no change". The `<=>` operator compares safely even when NULL is involved.

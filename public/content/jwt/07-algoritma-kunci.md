@@ -14,6 +14,31 @@ Ada dua jenis besar:
 | `ES256` | ECDSA P-256 (asimetris) | private key | public key | sama dengan RS256, tanda tangan lebih kecil |
 | `EdDSA` | Ed25519 (asimetris) | private key | public key | sama, cepat dan ringkas |
 
+Contoh kunci untuk tanda tangan dan verifikasi dari setiap baris tabel:
+
+```go
+// HS256: secret yang sama untuk tanda tangan dan verifikasi
+secret := []byte(os.Getenv("JWT_SECRET"))
+signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
+
+// RS256: tanda tangan dengan private key RSA 2048 bit
+rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(rsaKey)
+rsaPub := &rsaKey.PublicKey // dipakai untuk verifikasi
+
+// ES256: tanda tangan dengan private key ECDSA kurva P-256
+ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(ecKey)
+ecPub := &ecKey.PublicKey // dipakai untuk verifikasi
+
+// EdDSA: pasangan kunci Ed25519
+edPub, edKey, err := ed25519.GenerateKey(rand.Reader)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(edKey)
+// edPub dipakai untuk verifikasi
+```
+
+Kunci verifikasi (`secret`, `rsaPub`, `ecPub`, `edPub`) adalah yang dikembalikan `keyFunc` di `ParseWithClaims`.
+
 Aturan sederhananya:
 
 - **Hanya satu service** yang membuat dan memeriksa token: `HS256` cukup.

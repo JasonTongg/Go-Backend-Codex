@@ -60,6 +60,17 @@ db, err := gorm.Open(dialect, &gorm.Config{
 	NamingStrategy: schema.NamingStrategy{ // import "gorm.io/gorm/schema"
 		SingularTable: true,
 	},
+
+	// time source for autoCreateTime / autoUpdateTime, here UTC
+	NowFunc: func() time.Time { return time.Now().UTC() },
+
+	CreateBatchSize:      1000, // db.Create(&slice) in chunks of 1000
+	QueryFields:          true, // SELECT lists each column, not *
+	FullSaveAssociations: true, // Save also updates related rows
+	DisableAutomaticPing: true, // no ping during gorm.Open
+
+	// AutoMigrate does not create foreign keys in the database
+	DisableForeignKeyConstraintWhenMigrating: true,
 })
 ```
 

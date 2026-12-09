@@ -70,6 +70,52 @@ Functions from the `golang-jwt/jwt/v5` library used in the earlier chapters:
 | `jwt.SigningMethodHS256`, `SigningMethodRS256`, `SigningMethodES256`, `SigningMethodEdDSA` | signing algorithms |
 | `jwt.ParseRSAPrivateKeyFromPEM`, `ParseRSAPublicKeyFromPEM`, `ParseEdPrivateKeyFromPEM`, `ParseEdPublicKeyFromPEM` | load keys from PEM files |
 
+A short example that uses the functions in the table:
+
+```go
+// create an HS256 token with standard claims and a kid
+now := time.Now()
+claims := Claims{Role: "admin", RegisteredClaims: jwt.RegisteredClaims{
+	Subject:   "user-123",
+	Issuer:    "auth.example.com",
+	Audience:  jwt.ClaimStrings{"api.example.com"},
+	IssuedAt:  jwt.NewNumericDate(now),
+	ExpiresAt: jwt.NewNumericDate(now.Add(15 * time.Minute)),
+}}
+token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+token.Header["kid"] = "2026-12"           // key ID for rotation
+signed, err := token.SignedString(secret) // secret is a []byte
+
+// verify the token with every rule
+parsed := &Claims{}
+_, err = jwt.ParseWithClaims(signed, parsed,
+	func(t *jwt.Token) (any, error) { return secret, nil },
+	jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired(),
+	jwt.WithIssuer("auth.example.com"), jwt.WithAudience("api.example.com"),
+	jwt.WithLeeway(30*time.Second), jwt.WithIssuedAt(),
+)
+
+// tell the error kinds apart
+switch {
+case errors.Is(err, jwt.ErrTokenExpired): // needs a refresh
+case errors.Is(err, jwt.ErrTokenSignatureInvalid): // forged token
+case errors.Is(err, jwt.ErrTokenMalformed): // not a JWT
+case errors.Is(err, jwt.ErrTokenNotValidYet): // nbf not reached yet
+}
+
+// asymmetric keys from PEM files
+rsaPriv, err := jwt.ParseRSAPrivateKeyFromPEM(rsaPrivPEM)
+rsaPub, err := jwt.ParseRSAPublicKeyFromPEM(rsaPubPEM) // for verification
+edPriv, err := jwt.ParseEdPrivateKeyFromPEM(edPrivPEM)
+edPub, err := jwt.ParseEdPublicKeyFromPEM(edPubPEM) // for verification
+ecPriv, err := jwt.ParseECPrivateKeyFromPEM(ecPrivPEM)
+
+// asymmetric algorithms with the matching key
+signed, err = jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(rsaPriv)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(edPriv)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(ecPriv)
+```
+
 Redis commands (through the go-redis library) used for refresh tokens and logout:
 
 | Redis command | Purpose |
@@ -80,3 +126,19 @@ Redis commands (through the go-redis library) used for refresh tokens and logout
 | `Set(ctx, "jwt:deny:"+jti, "1", remaining)` | put an access token on the denylist |
 | `Exists(ctx, "jwt:deny:"+jti)` | check the denylist in middleware |
 | `Incr(ctx, "user:"+id+":tv")` | log out of all devices |
+
+A short example of the commands in the table:
+
+```go
+// refresh token: store, use once, revoke
+err := rdb.Set(ctx, "refresh:"+hash, userID, ttl).Err()
+owner, err := rdb.GetDel(ctx, "refresh:"+hash).Result() // the owner's user ID
+err = rdb.Del(ctx, "refresh:"+hash).Err()
+
+// denylist: reject the access token until its remaining time ends
+err = rdb.Set(ctx, "jwt:deny:"+jti, "1", remaining).Err()
+denied, err := rdb.Exists(ctx, "jwt:deny:"+jti).Result() // 1 = revoked
+
+// bump the token version: all old tokens of this user are rejected
+err = rdb.Incr(ctx, "user:"+id+":tv").Err()
+```

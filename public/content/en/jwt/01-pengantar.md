@@ -96,4 +96,18 @@ Some claim names are agreed on by everyone, so every library understands what th
 | `iat` | Issued At | when the token was created |
 | `jti` | JWT ID | a unique token ID, used to revoke the token |
 
+A sample payload that uses every claim in the table:
+
+```json
+{
+  "iss": "auth.example.com", // the server that created the token
+  "sub": "user-123",         // ID of the user who owns the token
+  "aud": "api.example.com",  // the API allowed to accept the token
+  "exp": 1796112900,         // expires 15 minutes after iat
+  "nbf": 1796112000,         // valid from the moment it is created
+  "iat": 1796112000,         // when the token was created (Unix seconds)
+  "jti": "9f1c2e7a-4b3d-4c8e-a1f0-2d6b5e8c7a91" // unique token ID
+}
+```
+
 **Gotcha:** times in a JWT are always **Unix seconds** (the number of seconds since 1 January 1970), not milliseconds. If `exp` holds milliseconds, the token will not expire for thousands of years.

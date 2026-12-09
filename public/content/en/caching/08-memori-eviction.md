@@ -17,6 +17,20 @@ Think of Redis as a fridge:
 | `maxmemory` | `0` | no limit: Redis keeps growing until the server runs out of RAM |
 | `maxmemory-policy` | `noeviction` | once there is a limit and it's full, every `Set` **fails** |
 
+How to see both settings on a Redis that has not been changed:
+
+```bash
+# memory limit: 0 means no limit
+redis-cli CONFIG GET maxmemory
+# 1) "maxmemory"
+# 2) "0"
+
+# rule when full: the default is noeviction
+redis-cli CONFIG GET maxmemory-policy
+# 1) "maxmemory-policy"
+# 2) "noeviction"
+```
+
 These two defaults are safe for important data, but **wrong for a cache**. For a Redis used as a cache, change both. Each setting is explained below, followed by practical steps to set them (Steps 1–4) and an experiment.
 
 ## maxmemory
@@ -56,6 +70,20 @@ This section answers: what does Redis do when memory has reached `maxmemory` and
 | `volatile-lfu` | least frequently used, only keys with a TTL | same as above |
 | `volatile-random` | random, only keys with a TTL | rarely |
 | `volatile-ttl` | the key with the **shortest TTL left** | rarely |
+
+How to set each policy in the table (pick only one):
+
+```bash
+# lasts until restart; the last one run is the one used
+redis-cli CONFIG SET maxmemory-policy noeviction       # reject new writes (default)
+redis-cli CONFIG SET maxmemory-policy allkeys-lru      # any key, least recently used
+redis-cli CONFIG SET maxmemory-policy allkeys-lfu      # any key, least frequently used
+redis-cli CONFIG SET maxmemory-policy allkeys-random   # any key, random
+redis-cli CONFIG SET maxmemory-policy volatile-lru     # keys with a TTL, least recently used
+redis-cli CONFIG SET maxmemory-policy volatile-lfu     # keys with a TTL, least frequently used
+redis-cli CONFIG SET maxmemory-policy volatile-random  # keys with a TTL, random
+redis-cli CONFIG SET maxmemory-policy volatile-ttl     # keys with a TTL, shortest TTL left
+```
 
 How to read the policy names:
 
@@ -309,6 +337,11 @@ fmt.Println(rdb.Info(ctx, "memory").Val())
 
 rdb.MemoryUsage(ctx, "shop:product:v1:42").Val() // 1184 (bytes, including overhead)
 rdb.DBSize(ctx).Val()                            // number of keys in this database
+
+// INFO stats: how many keys expired and how many were evicted
+fmt.Println(rdb.Info(ctx, "stats").Val())
+// expired_keys:5120
+// evicted_keys:0
 ```
 
 | Field in `INFO` | Meaning |

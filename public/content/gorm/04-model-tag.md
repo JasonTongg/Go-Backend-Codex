@@ -19,6 +19,14 @@ type User struct {
 func (u *User) TableName() string {
 	return "users"
 }
+
+// tabel user_logs: contoh tag primaryKey, autoIncrement, size, milli
+type UserLog struct {
+	ID        int64  `gorm:"column:id;primaryKey;autoIncrement"`     // id dibuat MySQL
+	UserId    string `gorm:"column:user_id"`                         // user pemilik log
+	Action    string `gorm:"column:action;size:100"`                 // varchar(100)
+	CreatedAt int64  `gorm:"column:created_at;autoCreateTime:milli"` // Unix milidetik
+}
 ```
 
 | Tag | Arti |
@@ -82,6 +90,17 @@ Jadi GORM melihat **tipe** variabel itu (`[]User`, `User`, `int64`, `UserRespons
 | Kode Go | Bertingkat: `user.Name.FirstName` |
 | Tabel MySQL | Datar: kolom `first_name`, `middle_name`, `last_name` langsung di tabel `users` |
 | JSON (`json.Marshal`) | Bertingkat: `"Name": {"FirstName": "Joko"}`, karena mengikuti bentuk struct Go, bukan tabel |
+
+Contoh ketiga bentuk dari tabel di atas:
+
+```go
+user := User{ID: "1", Name: Name{FirstName: "Joko"}}
+fmt.Println(user.Name.FirstName) // Joko: di Go tetap bertingkat
+db.Create(&user)                 // INSERT kolom first_name langsung ke users
+
+data, _ := json.Marshal(user) // ubah struct ke JSON
+fmt.Println(string(data))     // {"ID":"1",...,"Name":{"FirstName":"Joko",...},...}
+```
 
 ## Cara membuat soft delete
 

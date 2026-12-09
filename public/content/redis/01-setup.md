@@ -21,6 +21,12 @@ var ctx = context.Background()
 
 // cek koneksi
 result, err := client.Ping(ctx).Result() // result = "PONG"
+
+// .Val(): ambil nilainya saja, error diabaikan
+pong := client.Ping(ctx).Val() // "PONG"
+
+// .Err(): ambil error saja, hasil Set tidak dipakai
+err = client.Set(ctx, "name", "Eko", 0).Err()
 ```
 
 Setiap perintah mengembalikan objek `Cmd`. Ada 3 cara mengambil hasilnya:

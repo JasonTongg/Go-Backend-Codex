@@ -79,6 +79,32 @@ Commands that start with a backslash (`\`) are called **meta commands**. They on
 | `\i file.sql` | run the contents of an SQL file | `source file.sql` |
 | `\q` | quit | `exit` |
 
+A sample `psql` session using the commands in the table above:
+
+```sql
+-- put comments on their own line, not after a meta command
+-- list databases, then switch to the belajar database
+\l
+\c belajar
+-- list schemas and tables
+\dn
+\dt
+-- full structure of the products table
+\d products
+-- list indexes, views, and functions
+\di
+\dv
+\df
+-- list roles/users
+\du
+-- toggle vertical output, toggle query timing
+\x
+\timing
+-- run an SQL file, then quit
+\i file.sql
+\q
+```
+
 If you need the same info through plain SQL (which also works in pgAdmin and from code), use these queries:
 
 ```sql
@@ -130,6 +156,25 @@ Most data types are similar to MySQL. This section focuses on the ones that diff
 | `SERIAL`, `BIGSERIAL` | 4 / 8 bytes | an integer whose number goes up automatically (the old way) |
 | `GENERATED ALWAYS AS IDENTITY` | – | auto increment following the SQL standard (**recommended**) |
 
+Examples of the types in the table above:
+
+```sql
+CREATE TABLE products (
+    id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,  -- automatic id
+    stock     INTEGER NOT NULL DEFAULT 0,     -- a normal whole number
+    min_order SMALLINT NOT NULL DEFAULT 1,    -- a small number, 2 bytes is enough
+    weight_g  INT,                            -- INT = INTEGER
+    price     NUMERIC(12,2) NOT NULL,         -- money: exact number, 2 decimals
+    discount  DECIMAL(5,2),                   -- DECIMAL is the same as NUMERIC
+    rating    REAL,                           -- 4-byte decimal, can be slightly off
+    score     DOUBLE PRECISION                -- 8-byte decimal
+);
+
+-- the old way: SERIAL / BIGSERIAL
+CREATE TABLE categories (id SERIAL PRIMARY KEY, name TEXT);         -- INTEGER id
+CREATE TABLE product_views (id BIGSERIAL PRIMARY KEY, views INT);  -- BIGINT id
+```
+
 Two things PostgreSQL does not have:
 
 - **No `UNSIGNED`.** In MySQL, `INT UNSIGNED` means it cannot be negative. In PostgreSQL, write the rule yourself: `CHECK (stock >= 0)`.
@@ -142,6 +187,16 @@ Two things PostgreSQL does not have:
 | `TEXT` | any length, and **not slower** than `VARCHAR`. This is the default choice in PostgreSQL |
 | `VARCHAR(n)` | text with a maximum of n characters |
 | `CHAR(n)` | always n long, padded with spaces. Rarely used |
+
+Examples of the types in the table above:
+
+```sql
+CREATE TABLE merchants (
+    name         TEXT NOT NULL,          -- any length, the default choice
+    phone        VARCHAR(15),            -- at most 15 characters
+    country_code CHAR(2) DEFAULT 'ID'    -- always 2 characters
+);
+```
 
 How it differs from MySQL:
 
@@ -156,6 +211,20 @@ How it differs from MySQL:
 | `TIMESTAMP` | date + time **without** a time zone |
 | `TIMESTAMPTZ` | date + time **with** a time zone. Stored in UTC, then shown according to the `TimeZone` setting of the current session (connection). **Recommended** for recording when something happened |
 | `INTERVAL` | a length of time (duration), e.g. `'2 days 3 hours'` or `'30 minutes'` |
+
+Examples of the types in the table above:
+
+```sql
+CREATE TABLE orders (
+    delivery_date DATE,                 -- delivery date, no time
+    delivery_time TIME,                 -- delivery time, no date
+    imported_at   TIMESTAMP,            -- date + time without a time zone
+    ordered_at    TIMESTAMPTZ NOT NULL DEFAULT now(),  -- when the order was made
+    pay_within    INTERVAL NOT NULL DEFAULT '30 minutes'  -- time allowed to pay
+);
+-- order time + duration = payment deadline
+SELECT ordered_at + pay_within AS pay_deadline FROM orders;
+```
 
 A `TIMESTAMPTZ` example: an order is created at 10:00 Jakarta time (WIB). What is stored is 03:00 UTC. A user whose session uses `Asia/Jakarta` sees 10:00, a user with `Asia/Makassar` sees 11:00. It is the same moment, only the display changes.
 
@@ -175,6 +244,25 @@ These types do not exist in MySQL, or they exist but work differently.
 | `INET`, `CIDR` | `'192.168.1.10'` | IP addresses |
 | `TSVECTOR` | `to_tsvector('indonesian', nama)` | for fulltext search, covered in chapter 7 |
 | `BYTEA` | | binary data (files, images, etc.) |
+
+Examples of the types in the table above:
+
+```sql
+CREATE TABLE users (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),  -- random ID
+    is_active  BOOLEAN NOT NULL DEFAULT true,   -- a real true / false
+    settings   JSONB NOT NULL DEFAULT '{}',     -- JSON data, can be indexed
+    raw_signup JSON,                            -- JSON stored as is
+    tags       TEXT[] NOT NULL DEFAULT '{}',    -- a list of labels
+    last_ip    INET,                            -- one IP address
+    office_net CIDR,                            -- one IP network
+    search     TSVECTOR,                        -- for fulltext search
+    avatar     BYTEA                            -- profile picture file
+);
+-- fill some of the columns above
+INSERT INTO users (tags, last_ip, office_net, settings)
+VALUES (ARRAY['promo','new'], '192.168.1.10', '10.0.0.0/24', '{"a":1}');
+```
 
 #### ENUM: works differently from MySQL
 
@@ -207,6 +295,15 @@ This is the difference that **confuses people most** when moving from MySQL. The
 | `` `name` `` (backtick) | identifier | not recognised |
 | `'a' = 'A'` | true (because of a `_ci` collation, meaning case-insensitive) | **false** |
 | uppercase table name without quotes | kept (case-sensitive on Linux) | turned into lowercase |
+
+Examples of the rules above:
+
+```sql
+SELECT * FROM products WHERE name = 'Mouse';  -- correct: single quotes = text
+SELECT * FROM products WHERE name = "Mouse";  -- error: "Mouse" is a column name
+SELECT "name" FROM Products;                  -- works: same as name, products
+SELECT 'a' = 'A';                             -- false: case-sensitive
+```
 
 **In short:** write all table and column names in lowercase (`snake_case`), and always use single quotes for text.
 

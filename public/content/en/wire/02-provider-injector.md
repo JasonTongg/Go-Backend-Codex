@@ -52,6 +52,18 @@ Return shapes Wire allows:
 | `func(...) (T, func())` | provider with a cleanup function (a "tidy up" function, for example closing a connection) |
 | `func(...) (T, func(), error)` | can fail and has a cleanup |
 
+An example of the fullest form, `(T, func(), error)`:
+
+```go
+func NewDB(cfg DatabaseConfig) (*sql.DB, func(), error) {
+	db, err := sql.Open("mysql", cfg.DSN)
+	if err != nil {
+		return nil, nil, err // failed: no value and no cleanup
+	}
+	return db, func() { db.Close() }, nil // cleanup closes the connection
+}
+```
+
 Other shapes, such as `(T, U)` or `(T, bool)`, are rejected by Wire. Errors and cleanup are covered in the Errors, Cleanup & Injector Parameters chapter.
 
 ## Injector
@@ -195,3 +207,17 @@ Useful flags for `wire gen`:
 | `-tags "integration"` | add a build tag when reading the package |
 | `-header_file header.txt` | insert a header (such as license text) at the top of the output file |
 | `-output_file_prefix prod_` | rename the output file to `prod_wire_gen.go` |
+
+Examples of the commands and flags above:
+
+```bash
+wire                  # same as: wire gen .
+wire gen ./app        # generate wire_gen.go for the app package
+wire check ./...      # check every injector without writing files
+wire diff ./...       # show the diff against the current wire_gen.go
+wire show ./app       # list provider sets and the types they provide
+
+wire gen -tags "integration" ./app        # also read files tagged integration
+wire gen -header_file header.txt ./app    # put header.txt on top of the output
+wire gen -output_file_prefix prod_ ./app  # the output is prod_wire_gen.go
+```

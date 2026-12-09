@@ -20,6 +20,16 @@ Setiap fungsi hitung membaca kolom `balance` dari ketiga baris itu, lalu menghas
 | `max(balance)` | Paling besar | 500000 |
 | `avg(balance)` | Rata-rata | 300000 |
 
+Contoh pemakaian dari tabel di atas, pada tabel `wallets` itu:
+
+```sql
+SELECT count(*)     FROM wallets; -- 3 (jumlah baris)
+SELECT sum(balance) FROM wallets; -- 900000 (total)
+SELECT min(balance) FROM wallets; -- 100000 (paling kecil)
+SELECT max(balance) FROM wallets; -- 500000 (paling besar)
+SELECT avg(balance) FROM wallets; -- 300000 (rata-rata)
+```
+
 ## Count
 
 ```go
@@ -91,6 +101,18 @@ Dua istilah dulu:
 | `count(*)` + `Where(...)` | Tidak. Hasilnya satu angka untuk baris yang lolos syarat |
 | `user_id, count(*)` | **Ya**, `Group("user_id")` |
 
+Contoh dua baris pertama dari tabel di atas, keduanya tanpa `Group`:
+
+```go
+// fungsi hitung saja: satu angka untuk semua wallet
+var result AggregationResult
+db.Model(&Wallet{}).Select("sum(balance) as total_balance", "min(balance) as min_balance").Take(&result)
+
+// count(*) + Where: satu angka untuk baris yang lolos syarat
+var count int64
+db.Model(&Address{}).Where("user_id = ?", "50").Count(&count) // 2
+```
+
 **Kenapa?** Isi kolom `user_id` di tabel `addresses` adalah 50, 50, 51, 51. `count(*)` mau merangkum keempat baris itu menjadi satu baris berisi angka 4. Tapi `user_id` punya dua nilai yang berbeda. Lalu apa yang harus ditulis di sebelah angka 4?
 
 | user\_id | count(\*) |
@@ -122,6 +144,13 @@ db.Model(&Address{}).Select("user_id, count(*) as total").
 	Having("count(*) > ?", 1).
 	Find(&results)
 // hanya user yang alamatnya lebih dari 1
+
+// Where dan Having dalam satu query
+db.Model(&Address{}).Select("user_id, count(*) as total").
+	Where("address LIKE ?", "Jalan%"). // 1. saring baris dulu
+	Group("user_id").                  // 2. kelompokkan per user
+	Having("count(*) > ?", 1).         // 3. saring hasil hitungan
+	Find(&results)
 ```
 
 |  | Menyaring apa | Contoh |

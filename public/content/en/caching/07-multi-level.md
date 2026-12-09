@@ -150,6 +150,30 @@ app.Get("/categories", func(c *fiber.Ctx) error {
 	c.Set("Cache-Control", "public, max-age=60") // browser and CDN may reuse it for 60 s
 	return c.JSON(categories)
 })
+
+// private: only the user's browser may keep it (personal data)
+app.Get("/me", func(c *fiber.Ctx) error {
+	c.Set("Cache-Control", "private, max-age=60")
+	return c.JSON(user)
+})
+
+// no-store: never keep it (balance, sensitive data)
+app.Get("/balance", func(c *fiber.Ctx) error {
+	c.Set("Cache-Control", "no-store")
+	return c.JSON(balance)
+})
+
+// ETag + If-None-Match: answer 304 if the content has not changed
+app.Get("/products", func(c *fiber.Ctx) error {
+	body, _ := json.Marshal(products)
+	etag := fmt.Sprintf(`"%x"`, sha256.Sum256(body)) // fingerprint of the response body
+	c.Set("ETag", etag)
+	if c.Get("If-None-Match") == etag {
+		return c.SendStatus(fiber.StatusNotModified) // 304, no body
+	}
+	c.Type("json")
+	return c.Send(body)
+})
 ```
 
 | Header | Meaning |

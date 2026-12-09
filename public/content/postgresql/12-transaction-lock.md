@@ -106,6 +106,10 @@ Cara melihat dan mengganti isolation level:
 SHOW transaction_isolation;                     -- lihat isolation level yang sedang dipakai
 BEGIN ISOLATION LEVEL REPEATABLE READ;          -- mulai transaksi dengan level REPEATABLE READ
 SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;   -- ganti level transaksi ini (harus perintah pertama)
+
+-- level default untuk transaksi berikutnya di koneksi ini
+-- READ UNCOMMITTED diterima, tapi berjalan seperti READ COMMITTED
+SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 ```
 
 | Level | Perilaku di PostgreSQL |
@@ -151,6 +155,21 @@ PostgreSQL punya beberapa tingkat kunci. Yang paling sering dipakai adalah `FOR 
 | `FOR KEY SHARE` | hanya penghapusan dan perubahan key (dipakai otomatis oleh pengecekan foreign key) |
 | `NOWAIT` | jangan menunggu: langsung error kalau barisnya sedang terkunci |
 | `SKIP LOCKED` | lewati baris yang sedang terkunci, ambil baris berikutnya (cocok untuk antrian job) |
+
+Contoh pemakaian dari tabel di atas:
+
+```sql
+BEGIN;  -- mulai transaksi
+-- seperti FOR UPDATE, tapi insert ke tabel anak tetap boleh
+SELECT stock FROM products WHERE id = 1 FOR NO KEY UPDATE;
+-- lock bersama: yang lain boleh FOR SHARE juga, tapi tidak boleh ubah
+SELECT stock FROM products WHERE id = 1 FOR SHARE;
+-- hanya cegah hapus dan ubah key (seperti cek foreign key)
+SELECT id FROM categories WHERE id = 1 FOR KEY SHARE;
+-- jangan menunggu: langsung error kalau baris sedang terkunci
+SELECT stock FROM products WHERE id = 1 FOR UPDATE NOWAIT;
+COMMIT;  -- simpan dan lepas semua lock
+```
 
 Contoh pemakaian `SKIP LOCKED`: beberapa worker mengambil job dari tabel `jobs`. Kalau worker 1 sedang mengunci job #1, worker 2 tidak perlu menunggu. Worker 2 langsung melewati job #1 dan mengambil job #2.
 

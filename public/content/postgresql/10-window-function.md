@@ -22,6 +22,25 @@ SELECT id, category_id, price,
        price - AVG(price) OVER (PARTITION BY category_id) AS diff_from_avg
 FROM products
 WINDOW w AS (PARTITION BY category_id ORDER BY price DESC);   -- w = per kategori, urut dari termahal
+
+-- fungsi window lain dari tabel di bawah
+-- LAST_VALUE dan NTH_VALUE butuh frame sampai akhir kategori (w_all)
+SELECT id, category_id, price,
+       SUM(price)   OVER (PARTITION BY category_id)     AS sum_category,   -- total harga per kategori
+       MIN(price)   OVER (PARTITION BY category_id)     AS min_category,   -- harga termurah di kategori
+       MAX(price)   OVER (PARTITION BY category_id)     AS max_category,   -- harga termahal di kategori
+       COUNT(*)     OVER (PARTITION BY category_id)     AS count_category, -- jumlah produk di kategori
+       LAG(price, 1, 0)    OVER w                       AS prev_price,     -- harga 1 baris sebelumnya, 0 kalau tidak ada
+       LEAD(price)         OVER w                       AS next_price,     -- harga baris sesudahnya, NULL kalau tidak ada
+       FIRST_VALUE(price)  OVER w                       AS first_price,    -- harga baris pertama = termahal
+       LAST_VALUE(price)   OVER w_all                   AS last_price,     -- harga baris terakhir = termurah
+       NTH_VALUE(price, 2) OVER w_all                   AS second_price,   -- harga ke-2 termahal di kategori
+       NTILE(4)            OVER w                       AS quartile,       -- bagi jadi 4 kelompok: 1 = paling mahal
+       PERCENT_RANK()      OVER w                       AS pct_rank,       -- 0 = termahal, makin murah makin dekat 1
+       CUME_DIST()         OVER w                       AS cume_dist       -- porsi baris yang harganya >= baris ini
+FROM products
+WINDOW w     AS (PARTITION BY category_id ORDER BY price DESC),
+       w_all AS (w ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING);   -- frame = seluruh kategori
 ```
 
 | Fungsi | Hasil |

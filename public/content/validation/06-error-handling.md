@@ -362,4 +362,32 @@ Kenapa `min` mengecek `Kind()` dulu? Karena arti `min` berbeda tergantung tipeny
 | JSON-nya valid, tapi gagal validasi | `422 Unprocessable Entity` (atau `400`, yang penting konsisten di seluruh API) |
 | `InvalidValidationError` | `500`, dan dicatat di log karena ini bug |
 
+Contoh di handler, satu status untuk setiap baris tabel di atas:
+
+```go
+var req RegisterRequest
+if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	http.Error(w, "body bukan JSON yang valid", http.StatusBadRequest) // 400
+	return
+}
+
+err := validate.Struct(req)
+var invalid *validator.InvalidValidationError
+switch {
+case errors.As(err, &invalid):
+	log.Printf("bug: salah memanggil validate.Struct: %v", err) // catat di log
+	http.Error(w, "internal server error", http.StatusInternalServerError) // 500
+	return
+case err != nil:
+	// input user salah: kirim daftar field yang salah
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnprocessableEntity) // 422
+	json.NewEncoder(w).Encode(map[string]any{
+		"message": "validation failed",
+		"errors":  toFieldErrors(err),
+	})
+	return
+}
+```
+
 **Gampangnya:** pisahkan error karena bug (500) dari error karena input user (400/422). Untuk input user, kirim daftar field yang salah beserta pesannya, pakai `Namespace()` supaya frontend tahu persis field mana yang salah.

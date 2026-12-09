@@ -17,6 +17,20 @@ Bayangkan Redis sebagai kulkas:
 | `maxmemory` | `0` | tanpa batas: Redis terus membesar sampai RAM server habis |
 | `maxmemory-policy` | `noeviction` | kalau ada batas dan sudah penuh, semua `Set` **gagal** |
 
+Cara melihat nilai kedua setting itu di Redis yang belum diubah:
+
+```bash
+# batas memori: 0 berarti tanpa batas
+redis-cli CONFIG GET maxmemory
+# 1) "maxmemory"
+# 2) "0"
+
+# aturan saat penuh: default noeviction
+redis-cli CONFIG GET maxmemory-policy
+# 1) "maxmemory-policy"
+# 2) "noeviction"
+```
+
 Dua nilai default ini aman untuk data penting, tapi **salah untuk cache**. Jadi untuk Redis yang dipakai sebagai cache, keduanya perlu diubah. Penjelasan tiap setting ada di bawah, lalu dilanjutkan dengan langkah praktis memasangnya (Langkah 1–4) dan sebuah percobaan.
 
 ## maxmemory
@@ -56,6 +70,20 @@ Bagian ini menjawab: apa yang dilakukan Redis saat memori sudah mencapai `maxmem
 | `volatile-lfu` | paling jarang dipakai, hanya key yang punya TTL | sama seperti di atas |
 | `volatile-random` | acak, hanya key yang punya TTL | jarang |
 | `volatile-ttl` | key dengan **sisa TTL paling pendek** | jarang |
+
+Cara memasang tiap kebijakan di tabel (pilih salah satu saja):
+
+```bash
+# berlaku sampai restart; yang terakhir dijalankan yang dipakai
+redis-cli CONFIG SET maxmemory-policy noeviction       # tolak penulisan baru (default)
+redis-cli CONFIG SET maxmemory-policy allkeys-lru      # semua key, paling lama tidak dipakai
+redis-cli CONFIG SET maxmemory-policy allkeys-lfu      # semua key, paling jarang dipakai
+redis-cli CONFIG SET maxmemory-policy allkeys-random   # semua key, acak
+redis-cli CONFIG SET maxmemory-policy volatile-lru     # key ber-TTL, paling lama tidak dipakai
+redis-cli CONFIG SET maxmemory-policy volatile-lfu     # key ber-TTL, paling jarang dipakai
+redis-cli CONFIG SET maxmemory-policy volatile-random  # key ber-TTL, acak
+redis-cli CONFIG SET maxmemory-policy volatile-ttl     # key ber-TTL, sisa TTL paling pendek
+```
 
 Cara membaca nama kebijakan:
 
@@ -309,6 +337,11 @@ fmt.Println(rdb.Info(ctx, "memory").Val())
 
 rdb.MemoryUsage(ctx, "shop:product:v1:42").Val() // 1184 (byte, termasuk overhead)
 rdb.DBSize(ctx).Val()                            // jumlah key di database ini
+
+// INFO stats: jumlah key yang kadaluarsa dan yang dibuang
+fmt.Println(rdb.Info(ctx, "stats").Val())
+// expired_keys:5120
+// evicted_keys:0
 ```
 
 | Field di `INFO` | Artinya |

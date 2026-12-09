@@ -37,6 +37,45 @@ Penjelasan lengkap setiap baris ada di bab-bab sebelumnya.
 | `BLOB` | `BYTEA` |
 | – | `UUID`, array, `INTERVAL`, `INET`, range |
 
+Contoh singkat MySQL dan PostgreSQL untuk baris-baris di atas:
+
+```sql
+-- MySQL: tabel products dengan tipe-tipe MySQL
+CREATE TABLE products (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    stock       INT UNSIGNED NOT NULL DEFAULT 0,
+    is_active   TINYINT(1) NOT NULL DEFAULT 1,          -- sama dengan BOOLEAN di MySQL
+    score       DOUBLE,
+    price       DECIMAL(12,2) NOT NULL,
+    name        VARCHAR(100) NOT NULL,
+    description TEXT,
+    status      ENUM('draft','active') NOT NULL DEFAULT 'draft',
+    metadata    JSON,
+    photo       BLOB,
+    imported_at DATETIME,                                -- tanpa zona waktu
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE = InnoDB;
+
+-- PostgreSQL: tabel yang sama
+CREATE TABLE products (
+    id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,   -- pengganti AUTO_INCREMENT
+    stock       INT NOT NULL DEFAULT 0 CHECK (stock >= 0),      -- pengganti UNSIGNED
+    is_active   BOOLEAN NOT NULL DEFAULT true,                  -- boolean sungguhan
+    score       DOUBLE PRECISION,
+    price       NUMERIC(12,2) NOT NULL,
+    name        TEXT NOT NULL,                                  -- atau VARCHAR(100) kalau mau batas
+    description TEXT,
+    status      TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'active')),          -- pengganti ENUM di kolom
+    metadata    JSONB,
+    photo       BYTEA,                                          -- pengganti BLOB
+    imported_at TIMESTAMP,                                      -- = DATETIME MySQL
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),             -- = TIMESTAMP MySQL
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()              -- diisi trigger BEFORE UPDATE
+);
+```
+
 Perhatikan dua baris waktu: `DATETIME` MySQL (tanpa zona waktu) setara `TIMESTAMP` PostgreSQL, sedangkan `TIMESTAMP` MySQL (disimpan dalam UTC) lebih dekat ke `TIMESTAMPTZ`.
 
 ### DDL
@@ -53,6 +92,37 @@ Perhatikan dua baris waktu: `DATETIME` MySQL (tanpa zona waktu) setara `TIMESTAM
 | DDL implicit commit | DDL bisa di-rollback |
 | `TRUNCATE` reset auto increment | `TRUNCATE ... RESTART IDENTITY` |
 | `FULLTEXT` + `MATCH AGAINST` | `tsvector` + `@@` + index GIN |
+
+Contoh singkat MySQL dan PostgreSQL untuk baris-baris di atas:
+
+```sql
+-- ubah tabel di MySQL
+ALTER TABLE products ADD COLUMN sku VARCHAR(50) AFTER name;         -- kolom baru setelah name
+ALTER TABLE products MODIFY stock BIGINT NOT NULL;                  -- ganti tipe kolom
+ALTER TABLE payments DROP FOREIGN KEY fk_payment_customer;          -- hapus foreign key
+DROP INDEX idx_payments_merchant ON payments;                       -- hapus index, wajib sebut tabel
+TRUNCATE TABLE payments;                                            -- kosongkan, auto increment ikut reset
+ALTER TABLE products ADD FULLTEXT INDEX ft_products_name (name);    -- index fulltext
+SELECT * FROM products WHERE MATCH(name) AGAINST('kripik');         -- cari kata 'kripik'
+
+-- hal yang sama di PostgreSQL
+ALTER TABLE products ADD COLUMN sku TEXT;                           -- selalu ditaruh di akhir
+ALTER TABLE products ALTER COLUMN stock TYPE BIGINT USING stock::bigint,
+                     ALTER COLUMN stock SET NOT NULL;               -- tipe dan NOT NULL diatur terpisah
+ALTER TABLE payments DROP CONSTRAINT fk_payment_customer;           -- FK dihapus sebagai constraint
+DROP INDEX idx_payments_merchant;                                   -- tanpa ON tabel
+CREATE INDEX idx_payments_customer ON payments (customer_id);       -- index FK dibuat sendiri
+TRUNCATE payments RESTART IDENTITY;                                 -- RESTART IDENTITY untuk reset id
+CREATE INDEX idx_products_name_fts ON products
+    USING gin (to_tsvector('indonesian', name));                    -- pengganti FULLTEXT
+SELECT * FROM products
+WHERE to_tsvector('indonesian', name) @@ plainto_tsquery('indonesian', 'kripik');  -- pengganti MATCH AGAINST
+
+-- DDL di dalam transaksi bisa dibatalkan
+BEGIN;
+ALTER TABLE products ADD COLUMN tmp TEXT;
+ROLLBACK;                                                           -- kolom tmp batal dibuat
+```
 
 ### DML dan query
 
@@ -84,6 +154,82 @@ Perhatikan dua baris waktu: `DATETIME` MySQL (tanpa zona waktu) setara `TIMESTAM
 | `JSON_CONTAINS(col, '"x"', '$.tags')` | `col @> '{"tags":["x"]}'` |
 | `JSON_SET(col, '$.k', 'v')` | `jsonb_set(col, '{k}', '"v"')` / `col \|\| '{"k":"v"}'` |
 
+Contoh singkat MySQL dan PostgreSQL untuk baris-baris di atas:
+
+```sql
+-- id baris yang baru di-insert
+INSERT INTO categories (name) VALUES ('Minuman');                         -- MySQL
+SELECT LAST_INSERT_ID();                                                  -- MySQL
+INSERT INTO categories (name) VALUES ('Minuman') RETURNING id;            -- PostgreSQL
+
+-- abaikan kalau sudah ada
+INSERT IGNORE INTO categories (name) VALUES ('Makanan');                  -- MySQL
+INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT DO NOTHING;  -- PostgreSQL
+
+-- upsert: ubah harga kalau sku sudah ada
+INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON DUPLICATE KEY UPDATE price = VALUES(price);           -- MySQL (VALUES() usang sejak 8.0.20)
+INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
+ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price;  -- PostgreSQL
+
+-- update dan delete dengan syarat dari tabel lain
+UPDATE orders o JOIN users u ON u.id = o.user_id
+SET o.status = 'CANCELLED' WHERE u.is_blocked = true;                     -- MySQL
+UPDATE orders o SET status = 'CANCELLED'
+FROM users u WHERE u.id = o.user_id AND u.is_blocked = true;              -- PostgreSQL
+DELETE o FROM orders o JOIN users u ON u.id = o.user_id
+WHERE u.is_blocked = true;                                                -- MySQL
+DELETE FROM orders o USING users u
+WHERE u.id = o.user_id AND u.is_blocked = true;                           -- PostgreSQL
+
+-- hapus bertahap, 1000 baris sekali jalan
+DELETE FROM user_logs WHERE created_at < '2025-01-01' LIMIT 1000;         -- MySQL
+DELETE FROM user_logs WHERE id IN (SELECT id FROM user_logs
+    WHERE created_at < '2025-01-01' LIMIT 1000);                          -- PostgreSQL
+
+-- halaman ke-3, 10 baris per halaman
+SELECT * FROM products ORDER BY id LIMIT 20, 10;                          -- MySQL
+SELECT * FROM products ORDER BY id LIMIT 10 OFFSET 20;                    -- PostgreSQL
+
+-- fungsi sehari-hari: NULL, kondisi, gabung teks, tanggal
+SELECT IFNULL(description, '-'), IF(stock > 0, 'ada', 'habis'),
+       CONCAT(name, ' #', id), DATE_FORMAT(created_at, '%Y-%m'),
+       DATE_ADD(created_at, INTERVAL 1 DAY), DATEDIFF(NOW(), created_at)
+FROM products;                                                            -- MySQL
+SELECT COALESCE(description, '-'), CASE WHEN stock > 0 THEN 'ada' ELSE 'habis' END,
+       name || ' #' || id, to_char(created_at, 'YYYY-MM'),
+       created_at + INTERVAL '1 day', now()::date - created_at::date
+FROM products;                                                            -- PostgreSQL
+
+-- agregat: gabung teks, hitung bersyarat, plus baris total
+SELECT merchant_id, GROUP_CONCAT(reference SEPARATOR ','), SUM(status = 'success')
+FROM payments GROUP BY merchant_id WITH ROLLUP;                           -- MySQL
+SELECT merchant_id, string_agg(reference, ','), COUNT(*) FILTER (WHERE status = 'success')
+FROM payments GROUP BY ROLLUP (merchant_id);                              -- PostgreSQL
+
+-- payment terakhir tiap customer (top-1 per kelompok)
+SELECT * FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY customer_id
+                                              ORDER BY created_at DESC) AS rn
+               FROM payments p) x
+WHERE rn = 1;                                                             -- MySQL
+SELECT DISTINCT ON (customer_id) * FROM payments
+ORDER BY customer_id, created_at DESC;                                    -- PostgreSQL
+
+-- deret tanggal 1-7 Maret 2026
+WITH RECURSIVE s AS (SELECT DATE '2026-03-01' AS d
+                     UNION ALL SELECT d + INTERVAL 1 DAY FROM s WHERE d < '2026-03-07')
+SELECT d FROM s;                                                          -- MySQL
+SELECT generate_series('2026-03-01'::date, '2026-03-07', INTERVAL '1 day')::date AS d;  -- PostgreSQL
+
+-- JSON: baca nilai bertingkat, cek isi array, ubah satu key
+SELECT metadata->>'$.customer.city' FROM payments
+WHERE JSON_CONTAINS(metadata, '"promo"', '$.tags');                       -- MySQL
+UPDATE payments SET metadata = JSON_SET(metadata, '$.source', 'web');     -- MySQL
+SELECT metadata #>> '{customer,city}' FROM payments
+WHERE metadata @> '{"tags": ["promo"]}';                                   -- PostgreSQL
+UPDATE payments SET metadata = jsonb_set(metadata, '{source}', '"web"');   -- PostgreSQL
+```
+
 ### Program dan administrasi
 
 | MySQL | PostgreSQL |
@@ -99,6 +245,59 @@ Perhatikan dua baris waktu: `DATETIME` MySQL (tanpa zona waktu) setara `TIMESTAM
 | error di transaksi: lanjut | transaksi rusak sampai `ROLLBACK` |
 | slow query log | `log_min_duration_statement` + `pg_stat_statements` |
 
+Contoh singkat MySQL dan PostgreSQL untuk baris-baris di atas:
+
+```sql
+-- MySQL: procedure dengan DELIMITER, SIGNAL, dan EXIT HANDLER
+DELIMITER //
+CREATE PROCEDURE merchant_payments(IN p_merchant BIGINT)
+BEGIN
+    -- kalau ada error: rollback, lalu lempar lagi errornya
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+    IF p_merchant <= 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'merchant tidak valid';  -- error buatan sendiri
+    END IF;
+    SELECT id, amount FROM payments WHERE merchant_id = p_merchant;  -- hasil ke client
+END //
+DELIMITER ;
+CALL merchant_payments(1);
+
+-- PostgreSQL: function RETURNS TABLE, isi ditulis di antara $$ ... $$
+CREATE OR REPLACE FUNCTION merchant_payments(p_merchant BIGINT)
+RETURNS TABLE (id BIGINT, amount NUMERIC) LANGUAGE plpgsql AS $$
+BEGIN
+    IF p_merchant <= 0 THEN
+        RAISE EXCEPTION 'merchant tidak valid';   -- pengganti SIGNAL
+    END IF;
+    RETURN QUERY SELECT p.id, p.amount FROM payments p WHERE p.merchant_id = p_merchant;
+EXCEPTION WHEN others THEN                 -- pengganti DECLARE EXIT HANDLER
+    RAISE NOTICE 'gagal: %', SQLERRM;      -- tampilkan pesan error
+    RAISE;                                 -- lempar lagi errornya
+END;
+$$;
+SELECT * FROM merchant_payments(1);        -- dipanggil seperti tabel
+
+-- tugas terjadwal setiap hari jam 02:00
+CREATE EVENT cleanup_test_payments
+ON SCHEDULE EVERY 1 DAY STARTS '2026-01-01 02:00:00'
+DO DELETE FROM payments WHERE reference LIKE 'TEST-%';                   -- MySQL
+SELECT cron.schedule('cleanup-test-payments', '0 2 * * *',
+    $$DELETE FROM payments WHERE reference LIKE 'TEST-%'$$);              -- PostgreSQL + pg_cron
+
+-- user aplikasi yang hanya boleh dari jaringan 10.0.0.x
+CREATE USER 'app'@'10.0.0.%' IDENTIFIED BY 'rahasia';                    -- MySQL: user + host sekaligus
+CREATE ROLE app LOGIN PASSWORD 'rahasia';                                -- PostgreSQL: host diatur di pg_hba.conf
+-- baris di pg_hba.conf: host  belajar  app  10.0.0.0/24  scram-sha-256
+
+-- cek isolation level default
+SELECT @@transaction_isolation;                -- MySQL: REPEATABLE-READ
+SHOW transaction_isolation;                    -- PostgreSQL: read committed
+
+-- PostgreSQL: catat query yang lebih lama dari 500 ms
+ALTER SYSTEM SET log_min_duration_statement = '500ms';
+SELECT pg_reload_conf();                       -- terapkan tanpa restart
+```
+
 ## Cheat sheet PostgreSQL
 
 ### psql
@@ -111,6 +310,31 @@ Perintah yang diawali `\` adalah perintah khusus psql (client command line Postg
 | `\dt` · `\d t` · `\d+ t` | tabel, struktur, struktur lengkap |
 | `\di` · `\dv` · `\df` · `\du` | index, view, function, role |
 | `\x` · `\timing` · `\i file.sql` · `\q` | tampilan vertikal, durasi, jalankan file, keluar |
+
+Contoh pemakaian dari tabel di atas:
+
+```sql
+-- komentar ditulis di baris sendiri, jangan di belakang perintah meta
+-- daftar database, pindah ke database belajar, daftar schema
+\l
+\c belajar
+\dn
+-- daftar tabel, struktur products, struktur lengkap products
+\dt
+\d products
+\d+ products
+-- daftar index, view, function, dan role
+\di
+\dv
+\df
+\du
+-- tampilan vertikal on/off, durasi query on/off
+\x
+\timing
+-- jalankan perintah dari file setup.sql, lalu keluar
+\i setup.sql
+\q
+```
 
 ### Tabel
 

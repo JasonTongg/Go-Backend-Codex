@@ -21,6 +21,12 @@ var ctx = context.Background()
 
 // check the connection
 result, err := client.Ping(ctx).Result() // result = "PONG"
+
+// .Val(): get only the value, the error is ignored
+pong := client.Ping(ctx).Val() // "PONG"
+
+// .Err(): get only the error, the Set result is not used
+err = client.Set(ctx, "name", "Eko", 0).Err()
 ```
 
 Every command returns a `Cmd` object. There are 3 ways to get its result:

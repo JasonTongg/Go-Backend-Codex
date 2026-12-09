@@ -61,6 +61,19 @@ Dengan 3 instance di belakang load balancer, batasnya jadi 3 kali lipat. Batasny
 | `rate:user:42` untuk semua endpoint | `/login` dan `/products` berbagi satu kuota |
 | `rate:login:user:42` | benar |
 
+Contoh ketiga key di tabel, dengan `FixedWindow` dari bab Fixed Window:
+
+```go
+// salah: tanpa awalan, bisa bentrok dengan data lain
+FixedWindow(ctx, rdb, "user:42", 5, time.Minute)
+
+// salah: semua endpoint berbagi satu kuota
+FixedWindow(ctx, rdb, "rate:user:42", 5, time.Minute)
+
+// benar: awalan rate:, nama limit, lalu identitas
+FixedWindow(ctx, rdb, "rate:login:user:42", 5, time.Minute)
+```
+
 ## Jam server aplikasi yang berbeda-beda
 
 Sliding window dan token bucket di bab ini memakai jam server aplikasi (`time.Now()`). Kalau server aplikasinya lebih dari satu, jamnya bisa berbeda beberapa ratus milidetik, dan hitungannya jadi meleset.

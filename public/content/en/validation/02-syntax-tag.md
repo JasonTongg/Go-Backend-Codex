@@ -6,6 +6,15 @@ The general shape looks like this:
 
 ```go
 Field Type `validate:"tag1,tag2=param,tag3|tag4"`
+
+// an example for each symbol in the table
+Email   string `validate:"required,email"`         // comma: required AND email format
+Name    string `validate:"min=3"`                  // =: parameter 3
+Contact string `validate:"email|e164"`             // pipe: email OR phone number
+Role    string `validate:"oneof=admin user guest"` // space: three allowed values
+Secret  string `validate:"-"`                      // -: not checked
+Tags    string `validate:"excludesall=0x2C"`       // 0x2C: must not contain a comma
+Title   string `validate:"excludesall=0x7C"`       // 0x7C: must not contain a pipe (|)
 ```
 
 Each word inside it (`required`, `email`, `min=3`, and so on) is called a **tag**, which is one rule. The symbols between them decide how the rules are combined:
@@ -166,6 +175,17 @@ The same tag can mean different things depending on the field type:
 | number | the value is at least 3 |
 | slice, array, map | at least 3 items |
 | `time.Duration` | a minimum duration, written as a duration: `min=1m` (1 minute) |
+
+Examples of the items in the table above:
+
+```go
+type CreateProduct struct {
+	Name     string        `validate:"min=3"`  // at least 3 characters
+	Stock    int           `validate:"min=3"`  // value is at least 3
+	Tags     []string      `validate:"min=3"`  // at least 3 items
+	CacheTTL time.Duration `validate:"min=1m"` // duration of at least 1 minute
+}
+```
 
 The same applies to `max`, `len`, `eq`, `ne`, `gt`, `gte`, `lt`, and `lte`.
 

@@ -101,6 +101,27 @@ Tipe kunci yang diberikan ke `SignedString` tergantung algoritmanya:
 | `ES256` | `*ecdsa.PrivateKey` |
 | `EdDSA` | `ed25519.PrivateKey` |
 
+Contoh pemakaian dari tabel di atas (`claims` dan `secret` dari contoh sebelumnya):
+
+```go
+// HS256, HS384, HS512: kunci berupa []byte
+signed, err := jwt.NewWithClaims(jwt.SigningMethodHS384, claims).SignedString(secret)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodHS512, claims).SignedString(secret)
+
+// RS256 dan PS256: kunci *rsa.PrivateKey (minimal 2048 bit)
+rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(rsaKey)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodPS256, claims).SignedString(rsaKey)
+
+// ES256: kunci *ecdsa.PrivateKey dengan kurva P-256
+ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(ecKey)
+
+// EdDSA: kunci ed25519.PrivateKey
+_, edKey, err := ed25519.GenerateKey(rand.Reader)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(edKey)
+```
+
 **Jebakan:** kalau tipenya salah, misalnya `SignedString("rahasia")` dengan `string` biasa, hasilnya error `key is of invalid type`. Untuk HS256 harus `[]byte`.
 
 ## Isi claims seperlunya
@@ -112,6 +133,21 @@ Ingat, isi token bisa dibaca siapa saja. Jadi masukkan hanya yang perlu.
 | ID user (`sub`) | password atau hash password |
 | role atau scope | data pribadi: alamat, NIK, nomor telepon |
 | `jti`, `exp`, `iat`, `iss`, `aud` | data yang sering berubah, misalnya saldo |
+
+Contoh payload yang cukup, dibuat oleh `CreateAccessToken` di atas:
+
+```json
+{
+  "role": "admin",                     // role user (claim milik sendiri)
+  "iss": "auth.example.com",           // pembuat token
+  "sub": "user-123",                   // ID user
+  "aud": ["api.example.com"],          // API tujuan token
+  "exp": 1796112900,                   // kadaluarsa (Unix detik)
+  "nbf": 1796112000,                   // mulai berlaku
+  "iat": 1796112000,                   // waktu token dibuat
+  "jti": "9f1c2e7a-4b3d-4c8e-a1f0-2d6b5e8c7a91" // ID unik token
+}
+```
 
 Ada satu hal lagi yang sering terlupa. Isi token **tidak ikut berubah** saat data di database berubah. Contohnya, role admin seorang user dicabut di database. Token lama miliknya tetap bertuliskan `"role": "admin"` sampai token itu kadaluarsa. Ini alasan lain kenapa umur token harus pendek.
 

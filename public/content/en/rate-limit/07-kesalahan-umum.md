@@ -61,6 +61,19 @@ With 3 instances behind a load balancer, the limit becomes 3 times larger. The l
 | `rate:user:42` for every endpoint | `/login` and `/products` share one quota |
 | `rate:login:user:42` | correct |
 
+The three keys from the table, using `FixedWindow` from the Fixed Window chapter:
+
+```go
+// wrong: no prefix, may clash with other data
+FixedWindow(ctx, rdb, "user:42", 5, time.Minute)
+
+// wrong: every endpoint shares one quota
+FixedWindow(ctx, rdb, "rate:user:42", 5, time.Minute)
+
+// correct: rate: prefix, limit name, then the identity
+FixedWindow(ctx, rdb, "rate:login:user:42", 5, time.Minute)
+```
+
 ## Application servers with different clocks
 
 The sliding window and token bucket in these chapters use the application server's clock (`time.Now()`). If there is more than one application server, their clocks can differ by a few hundred milliseconds, and the counting drifts.

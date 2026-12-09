@@ -212,6 +212,19 @@ err := client.Watch(ctx, func(tx *redis.Tx) error {
 fmt.Println(err)                        // redis: transaction failed
 fmt.Println(err == redis.TxFailedErr)   // true
 fmt.Println(client.Get(ctx, "b").Val()) // "0", Set b tidak dijalankan
+
+// Kejadian lain di tabel juga membatalkan. Pakai SALAH SATU baris pertama di fn:
+err = client.Watch(ctx, func(tx *redis.Tx) error {
+	client.Expire(ctx, "a", time.Minute) // client lain memasang TTL → batal
+	// client.Del(ctx, "a")              // atau: client lain menghapus key → batal
+	// tx.Set(ctx, "a", 50, 0)           // atau: tx menulis di luar TxPipelined → batal
+	_, err := tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		pipe.Set(ctx, "b", 999, 0) // tidak akan dijalankan
+		return nil
+	})
+	return err
+}, "a")
+fmt.Println(err == redis.TxFailedErr) // true
 ```
 
 ### Watch beberapa key

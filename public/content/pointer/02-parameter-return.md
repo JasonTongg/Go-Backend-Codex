@@ -13,6 +13,16 @@ Supaya tidak tercampur, halaman ini memakai kata **alamat** saja.
 | di **tipe** (parameter, return, `var`) | "isinya alamat" |
 | di depan **variabel** di dalam kode (`*p`) | "buka alamat itu, ambil isinya" |
 
+Contoh kedua arti itu dalam kode:
+
+```go
+kopi := Product{Name: "Kopi", Price: 25000}
+
+var p *Product = &kopi    // * di tipe var: p berisi alamat Product
+isi := *p                 // * di depan variabel: buka alamat, ambil isinya
+fmt.Println(isi.Name)     // Kopi
+```
+
 Jadi:
 
 - `p *Product` artinya: `p` berisi **alamat** sebuah Product.

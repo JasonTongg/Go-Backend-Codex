@@ -15,6 +15,17 @@ Contoh fungsi agregat yang paling sering dipakai, semuanya dihitung dari tabel `
 SELECT COUNT(*), COUNT(phone), COUNT(DISTINCT customer_id),
        SUM(amount), AVG(amount), MIN(amount), MAX(amount)
 FROM payments;
+
+-- agregat boolean, gabungan, JSON, median, dan modus
+SELECT bool_and(amount > 0)              AS semua_positif,  -- true kalau SEMUA amount > 0
+       bool_or(status = 'failed')        AS ada_gagal,      -- true kalau ADA yang gagal
+       string_agg(status::text, ', ')    AS daftar_status,  -- gabung teks dengan pemisah koma
+       array_agg(amount)                 AS daftar_amount,  -- kumpulkan amount jadi array
+       jsonb_agg(id)                     AS daftar_id,      -- kumpulkan id jadi array JSON
+       jsonb_object_agg(id, status)      AS status_per_id,  -- objek JSON {"id": "status"}
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY amount) AS median_amount,  -- nilai tengah
+       mode() WITHIN GROUP (ORDER BY status)              AS status_terbanyak  -- paling sering
+FROM payments;
 ```
 
 | Fungsi | Catatan |

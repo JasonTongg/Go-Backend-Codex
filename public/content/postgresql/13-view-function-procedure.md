@@ -120,6 +120,17 @@ RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- langsung kembalikan hasi
 | `STABLE` | hasil sama selama satu query, boleh membaca tabel | lookup kurs dari tabel |
 | `VOLATILE` (default) | bisa berubah setiap dipanggil atau mengubah data | `random()`, insert log |
 
+Contoh function `VOLATILE`:
+
+```sql
+-- VOLATILE: hasilnya bisa beda setiap kali dipanggil
+CREATE OR REPLACE FUNCTION fn_random_discount()
+RETURNS NUMERIC LANGUAGE sql VOLATILE
+RETURN round((random() * 10)::numeric, 2);   -- diskon acak 0 sampai 10 (persen)
+
+SELECT fn_random_discount();   -- dipanggil dua kali, hasilnya bisa berbeda
+```
+
 Contoh mudahnya: `fn_net_amount(1000, 50)` hasilnya selalu `950`, kapan pun dipanggil, jadi `IMMUTABLE`. Function yang mengambil kurs dari tabel `kurs` bisa berubah besok kalau tabelnya di-update, jadi `STABLE`.
 
 **Jebakan:** jangan menandai `IMMUTABLE` pada function yang membaca tabel. PostgreSQL akan percaya janji itu. Kalau function itu dipakai di index, lalu isi tabelnya berubah, index-nya tetap menyimpan hasil lama dan isinya jadi salah.
@@ -300,6 +311,32 @@ END;
 $$;
 
 CALL sp_create_order(2, 5, 2);     -- user 2 pesan 2 buah produk 5; id order tampil di hasil
+
+-- COMMIT dan ROLLBACK di dalam procedure (tidak boleh di function)
+CREATE OR REPLACE PROCEDURE sp_cancel_blocked_user_orders(p_dry_run BOOLEAN DEFAULT false)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    LOOP
+        -- batalkan maksimal 10.000 order PENDING user yang diblokir
+        UPDATE orders SET status = 'CANCELLED'
+        WHERE id IN (
+            SELECT o.id FROM orders o JOIN users u ON u.id = o.user_id
+            WHERE o.status = 'PENDING' AND u.is_blocked = true
+            LIMIT 10000
+        );
+        EXIT WHEN NOT FOUND;   -- tidak ada lagi yang diubah: selesai
+        IF p_dry_run THEN
+            ROLLBACK;          -- mode uji: batalkan perubahan batch ini
+            EXIT;              -- lalu berhenti
+        END IF;
+        COMMIT;                -- simpan batch ini, lalu lanjut di transaksi baru
+    END LOOP;
+END;
+$$;
+
+CALL sp_cancel_blocked_user_orders(true);   -- uji coba: tidak ada yang tersimpan
+CALL sp_cancel_blocked_user_orders();       -- jalan sungguhan, commit setiap 10.000 baris
 ```
 
 Catatan:

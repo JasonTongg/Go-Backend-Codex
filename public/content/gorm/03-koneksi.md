@@ -60,6 +60,17 @@ db, err := gorm.Open(dialect, &gorm.Config{
 	NamingStrategy: schema.NamingStrategy{ // import "gorm.io/gorm/schema"
 		SingularTable: true,
 	},
+
+	// waktu untuk autoCreateTime / autoUpdateTime, di sini UTC
+	NowFunc: func() time.Time { return time.Now().UTC() },
+
+	CreateBatchSize:      1000, // db.Create(&slice) per 1000 baris
+	QueryFields:          true, // SELECT kolom satu per satu, bukan *
+	FullSaveAssociations: true, // Save ikut update data relasi
+	DisableAutomaticPing: true, // tidak ping saat gorm.Open
+
+	// AutoMigrate tidak membuat foreign key di database
+	DisableForeignKeyConstraintWhenMigrating: true,
 })
 ```
 

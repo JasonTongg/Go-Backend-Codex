@@ -26,6 +26,9 @@ type User struct {
 	Name    string   `validate:"required"`
 	Address Address  // City dan Country ikut divalidasi
 	Office  *Address `validate:"omitempty"` // nil = dilewati, terisi = divalidasi
+	Billing *Address `validate:"required"`   // tidak boleh nil, lalu isinya dicek
+	Old     Address  `validate:"-"`          // alamat lama: tidak dicek sama sekali
+	Home    Address  `validate:"structonly"` // hanya validasi level struct Address
 }
 ```
 

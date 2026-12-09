@@ -212,6 +212,19 @@ err := client.Watch(ctx, func(tx *redis.Tx) error {
 fmt.Println(err)                        // redis: transaction failed
 fmt.Println(err == redis.TxFailedErr)   // true
 fmt.Println(client.Get(ctx, "b").Val()) // "0", Set b was not run
+
+// Other events in the table also cancel it. Use ONE of the first lines in fn:
+err = client.Watch(ctx, func(tx *redis.Tx) error {
+	client.Expire(ctx, "a", time.Minute) // another client sets a TTL → cancelled
+	// client.Del(ctx, "a")              // or: another client deletes the key → cancelled
+	// tx.Set(ctx, "a", 50, 0)           // or: tx writes outside TxPipelined → cancelled
+	_, err := tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		pipe.Set(ctx, "b", 999, 0) // never runs
+		return nil
+	})
+	return err
+}, "a")
+fmt.Println(err == redis.TxFailedErr) // true
 ```
 
 ### Watching several keys

@@ -22,6 +22,25 @@ SELECT id, category_id, price,
        price - AVG(price) OVER (PARTITION BY category_id) AS diff_from_avg
 FROM products
 WINDOW w AS (PARTITION BY category_id ORDER BY price DESC);   -- w = per category, most expensive first
+
+-- other window functions from the table below
+-- LAST_VALUE and NTH_VALUE need a frame to the end of the category (w_all)
+SELECT id, category_id, price,
+       SUM(price)   OVER (PARTITION BY category_id)     AS sum_category,   -- total price per category
+       MIN(price)   OVER (PARTITION BY category_id)     AS min_category,   -- cheapest price in the category
+       MAX(price)   OVER (PARTITION BY category_id)     AS max_category,   -- most expensive price in the category
+       COUNT(*)     OVER (PARTITION BY category_id)     AS count_category, -- number of products in the category
+       LAG(price, 1, 0)    OVER w                       AS prev_price,     -- price 1 row before, 0 if there is none
+       LEAD(price)         OVER w                       AS next_price,     -- price of the next row, NULL if there is none
+       FIRST_VALUE(price)  OVER w                       AS first_price,    -- price of the first row = most expensive
+       LAST_VALUE(price)   OVER w_all                   AS last_price,     -- price of the last row = cheapest
+       NTH_VALUE(price, 2) OVER w_all                   AS second_price,   -- 2nd most expensive price in the category
+       NTILE(4)            OVER w                       AS quartile,       -- split into 4 groups: 1 = most expensive
+       PERCENT_RANK()      OVER w                       AS pct_rank,       -- 0 = most expensive, cheaper moves toward 1
+       CUME_DIST()         OVER w                       AS cume_dist       -- share of rows priced >= this row
+FROM products
+WINDOW w     AS (PARTITION BY category_id ORDER BY price DESC),
+       w_all AS (w ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING);   -- frame = the whole category
 ```
 
 | Function | Result |

@@ -10,6 +10,20 @@ Saat membaca dari cache, banyak orang mengira hasilnya cuma dua: ada atau tidak 
 | `errors.Is(err, redis.Nil)` | **miss**, key tidak ada | ambil dari database, simpan ke cache |
 | `err` lainnya | **Redis bermasalah** (mati, timeout) | catat di log, ambil dari database, **jangan gagalkan request** |
 
+Contoh pemakaian dari tabel di atas:
+
+```go
+raw, err := rdb.Get(ctx, key).Bytes()
+switch {
+case err == nil:
+	// hit: decode raw lalu kembalikan
+case errors.Is(err, redis.Nil):
+	// miss: ambil dari database, simpan ke cache
+default:
+	// err lainnya: Redis bermasalah, catat di log, ambil dari database
+}
+```
+
 - **Hit**: data ada di cache.
 - **Miss**: key-nya memang tidak ada. Ini normal, bukan error. go-redis menandainya dengan `redis.Nil`.
 - **Error lain**: Redis-nya yang bermasalah, misalnya mati atau terlalu lama menjawab (timeout).
@@ -309,5 +323,19 @@ Data yang disimpan di Redis bisa dalam beberapa format. Pilihan ini menentukan u
 | msgpack / protobuf | lebih kecil, decode lebih cepat | tidak bisa dibaca manusia | traffic sangat tinggi, nilai besar |
 
 ("Field harus datar" artinya tidak bisa ada objek di dalam objek.)
+
+Contoh format Hash dari tabel di atas:
+
+```go
+key := "shop:product:v1:42"
+
+// HSet: simpan tiap field produk sebagai field Hash
+rdb.HSet(ctx, key, "name", "Kopi", "price", 25000, "views", 0)
+rdb.Expire(ctx, key, 10*time.Minute) // TTL berlaku untuk seluruh key
+
+// HGet dan HIncrBy: baca atau ubah satu field saja
+rdb.HGet(ctx, key, "name").Val()        // "Kopi"
+rdb.HIncrBy(ctx, key, "views", 1).Val() // 1
+```
 
 Apa pun formatnya, sertakan **versi** di nama key (`v1`). Kalau bentuk struct berubah, ganti jadi `v2`. Data lama dengan `v1` otomatis tidak dibaca lagi, jadi tidak ada error karena format lama. Penjelasannya ada di bab berikutnya.

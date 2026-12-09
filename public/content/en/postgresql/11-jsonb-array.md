@@ -227,6 +227,22 @@ Arrays are also covered in chapter 8 (Relations, Joins, LATERAL & Arrays). Opera
 | `unnest(arr)` | | array → rows |
 | `array_agg(x)` | | rows → array |
 
+Examples of the items in the table above:
+
+```sql
+-- the tags TEXT[] column of the products table (see chapter 8)
+SELECT ARRAY['promo', 'new'];                                 -- create an array with ARRAY[...]
+SELECT '{promo,new}'::text[];                                 -- create an array from the text '{a,b}'
+SELECT id, tags[1] AS first_tag FROM products;                -- first element (index starts at 1)
+SELECT * FROM products WHERE 'promo' = ANY(tags);             -- has the promo tag
+SELECT * FROM products WHERE tags @> ARRAY['promo'];          -- has ALL of the listed tags
+SELECT * FROM products WHERE tags && ARRAY['promo', 'vip'];   -- has at least one tag in common
+UPDATE products SET tags = tags || 'baru'::text WHERE id = 5; -- append an element at the end
+SELECT id, array_length(tags, 1), cardinality(tags) FROM products;  -- element count; an empty array gives NULL and 0
+SELECT id, unnest(tags) AS tag FROM products;                 -- array to rows, one row per tag
+SELECT array_agg(name ORDER BY name) FROM products;           -- rows into one array of product names
+```
+
 **Gotcha:** array indexes start at **1** (`tags[1]` = first element), while array indexes inside JSONB start at **0** (`metadata -> 'tags' -> 0` = first element).
 
 ## When to use JSONB, arrays, or regular columns

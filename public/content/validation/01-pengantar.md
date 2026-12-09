@@ -381,6 +381,18 @@ to := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
 if err := validate.VarWithValue(to, from, "gtfield"); err != nil { // to harus > from
 	fmt.Println("tanggal akhir harus setelah tanggal awal")
 }
+
+// nefield: password baru harus beda dari password lama
+oldPw, newPw := "rahasia123", "rahasia123"
+if err := validate.VarWithValue(newPw, oldPw, "nefield"); err != nil {
+	fmt.Println("password baru harus beda dari yang lama")
+}
+
+// gtefield, ltefield, ltfield: harga promo vs harga normal
+price, promo := 100000, 100000
+validate.VarWithValue(price, promo, "gtefield") // <nil>: 100000 >= 100000
+validate.VarWithValue(promo, price, "ltefield") // <nil>: 100000 <= 100000
+validate.VarWithValue(promo, price, "ltfield")  // gagal: harus < 100000
 ```
 
 | Aturan | Artinya |
@@ -430,6 +442,20 @@ Di handler HTTP, cukup ganti `validate.Struct(req)` menjadi `validate.StructCtx(
 | `Var` | mengecek satu nilai | `validate.Var(id, "required,numeric")` |
 | `VarWithValue` | membandingkan dua nilai | `validate.VarWithValue(confirm, pw, "eqfield")` |
 | `StructCtx` / `VarCtx` / `VarWithValueCtx` | sama seperti di atas, plus titip data lewat context | `validate.StructCtx(r.Context(), req)` |
+
+Contoh pemakaian dari tabel di atas:
+
+```go
+ctx := r.Context() // context dari request HTTP
+
+// setiap fungsi mengembalikan error; nil artinya lolos
+validate.Struct(req)                                  // semua field di struct
+validate.Var(id, "required,numeric")                  // satu nilai
+validate.VarWithValue(confirm, pw, "eqfield")         // dua nilai
+validate.StructCtx(ctx, req)                          // Struct + context
+validate.VarCtx(ctx, id, "required,numeric")          // Var + context
+validate.VarWithValueCtx(ctx, confirm, pw, "eqfield") // VarWithValue + context
+```
 
 ## Contoh di HTTP handler
 

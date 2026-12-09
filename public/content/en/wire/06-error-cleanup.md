@@ -146,6 +146,28 @@ Pick the injector's return shape based on the providers it uses:
 | `(T, func())` | some provider has a cleanup, none can fail |
 | `(T, func(), error)` | there are both errors and cleanups |
 
+An example of each form (the `(T, error)` form is `InitializeServer` above):
+
+```go
+// T: no provider can fail and none has a cleanup
+func InitializeEvent() Event {
+	wire.Build(NewMessage, NewGreeter, NewEvent)
+	return Event{}
+}
+
+// (T, func()): NewRedis has a cleanup and cannot fail
+func InitializeRedis(cfg RedisConfig) (*redis.Client, func()) {
+	wire.Build(NewRedis)
+	return nil, nil
+}
+
+// (T, func(), error): NewDB can fail; NewDB and NewRedis have cleanups
+func InitializeApp(cfg *Config) (*App, func(), error) {
+	wire.Build(NewDB, NewRedis, NewUserRepository, NewApp)
+	return nil, nil, nil
+}
+```
+
 ## Clean shutdown for an HTTP server
 
 **Graceful shutdown** means turning the server off politely: stop accepting new requests, wait for the requests in progress to finish, then stop. Wire's cleanup pairs well with this:

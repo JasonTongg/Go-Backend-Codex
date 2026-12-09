@@ -15,6 +15,23 @@ This page is a summary to open quickly while writing code: how to write tags, th
 | `validate:"-"` | don't check this field |
 | `0x2C`, `0x7C` | how to write a comma and a pipe (`\|`) inside a parameter |
 
+All the ways of writing above, in one struct:
+
+```go
+type RegisterRequest struct {
+	Name     string            `validate:"required,min=3"`                   // a,b: both must pass; min=3 = a tag with a parameter
+	Color    string            `validate:"hexcolor|rgb"`                     // a|b: one is enough
+	Role     string            `validate:"oneof=admin user guest"`           // several values, separated by spaces
+	Type     string            `validate:"oneof=personal company"`
+	TaxID    string            `validate:"required_if=Type company"`         // required when Type is company
+	Phone    string            `validate:"omitempty,e164"`                   // empty = the rest of the tags are skipped
+	Tags     []string          `validate:"dive,max=20"`                      // each slice item is at most 20 characters
+	Labels   map[string]string `validate:"dive,keys,alpha,endkeys,required"` // keys only letters, values required
+	Internal string            `validate:"-"`                                // this field is not checked
+	Note     string            `validate:"excludesall=0x2C0x7C"`             // no comma (0x2C) or | (0x7C) allowed
+}
+```
+
 ## Available functions
 
 | Need | Code |
@@ -72,6 +89,48 @@ This page is a summary to open quickly while writing code: how to write tags, th
 | Input not trimmed (spaces not removed) | `" a@b.co "` fails `email` | `strings.TrimSpace` before validation |
 | `url` for `example.com` | Fails, because a scheme (`https://`) is required | Add a scheme, or use `hostname`/`fqdn` |
 | `e164` for `0812...` | Fails, because it must be in the `+62...` format | Convert the number format first |
+
+Code that already avoids the mistakes above:
+
+```go
+// one global validator, created once when the program starts
+var validate = validator.New(validator.WithRequiredStructEnabled())
+
+var usernameRe = regexp.MustCompile(`^[a-z0-9_]{3,20}$`)
+
+func init() {
+	// register all settings before the first validation
+	validate.RegisterTagNameFunc(func(f reflect.StructField) string {
+		return strings.SplitN(f.Tag.Get("json"), ",", 2)[0]
+	})
+	// there is no regexp tag: write a custom validation
+	validate.RegisterValidation("username", func(fl validator.FieldLevel) bool {
+		return usernameRe.MatchString(fl.Field().String())
+	})
+}
+
+type OrderRequest struct {
+	Email        string  `json:"email" validate:"required,email"`        // no space after the comma
+	ConfirmEmail string  `json:"confirm_email" validate:"eqfield=Email"` // the Go name (Email), not the JSON name
+	Qty          *int    `json:"qty" validate:"required"`                // *int: 0 is still allowed, only nil is rejected
+	IsGift       *bool   `json:"is_gift" validate:"required"`            // *bool: false is still allowed, only nil is rejected
+	Phone        string  `json:"phone" validate:"omitempty,e164"`        // omitempty first; the number must be +62..., not 08...
+	ReturnURL    string  `json:"return_url" validate:"omitempty,url"`    // url needs a scheme: https://example.com
+	Address      Address `json:"address" validate:"required"`            // required on a struct needs WithRequiredStructEnabled()
+	Items        []Item  `json:"items" validate:"required,dive"`         // dive so that every Item is checked too
+}
+
+req.Email = strings.TrimSpace(req.Email) // remove leading and trailing spaces before validation
+
+err := validate.Struct(req)
+var verrs validator.ValidationErrors
+if errors.As(err, &verrs) { // safe, unlike err.(validator.ValidationErrors)
+	log.Println(err.Error()) // technical message: for logs only
+	for _, fe := range verrs {
+		fmt.Println(fe.Field(), fe.Translate(trans)) // the message shown to the user
+	}
+}
+```
 
 ## Testing validation rules
 

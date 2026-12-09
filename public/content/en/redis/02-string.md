@@ -150,6 +150,22 @@ saldo, err := client.Get(ctx, "saldo").Float64()   // float64
 if err == redis.Nil {
 	// the key does not exist or has expired
 }
+
+// GetDel: read then delete, good for a one-time OTP code
+otp, err := client.GetDel(ctx, "otp:08123").Result()
+
+// GetEx: read and extend the session lifetime to 30 minutes
+sesi, err := client.GetEx(ctx, "session:abc", 30*time.Minute).Result()
+
+// MGet: read many keys at once, missing keys hold nil
+nilai := client.MGet(ctx, "name", "umur", "saldo").Val() // []interface{}
+
+// GetRange: read part of the text, position 0 to 2 (inclusive)
+client.Set(ctx, "name", "Eko Kurniawan", 0)
+client.GetRange(ctx, "name", 0, 2).Val() // "Eko"
+
+// StrLen: length of the text in bytes
+client.StrLen(ctx, "name").Val() // 13
 ```
 
 ## Many keys and editing text
@@ -180,6 +196,16 @@ A value holding a number can be increased or decreased directly in Redis. If the
 ```go
 client.Incr(ctx, "views:artikel:1").Val()       // 1, then 2, 3, ...
 client.IncrBy(ctx, "views:artikel:1", 10).Val() // 13
+
+// Decr: subtract 1, e.g. when a like is taken back
+client.Set(ctx, "likes:artikel:1", 10, 0)
+client.Decr(ctx, "likes:artikel:1").Val()      // 9
+
+// DecrBy: subtract n at once
+client.DecrBy(ctx, "likes:artikel:1", 4).Val() // 5
+
+// IncrByFloat: add a decimal number
+client.IncrByFloat(ctx, "saldo", 2.5).Val() // 2.5 if saldo did not exist
 ```
 
 Used for view or like counters, and for rate limiting.
@@ -200,6 +226,19 @@ client.Set(ctx, "name", "Eko", 0)
 client.Expire(ctx, "name", 10*time.Second)
 
 sisa := client.TTL(ctx, "name").Val() // 10s, then 9s, 8s, ...
+
+// ExpireAt: expire at an exact time, here 1 hour from now
+client.ExpireAt(ctx, "name", time.Now().Add(time.Hour)).Val() // true
+
+// Persist: drop the TTL, the key is permanent again
+client.Persist(ctx, "name").Val() // true
+client.TTL(ctx, "name").Val()     // -1ns
+
+// Exists: count how many of the keys exist
+client.Exists(ctx, "name", "tidak-ada").Val() // 1
+
+// Del: delete several keys, returns how many were deleted
+client.Del(ctx, "name", "tidak-ada").Val() // 1
 ```
 
 `TTL` has two special values: `-1` means the key exists but has no TTL, and `-2` means the key does not exist. In Go, check them with `sisa == -1` or `sisa == -2` (printed as `-1ns` and `-2ns`).

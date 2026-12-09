@@ -65,6 +65,12 @@ WHERE EXISTS (
 SELECT c.*
 FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
+
+-- the same result with LEFT JOIN ... IS NULL
+SELECT c.*
+FROM customers c
+LEFT JOIN payments p ON p.customer_id = c.id
+WHERE p.id IS NULL;  -- no matching row in payments
 ```
 
 How to read the first query: for each customer `c`, check whether there is a successful payment whose `customer_id` equals `c.id`. If there is, that customer goes into the result.

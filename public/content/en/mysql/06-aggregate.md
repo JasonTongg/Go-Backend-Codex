@@ -10,11 +10,16 @@ Without `GROUP BY`, aggregate functions summarize the whole table into a single 
 -- summarize the whole payments table into one row
 SELECT
     COUNT(*)     AS total_payment,   -- number of rows
+    COUNT(customer_id) AS with_customer,          -- rows where customer_id is not NULL
+    COUNT(DISTINCT customer_id) AS unique_customer, -- number of unique customers
     SUM(amount)  AS sum_amount,      -- total amount
     AVG(amount)  AS avg_amount,      -- average amount
     MAX(amount)  AS highest_amount,  -- largest amount
     MIN(amount)  AS lowest_amount    -- smallest amount
 FROM payments;
+
+-- all unique statuses in one text, e.g. 'failed,pending,success'
+SELECT GROUP_CONCAT(DISTINCT status ORDER BY status) AS statuses FROM payments;
 ```
 
 | Function | Computes |

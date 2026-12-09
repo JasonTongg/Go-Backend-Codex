@@ -150,6 +150,22 @@ saldo, err := client.Get(ctx, "saldo").Float64()   // float64
 if err == redis.Nil {
 	// key tidak ada atau sudah kadaluarsa
 }
+
+// GetDel: ambil lalu hapus, cocok untuk kode OTP sekali pakai
+otp, err := client.GetDel(ctx, "otp:08123").Result()
+
+// GetEx: ambil sekaligus perpanjang umur session jadi 30 menit
+sesi, err := client.GetEx(ctx, "session:abc", 30*time.Minute).Result()
+
+// MGet: ambil banyak key sekaligus, key yang tidak ada berisi nil
+nilai := client.MGet(ctx, "name", "umur", "saldo").Val() // []interface{}
+
+// GetRange: ambil sebagian teks, posisi 0 sampai 2 (ikut dihitung)
+client.Set(ctx, "name", "Eko Kurniawan", 0)
+client.GetRange(ctx, "name", 0, 2).Val() // "Eko"
+
+// StrLen: panjang teks dalam byte
+client.StrLen(ctx, "name").Val() // 13
 ```
 
 ## Banyak key dan mengubah teks
@@ -180,6 +196,16 @@ Nilai yang berisi angka bisa dinaikkan atau diturunkan langsung di Redis. Kalau 
 ```go
 client.Incr(ctx, "views:artikel:1").Val()       // 1, lalu 2, 3, ...
 client.IncrBy(ctx, "views:artikel:1", 10).Val() // 13
+
+// Decr: kurangi 1, misalnya saat like dibatalkan
+client.Set(ctx, "likes:artikel:1", 10, 0)
+client.Decr(ctx, "likes:artikel:1").Val()      // 9
+
+// DecrBy: kurangi n sekaligus
+client.DecrBy(ctx, "likes:artikel:1", 4).Val() // 5
+
+// IncrByFloat: tambah angka desimal
+client.IncrByFloat(ctx, "saldo", 2.5).Val() // 2.5 kalau saldo belum ada
 ```
 
 Dipakai untuk penghitung views atau like, dan untuk rate limiting.
@@ -200,6 +226,19 @@ client.Set(ctx, "name", "Eko", 0)
 client.Expire(ctx, "name", 10*time.Second)
 
 sisa := client.TTL(ctx, "name").Val() // 10s, lalu 9s, 8s, ...
+
+// ExpireAt: kadaluarsa tepat di jam tertentu, di sini 1 jam lagi
+client.ExpireAt(ctx, "name", time.Now().Add(time.Hour)).Val() // true
+
+// Persist: buang TTL, key jadi permanen lagi
+client.Persist(ctx, "name").Val() // true
+client.TTL(ctx, "name").Val()     // -1ns
+
+// Exists: hitung berapa key yang ada
+client.Exists(ctx, "name", "tidak-ada").Val() // 1
+
+// Del: hapus beberapa key sekaligus, hasilnya jumlah yang terhapus
+client.Del(ctx, "name", "tidak-ada").Val() // 1
 ```
 
 `TTL` punya dua nilai khusus: `-1` berarti key ada tapi tidak punya TTL, dan `-2` berarti key tidak ada. Di Go keduanya dicek dengan `sisa == -1` atau `sisa == -2` (tercetak sebagai `-1ns` dan `-2ns`).

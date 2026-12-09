@@ -314,6 +314,7 @@ DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
 -- CONTINUE: run the handler, then continue with the next statement
 DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;   -- used together with a CURSOR
+DECLARE CONTINUE HANDLER FOR SQLWARNING SET has_warning = TRUE;  -- note the warning, then go on
 
 -- catch a specific error
 DECLARE EXIT HANDLER FOR 1062 BEGIN ... END;              -- duplicate entry

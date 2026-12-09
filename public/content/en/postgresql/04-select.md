@@ -31,6 +31,21 @@ Comparison operators, `AND`/`OR`, `BETWEEN`, `IN`, and `IS NULL` are the same as
 | `IS NOT DISTINCT FROM` | `a IS NOT DISTINCT FROM b` | "equal", and still correct when NULL is involved (in MySQL: `<=>`) |
 | `IS TRUE`, `IS FALSE` | `is_active IS TRUE` | for booleans |
 
+Examples of the items in the table above:
+
+```sql
+SELECT * FROM orders WHERE status <> 'CANCELLED';         -- all except cancelled
+SELECT * FROM orders WHERE status != 'CANCELLED';         -- the same thing
+SELECT * FROM products WHERE id = ANY(ARRAY[1,2,3]);      -- id 1, 2, or 3
+SELECT * FROM orders WHERE status <> ALL(ARRAY['CANCELLED','PENDING']);  -- NOT IN
+-- categories other than Makanan, rows with a NULL category included
+SELECT * FROM products WHERE category IS DISTINCT FROM 'Makanan';
+-- $1 from the app may be NULL: NULL then matches a NULL category
+SELECT * FROM products WHERE category IS NOT DISTINCT FROM $1;
+SELECT * FROM products WHERE is_active IS TRUE;    -- active ones only
+SELECT * FROM products WHERE is_active IS FALSE;   -- inactive ones only
+```
+
 Why do you need `IS DISTINCT FROM`? Because `NULL <> 5` is not `true`, it is NULL (unknown), so the row is left out. `NULL IS DISTINCT FROM 5` is `true`.
 
 A boolean column can be used directly as a condition: `WHERE is_active` (active ones) and `WHERE NOT is_active` (inactive ones).
@@ -76,6 +91,18 @@ This section is about searching text by a pattern. `ILIKE` is a `LIKE` that igno
 | `name !~* 'bakso'` | does not match the regex |
 | `name SIMILAR TO '(Mie|Nasi)%'` | a mix of LIKE + regex (rarely used) |
 
+Examples of the patterns in the table above:
+
+```sql
+SELECT * FROM products WHERE name LIKE 'Mouse%';        -- starts with "Mouse"
+SELECT * FROM products WHERE name ILIKE '%mouse%';      -- has "mouse", any case
+SELECT * FROM products WHERE name NOT ILIKE '%bakso%';  -- no "bakso"
+SELECT * FROM products WHERE name ~ '^Mie';             -- regex: starts with "Mie"
+SELECT * FROM products WHERE name ~* 'ayam|bakso';      -- has "ayam" or "bakso"
+SELECT * FROM products WHERE name !~* 'bakso';          -- regex: no "bakso"
+SELECT * FROM products WHERE name SIMILAR TO '(Mie|Nasi)%';  -- starts Mie/Nasi
+```
+
 **In short:** `~` = matches the regex, add `*` = ignore case, add `!` in front = does not match.
 
 `LIKE '%word%'` and `ILIKE '%word%'` searches can be sped up with a trigram index (the `pg_trgm` extension, covered in chapter 7). In MySQL, a search with `%` at the front cannot be helped by a normal index.
@@ -96,6 +123,8 @@ SELECT * FROM products ORDER BY category NULLS FIRST;  -- put NULLs first
 SELECT * FROM products ORDER BY category DESC NULLS LAST;  -- category Z to A, NULLs at the end
 -- sort by the stock_value alias (price x stock), largest first
 SELECT name, price * stock AS stock_value FROM products ORDER BY stock_value DESC;
+-- ASC (the default) written out: NULLs go last automatically
+SELECT * FROM products ORDER BY category ASC;
 ```
 
 What often surprises people is **where NULLs end up**. PostgreSQL treats NULL as the **largest** value, the opposite of MySQL:

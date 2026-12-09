@@ -10,11 +10,16 @@ Tanpa `GROUP BY`, fungsi agregat meringkas seluruh tabel menjadi satu baris hasi
 -- ringkas seluruh tabel payments jadi satu baris
 SELECT
     COUNT(*)     AS total_payment,   -- jumlah baris
+    COUNT(customer_id) AS with_customer,          -- baris yang customer_id-nya tidak NULL
+    COUNT(DISTINCT customer_id) AS unique_customer, -- jumlah customer unik
     SUM(amount)  AS sum_amount,      -- total nominal
     AVG(amount)  AS avg_amount,      -- rata-rata nominal
     MAX(amount)  AS highest_amount,  -- nominal terbesar
     MIN(amount)  AS lowest_amount    -- nominal terkecil
 FROM payments;
+
+-- semua status unik jadi satu teks, mis. 'failed,pending,success'
+SELECT GROUP_CONCAT(DISTINCT status ORDER BY status) AS statuses FROM payments;
 ```
 
 | Fungsi | Menghitung |

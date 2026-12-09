@@ -37,6 +37,19 @@ Test results with Viper v1.21:
 | `app.conf` (unknown extension) | no | error `Unsupported Config Type "conf"` |
 | `app.conf` | `SetConfigType("yaml")` | read OK |
 
+Examples of the items in the table above:
+
+```go
+// known extension: SetConfigFile is enough, no SetConfigType
+v.SetConfigFile("config.yml") // the same for "config.json" and ".env"
+err := v.ReadInConfig()       // read OK
+
+// unknown extension (.conf): the format must be given
+v.SetConfigFile("app.conf")
+v.SetConfigType("yaml")
+err = v.ReadInConfig() // read as YAML
+```
+
 So `SetConfigType` is only used in three cases:
 
 1. The file has no extension.
@@ -148,6 +161,15 @@ v.SetConfigFile("config.local.yaml")
 if err := v.MergeInConfig(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 	return err // local file is optional
 }
+
+// MergeConfig: merge from a reader, e.g. YAML text
+v.SetConfigType("yaml") // a reader's format must be given
+v.MergeConfig(strings.NewReader("server:\n  port: 9090\n"))
+
+// MergeConfigMap: merge from a map, no file format needed
+v.MergeConfigMap(map[string]any{
+	"database": map[string]any{"host": "localhost"},
+})
 ```
 
 The difference between the two methods:

@@ -255,6 +255,27 @@ FROM monthly;
 | `NTILE(n)` | splits rows into n equal-sized groups (quartiles: `NTILE(4)`) |
 | `PERCENT_RANK()`, `CUME_DIST()` | relative position, a number from 0 to 1 |
 
+Examples of the items in the table above:
+
+```sql
+-- first, last, and 2nd payment amount per merchant
+SELECT id, merchant_id, amount, created_at,
+       FIRST_VALUE(amount) OVER (PARTITION BY merchant_id ORDER BY created_at
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS first_amount,
+       LAST_VALUE(amount) OVER (PARTITION BY merchant_id ORDER BY created_at
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS last_amount,
+       NTH_VALUE(amount, 2) OVER (PARTITION BY merchant_id ORDER BY created_at
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS second_amount
+FROM payments;
+
+-- quartile (1-4) and relative position of amount (0 to 1)
+SELECT id, amount,
+       NTILE(4)       OVER (ORDER BY amount) AS quartile,
+       PERCENT_RANK() OVER (ORDER BY amount) AS pct_rank,
+       CUME_DIST()    OVER (ORDER BY amount) AS cume_dist
+FROM payments;
+```
+
 **The `LAST_VALUE` trap:** with `ORDER BY`, the default frame only goes up to the current row. So without an explicit frame, the "last row" it sees is the row itself, not the last row of the group.
 
 ## Frame: row range (advanced)
@@ -265,6 +286,16 @@ The **frame** decides which rows are included in the calculation, relative to th
 -- 3-row moving average (this row + the 2 before it)
 SELECT d, revenue,
        AVG(revenue) OVER (ORDER BY d ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving_avg_3
+FROM daily_revenue;
+
+-- other frame bounds
+SELECT d, revenue,
+       -- running total: from the first row up to this row
+       SUM(revenue) OVER (ORDER BY d ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total,
+       -- average of 1 row before, this row, and 1 row after
+       AVG(revenue) OVER (ORDER BY d ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS centered_avg_3,
+       -- remaining total: from this row to the last row
+       SUM(revenue) OVER (ORDER BY d ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS remaining_total
 FROM daily_revenue;
 ```
 

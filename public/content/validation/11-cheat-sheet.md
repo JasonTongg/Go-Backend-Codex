@@ -15,6 +15,23 @@ Halaman ini adalah ringkasan untuk dibuka cepat saat menulis kode: cara menulis 
 | `validate:"-"` | jangan cek field ini |
 | `0x2C`, `0x7C` | cara menulis koma dan pipe (`\|`) di dalam parameter |
 
+Contoh semua cara menulis di atas dalam satu struct:
+
+```go
+type RegisterRequest struct {
+	Name     string            `validate:"required,min=3"`                   // a,b: dua-duanya harus lolos; min=3 = tag berparameter
+	Color    string            `validate:"hexcolor|rgb"`                     // a|b: cukup salah satu
+	Role     string            `validate:"oneof=admin user guest"`           // beberapa nilai, dipisah spasi
+	Type     string            `validate:"oneof=personal company"`
+	TaxID    string            `validate:"required_if=Type company"`         // wajib kalau Type berisi company
+	Phone    string            `validate:"omitempty,e164"`                   // kosong = tag sisanya dilewati
+	Tags     []string          `validate:"dive,max=20"`                      // setiap isi slice maks 20 karakter
+	Labels   map[string]string `validate:"dive,keys,alpha,endkeys,required"` // key hanya huruf, value wajib diisi
+	Internal string            `validate:"-"`                                // field ini tidak dicek
+	Note     string            `validate:"excludesall=0x2C0x7C"`             // tidak boleh ada koma (0x2C) atau | (0x7C)
+}
+```
+
 ## Fungsi yang tersedia
 
 | Kebutuhan | Kode |
@@ -72,6 +89,48 @@ Halaman ini adalah ringkasan untuk dibuka cepat saat menulis kode: cara menulis 
 | Input tidak di-trim (dibuang spasinya) | `" a@b.co "` gagal `email` | `strings.TrimSpace` sebelum validasi |
 | `url` untuk `example.com` | Gagal, karena wajib ada skema (`https://`) | Tambah skema, atau pakai `hostname`/`fqdn` |
 | `e164` untuk `0812...` | Gagal, karena harus berformat `+62...` | Ubah format nomornya dulu |
+
+Contoh kode yang sudah menghindari kesalahan-kesalahan di atas:
+
+```go
+// satu validator global, dibuat sekali saat program mulai
+var validate = validator.New(validator.WithRequiredStructEnabled())
+
+var usernameRe = regexp.MustCompile(`^[a-z0-9_]{3,20}$`)
+
+func init() {
+	// semua pengaturan dipasang sebelum validasi pertama
+	validate.RegisterTagNameFunc(func(f reflect.StructField) string {
+		return strings.SplitN(f.Tag.Get("json"), ",", 2)[0]
+	})
+	// tag regexp tidak ada: buat custom validation sendiri
+	validate.RegisterValidation("username", func(fl validator.FieldLevel) bool {
+		return usernameRe.MatchString(fl.Field().String())
+	})
+}
+
+type OrderRequest struct {
+	Email        string  `json:"email" validate:"required,email"`        // tanpa spasi setelah koma
+	ConfirmEmail string  `json:"confirm_email" validate:"eqfield=Email"` // nama Go (Email), bukan nama JSON
+	Qty          *int    `json:"qty" validate:"required"`                // *int: 0 tetap boleh, hanya nil yang ditolak
+	IsGift       *bool   `json:"is_gift" validate:"required"`            // *bool: false tetap boleh, hanya nil yang ditolak
+	Phone        string  `json:"phone" validate:"omitempty,e164"`        // omitempty paling depan; nomor harus +62..., bukan 08...
+	ReturnURL    string  `json:"return_url" validate:"omitempty,url"`    // url wajib pakai skema: https://example.com
+	Address      Address `json:"address" validate:"required"`            // required di struct butuh WithRequiredStructEnabled()
+	Items        []Item  `json:"items" validate:"required,dive"`         // dive supaya setiap Item ikut dicek
+}
+
+req.Email = strings.TrimSpace(req.Email) // buang spasi di awal dan akhir sebelum validasi
+
+err := validate.Struct(req)
+var verrs validator.ValidationErrors
+if errors.As(err, &verrs) { // aman, bukan err.(validator.ValidationErrors)
+	log.Println(err.Error()) // pesan teknis: hanya untuk log
+	for _, fe := range verrs {
+		fmt.Println(fe.Field(), fe.Translate(trans)) // pesan yang ditampilkan ke user
+	}
+}
+```
 
 ## Menguji (testing) aturan validasi
 

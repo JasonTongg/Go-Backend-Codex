@@ -70,6 +70,52 @@ Fungsi-fungsi dari library `golang-jwt/jwt/v5` yang dipakai di bab-bab sebelumny
 | `jwt.SigningMethodHS256`, `SigningMethodRS256`, `SigningMethodES256`, `SigningMethodEdDSA` | algoritma tanda tangan |
 | `jwt.ParseRSAPrivateKeyFromPEM`, `ParseRSAPublicKeyFromPEM`, `ParseEdPrivateKeyFromPEM`, `ParseEdPublicKeyFromPEM` | membaca kunci dari file PEM |
 
+Contoh singkat yang memakai fungsi-fungsi di tabel:
+
+```go
+// membuat token HS256 dengan claim standar dan kid
+now := time.Now()
+claims := Claims{Role: "admin", RegisteredClaims: jwt.RegisteredClaims{
+	Subject:   "user-123",
+	Issuer:    "auth.example.com",
+	Audience:  jwt.ClaimStrings{"api.example.com"},
+	IssuedAt:  jwt.NewNumericDate(now),
+	ExpiresAt: jwt.NewNumericDate(now.Add(15 * time.Minute)),
+}}
+token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+token.Header["kid"] = "2026-12"           // ID kunci untuk rotasi
+signed, err := token.SignedString(secret) // secret berupa []byte
+
+// memverifikasi token dengan semua aturan
+parsed := &Claims{}
+_, err = jwt.ParseWithClaims(signed, parsed,
+	func(t *jwt.Token) (any, error) { return secret, nil },
+	jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired(),
+	jwt.WithIssuer("auth.example.com"), jwt.WithAudience("api.example.com"),
+	jwt.WithLeeway(30*time.Second), jwt.WithIssuedAt(),
+)
+
+// membedakan jenis error
+switch {
+case errors.Is(err, jwt.ErrTokenExpired): // perlu refresh
+case errors.Is(err, jwt.ErrTokenSignatureInvalid): // token dipalsukan
+case errors.Is(err, jwt.ErrTokenMalformed): // bukan JWT
+case errors.Is(err, jwt.ErrTokenNotValidYet): // nbf belum tercapai
+}
+
+// kunci asimetris dari file PEM
+rsaPriv, err := jwt.ParseRSAPrivateKeyFromPEM(rsaPrivPEM)
+rsaPub, err := jwt.ParseRSAPublicKeyFromPEM(rsaPubPEM) // untuk verifikasi
+edPriv, err := jwt.ParseEdPrivateKeyFromPEM(edPrivPEM)
+edPub, err := jwt.ParseEdPublicKeyFromPEM(edPubPEM) // untuk verifikasi
+ecPriv, err := jwt.ParseECPrivateKeyFromPEM(ecPrivPEM)
+
+// algoritma asimetris dengan kunci yang cocok
+signed, err = jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(rsaPriv)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(edPriv)
+signed, err = jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(ecPriv)
+```
+
 Perintah Redis (lewat library go-redis) yang dipakai untuk refresh token dan logout:
 
 | Perintah Redis | Kegunaan |
@@ -80,3 +126,19 @@ Perintah Redis (lewat library go-redis) yang dipakai untuk refresh token dan log
 | `Set(ctx, "jwt:deny:"+jti, "1", sisaUmur)` | memasukkan access token ke denylist |
 | `Exists(ctx, "jwt:deny:"+jti)` | mengecek denylist di middleware |
 | `Incr(ctx, "user:"+id+":tv")` | logout dari semua device |
+
+Contoh singkat perintah-perintah di tabel:
+
+```go
+// refresh token: simpan, pakai sekali, cabut
+err := rdb.Set(ctx, "refresh:"+hash, userID, ttl).Err()
+owner, err := rdb.GetDel(ctx, "refresh:"+hash).Result() // ID user pemilik
+err = rdb.Del(ctx, "refresh:"+hash).Err()
+
+// denylist: tolak access token sampai sisa umurnya habis
+err = rdb.Set(ctx, "jwt:deny:"+jti, "1", sisaUmur).Err()
+denied, err := rdb.Exists(ctx, "jwt:deny:"+jti).Result() // 1 = dicabut
+
+// naikkan versi token: semua token lama user ini ditolak
+err = rdb.Incr(ctx, "user:"+id+":tv").Err()
+```

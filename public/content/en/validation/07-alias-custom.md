@@ -84,6 +84,38 @@ Rules when registering:
 | `GetStructFieldOK2()` | The value of another field, whose name is written in `Param()` |
 | `GetStructFieldOKAdvanced2(val, ns)` | (rarely used) The value of another field by the field path `ns`, starting from `val` |
 
+An example rule `notsame` that uses the methods in this table:
+
+```go
+// tag: notsame=Username → the value must not equal the Username field
+func notSame(fl validator.FieldLevel) bool {
+	// info about the field being checked, handy for debug logs
+	log.Printf("field=%s go=%s tag=%s param=%s",
+		fl.FieldName(), fl.StructFieldName(), fl.GetTag(), fl.Param())
+
+	// type of the struct holding this field, and the outermost struct
+	log.Printf("parent=%s top=%s", fl.Parent().Type(), fl.Top().Type())
+
+	// get another field in the same struct, its name comes from Param()
+	other, kind, _, ok := fl.GetStructFieldOK2()
+	if !ok {
+		// not found: search again starting from the outermost struct
+		other, kind, _, ok = fl.GetStructFieldOKAdvanced2(fl.Top(), fl.Param())
+	}
+	if !ok || kind != reflect.String {
+		return false // the other field was not found or is not a string
+	}
+	return fl.Field().String() != other.String()
+}
+
+validate.RegisterValidation("notsame", notSame)
+
+type ChangePassword struct {
+	Username    string `validate:"required,username"`
+	NewPassword string `validate:"required,min=8,notsame=Username"` // the new password must not equal the username
+}
+```
+
 ### Reading the value from a `reflect.Value`
 
 A `reflect.Value` is a "wrapper" that can hold a value of any type. To get the real value, call the method that matches its type:

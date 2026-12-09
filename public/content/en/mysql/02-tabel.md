@@ -54,6 +54,20 @@ Attributes are extra rules attached to a column. These are the most common:
 | `ON UPDATE CURRENT_TIMESTAMP` | set to the current time automatically every time the row is updated |
 | `COMMENT 'text'` | a note for the column |
 
+Several of these attributes in one table:
+
+```sql
+-- admin table: automatic id, unique email, a column note
+CREATE TABLE admin (
+    id          INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, -- 1, 2, 3, ...
+    first_name  VARCHAR(50)  NOT NULL,          -- required
+    last_name   VARCHAR(50)  NULL,              -- may be empty
+    email       VARCHAR(100) NULL UNIQUE,       -- no duplicates
+    -- never negative, starts at 0, has a note
+    login_count INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'login count'
+) ENGINE = InnoDB;
+```
+
 A very common pattern for time columns. Almost every table has these three:
 
 ```sql
@@ -113,6 +127,14 @@ RENAME TABLE user TO users;       -- another way, same result
 
 -- add a primary key to a table that has none
 ALTER TABLE category ADD PRIMARY KEY (id);
+
+-- add / drop a constraint (details in chapter 7)
+ALTER TABLE products ADD CONSTRAINT price_check CHECK (price >= 1000); -- price min. 1000
+ALTER TABLE products DROP CONSTRAINT price_check; -- remove that rule (MySQL 8.0.19+)
+
+-- add / drop an index (details in chapter 7)
+ALTER TABLE products ADD INDEX name_index (name); -- faster product search by name
+ALTER TABLE products DROP INDEX name_index;       -- remove that index again
 ```
 
 | Clause | Purpose |

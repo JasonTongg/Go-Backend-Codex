@@ -97,6 +97,40 @@ Trigger `AFTER` jalan **setelah** barang masuk gudang. Jadi apa pun yang di-`RET
 | `BEFORE DELETE ... FOR EACH ROW` | pakai `RETURN OLD` supaya delete jalan | delete dibatalkan diam-diam |
 | `AFTER ... ` | nilai diabaikan | nilai diabaikan (biasa ditulis `RETURN NULL`) |
 
+Contoh pemakaian dari tabel di atas:
+
+```sql
+-- BEFORE INSERT/UPDATE: ubah NEW lalu RETURN NEW, baris tersimpan
+CREATE OR REPLACE FUNCTION trim_product_name() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.name := trim(NEW.name);   -- buang spasi di awal/akhir nama
+    RETURN NEW;                   -- simpan baris yang sudah diubah
+END;
+$$;
+
+-- pasang: rapikan nama sebelum insert atau update
+CREATE TRIGGER trg_products_trim_name
+BEFORE INSERT OR UPDATE ON products
+FOR EACH ROW EXECUTE FUNCTION trim_product_name();
+
+-- BEFORE DELETE: RETURN OLD = hapus, RETURN NULL = batal diam-diam
+CREATE OR REPLACE FUNCTION skip_delete_in_stock() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.stock > 0 THEN
+        RETURN NULL;   -- produk masih ada stok: delete dibatalkan, tanpa error
+    END IF;
+    RETURN OLD;        -- lanjutkan delete (NEW kosong saat DELETE)
+END;
+$$;
+
+-- pasang: cek stok sebelum delete
+CREATE TRIGGER trg_products_skip_delete
+BEFORE DELETE ON products
+FOR EACH ROW EXECUTE FUNCTION skip_delete_in_stock();
+```
+
 Kenapa `BEFORE DELETE` memakai `RETURN OLD`? Karena saat delete tidak ada baris baru, `NEW` kosong (`NULL`). Kalau ditulis `RETURN NEW`, sama saja dengan `RETURN NULL`, dan delete-nya batal.
 
 **Jebakan paling sering:** menyalin trigger function dari trigger `AFTER` (yang berakhir `RETURN NULL`) lalu memakainya untuk trigger `BEFORE`. Hasilnya, insert/update terlihat sukses tapi datanya **tidak tersimpan, tanpa error sama sekali**.
@@ -115,6 +149,29 @@ Di dalam trigger function, PostgreSQL otomatis menyediakan beberapa variabel:
 | `TG_TABLE_NAME`, `TG_TABLE_SCHEMA` | tabel pemicu |
 | `TG_WHEN` | `'BEFORE'` / `'AFTER'` / `'INSTEAD OF'` |
 | `TG_ARGV[]` | argumen yang ditulis di `EXECUTE FUNCTION f('arg')` |
+
+Contoh pemakaian dari tabel di atas:
+
+```sql
+-- function yang menampilkan isi variabel trigger (untuk belajar/debug)
+CREATE OR REPLACE FUNCTION debug_trigger() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    -- RAISE NOTICE hanya menampilkan pesan, perintah tetap jalan
+    RAISE NOTICE 'op=% tabel=%.% kapan=% arg=%',
+        TG_OP, TG_TABLE_SCHEMA, TG_TABLE_NAME, TG_WHEN, TG_ARGV[0];   -- TG_ARGV mulai dari indeks 0
+    IF TG_OP = 'UPDATE' THEN
+        RAISE NOTICE 'harga % -> %', OLD.price, NEW.price;   -- OLD dan NEW sama-sama ada saat UPDATE
+    END IF;
+    RETURN NULL;   -- AFTER: nilai diabaikan
+END;
+$$;
+
+-- 'products-debug' masuk ke TG_ARGV[0]
+CREATE TRIGGER trg_products_debug
+AFTER INSERT OR UPDATE OR DELETE ON products
+FOR EACH ROW EXECUTE FUNCTION debug_trigger('products-debug');
+```
 
 Contoh: saat `UPDATE products SET price = 120 WHERE id = 1` (harga lama 100), `OLD.price` berisi `100`, `NEW.price` berisi `120`, dan `TG_OP` berisi `'UPDATE'`.
 

@@ -51,6 +51,12 @@ ON DUPLICATE KEY UPDATE view_count = view_count + 1;
 -- MySQL 8.0.19+: rujuk nilai baru dengan alias
 INSERT INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam', 16000) AS new
 ON DUPLICATE KEY UPDATE name = new.name, price = new.price;
+
+-- p0001 sudah ada: baris ini dilewati tanpa error, view_count tetap
+INSERT IGNORE INTO product_stats (product_id, view_count) VALUES ('p0001', 1);
+
+-- p0001 lama dihapus dulu, lalu baris baru masuk: view_count jadi 1
+REPLACE INTO product_stats (product_id, view_count) VALUES ('p0001', 1);
 ```
 
 Pada contoh pertama: kalau `p0001` belum ada di `product_stats`, baris baru dibuat dengan `view_count = 1`. Kalau sudah ada, `view_count`-nya ditambah 1.

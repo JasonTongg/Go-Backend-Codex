@@ -120,6 +120,17 @@ RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- return the result direct
 | `STABLE` | same result within one query, may read tables | looking up an exchange rate from a table |
 | `VOLATILE` (default) | may change on every call, or modifies data | `random()`, inserting a log |
 
+An example of a `VOLATILE` function:
+
+```sql
+-- VOLATILE: the result can differ on every call
+CREATE OR REPLACE FUNCTION fn_random_discount()
+RETURNS NUMERIC LANGUAGE sql VOLATILE
+RETURN round((random() * 10)::numeric, 2);   -- random discount from 0 to 10 (percent)
+
+SELECT fn_random_discount();   -- call it twice and the results can differ
+```
+
 A simple example: `fn_net_amount(1000, 50)` always returns `950`, whenever it is called, so it is `IMMUTABLE`. A function that reads the exchange rate from a `kurs` table could return something different tomorrow if the table is updated, so it is `STABLE`.
 
 **Gotcha:** don't mark a function that reads tables as `IMMUTABLE`. PostgreSQL will trust that promise. If the function is used in an index and the table content then changes, the index still holds the old results and its content becomes wrong.
@@ -300,6 +311,32 @@ END;
 $$;
 
 CALL sp_create_order(2, 5, 2);     -- user 2 orders 2 of product 5; the order id is in the result
+
+-- COMMIT and ROLLBACK inside a procedure (not allowed in a function)
+CREATE OR REPLACE PROCEDURE sp_cancel_blocked_user_orders(p_dry_run BOOLEAN DEFAULT false)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    LOOP
+        -- cancel up to 10,000 PENDING orders of blocked users
+        UPDATE orders SET status = 'CANCELLED'
+        WHERE id IN (
+            SELECT o.id FROM orders o JOIN users u ON u.id = o.user_id
+            WHERE o.status = 'PENDING' AND u.is_blocked = true
+            LIMIT 10000
+        );
+        EXIT WHEN NOT FOUND;   -- nothing left to change: done
+        IF p_dry_run THEN
+            ROLLBACK;          -- test mode: undo this batch's changes
+            EXIT;              -- then stop
+        END IF;
+        COMMIT;                -- save this batch, then go on in a new transaction
+    END LOOP;
+END;
+$$;
+
+CALL sp_cancel_blocked_user_orders(true);   -- test run: nothing is saved
+CALL sp_cancel_blocked_user_orders();       -- real run, commits every 10,000 rows
 ```
 
 Notes:

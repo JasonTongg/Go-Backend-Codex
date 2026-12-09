@@ -119,6 +119,8 @@ Contoh ketiga aksi itu ditulis di dalam `CREATE TABLE`:
 CONSTRAINT fk_order_details_orders   FOREIGN KEY (order_id)   REFERENCES orders(id)   ON DELETE CASCADE,
 -- produk yang masih ada di detail order tidak bisa dihapus
 CONSTRAINT fk_order_details_products FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
+-- merchant yang masih punya payment tidak bisa dihapus (= RESTRICT)
+CONSTRAINT fk_payment_merchant FOREIGN KEY (merchant_id) REFERENCES merchants(id) ON DELETE NO ACTION,
 -- hapus metode pembayaran → payment_method_id di payment jadi NULL
 CONSTRAINT fk_payment_method FOREIGN KEY (payment_method_id) REFERENCES payment_methods(id) ON DELETE SET NULL
 ```

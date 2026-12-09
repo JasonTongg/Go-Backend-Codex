@@ -153,6 +153,13 @@ ALTER TABLE users RENAME TO customers;               -- ganti nama tabel users j
 
 -- pindah schema
 ALTER TABLE price_history SET SCHEMA audit;  -- pindahkan tabel ke schema audit
+
+-- padanan MODIFY di MySQL: ganti tipe, lalu NOT NULL
+ALTER TABLE products ALTER COLUMN stock TYPE BIGINT;  -- stok jadi BIGINT
+ALTER TABLE products ALTER COLUMN stock SET NOT NULL;  -- stok wajib diisi
+-- padanan CHANGE di MySQL: ganti nama, lalu ganti tipe
+ALTER TABLE products RENAME COLUMN description TO details;  -- nama baru
+ALTER TABLE products ALTER COLUMN details TYPE VARCHAR(500);  -- tipe baru
 ```
 
 Beberapa hal yang perlu diperhatikan:

@@ -43,6 +43,35 @@ SELECT email, SUBSTRING_INDEX(email, '@', -1) AS domain FROM customers;
 SELECT CONCAT(LEFT(phone, 4), '****', RIGHT(phone, 4)) FROM customers;
 ```
 
+Examples of the other string functions in the table above:
+
+```sql
+-- join with a space separator, NULL is skipped: 'Joko Morro'
+SELECT CONCAT_WS(' ', 'Joko', NULL, 'Morro');
+
+-- normalize case: email in lowercase, product name in uppercase
+SELECT LOWER(email) FROM customers;
+SELECT UPPER(name) FROM products;
+
+-- length in bytes vs in characters: 2 and 1
+SELECT LENGTH('é'), CHAR_LENGTH('é');
+
+-- strip spaces on both sides, left only, right only: '08', '08 ', '  08'
+SELECT TRIM('  08 '), LTRIM('  08 '), RTRIM('  08 ');
+
+-- remove the dash from a phone number: '08123'
+SELECT REPLACE('08-123', '-', '');
+
+-- position of '@' in the email (0 if not found)
+SELECT email, LOCATE('@', email) FROM customers;
+
+-- 4-digit sequence number: '0007'
+SELECT LPAD(7, 4, '0');
+
+-- all product names in one piece of text (covered in chapter 6)
+SELECT GROUP_CONCAT(name SEPARATOR ', ') FROM products;
+```
+
 ## Numeric functions
 
 Numeric functions are for rounding, cutting off decimals, remainders, and the like.
@@ -62,6 +91,29 @@ Numeric functions are for rounding, cutting off decimals, remainders, and the li
 - `GREATEST(0, balance - 100)` is handy so the result never goes below 0.
 - `CEIL(total / size)` is the formula for the number of pages in pagination. For example 95 rows at 10 per page: `CEIL(95 / 10)` = `CEIL(9.5)` = 10 pages.
 
+Examples of the numeric functions above:
+
+```sql
+SELECT ROUND(12.345, 2);       -- round to nearest: 12.35
+SELECT FLOOR(4.1), CEIL(4.1);  -- down to 4, up to 5
+SELECT TRUNCATE(12.349, 2);    -- cut off without rounding: 12.34
+
+-- how far each price is from 15000, always positive
+SELECT name, ABS(price - 15000) FROM products;
+
+-- price in thousands and the rest: 17500 → 17 and 500
+SELECT price DIV 1000 AS price_k, price MOD 1000 AS remainder FROM products;
+SELECT 10 % 3;                 -- same as 10 MOD 3: 1
+
+-- balance after taking 100, never below 0
+SELECT GREATEST(0, balance - 100) FROM users;
+-- how many can be bought: up to the stock, but at most 10
+SELECT LEAST(quantity, 10) FROM products;
+
+-- pick 3 random products (slow on big tables)
+SELECT * FROM products ORDER BY RAND() LIMIT 3;
+```
+
 ## Date and time functions
 
 Date functions are for getting the current time, taking parts of a date (year, month, day), calculating differences, and moving forward or back by some amount of time.
@@ -79,6 +131,27 @@ SELECT YEAR(created_at), MONTH(created_at), DAY(created_at),
        DAYNAME(created_at),       -- 'Monday'
        WEEKDAY(created_at)        -- 0 = Monday
 FROM payments;
+
+-- user age in years (b minus a)
+SELECT TIMESTAMPDIFF(YEAR, birth_date, CURDATE()) AS age FROM users;
+
+-- move forward / back from now
+SELECT DATE_ADD(NOW(), INTERVAL 7 DAY);    -- 7 days from now
+SELECT DATE_SUB(NOW(), INTERVAL 1 MONTH);  -- a month ago
+SELECT NOW() + INTERVAL 1 HOUR;            -- an hour from now (short form of DATE_ADD)
+-- payments in the last 30 minutes
+SELECT * FROM payments WHERE created_at >= NOW() - INTERVAL 30 MINUTE;
+
+-- text to date: 2026-03-01
+SELECT STR_TO_DATE('01/03/2026', '%d/%m/%Y');
+
+-- date to epoch (seconds since 1970), then back to a date again
+SELECT UNIX_TIMESTAMP(created_at) AS epoch,
+       FROM_UNIXTIME(UNIX_TIMESTAMP(created_at)) AS back_to_date
+FROM payments;
+
+-- last day of that month: 2026-02-28
+SELECT LAST_DAY('2026-02-10');
 ```
 
 | Function | Example | Result |

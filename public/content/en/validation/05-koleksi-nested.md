@@ -26,6 +26,9 @@ type User struct {
 	Name    string   `validate:"required"`
 	Address Address  // City and Country are validated too
 	Office  *Address `validate:"omitempty"` // nil = skipped, filled = validated
+	Billing *Address `validate:"required"`   // must not be nil, then its fields are checked
+	Old     Address  `validate:"-"`          // old address: not checked at all
+	Home    Address  `validate:"structonly"` // only struct-level validation for Address
 }
 ```
 

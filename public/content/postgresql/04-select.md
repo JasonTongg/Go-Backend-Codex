@@ -31,6 +31,21 @@ Operator perbandingan, `AND`/`OR`, `BETWEEN`, `IN`, dan `IS NULL` sama dengan My
 | `IS NOT DISTINCT FROM` | `a IS NOT DISTINCT FROM b` | "sama", dan tetap benar walaupun ada NULL (di MySQL: `<=>`) |
 | `IS TRUE`, `IS FALSE` | `is_active IS TRUE` | untuk boolean |
 
+Contoh pemakaian dari tabel di atas:
+
+```sql
+SELECT * FROM orders WHERE status <> 'CANCELLED';         -- selain yang batal
+SELECT * FROM orders WHERE status != 'CANCELLED';         -- sama saja
+SELECT * FROM products WHERE id = ANY(ARRAY[1,2,3]);      -- id 1, 2, atau 3
+SELECT * FROM orders WHERE status <> ALL(ARRAY['CANCELLED','PENDING']);  -- NOT IN
+-- kategori selain Makanan, yang category-nya NULL ikut terambil
+SELECT * FROM products WHERE category IS DISTINCT FROM 'Makanan';
+-- $1 dari aplikasi boleh NULL: NULL cocok dengan category NULL
+SELECT * FROM products WHERE category IS NOT DISTINCT FROM $1;
+SELECT * FROM products WHERE is_active IS TRUE;    -- hanya yang aktif
+SELECT * FROM products WHERE is_active IS FALSE;   -- hanya yang tidak aktif
+```
+
 Kenapa perlu `IS DISTINCT FROM`? Karena `NULL <> 5` hasilnya bukan `true`, tapi NULL (tidak diketahui), jadi barisnya tidak ikut. `NULL IS DISTINCT FROM 5` hasilnya `true`.
 
 Kolom boolean bisa langsung dipakai sebagai syarat: `WHERE is_active` (yang aktif) dan `WHERE NOT is_active` (yang tidak aktif).
@@ -76,6 +91,18 @@ Bagian ini untuk mencari teks berdasarkan pola. `ILIKE` adalah `LIKE` yang tidak
 | `name !~* 'bakso'` | tidak cocok dengan regex |
 | `name SIMILAR TO '(Mie|Nasi)%'` | gabungan LIKE + regex (jarang dipakai) |
 
+Contoh pemakaian dari tabel di atas:
+
+```sql
+SELECT * FROM products WHERE name LIKE 'Mouse%';        -- diawali "Mouse"
+SELECT * FROM products WHERE name ILIKE '%mouse%';      -- ada "mouse", huruf bebas
+SELECT * FROM products WHERE name NOT ILIKE '%bakso%';  -- tidak ada "bakso"
+SELECT * FROM products WHERE name ~ '^Mie';             -- regex: diawali "Mie"
+SELECT * FROM products WHERE name ~* 'ayam|bakso';      -- ada "ayam" atau "bakso"
+SELECT * FROM products WHERE name !~* 'bakso';          -- regex: tidak ada "bakso"
+SELECT * FROM products WHERE name SIMILAR TO '(Mie|Nasi)%';  -- diawali Mie/Nasi
+```
+
 **Gampangnya:** `~` = cocok regex, tambah `*` = tidak peka huruf besar-kecil, tambah `!` di depan = tidak cocok.
 
 Pencarian `LIKE '%kata%'` dan `ILIKE '%kata%'` bisa dipercepat dengan index trigram (extension `pg_trgm`, dibahas di bab 7). Di MySQL, pencarian dengan `%` di depan tidak bisa dibantu index biasa.
@@ -96,6 +123,8 @@ SELECT * FROM products ORDER BY category NULLS FIRST;  -- NULL ditaruh paling aw
 SELECT * FROM products ORDER BY category DESC NULLS LAST;  -- kategori Z-A, NULL di akhir
 -- urutkan pakai alias nilai (harga x stok), terbesar dulu
 SELECT name, price * stock AS nilai FROM products ORDER BY nilai DESC;
+-- ASC (default) ditulis jelas: NULL otomatis di akhir
+SELECT * FROM products ORDER BY category ASC;
 ```
 
 Yang sering mengejutkan adalah **posisi NULL**. PostgreSQL menganggap NULL sebagai nilai **paling besar**, kebalikan dari MySQL:

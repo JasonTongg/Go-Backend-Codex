@@ -127,6 +127,15 @@ To remove **everyone** who likes P001: `db.Model(&product).Association("LikedByU
 | `Delete(&user)` | This user no longer likes it | Removes a row from `user_like_product`. **The user's data stays** |
 | `Replace(&users)` | Replace everyone who likes it with a new list | Old links are removed, new ones are added |
 
+Examples of the items in the table above:
+
+```go
+db.Model(&product).Association("LikedByUsers").Find(&users)    // read who likes it
+db.Model(&product).Association("LikedByUsers").Append(&user)   // add one link
+db.Model(&product).Association("LikedByUsers").Delete(&user)   // remove one link
+db.Model(&product).Association("LikedByUsers").Replace(&users) // swap the whole list
+```
+
 ## Either direction works
 
 ```go

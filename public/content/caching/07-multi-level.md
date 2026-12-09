@@ -150,6 +150,30 @@ app.Get("/categories", func(c *fiber.Ctx) error {
 	c.Set("Cache-Control", "public, max-age=60") // browser dan CDN boleh memakai ulang selama 60 detik
 	return c.JSON(categories)
 })
+
+// private: hanya browser user yang boleh menyimpan (data pribadi)
+app.Get("/me", func(c *fiber.Ctx) error {
+	c.Set("Cache-Control", "private, max-age=60")
+	return c.JSON(user)
+})
+
+// no-store: jangan pernah disimpan (saldo, data sensitif)
+app.Get("/balance", func(c *fiber.Ctx) error {
+	c.Set("Cache-Control", "no-store")
+	return c.JSON(balance)
+})
+
+// ETag + If-None-Match: jawab 304 kalau isinya belum berubah
+app.Get("/products", func(c *fiber.Ctx) error {
+	body, _ := json.Marshal(products)
+	etag := fmt.Sprintf(`"%x"`, sha256.Sum256(body)) // sidik jari isi response
+	c.Set("ETag", etag)
+	if c.Get("If-None-Match") == etag {
+		return c.SendStatus(fiber.StatusNotModified) // 304, tanpa body
+	}
+	c.Type("json")
+	return c.Send(body)
+})
 ```
 
 | Header | Artinya |

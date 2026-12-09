@@ -15,6 +15,17 @@ The most commonly used aggregate functions, all computed over the `payments` tab
 SELECT COUNT(*), COUNT(phone), COUNT(DISTINCT customer_id),
        SUM(amount), AVG(amount), MIN(amount), MAX(amount)
 FROM payments;
+
+-- boolean, combining, JSON, median and mode aggregates
+SELECT bool_and(amount > 0)              AS all_positive,   -- true if ALL amounts are > 0
+       bool_or(status = 'failed')        AS any_failed,     -- true if ANY payment failed
+       string_agg(status::text, ', ')    AS status_list,    -- join texts with a comma
+       array_agg(amount)                 AS amount_list,    -- collect amounts into an array
+       jsonb_agg(id)                     AS id_list,        -- collect ids into a JSON array
+       jsonb_object_agg(id, status)      AS status_by_id,   -- JSON object {"id": "status"}
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY amount) AS median_amount,  -- middle value
+       mode() WITHIN GROUP (ORDER BY status)              AS top_status      -- most common
+FROM payments;
 ```
 
 | Function | Notes |

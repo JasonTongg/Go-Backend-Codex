@@ -262,6 +262,11 @@ err := db.Save(&Wallet{ID: "60", UserId: "60", Balance: -5}).Error
 func (w *Wallet) AfterUpdate(tx *gorm.DB) error {
 	return tx.Create(&UserLog{UserId: w.UserId, Action: "Update Wallet"}).Error
 }
+
+// Updates juga memanggil BeforeUpdate dan AfterUpdate
+var wallet Wallet
+db.First(&wallet, "id = ?", "60")
+db.Model(&wallet).Updates(Wallet{Balance: 2000000}) // log "Update Wallet" ikut ditulis
 ```
 
 Setiap kali wallet berhasil diubah, ada catatan baru di `user_logs`. Kalau `BeforeUpdate` menolak, `AfterUpdate` tidak dipanggil.
@@ -318,6 +323,10 @@ func (u *User) AfterFind(tx *gorm.DB) error {
 var users []User
 db.Find(&users)
 // user 1 → Information = "Halo Joko"
+
+var user User
+db.Take(&user, "id = ?", "1") // Take juga memanggil AfterFind
+// user.Information = "Halo Joko"
 ```
 
 `Information` bertag `gorm:"-"`, jadi kolomnya tidak ada di tabel. `AfterFind` mengisinya setiap kali data diambil. Tidak ada `BeforeFind`.

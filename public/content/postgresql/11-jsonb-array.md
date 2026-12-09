@@ -227,6 +227,22 @@ Array dibahas juga di bab 8 (Relasi, Join, LATERAL & Array). Ringkasan operatorn
 | `unnest(arr)` | | array → baris |
 | `array_agg(x)` | | baris → array |
 
+Contoh pemakaian dari tabel di atas:
+
+```sql
+-- kolom tags TEXT[] di tabel products (lihat bab 8)
+SELECT ARRAY['promo', 'new'];                                 -- buat array dengan ARRAY[...]
+SELECT '{promo,new}'::text[];                                 -- buat array dari teks '{a,b}'
+SELECT id, tags[1] AS first_tag FROM products;                -- elemen pertama (indeks mulai 1)
+SELECT * FROM products WHERE 'promo' = ANY(tags);             -- punya tag promo
+SELECT * FROM products WHERE tags @> ARRAY['promo'];          -- punya SEMUA tag yang disebut
+SELECT * FROM products WHERE tags && ARRAY['promo', 'vip'];   -- punya minimal satu tag yang sama
+UPDATE products SET tags = tags || 'baru'::text WHERE id = 5; -- tambah elemen di akhir array
+SELECT id, array_length(tags, 1), cardinality(tags) FROM products;  -- jumlah elemen; array kosong memberi NULL dan 0
+SELECT id, unnest(tags) AS tag FROM products;                 -- array jadi baris, satu baris per tag
+SELECT array_agg(name ORDER BY name) FROM products;           -- baris jadi satu array nama produk
+```
+
 **Jebakan:** indeks array dimulai dari **1** (`tags[1]` = elemen pertama), sedangkan indeks array di dalam JSONB dimulai dari **0** (`metadata -> 'tags' -> 0` = elemen pertama).
 
 ## Kapan JSONB, array, atau kolom biasa

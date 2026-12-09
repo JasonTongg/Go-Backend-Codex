@@ -153,6 +153,13 @@ ALTER TABLE users RENAME TO customers;               -- rename table users to cu
 
 -- move to another schema
 ALTER TABLE price_history SET SCHEMA audit;  -- move the table into the audit schema
+
+-- same as MySQL MODIFY: change the type, then NOT NULL
+ALTER TABLE products ALTER COLUMN stock TYPE BIGINT;  -- stock becomes BIGINT
+ALTER TABLE products ALTER COLUMN stock SET NOT NULL;  -- stock is required
+-- same as MySQL CHANGE: rename, then change the type
+ALTER TABLE products RENAME COLUMN description TO details;  -- new name
+ALTER TABLE products ALTER COLUMN details TYPE VARCHAR(500);  -- new type
 ```
 
 Things to watch:
