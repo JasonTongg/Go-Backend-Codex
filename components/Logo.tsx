@@ -24,16 +24,17 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-/* mark + wordmark, as used in the top bar; the wordmark hides on phones */
+/* mark + wordmark, as used in the top bar. It never shrinks; the wordmark only shows when the bar is
+   wide enough (> 900px, where there is no menu button), below that the mark alone. */
 export function Logo() {
   return (
     <a
-      className="flex items-center gap-[10px] font-display text-[18px] leading-none font-bold tracking-[-0.01em] whitespace-nowrap text-ink no-underline"
+      className="flex flex-none items-center gap-[10px] font-display text-[18px] leading-none font-bold tracking-[-0.01em] whitespace-nowrap text-ink no-underline"
       href="#"
       aria-label="Go Backend Codex"
     >
       <LogoMark className="h-8 w-8 max-narrow:h-7 max-narrow:w-7" />
-      <span className="max-phone:hidden">
+      <span className="max-tablet:hidden">
         Go Backend <span className="text-brand">Codex</span>
       </span>
     </a>
