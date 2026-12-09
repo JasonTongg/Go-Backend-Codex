@@ -21,7 +21,8 @@ npm run build:artifact  # out-artifact/: same build with _next/ renamed to asset
 | `public/manifest.json` | Collections, chapter order, titles (ID + EN), colours |
 | `public/content/<collection>/NN-name.md` | Indonesian chapters |
 | `public/content/en/<collection>/NN-name.md` | English chapters (falls back to Indonesian if missing) |
-| `components/` | UI: `Codex` (app shell, routing, sidebar), `Views` (home, chapter list, chapter), `SearchBox`, `AskPanel`. Styled with Tailwind utility classes |
+| `components/` | UI: `Codex` (app shell, routing, sidebar), `Views` (home, chapter list, chapter), `SearchBox`, `AskPanel`, `Logo`. Styled with Tailwind utility classes; icons from `lucide-react` |
+| `app/icon.svg` | Favicon (the logo mark with fixed colours; `components/Logo.tsx` draws the same mark for the top bar) |
 | `app/globals.css` | Tailwind setup: colour/font tokens (`@theme`), base styles, and styles for HTML rendered from markdown (`.md`), which can't carry utility classes |
 | `lib/ask.ts` | "Tanya dokumentasi": a local keyword search over every section. No AI, no network calls |
 | `lib/markdown.ts` | Markdown → sanitized HTML, code highlighting, Copy buttons, table of contents |

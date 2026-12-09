@@ -5,7 +5,7 @@ import { A, T, type Lang } from '@/lib/i18n';
 import { colShort, colTitle, groups, href, initial, norm, pgTitle, type Col, type Page } from '@/lib/docs';
 import { renderDoc } from '@/lib/markdown';
 import SearchBox from './SearchBox';
-import { AskIcon } from './icons';
+import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark } from 'lucide-react';
 import { cx } from './cx';
 
 const num = (n: number) => String(n).padStart(2, '0');
@@ -38,7 +38,7 @@ export function Home({
           type="button"
           onClick={onAsk}
         >
-          <AskIcon mark={false} className="h-[18px] w-[18px]" />
+          <MessageCircleQuestionMark className="h-[18px] w-[18px]" aria-hidden />
           <span>{A[lang].open}</span>
         </button>
       </section>
@@ -49,7 +49,7 @@ export function Home({
             {g.cols.map((col) => (
               <a
                 key={col.id}
-                className="relative flex min-h-[190px] flex-col overflow-hidden rounded-[14px] border border-[color:color-mix(in_srgb,var(--acc)_45%,var(--line))] bg-[color:color-mix(in_srgb,var(--acc)_9%,var(--bg))] p-6 text-ink no-underline transition-[border-color,translate] duration-150 before:absolute before:inset-x-0 before:top-0 before:h-[6px] before:bg-acc hover:-translate-y-[2px] hover:border-acc hover:shadow-[0_8px_24px_color-mix(in_srgb,var(--acc)_35%,transparent)] motion-reduce:transition-none"
+                className="group relative flex min-h-[190px] flex-col overflow-hidden rounded-[14px] border border-[color:color-mix(in_srgb,var(--acc)_45%,var(--line))] bg-[color:color-mix(in_srgb,var(--acc)_9%,var(--bg))] p-6 text-ink no-underline transition-[border-color,translate] duration-150 before:absolute before:inset-x-0 before:top-0 before:h-[6px] before:bg-acc hover:-translate-y-[2px] hover:border-acc hover:shadow-[0_8px_24px_color-mix(in_srgb,var(--acc)_35%,transparent)] motion-reduce:transition-none"
                 style={col.style}
                 href={href(col.id)}
               >
@@ -58,7 +58,10 @@ export function Home({
                 </span>
                 <h2 className="mt-0 mb-[6px] font-display text-[22px] leading-[1.2] font-semibold">{colTitle(col, lang)}</h2>
                 <p className="m-0 text-[15px] leading-[1.5] text-mute">{colShort(col, lang)}</p>
-                <span className="mt-auto pt-5 text-[14px] font-semibold text-acc-ink">{t.ch(col.pages.length)} →</span>
+                <span className="mt-auto flex items-center gap-1 pt-5 text-[14px] font-semibold text-acc-ink">
+                  {t.ch(col.pages.length)}
+                  <ArrowRight className="h-4 w-4 transition-[translate] duration-150 group-hover:translate-x-[3px] motion-reduce:transition-none" aria-hidden />
+                </span>
               </a>
             ))}
           </div>
@@ -85,11 +88,12 @@ export function Overview({ lang, col, pages }: { lang: Lang; col: Col; pages: Pa
           {pages.filter((x) => x.col === col).map((x) => (
             <li key={x.id}>
               <a
-                className="grid grid-cols-[44px_1fr_auto] items-center border-b border-line px-1 py-[13px] font-medium text-ink no-underline after:text-mute after:content-['→'] hover:text-acc-ink hover:after:text-acc-ink"
+                className="group grid grid-cols-[44px_1fr_auto] items-center border-b border-line px-1 py-[13px] font-medium text-ink no-underline hover:text-acc-ink"
                 href={href(col.id, x.id)}
               >
                 <span className="font-mono text-[13px] leading-[normal] font-semibold text-acc-ink">{num(x.n)}</span>
                 {pgTitle(x, lang)}
+                <ChevronRight className="h-4 w-4 text-mute group-hover:text-acc-ink" aria-hidden />
               </a>
             </li>
           ))}
@@ -100,7 +104,7 @@ export function Overview({ lang, col, pages }: { lang: Lang; col: Col; pages: Pa
 }
 
 const PN = 'block rounded-xl border border-line px-4 py-[14px] font-medium text-ink no-underline hover:border-acc hover:text-acc-ink';
-const PN_SMALL = 'block text-[13px] font-normal text-mute';
+const PN_SMALL = 'flex items-center gap-1 text-[13px] font-normal text-mute';
 
 export function DocPage({
   lang, pg, pages, ready, pendingH, jumpTick,
@@ -134,14 +138,19 @@ export function DocPage({
   const onCopy = async (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest('button.copy');
     const code = b?.parentElement?.querySelector('code');
-    if (!b || !code) return;
+    const label = b?.querySelector('span');
+    if (!b || !code || !label) return;
     try {
       await navigator.clipboard.writeText(code.innerText);
-      b.textContent = t.copied;
+      label.textContent = t.copied;
+      b.classList.add('done');
     } catch {
-      b.textContent = t.fail;
+      label.textContent = t.fail;
     }
-    setTimeout(() => (b.textContent = t.copy), 1500);
+    setTimeout(() => {
+      label.textContent = t.copy;
+      b.classList.remove('done');
+    }, 1500);
   };
 
   const toTarget = (e: MouseEvent, id: string) => {
@@ -175,13 +184,19 @@ export function DocPage({
         <nav className="mt-12 grid grid-cols-2 gap-3 max-phone:grid-cols-[minmax(0,1fr)]">
           {prev && (
             <a className={PN} href={href(col.id, prev.id)}>
-              <small className={PN_SMALL}>{t.prev}</small>
+              <small className={PN_SMALL}>
+                <ArrowLeft className="h-[14px] w-[14px]" aria-hidden />
+                {t.prev}
+              </small>
               {pgTitle(prev, lang)}
             </a>
           )}
           {next && (
             <a className={cx(PN, 'col-start-2 text-right max-phone:col-start-1')} href={href(col.id, next.id)}>
-              <small className={PN_SMALL}>{t.next}</small>
+              <small className={cx(PN_SMALL, 'justify-end')}>
+                {t.next}
+                <ArrowRight className="h-[14px] w-[14px]" aria-hidden />
+              </small>
               {pgTitle(next, lang)}
             </a>
           )}
@@ -190,7 +205,10 @@ export function DocPage({
       <aside className="sticky top-[92px] self-start text-[13px] max-wide:hidden">
         {doc && doc.toc.length > 1 && (
           <>
-            <b className="mb-2 block text-[13px]">{t.toc}</b>
+            <b className="mb-2 flex items-center gap-[6px] text-[13px]">
+              <ListTree className="h-[14px] w-[14px] text-mute" aria-hidden />
+              {t.toc}
+            </b>
             {doc.toc.map((h) => (
               <a
                 key={h.id}

@@ -9,7 +9,8 @@ import {
 import SearchBox from './SearchBox';
 import AskPanel from './AskPanel';
 import { DocPage, Home, MSG, Overview } from './Views';
-import { AskIcon, MenuIcon, MoonIcon, SunIcon } from './icons';
+import { House, Menu, MessageCircleQuestionMark, Moon, Sun } from 'lucide-react';
+import { Logo } from './Logo';
 import { cx } from './cx';
 
 type Docs = { cols: Col[]; pages: Page[] };
@@ -173,12 +174,9 @@ export default function Codex() {
           aria-label={t.menu}
           onClick={() => setDrawer((d) => !d)}
         >
-          <MenuIcon className="h-[18px] w-[18px]" />
+          <Menu className="h-[18px] w-[18px]" aria-hidden />
         </button>
-        <a className="flex items-center gap-[10px] font-display text-[18px] leading-none font-bold whitespace-nowrap text-ink no-underline" href="#">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-p font-mono text-[14px] leading-none font-semibold text-ink">{'{}'}</span>
-          <b className="max-phone:hidden">{t.site}</b>
-        </a>
+        <Logo />
         <SearchBox lang={lang} pages={docs?.pages || []} ready={ready} placeholder={t.ph} where="top" inputRef={topSearch} />
         <button
           className="inline-flex h-10 flex-none cursor-pointer items-center gap-[6px] rounded-[9px] border border-line bg-bg px-3 font-sans text-[14px] leading-[normal] font-semibold text-ink hover:border-brand hover:text-brand max-phone:px-[10px]"
@@ -187,7 +185,7 @@ export default function Codex() {
           aria-label={a.open}
           onClick={openAsk}
         >
-          <AskIcon className="h-[18px] w-[18px]" />
+          <MessageCircleQuestionMark className="h-[18px] w-[18px]" aria-hidden />
           <span className="max-phone:hidden">{a.btn}</span>
         </button>
         <button
@@ -217,7 +215,7 @@ export default function Codex() {
           onClick={switchTheme}
         >
           <span className={cx(KNOB, 'w-[26px]', dark && 'translate-x-[28px]')}>
-            {dark ? <MoonIcon className="h-[15px] w-[15px]" /> : <SunIcon className="h-[15px] w-[15px]" />}
+            {dark ? <Moon className="h-[15px] w-[15px]" aria-hidden /> : <Sun className="h-[15px] w-[15px]" aria-hidden />}
           </span>
         </button>
       </header>
@@ -233,11 +231,12 @@ export default function Codex() {
             <>
               <a
                 className={cx(
-                  'block rounded-lg p-2 text-[14px] font-semibold no-underline',
+                  'flex items-center gap-2 rounded-lg p-2 text-[14px] font-semibold no-underline',
                   route.c ? 'text-ink hover:bg-hover' : 'bg-brand-bg text-brand',
                 )}
                 href="#"
               >
+                <House className="h-4 w-4" aria-hidden />
                 {t.home}
               </a>
               {groups(docs.cols, lang).map((g) => (

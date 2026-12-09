@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type Ref } from 'react';
 import { T, type Lang } from '@/lib/i18n';
 import { colTitle, href, pgTitle, type Page } from '@/lib/docs';
 import { search, snippetHtml, terms } from '@/lib/search';
-import { SearchIcon } from './icons';
+import { Search } from 'lucide-react';
 import { cx } from './cx';
 
 type Props = {
@@ -55,7 +55,7 @@ export default function SearchBox({ lang, pages, ready, placeholder, where, inpu
       )}
       ref={box}
     >
-      <SearchIcon className={cx('absolute left-3 h-4 w-4', top ? 'top-3' : 'top-4')} />
+      <Search className={cx('pointer-events-none absolute left-3 h-4 w-4 text-mute', top ? 'top-3' : 'top-4')} aria-hidden />
       <input
         ref={inputRef}
         type="search"

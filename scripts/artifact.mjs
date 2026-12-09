@@ -1,6 +1,6 @@
 /* Builds out-artifact/ from out/ for hosts that reserve paths starting with "_" (such as claude.ai artifacts).
    Next.js puts its files in _next/; this copies them to assets/ and rewrites the references.
-   Only index.html and the JS/CSS it loads are copied; manifest.json and content/ are served as they are. */
+   Only index.html, the favicon and the JS/CSS it loads are copied; manifest.json and content/ are served as they are. */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -10,10 +10,13 @@ rmSync(dst, { recursive: true, force: true });
 mkdirSync(dst);
 
 const rewrite = (s) => s.replaceAll('./_next/', './assets/');
+/* the favicon (app/icon.svg) is linked from the site root; make it relative like the other assets */
+const rewriteHtml = (s) => rewrite(s).replaceAll('href="/icon.svg', 'href="./icon.svg');
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 
-writeFileSync(join(dst, 'index.html'), rewrite(readFileSync(join(src, 'index.html'), 'utf8')));
-const files = ['index.html'];
+writeFileSync(join(dst, 'index.html'), rewriteHtml(readFileSync(join(src, 'index.html'), 'utf8')));
+cpSync(join(src, 'icon.svg'), join(dst, 'icon.svg'));
+const files = ['index.html', 'icon.svg'];
 for (const f of walk(join(src, '_next/static/chunks'))) {
   const out = join(dst, 'assets', relative(join(src, '_next'), f));
   mkdirSync(join(out, '..'), { recursive: true });

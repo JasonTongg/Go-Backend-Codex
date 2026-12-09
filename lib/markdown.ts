@@ -6,6 +6,14 @@ import { slug } from './docs.ts';
 
 export type TocItem = { id: string; text: string; sub: boolean };
 
+/* Lucide "copy" and "check" icons for the code-block Copy button. This HTML is built as a string,
+   so the icons are inlined here with the same drawing lucide-react uses. The check shows once copied. */
+const svg = (cls: string, body: string) =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const COPY_ICONS =
+  svg('i-copy', '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>') +
+  svg('i-done', '<path d="M20 6 9 17l-5-5"/>');
+
 function parse(md: string) {
   const html = DOMPurify.sanitize(marked.parse(md, { gfm: true, async: false }) as string);
   return new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html').body.firstElementChild as HTMLElement;
@@ -49,7 +57,10 @@ export function renderDoc(md: string, copyLabel: string): { html: string; toc: T
     const b = doc.createElement('button');
     b.className = 'copy';
     b.type = 'button';
-    b.textContent = copyLabel;
+    b.innerHTML = COPY_ICONS;
+    const label = doc.createElement('span');
+    label.textContent = copyLabel;
+    b.append(label);
     w.append(b);
   });
   const used: Record<string, number> = {},

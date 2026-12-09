@@ -6,7 +6,7 @@ import { colTitle, href, pgTitle, type Col, type Page } from '@/lib/docs';
 import { clip, others, qterms, retrieve, secTitle, type Hit } from '@/lib/ask';
 import { renderAnswer } from '@/lib/markdown';
 import { snip } from '@/lib/search';
-import { CloseIcon, PlusIcon } from './icons';
+import { ArrowRight, ChevronRight, Plus, X } from 'lucide-react';
 import { cx } from './cx';
 
 /* shared class lists */
@@ -95,10 +95,10 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
       <div className="flex items-center gap-2 border-b border-line py-3 pr-3 pl-4">
         <b className="flex-1 font-display text-[16px] leading-[1.2] font-semibold">{a.title}</b>
         <button className={HEAD_BTN} type="button" title={a.newc} aria-label={a.newc} onClick={() => { setLog([]); box.current?.focus(); }}>
-          <PlusIcon className="h-4 w-4" />
+          <Plus className="h-4 w-4" aria-hidden />
         </button>
         <button className={HEAD_BTN} type="button" title={a.close} aria-label={a.close} onClick={onClose}>
-          <CloseIcon className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden />
         </button>
       </div>
       <div className="flex-1 overflow-auto p-4" onClick={onLink}>
@@ -145,13 +145,15 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
                     <div className="mx-0 mt-0 mb-2 flex flex-wrap items-center gap-x-[6px] gap-y-1 text-[13px] text-mute" style={e.best.p.col.style}>
                       <i className="h-[9px] w-[9px] flex-none rounded-[2px] bg-acc" />
                       <b className="font-semibold text-acc-ink">{colTitle(e.best.p.col, lang)}</b>
-                      <span>› {pgTitle(e.best.p, lang)}</span>
+                      <ChevronRight className="h-3 w-3" aria-hidden />
+                      <span>{pgTitle(e.best.p, lang)}</span>
                     </div>
                     <h4 className="mx-0 mt-0 mb-2 font-display text-[16px] leading-[1.3] font-semibold">{secTitle(e.best, lang)}</h4>
                     <div className="md answer mx-0 mt-0 mb-2 text-[15px] wrap-anywhere" dangerouslySetInnerHTML={{ __html: e.html || '' }} />
                     {e.cut && <p className={cx(HINT, 'mx-0 mt-2 mb-0')}>{a.cut}</p>}
                     <SecLink r={e.best} className={GO}>
-                      {a.open2} →
+                      {a.open2}
+                      <ArrowRight className="h-4 w-4" aria-hidden />
                     </SecLink>
                   </div>
                   {!!e.more?.length && (

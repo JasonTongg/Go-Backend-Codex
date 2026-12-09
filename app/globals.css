@@ -176,10 +176,21 @@ body {
     @apply m-0 overflow-x-auto rounded-[10px] border border-t-[3px] border-line border-t-acc bg-code px-[18px] py-4 font-mono text-[14px] leading-[1.6] [tab-size:4];
   }
   .md .lang-tag {
-    @apply absolute top-[9px] right-[84px] font-mono text-[12px] leading-[normal] text-mute;
+    @apply absolute top-[9px] right-[96px] font-mono text-[12px] leading-[normal] text-mute;
   }
   .md .copy {
-    @apply absolute top-[7px] right-[7px] h-7 cursor-pointer rounded-[7px] border border-line bg-bg px-[10px] text-[12px] hover:border-acc hover:text-acc-ink;
+    @apply absolute top-[7px] right-[7px] inline-flex h-7 cursor-pointer items-center gap-[5px] rounded-[7px] border border-line bg-bg px-[9px] text-[12px] leading-none hover:border-acc hover:text-acc-ink;
+  }
+  .md .copy svg {
+    @apply h-[13px] w-[13px] flex-none;
+  }
+  /* lib/markdown.ts puts a copy icon and a check icon in the button; .done swaps them */
+  .md .copy .i-done,
+  .md .copy.done .i-copy {
+    @apply hidden;
+  }
+  .md .copy.done .i-done {
+    @apply block text-acc-ink;
   }
 
   .md .tbl {
