@@ -266,8 +266,8 @@ export default function Codex() {
       <div className="grid grid-cols-[280px_minmax(0,1fr)] max-tablet:grid-cols-[minmax(0,1fr)]">
         <nav
           className={cx(
-            'sticky top-[calc(60px_+_env(safe-area-inset-top,0px))] h-[calc(100vh_-_60px_-_env(safe-area-inset-top,0px))] overflow-auto border-r border-line bg-transparent pt-4 pr-3 pb-10 pl-[max(12px,env(safe-area-inset-left,0px))]',
-            'max-tablet:fixed max-tablet:bottom-0 max-tablet:bg-bg max-tablet:left-0 max-tablet:z-25 max-tablet:h-auto max-tablet:w-[min(300px,86vw)] max-tablet:transition-transform max-tablet:duration-200 motion-reduce:transition-none',
+            'sticky top-[calc(60px_+_env(safe-area-inset-top,0px))] h-[calc(100vh_-_104px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))] overflow-auto border-r border-line bg-transparent pt-4 pr-3 pb-10 pl-[max(12px,env(safe-area-inset-left,0px))]',
+            'max-tablet:fixed max-tablet:bottom-[calc(44px_+_env(safe-area-inset-bottom,0px))] max-tablet:bg-bg max-tablet:left-0 max-tablet:z-25 max-tablet:h-auto max-tablet:w-[min(300px,86vw)] max-tablet:transition-transform max-tablet:duration-200 motion-reduce:transition-none',
             drawer ? 'max-tablet:translate-x-0' : 'max-tablet:-translate-x-[105%]',
           )}
         >
@@ -331,11 +331,11 @@ export default function Codex() {
           className={drawer ? 'hidden max-tablet:fixed max-tablet:inset-0 max-tablet:z-24 max-tablet:block max-tablet:bg-black/35' : 'hidden'}
           onClick={() => setDrawer(false)}
         />
-        <main className="pt-8 pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pb-10 pl-[max(5vw,16px)]">
+        <main className="pt-8 pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pb-[calc(40px_+_44px_+_env(safe-area-inset-bottom,0px))] pl-[max(5vw,16px)]">
           {main}
-          <Credit lang={lang} />
         </main>
       </div>
+      <Credit lang={lang} />
       {docs && (
         <AskPanel
           lang={lang}

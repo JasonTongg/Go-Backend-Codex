@@ -1,4 +1,7 @@
 /* Footer on every page: who made the site, with LinkedIn and GitHub links.
+   It is fixed to the bottom of the window, so it is always visible without scrolling.
+   It is 44px tall (plus the phone's bottom safe area); Codex.tsx leaves that much room
+   under the page and the sidebar, so nothing hides behind it.
    lucide-react has no brand logos, so the two marks are drawn here. */
 import { Heart } from 'lucide-react';
 import { T, type Lang } from '@/lib/i18n';
@@ -26,11 +29,11 @@ const LinkedinMark = () => (
 );
 
 const LINK =
-  'inline-flex items-center gap-[6px] rounded-lg border border-line px-[10px] py-[5px] text-[13px] font-semibold text-ink no-underline hover:border-brand hover:text-brand';
+  'inline-flex items-center gap-[6px] rounded-lg border border-line px-[9px] py-[3px] text-[13px] font-semibold text-ink no-underline hover:border-brand hover:text-brand max-phone:px-[7px] max-phone:py-[5px]';
 
 export default function Credit({ lang }: { lang: Lang }) {
   return (
-    <footer className="mx-auto mt-16 flex max-w-[1040px] flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-6 text-[14px] text-mute">
+    <footer className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(44px_+_env(safe-area-inset-bottom,0px))] items-center justify-center gap-x-3 border-t border-line bg-bg/75 pr-[max(16px,env(safe-area-inset-right,0px))] pb-[env(safe-area-inset-bottom,0px)] pl-[max(16px,env(safe-area-inset-left,0px))] text-[13px] whitespace-nowrap text-mute backdrop-blur-md max-narrow:gap-x-2">
       <span className="group inline-flex items-center gap-[5px]">
         {T[lang].made}
         <Heart
@@ -40,13 +43,13 @@ export default function Credit({ lang }: { lang: Lang }) {
         />
         {T[lang].by} <b className="font-semibold text-ink">{AUTHOR.name}</b>
       </span>
-      <a className={LINK} href={AUTHOR.linkedin} target="_blank" rel="noopener noreferrer">
+      <a className={LINK} href={AUTHOR.linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
         <LinkedinMark />
-        LinkedIn
+        <span className="max-phone:hidden">LinkedIn</span>
       </a>
-      <a className={LINK} href={AUTHOR.github} target="_blank" rel="noopener noreferrer">
+      <a className={LINK} href={AUTHOR.github} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
         <GithubMark />
-        GitHub
+        <span className="max-phone:hidden">GitHub</span>
       </a>
     </footer>
   );
