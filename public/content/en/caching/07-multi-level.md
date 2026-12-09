@@ -2,10 +2,14 @@ Caches can be stacked in **layers**, like several filters in a row. A request is
 
 The rule: a layer closer to the front is faster, but less shared (used by only one browser or one application instance).
 
-```text
-browser / CDN   ──miss──▶  L1: process memory  ──miss──▶  L2: Redis  ──miss──▶  database
- (HTTP headers)             (~100 ns, per instance)        (~0.5 ms, shared)      (source of truth)
-```
+| Order | Layer | Notes |
+| --- | --- | --- |
+| 1 | Browser / CDN | controlled with HTTP headers |
+| 2 | L1: process memory | ~100 ns, per instance |
+| 3 | L2: Redis | ~0.5 ms, shared between instances |
+| 4 | Database | source of truth |
+
+A request is checked starting from layer 1. On a **miss** it moves on to the next layer, all the way to the database.
 
 | Layer | Speed | Shared between instances | Survives a restart | Invalidation |
 | --- | --- | --- | --- | --- |

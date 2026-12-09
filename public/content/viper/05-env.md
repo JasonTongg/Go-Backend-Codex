@@ -27,12 +27,12 @@ Ada tiga baris di sana:
 
 Begini cara Viper mengubah key menjadi nama env var:
 
-```text
-key           : database.max_open_conns
-replacer . → _: database_max_open_conns
-huruf besar   : DATABASE_MAX_OPEN_CONNS
-+ prefix      : TOKO_DATABASE_MAX_OPEN_CONNS
-```
+| Langkah | Hasil |
+| --- | --- |
+| key aslinya | `database.max_open_conns` |
+| replacer `.` → `_` | `database_max_open_conns` |
+| huruf besar | `DATABASE_MAX_OPEN_CONNS` |
+| + prefix | `TOKO_DATABASE_MAX_OPEN_CONNS` |
 
 Hal yang perlu diketahui:
 

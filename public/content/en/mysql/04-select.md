@@ -176,11 +176,11 @@ SELECT * FROM payments ORDER BY id LIMIT 3, 3;                -- same: LIMIT off
 
 Pagination formula: `LIMIT size OFFSET (page - 1) * size`. Example with 10 rows per page:
 
-```text
-page 1 → LIMIT 10 OFFSET 0   (rows 1–10)
-page 2 → LIMIT 10 OFFSET 10  (rows 11–20)
-page 3 → LIMIT 10 OFFSET 20  (rows 21–30)
-```
+| Page | Query | Rows returned |
+| --- | --- | --- |
+| 1 | `LIMIT 10 OFFSET 0` | 1–10 |
+| 2 | `LIMIT 10 OFFSET 10` | 11–20 |
+| 3 | `LIMIT 10 OFFSET 20` | 21–30 |
 
 Always use `ORDER BY` on a unique column (such as `id`). If the order is not fixed, rows can show up twice or be skipped on the next page. For large tables, see *keyset pagination* in chapter 16.
 

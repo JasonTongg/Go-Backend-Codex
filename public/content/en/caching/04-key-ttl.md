@@ -166,11 +166,11 @@ rdb.Incr(ctx, "shop:products:ver")
 
 An example flow:
 
-```text
-version = 3  → read key  shop:products:list:v1:3:cat=5:page=1
-product changes → INCR → version = 4
-version = 4  → read key  shop:products:list:v1:4:cat=5:page=1  (not there yet → miss → load fresh)
-```
+| Event | Version | Key that is read |
+| --- | --- | --- |
+| Read the product list | 3 | `shop:products:list:v1:3:cat=5:page=1` |
+| Product changes → `INCR` | 4 | (no read) |
+| Read the list again | 4 | `shop:products:list:v1:4:cat=5:page=1`: not there yet → miss → load fresh |
 
 The cost: one extra `GET` on every read (to fetch the version number). You can avoid it with `MGet` or a pipeline (sending several commands at once), or by keeping the version number in local memory for a few seconds.
 

@@ -8,13 +8,15 @@ How it works in Redis:
 
 An example with a limit of 3 per window:
 
-```text
-limit 3 per window
-                window 1                          window 2
-request   #1   #2   #3   #4   #5        |   #6   #7 ...
-counter    1    2    3    4    5        |    1    2
-result     ✓    ✓    ✓    ✗    ✗        |    ✓    ✓
-```
+| Request | Window | Counter | Result |
+| --- | --- | --- | --- |
+| #1 | 1 | 1 | ✓ allowed |
+| #2 | 1 | 2 | ✓ allowed |
+| #3 | 1 | 3 | ✓ allowed |
+| #4 | 1 | 4 | ✗ rejected (over the limit of 3) |
+| #5 | 1 | 5 | ✗ rejected |
+| #6 | 2 | 1 | ✓ allowed (new window, the counter starts again at 1) |
+| #7 | 2 | 2 | ✓ allowed |
 
 Requests #4 and #5 are rejected because the counter is already past 3. In window 2, the counter starts from 1 again.
 

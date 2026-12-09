@@ -82,10 +82,11 @@ Artinya: "tidak ada baris di daftar tamu yang cocok untuk kombinasi alamat, user
 
 Di MySQL, `GRANT SELECT ON db.* TO user` biasanya sudah cukup. Di PostgreSQL ada **beberapa lapis pintu**, dan user harus punya kunci di setiap lapis:
 
-```text
-CONNECT ke database  →  USAGE di schema  →  hak di tabel (SELECT, INSERT, ...) dan sequence
-   (pintu gedung)        (pintu lantai)        (pintu ruangan)
-```
+| Urutan | Hak | Di tingkat | Ibarat |
+| --- | --- | --- | --- |
+| 1 | `CONNECT` | database | pintu gedung |
+| 2 | `USAGE` | schema | pintu lantai |
+| 3 | `SELECT`, `INSERT`, ... | tabel dan sequence | pintu ruangan |
 
 Kalau satu lapis tidak diberi, user tetap ditolak walaupun lapis lain sudah diberi. Contohnya, punya `SELECT` di tabel tapi tidak punya `USAGE` di schema-nya: tetap `permission denied`.
 

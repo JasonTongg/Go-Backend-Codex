@@ -176,11 +176,11 @@ SELECT * FROM payments ORDER BY id LIMIT 3, 3;                -- sama: LIMIT off
 
 Rumus pagination: `LIMIT ukuran OFFSET (halaman - 1) * ukuran`. Contoh dengan 10 baris per halaman:
 
-```text
-halaman 1 → LIMIT 10 OFFSET 0   (baris 1–10)
-halaman 2 → LIMIT 10 OFFSET 10  (baris 11–20)
-halaman 3 → LIMIT 10 OFFSET 20  (baris 21–30)
-```
+| Halaman | Query | Baris yang diambil |
+| --- | --- | --- |
+| 1 | `LIMIT 10 OFFSET 0` | 1–10 |
+| 2 | `LIMIT 10 OFFSET 10` | 11–20 |
+| 3 | `LIMIT 10 OFFSET 20` | 21–30 |
 
 Selalu pakai `ORDER BY` dengan kolom yang unik (misalnya `id`). Kalau urutannya tidak pasti, baris bisa muncul dua kali atau malah terlewat di halaman berikutnya. Untuk tabel besar, lihat *keyset pagination* di bab 16.
 

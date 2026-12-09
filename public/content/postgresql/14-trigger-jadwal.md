@@ -360,10 +360,10 @@ SELECT cron.unschedule('cleanup-test-payments');                       -- hapus 
 
 Format jadwalnya sama dengan cron Linux: menit, jam, tanggal, bulan, hari dalam minggu.
 
-```text
-'0 2 * * *'     → setiap hari jam 02:00
-'*/15 * * * *'  → setiap 15 menit
-```
+| Jadwal | Artinya |
+| --- | --- |
+| `'0 2 * * *'` | setiap hari jam 02:00 |
+| `'*/15 * * * *'` | setiap 15 menit |
 
 `cron.job` berisi daftar jadwal, `cron.job_run_details` berisi riwayat jalannya (berhasil atau gagal).
 

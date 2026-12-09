@@ -284,12 +284,12 @@ if errors.Is(err, gorm.ErrForeignKeyViolated) {
 
 Hasil tes `TranslateError`:
 
-```text
-MySQL 1062       → gorm.ErrDuplicatedKey       ✓
-PostgreSQL 23505 → gorm.ErrDuplicatedKey       ✓
-MySQL 1452       → gorm.ErrForeignKeyViolated  ✓
-PostgreSQL 23503 → gorm.ErrForeignKeyViolated  ✓
-```
+| Database | Kode error | Diterjemahkan jadi | Hasil tes |
+| --- | --- | --- | --- |
+| MySQL | 1062 | `gorm.ErrDuplicatedKey` | ✓ |
+| PostgreSQL | 23505 | `gorm.ErrDuplicatedKey` | ✓ |
+| MySQL | 1452 | `gorm.ErrForeignKeyViolated` | ✓ |
+| PostgreSQL | 23503 | `gorm.ErrForeignKeyViolated` | ✓ |
 
 ## 9. Kode sama, hasil bisa beda
 

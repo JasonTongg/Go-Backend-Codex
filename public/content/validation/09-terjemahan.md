@@ -44,10 +44,10 @@ func setup() {
 
 `en` dan `id` adalah **nama package** dari baris `import` di atas, bukan variabel. Di Go, nama package diambil dari bagian terakhir path import:
 
-```text
-import "github.com/go-playground/locales/en"   →  dipakai sebagai  en.New()
-import "github.com/go-playground/locales/id"   →  dipakai sebagai  id.New()
-```
+| Baris import | Nama package | Dipakai sebagai |
+| --- | --- | --- |
+| `import "github.com/go-playground/locales/en"` | `en` | `en.New()` |
+| `import "github.com/go-playground/locales/id"` | `id` | `id.New()` |
 
 `en.New()` dan `id.New()` membuat "aturan bahasa" untuk Inggris dan Indonesia. Hasilnya dimasukkan ke `ut.New(...)`.
 

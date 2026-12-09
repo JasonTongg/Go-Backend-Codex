@@ -287,14 +287,14 @@ Cara kerjanya dua bagian:
 
 Contoh deret tanggal, baris yang dihasilkan di setiap putaran:
 
-```text
-anchor     → 2026-03-01
-putaran 1  → 2026-03-02   (03-01 < 03-07, lanjut)
-putaran 2  → 2026-03-03
-...
-putaran 6  → 2026-03-07
-putaran 7  → tidak ada baris baru (03-07 tidak < 03-07), berhenti
-```
+| Putaran | Baris baru | Keterangan |
+| --- | --- | --- |
+| anchor | 2026-03-01 | titik awal |
+| 1 | 2026-03-02 | 03-01 < 03-07, lanjut |
+| 2 | 2026-03-03 | |
+| … | … | |
+| 6 | 2026-03-07 | |
+| 7 | (tidak ada) | 03-07 tidak < 03-07, berhenti |
 
 Lalu deret tanggal itu di-`LEFT JOIN` ke `orders`, supaya hari tanpa order tetap muncul dengan revenue 0 (laporan tidak bolong).
 

@@ -8,13 +8,15 @@ Cara kerjanya di Redis:
 
 Contoh dengan batas 3 per window:
 
-```text
-batas 3 per window
-                window 1                          window 2
-request   #1   #2   #3   #4   #5        |   #6   #7 ...
-counter    1    2    3    4    5        |    1    2
-hasil      ✓    ✓    ✓    ✗    ✗        |    ✓    ✓
-```
+| Request | Window | Counter | Hasil |
+| --- | --- | --- | --- |
+| #1 | 1 | 1 | ✓ diterima |
+| #2 | 1 | 2 | ✓ diterima |
+| #3 | 1 | 3 | ✓ diterima |
+| #4 | 1 | 4 | ✗ ditolak (lewat batas 3) |
+| #5 | 1 | 5 | ✗ ditolak |
+| #6 | 2 | 1 | ✓ diterima (window baru, counter mulai lagi dari 1) |
+| #7 | 2 | 2 | ✓ diterima |
 
 Request #4 dan #5 ditolak karena counter sudah lewat 3. Di window 2, counter mulai dari 1 lagi.
 

@@ -45,29 +45,47 @@ Tabel penghubung juga bisa membawa data sendiri. `order_details (order_id, produ
 
 `JOIN` menempelkan baris dari dua tabel berdasarkan kolom penghubung. Bedanya ada di apa yang terjadi pada baris yang **tidak punya pasangan**.
 
-```text
-A INNER JOIN B   → hanya baris yang punya pasangan di kedua tabel
-A LEFT JOIN B    → semua baris A, kolom B diisi NULL kalau tidak ada pasangan
-A RIGHT JOIN B   → kebalikan LEFT JOIN (jarang dipakai, tukar urutan tabel saja)
-A CROSS JOIN B   → semua kombinasi (jumlah A × jumlah B baris)
-```
+| Jenis | Baris yang muncul |
+| --- | --- |
+| `A INNER JOIN B` | hanya baris yang punya pasangan di kedua tabel |
+| `A LEFT JOIN B` | semua baris A, kolom B diisi `NULL` kalau tidak ada pasangan |
+| `A RIGHT JOIN B` | kebalikan `LEFT JOIN` (jarang dipakai, tukar urutan tabel saja) |
+| `A CROSS JOIN B` | semua kombinasi (jumlah A × jumlah B baris) |
 
 Contoh dengan data kecil:
 
-```text
-merchants            payments
-id | name            id | merchant_id | amount
-1  | Toko A          10 | 1           | 1000
-2  | Toko B          11 | 1           | 2000
-3  | Toko C          12 | 2           | 1500
+Tabel `merchants`:
 
-merchants INNER JOIN payments      merchants LEFT JOIN payments
-name   | amount                    name   | amount
-Toko A | 1000                      Toko A | 1000
-Toko A | 2000                      Toko A | 2000
-Toko B | 1500                      Toko B | 1500
-                                   Toko C | NULL
-```
+| id | name |
+| --- | --- |
+| 1 | Toko A |
+| 2 | Toko B |
+| 3 | Toko C |
+
+Tabel `payments`:
+
+| id | merchant_id | amount |
+| --- | --- | --- |
+| 10 | 1 | 1000 |
+| 11 | 1 | 2000 |
+| 12 | 2 | 1500 |
+
+Hasil `merchants INNER JOIN payments` (Toko C tidak muncul karena tidak punya payment):
+
+| name | amount |
+| --- | --- |
+| Toko A | 1000 |
+| Toko A | 2000 |
+| Toko B | 1500 |
+
+Hasil `merchants LEFT JOIN payments` (Toko C tetap muncul, `amount`-nya `NULL`):
+
+| name | amount |
+| --- | --- |
+| Toko A | 1000 |
+| Toko A | 2000 |
+| Toko B | 1500 |
+| Toko C | NULL |
 
 Toko C belum punya pembayaran. Di `INNER JOIN` dia hilang, di `LEFT JOIN` dia tetap muncul dengan kolom dari `payments` berisi `NULL`.
 

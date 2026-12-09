@@ -262,13 +262,20 @@ FROM products;
 
 The difference shows in the result:
 
-```text
-GROUP BY                         window function
-category_id | AVG(price)         id | name   | category_id | price | avg_category_price
-1           | 15000              1  | Pencil | 1           | 10000 | 15000
-2           | 50000              2  | Pen    | 1           | 20000 | 15000
-                                 3  | Bag    | 2           | 50000 | 50000
-```
+Result of `GROUP BY` (rows are merged, one row per category):
+
+| category_id | `AVG(price)` |
+| --- | --- |
+| 1 | 15000 |
+| 2 | 50000 |
+
+Result of the window function (every row stays, with the average attached to each one):
+
+| id | name | category_id | price | avg_category_price |
+| --- | --- | --- | --- | --- |
+| 1 | Pencil | 1 | 10000 | 15000 |
+| 2 | Pen | 1 | 20000 | 15000 |
+| 3 | Bag | 2 | 50000 | 50000 |
 
 - `GROUP BY`: one row per category. The product details are gone.
 - Window function: every product is still shown, plus a column with its category average.
@@ -420,12 +427,11 @@ As soon as there is an `ORDER BY` inside `OVER`, `SUM` becomes cumulative: it ad
 
 Example result for one user:
 
-```text
-ordered_at | total_amount | user_running_total
-1 Jan      | 100          | 100
-5 Jan      | 50           | 150
-9 Jan      | 30           | 180
-```
+| ordered_at | total_amount | user_running_total |
+| --- | --- | --- |
+| 1 Jan | 100 | 100 |
+| 5 Jan | 50 | 150 |
+| 9 Jan | 30 | 180 |
 
 > **The running total trap.** With `ORDER BY`, the default frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. That means rows with the **same** `ORDER BY` value (for example two orders in the same second) are treated as one group, so the running total jumps for all of them at once instead of growing one by one. To make it grow row by row, add a unique column to the ordering (`ORDER BY ordered_at, id`) or write the frame explicitly: `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.
 

@@ -360,10 +360,10 @@ SELECT cron.unschedule('cleanup-test-payments');                       -- remove
 
 The schedule format is the same as Linux cron: minute, hour, day of month, month, day of week.
 
-```text
-'0 2 * * *'     → every day at 02:00
-'*/15 * * * *'  → every 15 minutes
-```
+| Schedule | Meaning |
+| --- | --- |
+| `'0 2 * * *'` | every day at 02:00 |
+| `'*/15 * * * *'` | every 15 minutes |
 
 `cron.job` holds the list of schedules, `cron.job_run_details` holds the run history (succeeded or failed).
 

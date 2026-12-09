@@ -166,11 +166,11 @@ rdb.Incr(ctx, "shop:products:ver")
 
 Contoh alurnya:
 
-```text
-versi = 3  → baca key  shop:products:list:v1:3:cat=5:page=1
-produk berubah → INCR → versi = 4
-versi = 4  → baca key  shop:products:list:v1:4:cat=5:page=1  (belum ada → miss → muat baru)
-```
+| Kejadian | Versi | Key yang dibaca |
+| --- | --- | --- |
+| Baca daftar produk | 3 | `shop:products:list:v1:3:cat=5:page=1` |
+| Produk berubah → `INCR` | 4 | (tidak membaca) |
+| Baca daftar lagi | 4 | `shop:products:list:v1:4:cat=5:page=1`: belum ada → miss → muat baru |
 
 Biayanya: satu `GET` tambahan setiap kali membaca (untuk mengambil nomor versi). Ini bisa dihindari dengan `MGet` atau pipeline (mengirim beberapa perintah sekaligus), atau dengan menyimpan nomor versi di memori lokal selama beberapa detik.
 

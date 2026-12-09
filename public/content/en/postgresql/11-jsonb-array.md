@@ -182,11 +182,10 @@ SELECT row_to_json(p) FROM payments p LIMIT 1;   -- one row as one JSON object
 
 Example result of "array → rows" for the first payment (`tags: ["promo", "new"]`):
 
-```text
-id | tag
- 1 | promo
- 1 | new
-```
+| id | tag |
+| --- | --- |
+| 1 | promo |
+| 1 | new |
 
 ## JSONB indexes
 

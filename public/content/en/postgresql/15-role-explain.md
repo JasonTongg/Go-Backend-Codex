@@ -82,10 +82,11 @@ It means: "no line on the guest list matches this combination of address, user, 
 
 In MySQL, `GRANT SELECT ON db.* TO user` is usually enough. PostgreSQL has **several layers of doors**, and a user needs a key for each layer:
 
-```text
-CONNECT on the database  →  USAGE on the schema  →  privileges on tables (SELECT, INSERT, ...) and sequences
-   (building door)            (floor door)             (room door)
-```
+| Order | Privilege | On | Like |
+| --- | --- | --- | --- |
+| 1 | `CONNECT` | the database | the building door |
+| 2 | `USAGE` | the schema | the floor door |
+| 3 | `SELECT`, `INSERT`, ... | tables and sequences | the room door |
 
 If one layer is missing, the user is still refused even when the other layers are granted. For example, having `SELECT` on a table but no `USAGE` on its schema: still `permission denied`.
 

@@ -308,10 +308,10 @@ If the data comes from an HTML form and fields use the `form:"email"` tag, chang
 
 Not all user data arrives as JSON. Sometimes it comes in the **URL**, and usually it is just one value:
 
-```text
-GET /users/42                        ← id = "42"
-GET /products?page=2&search=mouse    ← page = "2", search = "mouse"
-```
+| Request | Values it carries |
+| --- | --- |
+| `GET /users/42` | `id` = `"42"` |
+| `GET /products?page=2&search=mouse` | `page` = `"2"`, `search` = `"mouse"` |
 
 In Go, those values are read one at a time:
 

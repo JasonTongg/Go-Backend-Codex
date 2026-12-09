@@ -44,10 +44,10 @@ func setup() {
 
 `en` and `id` are **package names** from the `import` lines above, not variables. In Go, a package name comes from the last part of the import path:
 
-```text
-import "github.com/go-playground/locales/en"   →  used as  en.New()
-import "github.com/go-playground/locales/id"   →  used as  id.New()
-```
+| Import line | Package name | Used as |
+| --- | --- | --- |
+| `import "github.com/go-playground/locales/en"` | `en` | `en.New()` |
+| `import "github.com/go-playground/locales/id"` | `id` | `id.New()` |
 
 `en.New()` and `id.New()` create the "language rules" for English and Indonesian. The results are passed into `ut.New(...)`.
 

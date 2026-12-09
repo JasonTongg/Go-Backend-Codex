@@ -2,12 +2,12 @@ Fixed window punya masalah burst di pergantian window: user bisa lolos sampai 2�
 
 Bedanya, jendelanya tidak dipotong per menit seperti 10:00–10:01. Jendelanya selalu "N detik terakhir dari sekarang", dan ikut bergeser setiap saat.
 
-```text
-batas 100 per menit, jendela = 60 detik terakhir
+Contoh dengan batas 100 per menit (jendela = 60 detik terakhir):
 
-jam 10:00:30  → yang dihitung: request dari 09:59:30 sampai 10:00:30
-jam 10:00:31  → yang dihitung: request dari 09:59:31 sampai 10:00:31
-```
+| Sekarang jam | Request yang dihitung |
+| --- | --- |
+| 10:00:30 | dari 09:59:30 sampai 10:00:30 |
+| 10:00:31 | dari 09:59:31 sampai 10:00:31 |
 
 Ada dua versi:
 

@@ -27,12 +27,12 @@ There are three lines there:
 
 Here is how Viper turns a key into an env var name:
 
-```text
-key           : database.max_open_conns
-replacer . → _: database_max_open_conns
-uppercase     : DATABASE_MAX_OPEN_CONNS
-+ prefix      : TOKO_DATABASE_MAX_OPEN_CONNS
-```
+| Step | Result |
+| --- | --- |
+| the original key | `database.max_open_conns` |
+| replacer `.` → `_` | `database_max_open_conns` |
+| uppercase | `DATABASE_MAX_OPEN_CONNS` |
+| + prefix | `TOKO_DATABASE_MAX_OPEN_CONNS` |
 
 Things to know:
 

@@ -2,12 +2,12 @@ A fixed window has a burst problem at the window boundary: a user can get up to 
 
 The difference is that the window isn't cut per minute like 10:00–10:01. The window is always "the last N seconds from now", and it moves along all the time.
 
-```text
-limit 100 per minute, window = the last 60 seconds
+An example with a limit of 100 per minute (window = the last 60 seconds):
 
-at 10:00:30  → counted: requests from 09:59:30 to 10:00:30
-at 10:00:31  → counted: requests from 09:59:31 to 10:00:31
-```
+| Time now | Requests that are counted |
+| --- | --- |
+| 10:00:30 | from 09:59:30 to 10:00:30 |
+| 10:00:31 | from 09:59:31 to 10:00:31 |
 
 There are two versions:
 

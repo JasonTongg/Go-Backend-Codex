@@ -2,10 +2,14 @@ Cache bisa disusun **berlapis**, seperti beberapa lapis penyaring. Request dicek
 
 Aturannya: lapisan yang lebih depan lebih cepat, tapi lebih sedikit dibagi (hanya dipakai oleh satu browser atau satu instance aplikasi).
 
-```text
-browser / CDN   ──miss──▶  L1: memori proses  ──miss──▶  L2: Redis  ──miss──▶  database
- (header HTTP)              (~100 ns, per instance)       (~0,5 ms, dibagi)      (sumber kebenaran)
-```
+| Urutan | Lapisan | Keterangan |
+| --- | --- | --- |
+| 1 | Browser / CDN | diatur lewat header HTTP |
+| 2 | L1: memori proses | ~100 ns, per instance |
+| 3 | L2: Redis | ~0,5 ms, dibagi antar instance |
+| 4 | Database | sumber kebenaran |
+
+Permintaan dicek mulai dari lapisan 1. Kalau **miss**, lanjut ke lapisan berikutnya, sampai ke database.
 
 | Lapisan | Kecepatan | Dibagi antar instance | Bertahan saat restart | Invalidasi |
 | --- | --- | --- | --- | --- |

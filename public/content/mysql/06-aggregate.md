@@ -40,13 +40,20 @@ Perbedaan `COUNT(*)` dan `COUNT(kolom)` terlihat sepele, tapi sangat menentukan 
 
 Ilustrasi dengan tabel `payments` kecil:
 
-```text
-payments                          hasil GROUP BY merchant_id
-id | merchant_id | amount         merchant_id | COUNT(*) | SUM(amount)
-1  | 1           | 1000           1           | 2        | 3000
-2  | 1           | 2000           2           | 1        | 1500
-3  | 2           | 1500
-```
+Isi tabel `payments`:
+
+| id | merchant_id | amount |
+| --- | --- | --- |
+| 1 | 1 | 1000 |
+| 2 | 1 | 2000 |
+| 3 | 2 | 1500 |
+
+Hasil `GROUP BY merchant_id`:
+
+| merchant_id | `COUNT(*)` | `SUM(amount)` |
+| --- | --- | --- |
+| 1 | 2 | 3000 |
+| 2 | 1 | 1500 |
 
 Baris id 1 dan 2 punya `merchant_id` yang sama, jadi digabung menjadi satu kelompok.
 

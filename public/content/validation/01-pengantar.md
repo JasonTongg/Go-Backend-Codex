@@ -308,10 +308,10 @@ Kalau data datang dari form HTML dan field memakai tag `form:"email"`, ganti `"j
 
 Tidak semua data dari user datang sebagai JSON. Kadang datanya ikut di **alamat URL**, dan biasanya cuma satu nilai:
 
-```text
-GET /users/42                        ← id = "42"
-GET /products?page=2&search=mouse    ← page = "2", search = "mouse"
-```
+| Request | Nilai yang dibawa |
+| --- | --- |
+| `GET /users/42` | `id` = `"42"` |
+| `GET /products?page=2&search=mouse` | `page` = `"2"`, `search` = `"mouse"` |
 
 Di Go, nilai itu diambil satu per satu:
 

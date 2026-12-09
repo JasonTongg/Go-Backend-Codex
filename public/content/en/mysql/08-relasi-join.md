@@ -45,29 +45,47 @@ A junction table can also carry its own data. `order_details (order_id, product_
 
 `JOIN` sticks rows from two tables together based on a connecting column. The difference between the types is what happens to rows that **have no match**.
 
-```text
-A INNER JOIN B   → only rows that have a match in both tables
-A LEFT JOIN B    → all rows of A, B's columns filled with NULL when there is no match
-A RIGHT JOIN B   → the reverse of LEFT JOIN (rarely used, just swap the table order)
-A CROSS JOIN B   → every combination (rows of A × rows of B)
-```
+| Type | Rows in the result |
+| --- | --- |
+| `A INNER JOIN B` | only rows that have a match in both tables |
+| `A LEFT JOIN B` | all rows of A, B's columns filled with `NULL` when there is no match |
+| `A RIGHT JOIN B` | the reverse of `LEFT JOIN` (rarely used, just swap the table order) |
+| `A CROSS JOIN B` | every combination (rows of A × rows of B) |
 
 An example with small data:
 
-```text
-merchants            payments
-id | name            id | merchant_id | amount
-1  | Toko A          10 | 1           | 1000
-2  | Toko B          11 | 1           | 2000
-3  | Toko C          12 | 2           | 1500
+The `merchants` table:
 
-merchants INNER JOIN payments      merchants LEFT JOIN payments
-name   | amount                    name   | amount
-Toko A | 1000                      Toko A | 1000
-Toko A | 2000                      Toko A | 2000
-Toko B | 1500                      Toko B | 1500
-                                   Toko C | NULL
-```
+| id | name |
+| --- | --- |
+| 1 | Toko A |
+| 2 | Toko B |
+| 3 | Toko C |
+
+The `payments` table:
+
+| id | merchant_id | amount |
+| --- | --- | --- |
+| 10 | 1 | 1000 |
+| 11 | 1 | 2000 |
+| 12 | 2 | 1500 |
+
+Result of `merchants INNER JOIN payments` (Toko C is missing because it has no payment):
+
+| name | amount |
+| --- | --- |
+| Toko A | 1000 |
+| Toko A | 2000 |
+| Toko B | 1500 |
+
+Result of `merchants LEFT JOIN payments` (Toko C still shows up, with `amount` as `NULL`):
+
+| name | amount |
+| --- | --- |
+| Toko A | 1000 |
+| Toko A | 2000 |
+| Toko B | 1500 |
+| Toko C | NULL |
 
 Toko C has no payments yet. In the `INNER JOIN` it disappears, in the `LEFT JOIN` it still shows up, with the `payments` columns set to `NULL`.
 

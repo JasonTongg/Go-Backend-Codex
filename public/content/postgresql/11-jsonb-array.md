@@ -182,11 +182,10 @@ SELECT row_to_json(p) FROM payments p LIMIT 1;   -- satu baris jadi satu objek J
 
 Contoh hasil "array → baris" untuk payment pertama (`tags: ["promo", "new"]`):
 
-```text
-id | tag
- 1 | promo
- 1 | new
-```
+| id | tag |
+| --- | --- |
+| 1 | promo |
+| 1 | new |
 
 ## Index JSONB
 

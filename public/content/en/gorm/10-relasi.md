@@ -37,12 +37,14 @@ Meaning: user 50 has two addresses.
 | Belongs to | The reverse: a wallet or address belongs to 1 user | `wallets` → `users` |
 | Many to many | 1 user likes many products, 1 product is liked by many users | `users` ↔ `products` |
 
-```text
-wallets.user_id               ──►  users.id      1 user : 1 wallet
-addresses.user_id             ──►  users.id      1 user : many addresses
-user_like_product.user_id     ──►  users.id      ┐ many to many,
-user_like_product.product_id  ──►  products.id   ┘ through a join table
-```
+The connecting columns:
+
+| Column | Points to | Relation |
+| --- | --- | --- |
+| `wallets.user_id` | `users.id` | 1 user : 1 wallet |
+| `addresses.user_id` | `users.id` | 1 user : many addresses |
+| `user_like_product.user_id` | `users.id` | many to many, through a join table |
+| `user_like_product.product_id` | `products.id` | many to many, through a join table |
 
 Each arrow starts at a foreign key column and points to the table that owns it. For example, `wallets.user_id` holds an `id` from the `users` table.
 

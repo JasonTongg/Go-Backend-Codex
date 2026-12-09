@@ -287,14 +287,14 @@ It works in two parts:
 
 The date series example, the row produced in each round:
 
-```text
-anchor   → 2026-03-01
-round 1  → 2026-03-02   (03-01 < 03-07, continue)
-round 2  → 2026-03-03
-...
-round 6  → 2026-03-07
-round 7  → no new row (03-07 is not < 03-07), stop
-```
+| Round | New row | Notes |
+| --- | --- | --- |
+| anchor | 2026-03-01 | starting point |
+| 1 | 2026-03-02 | 03-01 < 03-07, continue |
+| 2 | 2026-03-03 | |
+| … | … | |
+| 6 | 2026-03-07 | |
+| 7 | (none) | 03-07 is not < 03-07, stop |
 
 Then that date series is `LEFT JOIN`ed to `orders`, so days without orders still show up with revenue 0 (no gaps in the report).
 

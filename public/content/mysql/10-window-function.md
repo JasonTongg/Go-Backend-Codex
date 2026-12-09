@@ -262,13 +262,20 @@ FROM products;
 
 Bedanya kelihatan dari hasilnya:
 
-```text
-GROUP BY                         window function
-category_id | AVG(price)         id | name   | category_id | price | avg_category_price
-1           | 15000              1  | Pensil | 1           | 10000 | 15000
-2           | 50000              2  | Pulpen | 1           | 20000 | 15000
-                                 3  | Tas    | 2           | 50000 | 50000
-```
+Hasil `GROUP BY` (baris digabung, satu baris per kategori):
+
+| category_id | `AVG(price)` |
+| --- | --- |
+| 1 | 15000 |
+| 2 | 50000 |
+
+Hasil window function (semua baris tetap ada, rata-ratanya ditempel di setiap baris):
+
+| id | name | category_id | price | avg_category_price |
+| --- | --- | --- | --- | --- |
+| 1 | Pensil | 1 | 10000 | 15000 |
+| 2 | Pulpen | 1 | 20000 | 15000 |
+| 3 | Tas | 2 | 50000 | 50000 |
 
 - `GROUP BY`: satu baris per kategori. Detail produknya hilang.
 - Window function: semua produk tetap tampil, plus kolom rata-rata kategorinya.
@@ -420,12 +427,11 @@ Begitu ada `ORDER BY` di dalam `OVER`, `SUM` berubah menjadi kumulatif: menjumla
 
 Contoh hasil untuk satu user:
 
-```text
-ordered_at | total_amount | user_running_total
-1 Jan      | 100          | 100
-5 Jan      | 50           | 150
-9 Jan      | 30           | 180
-```
+| ordered_at | total_amount | user_running_total |
+| --- | --- | --- |
+| 1 Jan | 100 | 100 |
+| 5 Jan | 50 | 150 |
+| 9 Jan | 30 | 180 |
 
 > **Jebakan running total.** Kalau ada `ORDER BY`, frame bawaannya adalah `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. Artinya, baris dengan nilai `ORDER BY` yang **sama** (misalnya dua order di detik yang sama) dianggap satu kelompok, jadi running total-nya langsung melompat bersamaan, bukan bertambah satu per satu. Supaya bertambah per baris, tambahkan kolom unik ke urutan (`ORDER BY ordered_at, id`) atau tulis frame secara eksplisit: `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.
 

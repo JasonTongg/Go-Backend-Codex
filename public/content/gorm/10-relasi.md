@@ -37,12 +37,14 @@ Artinya: user 50 punya dua alamat.
 | Belongs to | Kebalikannya: wallet atau alamat dimiliki 1 user | `wallets` → `users` |
 | Many to many | 1 user suka banyak produk, 1 produk disukai banyak user | `users` ↔ `products` |
 
-```text
-wallets.user_id               ──►  users.id      1 user : 1 wallet
-addresses.user_id             ──►  users.id      1 user : banyak address
-user_like_product.user_id     ──►  users.id      ┐ many to many,
-user_like_product.product_id  ──►  products.id   ┘ lewat tabel penghubung
-```
+Kolom penghubungnya:
+
+| Kolom | Menunjuk ke | Hubungan |
+| --- | --- | --- |
+| `wallets.user_id` | `users.id` | 1 user : 1 wallet |
+| `addresses.user_id` | `users.id` | 1 user : banyak address |
+| `user_like_product.user_id` | `users.id` | many to many, lewat tabel penghubung |
+| `user_like_product.product_id` | `products.id` | many to many, lewat tabel penghubung |
 
 Setiap panah berangkat dari kolom foreign key dan menunjuk ke tabel pemiliknya. Contohnya, `wallets.user_id` berisi `id` dari tabel `users`.
 
