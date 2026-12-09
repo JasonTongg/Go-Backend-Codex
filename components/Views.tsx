@@ -6,8 +6,16 @@ import { colShort, colTitle, groups, href, initial, norm, pgTitle, type Col, typ
 import { renderDoc } from '@/lib/markdown';
 import SearchBox from './SearchBox';
 import { AskIcon } from './icons';
+import { cx } from './cx';
 
 const num = (n: number) => String(n).padStart(2, '0');
+
+/* shared class lists */
+export const MSG = 'mx-auto my-[60px] max-w-[760px] text-mute';
+const H1 = 'mt-0 mb-6 font-display text-[clamp(30px,4vw,42px)] leading-[1.08] font-semibold tracking-[-0.02em]';
+const DOC = 'mx-auto grid max-w-[1040px] grid-cols-[minmax(0,760px)_220px] gap-14 max-wide:grid-cols-[minmax(0,760px)]';
+const CRUMB = 'mb-2 flex items-center gap-2 text-[14px] text-mute';
+const GROUP = 'mx-auto mb-[14px] max-w-[1040px] font-sans text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase';
 
 export function Home({
   lang, cols, pages, ready, onAsk, searchRef,
@@ -18,25 +26,39 @@ export function Home({
   useEffect(() => window.scrollTo(0, 0), []);
   return (
     <>
-      <section className="hh">
-        <h1 dangerouslySetInnerHTML={{ __html: t.siteHtml }} />
-        <p>{t.tag}</p>
-        <SearchBox lang={lang} pages={pages} ready={ready} placeholder={t.phHome} inputRef={searchRef} />
-        <button className="askbtn askopen" type="button" onClick={onAsk}>
-          <AskIcon mark={false} />
+      <section className="mx-auto mt-6 mb-12 max-w-[1040px]">
+        <h1
+          className="mt-0 mb-3 font-display text-[clamp(34px,5vw,48px)] leading-[1.08] font-bold tracking-[-0.02em] [&_em]:bg-[linear-gradient(transparent_58%,var(--brand-p)_58%_92%,transparent_92%)] [&_em]:px-[.08em] [&_em]:not-italic"
+          dangerouslySetInnerHTML={{ __html: t.siteHtml }}
+        />
+        <p className="m-0 max-w-[56ch] text-[18px] text-mute">{t.tag}</p>
+        <SearchBox lang={lang} pages={pages} ready={ready} placeholder={t.phHome} where="home" inputRef={searchRef} />
+        <button
+          className="mt-3 inline-flex h-11 cursor-pointer items-center gap-[6px] rounded-[9px] border border-[color:color-mix(in_srgb,var(--brand)_45%,var(--line))] bg-brand-bg px-4 font-sans text-[15px] leading-[normal] font-semibold text-brand hover:border-brand"
+          type="button"
+          onClick={onAsk}
+        >
+          <AskIcon mark={false} className="h-[18px] w-[18px]" />
           <span>{A[lang].open}</span>
         </button>
       </section>
-      {groups(cols, lang).map((g) => (
+      {groups(cols, lang).map((g, gi) => (
         <Fragment key={g.key}>
-          <h2 className="grp">{g.name}</h2>
-          <div className="shelf">
+          <h2 className={cx(GROUP, gi === 0 ? 'mt-0' : 'mt-9')}>{g.name}</h2>
+          <div className="mx-auto grid max-w-[1040px] grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
             {g.cols.map((col) => (
-              <a key={col.id} className="card" style={col.style} href={href(col.id)}>
-                <span className="tile">{initial(col, lang)}</span>
-                <h2>{colTitle(col, lang)}</h2>
-                <p className="sum">{colShort(col, lang)}</p>
-                <span className="cnt">{t.ch(col.pages.length)} →</span>
+              <a
+                key={col.id}
+                className="relative flex min-h-[190px] flex-col overflow-hidden rounded-[14px] border border-[color:color-mix(in_srgb,var(--acc)_45%,var(--line))] bg-[color:color-mix(in_srgb,var(--acc)_9%,var(--bg))] p-6 text-ink no-underline transition-[border-color,translate] duration-150 before:absolute before:inset-x-0 before:top-0 before:h-[6px] before:bg-acc hover:-translate-y-[2px] hover:border-acc hover:shadow-[0_8px_24px_color-mix(in_srgb,var(--acc)_35%,transparent)] motion-reduce:transition-none"
+                style={col.style}
+                href={href(col.id)}
+              >
+                <span className="mb-4 grid h-11 w-11 place-items-center rounded-[11px] bg-acc font-display text-[18px] leading-none font-bold text-tile-ink">
+                  {initial(col, lang)}
+                </span>
+                <h2 className="mt-0 mb-[6px] font-display text-[22px] leading-[1.2] font-semibold">{colTitle(col, lang)}</h2>
+                <p className="m-0 text-[15px] leading-[1.5] text-mute">{colShort(col, lang)}</p>
+                <span className="mt-auto pt-5 text-[14px] font-semibold text-acc-ink">{t.ch(col.pages.length)} →</span>
               </a>
             ))}
           </div>
@@ -50,18 +72,23 @@ export function Overview({ lang, col, pages }: { lang: Lang; col: Col; pages: Pa
   const t = T[lang];
   useEffect(() => window.scrollTo(0, 0), [col.id]);
   return (
-    <div className="doc" style={col.style}>
+    <div className={DOC} style={col.style}>
       <article>
-        <div className="crumb">
-          <a href="#">{t.home}</a>
+        <div className={CRUMB}>
+          <a className="font-semibold text-acc-ink no-underline" href="#">
+            {t.home}
+          </a>
         </div>
-        <h1>{colTitle(col, lang)}</h1>
+        <h1 className={H1}>{colTitle(col, lang)}</h1>
         <p>{colShort(col, lang)}</p>
-        <ol className="ov">
+        <ol className="mx-0 mt-7 mb-0 list-none border-t border-line p-0">
           {pages.filter((x) => x.col === col).map((x) => (
             <li key={x.id}>
-              <a href={href(col.id, x.id)}>
-                <span>{num(x.n)}</span>
+              <a
+                className="grid grid-cols-[44px_1fr_auto] items-center border-b border-line px-1 py-[13px] font-medium text-ink no-underline after:text-mute after:content-['→'] hover:text-acc-ink hover:after:text-acc-ink"
+                href={href(col.id, x.id)}
+              >
+                <span className="font-mono text-[13px] leading-[normal] font-semibold text-acc-ink">{num(x.n)}</span>
                 {pgTitle(x, lang)}
               </a>
             </li>
@@ -71,6 +98,9 @@ export function Overview({ lang, col, pages }: { lang: Lang; col: Col; pages: Pa
     </div>
   );
 }
+
+const PN = 'block rounded-xl border border-line px-4 py-[14px] font-medium text-ink no-underline hover:border-acc hover:text-acc-ink';
+const PN_SMALL = 'block text-[13px] font-normal text-mute';
 
 export function DocPage({
   lang, pg, pages, ready, pendingH, jumpTick,
@@ -122,44 +152,55 @@ export function DocPage({
   };
 
   return (
-    <div className="doc" style={col.style}>
+    <div className={DOC} style={col.style}>
       <article>
-        <div className="crumb">
-          <a className="chip" href={href(col.id)}>
+        <div className={CRUMB}>
+          <a
+            className="inline-flex items-center gap-[6px] font-semibold text-acc-ink no-underline before:h-[10px] before:w-[10px] before:rounded-[2px] before:bg-acc"
+            href={href(col.id)}
+          >
             {colTitle(col, lang)}
           </a>
           <span>{t.of(pg.n, list.length)}</span>
         </div>
-        <h1>{pgTitle(pg, lang)}</h1>
-        {doc && pg.fallback && <p className="note">{t.fallback}</p>}
+        <h1 className={H1}>{pgTitle(pg, lang)}</h1>
+        {doc && pg.fallback && <p className="mb-5 rounded-lg bg-brand-bg px-[14px] py-[10px] text-[14px] text-ink">{t.fallback}</p>}
         {doc ? (
           <div className="md" ref={body} onClick={onCopy} dangerouslySetInnerHTML={{ __html: doc.html }} />
         ) : (
           <div className="md">
-            <p className="msg">{t.loadingPage}</p>
+            <p className={MSG}>{t.loadingPage}</p>
           </div>
         )}
-        <nav className="pn">
+        <nav className="mt-12 grid grid-cols-2 gap-3 max-phone:grid-cols-[minmax(0,1fr)]">
           {prev && (
-            <a href={href(col.id, prev.id)}>
-              <small>{t.prev}</small>
+            <a className={PN} href={href(col.id, prev.id)}>
+              <small className={PN_SMALL}>{t.prev}</small>
               {pgTitle(prev, lang)}
             </a>
           )}
           {next && (
-            <a className="nx" href={href(col.id, next.id)}>
-              <small>{t.next}</small>
+            <a className={cx(PN, 'col-start-2 text-right max-phone:col-start-1')} href={href(col.id, next.id)}>
+              <small className={PN_SMALL}>{t.next}</small>
               {pgTitle(next, lang)}
             </a>
           )}
         </nav>
       </article>
-      <aside className="toc">
+      <aside className="sticky top-[92px] self-start text-[13px] max-wide:hidden">
         {doc && doc.toc.length > 1 && (
           <>
-            <b>{t.toc}</b>
+            <b className="mb-2 block text-[13px]">{t.toc}</b>
             {doc.toc.map((h) => (
-              <a key={h.id} href="#" className={h.sub ? 'sub' : ''} onClick={(e) => toTarget(e, h.id)}>
+              <a
+                key={h.id}
+                href="#"
+                className={cx(
+                  'block border-l-2 border-line py-1 leading-[1.4] text-mute no-underline hover:border-acc hover:text-acc-ink',
+                  h.sub ? 'pl-6' : 'pl-3',
+                )}
+                onClick={(e) => toTarget(e, h.id)}
+              >
                 {h.text}
               </a>
             ))}

@@ -8,8 +8,9 @@ import {
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
 import AskPanel from './AskPanel';
-import { DocPage, Home, Overview } from './Views';
+import { DocPage, Home, MSG, Overview } from './Views';
 import { AskIcon, MenuIcon, MoonIcon, SunIcon } from './icons';
+import { cx } from './cx';
 
 type Docs = { cols: Col[]; pages: Page[] };
 
@@ -17,6 +18,13 @@ const isDark = () =>
   document.documentElement.dataset.theme
     ? document.documentElement.dataset.theme === 'dark'
     : matchMedia('(prefers-color-scheme: dark)').matches;
+
+/* the language and theme switches: a pill with a sliding knob */
+const SWITCH =
+  'relative flex h-[34px] flex-none cursor-pointer items-center rounded-full border border-line p-0 transition-[background,border-color] duration-200 hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none';
+const KNOB =
+  'absolute top-[3px] left-[3px] grid h-[26px] place-items-center rounded-full bg-bg text-brand shadow-[0_1px_3px_var(--shadow)] transition-[translate] duration-200 motion-reduce:transition-none';
+const LANG_LABEL = 'relative flex-1 text-center font-sans text-[12px] leading-none font-semibold transition-colors duration-200';
 
 export default function Codex() {
   const [lang, setLang] = useState<Lang>('id');
@@ -99,10 +107,6 @@ export default function Codex() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  useEffect(() => {
-    document.body.classList.toggle('open', drawer);
-  }, [drawer]);
-
   const route = parseHash(hash);
   const col = docs?.cols.find((x) => x.id === route.c) || null;
   const pg = (col && route.p && docs?.pages.find((x) => x.col === col && x.id === route.p)) || null;
@@ -154,29 +158,40 @@ export default function Codex() {
   }, []);
 
   let main;
-  if (failed) main = <p className="msg">{t.err}</p>;
-  else if (!docs) main = <p className="msg">{t.loading}</p>;
+  if (failed) main = <p className={MSG}>{t.err}</p>;
+  else if (!docs) main = <p className={MSG}>{t.loading}</p>;
   else if (pg) main = <DocPage lang={lang} pg={pg} pages={docs.pages} ready={ready} pendingH={pendingH} jumpTick={jumpTick} />;
   else if (col) main = <Overview lang={lang} col={col} pages={docs.pages} />;
   else main = <Home lang={lang} cols={docs.cols} pages={docs.pages} ready={ready} onAsk={openAsk} searchRef={homeSearch} />;
 
   return (
     <>
-      <header className="top">
-        <button className="menu" type="button" aria-label={t.menu} onClick={() => setDrawer((d) => !d)}>
-          <MenuIcon />
+      <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px]">
+        <button
+          className="hidden h-10 w-10 flex-none cursor-pointer place-items-center rounded-[9px] border border-line bg-bg hover:border-brand hover:text-brand max-tablet:grid"
+          type="button"
+          aria-label={t.menu}
+          onClick={() => setDrawer((d) => !d)}
+        >
+          <MenuIcon className="h-[18px] w-[18px]" />
         </button>
-        <a className="brand" href="#">
-          <span className="logo">{'{}'}</span>
-          <b>{t.site}</b>
+        <a className="flex items-center gap-[10px] font-display text-[18px] leading-none font-bold whitespace-nowrap text-ink no-underline" href="#">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-p font-mono text-[14px] leading-none font-semibold text-ink">{'{}'}</span>
+          <b className="max-phone:hidden">{t.site}</b>
         </a>
-        <SearchBox lang={lang} pages={docs?.pages || []} ready={ready} placeholder={t.ph} kbd inputRef={topSearch} />
-        <button className="askbtn askopen" type="button" title={a.open} aria-label={a.open} onClick={openAsk}>
-          <AskIcon />
-          <span>{a.btn}</span>
+        <SearchBox lang={lang} pages={docs?.pages || []} ready={ready} placeholder={t.ph} where="top" inputRef={topSearch} />
+        <button
+          className="inline-flex h-10 flex-none cursor-pointer items-center gap-[6px] rounded-[9px] border border-line bg-bg px-3 font-sans text-[14px] leading-[normal] font-semibold text-ink hover:border-brand hover:text-brand max-phone:px-[10px]"
+          type="button"
+          title={a.open}
+          aria-label={a.open}
+          onClick={openAsk}
+        >
+          <AskIcon className="h-[18px] w-[18px]" />
+          <span className="max-phone:hidden">{a.btn}</span>
         </button>
         <button
-          className={'sw lang' + (lang === 'en' ? ' on' : '')}
+          className={cx(SWITCH, 'w-20', lang === 'en' ? 'bg-brand-bg' : 'bg-hover')}
           type="button"
           role="switch"
           aria-checked={lang === 'en'}
@@ -184,12 +199,16 @@ export default function Codex() {
           title={t.langLabel}
           onClick={switchLang}
         >
-          <span className="k" />
-          <b data-l="id" className={lang === 'id' ? 'on' : ''}>ID</b>
-          <b data-l="en" className={lang === 'en' ? 'on' : ''}>EN</b>
+          <span className={cx(KNOB, 'w-[38px]', lang === 'en' && 'translate-x-[36px]')} />
+          <b data-l="id" className={cx(LANG_LABEL, lang === 'id' ? 'text-brand' : 'text-mute')}>
+            ID
+          </b>
+          <b data-l="en" className={cx(LANG_LABEL, lang === 'en' ? 'text-brand' : 'text-mute')}>
+            EN
+          </b>
         </button>
         <button
-          className={'sw thm' + (dark ? ' on' : '')}
+          className={cx(SWITCH, 'w-[62px]', dark ? 'bg-brand-p' : 'bg-hover')}
           type="button"
           role="switch"
           aria-checked={dark}
@@ -197,40 +216,66 @@ export default function Codex() {
           title={dark ? t.light : t.dark}
           onClick={switchTheme}
         >
-          <span className="k">{dark ? <MoonIcon /> : <SunIcon />}</span>
+          <span className={cx(KNOB, 'w-[26px]', dark && 'translate-x-[28px]')}>
+            {dark ? <MoonIcon className="h-[15px] w-[15px]" /> : <SunIcon className="h-[15px] w-[15px]" />}
+          </span>
         </button>
       </header>
-      <div className="app">
-        <nav className="side">
+      <div className="grid grid-cols-[280px_minmax(0,1fr)] max-tablet:grid-cols-[minmax(0,1fr)]">
+        <nav
+          className={cx(
+            'sticky top-[calc(60px_+_env(safe-area-inset-top,0px))] h-[calc(100vh_-_60px_-_env(safe-area-inset-top,0px))] overflow-auto border-r border-line bg-bg pt-4 pr-3 pb-10 pl-[max(12px,env(safe-area-inset-left,0px))]',
+            'max-tablet:fixed max-tablet:bottom-0 max-tablet:left-0 max-tablet:z-25 max-tablet:h-auto max-tablet:w-[min(300px,86vw)] max-tablet:transition-transform max-tablet:duration-200 motion-reduce:transition-none',
+            drawer ? 'max-tablet:translate-x-0' : 'max-tablet:-translate-x-[105%]',
+          )}
+        >
           {docs && (
             <>
-              <a className={'home' + (route.c ? '' : ' cur')} href="#">
+              <a
+                className={cx(
+                  'block rounded-lg p-2 text-[14px] font-semibold no-underline',
+                  route.c ? 'text-ink hover:bg-hover' : 'bg-brand-bg text-brand',
+                )}
+                href="#"
+              >
                 {t.home}
               </a>
               {groups(docs.cols, lang).map((g) => (
                 <Fragment key={g.key}>
-                  <p className="grp">{g.name}</p>
+                  <p className="mx-2 mt-[18px] mb-[2px] font-sans text-[11px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase">{g.name}</p>
                   {g.cols.map((c) => (
                     <details
                       key={c.id}
+                      className="group mt-[6px]"
                       style={c.style}
                       open={openCols.has(c.id) || c.id === route.c}
                       onToggle={(e) => toggleCol(c.id, e.currentTarget.open)}
                     >
-                      <summary>
-                        <i />
+                      <summary className="flex cursor-pointer list-none items-center gap-[10px] rounded-lg p-2 font-sans text-[14px] leading-[1.3] font-semibold text-ink select-none hover:bg-hover [&::-webkit-details-marker]:hidden before:mr-[2px] before:ml-1 before:h-[6px] before:w-[6px] before:flex-none before:-rotate-45 before:border-r-[1.5px] before:border-b-[1.5px] before:border-mute before:transition-[rotate] before:duration-150 group-open:before:rotate-45 motion-reduce:before:transition-none">
+                        <i className="h-[10px] w-[10px] flex-none rounded-[2px] bg-acc" />
                         {colTitle(c, lang)}
-                        <span className="n">{c.pages.length}</span>
+                        <span className="ml-auto font-mono text-[12px] leading-[normal] font-normal text-mute">{c.pages.length}</span>
                       </summary>
-                      <ol>
-                        {docs.pages.filter((x) => x.col === c).map((x) => (
-                          <li key={x.id}>
-                            <a href={href(c.id, x.id)} className={c.id === route.c && x.id === route.p ? 'cur' : ''}>
-                              <span>{String(x.n).padStart(2, '0')}</span>
-                              {pgTitle(x, lang)}
-                            </a>
-                          </li>
-                        ))}
+                      <ol className="m-0 list-none px-0 pt-[2px] pb-2">
+                        {docs.pages.filter((x) => x.col === c).map((x) => {
+                          const cur = c.id === route.c && x.id === route.p;
+                          return (
+                            <li key={x.id}>
+                              <a
+                                href={href(c.id, x.id)}
+                                className={cx(
+                                  'ml-3 grid grid-cols-[24px_1fr] gap-1 px-2 py-[6px] text-[14px] leading-[1.4] no-underline',
+                                  cur
+                                    ? 'border-l-[3px] border-acc-ink bg-acc/26 font-semibold text-acc-ink'
+                                    : 'border-l border-line text-mute hover:bg-hover hover:text-ink',
+                                )}
+                              >
+                                <span className="font-mono text-[12px] leading-[1.65] opacity-75">{String(x.n).padStart(2, '0')}</span>
+                                {pgTitle(x, lang)}
+                              </a>
+                            </li>
+                          );
+                        })}
                       </ol>
                     </details>
                   ))}
@@ -239,8 +284,11 @@ export default function Codex() {
             </>
           )}
         </nav>
-        <div className="scrim" onClick={() => setDrawer(false)} />
-        <main>{main}</main>
+        <div
+          className={drawer ? 'hidden max-tablet:fixed max-tablet:inset-0 max-tablet:z-24 max-tablet:block max-tablet:bg-black/35' : 'hidden'}
+          onClick={() => setDrawer(false)}
+        />
+        <main className="pt-8 pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pb-20 pl-[max(5vw,16px)]">{main}</main>
       </div>
       {docs && (
         <AskPanel

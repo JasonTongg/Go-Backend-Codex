@@ -2,7 +2,7 @@
 
 Bilingual (Indonesian / English) reference for building Go backends: Redis, GORM, Validation, Viper, Wire, Pointer, Caching, Rate Limiting, JWT, MySQL and PostgreSQL.
 
-Built with Next.js (App Router, TypeScript) as a static export.
+Built with Next.js (App Router, TypeScript) as a static export, styled with Tailwind CSS v4.
 
 ## Run
 
@@ -21,7 +21,8 @@ npm run build:artifact  # out-artifact/: same build with _next/ renamed to asset
 | `public/manifest.json` | Collections, chapter order, titles (ID + EN), colours |
 | `public/content/<collection>/NN-name.md` | Indonesian chapters |
 | `public/content/en/<collection>/NN-name.md` | English chapters (falls back to Indonesian if missing) |
-| `components/` | UI: `Codex` (app shell, routing, sidebar), `Views` (home, chapter list, chapter), `SearchBox`, `AskPanel` |
+| `components/` | UI: `Codex` (app shell, routing, sidebar), `Views` (home, chapter list, chapter), `SearchBox`, `AskPanel`. Styled with Tailwind utility classes |
+| `app/globals.css` | Tailwind setup: colour/font tokens (`@theme`), base styles, and styles for HTML rendered from markdown (`.md`), which can't carry utility classes |
 | `lib/ask.ts` | "Tanya dokumentasi": a local keyword search over every section. No AI, no network calls |
 | `lib/markdown.ts` | Markdown → sanitized HTML, code highlighting, Copy buttons, table of contents |
 | `tests/ask-cases.json` | Real questions and the chapter each should land on |

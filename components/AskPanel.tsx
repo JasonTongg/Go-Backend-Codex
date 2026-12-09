@@ -7,6 +7,14 @@ import { clip, others, qterms, retrieve, secTitle, type Hit } from '@/lib/ask';
 import { renderAnswer } from '@/lib/markdown';
 import { snip } from '@/lib/search';
 import { CloseIcon, PlusIcon } from './icons';
+import { cx } from './cx';
+
+/* shared class lists */
+const HEAD_BTN = 'grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-line bg-bg hover:border-brand hover:text-brand';
+const HINT = 'text-[14px] text-mute';
+const GO = 'mt-[10px] inline-flex items-center gap-[6px] rounded-lg bg-brand px-3 py-[7px] text-[14px] font-semibold text-bg no-underline hover:brightness-[1.08]';
+const HIT = 'mx-0 mt-0 mb-[6px] block rounded-lg border border-l-[3px] border-line border-l-acc px-[10px] py-[9px] text-ink no-underline hover:bg-hover';
+const NONE = 'mx-0 mt-0 mb-[22px] rounded-[10px] bg-hover px-[14px] py-3 text-[14px]';
 
 type Entry = {
   id: number;
@@ -30,9 +38,9 @@ type Props = {
   onGo: (target: string, heading: string | null) => void;
 };
 
-function SecLink({ r, cls, children }: { r: Hit; cls: string; children: ReactNode }) {
+function SecLink({ r, className, children }: { r: Hit; className: string; children: ReactNode }) {
   return (
-    <a className={cls} href={href(r.p.col.id, r.p.id)} data-h={r.s.h || undefined} style={r.p.col.style}>
+    <a className={className} href={href(r.p.col.id, r.p.id)} data-h={r.s.h || undefined} style={r.p.col.style}>
       {children}
     </a>
   );
@@ -80,22 +88,30 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
   };
 
   return (
-    <aside className="ask" hidden={!open}>
-      <div className="ah">
-        <b>{a.title}</b>
-        <button type="button" title={a.newc} aria-label={a.newc} onClick={() => { setLog([]); box.current?.focus(); }}>
-          <PlusIcon />
+    <aside
+      className="fixed top-[calc(60px_+_env(safe-area-inset-top,0px))] right-0 bottom-0 z-35 flex w-[min(460px,100vw)] flex-col border-l border-line bg-bg shadow-[-12px_0_32px_var(--shadow)]"
+      hidden={!open}
+    >
+      <div className="flex items-center gap-2 border-b border-line py-3 pr-3 pl-4">
+        <b className="flex-1 font-display text-[16px] leading-[1.2] font-semibold">{a.title}</b>
+        <button className={HEAD_BTN} type="button" title={a.newc} aria-label={a.newc} onClick={() => { setLog([]); box.current?.focus(); }}>
+          <PlusIcon className="h-4 w-4" />
         </button>
-        <button type="button" title={a.close} aria-label={a.close} onClick={onClose}>
-          <CloseIcon />
+        <button className={HEAD_BTN} type="button" title={a.close} aria-label={a.close} onClick={onClose}>
+          <CloseIcon className="h-4 w-4" />
         </button>
       </div>
-      <div className="log" onClick={onLink}>
+      <div className="flex-1 overflow-auto p-4" onClick={onLink}>
         {!log.length && (
           <>
-            <p className="hint">{a.hint}</p>
+            <p className={cx(HINT, 'mx-0 mt-0 mb-3')}>{a.hint}</p>
             {a.ex.map((x) => (
-              <button key={x} type="button" className="ex" onClick={() => ask(x)}>
+              <button
+                key={x}
+                type="button"
+                className="mx-0 mt-0 mb-2 block w-full cursor-pointer rounded-[10px] border border-line bg-bg px-3 py-[10px] text-left text-[14px] leading-[1.4] hover:border-brand hover:text-brand"
+                onClick={() => ask(x)}
+              >
                 {x}
               </button>
             ))}
@@ -103,47 +119,51 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
         )}
         {log.map((e, i) => (
           <div key={e.id}>
-            <div className="q" ref={i === log.length - 1 ? last : undefined}>
+            <div
+              className="mt-0 mr-0 mb-[10px] ml-auto w-fit max-w-[85%] rounded-[12px_12px_2px_12px] bg-brand-bg px-3 py-2 text-[15px] wrap-anywhere whitespace-pre-wrap"
+              ref={i === log.length - 1 ? last : undefined}>
               {e.q}
             </div>
             <div>
-              {e.state === 'loading' && <p className="none">{a.loading}</p>}
-              {e.state === 'none' && <p className="none">{a.none}</p>}
+              {e.state === 'loading' && <p className={NONE}>{a.loading}</p>}
+              {e.state === 'none' && <p className={NONE}>{a.none}</p>}
               {e.state === 'hit' && e.best && (
                 <>
-                  <div className="card2" style={e.best.p.col.style}>
-                    <p className={'lab' + (e.best.strong ? '' : ' weak')}>{e.best.strong ? a.best : a.maybe}</p>
-                    {!e.best.strong && (
-                      <p className="hint" style={{ margin: '0 0 8px' }}>
-                        {a.weak}
-                      </p>
-                    )}
-                    <div className="src" style={e.best.p.col.style}>
-                      <i />
-                      <b>{colTitle(e.best.p.col, lang)}</b>
+                  <div
+                    className="mx-0 mt-0 mb-3 rounded-xl border border-t-[3px] border-[color:color-mix(in_srgb,var(--acc)_50%,var(--line))] border-t-acc bg-[color:color-mix(in_srgb,var(--acc)_6%,var(--bg))] p-[14px]"
+                    style={e.best.p.col.style}
+                  >
+                    <p
+                      className={cx(
+                        'mx-0 mt-0 mb-2 inline-block rounded-full px-2 py-[2px] text-[12px] font-semibold',
+                        e.best.strong ? 'bg-brand text-bg' : 'border border-line bg-hover text-mute',
+                      )}
+                    >
+                      {e.best.strong ? a.best : a.maybe}
+                    </p>
+                    {!e.best.strong && <p className={cx(HINT, 'mx-0 mt-0 mb-2')}>{a.weak}</p>}
+                    <div className="mx-0 mt-0 mb-2 flex flex-wrap items-center gap-x-[6px] gap-y-1 text-[13px] text-mute" style={e.best.p.col.style}>
+                      <i className="h-[9px] w-[9px] flex-none rounded-[2px] bg-acc" />
+                      <b className="font-semibold text-acc-ink">{colTitle(e.best.p.col, lang)}</b>
                       <span>› {pgTitle(e.best.p, lang)}</span>
                     </div>
-                    <h4>{secTitle(e.best, lang)}</h4>
-                    <div className="a md" dangerouslySetInnerHTML={{ __html: e.html || '' }} />
-                    {e.cut && (
-                      <p className="hint" style={{ margin: '8px 0 0' }}>
-                        {a.cut}
-                      </p>
-                    )}
-                    <SecLink r={e.best} cls="go">
+                    <h4 className="mx-0 mt-0 mb-2 font-display text-[16px] leading-[1.3] font-semibold">{secTitle(e.best, lang)}</h4>
+                    <div className="md answer mx-0 mt-0 mb-2 text-[15px] wrap-anywhere" dangerouslySetInnerHTML={{ __html: e.html || '' }} />
+                    {e.cut && <p className={cx(HINT, 'mx-0 mt-2 mb-0')}>{a.cut}</p>}
+                    <SecLink r={e.best} className={GO}>
                       {a.open2} →
                     </SecLink>
                   </div>
                   {!!e.more?.length && (
-                    <div className="others">
-                      <p>{a.others}</p>
+                    <div className="mx-0 mt-0 mb-[22px]">
+                      <p className="mx-0 mt-0 mb-[6px] text-[13px] font-semibold text-mute">{a.others}</p>
                       {e.more.map((r, k) => (
-                        <SecLink key={k} r={r} cls="hit">
-                          <small className="c">
+                        <SecLink key={k} r={r} className={HIT}>
+                          <small className="block text-[12px] leading-[1.45] font-semibold text-acc-ink">
                             {colTitle(r.p.col, lang)} › {pgTitle(r.p, lang)}
                           </small>
-                          <b>{secTitle(r, lang)}</b>
-                          <small>{snip(r.s.body, e.ts)}</small>
+                          <b className="block text-[14px] font-semibold">{secTitle(r, lang)}</b>
+                          <small className="block text-[12px] leading-[1.45] text-mute">{snip(r.s.body, e.ts)}</small>
                         </SecLink>
                       ))}
                     </div>
@@ -155,6 +175,7 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
         ))}
       </div>
       <form
+        className="m-0 flex items-end gap-2 border-t border-line px-4 pt-3 pb-[calc(12px_+_env(safe-area-inset-bottom,0px))]"
         onSubmit={(ev) => {
           ev.preventDefault();
           ask(q);
@@ -162,6 +183,7 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
       >
         <textarea
           ref={box}
+          className="h-16 min-w-0 flex-1 resize-none rounded-[10px] border border-line bg-bg px-3 py-[10px] font-sans text-[16px] leading-[1.4] text-ink focus:outline-2 focus:outline-offset-[-1px] focus:outline-brand"
           rows={2}
           placeholder={a.ph}
           value={q}
@@ -173,11 +195,11 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
             }
           }}
         />
-        <button className="send" type="submit">
+        <button className="h-11 flex-none cursor-pointer rounded-[10px] border-0 bg-brand px-4 font-semibold text-bg" type="submit">
           {a.send}
         </button>
       </form>
-      <p className="foot">{a.foot}</p>
+      <p className="m-0 px-4 pb-[10px] text-[12px] text-mute">{a.foot}</p>
     </aside>
   );
 }
