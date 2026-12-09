@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/bundle.mjs && next dev",
+    "build": "node scripts/bundle.mjs && next build",
     "start": "npx serve out",
     "test": "node --test tests/*.test.ts",
-    "build:artifact": "next build && node scripts/artifact.mjs"
+    "build:artifact": "npm run build && node scripts/artifact.mjs"
   },
   "dependencies": {
     "dompurify": "3.5.1",

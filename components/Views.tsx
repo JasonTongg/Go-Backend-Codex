@@ -5,13 +5,30 @@ import { A, T, type Lang } from '@/lib/i18n';
 import { colShort, colTitle, groups, href, initial, norm, pageText, pgTitle, type Col, type Page } from '@/lib/docs';
 import { renderDoc } from '@/lib/markdown';
 import SearchBox from './SearchBox';
-import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark, RotateCw } from 'lucide-react';
 import { cx } from './cx';
 
 const num = (n: number) => String(n).padStart(2, '0');
 
 /* shared class lists */
 export const MSG = 'mx-auto my-[60px] max-w-[760px] text-mute';
+/* A load that failed even after retrying: the message and a button that tries again in place */
+export function Retry({ text, label, onRetry }: { text: string; label: string; onRetry: () => void }) {
+  return (
+    <div className={MSG}>
+      <p className="m-0 mb-3">{text}</p>
+      <button
+        type="button"
+        className="inline-flex h-10 cursor-pointer items-center gap-[6px] rounded-[9px] border border-line bg-bg px-4 font-sans text-[14px] leading-[normal] font-semibold text-ink hover:border-brand hover:text-brand"
+        onClick={onRetry}
+      >
+        <RotateCw className="h-4 w-4" aria-hidden />
+        {label}
+      </button>
+    </div>
+  );
+}
+
 const H1 = 'mt-0 mb-6 font-display text-[clamp(30px,4vw,42px)] leading-[1.08] font-semibold tracking-[-0.02em]';
 const DOC = 'mx-auto grid max-w-[1040px] grid-cols-[minmax(0,760px)_220px] gap-14 max-wide:grid-cols-[minmax(0,760px)]';
 const CRUMB = 'mb-2 flex items-center gap-2 text-[14px] text-mute';
@@ -120,13 +137,20 @@ export function DocPage({
   /* This chapter's own file, loaded on its own: it does not wait for the rest of the docs.
      After a language switch the old text stays up until the new file arrives (same page). */
   const [src, setSrc] = useState<{ pg: Page; md: string; fallback: boolean } | null>(null);
+  /* the chapter that failed to load (after retries), and a counter the retry button bumps */
+  const [failed, setFailed] = useState<Page | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    pageText(pg, lang).then((r) => live && setSrc({ pg, ...r }));
+    setFailed(null);
+    pageText(pg, lang).then(
+      (r) => live && setSrc({ pg, ...r }),
+      () => live && setFailed(pg),
+    );
     return () => {
       live = false;
     };
-  }, [pg, lang]);
+  }, [pg, lang, attempt]);
   const cur = src?.pg === pg ? src : null;
   const md = cur?.md ?? null;
   const doc = useMemo(() => (md == null ? null : renderDoc(md, t.copy)), [md, t.copy]);
@@ -189,7 +213,11 @@ export function DocPage({
           <div className="md" ref={body} onClick={onCopy} dangerouslySetInnerHTML={{ __html: doc.html }} />
         ) : (
           <div className="md">
-            <p className={MSG}>{t.loadingPage}</p>
+            {failed === pg ? (
+              <Retry text={t.pageErr} label={t.retry} onRetry={() => setAttempt((n) => n + 1)} />
+            ) : (
+              <p className={MSG}>{t.loadingPage}</p>
+            )}
           </div>
         )}
         <nav className="mt-12 grid grid-cols-2 gap-3 max-phone:grid-cols-[minmax(0,1fr)]">

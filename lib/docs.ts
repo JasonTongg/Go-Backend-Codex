@@ -124,46 +124,100 @@ export function plain(md: string) {
 export const norm = (s: string) =>
   String(s).toLowerCase().replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
 
-async function fetchText(f: string) {
-  try {
-    const r = await fetch(f);
-    if (!r.ok) throw new Error(String(r.status));
-    return await r.text();
-  } catch {
-    return '';
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/* fetch, retried with a growing pause (0.3 s, 0.9 s, 2.7 s) on network errors, 429 and 5xx, which are
+   usually brief hiccups of the host. Other answers (200, 404, ...) come back as they are. */
+async function fetchRetry(url: string, tries = 4): Promise<Response> {
+  let last: unknown = new Error('no attempt');
+  for (let i = 0; i < tries; i++) {
+    if (i) await wait(300 * 3 ** (i - 1));
+    try {
+      const r = await fetch(url);
+      if (r.ok || (r.status < 500 && r.status !== 429)) return r;
+      last = new Error(url + ': ' + r.status);
+    } catch (e) {
+      last = e;
+    }
   }
+  throw last;
+}
+
+/* The collection list. Throws when it cannot be loaded even after retrying. */
+export async function loadManifest(): Promise<{ collections: ManifestCol[] }> {
+  const r = await fetchRetry('manifest.json');
+  if (!r.ok) throw new Error('manifest.json: ' + r.status);
+  return r.json();
+}
+
+/* A file's text, or null when the file does not exist (404). Throws when it could not be loaded. */
+async function fetchText(f: string): Promise<string | null> {
+  const r = await fetchRetry(f);
+  if (r.ok) return r.text();
+  if (r.status === 404) return null;
+  throw new Error(f + ': ' + r.status);
 }
 
 /* One request per file, shared: the open chapter and the background load can ask for the same file
-   at the same time without fetching it twice. Failed loads are dropped so a later visit retries. */
-const texts = new Map<string, Promise<string>>();
+   at the same time without fetching it twice. A failed load is forgotten, so the next ask retries it. */
+const texts = new Map<string, Promise<string | null>>();
 function getText(f: string) {
   let t = texts.get(f);
   if (!t) {
-    t = fetchText(f).then((s) => {
-      if (!s) texts.delete(f);
-      return s;
-    });
+    t = fetchText(f);
+    t.catch(() => texts.delete(f));
     texts.set(f, t);
   }
   return t;
 }
 
-/* One chapter's markdown in a language; an English page that is missing falls back to Indonesian. */
+/* One chapter's markdown in a language; an English page that is missing falls back to Indonesian.
+   Throws when the chapter could not be loaded (the caller offers a retry). */
 export async function pageText(p: Page, lang: Lang): Promise<{ md: string; fallback: boolean }> {
   const f = pgFile(p, lang);
   const md = await getText(f);
-  if (md || f === p.file) return { md, fallback: false };
-  return { md: await getText(p.file), fallback: true };
+  if (md != null) return { md, fallback: false };
+  if (f === p.file) return { md: '', fallback: false };
+  return { md: (await getText(p.file)) ?? '', fallback: true };
 }
 
-/* Loads every chapter in the chosen language; an English page that is missing falls back to Indonesian.
-   This feeds search and the ask panel; reading a chapter does not wait for it (see pageText).
+/* content/all.<lang>.json (made by scripts/bundle.mjs) holds every chapter of a language in one file.
+   Not used in development, where the chapter files can be newer than the bundle. */
+async function loadBundle(lang: Lang) {
+  if (process.env.NODE_ENV === 'development') return;
+  try {
+    const r = await fetchRetry(`content/all.${lang}.json`);
+    if (!r.ok) return;
+    const all: Record<string, string> = await r.json();
+    for (const [f, md] of Object.entries(all)) if (!texts.has(f)) texts.set(f, Promise.resolve(md));
+  } catch {
+    /* fine: the chapters are then fetched one by one */
+  }
+}
+
+/* runs fn over items with at most n at a time */
+async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>) {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+  return out;
+}
+
+/* Loads every chapter in the chosen language, for search and the ask panel; reading a chapter does not
+   wait for it (see pageText). First the one-file bundle; whatever it did not cover is fetched per file,
+   six at a time so the host is not flooded. A chapter that still fails is left out of search for now.
    Returns false when a newer call (another language) started meanwhile, so its result wins. */
 let loadGen = 0;
 export async function loadTexts(pages: Page[], lang: Lang) {
   const gen = ++loadGen;
-  const got = await Promise.all(pages.map((p) => pageText(p, lang)));
+  await loadBundle(lang);
+  const got = await pool(pages, 6, (p) => pageText(p, lang).catch(() => ({ md: '', fallback: false })));
   if (gen !== loadGen) return false;
   pages.forEach((p, i) => {
     const { md, fallback } = got[i];

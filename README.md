@@ -25,6 +25,7 @@ npm run build:artifact  # out-artifact/: same build with _next/ renamed to asset
 | `app/icon.svg` | Favicon (the logo mark with fixed colours; `components/Logo.tsx` draws the same mark for the top bar) |
 | `app/globals.css` | Tailwind setup: colour/font tokens (`@theme`), base styles, and styles for HTML rendered from markdown (`.md`), which can't carry utility classes |
 | `lib/ask.ts` | "Tanya dokumentasi": a local keyword search over every section. No AI, no network calls |
+| `scripts/bundle.mjs` | Runs before build/dev: writes `public/content/all.id.json` and `all.en.json` (every chapter in one file, for search and ask). Generated, not committed |
 | `lib/markdown.ts` | Markdown → sanitized HTML, code highlighting, Copy buttons, table of contents |
 | `tests/ask-cases.json` | Real questions and the chapter each should land on |
 

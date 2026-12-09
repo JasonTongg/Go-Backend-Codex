@@ -3,12 +3,12 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { A, T, type Lang } from '@/lib/i18n';
 import {
-  buildDocs, colTitle, groups, href, loadTexts, pageText, parseHash, pgTitle, store,
-  type Col, type ManifestCol, type Page,
+  buildDocs, colTitle, groups, href, loadManifest, loadTexts, pageText, parseHash, pgTitle, store,
+  type Col, type Page,
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
 import AskPanel from './AskPanel';
-import { DocPage, Home, MSG, Overview } from './Views';
+import { DocPage, Home, MSG, Overview, Retry } from './Views';
 import { House, Menu, MessageCircleQuestionMark, Moon, Sun } from 'lucide-react';
 import { Logo } from './Logo';
 import Credit from './Credit';
@@ -45,7 +45,34 @@ export default function Codex() {
   const t = T[lang],
     a = A[lang];
 
-  /* Boot: saved preferences, then the manifest, then the open chapter, then every chapter (for search) */
+  /* Loads the collection list, then the open chapter, then every chapter (for search). Each request is
+     retried a few times; if the list still fails, the page shows a "try again" button that calls this
+     again, so a hiccup of the host never needs a page reload. */
+  const start = useCallback(async (l: Lang) => {
+    setFailed(false);
+    let man;
+    try {
+      man = await loadManifest();
+    } catch {
+      setFailed(true);
+      return;
+    }
+    const d = buildDocs(man.collections);
+    setDocs(d);
+    /* loaded fine: allow app/error.tsx one automatic reload again after a future update */
+    try {
+      sessionStorage.removeItem('chunk-reload');
+    } catch {
+      /* ignore */
+    }
+    /* fetch the chapter in the URL before the rest, so it is not queued behind them */
+    const { c, p } = parseHash(location.hash);
+    const open = d.pages.find((x) => x.col.id === c && x.id === p);
+    if (open) await pageText(open, l).catch(() => {});
+    if (await loadTexts(d.pages, l)) setReady(true);
+  }, []);
+
+  /* Boot: saved preferences, then start() */
   useEffect(() => {
     const l: Lang = store.get('lang') === 'en' ? 'en' : 'id';
     setLang(l);
@@ -71,27 +98,20 @@ export default function Codex() {
     const mq = matchMedia('(prefers-color-scheme: dark)');
     const onScheme = () => setDark(isDark());
     mq.addEventListener?.('change', onScheme);
-    (async () => {
-      let man: { collections: ManifestCol[] };
-      try {
-        man = await (await fetch('manifest.json')).json();
-      } catch {
-        setFailed(true);
-        return;
-      }
-      const d = buildDocs(man.collections);
-      setDocs(d);
-      /* fetch the chapter in the URL before the other 127, so it is not queued behind them */
-      const { c, p } = parseHash(location.hash);
-      const open = d.pages.find((x) => x.col.id === c && x.id === p);
-      if (open) await pageText(open, l);
-      if (await loadTexts(d.pages, l)) setReady(true);
-    })();
+    start(l);
     return () => {
       removeEventListener('hashchange', readHash);
       mq.removeEventListener?.('change', onScheme);
     };
   }, []);
+
+  /* When the collection list failed to load: try again by itself once the connection is back */
+  useEffect(() => {
+    if (!failed) return;
+    const again = () => start(lang);
+    addEventListener('online', again);
+    return () => removeEventListener('online', again);
+  }, [failed, lang, start]);
 
   /* Keyboard: / or Ctrl+K focuses search, Escape closes the ask panel */
   useEffect(() => {
@@ -149,7 +169,7 @@ export default function Codex() {
     /* the open chapter switches as soon as its own file arrives (DocPage loads it);
        search and ask wait for the full set in the new language */
     setReady(false);
-    if (pg) await pageText(pg, l);
+    if (pg) await pageText(pg, l).catch(() => {});
     if (await loadTexts(docs.pages, l)) setReady(true);
   };
 
@@ -183,7 +203,7 @@ export default function Codex() {
   }, []);
 
   let main;
-  if (failed) main = <p className={MSG}>{t.err}</p>;
+  if (failed) main = <Retry text={t.err} label={t.retry} onRetry={() => start(lang)} />;
   else if (!docs) main = <p className={MSG}>{t.loading}</p>;
   else if (pg) main = <DocPage lang={lang} pg={pg} pages={docs.pages} pendingH={pendingH} jumpTick={jumpTick} />;
   else if (col) main = <Overview lang={lang} col={col} pages={docs.pages} />;
