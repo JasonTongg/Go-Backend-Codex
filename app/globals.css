@@ -135,9 +135,9 @@
   --sb: light-dark(#cdd1d8, #30343d);
   --sb-h: light-dark(#9ba1ac, #4b515d);
   /* background glows (see body::after): sky, lilac and coral from the collection colours */
-  --glow-1: light-dark(rgb(127 211 238 / 0.24), rgb(127 211 238 / 0.14));
-  --glow-2: light-dark(rgb(191 162 255 / 0.2), rgb(191 162 255 / 0.12));
-  --glow-3: light-dark(rgb(255 155 143 / 0.16), rgb(255 155 143 / 0.09));
+  --glow-1: light-dark(rgb(127 211 238 / 0.32), rgb(127 211 238 / 0.22));
+  --glow-2: light-dark(rgb(191 162 255 / 0.27), rgb(191 162 255 / 0.19));
+  --glow-3: light-dark(rgb(255 155 143 / 0.22), rgb(255 155 143 / 0.14));
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -157,9 +157,9 @@ body::after {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(60vmax 45vmax at 0% 0%, var(--glow-1), transparent 70%),
-    radial-gradient(55vmax 45vmax at 100% 0%, var(--glow-2), transparent 70%),
-    radial-gradient(60vmax 40vmax at 50% 108%, var(--glow-3), transparent 70%);
+    radial-gradient(65vmax 50vmax at 0% 0%, var(--glow-1), transparent 70%),
+    radial-gradient(60vmax 50vmax at 100% 0%, var(--glow-2), transparent 70%),
+    radial-gradient(65vmax 45vmax at 50% 108%, var(--glow-3), transparent 70%);
 }
 
 /* HTML rendered from markdown: chapters (.md) and ask answers (.md.answer).
