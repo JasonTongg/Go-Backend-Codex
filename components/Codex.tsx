@@ -11,6 +11,7 @@ import AskPanel from './AskPanel';
 import { DocPage, Home, MSG, Overview } from './Views';
 import { House, Menu, MessageCircleQuestionMark, Moon, Sun } from 'lucide-react';
 import { Logo } from './Logo';
+import Credit from './Credit';
 import { cx } from './cx';
 
 type Docs = { cols: Col[]; pages: Page[] };
@@ -300,7 +301,10 @@ export default function Codex() {
           className={drawer ? 'hidden max-tablet:fixed max-tablet:inset-0 max-tablet:z-24 max-tablet:block max-tablet:bg-black/35' : 'hidden'}
           onClick={() => setDrawer(false)}
         />
-        <main className="pt-8 pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pb-20 pl-[max(5vw,16px)]">{main}</main>
+        <main className="pt-8 pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pb-10 pl-[max(5vw,16px)]">
+          {main}
+          <Credit lang={lang} />
+        </main>
       </div>
       {docs && (
         <AskPanel

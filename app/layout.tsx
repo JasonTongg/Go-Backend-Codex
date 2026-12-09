@@ -3,6 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Go Backend Codex',
+  authors: [{ name: 'Jason', url: 'https://github.com/JasonTongg' }],
   other: {
     'claude:viewport-fit-sides': 'cover',
     'claude:search':

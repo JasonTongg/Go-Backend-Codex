@@ -33,3 +33,7 @@ To add a chapter: put the `.md` files in `public/content/...` and add an entry t
 ## Routing
 
 Pages live in the URL hash (`#caching--masalah-klasik`), and asset paths are relative, so `out/` works from any static host or sub-folder.
+
+## Author
+
+Made by Jason: [LinkedIn](https://www.linkedin.com/in/jason-tong-42600319a/) · [GitHub](https://github.com/JasonTongg)
