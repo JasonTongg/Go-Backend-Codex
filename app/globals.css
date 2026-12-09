@@ -175,10 +175,21 @@ body::after {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
+}
+body::after,
+.page-glow {
+  background-image:
     radial-gradient(65vmax 50vmax at 0% 0%, var(--glow-1), transparent 70%),
     radial-gradient(60vmax 50vmax at 100% 0%, var(--glow-2), transparent 70%),
     radial-gradient(65vmax 45vmax at 50% 108%, var(--glow-3), transparent 70%);
+}
+/* For a bar fixed to the bottom of the window (the footer): paints the same glows, sized to the
+   window and anchored at its bottom, so the bar can be solid (hiding the text that scrolls under it)
+   and still look like the background goes straight through. Use with bg-bg. */
+.page-glow {
+  background-size: 100% 100vh;
+  background-position: left bottom;
+  background-repeat: no-repeat;
 }
 
 /* no colour fade for people who ask for less motion */

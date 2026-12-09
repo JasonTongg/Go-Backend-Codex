@@ -33,7 +33,7 @@ const LINK =
 
 export default function Credit({ lang }: { lang: Lang }) {
   return (
-    <footer className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(44px_+_env(safe-area-inset-bottom,0px))] items-center justify-center gap-x-3 border-t border-line/60 bg-bg/45 pr-[max(16px,env(safe-area-inset-right,0px))] pb-[env(safe-area-inset-bottom,0px)] pl-[max(16px,env(safe-area-inset-left,0px))] text-[13px] whitespace-nowrap text-mute backdrop-blur-md max-narrow:gap-x-2">
+    <footer className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(44px_+_env(safe-area-inset-bottom,0px))] items-center justify-center gap-x-3 page-glow border-t border-line/60 bg-bg pr-[max(16px,env(safe-area-inset-right,0px))] pb-[env(safe-area-inset-bottom,0px)] pl-[max(16px,env(safe-area-inset-left,0px))] text-[13px] whitespace-nowrap text-mute max-narrow:gap-x-2">
       <span className="group inline-flex items-center gap-[5px]">
         {T[lang].made}
         <Heart
