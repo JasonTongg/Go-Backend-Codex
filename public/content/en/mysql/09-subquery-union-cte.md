@@ -76,7 +76,7 @@ WHERE p.id IS NULL;  -- no matching row in payments
 How to read the first query: for each customer `c`, check whether there is a successful payment whose `customer_id` equals `c.id`. If there is, that customer goes into the result.
 
 - This is called a **correlated subquery**: the subquery uses a column from the outer query (`c.id`), so logically it runs once for every outer row. MySQL usually optimizes it into a semi-join, so it is not as slow as it sounds.
-- What you put in the `SELECT` inside `EXISTS` does not matter, because only the existence of a row is checked. `SELECT 1` is the common habit.
+- What you put in the `SELECT` inside `EXISTS` does not matter, because only the existence of a row is checked. See the explanation below.
 - `NOT EXISTS` is safe with NULL, so it is preferred over `NOT IN`.
 
 Three ways to find rows that **have no match** (for example customers who have never paid):
@@ -86,6 +86,35 @@ Three ways to find rows that **have no match** (for example customers who have n
 | `LEFT JOIN ... WHERE right.id IS NULL` | yes | good when you also need other columns from the join (chapter 8) |
 | `NOT EXISTS (...)` | yes | the clearest intent |
 | `NOT IN (subquery)` | **no** | only safe when the subquery column is `NOT NULL` |
+
+### Why `SELECT 1`?
+
+`EXISTS` only asks: "does this subquery return **at least one row**?" The answer is TRUE or FALSE. Whatever columns the subquery selects are thrown away and never used.
+
+Say the data looks like this, for the first query above:
+
+| c.id | name | Subquery result (their successful payments) | `EXISTS` |
+| --- | --- | --- | --- |
+| 1 | Budi | 2 rows, containing `1` and `1` | TRUE, Budi is in the result |
+| 2 | Ani | 0 rows (her payment failed) | FALSE, Ani is left out |
+| 3 | Citra | 0 rows (never paid) | FALSE, Citra is left out |
+
+For Budi the subquery returns the number `1` on every row. That number is not used. All that matters is "there are rows". That is why these four queries give exactly the same result:
+
+```sql
+-- SELECT 1: the common habit, meaning "the contents don't matter"
+SELECT c.* FROM customers c WHERE EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
+-- SELECT *: same result, the columns are not read
+SELECT c.* FROM customers c WHERE EXISTS (SELECT * FROM payments p WHERE p.customer_id = c.id);
+-- SELECT p.id: also the same result
+SELECT c.* FROM customers c WHERE EXISTS (SELECT p.id FROM payments p WHERE p.customer_id = c.id);
+-- even SELECT NULL is TRUE when the row exists: the row is there, even if it holds NULL
+SELECT c.* FROM customers c WHERE EXISTS (SELECT NULL FROM payments p WHERE p.customer_id = c.id);
+```
+
+People pick `SELECT 1` because it is the shortest and tells the reader right away that the column values are not needed. There is no speed difference, because MySQL ignores the column list inside `EXISTS`. PostgreSQL does the same.
+
+**Don't mix it up:** the `1` in `SELECT 1` is just the number one, not "the first column" or "the first row". That is different from `ORDER BY 1`, which really does mean "sort by the first column".
 
 ## Derived table: subquery in `FROM`
 

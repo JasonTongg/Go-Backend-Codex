@@ -76,7 +76,7 @@ WHERE p.id IS NULL;  -- tidak ada pasangan di payments
 Cara membaca query pertama: untuk setiap customer `c`, cek apakah ada pembayaran sukses yang `customer_id`-nya sama dengan `c.id`. Kalau ada, customer itu ikut di hasil.
 
 - Ini disebut **correlated subquery**: subquery memakai kolom dari query luar (`c.id`), jadi secara logika dijalankan sekali untuk setiap baris luar. MySQL biasanya mengoptimalkannya menjadi semi-join, jadi tidak selambat kedengarannya.
-- Isi `SELECT` di dalam `EXISTS` tidak penting, karena yang dicek hanya ada barisnya atau tidak. `SELECT 1` adalah kebiasaan umum.
+- Isi `SELECT` di dalam `EXISTS` tidak penting, karena yang dicek hanya ada barisnya atau tidak. Penjelasannya ada di bawah.
 - `NOT EXISTS` aman terhadap NULL, jadi lebih disarankan daripada `NOT IN`.
 
 Tiga cara mencari data yang **tidak punya pasangan** (misalnya customer yang belum pernah bayar):
@@ -86,6 +86,35 @@ Tiga cara mencari data yang **tidak punya pasangan** (misalnya customer yang bel
 | `LEFT JOIN ... WHERE kanan.id IS NULL` | ya | cocok kalau juga butuh kolom lain dari join (bab 8) |
 | `NOT EXISTS (...)` | ya | paling jelas maksudnya |
 | `NOT IN (subquery)` | **tidak** | hanya aman kalau kolom subquery `NOT NULL` |
+
+### Kenapa `SELECT 1`?
+
+`EXISTS` hanya bertanya: "subquery ini menghasilkan **minimal satu baris** atau tidak?" Jawabannya TRUE atau FALSE. Isi kolom yang dipilih subquery langsung dibuang, tidak pernah dipakai.
+
+Misalnya datanya seperti ini, untuk query pertama di atas:
+
+| c.id | name | Hasil subquery (payment sukses miliknya) | `EXISTS` |
+| --- | --- | --- | --- |
+| 1 | Budi | 2 baris, isinya `1` dan `1` | TRUE, Budi ikut di hasil |
+| 2 | Ani | 0 baris (payment-nya gagal) | FALSE, Ani tidak ikut |
+| 3 | Citra | 0 baris (belum pernah bayar) | FALSE, Citra tidak ikut |
+
+Untuk Budi, subquery menghasilkan angka `1` di setiap baris. Angka itu tidak dipakai. Yang penting hanya "ada barisnya". Karena itu keempat query ini hasilnya sama persis:
+
+```sql
+-- SELECT 1: kebiasaan umum, artinya "isinya tidak penting"
+SELECT c.* FROM customers c WHERE EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
+-- SELECT *: hasilnya sama, kolomnya tidak dibaca
+SELECT c.* FROM customers c WHERE EXISTS (SELECT * FROM payments p WHERE p.customer_id = c.id);
+-- SELECT p.id: hasilnya juga sama
+SELECT c.* FROM customers c WHERE EXISTS (SELECT p.id FROM payments p WHERE p.customer_id = c.id);
+-- bahkan SELECT NULL tetap TRUE kalau barisnya ada: barisnya ada, walau isinya NULL
+SELECT c.* FROM customers c WHERE EXISTS (SELECT NULL FROM payments p WHERE p.customer_id = c.id);
+```
+
+Orang memilih `SELECT 1` karena paling pendek dan langsung memberi tahu pembaca bahwa isi kolomnya tidak dibutuhkan. Dari sisi kecepatan tidak ada bedanya, karena MySQL mengabaikan daftar kolom di dalam `EXISTS`. PostgreSQL juga sama.
+
+**Jangan tertukar:** `1` di `SELECT 1` hanya angka satu, bukan "kolom pertama" atau "baris pertama". Ini berbeda dengan `ORDER BY 1`, yang memang berarti "urutkan berdasarkan kolom pertama".
 
 ## Derived table: subquery di `FROM`
 
