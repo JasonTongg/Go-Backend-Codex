@@ -112,6 +112,19 @@ export default function Codex() {
   const col = docs?.cols.find((x) => x.id === route.c) || null;
   const pg = (col && route.p && docs?.pages.find((x) => x.col === col && x.id === route.p)) || null;
 
+  /* The site colour follows the open collection: logo, switches, buttons, links and the main background
+     glow all read --theme / --theme-ink (see globals.css). On the home page it goes back to the default sky. */
+  useEffect(() => {
+    const s = document.documentElement.style;
+    if (col) {
+      s.setProperty('--theme', col.tone[0]);
+      s.setProperty('--theme-ink', col.tone[1]);
+    } else {
+      s.removeProperty('--theme');
+      s.removeProperty('--theme-ink');
+    }
+  }, [col]);
+
   /* Every navigation closes the phone drawer */
   useEffect(() => setDrawer(false), [hash]);
 

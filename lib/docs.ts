@@ -17,7 +17,8 @@ export type ManifestCol = {
   pages: ManifestPage[];
 };
 
-export type Col = ManifestCol & { style: CSSProperties };
+/* tone = [pastel, ink]: the collection's fill colour and its darker text shade */
+export type Col = ManifestCol & { style: CSSProperties; tone: [string, string] };
 
 export type Section = {
   h: string;
@@ -53,7 +54,7 @@ export function buildDocs(collections: ManifestCol[]): { cols: Col[]; pages: Pag
   let k = 0;
   const cols: Col[] = collections.map((c) => {
     const [pc, ink] = c.color ? [c.color, c.colorInk || c.color] : COLORS[c.id] || PALETTE[k++ % PALETTE.length];
-    return { ...c, style: { '--acc': pc, '--acc-ink': `light-dark(${ink},${pc})` } as CSSProperties };
+    return { ...c, tone: [pc, ink], style: { '--acc': pc, '--acc-ink': `light-dark(${ink},${pc})` } as CSSProperties };
   });
   const pages: Page[] = [];
   cols.forEach((c) =>

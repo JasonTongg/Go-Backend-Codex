@@ -1,7 +1,7 @@
 /* VOICE work: a quiet technical reference for Go backend topics, like official language docs
    IDEA a printed reference manual with coloured tabs: plain pages, each collection keeps its own tab colour
    PICTURE home = one card per collection with its colour tile; page = the code
-   COLOUR white / near-black ground, pastel sky for brand, bright candy pastels, one per collection (Redis coral, GORM periwinkle, more later) as fills, lines and tiles; text in a saturated partner shade of each pastel
+   COLOUR white / near-black ground, pastel sky for brand (inside a collection the brand takes that collection's colour), bright candy pastels, one per collection (Redis coral, GORM periwinkle, more later) as fills, lines and tiles; text in a saturated partner shade of each pastel
    TYPE Inter Tight 600 + Inter, JetBrains Mono for code
    LAYOUT laptop: top bar with search, language and theme; 280px collapsible sidebar, 760px reading column, "on this page" rail; phone: drawer sidebar, one column
 
@@ -114,6 +114,18 @@
   }
 }
 
+/* Registered so the brand colour can fade when you move to another collection, instead of jumping. */
+@property --theme {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #7fd3ee;
+}
+@property --theme-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0b7f9e;
+}
+
 /* Kept outside @layer on purpose. Unlayered CSS always beats layered CSS, so a page that embeds
    this site with its own plain body/:root style (the Claude artifact host does) would otherwise
    override the colours, dark mode and font. No utility classes are used on :root or body. */
@@ -123,9 +135,14 @@
   --ink: light-dark(#111418, #e9ebef);
   --mute: light-dark(#5d6470, #9ba1ac);
   --line: light-dark(#e6e8ec, #252830);
-  --brand: light-dark(#0b7f9e, #7fd3ee);
-  --brand-p: light-dark(#9fe0f4, #2a6577);
-  --brand-bg: light-dark(#e2f7fd, #123540);
+  /* --theme / --theme-ink are the pastel and text shade of the brand colour. Codex.tsx sets them to the
+     open collection's colours; the brand shades below are mixed from them. */
+  --brand: light-dark(var(--theme-ink), var(--theme));
+  --brand-p: light-dark(color-mix(in srgb, var(--theme) 75%, #fff), color-mix(in srgb, var(--theme) 35%, #0e1013));
+  --brand-bg: light-dark(color-mix(in srgb, var(--theme) 22%, #fff), color-mix(in srgb, var(--theme) 18%, #0e1013));
+  transition:
+    --theme 0.4s,
+    --theme-ink 0.4s;
   --acc: #7fd3ee;
   --acc-ink: var(--brand);
   --code: light-dark(#f6f8fa, #161a20);
@@ -134,8 +151,8 @@
   --shadow: light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.5));
   --sb: light-dark(#cdd1d8, #30343d);
   --sb-h: light-dark(#9ba1ac, #4b515d);
-  /* background glows (see body::after): sky, lilac and coral from the collection colours */
-  --glow-1: light-dark(rgb(127 211 238 / 0.32), rgb(127 211 238 / 0.22));
+  /* background glows (see body::after): the brand colour (so it follows the open collection), lilac and coral */
+  --glow-1: light-dark(color-mix(in srgb, var(--theme) 32%, transparent), color-mix(in srgb, var(--theme) 22%, transparent));
   --glow-2: light-dark(rgb(191 162 255 / 0.27), rgb(191 162 255 / 0.19));
   --glow-3: light-dark(rgb(255 155 143 / 0.22), rgb(255 155 143 / 0.14));
 }
@@ -160,6 +177,13 @@ body::after {
     radial-gradient(65vmax 50vmax at 0% 0%, var(--glow-1), transparent 70%),
     radial-gradient(60vmax 50vmax at 100% 0%, var(--glow-2), transparent 70%),
     radial-gradient(65vmax 45vmax at 50% 108%, var(--glow-3), transparent 70%);
+}
+
+/* no colour fade for people who ask for less motion */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition: none;
+  }
 }
 
 /* HTML rendered from markdown: chapters (.md) and ask answers (.md.answer).
