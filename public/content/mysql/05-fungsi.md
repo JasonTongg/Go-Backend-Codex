@@ -248,6 +248,8 @@ SELECT IF(price <= 15000, 'Murah', IF(price <= 20000, 'Sedang', 'Mahal')) FROM p
 
 SELECT IFNULL(description, 'tidak ada deskripsi') FROM products;    -- teks pengganti kalau NULL
 SELECT COALESCE(phone, email, 'tidak ada kontak') FROM customers;   -- kontak pertama yang tidak NULL
+-- sama, tapi phone berisi '' juga dianggap kosong
+SELECT COALESCE(NULLIF(phone, ''), email, 'tidak ada kontak') FROM customers;
 SELECT total / NULLIF(qty, 0) FROM report;                           -- hindari bagi 0: hasilnya NULL
 ```
 
@@ -258,7 +260,25 @@ SELECT total / NULLIF(qty, 0) FROM report;                           -- hindari 
 | `COALESCE(a, b, c, ...)` | argumen pertama yang bukan NULL (standar SQL, bisa banyak argumen) |
 | `NULLIF(a, b)` | `NULL` kalau `a = b`, selain itu `a` |
 
-Contoh `COALESCE(phone, email, 'tidak ada kontak')`: kalau customer punya phone, yang tampil phone. Kalau phone kosong (NULL) tapi email ada, yang tampil email. Kalau dua-duanya kosong, tampil `'tidak ada kontak'`.
+Contoh `COALESCE(phone, email, 'tidak ada kontak')`. `COALESCE` memeriksa argumennya satu per satu **dari kiri ke kanan**, lalu mengembalikan nilai pertama yang tidak NULL. Jadi urutan argumen adalah urutan pilihan:
+
+| Argumen | Fungsinya |
+| --- | --- |
+| 1. `phone` | pilihan utama: kalau ada, ini yang tampil |
+| 2. `email` | cadangan: dipakai kalau `phone` NULL |
+| 3. `'tidak ada kontak'` | nilai terakhir: dipakai kalau `phone` dan `email` dua-duanya NULL |
+
+Hasilnya untuk tiap customer:
+
+| phone | email | Hasil |
+| --- | --- | --- |
+| 0812-1111-2222 | budi@mail.com | 0812-1111-2222 (phone ada, email tidak dilihat lagi) |
+| NULL | ani@mail.com | ani@mail.com |
+| NULL | NULL | tidak ada kontak |
+
+- Jumlah argumen bebas, misalnya `COALESCE(phone, whatsapp, email, 'tidak ada kontak')`.
+- Argumen terakhir biasanya nilai tetap, supaya hasilnya tidak pernah NULL. Tanpa `'tidak ada kontak'`, customer yang phone dan email-nya NULL tetap menghasilkan NULL.
+- String kosong `''` **bukan** NULL. Kalau phone berisi `''`, yang tampil `''` (kosong), bukan email. Supaya `''` juga dianggap kosong, ubah dulu jadi NULL dengan `NULLIF(phone, '')`, seperti baris kedua di contoh atas.
 
 Contoh `NULLIF(qty, 0)`: membagi dengan 0 itu tidak boleh. `NULLIF` mengubah 0 menjadi `NULL`, sehingga hasil pembagiannya `NULL`, bukan error.
 

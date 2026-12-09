@@ -177,6 +177,56 @@ GROUP BY o.id;
 -- contoh hasil: 1 | Keyboard Mechanical, Mouse Wireless
 ```
 
+Cara kerjanya, langkah demi langkah:
+
+**1. JOIN menghasilkan satu baris per item.** Satu order bisa punya beberapa item, jadi id order yang sama muncul berkali-kali:
+
+| o.id | p.name |
+| --- | --- |
+| 1 | Mouse Wireless |
+| 1 | Keyboard Mechanical |
+| 2 | Mouse Wireless |
+
+**2. `GROUP BY o.id` mengelompokkan baris per order.** Order 1 punya kelompok berisi 2 baris, order 2 berisi 1 baris. Hasil akhirnya nanti satu baris per kelompok.
+
+**3. `GROUP_CONCAT` menggabungkan nama produk di tiap kelompok jadi satu teks:**
+
+| id | produk |
+| --- | --- |
+| 1 | Keyboard Mechanical, Mouse Wireless |
+| 2 | Mouse Wireless |
+
+Arti tiap bagian di dalam `GROUP_CONCAT(...)`:
+
+| Bagian | Fungsinya |
+| --- | --- |
+| `p.name` | nilai yang digabung |
+| `ORDER BY p.name` | urutan nilai di dalam teks (di sini A-Z, jadi Keyboard sebelum Mouse). Ini bukan urutan baris hasil |
+| `SEPARATOR ', '` | pemisah antar nilai. Tanpa `SEPARATOR`, pemisahnya koma tanpa spasi: `Keyboard Mechanical,Mouse Wireless` |
+
+Tanpa `GROUP_CONCAT`, kita harus memilih: dapat beberapa baris per order (satu per item), atau hanya satu nama produk per order. `GROUP_CONCAT` memberi satu baris per order **dan** semua nama produknya. Ini cocok untuk tampilan daftar, misalnya kolom "Produk" di halaman riwayat order.
+
+Variasi lain yang sering dipakai:
+
+```sql
+-- tanpa ORDER BY dan SEPARATOR: urutan tidak dijamin, pemisah koma tanpa spasi
+SELECT o.id, GROUP_CONCAT(p.name) AS produk
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+
+-- DISTINCT: nama yang sama hanya ditulis sekali
+SELECT o.id, GROUP_CONCAT(DISTINCT p.name ORDER BY p.name SEPARATOR ', ') AS produk
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+
+-- tanpa GROUP BY: semua baris jadi satu kelompok, hasilnya satu teks saja
+SELECT GROUP_CONCAT(name ORDER BY name SEPARATOR ', ') AS semua_produk FROM products;
+```
+
 Panjang hasilnya dibatasi `group_concat_max_len` (default 1024 byte). Kalau lebih panjang, hasilnya **terpotong diam-diam** tanpa error. Naikkan batasnya kalau perlu: `SET SESSION group_concat_max_len = 100000;`.
 
 ## `WITH ROLLUP`: subtotal dan grand total (jarang dipakai)

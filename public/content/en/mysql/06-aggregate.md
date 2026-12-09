@@ -177,6 +177,56 @@ GROUP BY o.id;
 -- example result: 1 | Keyboard Mechanical, Mouse Wireless
 ```
 
+How it works, step by step:
+
+**1. The JOIN gives one row per item.** One order can have several items, so the same order id shows up several times:
+
+| o.id | p.name |
+| --- | --- |
+| 1 | Mouse Wireless |
+| 1 | Keyboard Mechanical |
+| 2 | Mouse Wireless |
+
+**2. `GROUP BY o.id` groups the rows per order.** Order 1 has a group of 2 rows, order 2 a group of 1 row. The final result has one row per group.
+
+**3. `GROUP_CONCAT` joins the product names in each group into one piece of text:**
+
+| id | products |
+| --- | --- |
+| 1 | Keyboard Mechanical, Mouse Wireless |
+| 2 | Mouse Wireless |
+
+What each part inside `GROUP_CONCAT(...)` does:
+
+| Part | What it is for |
+| --- | --- |
+| `p.name` | the value being joined |
+| `ORDER BY p.name` | the order of the values inside the text (A-Z here, so Keyboard comes before Mouse). It is not the order of the result rows |
+| `SEPARATOR ', '` | what goes between the values. Without `SEPARATOR` it is a comma with no space: `Keyboard Mechanical,Mouse Wireless` |
+
+Without `GROUP_CONCAT` you would have to choose: several rows per order (one per item), or only one product name per order. `GROUP_CONCAT` gives one row per order **and** all of its product names. That suits list screens, such as a "Products" column on an order history page.
+
+Other common variations:
+
+```sql
+-- no ORDER BY and no SEPARATOR: order not guaranteed, comma with no space
+SELECT o.id, GROUP_CONCAT(p.name) AS products
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+
+-- DISTINCT: the same name is written only once
+SELECT o.id, GROUP_CONCAT(DISTINCT p.name ORDER BY p.name SEPARATOR ', ') AS products
+FROM orders o
+JOIN order_details od ON od.order_id = o.id
+JOIN products p ON p.id = od.product_id
+GROUP BY o.id;
+
+-- no GROUP BY: all rows form one group, so the result is a single piece of text
+SELECT GROUP_CONCAT(name ORDER BY name SEPARATOR ', ') AS all_products FROM products;
+```
+
 The result length is limited by `group_concat_max_len` (default 1024 bytes). If it is longer, the result is **silently cut off** with no error. Raise the limit if needed: `SET SESSION group_concat_max_len = 100000;`.
 
 ## `WITH ROLLUP`: subtotals and a grand total (rarely used)

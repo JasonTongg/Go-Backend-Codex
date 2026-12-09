@@ -248,6 +248,8 @@ SELECT IF(price <= 15000, 'Cheap', IF(price <= 20000, 'Medium', 'Expensive')) FR
 
 SELECT IFNULL(description, 'no description') FROM products;    -- fallback text when it is NULL
 SELECT COALESCE(phone, email, 'no contact') FROM customers;    -- the first contact that is not NULL
+-- same, but a phone that is '' also counts as empty
+SELECT COALESCE(NULLIF(phone, ''), email, 'no contact') FROM customers;
 SELECT total / NULLIF(qty, 0) FROM report;                      -- avoids division by 0: the result is NULL
 ```
 
@@ -258,7 +260,25 @@ SELECT total / NULLIF(qty, 0) FROM report;                      -- avoids divisi
 | `COALESCE(a, b, c, ...)` | the first argument that is not NULL (standard SQL, accepts many arguments) |
 | `NULLIF(a, b)` | `NULL` if `a = b`, otherwise `a` |
 
-Example `COALESCE(phone, email, 'no contact')`: if the customer has a phone, the phone is shown. If phone is empty (NULL) but email exists, the email is shown. If both are empty, `'no contact'` is shown.
+Example `COALESCE(phone, email, 'no contact')`. `COALESCE` checks its arguments one by one **from left to right** and returns the first value that is not NULL. So the order of the arguments is the order of preference:
+
+| Argument | What it is for |
+| --- | --- |
+| 1. `phone` | first choice: if it is there, it is shown |
+| 2. `email` | fallback: used when `phone` is NULL |
+| 3. `'no contact'` | last resort: used when both `phone` and `email` are NULL |
+
+The result for each customer:
+
+| phone | email | Result |
+| --- | --- | --- |
+| 0812-1111-2222 | budi@mail.com | 0812-1111-2222 (phone is there, email is not looked at) |
+| NULL | ani@mail.com | ani@mail.com |
+| NULL | NULL | no contact |
+
+- You can pass any number of arguments, e.g. `COALESCE(phone, whatsapp, email, 'no contact')`.
+- The last argument is usually a fixed value, so the result is never NULL. Without `'no contact'`, a customer whose phone and email are both NULL still gives NULL.
+- An empty string `''` is **not** NULL. If phone is `''`, you get `''` (blank), not the email. To treat `''` as empty too, turn it into NULL first with `NULLIF(phone, '')`, as in the second line of the example above.
 
 Example `NULLIF(qty, 0)`: dividing by 0 is not allowed. `NULLIF` turns 0 into `NULL`, so the division result is `NULL` instead of an error.
 
