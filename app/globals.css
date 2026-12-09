@@ -50,39 +50,12 @@
 }
 
 @layer base {
-  :root {
-    color-scheme: light dark;
-    --bg: light-dark(#ffffff, #0e1013);
-    --ink: light-dark(#111418, #e9ebef);
-    --mute: light-dark(#5d6470, #9ba1ac);
-    --line: light-dark(#e6e8ec, #252830);
-    --brand: light-dark(#0b7f9e, #7fd3ee);
-    --brand-p: light-dark(#9fe0f4, #2a6577);
-    --brand-bg: light-dark(#e2f7fd, #123540);
-    --acc: #7fd3ee;
-    --acc-ink: var(--brand);
-    --code: light-dark(#f6f8fa, #161a20);
-    --hover: light-dark(#f3f5f7, #191c22);
-    --mark: light-dark(#fff1b8, #5a4a10);
-    --shadow: light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.5));
-    --sb: light-dark(#cdd1d8, #30343d);
-    --sb-h: light-dark(#9ba1ac, #4b515d);
-  }
-  :root[data-theme='light'] {
-    color-scheme: light;
-  }
-  :root[data-theme='dark'] {
-    color-scheme: dark;
-  }
   * {
     @apply box-border min-w-0;
   }
   html,
   body {
     @apply h-full;
-  }
-  body {
-    @apply m-0 overflow-x-clip bg-bg font-sans text-[16px] leading-[1.6] text-ink;
   }
   /* covers the notch area above the sticky top bar */
   body::before {
@@ -139,6 +112,37 @@
       scrollbar-color: var(--sb) transparent;
     }
   }
+}
+
+/* Kept outside @layer on purpose. Unlayered CSS always beats layered CSS, so a page that embeds
+   this site with its own plain body/:root style (the Claude artifact host does) would otherwise
+   override the colours, dark mode and font. No utility classes are used on :root or body. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #0e1013);
+  --ink: light-dark(#111418, #e9ebef);
+  --mute: light-dark(#5d6470, #9ba1ac);
+  --line: light-dark(#e6e8ec, #252830);
+  --brand: light-dark(#0b7f9e, #7fd3ee);
+  --brand-p: light-dark(#9fe0f4, #2a6577);
+  --brand-bg: light-dark(#e2f7fd, #123540);
+  --acc: #7fd3ee;
+  --acc-ink: var(--brand);
+  --code: light-dark(#f6f8fa, #161a20);
+  --hover: light-dark(#f3f5f7, #191c22);
+  --mark: light-dark(#fff1b8, #5a4a10);
+  --shadow: light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.5));
+  --sb: light-dark(#cdd1d8, #30343d);
+  --sb-h: light-dark(#9ba1ac, #4b515d);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+body {
+  @apply m-0 overflow-x-clip bg-bg font-sans text-[16px] leading-[1.6] text-ink;
 }
 
 /* HTML rendered from markdown: chapters (.md) and ask answers (.md.answer).
