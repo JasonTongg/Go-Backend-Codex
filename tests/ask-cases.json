@@ -457,5 +457,16 @@
 "id",
 "Apa beda Preload dan Joins di GORM?",
 "gorm/preload-joins"
+],
+[
+"id",
+"sama ga pakai as new bedanya apa",
+"mysql/crud",
+"mysql/crud"
+],
+[
+"id",
+"kenapa new.price error unknown column",
+"mysql/crud"
 ]
 ]

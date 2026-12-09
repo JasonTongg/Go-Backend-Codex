@@ -72,6 +72,46 @@ Ada beberapa variasi, dan bedanya ada di apa yang terjadi kalau key sudah ada:
 
 Pakai `ON DUPLICATE KEY UPDATE` untuk upsert. Hindari `REPLACE` di tabel yang dirujuk foreign key, karena penghapusan baris lama bisa ikut menghapus data di tabel lain.
 
+### `AS new` di upsert
+
+Di dalam bagian `ON DUPLICATE KEY UPDATE`, nama kolom biasa seperti `price` menunjuk ke **nilai lama** yang sudah ada di tabel. Untuk memakai **nilai baru** yang tadi mau di-insert, beri nama dulu baris barunya dengan `AS new`, lalu tulis `new.price`.
+
+Misalnya `p0001` sudah ada dengan harga `15000`, lalu kita kirim harga `16000`:
+
+```sql
+INSERT INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam', 16000) AS new
+ON DUPLICATE KEY UPDATE price = new.price;  -- harga jadi 16000 (nilai baru)
+```
+
+| Isi `UPDATE` | `price` menunjuk ke | Hasil |
+| --- | --- | --- |
+| `price = price` | nilai lama di tabel | tetap `15000`, tidak berubah |
+| `price = new.price` | nilai baru dari `VALUES` | jadi `16000` |
+| `price = price + new.price` | nilai lama + nilai baru | jadi `31000` |
+
+`AS new` tidak diperlukan kalau nilai baru tidak dipakai saat update, seperti contoh penghitung view di atas (`view_count = view_count + 1`).
+
+`new` **bukan keyword bawaan**. Ia hanya nama alias yang kita buat sendiri lewat `AS`, dan hanya berlaku di dalam satu perintah `INSERT` itu. Tanpa `AS new`, menulis `new.price` langsung error:
+
+```sql
+INSERT INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam', 16000)
+ON DUPLICATE KEY UPDATE price = new.price;  -- tidak ada AS new
+-- ERROR 1054: Unknown column 'new.price' in 'field list'
+```
+
+Karena hanya alias, namanya bebas, asal sama dengan yang ditulis setelah `AS`:
+
+```sql
+INSERT INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam', 16000) AS baru
+ON DUPLICATE KEY UPDATE price = baru.price;  -- 'baru' sama dengan nama di AS
+```
+
+Beberapa hal yang perlu diingat:
+
+- `AS new` butuh MySQL 8.0.19 ke atas. Cara lamanya `price = VALUES(price)`, yang masih jalan tapi sudah deprecated sejak MySQL 8.0.20.
+- Jangan tertukar dengan `NEW` di trigger (bab 14). Di dalam trigger, `NEW.price` dan `OLD.price` memang keyword bawaan, jadi bisa dipakai tanpa `AS`.
+- Di PostgreSQL, padanannya adalah `EXCLUDED.price` di `ON CONFLICT ... DO UPDATE`, juga tanpa perlu `AS`.
+
 ## `UPDATE`
 
 `UPDATE` mengubah isi baris yang sudah ada. Polanya: `UPDATE tabel SET kolom = nilai_baru WHERE syarat`. Bagian `WHERE` menentukan baris mana yang diubah.

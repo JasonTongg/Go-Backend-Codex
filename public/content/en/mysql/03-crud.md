@@ -72,6 +72,46 @@ There are a few variants, and the difference is what happens when the key alread
 
 Use `ON DUPLICATE KEY UPDATE` for upserts. Avoid `REPLACE` on tables referenced by foreign keys, because deleting the old row can also delete data in other tables.
 
+### `AS new` in an upsert
+
+Inside `ON DUPLICATE KEY UPDATE`, a plain column name such as `price` refers to the **old value** already in the table. To use the **new value** you were trying to insert, first name the new row with `AS new`, then write `new.price`.
+
+Say `p0001` already exists with price `15000`, and we send price `16000`:
+
+```sql
+INSERT INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam', 16000) AS new
+ON DUPLICATE KEY UPDATE price = new.price;  -- price becomes 16000 (the new value)
+```
+
+| `UPDATE` part | `price` refers to | Result |
+| --- | --- | --- |
+| `price = price` | old value in the table | stays `15000`, nothing changes |
+| `price = new.price` | new value from `VALUES` | becomes `16000` |
+| `price = price + new.price` | old value + new value | becomes `31000` |
+
+You don't need `AS new` when the update doesn't use the new value, like the view counter above (`view_count = view_count + 1`).
+
+`new` is **not a built-in keyword**. It is just an alias you create yourself with `AS`, and it only exists inside that one `INSERT` statement. Without `AS new`, writing `new.price` is an error:
+
+```sql
+INSERT INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam', 16000)
+ON DUPLICATE KEY UPDATE price = new.price;  -- no AS new
+-- ERROR 1054: Unknown column 'new.price' in 'field list'
+```
+
+Since it is only an alias, any name works, as long as it matches the name after `AS`:
+
+```sql
+INSERT INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam', 16000) AS incoming
+ON DUPLICATE KEY UPDATE price = incoming.price;  -- 'incoming' matches the AS name
+```
+
+A few things to remember:
+
+- `AS new` needs MySQL 8.0.19 or later. The old way is `price = VALUES(price)`, which still works but has been deprecated since MySQL 8.0.20.
+- Don't confuse it with `NEW` in triggers (chapter 14). Inside a trigger, `NEW.price` and `OLD.price` really are built-in keywords, so they work without any `AS`.
+- In PostgreSQL the equivalent is `EXCLUDED.price` in `ON CONFLICT ... DO UPDATE`, also with no `AS` needed.
+
 ## `UPDATE`
 
 `UPDATE` changes existing rows. The pattern is: `UPDATE table SET column = new_value WHERE condition`. The `WHERE` part decides which rows change.
