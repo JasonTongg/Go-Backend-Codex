@@ -53,6 +53,52 @@ Catatan:
 - `OVER ()` kosong artinya seluruh hasil, tanpa urutan.
 - Window function dihitung **setelah** `WHERE`, `GROUP BY`, dan `HAVING`. Akibatnya, window function **tidak bisa dipakai di `WHERE`**. Kalau ingin memfilter berdasarkan hasilnya, bungkus dulu query-nya dengan CTE atau derived table (subquery di `FROM`), lalu filter di luar. Contohnya ada di bagian Top-N di bawah.
 
+### Cara kerja `PARTITION BY`
+
+`PARTITION BY` menjawab pertanyaan: "angka ini dihitung dari baris yang mana saja?" Contohnya dengan tiga produk dari tabel di atas:
+
+```sql
+-- tanpa PARTITION BY: semua produk dianggap satu kelompok
+SELECT name, category_id, price,
+       -- rata-rata harga semua produk
+       AVG(price) OVER () AS avg_semua,
+       -- peringkat harga di antara semua produk
+       RANK() OVER (ORDER BY price DESC) AS ranking_semua
+FROM products;
+
+-- dengan PARTITION BY: dihitung terpisah untuk setiap kategori
+SELECT name, category_id, price,
+       -- rata-rata harga di kategori produk itu saja
+       AVG(price) OVER (PARTITION BY category_id) AS avg_kategori,
+       -- peringkat harga di dalam kategorinya, mulai dari 1 lagi tiap kategori
+       RANK() OVER (PARTITION BY category_id ORDER BY price DESC) AS ranking_kategori
+FROM products;
+```
+
+Hasil kedua query, ditaruh berdampingan:
+
+| name | category_id | price | avg_semua | ranking_semua | avg_kategori | ranking_kategori |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pensil | 1 | 10000 | 26666.67 | 3 | 15000 | 2 |
+| Pulpen | 1 | 20000 | 26666.67 | 2 | 15000 | 1 |
+| Tas | 2 | 50000 | 26666.67 | 1 | 50000 | 1 |
+
+Langkah yang dilakukan MySQL untuk `PARTITION BY category_id`:
+
+1. **Bagi baris jadi kelompok** berdasarkan `category_id`. Kelompok 1 berisi Pensil dan Pulpen, kelompok 2 berisi Tas.
+2. **Hitung di dalam tiap kelompok saja.** Rata-rata kelompok 1 = (10000 + 20000) / 2 = 15000. Rata-rata kelompok 2 = 50000. Ranking juga dihitung per kelompok, jadi Pulpen peringkat 1 di kategori 1, dan Tas peringkat 1 di kategori 2.
+3. **Tempel hasilnya ke setiap baris** di kelompok itu. Jumlah baris tetap 3, tidak ada yang digabung.
+
+Tanpa `PARTITION BY`, ketiga produk dihitung bersama. Rata-ratanya jadi 80000 / 3 ≈ 26666.67, dan peringkatnya 1 sampai 3 untuk semua produk.
+
+Bedanya dengan `GROUP BY`:
+
+| | `GROUP BY category_id` | `PARTITION BY category_id` |
+| --- | --- | --- |
+| Jumlah baris hasil | satu per kategori (2 baris) | tetap satu per produk (3 baris) |
+| Kolom produk (`name`, `price`) | hilang | tetap ada |
+| Cocok untuk | ringkasan per kelompok | detail tiap baris + angka kelompoknya |
+
 ## Ranking: `ROW_NUMBER`, `RANK`, `DENSE_RANK`
 
 Ketiganya memberi nomor urut (peringkat) ke setiap baris. Bedanya ada di cara menangani **nilai yang sama** (seri).

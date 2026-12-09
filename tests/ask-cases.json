@@ -473,5 +473,10 @@
 "id",
 "exists select 1 artinya apa",
 "mysql/subquery-union-cte"
+],
+[
+"id",
+"beda partition by dan group by",
+"mysql/window-function"
 ]
 ]

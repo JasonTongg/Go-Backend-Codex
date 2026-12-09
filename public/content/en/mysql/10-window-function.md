@@ -53,6 +53,52 @@ Notes:
 - An empty `OVER ()` means the whole result, with no ordering.
 - Window functions are computed **after** `WHERE`, `GROUP BY`, and `HAVING`. Because of that, a window function **cannot be used in `WHERE`**. To filter on its result, first wrap the query in a CTE or derived table (a subquery in `FROM`), then filter outside. There is an example in the Top-N section below.
 
+### How `PARTITION BY` works
+
+`PARTITION BY` answers the question: "which rows is this number calculated from?" Here is an example with the three products from the table above:
+
+```sql
+-- without PARTITION BY: all products count as one group
+SELECT name, category_id, price,
+       -- average price of all products
+       AVG(price) OVER () AS avg_all,
+       -- price rank among all products
+       RANK() OVER (ORDER BY price DESC) AS rank_all
+FROM products;
+
+-- with PARTITION BY: calculated separately for each category
+SELECT name, category_id, price,
+       -- average price within that product's category only
+       AVG(price) OVER (PARTITION BY category_id) AS avg_category,
+       -- price rank within its category, starting from 1 again per category
+       RANK() OVER (PARTITION BY category_id ORDER BY price DESC) AS rank_category
+FROM products;
+```
+
+The results of both queries, side by side:
+
+| name | category_id | price | avg_all | rank_all | avg_category | rank_category |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pensil | 1 | 10000 | 26666.67 | 3 | 15000 | 2 |
+| Pulpen | 1 | 20000 | 26666.67 | 2 | 15000 | 1 |
+| Tas | 2 | 50000 | 26666.67 | 1 | 50000 | 1 |
+
+What MySQL does for `PARTITION BY category_id`:
+
+1. **Split the rows into groups** by `category_id`. Group 1 holds Pensil and Pulpen, group 2 holds Tas.
+2. **Calculate inside each group only.** The average of group 1 = (10000 + 20000) / 2 = 15000. The average of group 2 = 50000. The rank is also per group, so Pulpen is number 1 in category 1, and Tas is number 1 in category 2.
+3. **Put the result on every row** of that group. There are still 3 rows; nothing is merged.
+
+Without `PARTITION BY`, all three products are calculated together. The average becomes 80000 / 3 ≈ 26666.67, and the ranks run from 1 to 3 across all products.
+
+How it differs from `GROUP BY`:
+
+| | `GROUP BY category_id` | `PARTITION BY category_id` |
+| --- | --- | --- |
+| Number of result rows | one per category (2 rows) | still one per product (3 rows) |
+| Product columns (`name`, `price`) | gone | still there |
+| Good for | a summary per group | the detail of each row + its group's number |
+
 ## Ranking: `ROW_NUMBER`, `RANK`, `DENSE_RANK`
 
 All three give each row a position number (a rank). The difference is how they handle **equal values** (ties).
