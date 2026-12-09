@@ -3,7 +3,7 @@
    PICTURE home = one card per collection with its colour tile; page = the code
    COLOUR white / near-black ground, pastel sky for brand (inside a collection the brand takes that collection's colour), bright candy pastels, one per collection (Redis coral, GORM periwinkle, more later) as fills, lines and tiles; text in a saturated partner shade of each pastel
    TYPE Inter Tight 600 + Inter, JetBrains Mono for code
-   LAYOUT laptop: top bar with search, language and theme; 280px collapsible sidebar, 760px reading column, "on this page" rail; phone: drawer sidebar, one column
+   LAYOUT laptop: top bar with search, language and theme; 320px collapsible sidebar, 760px reading column, "on this page" rail; phone: drawer sidebar, one column
 
    Styling is Tailwind CSS v4. Components use utility classes directly; this file only holds
    the design tokens, a small base layer, and the styles for HTML that marked renders from markdown

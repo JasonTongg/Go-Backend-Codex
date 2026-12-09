@@ -263,11 +263,11 @@ export default function Codex() {
           </span>
         </button>
       </header>
-      <div className="grid grid-cols-[280px_minmax(0,1fr)] max-tablet:grid-cols-[minmax(0,1fr)]">
+      <div className="grid grid-cols-[320px_minmax(0,1fr)] max-tablet:grid-cols-[minmax(0,1fr)]">
         <nav
           className={cx(
             'sticky top-[calc(60px_+_env(safe-area-inset-top,0px))] h-[calc(100vh_-_104px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))] overflow-auto border-r border-line bg-transparent pt-4 pr-3 pb-10 pl-[max(12px,env(safe-area-inset-left,0px))]',
-            'max-tablet:fixed max-tablet:bottom-[calc(44px_+_env(safe-area-inset-bottom,0px))] max-tablet:bg-bg max-tablet:left-0 max-tablet:z-25 max-tablet:h-auto max-tablet:w-[min(300px,86vw)] max-tablet:transition-transform max-tablet:duration-200 motion-reduce:transition-none',
+            'max-tablet:fixed max-tablet:bottom-[calc(44px_+_env(safe-area-inset-bottom,0px))] max-tablet:bg-bg max-tablet:left-0 max-tablet:z-25 max-tablet:h-auto max-tablet:w-[min(330px,88vw)] max-tablet:transition-transform max-tablet:duration-200 motion-reduce:transition-none',
             drawer ? 'max-tablet:translate-x-0' : 'max-tablet:-translate-x-[105%]',
           )}
         >
