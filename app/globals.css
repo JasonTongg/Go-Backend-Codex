@@ -152,9 +152,9 @@
   --sb: light-dark(#cdd1d8, #30343d);
   --sb-h: light-dark(#9ba1ac, #4b515d);
   /* background glows (see body::after): the brand colour (so it follows the open collection), lilac and coral */
-  --glow-1: light-dark(color-mix(in srgb, var(--theme) 32%, transparent), color-mix(in srgb, var(--theme) 22%, transparent));
-  --glow-2: light-dark(rgb(191 162 255 / 0.27), rgb(191 162 255 / 0.19));
-  --glow-3: light-dark(rgb(255 155 143 / 0.22), rgb(255 155 143 / 0.14));
+  --glow-1: light-dark(color-mix(in srgb, var(--theme) 24%, transparent), color-mix(in srgb, var(--theme) 16%, transparent));
+  --glow-2: light-dark(rgb(191 162 255 / 0.2), rgb(191 162 255 / 0.14));
+  --glow-3: light-dark(rgb(255 155 143 / 0.16), rgb(255 155 143 / 0.1));
 }
 :root[data-theme='light'] {
   color-scheme: light;
