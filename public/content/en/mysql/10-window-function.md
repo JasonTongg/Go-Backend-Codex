@@ -2,6 +2,250 @@ A **window function** calculates something from a group of rows (for example an 
 
 For example: we want to see **every product**, and next to each product the average price of its category. `GROUP BY` cannot do this, because `GROUP BY` squeezes many rows into one row per group.
 
+## Window functions from zero: a student example
+
+This part explains window functions slowly, with a very small data set: 5 students in 2 classes. Once this part makes sense, the rest of the chapter is much easier to read.
+
+### Sample data
+
+```sql
+-- a small practice table: 5 students, 2 classes
+CREATE TABLE students (
+    id        INT PRIMARY KEY,   -- unique student number
+    name      VARCHAR(50),       -- student name
+    classroom CHAR(1),           -- class A or B
+    score     INT                -- exam score
+);
+
+-- fill in the sample data
+INSERT INTO students (id, name, classroom, score) VALUES
+    (1, 'Andi', 'A', 80),
+    (2, 'Budi', 'A', 60),
+    (3, 'Caca', 'A', 70),
+    (4, 'Dodi', 'B', 90),
+    (5, 'Eka',  'B', 50);
+```
+
+| name | classroom | score |
+| --- | --- | --- |
+| Andi | A | 80 |
+| Budi | A | 60 |
+| Caca | A | 70 |
+| Dodi | B | 90 |
+| Eka | B | 50 |
+
+### Boxes vs stickers: how it differs from `GROUP BY`
+
+**`GROUP BY` = put the students into one box per class.** Only the box label and its total get reported. The students themselves are no longer visible.
+
+```sql
+-- total score per class: 5 rows squeezed into 2
+SELECT classroom, SUM(score) AS total
+FROM students
+GROUP BY classroom;
+```
+
+| classroom | total |
+| --- | --- |
+| A | 210 |
+| B | 140 |
+
+5 rows become 2, and the names are gone. You also can't write `SELECT name` in this query, because one box holds many names and the database doesn't know which one to show.
+
+**A window function = the students stay standing in line, and each one gets a sticker with a number on it.**
+
+```sql
+-- the class total, stuck onto every student: still 5 rows
+SELECT name, classroom, score,
+       SUM(score) OVER (PARTITION BY classroom) AS class_total
+FROM students
+ORDER BY classroom, name;   -- display order only, to make it easy to read
+```
+
+| name | classroom | score | class_total (sticker) |
+| --- | --- | --- | --- |
+| Andi | A | 80 | 210 |
+| Budi | A | 60 | 210 |
+| Caca | A | 70 | 210 |
+| Dodi | B | 90 | 140 |
+| Eka | B | 50 | 140 |
+
+Still 5 rows, the names are still there, and there is just one extra column.
+
+| | `GROUP BY` | Window function |
+| --- | --- | --- |
+| Number of rows | shrinks (1 per group) | stays the same |
+| Detail columns (name) | gone | still there |
+| The calculated value | becomes its own row | is stuck onto every row |
+
+### Two switches inside `OVER (...)`
+
+Inside `OVER (...)` there are two switches you can turn on or leave off:
+
+- **`PARTITION BY` = split into teams.** It means: "which of my friends are counted with me?" Without it, all rows are one big team.
+- **`ORDER BY` = make each team stand in line, like a queue.** It means: "what is my place in the line?"
+
+Two switches give 4 combinations. What each one does depends on the kind of function: a calculation, a ranking, or `LAG`/`LEAD`.
+
+### With calculations (`SUM`, `AVG`, `COUNT`, `MIN`, `MAX`)
+
+There are only two rules:
+
+- **Without `ORDER BY`**: calculate over **the whole team**. Every team member gets the **same** number.
+- **With `ORDER BY`**: calculate **from the front of the line up to me**. The number **keeps growing** (a running total).
+
+```sql
+-- a) one big team, no line: the sum of all scores
+SELECT name, score, SUM(score) OVER () AS result
+FROM students;
+
+-- b) split per class, no line: the sum of my classmates' scores
+SELECT name, classroom, score, SUM(score) OVER (PARTITION BY classroom) AS result
+FROM students;
+
+-- c) one big team, lined up from the lowest score: the sum from the front up to me
+SELECT name, score, SUM(score) OVER (ORDER BY score) AS result
+FROM students;
+
+-- d) per class, each class in its own line: the sum from my class's front up to me
+SELECT name, classroom, score, SUM(score) OVER (PARTITION BY classroom ORDER BY score) AS result
+FROM students;
+```
+
+**a) `OVER ()`**: "the sum of everyone's score". Every row gets 350.
+
+| name | score | result |
+| --- | --- | --- |
+| Andi | 80 | 350 |
+| Budi | 60 | 350 |
+| Caca | 70 | 350 |
+| Dodi | 90 | 350 |
+| Eka | 50 | 350 |
+
+**b) `OVER (PARTITION BY classroom)`**: "the sum of my classmates' scores".
+
+| name | classroom | score | result |
+| --- | --- | --- | --- |
+| Andi | A | 80 | 210 |
+| Budi | A | 60 | 210 |
+| Caca | A | 70 | 210 |
+| Dodi | B | 90 | 140 |
+| Eka | B | 50 | 140 |
+
+**c) `OVER (ORDER BY score)`**: "the sum from the front of the line up to me".
+
+| place in line | name | score | result |
+| --- | --- | --- | --- |
+| 1 | Eka | 50 | 50 |
+| 2 | Budi | 60 | 50 + 60 = 110 |
+| 3 | Caca | 70 | 110 + 70 = 180 |
+| 4 | Andi | 80 | 180 + 80 = 260 |
+| 5 | Dodi | 90 | 260 + 90 = 350 |
+
+**d) `OVER (PARTITION BY classroom ORDER BY score)`**: like (c), but each class has its own line and starts from zero again.
+
+| classroom | place in line | name | score | result |
+| --- | --- | --- | --- | --- |
+| A | 1 | Budi | 60 | 60 |
+| A | 2 | Caca | 70 | 60 + 70 = 130 |
+| A | 3 | Andi | 80 | 130 + 80 = 210 |
+| B | 1 | Eka | 50 | 50 (starts from zero again) |
+| B | 2 | Dodi | 90 | 50 + 90 = 140 |
+
+The last person in each team always gets the team total (210 and 140), the same as in (b).
+
+When to use them in an app:
+
+- **(b)** for a group total or average on every row, e.g. "this merchant's total" next to every transaction.
+- **(c) and (d)** for running totals, e.g. a balance that grows by date, for each user.
+
+### With rankings (`ROW_NUMBER`, `RANK`, `DENSE_RANK`)
+
+A ranking hands out places in line. **Without `ORDER BY` there is no line, so the numbers mean nothing.** For rankings, `ORDER BY` is practically required.
+
+```sql
+-- a) my place in the whole school (lined up from the highest score)
+SELECT name, score, ROW_NUMBER() OVER (ORDER BY score DESC) AS place
+FROM students;
+
+-- b) my place in my class: numbering starts from 1 again in each class
+SELECT name, classroom, score, ROW_NUMBER() OVER (PARTITION BY classroom ORDER BY score DESC) AS class_place
+FROM students;
+
+-- c) no ORDER BY: useless for ranking
+SELECT name, ROW_NUMBER() OVER () AS random_number,   -- numbers 1-5, but who gets which is random
+       RANK() OVER () AS all_one                       -- everyone gets 1, because there is no line
+FROM students;
+```
+
+**a) `ROW_NUMBER() OVER (ORDER BY score DESC)`**: "what place am I in the whole school?"
+
+| name | score | place |
+| --- | --- | --- |
+| Dodi | 90 | 1 |
+| Andi | 80 | 2 |
+| Caca | 70 | 3 |
+| Budi | 60 | 4 |
+| Eka | 50 | 5 |
+
+**b) `ROW_NUMBER() OVER (PARTITION BY classroom ORDER BY score DESC)`**: "what place am I in my class?"
+
+| name | classroom | score | class_place |
+| --- | --- | --- | --- |
+| Andi | A | 80 | 1 |
+| Caca | A | 70 | 2 |
+| Budi | A | 60 | 3 |
+| Dodi | B | 90 | 1 |
+| Eka | B | 50 | 2 |
+
+**c) Without `ORDER BY`**: `ROW_NUMBER()` still hands out 1, 2, 3 and so on, but in random order. `RANK()` and `DENSE_RANK()` give everyone 1. The same is true even with `PARTITION BY`.
+
+How `ROW_NUMBER`, `RANK`, and `DENSE_RANK` differ when values tie is covered further down in this chapter. An example from an app: "the 3 most expensive products in **each** category" uses form (b), then keeps the rows numbered ≤ 3.
+
+### With `LAG` and `LEAD`: look at the person in front of or behind me
+
+- `LAG(score)` = the score of the person **right in front of me** in the line.
+- `LEAD(score)` = the score of the person **right behind me** in the line.
+
+Both also need `ORDER BY`, because without a line there is no "front" or "behind". `PARTITION BY` keeps you from peeking into another team.
+
+```sql
+-- the score of the classmate right above me (lined up from the highest score)
+SELECT name, classroom, score,
+       LAG(score) OVER (PARTITION BY classroom ORDER BY score DESC) AS score_in_front
+FROM students;
+```
+
+| name | classroom | score | score_in_front |
+| --- | --- | --- | --- |
+| Andi | A | 80 | NULL (at the front, nobody ahead) |
+| Caca | A | 70 | 80 |
+| Budi | A | 60 | 70 |
+| Dodi | B | 90 | NULL (new class, starts again) |
+| Eka | B | 50 | 90 |
+
+An example from an app: "are today's sales up or down compared with yesterday?" is written `sales - LAG(sales) OVER (ORDER BY day)`.
+
+### Cheat sheet
+
+| What you set | Calculations (`SUM`, `AVG`, ...) | Rankings (`ROW_NUMBER`, `RANK`, ...) | `LAG` / `LEAD` |
+| --- | --- | --- | --- |
+| nothing: `OVER ()` | total of everything, same on every row | useless (random / all 1) | useless |
+| `PARTITION BY` only | total per team, same for every member | useless | useless |
+| `ORDER BY` only | running total over everyone | place in the whole data set | neighbour in the whole data set |
+| `PARTITION BY` + `ORDER BY` | running total per team | place within the team | neighbour within the team |
+
+The phrases to remember:
+
+- **`PARTITION BY`** = who is on my team.
+- **`ORDER BY`** = my place in the line.
+- **Calculation + `ORDER BY`** = count from the front up to me.
+
+Two things to keep in mind:
+
+- **Ties in `ORDER BY`.** A running total counts rows with exactly the same value together. For example, if two students both score 70, both immediately get a total that already includes both of them. To go strictly one by one, add a unique column: `ORDER BY score, id`.
+- **Not allowed in `WHERE`.** Window functions are calculated after `WHERE`. For "only the number 1", wrap the query in a subquery or CTE first, then filter `WHERE place = 1` outside. There is an example in the Top-N part.
+
 ## `GROUP BY` vs window function
 
 The two queries below compute the same average price in two different ways:
@@ -52,52 +296,6 @@ Notes:
 - Without `PARTITION BY`, the whole query result is treated as one group.
 - An empty `OVER ()` means the whole result, with no ordering.
 - Window functions are computed **after** `WHERE`, `GROUP BY`, and `HAVING`. Because of that, a window function **cannot be used in `WHERE`**. To filter on its result, first wrap the query in a CTE or derived table (a subquery in `FROM`), then filter outside. There is an example in the Top-N section below.
-
-### How `PARTITION BY` works
-
-`PARTITION BY` answers the question: "which rows is this number calculated from?" Here is an example with the three products from the table above:
-
-```sql
--- without PARTITION BY: all products count as one group
-SELECT name, category_id, price,
-       -- average price of all products
-       AVG(price) OVER () AS avg_all,
-       -- price rank among all products
-       RANK() OVER (ORDER BY price DESC) AS rank_all
-FROM products;
-
--- with PARTITION BY: calculated separately for each category
-SELECT name, category_id, price,
-       -- average price within that product's category only
-       AVG(price) OVER (PARTITION BY category_id) AS avg_category,
-       -- price rank within its category, starting from 1 again per category
-       RANK() OVER (PARTITION BY category_id ORDER BY price DESC) AS rank_category
-FROM products;
-```
-
-The results of both queries, side by side:
-
-| name | category_id | price | avg_all | rank_all | avg_category | rank_category |
-| --- | --- | --- | --- | --- | --- | --- |
-| Pensil | 1 | 10000 | 26666.67 | 3 | 15000 | 2 |
-| Pulpen | 1 | 20000 | 26666.67 | 2 | 15000 | 1 |
-| Tas | 2 | 50000 | 26666.67 | 1 | 50000 | 1 |
-
-What MySQL does for `PARTITION BY category_id`:
-
-1. **Split the rows into groups** by `category_id`. Group 1 holds Pensil and Pulpen, group 2 holds Tas.
-2. **Calculate inside each group only.** The average of group 1 = (10000 + 20000) / 2 = 15000. The average of group 2 = 50000. The rank is also per group, so Pulpen is number 1 in category 1, and Tas is number 1 in category 2.
-3. **Put the result on every row** of that group. There are still 3 rows; nothing is merged.
-
-Without `PARTITION BY`, all three products are calculated together. The average becomes 80000 / 3 ≈ 26666.67, and the ranks run from 1 to 3 across all products.
-
-How it differs from `GROUP BY`:
-
-| | `GROUP BY category_id` | `PARTITION BY category_id` |
-| --- | --- | --- |
-| Number of result rows | one per category (2 rows) | still one per product (3 rows) |
-| Product columns (`name`, `price`) | gone | still there |
-| Good for | a summary per group | the detail of each row + its group's number |
 
 ## Ranking: `ROW_NUMBER`, `RANK`, `DENSE_RANK`
 

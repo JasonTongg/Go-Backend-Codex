@@ -2,6 +2,250 @@
 
 Contohnya: kita ingin melihat **semua produk**, dan di samping setiap produk ada rata-rata harga kategorinya. `GROUP BY` tidak bisa melakukan ini, karena `GROUP BY` meringkas banyak baris menjadi satu baris per kelompok.
 
+## Window function dari nol: contoh siswa
+
+Bagian ini menjelaskan window function pelan-pelan dengan data yang sangat kecil: 5 siswa di 2 kelas. Kalau sudah paham bagian ini, sisa bab akan jauh lebih mudah dibaca.
+
+### Data contoh
+
+```sql
+-- tabel kecil untuk latihan: 5 siswa, 2 kelas
+CREATE TABLE siswa (
+    id    INT PRIMARY KEY,   -- nomor unik siswa
+    nama  VARCHAR(50),       -- nama siswa
+    kelas CHAR(1),           -- kelas A atau B
+    nilai INT                -- nilai ujian
+);
+
+-- isi data contoh
+INSERT INTO siswa (id, nama, kelas, nilai) VALUES
+    (1, 'Andi', 'A', 80),
+    (2, 'Budi', 'A', 60),
+    (3, 'Caca', 'A', 70),
+    (4, 'Dodi', 'B', 90),
+    (5, 'Eka',  'B', 50);
+```
+
+| nama | kelas | nilai |
+| --- | --- | --- |
+| Andi | A | 80 |
+| Budi | A | 60 |
+| Caca | A | 70 |
+| Dodi | B | 90 |
+| Eka | B | 50 |
+
+### Kardus vs stiker: bedanya dengan `GROUP BY`
+
+**`GROUP BY` = masukkan siswa ke kardus per kelas.** Yang dilaporkan hanya label kardus dan totalnya. Siswanya tidak kelihatan lagi.
+
+```sql
+-- total nilai per kelas: 5 baris diringkas jadi 2 baris
+SELECT kelas, SUM(nilai) AS total
+FROM siswa
+GROUP BY kelas;
+```
+
+| kelas | total |
+| --- | --- |
+| A | 210 |
+| B | 140 |
+
+Dari 5 baris jadi 2 baris, dan nama siswa hilang. Kita juga tidak bisa menulis `SELECT nama` di query ini, karena satu kardus berisi banyak nama, jadi database tidak tahu nama mana yang harus ditampilkan.
+
+**Window function = siswa tetap berdiri di barisan, masing-masing ditempeli stiker berisi angka.**
+
+```sql
+-- total nilai kelas, ditempel ke setiap siswa: tetap 5 baris
+SELECT nama, kelas, nilai,
+       SUM(nilai) OVER (PARTITION BY kelas) AS total_kelas
+FROM siswa
+ORDER BY kelas, nama;   -- urutan tampilan saja, supaya mudah dibaca
+```
+
+| nama | kelas | nilai | total_kelas (stiker) |
+| --- | --- | --- | --- |
+| Andi | A | 80 | 210 |
+| Budi | A | 60 | 210 |
+| Caca | A | 70 | 210 |
+| Dodi | B | 90 | 140 |
+| Eka | B | 50 | 140 |
+
+Tetap 5 baris, nama tetap ada, dan hanya bertambah satu kolom.
+
+| | `GROUP BY` | Window function |
+| --- | --- | --- |
+| Jumlah baris | menyusut (1 per kelompok) | tetap sama |
+| Kolom detail (nama) | hilang | tetap ada |
+| Hasil hitungan | jadi baris sendiri | ditempel ke setiap baris |
+
+### Dua tombol di dalam `OVER (...)`
+
+Di dalam `OVER (...)` ada dua tombol yang boleh dipasang atau tidak:
+
+- **`PARTITION BY` = bagi jadi tim.** Artinya: "siapa saja temanku yang ikut dihitung?" Kalau tidak dipasang, semua baris dianggap satu tim besar.
+- **`ORDER BY` = suruh setiap tim baris berurutan, seperti antrean.** Artinya: "aku ada di urutan ke berapa?"
+
+Dua tombol berarti ada 4 kombinasi. Efek setiap kombinasi tergantung jenis fungsinya: fungsi hitung, ranking, atau `LAG`/`LEAD`.
+
+### Di fungsi hitung (`SUM`, `AVG`, `COUNT`, `MIN`, `MAX`)
+
+Aturannya hanya dua:
+
+- **Tanpa `ORDER BY`**: hitung **seluruh tim**. Semua anggota tim dapat angka yang **sama**.
+- **Dengan `ORDER BY`**: hitung **dari orang paling depan antrean sampai aku**. Angkanya **bertambah terus** (total berjalan).
+
+```sql
+-- a) satu tim besar, tanpa antrean: jumlah nilai semua siswa
+SELECT nama, nilai, SUM(nilai) OVER () AS hasil
+FROM siswa;
+
+-- b) dibagi per kelas, tanpa antrean: jumlah nilai teman sekelas
+SELECT nama, kelas, nilai, SUM(nilai) OVER (PARTITION BY kelas) AS hasil
+FROM siswa;
+
+-- c) satu tim besar, antre dari nilai terkecil: jumlah dari depan sampai aku
+SELECT nama, nilai, SUM(nilai) OVER (ORDER BY nilai) AS hasil
+FROM siswa;
+
+-- d) per kelas, tiap kelas antre sendiri: jumlah dari teman sekelas terdepan sampai aku
+SELECT nama, kelas, nilai, SUM(nilai) OVER (PARTITION BY kelas ORDER BY nilai) AS hasil
+FROM siswa;
+```
+
+**a) `OVER ()`**: "jumlah nilai semua orang". Semua baris dapat 350.
+
+| nama | nilai | hasil |
+| --- | --- | --- |
+| Andi | 80 | 350 |
+| Budi | 60 | 350 |
+| Caca | 70 | 350 |
+| Dodi | 90 | 350 |
+| Eka | 50 | 350 |
+
+**b) `OVER (PARTITION BY kelas)`**: "jumlah nilai teman sekelasku".
+
+| nama | kelas | nilai | hasil |
+| --- | --- | --- | --- |
+| Andi | A | 80 | 210 |
+| Budi | A | 60 | 210 |
+| Caca | A | 70 | 210 |
+| Dodi | B | 90 | 140 |
+| Eka | B | 50 | 140 |
+
+**c) `OVER (ORDER BY nilai)`**: "jumlah nilai dari orang paling depan sampai aku".
+
+| urutan antre | nama | nilai | hasil |
+| --- | --- | --- | --- |
+| 1 | Eka | 50 | 50 |
+| 2 | Budi | 60 | 50 + 60 = 110 |
+| 3 | Caca | 70 | 110 + 70 = 180 |
+| 4 | Andi | 80 | 180 + 80 = 260 |
+| 5 | Dodi | 90 | 260 + 90 = 350 |
+
+**d) `OVER (PARTITION BY kelas ORDER BY nilai)`**: sama seperti (c), tapi setiap kelas antre sendiri dan mulai dari nol lagi.
+
+| kelas | urutan antre | nama | nilai | hasil |
+| --- | --- | --- | --- | --- |
+| A | 1 | Budi | 60 | 60 |
+| A | 2 | Caca | 70 | 60 + 70 = 130 |
+| A | 3 | Andi | 80 | 130 + 80 = 210 |
+| B | 1 | Eka | 50 | 50 (mulai dari nol lagi) |
+| B | 2 | Dodi | 90 | 50 + 90 = 140 |
+
+Orang terakhir di setiap tim selalu mendapat total timnya (210 dan 140), sama dengan hasil (b).
+
+Kapan dipakai di aplikasi:
+
+- **(b)** untuk total atau rata-rata kelompok di setiap baris, misalnya "total transaksi merchant ini" di setiap transaksi.
+- **(c) dan (d)** untuk total berjalan, misalnya saldo yang bertambah per tanggal, untuk setiap user.
+
+### Di ranking (`ROW_NUMBER`, `RANK`, `DENSE_RANK`)
+
+Ranking memberi nomor antrean. **Tanpa `ORDER BY` tidak ada antrean, jadi nomornya tidak ada artinya.** Untuk ranking, `ORDER BY` praktis wajib.
+
+```sql
+-- a) juara ke berapa di seluruh sekolah (antre dari nilai tertinggi)
+SELECT nama, nilai, ROW_NUMBER() OVER (ORDER BY nilai DESC) AS juara
+FROM siswa;
+
+-- b) juara ke berapa di kelasnya: nomor mulai dari 1 lagi di setiap kelas
+SELECT nama, kelas, nilai, ROW_NUMBER() OVER (PARTITION BY kelas ORDER BY nilai DESC) AS juara_kelas
+FROM siswa;
+
+-- c) tanpa ORDER BY: tidak berguna untuk ranking
+SELECT nama, ROW_NUMBER() OVER () AS nomor_acak,   -- nomor 1-5, tapi siapa dapat berapa acak
+       RANK() OVER () AS semua_satu                 -- semua dapat 1, karena tidak ada antrean
+FROM siswa;
+```
+
+**a) `ROW_NUMBER() OVER (ORDER BY nilai DESC)`**: "aku juara ke berapa di seluruh sekolah?"
+
+| nama | nilai | juara |
+| --- | --- | --- |
+| Dodi | 90 | 1 |
+| Andi | 80 | 2 |
+| Caca | 70 | 3 |
+| Budi | 60 | 4 |
+| Eka | 50 | 5 |
+
+**b) `ROW_NUMBER() OVER (PARTITION BY kelas ORDER BY nilai DESC)`**: "aku juara ke berapa di kelasku?"
+
+| nama | kelas | nilai | juara_kelas |
+| --- | --- | --- | --- |
+| Andi | A | 80 | 1 |
+| Caca | A | 70 | 2 |
+| Budi | A | 60 | 3 |
+| Dodi | B | 90 | 1 |
+| Eka | B | 50 | 2 |
+
+**c) Tanpa `ORDER BY`**: `ROW_NUMBER()` tetap memberi nomor 1, 2, 3, dan seterusnya, tapi urutannya acak. `RANK()` dan `DENSE_RANK()` memberi semua orang nomor 1. Hal yang sama berlaku walaupun `PARTITION BY` dipasang.
+
+Bedanya `ROW_NUMBER`, `RANK`, dan `DENSE_RANK` saat ada nilai yang sama dibahas di bagian bawah bab ini. Contoh pemakaian di aplikasi: "3 produk termahal di **setiap** kategori" memakai bentuk (b), lalu ambil yang nomornya ≤ 3.
+
+### Di `LAG` dan `LEAD`: lihat teman di depan atau belakangku
+
+- `LAG(nilai)` = nilai orang **tepat di depanku** dalam antrean.
+- `LEAD(nilai)` = nilai orang **tepat di belakangku** dalam antrean.
+
+Keduanya juga butuh `ORDER BY`, karena tanpa antrean tidak ada "depan" atau "belakang". `PARTITION BY` menjaga supaya kita tidak mengintip ke tim lain.
+
+```sql
+-- nilai teman sekelas yang tepat di atasku (antre dari nilai tertinggi)
+SELECT nama, kelas, nilai,
+       LAG(nilai) OVER (PARTITION BY kelas ORDER BY nilai DESC) AS nilai_di_depanku
+FROM siswa;
+```
+
+| nama | kelas | nilai | nilai_di_depanku |
+| --- | --- | --- | --- |
+| Andi | A | 80 | NULL (paling depan, tidak ada orang di depannya) |
+| Caca | A | 70 | 80 |
+| Budi | A | 60 | 70 |
+| Dodi | B | 90 | NULL (kelas baru, mulai lagi) |
+| Eka | B | 50 | 90 |
+
+Contoh pemakaian di aplikasi: "penjualan hari ini naik atau turun dibanding kemarin?" ditulis `penjualan - LAG(penjualan) OVER (ORDER BY tanggal)`.
+
+### Contekan
+
+| Yang dipasang | Fungsi hitung (`SUM`, `AVG`, ...) | Ranking (`ROW_NUMBER`, `RANK`, ...) | `LAG` / `LEAD` |
+| --- | --- | --- | --- |
+| tidak ada: `OVER ()` | total semua, sama di setiap baris | tidak berguna (acak / semua 1) | tidak berguna |
+| `PARTITION BY` saja | total per tim, sama di setiap anggota | tidak berguna | tidak berguna |
+| `ORDER BY` saja | total berjalan semua orang | juara di seluruh data | tetangga di seluruh data |
+| `PARTITION BY` + `ORDER BY` | total berjalan per tim | juara per tim | tetangga di dalam tim |
+
+Kalimat bantunya:
+
+- **`PARTITION BY`** = siapa timku.
+- **`ORDER BY`** = urutan antreanku.
+- **Fungsi hitung + `ORDER BY`** = hitung dari depan sampai aku.
+
+Dua hal yang perlu diingat:
+
+- **Nilai kembar di `ORDER BY`.** Total berjalan menghitung baris yang nilainya sama persis sekaligus. Misalnya ada dua siswa bernilai 70: keduanya langsung mendapat total yang sudah termasuk mereka berdua. Supaya benar-benar satu per satu, tambahkan kolom unik: `ORDER BY nilai, id`.
+- **Tidak bisa di `WHERE`.** Window function dihitung setelah `WHERE`. Untuk "ambil juara 1 saja", bungkus dulu query-nya dengan subquery atau CTE, lalu filter `WHERE juara = 1` di luar. Contohnya ada di bagian Top-N.
+
 ## `GROUP BY` vs window function
 
 Dua query di bawah menghitung rata-rata harga yang sama, dengan dua cara berbeda:
@@ -52,52 +296,6 @@ Catatan:
 - Tanpa `PARTITION BY`, seluruh hasil query dianggap satu kelompok.
 - `OVER ()` kosong artinya seluruh hasil, tanpa urutan.
 - Window function dihitung **setelah** `WHERE`, `GROUP BY`, dan `HAVING`. Akibatnya, window function **tidak bisa dipakai di `WHERE`**. Kalau ingin memfilter berdasarkan hasilnya, bungkus dulu query-nya dengan CTE atau derived table (subquery di `FROM`), lalu filter di luar. Contohnya ada di bagian Top-N di bawah.
-
-### Cara kerja `PARTITION BY`
-
-`PARTITION BY` menjawab pertanyaan: "angka ini dihitung dari baris yang mana saja?" Contohnya dengan tiga produk dari tabel di atas:
-
-```sql
--- tanpa PARTITION BY: semua produk dianggap satu kelompok
-SELECT name, category_id, price,
-       -- rata-rata harga semua produk
-       AVG(price) OVER () AS avg_semua,
-       -- peringkat harga di antara semua produk
-       RANK() OVER (ORDER BY price DESC) AS ranking_semua
-FROM products;
-
--- dengan PARTITION BY: dihitung terpisah untuk setiap kategori
-SELECT name, category_id, price,
-       -- rata-rata harga di kategori produk itu saja
-       AVG(price) OVER (PARTITION BY category_id) AS avg_kategori,
-       -- peringkat harga di dalam kategorinya, mulai dari 1 lagi tiap kategori
-       RANK() OVER (PARTITION BY category_id ORDER BY price DESC) AS ranking_kategori
-FROM products;
-```
-
-Hasil kedua query, ditaruh berdampingan:
-
-| name | category_id | price | avg_semua | ranking_semua | avg_kategori | ranking_kategori |
-| --- | --- | --- | --- | --- | --- | --- |
-| Pensil | 1 | 10000 | 26666.67 | 3 | 15000 | 2 |
-| Pulpen | 1 | 20000 | 26666.67 | 2 | 15000 | 1 |
-| Tas | 2 | 50000 | 26666.67 | 1 | 50000 | 1 |
-
-Langkah yang dilakukan MySQL untuk `PARTITION BY category_id`:
-
-1. **Bagi baris jadi kelompok** berdasarkan `category_id`. Kelompok 1 berisi Pensil dan Pulpen, kelompok 2 berisi Tas.
-2. **Hitung di dalam tiap kelompok saja.** Rata-rata kelompok 1 = (10000 + 20000) / 2 = 15000. Rata-rata kelompok 2 = 50000. Ranking juga dihitung per kelompok, jadi Pulpen peringkat 1 di kategori 1, dan Tas peringkat 1 di kategori 2.
-3. **Tempel hasilnya ke setiap baris** di kelompok itu. Jumlah baris tetap 3, tidak ada yang digabung.
-
-Tanpa `PARTITION BY`, ketiga produk dihitung bersama. Rata-ratanya jadi 80000 / 3 ≈ 26666.67, dan peringkatnya 1 sampai 3 untuk semua produk.
-
-Bedanya dengan `GROUP BY`:
-
-| | `GROUP BY category_id` | `PARTITION BY category_id` |
-| --- | --- | --- |
-| Jumlah baris hasil | satu per kategori (2 baris) | tetap satu per produk (3 baris) |
-| Kolom produk (`name`, `price`) | hilang | tetap ada |
-| Cocok untuk | ringkasan per kelompok | detail tiap baris + angka kelompoknya |
 
 ## Ranking: `ROW_NUMBER`, `RANK`, `DENSE_RANK`
 
