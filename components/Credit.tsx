@@ -1,5 +1,6 @@
 /* Footer on every page: who made the site, with LinkedIn and GitHub links.
    lucide-react has no brand logos, so the two marks are drawn here. */
+import { Heart } from 'lucide-react';
 import { T, type Lang } from '@/lib/i18n';
 
 export const AUTHOR = {
@@ -30,7 +31,13 @@ const LINK =
 export default function Credit({ lang }: { lang: Lang }) {
   return (
     <footer className="mx-auto mt-16 flex max-w-[1040px] flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-6 text-[14px] text-mute">
-      <span>
+      <span className="group inline-flex items-center gap-[5px]">
+        {T[lang].made}
+        <Heart
+          className="h-4 w-4 fill-current text-[#f43f5e] transition-[scale] duration-200 group-hover:scale-125 motion-reduce:transition-none"
+          aria-label={T[lang].love}
+          role="img"
+        />
         {T[lang].by} <b className="font-semibold text-ink">{AUTHOR.name}</b>
       </span>
       <a className={LINK} href={AUTHOR.linkedin} target="_blank" rel="noopener noreferrer">
