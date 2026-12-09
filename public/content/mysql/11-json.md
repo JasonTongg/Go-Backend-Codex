@@ -4,14 +4,17 @@ Untuk kasus seperti ini, MySQL punya kolom bertipe `JSON`. Isinya dokumen JSON, 
 
 ## Membuat dan mengisi
 
+Contoh tabel dengan kolom JSON, lalu dua cara mengisinya:
+
 ```sql
 -- versi ringkas tabel payments, kolom lain dihilangkan
 CREATE TABLE payments (
     id       BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     amount   DECIMAL(15,2) NOT NULL,
-    metadata JSON
+    metadata JSON                    -- kolom JSON, isinya dicek valid saat insert
 );
 
+-- isi JSON sebagai teks biasa
 INSERT INTO payments (amount, metadata)
 VALUES (1000, '{"source": "web", "campaign": "summer", "tags": ["promo", "new"]}');
 
@@ -48,19 +51,22 @@ Misalnya dokumennya:
 
 ## Membaca nilai
 
+Dua cara mengambil nilai `source` dari kolom `metadata`:
+
 ```sql
+-- ambil source dari metadata, versi fungsi lengkap
 SELECT
     id,
     JSON_EXTRACT(metadata, '$.source')                 AS source_json,  -- "web" (dengan tanda kutip)
     JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.source'))   AS source        -- web
 FROM payments;
 
--- singkatan
+-- sama, versi singkat dengan operator -> dan ->>
 SELECT
     metadata->'$.source'  AS source_json,   -- sama dengan JSON_EXTRACT
     metadata->>'$.source' AS source         -- sama dengan JSON_UNQUOTE(JSON_EXTRACT(...))
 FROM payments
-WHERE metadata IS NOT NULL;
+WHERE metadata IS NOT NULL;               -- lewati baris tanpa metadata
 ```
 
 Ada dua bentuk hasil:
@@ -72,20 +78,22 @@ Gampangnya: hampir selalu pakai `->>` untuk ditampilkan atau dibandingkan dengan
 
 ## Filter berdasarkan isi JSON
 
+Isi JSON bisa dipakai di `WHERE` dan `GROUP BY` seperti kolom biasa:
+
 ```sql
--- key bernilai tertentu
+-- payment dari campaign summer
 SELECT * FROM payments WHERE metadata->>'$.campaign' = 'summer';
 
 -- array tags berisi "promo" (argumen kedua harus JSON valid, jadi string pakai tanda kutip ganda)
 SELECT * FROM payments WHERE JSON_CONTAINS(metadata, '"promo"', '$.tags');
 
--- MySQL 8.0.17+: lebih singkat
+-- sama: tags berisi "promo", cara singkat (MySQL 8.0.17+)
 SELECT * FROM payments WHERE 'promo' MEMBER OF (metadata->'$.tags');
 
--- punya key tertentu
+-- payment yang punya key campaign
 SELECT * FROM payments WHERE JSON_CONTAINS_PATH(metadata, 'one', '$.campaign');
 
--- statistik per source
+-- jumlah dan total amount per source
 SELECT metadata->>'$.source' AS source, COUNT(*), SUM(amount)
 FROM payments
 GROUP BY source;
@@ -123,18 +131,22 @@ Penting: fungsi-fungsi di bawah **tidak langsung mengubah kolom**. Fungsi ini ha
 
 Gampangnya: `JSON_SET` = "isi, apa pun kondisinya". `JSON_INSERT` = "isi hanya kalau belum ada". `JSON_REPLACE` = "isi hanya kalau sudah ada".
 
+Contoh pemakaiannya di `SELECT` dan `UPDATE`:
+
 ```sql
 -- lihat hasilnya dulu tanpa menyimpan
 SELECT JSON_SET(metadata, '$.discount_code', 'SAVE20', '$.source', 'instagram')
 FROM payments WHERE id = 1;
 
--- simpan
+-- simpan discount_code ke metadata payment 1
 UPDATE payments
 SET metadata = JSON_SET(metadata, '$.discount_code', 'SAVE20')
 WHERE id = 1;
 
+-- hapus key campaign
 UPDATE payments SET metadata = JSON_REMOVE(metadata, '$.campaign') WHERE id = 1;
 
+-- tambah 'vip' ke akhir array tags
 UPDATE payments SET metadata = JSON_ARRAY_APPEND(metadata, '$.tags', 'vip') WHERE id = 1;
 
 -- metadata masih NULL? JSON_SET(NULL, ...) menghasilkan NULL. Mulai dari objek kosong:
@@ -158,9 +170,10 @@ WHERE id = 2;
 Solusinya: buat **generated column**, yaitu kolom yang nilainya otomatis dihitung dari kolom lain. Ambil key yang sering dicari menjadi kolom sendiri, lalu index kolom itu:
 
 ```sql
+-- kolom source dihitung otomatis dari JSON, lalu di-index
 ALTER TABLE payments
     ADD COLUMN source VARCHAR(20) GENERATED ALWAYS AS (metadata->>'$.source') VIRTUAL,
-    ADD INDEX idx_payments_source (source);
+    ADD INDEX idx_payments_source (source);  -- supaya pencarian source cepat
 
 SELECT * FROM payments WHERE source = 'web';  -- memakai index
 ```
@@ -170,6 +183,7 @@ SELECT * FROM payments WHERE source = 'web';  -- memakai index
 MySQL 8.0.13+ juga mendukung **functional index**, yaitu index langsung dari sebuah ekspresi, tanpa kolom tambahan:
 
 ```sql
+-- index langsung dari nilai campaign di JSON
 CREATE INDEX idx_payments_campaign
 ON payments ((CAST(metadata->>'$.campaign' AS CHAR(30)) COLLATE utf8mb4_bin));
 ```
@@ -179,6 +193,7 @@ Kekurangannya: ekspresi di query harus **sama persis** dengan ekspresi di index 
 Untuk **array** JSON (misalnya `tags`), MySQL 8.0.17+ punya **multi-valued index**, yaitu index yang mencatat setiap elemen array. Index ini dipakai oleh `MEMBER OF`, `JSON_CONTAINS`, dan `JSON_OVERLAPS`:
 
 ```sql
+-- index setiap elemen array tags
 ALTER TABLE payments ADD INDEX idx_payments_tags ((CAST(metadata->'$.tags' AS CHAR(20) ARRAY)));
 
 SELECT * FROM payments WHERE 'promo' MEMBER OF (metadata->'$.tags');  -- memakai index

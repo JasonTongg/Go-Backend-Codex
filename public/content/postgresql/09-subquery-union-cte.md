@@ -10,17 +10,19 @@ Subquery, `UNION`, dan CTE bekerja sama seperti di MySQL. PostgreSQL menambah be
 **Subquery** adalah query di dalam query. Cara tulisnya sama dengan MySQL:
 
 ```sql
--- scalar subquery
+-- scalar subquery: produk yang harganya di atas rata-rata
 SELECT * FROM products WHERE price > (SELECT AVG(price) FROM products);
 
 -- IN / EXISTS / NOT EXISTS: sama dengan MySQL
+-- customer yang punya minimal satu payment sukses
 SELECT c.* FROM customers c
 WHERE EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id AND p.status = 'success');
 
+-- customer yang belum pernah membayar
 SELECT c.* FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 
--- = ANY dengan subquery (sama dengan IN)
+-- tamu yang email-nya juga ada di customers (= ANY sama dengan IN)
 SELECT * FROM guestbooks WHERE email = ANY (SELECT email FROM customers);
 ```
 
@@ -36,10 +38,11 @@ SELECT * FROM guestbooks WHERE email = ANY (SELECT email FROM customers);
 **Derived table** adalah subquery di bagian `FROM`, yang dipakai seperti tabel biasa. Contoh: gabungkan email dari dua tabel, lalu hitung berapa kali setiap email muncul.
 
 ```sql
+-- hitung berapa kali tiap email muncul di dua tabel
 SELECT ue.email, COUNT(*)
 FROM (
     SELECT email FROM guestbooks
-    UNION ALL
+    UNION ALL   -- gabung email dari dua tabel, duplikat tetap ada
     SELECT email FROM customers
 ) AS ue
 GROUP BY ue.email;
@@ -53,7 +56,9 @@ Sejak PostgreSQL 16, alias derived table (`AS ue`) boleh tidak ditulis. Tapi tet
 - **Di PostgreSQL**, error ini **tidak ada**. Query langsung jalan:
 
 ```sql
+-- hapus produk yang harganya di bawah rata-rata
 DELETE FROM products WHERE price < (SELECT AVG(price) FROM products);   -- langsung jalan
+-- naikkan harga 10% untuk produk yang stoknya di atas 100
 UPDATE products SET price = price * 1.1
 WHERE id IN (SELECT id FROM products WHERE stock > 100);
 ```
@@ -83,6 +88,7 @@ SELECT email FROM guestbooks EXCEPT SELECT email FROM customers;      -- ada di 
 **CTE** (Common Table Expression) adalah query yang diberi nama dengan `WITH`, lalu dipakai di query utama seperti tabel. Gunanya supaya query panjang lebih mudah dibaca: hitung dulu bagian A, beri nama, lalu pakai.
 
 ```sql
+-- total payment sukses per merchant, lalu ambil yang di atas 3000
 WITH merchant_success AS (
     SELECT m.id, m.name, SUM(p.amount) AS total
     FROM merchants m
@@ -123,7 +129,7 @@ Ini fitur khas PostgreSQL. `INSERT`/`UPDATE`/`DELETE` yang memakai `RETURNING` b
 WITH moved AS (
     DELETE FROM user_logs
     WHERE created_at < now() - INTERVAL '90 days'
-    RETURNING *
+    RETURNING *   -- kembalikan baris yang baru dihapus
 )
 INSERT INTO user_logs_archive SELECT * FROM moved;
 
@@ -131,10 +137,10 @@ INSERT INTO user_logs_archive SELECT * FROM moved;
 WITH new_order AS (
     INSERT INTO orders (user_id, total_amount, status)
     VALUES (2, 300000, 'PENDING')
-    RETURNING id
+    RETURNING id   -- kembalikan id order baru
 )
 INSERT INTO order_details (order_id, product_id, price_at_purchase, quantity)
-SELECT id, 5, 150000, 2 FROM new_order;
+SELECT id, 5, 150000, 2 FROM new_order;   -- pakai id order baru itu
 ```
 
 **Contoh 1: memindahkan log lama ke arsip.**
@@ -156,11 +162,13 @@ Di MySQL, ini butuh dua query terpisah dan `LAST_INSERT_ID()` di antaranya.
 `WITH RECURSIVE` dipakai untuk data bertingkat seperti pohon kategori (kategori → sub-kategori → sub-sub-kategori). Cara tulisnya sama dengan MySQL:
 
 ```sql
+-- ambil kategori 1 beserta semua turunannya dan kedalamannya
 WITH RECURSIVE tree AS (
+    -- titik awal: kategori id 1, kedalaman 0
     SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1
     UNION ALL
     SELECT c.id, c.name, c.parent_id, t.depth + 1
-    FROM categories c JOIN tree t ON c.parent_id = t.id
+    FROM categories c JOIN tree t ON c.parent_id = t.id   -- cari anak dari baris yang sudah ketemu
 )
 SELECT * FROM tree;
 ```
@@ -181,14 +189,15 @@ PostgreSQL 14+ menambah dua klausa (jarang dipakai):
 `generate_series` membuat deret angka atau tanggal. Di MySQL, hal yang sama butuh `WITH RECURSIVE` yang lebih panjang.
 
 ```sql
-SELECT generate_series(1, 5);                                            -- 1..5
+SELECT generate_series(1, 5);                                            -- buat deret angka 1 sampai 5
+-- buat daftar tanggal 1 sampai 7 Maret 2026
 SELECT generate_series('2026-03-01'::date, '2026-03-07', INTERVAL '1 day')::date AS d;
 
 -- revenue harian tanpa tanggal bolong
 SELECT d::date AS tanggal, COALESCE(SUM(o.total_amount), 0) AS revenue
 FROM generate_series('2026-03-01'::date, '2026-03-07', INTERVAL '1 day') AS d
-LEFT JOIN orders o
-       ON o.ordered_at >= d AND o.ordered_at < d + INTERVAL '1 day'
+LEFT JOIN orders o   -- hari tanpa order tetap muncul
+       ON o.ordered_at >= d AND o.ordered_at < d + INTERVAL '1 day'   -- ambil order di hari itu saja
       AND o.status = 'PAID'
 GROUP BY d
 ORDER BY d;
@@ -207,12 +216,14 @@ Tiga pemakaian yang sering:
 
 ## Subquery `ARRAY(...)` dan `VALUES`
 
+Dua trik singkat lagi: mengubah hasil subquery jadi array, dan membuat tabel kecil dengan `VALUES`.
+
 ```sql
--- hasil subquery langsung jadi array
+-- tiap order beserta daftar product_id-nya dalam satu array
 SELECT o.id, ARRAY(SELECT product_id FROM order_details od WHERE od.order_id = o.id) AS products
 FROM orders o;
 
--- VALUES sebagai tabel kecil
+-- tabel kecil berisi status + nomor urut, tanpa CREATE TABLE
 SELECT * FROM (VALUES ('pending', 1), ('success', 2), ('failed', 3)) AS s(status, urutan);
 ```
 

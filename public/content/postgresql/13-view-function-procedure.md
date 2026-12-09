@@ -10,13 +10,16 @@ View di PostgreSQL mirip MySQL, plus ada **materialized view** (view yang hasiln
 
 **View** adalah query yang disimpan dengan nama. Setelah dibuat, `SELECT * FROM vw_rekap_penjualan` sama saja dengan menjalankan query join di dalamnya. Datanya tidak disimpan, query aslinya dijalankan ulang setiap kali view dibaca.
 
+Cara membuat, mengubah, dan menghapus view:
+
 ```sql
+-- simpan query rekap order + nama pembeli sebagai view
 CREATE VIEW vw_rekap_penjualan AS
 SELECT o.id AS order_id, o.ordered_at, u.name, o.status, o.total_amount
-FROM orders o JOIN users u ON u.id = o.user_id;
+FROM orders o JOIN users u ON u.id = o.user_id;   -- pasangkan order dengan user pemiliknya
 
-CREATE OR REPLACE VIEW vw_rekap_penjualan AS ...;   -- hanya boleh MENAMBAH kolom di akhir
-DROP VIEW IF EXISTS vw_rekap_penjualan;
+CREATE OR REPLACE VIEW vw_rekap_penjualan AS ...;   -- ubah view; hanya boleh MENAMBAH kolom di akhir
+DROP VIEW IF EXISTS vw_rekap_penjualan;             -- hapus view, tanpa error kalau tidak ada
 DROP VIEW vw_rekap_penjualan CASCADE;               -- ikut hapus view lain yang bergantung
 ```
 
@@ -32,14 +35,18 @@ Hal yang berbeda atau perlu diperhatikan di PostgreSQL:
 
 **Materialized view** adalah view yang **hasilnya disimpan** seperti tabel. Query beratnya dijalankan sekali, hasilnya disimpan, lalu pembacaan berikutnya cukup membaca hasil itu. Cocok untuk laporan yang tidak harus real-time (boleh telat beberapa menit atau jam). MySQL tidak punya fitur ini.
 
+Contoh membuat, membaca, dan me-refresh materialized view:
+
 ```sql
+-- hitung payment sukses per merchant sekali, lalu simpan hasilnya
 CREATE MATERIALIZED VIEW mv_merchant_summary AS
 SELECT m.id, m.name,
-       COUNT(*) FILTER (WHERE p.status = 'success') AS success_count,
+       COUNT(*) FILTER (WHERE p.status = 'success') AS success_count,   -- hitung yang sukses saja
+       -- total nominal yang sukses; 0 kalau merchant belum punya payment
        COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_total
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
-GROUP BY m.id;
+LEFT JOIN payments p ON p.merchant_id = m.id   -- merchant tanpa payment tetap ikut
+GROUP BY m.id;                                 -- satu baris per merchant
 
 SELECT * FROM mv_merchant_summary ORDER BY success_total DESC;   -- cepat, membaca hasil tersimpan
 
@@ -65,16 +72,18 @@ Urutan pakainya:
 Contoh function yang menghitung nominal bersih (amount dikurangi fee):
 
 ```sql
+-- buat function nominal bersih: amount dikurangi fee
 CREATE OR REPLACE FUNCTION fn_net_amount(p_amount NUMERIC, p_fee NUMERIC)
 RETURNS NUMERIC
 LANGUAGE plpgsql
 IMMUTABLE
 AS $$
 BEGIN
-    RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);
+    RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- NULL dianggap 0, lalu kurangi
 END;
 $$;
 
+-- pakai function di query: tampilkan nominal bersih setiap payment
 SELECT id, amount, fee, fn_net_amount(amount, fee) AS net FROM payments;
 ```
 
@@ -95,9 +104,10 @@ Catatan:
 - **Function yang isinya cuma satu query** cukup ditulis dengan `LANGUAGE sql`, tanpa `BEGIN`/`END`:
 
 ```sql
+-- function yang sama, ditulis dengan SQL biasa
 CREATE OR REPLACE FUNCTION fn_net_amount(p_amount NUMERIC, p_fee NUMERIC)
 RETURNS NUMERIC LANGUAGE sql IMMUTABLE
-RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- bentuk singkat PG 14+
+RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- langsung kembalikan hasil (PG 14+)
 ```
 
 ### Volatility
@@ -119,16 +129,17 @@ Contoh mudahnya: `fn_net_amount(1000, 50)` hasilnya selalu `950`, kapan pun dipa
 Function juga bisa mengembalikan **banyak baris**, bukan cuma satu nilai. Caranya dengan `RETURNS TABLE (...)`:
 
 ```sql
+-- function yang mengembalikan produk satu kategori, dengan batas harga
 CREATE OR REPLACE FUNCTION fn_products_by_category(p_category TEXT, p_max_price NUMERIC DEFAULT 1e12)
-RETURNS TABLE (id BIGINT, name TEXT, price NUMERIC, stock INT)
+RETURNS TABLE (id BIGINT, name TEXT, price NUMERIC, stock INT)   -- kolom-kolom hasilnya
 LANGUAGE sql STABLE
 AS $$
     SELECT p.id, p.name, p.price, p.stock
-    FROM products p JOIN categories c ON c.id = p.category_id
-    WHERE c.name = p_category AND p.price <= p_max_price;
+    FROM products p JOIN categories c ON c.id = p.category_id   -- ambil nama kategori produk
+    WHERE c.name = p_category AND p.price <= p_max_price;       -- saring kategori dan harga
 $$;
 
-SELECT * FROM fn_products_by_category('Elektronik', 200000);
+SELECT * FROM fn_products_by_category('Elektronik', 200000);   -- produk Elektronik <= 200.000
 SELECT * FROM fn_products_by_category(p_category => 'Elektronik');   -- named argument, pakai default
 ```
 
@@ -141,13 +152,15 @@ Baris terakhir contoh di atas memakai **named argument** (`p_category => 'Elektr
 Cara lain mengembalikan beberapa nilai sekaligus adalah parameter `OUT`. Setiap parameter `OUT` menjadi satu kolom di hasil:
 
 ```sql
+-- function yang mengembalikan jumlah order dan total belanja satu user
 CREATE OR REPLACE FUNCTION fn_user_stats(p_user_id BIGINT, OUT total_orders BIGINT, OUT total_spent NUMERIC)
 LANGUAGE sql STABLE
 AS $$
+    -- kolom pertama masuk ke total_orders, kolom kedua ke total_spent
     SELECT COUNT(*), COALESCE(SUM(total_amount), 0) FROM orders WHERE user_id = p_user_id;
 $$;
 
-SELECT * FROM fn_user_stats(2);      -- total_orders | total_spent
+SELECT * FROM fn_user_stats(2);      -- statistik user 2: kolom total_orders | total_spent
 ```
 
 Beda dengan MySQL: PostgreSQL tidak punya session variable `@x`. Di MySQL, hasil `OUT` ditampung ke `@x` lalu di-`SELECT`. Di PostgreSQL, hasil `OUT` langsung muncul sebagai kolom.
@@ -159,30 +172,30 @@ Bagian ini membahas "bahasa" di dalam function: variabel, `IF`, loop. Contoh di 
 ```sql
 DO $$                                          -- blok anonim: jalankan tanpa membuat function
 DECLARE
-    v_stock  INTEGER;
-    v_total  NUMERIC := 0;                     -- := untuk assignment
-    r        RECORD;
+    v_stock  INTEGER;                          -- tempat menyimpan stok produk
+    v_total  NUMERIC := 0;                     -- penampung total, mulai dari 0 (:= untuk mengisi)
+    r        RECORD;                           -- menampung satu baris saat loop
 BEGIN
-    SELECT stock INTO v_stock FROM products WHERE id = 1;
-    IF NOT FOUND THEN                          -- FOUND = apakah query terakhir mengenai baris
-        RAISE EXCEPTION 'Produk % tidak ditemukan', 1;
+    SELECT stock INTO v_stock FROM products WHERE id = 1;   -- simpan stok produk 1 ke v_stock
+    IF NOT FOUND THEN                          -- produk tidak ada? (FOUND = query dapat baris)
+        RAISE EXCEPTION 'Produk % tidak ditemukan', 1;   -- hentikan dengan error
     END IF;
 
-    IF v_stock >= 10 THEN
+    IF v_stock >= 10 THEN                      -- stok 10 ke atas
         RAISE NOTICE 'stok aman: %', v_stock;  -- pesan info (tampil di tab Messages pgAdmin)
-    ELSIF v_stock > 0 THEN                     -- ELSIF (ejaan umum; ELSEIF juga diterima)
-        RAISE NOTICE 'stok menipis';
-    ELSE
-        RAISE NOTICE 'habis';
+    ELSIF v_stock > 0 THEN                     -- stok 1 sampai 9 (ELSEIF juga diterima)
+        RAISE NOTICE 'stok menipis';           -- beri peringatan stok menipis
+    ELSE                                       -- selain itu: stok habis
+        RAISE NOTICE 'habis';                  -- beri info stok habis
     END IF;
 
     FOR r IN SELECT id, price FROM products WHERE stock > 0 LOOP   -- loop hasil query, tanpa cursor manual
-        v_total := v_total + r.price;
+        v_total := v_total + r.price;          -- jumlahkan harga setiap produk
     END LOOP;
 
-    FOR i IN 1..5 LOOP
-        CONTINUE WHEN i = 3;
-        EXIT WHEN i = 5;
+    FOR i IN 1..5 LOOP                         -- ulangi untuk i = 1 sampai 5
+        CONTINUE WHEN i = 3;                   -- lewati putaran saat i = 3
+        EXIT WHEN i = 5;                       -- keluar dari loop saat i = 5
     END LOOP;
 END;
 $$;
@@ -215,15 +228,15 @@ Ada dua hal: **melempar** error (menghentikan proses dengan pesan), dan **menang
 ```sql
 -- lempar error, % diganti argumen
 RAISE EXCEPTION 'Stok produk % tidak mencukupi (sisa %)', p_product_id, v_stock
-    USING ERRCODE = 'P0001', HINT = 'Kurangi jumlah pesanan';
+    USING ERRCODE = 'P0001', HINT = 'Kurangi jumlah pesanan';   -- tambah kode error dan saran
 
 -- tangkap error
 BEGIN
-    INSERT INTO categories (name) VALUES (p_name);
-EXCEPTION
-    WHEN unique_violation THEN
-        RAISE NOTICE 'kategori % sudah ada', p_name;
-    WHEN OTHERS THEN
+    INSERT INTO categories (name) VALUES (p_name);   -- coba tambah kategori baru
+EXCEPTION                                            -- kalau ada error di atas, lompat ke sini
+    WHEN unique_violation THEN                       -- error karena nama sudah ada
+        RAISE NOTICE 'kategori % sudah ada', p_name;   -- cukup beri info, proses lanjut
+    WHEN OTHERS THEN                                 -- error jenis lain
         RAISE;                   -- lempar ulang (setara RESIGNAL)
 END;
 ```
@@ -248,41 +261,45 @@ Apa bedanya function dan procedure di PostgreSQL?
 Contoh procedure membuat order: cek stok, buat order, buat detail, kurangi stok.
 
 ```sql
+-- buat procedure: pesan satu produk dan kurangi stoknya
 CREATE OR REPLACE PROCEDURE sp_create_order(
     p_user_id    BIGINT,
     p_product_id BIGINT,
     p_quantity   INT,
-    INOUT p_order_id BIGINT DEFAULT NULL
+    INOUT p_order_id BIGINT DEFAULT NULL    -- id order baru dikembalikan lewat sini
 )
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_price NUMERIC;
-    v_stock INT;
+    v_price NUMERIC;    -- harga produk
+    v_stock INT;        -- stok produk saat ini
 BEGIN
+    -- ambil harga dan stok produk
     SELECT price, stock INTO v_price, v_stock
     FROM products WHERE id = p_product_id
-    FOR UPDATE;
+    FOR UPDATE;                        -- kunci baris supaya stok tidak diubah transaksi lain
 
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Produk % tidak ditemukan', p_product_id;
+    IF NOT FOUND THEN                  -- produk tidak ada
+        RAISE EXCEPTION 'Produk % tidak ditemukan', p_product_id;   -- hentikan dengan error
     END IF;
-    IF v_stock < p_quantity THEN
-        RAISE EXCEPTION 'Stok tidak mencukupi';
+    IF v_stock < p_quantity THEN       -- stok kurang dari jumlah pesanan
+        RAISE EXCEPTION 'Stok tidak mencukupi';   -- hentikan, semua perubahan batal
     END IF;
 
+    -- buat order baru dan simpan id-nya ke p_order_id
     INSERT INTO orders (user_id, total_amount, status)
     VALUES (p_user_id, v_price * p_quantity, 'PENDING')
     RETURNING id INTO p_order_id;                         -- RETURNING ... INTO, tanpa LAST_INSERT_ID
 
+    -- simpan detail barang yang dibeli
     INSERT INTO order_details (order_id, product_id, price_at_purchase, quantity)
     VALUES (p_order_id, p_product_id, v_price, p_quantity);
 
-    UPDATE products SET stock = stock - p_quantity WHERE id = p_product_id;
+    UPDATE products SET stock = stock - p_quantity WHERE id = p_product_id;   -- kurangi stok
 END;
 $$;
 
-CALL sp_create_order(2, 5, 2);     -- hasil INOUT tampil sebagai baris: p_order_id
+CALL sp_create_order(2, 5, 2);     -- user 2 pesan 2 buah produk 5; id order tampil di hasil
 ```
 
 Catatan:
@@ -298,11 +315,12 @@ Perintah untuk melihat, membaca isi, dan menghapus function:
 
 ```sql
 \df                                         -- psql: daftar function
+-- daftar nama function di schema public, lewat SQL biasa
 SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace;
-SELECT pg_get_functiondef('fn_net_amount'::regproc);
+SELECT pg_get_functiondef('fn_net_amount'::regproc);   -- lihat kode CREATE lengkap function itu
 
-DROP FUNCTION IF EXISTS fn_net_amount(NUMERIC, NUMERIC);   -- sertakan tipe parameter
-DROP PROCEDURE IF EXISTS sp_create_order;
+DROP FUNCTION IF EXISTS fn_net_amount(NUMERIC, NUMERIC);   -- hapus function; sertakan tipe parameter
+DROP PROCEDURE IF EXISTS sp_create_order;                  -- hapus procedure kalau ada
 ```
 
 **Kenapa `DROP FUNCTION` kadang perlu menyebut tipe parameter?** PostgreSQL mendukung **overloading**: beberapa function boleh punya nama sama asalkan parameternya berbeda. Misalnya `fn_net_amount(NUMERIC, NUMERIC)` dan `fn_net_amount(INT, INT)` bisa ada bersamaan. Supaya jelas mana yang dihapus, sebutkan tipe parameternya.

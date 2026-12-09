@@ -10,7 +10,10 @@ The part inside `OVER (...)` decides which "group of rows" the function looks at
 - `ORDER BY price DESC`: the order of rows inside each group, important for ranks and row numbers.
 - `WINDOW w AS (...)`: gives a name to an `OVER (...)` so you don't have to repeat it.
 
+The example below ranks products within each category and compares their price with the category average:
+
 ```sql
+-- rank each product's price in its category + the category average
 SELECT id, category_id, price,
        ROW_NUMBER() OVER w                              AS row_num,
        RANK()       OVER w                              AS rnk,
@@ -18,7 +21,7 @@ SELECT id, category_id, price,
        AVG(price)   OVER (PARTITION BY category_id)     AS avg_category,
        price - AVG(price) OVER (PARTITION BY category_id) AS diff_from_avg
 FROM products
-WINDOW w AS (PARTITION BY category_id ORDER BY price DESC);
+WINDOW w AS (PARTITION BY category_id ORDER BY price DESC);   -- w = per category, most expensive first
 ```
 
 | Function | Result |
@@ -81,7 +84,7 @@ WITH ranked AS (
     SELECT p.*, ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC) AS rn
     FROM products p
 )
-SELECT * FROM ranked WHERE rn <= 2;
+SELECT * FROM ranked WHERE rn <= 2;   -- keep the top 2 per category
 
 -- 2. DISTINCT ON (top-1 only)
 SELECT DISTINCT ON (category_id) * FROM products ORDER BY category_id, price DESC;
@@ -89,7 +92,7 @@ SELECT DISTINCT ON (category_id) * FROM products ORDER BY category_id, price DES
 -- 3. LATERAL + LIMIT (fast if there is an index on (category_id, price DESC))
 SELECT c.name, top.*
 FROM categories c
-CROSS JOIN LATERAL (
+CROSS JOIN LATERAL (   -- run this subquery for every category
     SELECT name, price FROM products p
     WHERE p.category_id = c.id ORDER BY price DESC LIMIT 2
 ) top;
@@ -106,6 +109,7 @@ CROSS JOIN LATERAL (
 `FILTER (WHERE ...)` means "only count rows that match this condition". MySQL doesn't have it. The example below shows every payment, plus how many `failed` payments its merchant has:
 
 ```sql
+-- each payment + the number of failed payments at the same merchant
 SELECT id, merchant_id, status, amount,
        COUNT(*) FILTER (WHERE status = 'failed') OVER (PARTITION BY merchant_id) AS merchant_failed_count
 FROM payments;
@@ -124,6 +128,8 @@ What PostgreSQL has and **MySQL does not**:
 
 - `GROUPS`: based on **groups of equal values**. Rows with the same value count as one step.
 - `EXCLUDE`: leaves certain rows out of the frame, such as the current row itself.
+
+Examples of `RANGE`, `GROUPS`, and `EXCLUDE`:
 
 ```sql
 -- 7-day moving average based on the date VALUE (not the number of rows), good when some days are missing

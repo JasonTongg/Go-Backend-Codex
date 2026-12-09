@@ -114,18 +114,21 @@ Perintah yang diawali `\` adalah perintah khusus psql (client command line Postg
 
 ### Tabel
 
+Contoh tabel dengan tipe kolom yang paling sering dipakai:
+
 ```sql
+-- buat tabel contoh dengan kolom-kolom yang umum
 CREATE TABLE t (
-    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,   -- id terisi otomatis
     name       TEXT NOT NULL,
-    price      NUMERIC(12,2) NOT NULL CHECK (price > 0),
-    tags       TEXT[] NOT NULL DEFAULT '{}',
-    metadata   JSONB NOT NULL DEFAULT '{}',
-    parent_id  BIGINT REFERENCES parent (id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    price      NUMERIC(12,2) NOT NULL CHECK (price > 0),          -- uang, wajib lebih dari 0
+    tags       TEXT[] NOT NULL DEFAULT '{}',                      -- array teks, awalnya kosong
+    metadata   JSONB NOT NULL DEFAULT '{}',                       -- data JSON bebas
+    parent_id  BIGINT REFERENCES parent (id) ON DELETE CASCADE,   -- ikut terhapus bersama parent
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),                -- waktu dibuat, dengan zona waktu
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_t_parent ON t (parent_id);
+CREATE INDEX idx_t_parent ON t (parent_id);   -- index untuk FK (tidak dibuat otomatis)
 ```
 
 | Kebutuhan | Syntax |
@@ -200,24 +203,30 @@ CREATE INDEX idx_t_parent ON t (parent_id);
 
 ### Function, procedure, trigger
 
+Kerangka singkat function, procedure, trigger, dan materialized view:
+
 ```sql
+-- function yang mengembalikan p * 2 dan menolak angka negatif
 CREATE OR REPLACE FUNCTION f(p INT) RETURNS INT LANGUAGE plpgsql AS $$
-DECLARE v INT := 0;
+DECLARE v INT := 0;                                           -- variabel lokal, nilai awal 0
 BEGIN
-    IF p < 0 THEN RAISE EXCEPTION 'p negatif: %', p; END IF;
-    RETURN p * 2;
+    IF p < 0 THEN RAISE EXCEPTION 'p negatif: %', p; END IF;  -- error kalau p negatif
+    RETURN p * 2;                                             -- hasil function
 END; $$;
 
+-- procedure: dijalankan dengan CALL, bukan di dalam SELECT
 CREATE OR REPLACE PROCEDURE sp(p INT) LANGUAGE plpgsql AS $$ BEGIN ... END; $$;
-CALL sp(1);
+CALL sp(1);                                  -- jalankan procedure
 
+-- trigger function yang mengisi updated_at otomatis
 CREATE OR REPLACE FUNCTION trg_fn() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN NEW.updated_at := now(); RETURN NEW; END; $$;
+BEGIN NEW.updated_at := now(); RETURN NEW; END; $$;   -- isi waktu sekarang, lalu simpan baris
+-- pasang trg_fn sebelum setiap UPDATE di tabel t
 CREATE TRIGGER trg BEFORE UPDATE ON t FOR EACH ROW EXECUTE FUNCTION trg_fn();
 
-CREATE MATERIALIZED VIEW mv AS SELECT ...;
+CREATE MATERIALIZED VIEW mv AS SELECT ...;   -- simpan hasil query seperti tabel
 CREATE UNIQUE INDEX ON mv (id);              -- syarat CONCURRENTLY
-REFRESH MATERIALIZED VIEW CONCURRENTLY mv;
+REFRESH MATERIALIZED VIEW CONCURRENTLY mv;   -- perbarui isinya tanpa memblokir pembaca
 ```
 
 ### Role dan performa

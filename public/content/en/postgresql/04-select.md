@@ -11,8 +11,9 @@ The basics of `SELECT` in PostgreSQL are the same as in MySQL. This chapter only
 An **alias** is another name for a column or table in the query result.
 
 ```sql
+-- show columns under other names (aliases) in the result
 SELECT id, name AS product_name, price AS "Selling Price" FROM products;
-SELECT p.id, p.name FROM products p WHERE p.id = 1;
+SELECT p.id, p.name FROM products p WHERE p.id = 1;  -- p is a short alias for products
 ```
 
 **Gotcha:** if an alias has spaces or capital letters, use **double** quotes (`"Harga Jual"`), not single quotes. The reason is that an alias is a name (identifier), and in PostgreSQL names use double quotes. `AS 'Harga'` is an error in PostgreSQL, even though MySQL allows it.
@@ -52,6 +53,7 @@ To ignore case, there are two ways: turn both sides into lowercase with `lower()
 The problem: a user signs up with `budi@gmail.com`, then another user signs up with `Budi@Gmail.com`. In PostgreSQL those two texts are different, so a normal `UNIQUE` lets both in. The fix is a unique index on the lowercase version:
 
 ```sql
+-- make emails unique regardless of upper/lower case
 CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email));
 SELECT * FROM users WHERE lower(email) = lower('Budi@Gmail.com');  -- uses the index above
 ```
@@ -89,9 +91,10 @@ To compare two columns that might hold NULL, use `IS [NOT] DISTINCT FROM` (see t
 Sorts the result. The syntax is the same as in MySQL, plus you can choose where NULLs go:
 
 ```sql
-SELECT * FROM products ORDER BY price DESC, id;
-SELECT * FROM products ORDER BY category NULLS FIRST;  -- control where NULLs go
-SELECT * FROM products ORDER BY category DESC NULLS LAST;
+SELECT * FROM products ORDER BY price DESC, id;        -- sort by price high to low, then by id
+SELECT * FROM products ORDER BY category NULLS FIRST;  -- put NULLs first
+SELECT * FROM products ORDER BY category DESC NULLS LAST;  -- category Z to A, NULLs at the end
+-- sort by the stock_value alias (price x stock), largest first
 SELECT name, price * stock AS stock_value FROM products ORDER BY stock_value DESC;
 ```
 
@@ -110,13 +113,13 @@ What often surprises people is **where NULLs end up**. PostgreSQL treats NULL as
 Limits the number of rows, for example for pagination (page 1, page 2, ...).
 
 ```sql
-SELECT * FROM payments ORDER BY amount DESC LIMIT 3;
-SELECT * FROM payments ORDER BY id LIMIT 3 OFFSET 3;
+SELECT * FROM payments ORDER BY amount DESC LIMIT 3;  -- the 3 largest payments
+SELECT * FROM payments ORDER BY id LIMIT 3 OFFSET 3;  -- page 2: skip 3, take 3
 
--- SQL standard
+-- page 2 written the SQL-standard way
 SELECT * FROM payments ORDER BY id OFFSET 3 ROWS FETCH FIRST 3 ROWS ONLY;
 
--- include ties at the last position (PG 13+)
+-- top 3, plus any ties at 3rd place (PG 13+)
 SELECT * FROM payments ORDER BY amount DESC FETCH FIRST 3 ROWS WITH TIES;
 ```
 
@@ -132,8 +135,8 @@ SELECT * FROM payments ORDER BY amount DESC FETCH FIRST 3 ROWS WITH TIES;
 `DISTINCT` removes rows that are exactly the same, just like in MySQL:
 
 ```sql
-SELECT DISTINCT category FROM products;
-SELECT COUNT(DISTINCT customer_id) FROM payments;
+SELECT DISTINCT category FROM products;  -- list categories without duplicates
+SELECT COUNT(DISTINCT customer_id) FROM payments;  -- number of different customers who paid
 ```
 
 ### `DISTINCT ON`: one row per group
@@ -142,14 +145,14 @@ A common problem: "get the **latest** payment of each customer" or "get the **mo
 
 ```sql
 -- the latest payment for each customer
-SELECT DISTINCT ON (customer_id) customer_id, id, amount, created_at
+SELECT DISTINCT ON (customer_id) customer_id, id, amount, created_at  -- one row per customer
 FROM payments
-ORDER BY customer_id, created_at DESC;
+ORDER BY customer_id, created_at DESC;  -- newest first, so that one is kept
 
 -- the most expensive product in each category
-SELECT DISTINCT ON (category) category, name, price
+SELECT DISTINCT ON (category) category, name, price  -- one row per category
 FROM products
-ORDER BY category, price DESC;
+ORDER BY category, price DESC;  -- most expensive first, so that one is kept
 ```
 
 How to read the first example:

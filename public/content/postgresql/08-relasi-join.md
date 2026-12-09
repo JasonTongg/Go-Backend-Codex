@@ -15,26 +15,27 @@ Jadi bab ini hanya merangkum cara tulisnya, lalu fokus ke fitur tambahan Postgre
 Tiga jenis relasi, dengan contoh tabelnya:
 
 ```sql
--- one-to-many
+-- one-to-many: satu kategori punya banyak produk
 CREATE TABLE products (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    category_id BIGINT NOT NULL REFERENCES categories (id),
+    category_id BIGINT NOT NULL REFERENCES categories (id),   -- tiap produk menunjuk ke satu kategori
     name        TEXT NOT NULL
 );
-CREATE INDEX idx_products_category ON products (category_id);   -- WAJIB dibuat sendiri
+CREATE INDEX idx_products_category ON products (category_id);   -- index FK, WAJIB dibuat sendiri
 
--- one-to-one
+-- one-to-one: satu customer punya satu wallet
 CREATE TABLE wallets (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    -- UNIQUE: satu customer tidak boleh punya dua wallet
     customer_id BIGINT NOT NULL UNIQUE REFERENCES customers (id),
     balance     NUMERIC(15,2) NOT NULL DEFAULT 0 CHECK (balance >= 0)
 );
 
--- many-to-many
+-- many-to-many: user bisa suka banyak produk, dan sebaliknya
 CREATE TABLE user_like_product (
     user_id    BIGINT NOT NULL REFERENCES users (id),
     product_id BIGINT NOT NULL REFERENCES products (id),
-    PRIMARY KEY (user_id, product_id)
+    PRIMARY KEY (user_id, product_id)   -- pasangan user + produk tidak boleh dobel
 );
 CREATE INDEX idx_ulp_product ON user_like_product (product_id);  -- PK sudah meng-index user_id di depan
 ```
@@ -52,6 +53,7 @@ Di tabel penghubung, primary key `(user_id, product_id)` sudah otomatis punya in
 Cara menulis join sama seperti MySQL. Ringkasan pola yang sering dipakai:
 
 ```sql
+-- tampilkan payment beserta nama merchant-nya
 SELECT p.reference, p.amount, m.name AS merchant
 FROM payments p
 JOIN merchants m ON m.id = p.merchant_id;
@@ -68,14 +70,15 @@ FROM users u
 LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'
 GROUP BY u.id;
 
--- anti-join
+-- anti-join: customer yang belum pernah membayar
 SELECT c.* FROM customers c
 LEFT JOIN payments p ON p.customer_id = c.id
-WHERE p.id IS NULL;
+WHERE p.id IS NULL;   -- sisakan yang tidak punya pasangan payment
 
 -- USING, CROSS JOIN, self join: sama dengan MySQL
 SELECT * FROM order_details JOIN order_items_log USING (order_id);  -- kedua tabel punya kolom order_id
-SELECT s.name, c.name FROM sizes s CROSS JOIN colors c;
+SELECT s.name, c.name FROM sizes s CROSS JOIN colors c;   -- semua kombinasi ukuran x warna
+-- self join: tiap karyawan beserta nama manajernya
 SELECT e.name, m.name AS manager FROM employees e LEFT JOIN employees m ON m.id = e.manager_id;
 ```
 
@@ -104,7 +107,7 @@ SELECT COALESCE(s.product_id, o.product_id) AS product_id,
        s.stock AS stok_sistem,
        o.counted AS stok_fisik
 FROM system_stock s
-FULL OUTER JOIN opname o ON o.product_id = s.product_id
+FULL OUTER JOIN opname o ON o.product_id = s.product_id   -- ambil produk dari kedua sisi, ada pasangan atau tidak
 WHERE s.stock IS DISTINCT FROM o.counted;   -- hanya yang selisih (termasuk yang hanya ada di satu sisi)
 ```
 
@@ -121,22 +124,22 @@ Masalah yang sering muncul: "ambil 3 payment terbesar untuk **setiap** merchant"
 -- 3 payment terbesar untuk SETIAP merchant
 SELECT m.name, top.reference, top.amount
 FROM merchants m
-CROSS JOIN LATERAL (
+CROSS JOIN LATERAL (   -- jalankan subquery ini untuk setiap merchant
     SELECT p.reference, p.amount
     FROM payments p
-    WHERE p.merchant_id = m.id
+    WHERE p.merchant_id = m.id   -- pakai merchant dari baris luar
     ORDER BY p.amount DESC
-    LIMIT 3
+    LIMIT 3   -- ambil 3 teratas saja
 ) AS top;
 
 -- LEFT JOIN LATERAL ... ON true: merchant tanpa payment tetap tampil
 SELECT m.name, last_p.created_at AS last_payment
 FROM merchants m
-LEFT JOIN LATERAL (
+LEFT JOIN LATERAL (   -- ambil waktu payment terakhir tiap merchant
     SELECT created_at FROM payments p
     WHERE p.merchant_id = m.id
     ORDER BY created_at DESC LIMIT 1
-) last_p ON true;
+) last_p ON true;   -- tanpa syarat join tambahan
 ```
 
 Cara baca contoh pertama:
@@ -159,20 +162,21 @@ MySQL 8.0.14+ juga mendukung `LATERAL`, tapi di PostgreSQL pola ini jauh lebih u
 Untuk data sederhana seperti tag produk ("promo", "pedas", "baru"), membuat tabel penghubung terasa berlebihan. PostgreSQL bisa menyimpan **array** (daftar nilai) langsung di satu kolom:
 
 ```sql
-ALTER TABLE products ADD COLUMN tags TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE products ADD COLUMN tags TEXT[] NOT NULL DEFAULT '{}';   -- tambah kolom daftar tag, awalnya kosong
 
-UPDATE products SET tags = ARRAY['promo', 'pedas'] WHERE id = 5;
-UPDATE products SET tags = array_append(tags, 'baru') WHERE id = 5;
-UPDATE products SET tags = array_remove(tags, 'promo') WHERE id = 5;
+UPDATE products SET tags = ARRAY['promo', 'pedas'] WHERE id = 5;       -- isi tag produk 5
+UPDATE products SET tags = array_append(tags, 'baru') WHERE id = 5;    -- tambah tag 'baru'
+UPDATE products SET tags = array_remove(tags, 'promo') WHERE id = 5;   -- hapus tag 'promo'
 
 SELECT * FROM products WHERE 'promo' = ANY(tags);        -- punya tag promo
 SELECT * FROM products WHERE tags @> ARRAY['promo','pedas'];  -- punya SEMUA tag ini
 SELECT * FROM products WHERE tags && ARRAY['promo','baru'];   -- punya SALAH SATU
 
-CREATE INDEX idx_products_tags ON products USING gin (tags);  -- untuk @> dan &&
+CREATE INDEX idx_products_tags ON products USING gin (tags);  -- percepat pencarian @> dan &&
 
 -- pecah array jadi baris
-SELECT id, unnest(tags) AS tag FROM products;
+SELECT id, unnest(tags) AS tag FROM products;   -- satu baris per tag
+-- hitung jumlah produk per tag
 SELECT tag, COUNT(*) FROM products, unnest(tags) AS tag GROUP BY tag;
 ```
 
@@ -213,8 +217,8 @@ Ada sedikit perbedaan cara tulis:
 -- notifikasi yang belum dibaca eko, dengan NOT EXISTS
 SELECT n.*
 FROM notification n
-WHERE (n.user_id = 'eko' OR n.user_id IS NULL)
-  AND NOT EXISTS (
+WHERE (n.user_id = 'eko' OR n.user_id IS NULL)   -- notifikasi untuk eko atau untuk semua user
+  AND NOT EXISTS (   -- yang belum tercatat sudah dibaca eko
       SELECT 1 FROM notification_read r
       WHERE r.notification_id = n.id AND r.user_id = 'eko'
   )
@@ -222,6 +226,7 @@ ORDER BY n.created_at DESC;
 
 -- terjemahan: nama tabel CategoriesTranslations tanpa kutip otomatis menjadi categoriestranslations.
 -- Biasakan snake_case: category_translations
+-- nama kategori dalam bahasa id_ID, urut posisi
 SELECT c.id, t.name
 FROM categories c
 JOIN category_translations t ON t.category_id = c.id AND t.language = 'id_ID'

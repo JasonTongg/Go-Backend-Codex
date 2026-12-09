@@ -8,18 +8,20 @@ Cara menulis `INSERT`, `UPDATE`, dan `DELETE` di PostgreSQL hampir sama dengan M
 Menambah data baru. Cara tulisnya sama seperti di MySQL:
 
 ```sql
+-- tambah satu produk
 INSERT INTO products (name, price, stock, category)
 VALUES ('Mouse', 250000, 20, 'Mouse');
 
+-- tambah dua produk sekaligus
 INSERT INTO products (name, price, stock, category) VALUES
     ('Keyboard Mechanical', 450000, 10, 'Keyboard'),
     ('Kaos Polos Black',     75000, 50, 'Pakaian');
 
--- dari hasil query
+-- salin order sebelum 2025 ke tabel arsip
 INSERT INTO order_archive (id, user_id, total_amount)
 SELECT id, user_id, total_amount FROM orders WHERE ordered_at < '2025-01-01';
 
--- semua kolom memakai default
+-- tambah satu baris yang semua kolomnya pakai default
 INSERT INTO counters DEFAULT VALUES;
 ```
 
@@ -37,17 +39,17 @@ Masalah yang diselesaikan: setelah insert, kita sering butuh id yang baru dibuat
 - **Di PostgreSQL**, cukup tambahkan `RETURNING` di akhir query. Hasilnya langsung dikembalikan, seperti hasil `SELECT`.
 
 ```sql
--- id dan default yang baru dibuat, tanpa query tambahan
+-- tambah produk dan langsung dapat id serta created_at-nya
 INSERT INTO products (name, price, stock)
 VALUES ('Mouse Wireless', 150000, 20)
 RETURNING id, created_at;
 
--- baris setelah diubah
+-- kurangi stok 2 dan langsung lihat stok barunya
 UPDATE products SET stock = stock - 2
-WHERE id = 1 AND stock >= 2
+WHERE id = 1 AND stock >= 2  -- hanya kalau stok masih cukup
 RETURNING id, stock;
 
--- baris yang dihapus
+-- hapus session kedaluwarsa dan dapat user_id-nya
 DELETE FROM sessions WHERE expires_at < now()
 RETURNING user_id;
 ```
@@ -74,21 +76,21 @@ ON CONFLICT (name) DO NOTHING;
 
 -- update kalau sudah ada. EXCLUDED = baris yang gagal di-insert
 INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
-ON CONFLICT (sku) DO UPDATE
-SET name = EXCLUDED.name,
+ON CONFLICT (sku) DO UPDATE  -- kalau sku sudah ada, update baris lama
+SET name = EXCLUDED.name,  -- pakai nama dan harga dari data baru
     price = EXCLUDED.price;
 
--- counter
+-- hitung view per produk per hari: buat 1 atau tambah 1
 INSERT INTO product_views (product_id, view_date, views) VALUES (1, CURRENT_DATE, 1)
 ON CONFLICT (product_id, view_date) DO UPDATE
-SET views = product_views.views + 1;
+SET views = product_views.views + 1;  -- tambah 1 ke jumlah view lama
 
--- update hanya kalau memenuhi syarat
+-- update harga hanya kalau harganya berubah
 INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
 ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price
-WHERE products.price <> EXCLUDED.price;
+WHERE products.price <> EXCLUDED.price;  -- lewati kalau harga lama = harga baru
 
--- nama constraint juga bisa
+-- tentukan konflik lewat nama constraint, bukan nama kolom
 ON CONFLICT ON CONSTRAINT products_sku_key DO NOTHING
 ```
 
@@ -115,10 +117,12 @@ Catatan: `INSERT IGNORE` di MySQL mengabaikan banyak jenis error. `ON CONFLICT D
 `MERGE` adalah perintah standar SQL untuk **menyinkronkan** satu tabel dengan tabel sumber. Contohnya: data produk dari supplier dimasukkan dulu ke tabel `staging_products`, lalu disamakan ke tabel `products`.
 
 ```sql
+-- samakan products dengan isi staging_products
 MERGE INTO products p
-USING staging_products s ON p.sku = s.sku
-WHEN MATCHED AND s.deleted THEN DELETE
-WHEN MATCHED THEN UPDATE SET price = s.price, stock = s.stock
+USING staging_products s ON p.sku = s.sku  -- cocokkan baris lewat sku
+WHEN MATCHED AND s.deleted THEN DELETE  -- sudah ada tapi ditandai deleted: hapus
+WHEN MATCHED THEN UPDATE SET price = s.price, stock = s.stock  -- sudah ada: update harga dan stok
+-- belum ada: insert produk baru
 WHEN NOT MATCHED THEN INSERT (sku, name, price, stock) VALUES (s.sku, s.name, s.price, s.stock);
 ```
 
@@ -135,13 +139,14 @@ Cara bacanya, untuk setiap baris di `staging_products`:
 Mengubah data yang sudah ada. Cara tulisnya sama seperti MySQL:
 
 ```sql
-UPDATE products SET category = 'Makanan' WHERE id = 1;
+UPDATE products SET category = 'Makanan' WHERE id = 1;  -- ubah kategori produk id 1
 
+-- naikkan harga semua makanan 10% dan catat waktu ubahnya
 UPDATE products
 SET price = price * 1.10, updated_at = now()
 WHERE category = 'Makanan';
 
-UPDATE products SET category = 'Minuman' WHERE id IN (26, 27);
+UPDATE products SET category = 'Minuman' WHERE id IN (26, 27);  -- ubah kategori produk 26 dan 27
 UPDATE products SET category = 'Minuman' WHERE id = ANY(ARRAY[26, 27]);  -- array, enak dari aplikasi
 ```
 
@@ -156,10 +161,11 @@ Dipakai kalau syarat update bergantung pada tabel lain. Contoh: batalkan semua o
 
 ```sql
 -- MySQL: UPDATE orders o JOIN users u ON ... SET ...
+-- batalkan order PENDING milik user yang diblokir
 UPDATE orders o
 SET status = 'CANCELLED'
-FROM users u
-WHERE u.id = o.user_id
+FROM users u  -- tabel lain yang dipakai untuk syarat
+WHERE u.id = o.user_id  -- syarat join: user pemilik order
   AND u.is_blocked = true
   AND o.status = 'PENDING';
 ```
@@ -171,10 +177,11 @@ WHERE u.id = o.user_id
 Contoh: produk 1 harganya jadi 16000, produk 2 jadi 21000, dalam satu query. Caranya, buat "tabel kecil" dari `VALUES`, lalu update dengan `FROM`:
 
 ```sql
+-- ubah harga beberapa produk, masing-masing harga berbeda
 UPDATE products AS p
 SET price = v.price
-FROM (VALUES (1, 16000), (2, 21000)) AS v(id, price)
-WHERE p.id = v.id;
+FROM (VALUES (1, 16000), (2, 21000)) AS v(id, price)  -- tabel kecil: pasangan id dan harga baru
+WHERE p.id = v.id;  -- cocokkan produk dengan baris di tabel kecil
 ```
 
 `(VALUES (1, 16000), (2, 21000)) AS v(id, price)` adalah tabel sementara berisi dua baris dengan kolom `id` dan `price`.
@@ -184,11 +191,13 @@ WHERE p.id = v.id;
 Menghapus data:
 
 ```sql
-DELETE FROM products WHERE id = 9;
+DELETE FROM products WHERE id = 9;  -- hapus produk id 9
 
 -- hapus berdasarkan tabel lain: DELETE ... USING
+-- hapus catatan baca untuk notifikasi sebelum 2025
 DELETE FROM notification_read nr
-USING notification n
+USING notification n  -- tabel lain yang dipakai untuk syarat
+-- syarat join + hanya notifikasi sebelum 2025
 WHERE n.id = nr.notification_id AND n.created_at < '2025-01-01';
 ```
 
@@ -197,12 +206,13 @@ Untuk menghapus berdasarkan tabel lain, PostgreSQL memakai `DELETE ... USING`. C
 **`DELETE ... LIMIT` tidak ada** di PostgreSQL. Padahal menghapus jutaan baris sekaligus bisa membuat database berat. Cara menghapus sedikit-sedikit (misalnya 10.000 baris sekali jalan) adalah dengan subquery:
 
 ```sql
+-- hapus maksimal 10.000 log lama sekali jalan
 DELETE FROM user_logs
 WHERE id IN (
-    SELECT id FROM user_logs
+    SELECT id FROM user_logs  -- pilih id log lama yang akan dihapus
     WHERE created_at < '2025-01-01'
     ORDER BY id
-    LIMIT 10000
+    LIMIT 10000  -- batasi 10.000 baris per putaran
 );
 ```
 
@@ -216,9 +226,9 @@ Jalankan berulang sampai tidak ada baris yang terhapus lagi.
 Kebiasaan aman: jalankan perubahan di dalam transaction, lihat hasilnya, baru putuskan.
 
 ```sql
-BEGIN;
+BEGIN;      -- mulai transaction
 UPDATE products SET price = price * 1.1 WHERE category = 'Makanan' RETURNING id, price;  -- lihat hasilnya
-ROLLBACK;   -- atau COMMIT kalau sudah benar
+ROLLBACK;   -- batalkan perubahan (atau COMMIT kalau sudah benar)
 ```
 
 Langkahnya:

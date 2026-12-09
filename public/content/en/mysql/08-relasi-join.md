@@ -14,6 +14,8 @@ A **relationship** is a link between tables. There are three kinds:
 
 To tell them apart, ask in both directions. "How many products does one category have?" Many. "How many categories is one product in?" One. So it is one-to-many. If both answers are "many", it is many-to-many.
 
+Example tables for a one-to-one and a many-to-many relationship:
+
 ```sql
 -- one-to-one: UNIQUE makes sure one customer has at most one wallet
 CREATE TABLE wallet (
@@ -28,7 +30,7 @@ CREATE TABLE wallet (
 CREATE TABLE user_like_product (
     user_id    VARCHAR(100) NOT NULL,
     product_id VARCHAR(100) NOT NULL,
-    PRIMARY KEY (user_id, product_id),
+    PRIMARY KEY (user_id, product_id),    -- a user cannot like the same product twice
     FOREIGN KEY (user_id)    REFERENCES users (id),
     FOREIGN KEY (product_id) REFERENCES products (id)
 );
@@ -78,6 +80,7 @@ Shows only rows that have a match in both tables. Writing just `JOIN` is the sam
 `ON` holds the matching condition: a `payments` row is paired with the `merchants` row whose `id` equals `merchant_id`.
 
 ```sql
+-- show payments together with their merchant's name
 SELECT p.reference, p.amount, p.status, m.name AS merchant
 FROM payments p
 JOIN merchants m ON m.id = p.merchant_id;
@@ -88,6 +91,7 @@ JOIN merchants m ON m.id = p.merchant_id;
 JOINs can be chained. Each extra `JOIN` attaches one more table to the result so far. The example below: order → the user who owns it → order details → the product in each detail.
 
 ```sql
+-- full contents of order 1: buyer, products, price, quantity, subtotal
 SELECT
     o.id                    AS order_id,
     u.name                  AS customer,
@@ -96,9 +100,9 @@ SELECT
     od.quantity,
     od.price_at_purchase * od.quantity AS subtotal
 FROM orders o
-JOIN users u          ON u.id = o.user_id
-JOIN order_details od ON od.order_id = o.id
-JOIN products pr      ON pr.id = od.product_id
+JOIN users u          ON u.id = o.user_id          -- the user who owns the order
+JOIN order_details od ON od.order_id = o.id        -- the items in the order
+JOIN products pr      ON pr.id = od.product_id     -- the product of each item
 WHERE o.id = 1;
 ```
 
@@ -159,7 +163,7 @@ How: `LEFT JOIN`, then keep only rows where the right-hand column is `NULL`. A r
 SELECT c.*
 FROM customers c
 LEFT JOIN payments p ON p.customer_id = c.id
-WHERE p.id IS NULL;
+WHERE p.id IS NULL;    -- keep only those with no matching payment
 ```
 
 Another way, with `NOT EXISTS`, is in chapter 9.
@@ -191,6 +195,7 @@ LEFT JOIN employees m ON m.id = e.manager_id;
 A short way to write `ON` when the connecting column has exactly the same name in both tables:
 
 ```sql
+-- join orders with their details through the order_id column
 SELECT * FROM orders JOIN order_details USING (order_id); -- same as ON orders.order_id = order_details.order_id
 ```
 
@@ -203,7 +208,7 @@ This section has a few patterns that come up often when designing tables for rea
 The case: there are personal notifications (for one user) and general ones like promos (for all users). The solution is a single table. If `user_id` is set, the notification is for that user. If `user_id` is NULL, it is for everyone.
 
 ```sql
--- user_id NULL = notification for all users (promo)
+-- notifications for eko, newest first (user_id NULL = for all users)
 SELECT n.*
 FROM notification n
 WHERE (n.user_id = 'eko' OR n.user_id IS NULL)
@@ -213,11 +218,12 @@ ORDER BY n.create_at DESC;
 The "read" status is stored per user in a separate table. The reason: one general notification is read by many users, so a single `is_read` column in the `notification` table cannot work.
 
 ```sql
+-- record which user has read which notification
 CREATE TABLE notification_read (
     notification_id INT NOT NULL,
     user_id         VARCHAR(100) NOT NULL,
     read_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (notification_id, user_id)
+    PRIMARY KEY (notification_id, user_id)    -- one read record per user
 );
 
 -- number of notifications eko has NOT read yet
@@ -226,7 +232,7 @@ FROM notification n
 LEFT JOIN notification_read r
        ON r.notification_id = n.id AND r.user_id = 'eko'   -- user filter in ON
 WHERE (n.user_id = 'eko' OR n.user_id IS NULL)
-  AND r.notification_id IS NULL;
+  AND r.notification_id IS NULL;    -- no read record = not read yet
 ```
 
 The last query is an anti-join: a notification with no matching row in eko's `notification_read` means eko has not read it.
@@ -238,20 +244,23 @@ The `r.user_id = 'eko'` filter **must** be in `ON`. If it is put in `WHERE` as `
 The case: category names and descriptions must be available in several languages.
 
 ```sql
+-- category data that does not depend on language
 CREATE TABLE categories (
     id       VARCHAR(100) PRIMARY KEY,
     position INT NOT NULL
 );
 
+-- category text, one row per language
 CREATE TABLE category_translations (
     category_id VARCHAR(100) NOT NULL,
-    language    VARCHAR(10)  NOT NULL,   -- 'id_ID', 'en_US'
+    language    VARCHAR(10)  NOT NULL,   -- language code, e.g. 'id_ID', 'en_US'
     name        VARCHAR(100) NOT NULL,
     description TEXT NOT NULL,
-    PRIMARY KEY (category_id, language),
+    PRIMARY KEY (category_id, language),    -- one translation per language
     FOREIGN KEY (category_id) REFERENCES categories (id)
 );
 
+-- list categories in Indonesian, in display order
 SELECT c.id, t.name, t.description
 FROM categories c
 JOIN category_translations t ON t.category_id = c.id AND t.language = 'id_ID'
@@ -270,6 +279,7 @@ When reading, join to the translations table and choose the language in `ON`.
 The case: product prices and names can change after an order is created. If the order only stores `product_id`, old order history will show the **new** price, which is wrong.
 
 ```sql
+-- order details that also store the name and price at purchase time
 CREATE TABLE order_details (
     order_id          INT NOT NULL,
     product_id        INT NOT NULL,

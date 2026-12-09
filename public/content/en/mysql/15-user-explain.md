@@ -18,12 +18,12 @@ CREATE USER 'jason'@'localhost' IDENTIFIED BY 'strong-password';    -- only from
 CREATE USER 'app'@'%' IDENTIFIED BY 'strong-password';              -- from any host
 CREATE USER 'app'@'10.0.%' IDENTIFIED BY 'strong-password';         -- from the 10.0.x.x network
 
-ALTER USER 'app'@'%' IDENTIFIED BY 'new-password';
-RENAME USER 'app'@'%' TO 'api'@'%';
-DROP USER 'jason'@'localhost';
+ALTER USER 'app'@'%' IDENTIFIED BY 'new-password';    -- change the app user's password
+RENAME USER 'app'@'%' TO 'api'@'%';                    -- rename the app user to api
+DROP USER 'jason'@'localhost';                         -- delete the jason user
 
-SELECT user, host FROM mysql.user;
-SELECT CURRENT_USER();
+SELECT user, host FROM mysql.user;   -- list all users with their hosts
+SELECT CURRENT_USER();               -- show which user we are logged in as
 ```
 
 **Gotcha:** for `DROP USER`, `SHOW GRANTS`, or `REVOKE`, the name **and** host must match exactly what was used at creation. A typo in the host (for example `'loclahost'`) gives a *no such grant* or *operation failed* error.
@@ -51,10 +51,10 @@ GRANT EXECUTE ON PROCEDURE belajar_mysql.sp_create_new_order TO 'app'@'%';
 -- all privileges on one database (for the migration user, not the application user)
 GRANT ALL PRIVILEGES ON belajar_mysql.* TO 'migrator'@'%';
 
-SHOW GRANTS FOR 'app'@'%';
+SHOW GRANTS FOR 'app'@'%';   -- see which privileges the app user has
 
-REVOKE DELETE ON belajar_mysql.* FROM 'app'@'%';
-REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'app'@'%';
+REVOKE DELETE ON belajar_mysql.* FROM 'app'@'%';      -- stop the app user from deleting data
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'app'@'%';   -- take away all of the app user's privileges
 ```
 
 Privileges can be given at several levels, from the widest to the narrowest:
@@ -75,10 +75,10 @@ In MySQL 8, `GRANT` **takes effect immediately**. `FLUSH PRIVILEGES` is only nee
 A **role** is a named set of privileges. Instead of giving the same privileges one by one to many users, create one role and give that role to those users. Like a "job title": everyone with the same title has the same access.
 
 ```sql
-CREATE ROLE 'read_only';
-GRANT SELECT ON belajar_mysql.* TO 'read_only';
-GRANT 'read_only' TO 'jason'@'localhost';
-SET DEFAULT ROLE ALL TO 'jason'@'localhost';
+CREATE ROLE 'read_only';                         -- create a role named read_only
+GRANT SELECT ON belajar_mysql.* TO 'read_only';   -- this role may only read belajar_mysql
+GRANT 'read_only' TO 'jason'@'localhost';         -- give that role to the jason user
+SET DEFAULT ROLE ALL TO 'jason'@'localhost';      -- turn the role on when jason logs in
 ```
 
 `SET DEFAULT ROLE` makes the role active automatically every time the user logs in.
@@ -102,6 +102,7 @@ For example, if the application user has no `DROP` privilege, a bug or an SQL in
 From the result you can tell whether MySQL uses an index, or reads every row one by one (slow for big tables).
 
 ```sql
+-- see how MySQL finds this product: with an index or by reading every row
 EXPLAIN SELECT * FROM products WHERE name = 'Mouse Wireless';
 ```
 
@@ -160,6 +161,7 @@ Simply put: if you see `ALL` on a big table, it is a sign you need an index.
 Available in MySQL 8.0.18+. The difference from a plain `EXPLAIN`: `EXPLAIN ANALYZE` **actually runs** the query, then shows the **real** time and row counts at every step (not estimates).
 
 ```sql
+-- really run the query, then show the actual time and row counts
 EXPLAIN ANALYZE
 SELECT * FROM payments WHERE merchant_id = 1 AND status = 'success';
 ```

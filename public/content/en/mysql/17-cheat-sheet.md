@@ -19,10 +19,14 @@ How to read it: `t`, `a`, `b` = table names, `c`, `col`, `x` = column names, `db
 
 ## Standard timestamp columns
 
+Three time columns that usually go in every table:
+
 ```sql
+-- when the row was created, filled in automatically on insert
 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+-- when the row was last changed, updated automatically on every update
 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-deleted_at TIMESTAMP NULL
+deleted_at TIMESTAMP NULL  -- soft delete: NULL = not deleted yet
 ```
 
 ## CRUD

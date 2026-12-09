@@ -8,7 +8,7 @@ Bab ini membahas dua hal yang ditempel ke tabel:
 **Primary key** adalah kolom (atau gabungan kolom) yang menjadi tanda pengenal unik setiap baris. Mirip NIK: setiap orang punya satu, dan tidak ada dua orang dengan NIK yang sama.
 
 ```sql
--- satu kolom
+-- satu kolom: id angka yang naik otomatis jadi pengenal baris
 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY
 
 -- composite primary key: kombinasi kolom harus unik
@@ -29,15 +29,18 @@ CREATE TABLE order_details (
 `UNIQUE` memastikan nilai di suatu kolom tidak dobel. Bedanya dengan primary key: satu tabel boleh punya banyak `UNIQUE`, dan kolomnya boleh NULL. Contoh paling umum: email user.
 
 ```sql
+-- tabel customers dengan email yang tidak boleh dobel
 CREATE TABLE customers (
     id    INT NOT NULL AUTO_INCREMENT,
     email VARCHAR(100) NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY email_unique (email)
+    UNIQUE KEY email_unique (email)    -- tolak email yang sudah terdaftar
 );
 
-email VARCHAR(150) NOT NULL UNIQUE              -- versi singkat
+email VARCHAR(150) NOT NULL UNIQUE              -- versi singkat: UNIQUE langsung di kolom
+-- tambah aturan unik ke tabel yang sudah ada
 ALTER TABLE customers ADD CONSTRAINT email_unique UNIQUE (email);
+-- nama kategori tidak boleh dobel (lewat index unik)
 CREATE UNIQUE INDEX idx_categories_name_unique ON categories(name);
 ```
 
@@ -50,15 +53,17 @@ CREATE UNIQUE INDEX idx_categories_name_unique ON categories(name);
 `CHECK` adalah aturan bebas yang harus dipenuhi setiap baris. Contohnya `amount > 0` supaya tidak ada pembayaran bernilai nol atau negatif.
 
 ```sql
+-- tolak pembayaran dengan amount 0/negatif atau fee negatif
 CREATE TABLE payments (
     amount DECIMAL(15,2) NOT NULL,
     fee    DECIMAL(15,2) NOT NULL DEFAULT 0,
-    CONSTRAINT chk_payment_amount CHECK (amount > 0),
-    CONSTRAINT chk_payment_fee    CHECK (fee >= 0)
+    CONSTRAINT chk_payment_amount CHECK (amount > 0),    -- amount harus lebih dari 0
+    CONSTRAINT chk_payment_fee    CHECK (fee >= 0)       -- fee tidak boleh negatif
 );
 
+-- tambah aturan: harga produk minimal 1000
 ALTER TABLE products ADD CONSTRAINT price_check CHECK (price >= 1000);
-ALTER TABLE products DROP CHECK price_check;
+ALTER TABLE products DROP CHECK price_check;    -- hapus aturan price_check
 ```
 
 > **Perhatikan versi:** `CHECK` baru benar-benar dijalankan sejak **MySQL 8.0.16**. Di versi yang lebih lama, `CHECK` boleh ditulis tapi **diabaikan diam-diam**, jadi data yang melanggar tetap masuk.
@@ -70,20 +75,24 @@ ALTER TABLE products DROP CHECK price_check;
 Contoh: tabel `wishlist` punya kolom `customer_id` yang menunjuk ke `customers.id`. Di sini `customers` adalah **induk** (parent), `wishlist` adalah **anak** (child). Dengan foreign key, kita tidak bisa memasukkan wishlist untuk `customer_id = 99` kalau customer 99 tidak ada.
 
 ```sql
+-- wishlist hanya boleh merujuk produk dan customer yang benar-benar ada
 CREATE TABLE wishlist (
     id          INT NOT NULL AUTO_INCREMENT,
     id_product  VARCHAR(10) NOT NULL,
     customer_id INT NOT NULL,
     PRIMARY KEY (id),
+    -- id_product harus ada di products, customer_id harus ada di customers
     CONSTRAINT fk_wishlist_product  FOREIGN KEY (id_product)  REFERENCES products (id),
     CONSTRAINT fk_wishlist_customer FOREIGN KEY (customer_id) REFERENCES customers (id)
 ) ENGINE = InnoDB;
 
+-- tambah FK: produk dihapus/diubah, wishlist-nya ikut dihapus/diubah
 ALTER TABLE wishlist
 ADD CONSTRAINT fk_wishlist_product FOREIGN KEY (id_product) REFERENCES products (id)
     ON DELETE CASCADE ON UPDATE CASCADE;
 
-ALTER TABLE wishlist DROP FOREIGN KEY fk_wishlist_product; -- MySQL 8.0.19+: DROP CONSTRAINT juga bisa
+-- hapus foreign key (MySQL 8.0.19+: DROP CONSTRAINT juga bisa)
+ALTER TABLE wishlist DROP FOREIGN KEY fk_wishlist_product;
 ```
 
 Syarat supaya foreign key bisa dibuat:
@@ -103,9 +112,14 @@ Pertanyaannya: kalau baris induk dihapus, apa yang terjadi pada baris anak yang 
 | `CASCADE` | anak ikut dihapus / diubah | hapus order → detail order ikut terhapus |
 | `SET NULL` | kolom FK di anak jadi NULL (kolomnya harus boleh NULL) | hapus metode pembayaran → payment tetap ada, `payment_method_id` jadi NULL |
 
+Contoh ketiga aksi itu ditulis di dalam `CREATE TABLE`:
+
 ```sql
+-- hapus order → detail order-nya ikut terhapus
 CONSTRAINT fk_order_details_orders   FOREIGN KEY (order_id)   REFERENCES orders(id)   ON DELETE CASCADE,
+-- produk yang masih ada di detail order tidak bisa dihapus
 CONSTRAINT fk_order_details_products FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
+-- hapus metode pembayaran → payment_method_id di payment jadi NULL
 CONSTRAINT fk_payment_method FOREIGN KEY (payment_method_id) REFERENCES payment_methods(id) ON DELETE SET NULL
 ```
 
@@ -129,15 +143,17 @@ Tanpa index, MySQL harus membaca **seluruh** tabel baris demi baris untuk menemu
 
 Imbalannya: setiap insert/update jadi sedikit lebih lambat (index juga harus diperbarui), dan index butuh ruang disk.
 
-```sql
-CREATE INDEX idx_orders_status ON orders(status);
-ALTER TABLE products ADD INDEX name_index (name);
+Cara membuat, melihat, dan menghapus index:
 
--- di dalam CREATE TABLE
+```sql
+CREATE INDEX idx_orders_status ON orders(status);      -- percepat cari order per status
+ALTER TABLE products ADD INDEX name_index (name);      -- cara lain: index untuk cari produk per nama
+
+-- di dalam CREATE TABLE: index untuk filter/urut per tanggal
 INDEX idx_payment_created_at (created_at)
 
-SHOW INDEX FROM orders;
-DROP INDEX idx_orders_status ON orders;
+SHOW INDEX FROM orders;                    -- lihat daftar index tabel orders
+DROP INDEX idx_orders_status ON orders;    -- hapus index yang tidak dipakai lagi
 ```
 
 ### Composite index dan aturan leftmost prefix
@@ -145,6 +161,7 @@ DROP INDEX idx_orders_status ON orders;
 **Composite index** adalah satu index yang berisi beberapa kolom sekaligus, dengan urutan tertentu.
 
 ```sql
+-- satu index untuk filter merchant + status + rentang tanggal
 CREATE INDEX idx_payments_merchant_status_created
 ON payments (merchant_id, status, created_at);
 ```
@@ -181,6 +198,7 @@ Cara memastikan index benar-benar terpakai: `EXPLAIN` (bab 15).
 Fulltext index dipakai untuk mencari **kata** di teks panjang, misalnya nama dan deskripsi produk. Lebih cepat dan lebih pintar daripada `LIKE '%kata%'` (yang tidak bisa memakai index biasa, lihat bab 4).
 
 ```sql
+-- buat index pencarian kata di nama dan deskripsi produk
 ALTER TABLE products ADD FULLTEXT product_search (name, description);
 
 -- natural language: diurutkan berdasarkan relevansi
@@ -191,6 +209,7 @@ WHERE MATCH(name, description) AGAINST('sayuran' IN NATURAL LANGUAGE MODE);
 SELECT * FROM products
 WHERE MATCH(name, description) AGAINST('+mie -bakso' IN BOOLEAN MODE);
 
+-- cari kata yang diawali 'ayam' (ayam, ayamnya, ...)
 SELECT * FROM products
 WHERE MATCH(name, description) AGAINST('ayam*' IN BOOLEAN MODE);
 

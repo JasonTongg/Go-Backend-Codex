@@ -21,16 +21,21 @@ Example of "duplicate keys": if you save `{"a": 1, "a": 2}`, `JSONB` only keeps 
 
 Use `JSON` only when the original text must be stored exactly, down to the spaces. For example, a webhook payload whose signature you will check later, because the signature is calculated from the original text.
 
+An example table with a `JSONB` column, then two ways to fill it:
+
 ```sql
+-- payments table with a JSONB metadata column
 CREATE TABLE payments (
     id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     amount   NUMERIC(15,2) NOT NULL,
-    metadata JSONB NOT NULL DEFAULT '{}'
+    metadata JSONB NOT NULL DEFAULT '{}'   -- if not given, metadata is an empty object
 );
 
+-- fill metadata by writing JSON text directly
 INSERT INTO payments (amount, metadata)
 VALUES (1000, '{"source": "web", "campaign": "summer", "tags": ["promo", "new"], "customer": {"city": "Jakarta"}}');
 
+-- fill metadata with JSON builder functions, no JSON text needed
 INSERT INTO payments (amount, metadata)
 VALUES (2500, jsonb_build_object('source', 'mobile', 'tags', jsonb_build_array('promo')));
 ```
@@ -53,11 +58,14 @@ There are two kinds of operators, and the difference matters:
 
 `#>` and `#>>` get a nested value in one go. `'{customer,city}'` means "go into `customer`, then take `city`".
 
+An example of reading several values from `metadata` as columns:
+
 ```sql
+-- show the metadata contents as regular columns
 SELECT id,
        metadata ->> 'source'               AS source,
        metadata ->> 'campaign'             AS campaign,
-       metadata #>> '{customer,city}'      AS city,
+       metadata #>> '{customer,city}'      AS city,   -- get customer.city
        (metadata ->> 'discount')::numeric  AS discount   -- ->> is always text, cast it for calculations
 FROM payments;
 ```
@@ -85,23 +93,24 @@ There are a few ways to find rows based on what is inside the JSON:
 - `@?`: search with an SQL/JSON path (advanced, rarely used).
 
 ```sql
--- key with a specific value
+-- payments with campaign 'summer' (compare one key)
 SELECT * FROM payments WHERE metadata ->> 'campaign' = 'summer';
 
 -- @> "contains": the document contains this JSON fragment (can use a GIN index)
 SELECT * FROM payments WHERE metadata @> '{"campaign": "summer"}';
 SELECT * FROM payments WHERE metadata @> '{"tags": ["promo"]}';          -- tags array contains "promo"
-SELECT * FROM payments WHERE metadata @> '{"customer": {"city": "Jakarta"}}';
+SELECT * FROM payments WHERE metadata @> '{"customer": {"city": "Jakarta"}}';   -- customers from Jakarta
 
 -- ? : has the key (or string array element)
-SELECT * FROM payments WHERE metadata ? 'campaign';
+SELECT * FROM payments WHERE metadata ? 'campaign';   -- has the campaign key
 SELECT * FROM payments WHERE metadata ?| ARRAY['campaign', 'coupon'];    -- has any of them
 SELECT * FROM payments WHERE metadata ?& ARRAY['source', 'campaign'];    -- has all of them
 SELECT * FROM payments WHERE metadata -> 'tags' ? 'promo';               -- tags array contains "promo"
 
 -- SQL/JSON path (PG 12+)
+-- payments whose tags contain "promo"
 SELECT * FROM payments WHERE metadata @? '$.tags[*] ? (@ == "promo")';
-SELECT jsonb_path_query(metadata, '$.tags[*]') FROM payments;
+SELECT jsonb_path_query(metadata, '$.tags[*]') FROM payments;   -- get each element of tags
 ```
 
 How to read `@>`: `metadata @> '{"campaign": "summer"}'` means "is there a `campaign` with the value `summer` inside `metadata`?". Other keys in `metadata` don't matter.
@@ -123,16 +132,20 @@ To change part of a JSON value, you don't need to overwrite the whole document. 
 | remove a nested path | `metadata #- '{customer,city}'` |
 | remove an array element | `metadata #- '{tags,0}'` |
 
+How they are used in an `UPDATE`:
+
 ```sql
+-- add or overwrite the source key
 UPDATE payments SET metadata = metadata || '{"source": "instagram"}' WHERE id = 1;
+-- set the discount_code key to "SAVE20"
 UPDATE payments SET metadata = jsonb_set(metadata, '{discount_code}', to_jsonb('SAVE20'::text)) WHERE id = 1;
-UPDATE payments SET metadata = metadata - 'campaign' WHERE id = 1;
+UPDATE payments SET metadata = metadata - 'campaign' WHERE id = 1;   -- remove the campaign key
 
 -- a column that may be NULL: start from an empty object
 UPDATE payments SET metadata = COALESCE(metadata, '{}') || '{"source": "web"}' WHERE id = 2;
 
 -- subscript assignment (PG 14+)
-UPDATE payments SET metadata['source'] = '"web"' WHERE id = 3;
+UPDATE payments SET metadata['source'] = '"web"' WHERE id = 3;   -- change source to "web"
 ```
 
 Things to watch:
@@ -147,24 +160,24 @@ Things to watch:
 Sometimes JSON content needs to be treated like table rows. For example, counting how many payments there are for each tag. The functions below turn a JSON array or object into rows, and the other way around:
 
 ```sql
--- array → rows
+-- array → rows: one row per tag
 SELECT p.id, tag
 FROM payments p, jsonb_array_elements_text(p.metadata -> 'tags') AS tag;
 
--- object → key/value pairs
+-- object → rows: one row per key/value
 SELECT key, value FROM payments, jsonb_each_text(metadata) WHERE id = 1;
 
--- list of keys
+-- list of keys in the metadata of payment 1
 SELECT jsonb_object_keys(metadata) FROM payments WHERE id = 1;
 
--- statistics per tag
+-- count payments per tag
 SELECT tag, COUNT(*)
 FROM payments, jsonb_array_elements_text(metadata -> 'tags') AS tag
 GROUP BY tag;
 
--- rows → JSON (for an API)
+-- rows → JSON (for an API): all payments as one JSON array
 SELECT jsonb_agg(jsonb_build_object('id', id, 'amount', amount)) FROM payments;
-SELECT row_to_json(p) FROM payments p LIMIT 1;
+SELECT row_to_json(p) FROM payments p LIMIT 1;   -- one row as one JSON object
 ```
 
 Example result of "array → rows" for the first payment (`tags: ["promo", "new"]`):
@@ -191,7 +204,7 @@ CREATE INDEX idx_payments_metadata_path ON payments USING gin (metadata jsonb_pa
 
 -- B-Tree for a single key that is often searched with =, <, ORDER BY
 CREATE INDEX idx_payments_source ON payments ((metadata ->> 'source'));
-SELECT * FROM payments WHERE metadata ->> 'source' = 'web';
+SELECT * FROM payments WHERE metadata ->> 'source' = 'web';   -- this query uses the index above
 ```
 
 **Gotcha:** the query form must match the index. A GIN index is used for `metadata @> '{"source":"web"}'`, but **not** for `metadata ->> 'source' = 'web'`. The second form needs a B-Tree index on `(metadata ->> 'source')`, like the last example. So choose the query form that matches the index you have.

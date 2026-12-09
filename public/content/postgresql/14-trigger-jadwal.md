@@ -12,10 +12,12 @@ Bab ini juga membahas **tugas terjadwal** (misalnya hapus data lama setiap jam 2
 Function ini berisi **apa yang dilakukan**. Contohnya, tolak produk yang harganya 0 atau minus:
 
 ```sql
+-- function yang menolak produk dengan harga 0 atau minus
 CREATE OR REPLACE FUNCTION validate_product_price() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql AS $$   -- isi function (PL/pgSQL) ditulis di antara $$ ... $$
 BEGIN
-    IF NEW.price <= 0 THEN
+    IF NEW.price <= 0 THEN   -- cek harga baris yang akan disimpan
+        -- batalkan perintah dan tampilkan pesan error
         RAISE EXCEPTION 'Harga produk harus lebih dari 0 (diberikan: %)', NEW.price;
     END IF;
     RETURN NEW;          -- WAJIB di trigger BEFORE ... FOR EACH ROW
@@ -30,6 +32,7 @@ $$;
 Trigger berisi **kapan** function dipanggil. Contoh di bawah artinya: "sebelum `INSERT`, atau sebelum `UPDATE` kolom `price`, di tabel `products`, untuk setiap baris, panggil `validate_product_price()`".
 
 ```sql
+-- pasang trigger: cek harga sebelum insert atau update harga
 CREATE TRIGGER trigger_validate_product_price
 BEFORE INSERT OR UPDATE OF price ON products
 FOR EACH ROW
@@ -122,6 +125,7 @@ Contoh: saat `UPDATE products SET price = 120 WHERE id = 1` (harga lama 100), `O
 Setiap harga produk berubah, simpan harga lama dan baru ke `price_history`. Dipakai `AFTER`, karena kita hanya mencatat, tidak mengubah datanya.
 
 ```sql
+-- tabel untuk menyimpan riwayat perubahan harga
 CREATE TABLE price_history (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     product_id BIGINT NOT NULL,
@@ -130,15 +134,18 @@ CREATE TABLE price_history (
     changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- function yang mencatat harga lama dan baru ke price_history
 CREATE OR REPLACE FUNCTION log_price_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- simpan satu baris riwayat: id produk, harga lama, harga baru
     INSERT INTO price_history (product_id, old_price, new_price)
     VALUES (NEW.id, OLD.price, NEW.price);
     RETURN NULL;   -- AFTER: nilai diabaikan
 END;
 $$;
 
+-- pasang trigger: catat setiap kali kolom price di-update
 CREATE TRIGGER trigger_log_price_change
 AFTER UPDATE OF price ON products
 FOR EACH ROW
@@ -157,6 +164,7 @@ Function-nya sendiri bisa diganti kapan saja dengan `CREATE OR REPLACE FUNCTION`
 Satu function untuk mencatat semua perubahan di banyak tabel. Isi baris lama dan baru disimpan sebagai JSONB, jadi function ini tidak perlu tahu kolom apa saja yang ada di setiap tabel.
 
 ```sql
+-- tabel log untuk semua perubahan dari banyak tabel
 CREATE TABLE audit_log (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     table_name TEXT NOT NULL,
@@ -164,22 +172,26 @@ CREATE TABLE audit_log (
     old_data   JSONB,
     new_data   JSONB,
     changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    changed_by TEXT NOT NULL DEFAULT current_user
+    changed_by TEXT NOT NULL DEFAULT current_user   -- otomatis diisi user yang mengubah
 );
 
+-- function audit umum: catat tabel, operasi, data lama, dan data baru
 CREATE OR REPLACE FUNCTION audit_trigger() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- tulis satu baris log untuk perubahan ini
     INSERT INTO audit_log (table_name, operation, old_data, new_data)
     VALUES (TG_TABLE_NAME, TG_OP,
-            CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END,
-            CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END);
-    RETURN NULL;
+            CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END,   -- data lama, kecuali INSERT
+            CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END);  -- data baru, kecuali DELETE
+    RETURN NULL;   -- AFTER: nilai diabaikan
 END;
 $$;
 
+-- pasang function audit di tabel payments
 CREATE TRIGGER trg_payments_audit AFTER INSERT OR UPDATE OR DELETE ON payments
 FOR EACH ROW EXECUTE FUNCTION audit_trigger();
+-- pasang function yang sama di tabel merchants
 CREATE TRIGGER trg_merchants_audit AFTER INSERT OR UPDATE OR DELETE ON merchants
 FOR EACH ROW EXECUTE FUNCTION audit_trigger();
 ```
@@ -191,16 +203,19 @@ Cara kerjanya: `TG_TABLE_NAME` berisi nama tabel, `TG_OP` berisi jenis operasi. 
 Payment yang sudah `success` atau `failed` tidak boleh diubah statusnya lagi. Trigger `BEFORE UPDATE` menolaknya dengan error:
 
 ```sql
+-- function yang menolak perubahan status yang sudah final
 CREATE OR REPLACE FUNCTION prevent_terminal_status_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- status lama sudah final dan status baru berbeda?
     IF OLD.status IN ('success', 'failed') AND NEW.status IS DISTINCT FROM OLD.status THEN
-        RAISE EXCEPTION 'Status payment % sudah final (%)', OLD.id, OLD.status;
+        RAISE EXCEPTION 'Status payment % sudah final (%)', OLD.id, OLD.status;  -- batalkan UPDATE
     END IF;
-    RETURN NEW;
+    RETURN NEW;   -- status boleh diubah: simpan barisnya
 END;
 $$;
 
+-- pasang trigger: cek sebelum kolom status di-update
 CREATE TRIGGER trg_payments_terminal BEFORE UPDATE OF status ON payments
 FOR EACH ROW EXECUTE FUNCTION prevent_terminal_status_change();
 ```
@@ -216,20 +231,23 @@ Lihat bab 2 (Membuat & Mengubah Tabel): function `set_updated_at()` + trigger `B
 Masalahnya, trigger per statement tidak punya `NEW`/`OLD` per baris. Solusinya **transition table**: `REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows` membuat semua baris lama dan baru bisa dibaca seperti tabel biasa.
 
 ```sql
+-- function yang mencatat semua perubahan harga dari satu UPDATE sekaligus
 CREATE OR REPLACE FUNCTION log_bulk_price_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- salin harga lama & baru dari transition table ke riwayat
     INSERT INTO price_history (product_id, old_price, new_price)
     SELECT n.id, o.price, n.price
-    FROM new_rows n JOIN old_rows o ON o.id = n.id
-    WHERE n.price IS DISTINCT FROM o.price;
-    RETURN NULL;
+    FROM new_rows n JOIN old_rows o ON o.id = n.id   -- pasangkan baris baru dengan baris lamanya
+    WHERE n.price IS DISTINCT FROM o.price;          -- hanya yang harganya berubah
+    RETURN NULL;   -- AFTER: nilai diabaikan
 END;
 $$;
 
+-- pasang trigger yang jalan sekali per perintah UPDATE
 CREATE TRIGGER trg_products_bulk_price
 AFTER UPDATE ON products
-REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows
+REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows   -- beri nama tabel baris lama & baru
 FOR EACH STATEMENT EXECUTE FUNCTION log_bulk_price_change();
 ```
 
@@ -245,11 +263,14 @@ Bedanya: trigger di PostgreSQL **boleh** mengubah tabel yang sama dengan tabel y
 
 ## Mengelola trigger
 
+Perintah untuk melihat, mematikan sementara, dan menghapus trigger:
+
 ```sql
 \d products                                     -- psql: trigger tampil di bagian bawah
+-- daftar trigger buatan sendiri di tabel products
 SELECT tgname FROM pg_trigger WHERE tgrelid = 'products'::regclass AND NOT tgisinternal;
 ALTER TABLE products DISABLE TRIGGER trigger_log_price_change;   -- matikan sementara (mis. saat import)
-ALTER TABLE products ENABLE TRIGGER trigger_log_price_change;
+ALTER TABLE products ENABLE TRIGGER trigger_log_price_change;    -- nyalakan lagi
 DROP TRIGGER IF EXISTS trigger_log_price_change ON products;      -- wajib sebut tabel
 ```
 
@@ -265,17 +286,19 @@ DROP TRIGGER IF EXISTS trigger_log_price_change ON products;      -- wajib sebut
 ```sql
 CREATE EXTENSION pg_cron;   -- butuh shared_preload_libraries = 'pg_cron' di konfigurasi server
 
+-- jadwalkan hapus payment test lama setiap hari jam 02:00
 SELECT cron.schedule('cleanup-test-payments', '0 2 * * *', $$
     DELETE FROM payments WHERE reference LIKE 'TEST-%' AND created_at < now() - INTERVAL '7 days'
 $$);
 
+-- refresh ringkasan merchant setiap 15 menit
 -- CONCURRENTLY butuh unique index di materialized view (bab 13)
 SELECT cron.schedule('refresh-merchant-summary', '*/15 * * * *',
     'REFRESH MATERIALIZED VIEW CONCURRENTLY mv_merchant_summary');
 
-SELECT * FROM cron.job;
-SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
-SELECT cron.unschedule('cleanup-test-payments');
+SELECT * FROM cron.job;                                              -- lihat daftar jadwal
+SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;  -- 10 riwayat jalan terakhir
+SELECT cron.unschedule('cleanup-test-payments');                       -- hapus jadwal cleanup
 ```
 
 Format jadwalnya sama dengan cron Linux: menit, jam, tanggal, bulan, hari dalam minggu.
@@ -304,11 +327,11 @@ Pengaman untuk cleanup di production tetap sama dengan MySQL:
 Dengan `NOTIFY`, database yang **memberi tahu** aplikasi. Trigger mengirim pesan ke sebuah "saluran" (channel), dan aplikasi yang sedang `LISTEN` ke saluran itu langsung menerimanya:
 
 ```sql
--- di trigger function
+-- di trigger function: kirim id & status baru ke channel payment_status
 PERFORM pg_notify('payment_status', json_build_object('id', NEW.id, 'status', NEW.status)::text);
 
 -- di aplikasi / psql
-LISTEN payment_status;
+LISTEN payment_status;   -- mulai menerima pesan dari channel itu
 ```
 
 Batasannya:

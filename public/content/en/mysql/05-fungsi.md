@@ -33,6 +33,8 @@ A quick word on the ones that often confuse people:
 - `CONCAT` returns `NULL` if any argument is `NULL`. For example `CONCAT('Hello ', NULL)` gives `NULL`, not `'Hello '`. Use `CONCAT_WS`, or wrap the values in `COALESCE`.
 - `LENGTH` counts **bytes**, `CHAR_LENGTH` counts **letters**. Letters like `é` or emoji take more than 1 byte. To check the length of user input (which can contain non-Latin letters or emoji), use `CHAR_LENGTH`, not `LENGTH`.
 
+Two examples of string functions in real queries:
+
 ```sql
 -- get the email domain
 SELECT email, SUBSTRING_INDEX(email, '@', -1) AS domain FROM customers;
@@ -65,11 +67,12 @@ Numeric functions are for rounding, cutting off decimals, remainders, and the li
 Date functions are for getting the current time, taking parts of a date (year, month, day), calculating differences, and moving forward or back by some amount of time.
 
 ```sql
-SELECT NOW();            -- 2026-03-01 14:30:00 (date + time)
-SELECT CURRENT_DATE();   -- 2026-03-01  (same as CURDATE())
-SELECT CURRENT_TIME();   -- 14:30:00
-SELECT UTC_TIMESTAMP();  -- UTC time
+SELECT NOW();            -- current date + time, e.g. 2026-03-01 14:30:00
+SELECT CURRENT_DATE();   -- today's date only (same as CURDATE())
+SELECT CURRENT_TIME();   -- current time only, e.g. 14:30:00
+SELECT UTC_TIMESTAMP();  -- current time in the UTC time zone
 
+-- get the parts of the date (year, month, hour, ...) of each payment
 SELECT YEAR(created_at), MONTH(created_at), DAY(created_at),
        HOUR(created_at), MINUTE(created_at), SECOND(created_at),
        DATE(created_at),          -- drop the time part
@@ -96,12 +99,14 @@ Watch the argument order: `DATEDIFF(a, b)` calculates **a minus b**, while `TIME
 
 `STR_TO_DATE` does the opposite: it turns text into a date.
 
+Date functions in report-style queries:
+
 ```sql
 -- successful payments per month
 SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, SUM(amount) AS total
 FROM payments
 WHERE status = 'success'
-GROUP BY month
+GROUP BY month        -- one result row per month
 ORDER BY month;
 
 -- how many days since the payment was created
@@ -115,6 +120,7 @@ SELECT id, DATEDIFF(CURRENT_DATE, created_at) AS days_passed FROM payments;
 The **searched** form (the most flexible, any condition):
 
 ```sql
+-- give each payment a size label (small/medium/large)
 SELECT id, amount,
     CASE
         WHEN amount < 1000  THEN 'small'
@@ -129,6 +135,7 @@ Example results: amount 500 → `small`, amount 1500 → `medium`, amount 5000 �
 The **simple** form (compares one column with several values using `=`):
 
 ```sql
+-- give each product a text label based on its category
 SELECT id,
     CASE category
         WHEN 'Makanan' THEN 'Tasty'
@@ -161,13 +168,13 @@ SELECT * FROM orders ORDER BY FIELD(status, 'PENDING', 'PAID', 'CANCELLED');
 These functions are short versions for common cases: pick one of two values, or replace `NULL` with something else.
 
 ```sql
-SELECT IF(price <= 15000, 'Cheap', 'Expensive') FROM products;
+SELECT IF(price <= 15000, 'Cheap', 'Expensive') FROM products;    -- price label: Cheap or Expensive
 
 -- nested IF: cleaner when written with CASE
 SELECT IF(price <= 15000, 'Cheap', IF(price <= 20000, 'Medium', 'Expensive')) FROM products;
 
-SELECT IFNULL(description, 'no description') FROM products;    -- 2 arguments
-SELECT COALESCE(phone, email, 'no contact') FROM customers;    -- the first value that is not NULL
+SELECT IFNULL(description, 'no description') FROM products;    -- fallback text when it is NULL
+SELECT COALESCE(phone, email, 'no contact') FROM customers;    -- the first contact that is not NULL
 SELECT total / NULLIF(qty, 0) FROM report;                      -- avoids division by 0: the result is NULL
 ```
 
@@ -189,10 +196,10 @@ Use `COALESCE` if you want queries that also run on other databases such as Post
 Sometimes a value needs a different type, for example the text `'123'` as the number 123. That is what `CAST` and `CONVERT` are for.
 
 ```sql
-SELECT CAST('123' AS UNSIGNED);          -- 123
-SELECT CAST(amount AS CHAR);
-SELECT CAST('2026-03-01' AS DATE);
-SELECT CONVERT('123', SIGNED);
+SELECT CAST('123' AS UNSIGNED);          -- text '123' becomes the number 123
+SELECT CAST(amount AS CHAR);             -- number becomes text
+SELECT CAST('2026-03-01' AS DATE);       -- text becomes a date
+SELECT CONVERT('123', SIGNED);           -- same as CAST: text becomes a number
 ```
 
 MySQL also converts types automatically when needed (`'10' + 5` = `15`).

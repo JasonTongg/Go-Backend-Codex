@@ -14,6 +14,8 @@ Saat membaca data, potongan-potongan itu perlu digabung lagi. Contohnya: "tampil
 
 Cara membedakannya, tanyakan dua arah. "Satu kategori punya berapa produk?" Banyak. "Satu produk masuk berapa kategori?" Satu. Berarti one-to-many. Kalau dua-duanya "banyak", berarti many-to-many.
 
+Contoh tabel untuk relasi one-to-one dan many-to-many:
+
 ```sql
 -- one-to-one: UNIQUE membuat satu customer maksimal punya satu wallet
 CREATE TABLE wallet (
@@ -28,7 +30,7 @@ CREATE TABLE wallet (
 CREATE TABLE user_like_product (
     user_id    VARCHAR(100) NOT NULL,
     product_id VARCHAR(100) NOT NULL,
-    PRIMARY KEY (user_id, product_id),
+    PRIMARY KEY (user_id, product_id),    -- user tidak bisa suka produk yang sama dua kali
     FOREIGN KEY (user_id)    REFERENCES users (id),
     FOREIGN KEY (product_id) REFERENCES products (id)
 );
@@ -78,6 +80,7 @@ Menampilkan hanya baris yang punya pasangan di kedua tabel. Menulis `JOIN` saja 
 `ON` berisi syarat pasangannya: baris `payments` dipasangkan dengan baris `merchants` yang `id`-nya sama dengan `merchant_id`.
 
 ```sql
+-- tampilkan pembayaran beserta nama merchant-nya
 SELECT p.reference, p.amount, p.status, m.name AS merchant
 FROM payments p
 JOIN merchants m ON m.id = p.merchant_id;
@@ -88,6 +91,7 @@ JOIN merchants m ON m.id = p.merchant_id;
 JOIN bisa disambung terus. Setiap `JOIN` berikutnya menempelkan satu tabel lagi ke hasil sebelumnya. Contoh di bawah: order → user pemiliknya → detail order → produk di setiap detail.
 
 ```sql
+-- isi lengkap order 1: pemesan, produk, harga, jumlah, subtotal
 SELECT
     o.id                    AS order_id,
     u.name                  AS customer,
@@ -96,9 +100,9 @@ SELECT
     od.quantity,
     od.price_at_purchase * od.quantity AS subtotal
 FROM orders o
-JOIN users u          ON u.id = o.user_id
-JOIN order_details od ON od.order_id = o.id
-JOIN products pr      ON pr.id = od.product_id
+JOIN users u          ON u.id = o.user_id          -- user pemilik order
+JOIN order_details od ON od.order_id = o.id        -- item-item di order
+JOIN products pr      ON pr.id = od.product_id     -- produk di tiap item
 WHERE o.id = 1;
 ```
 
@@ -159,7 +163,7 @@ Caranya: `LEFT JOIN`, lalu ambil hanya baris yang kolom kanannya `NULL`. Baris y
 SELECT c.*
 FROM customers c
 LEFT JOIN payments p ON p.customer_id = c.id
-WHERE p.id IS NULL;
+WHERE p.id IS NULL;    -- ambil yang tidak punya pasangan pembayaran
 ```
 
 Cara lain dengan `NOT EXISTS` ada di bab 9.
@@ -191,6 +195,7 @@ Dipakai `LEFT JOIN` supaya karyawan yang tidak punya atasan (misalnya direktur) 
 Cara singkat menulis `ON` kalau nama kolom penghubung di kedua tabel sama persis:
 
 ```sql
+-- gabung order dengan detailnya lewat kolom order_id
 SELECT * FROM orders JOIN order_details USING (order_id); -- sama dengan ON orders.order_id = order_details.order_id
 ```
 
@@ -203,7 +208,7 @@ Bagian ini berisi beberapa pola yang sering muncul saat merancang tabel untuk ap
 Kasusnya: ada notifikasi pribadi (untuk satu user) dan notifikasi umum seperti promo (untuk semua user). Solusinya, satu tabel saja. Kalau `user_id` diisi, notifikasi itu untuk user tersebut. Kalau `user_id` NULL, untuk semua user.
 
 ```sql
--- user_id NULL = notifikasi untuk semua user (promo)
+-- notifikasi untuk eko, terbaru dulu (user_id NULL = untuk semua user)
 SELECT n.*
 FROM notification n
 WHERE (n.user_id = 'eko' OR n.user_id IS NULL)
@@ -213,11 +218,12 @@ ORDER BY n.create_at DESC;
 Status "sudah dibaca" disimpan per user di tabel terpisah. Alasannya, satu notifikasi umum dibaca oleh banyak user, jadi tidak bisa hanya memakai satu kolom `is_read` di tabel `notification`.
 
 ```sql
+-- catat notifikasi mana yang sudah dibaca oleh user mana
 CREATE TABLE notification_read (
     notification_id INT NOT NULL,
     user_id         VARCHAR(100) NOT NULL,
     read_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (notification_id, user_id)
+    PRIMARY KEY (notification_id, user_id)    -- satu catatan baca per user
 );
 
 -- jumlah notifikasi yang BELUM dibaca eko
@@ -226,7 +232,7 @@ FROM notification n
 LEFT JOIN notification_read r
        ON r.notification_id = n.id AND r.user_id = 'eko'   -- filter user di ON
 WHERE (n.user_id = 'eko' OR n.user_id IS NULL)
-  AND r.notification_id IS NULL;
+  AND r.notification_id IS NULL;    -- belum ada catatan baca = belum dibaca
 ```
 
 Query terakhir adalah anti-join: notifikasi yang tidak punya pasangan di `notification_read` milik eko berarti belum dibaca eko.
@@ -238,20 +244,23 @@ Filter `r.user_id = 'eko'` **harus** di `ON`. Kalau ditaruh di `WHERE` sebagai `
 Kasusnya: nama dan deskripsi kategori harus tersedia dalam beberapa bahasa.
 
 ```sql
+-- data kategori yang tidak tergantung bahasa
 CREATE TABLE categories (
     id       VARCHAR(100) PRIMARY KEY,
     position INT NOT NULL
 );
 
+-- teks kategori, satu baris per bahasa
 CREATE TABLE category_translations (
     category_id VARCHAR(100) NOT NULL,
-    language    VARCHAR(10)  NOT NULL,   -- 'id_ID', 'en_US'
+    language    VARCHAR(10)  NOT NULL,   -- kode bahasa, mis. 'id_ID', 'en_US'
     name        VARCHAR(100) NOT NULL,
     description TEXT NOT NULL,
-    PRIMARY KEY (category_id, language),
+    PRIMARY KEY (category_id, language),    -- satu terjemahan per bahasa
     FOREIGN KEY (category_id) REFERENCES categories (id)
 );
 
+-- daftar kategori dalam bahasa Indonesia, sesuai urutan tampil
 SELECT c.id, t.name, t.description
 FROM categories c
 JOIN category_translations t ON t.category_id = c.id AND t.language = 'id_ID'
@@ -270,6 +279,7 @@ Saat membaca, join ke tabel terjemahan dan pilih bahasanya di `ON`.
 Kasusnya: harga dan nama produk bisa berubah setelah order dibuat. Kalau order hanya menyimpan `product_id`, riwayat order lama akan ikut menampilkan harga **baru**, dan itu salah.
 
 ```sql
+-- detail order yang ikut menyimpan nama dan harga saat dibeli
 CREATE TABLE order_details (
     order_id          INT NOT NULL,
     product_id        INT NOT NULL,

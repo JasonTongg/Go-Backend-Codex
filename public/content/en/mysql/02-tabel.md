@@ -5,6 +5,7 @@ This chapter covers how to create a table, change its shape, empty it, and drop 
 `CREATE TABLE` makes a new table. Inside the brackets you list the columns. Each column has a name, a data type, and then extra attributes (for example whether it must be filled).
 
 ```sql
+-- create a products table: code, name, description, price, stock, created time
 CREATE TABLE products (
     id          VARCHAR(10)   NOT NULL,
     name        VARCHAR(100)  NOT NULL,
@@ -27,8 +28,9 @@ How to read the example above:
 The primary key can also be written right next to its column:
 
 ```sql
+-- create a categories table whose id is filled in automatically
 CREATE TABLE categories (
-    id   INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    id   INT NOT NULL AUTO_INCREMENT PRIMARY KEY,  -- id counts up by itself: 1, 2, 3, ...
     name VARCHAR(50) NOT NULL
 ) ENGINE = InnoDB;
 
@@ -55,7 +57,8 @@ Attributes are extra rules attached to a column. These are the most common:
 A very common pattern for time columns. Almost every table has these three:
 
 ```sql
-created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- when the row was created, filled automatically
+-- when it was last changed, updates itself on every row update
 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 deleted_at TIMESTAMP NULL -- soft delete: NULL = not deleted yet
 ```
@@ -69,7 +72,7 @@ deleted_at TIMESTAMP NULL -- soft delete: NULL = not deleted yet
 With `AUTO_INCREMENT`, you don't have to fill in `id` yourself. The catch is that after an insert you often need to know which id was just created (for example to save order details). That is what `LAST_INSERT_ID()` is for.
 
 ```sql
-INSERT INTO admin (first_name, last_name) VALUES ('jason', 'tong');
+INSERT INTO admin (first_name, last_name) VALUES ('jason', 'tong'); -- id is generated automatically
 SELECT LAST_INSERT_ID(); -- the id just created by THIS connection
 ```
 
@@ -83,9 +86,9 @@ SELECT LAST_INSERT_ID(); -- the id just created by THIS connection
 
 ```sql
 -- add a column (at the end, after a given column, or at the very front)
-ALTER TABLE products ADD COLUMN category ENUM('Makanan','Minuman','Lain-Lain');
-ALTER TABLE products ADD COLUMN category VARCHAR(50) AFTER name;
-ALTER TABLE products ADD COLUMN code VARCHAR(10) FIRST;
+ALTER TABLE products ADD COLUMN category ENUM('Makanan','Minuman','Lain-Lain'); -- at the end
+ALTER TABLE products ADD COLUMN category VARCHAR(50) AFTER name; -- after the name column
+ALTER TABLE products ADD COLUMN code VARCHAR(10) FIRST;           -- at the very front
 
 -- several changes in one statement (faster for large tables)
 ALTER TABLE users
@@ -101,12 +104,12 @@ ALTER TABLE products DROP COLUMN category;
 ALTER TABLE user_logs MODIFY created_at BIGINT NOT NULL;
 
 -- rename a column
-ALTER TABLE users RENAME COLUMN name TO first_name;
+ALTER TABLE users RENAME COLUMN name TO first_name;              -- name only, type unchanged
 ALTER TABLE users CHANGE name first_name VARCHAR(100) NOT NULL; -- rename + change type
 
 -- rename a table
 ALTER TABLE user RENAME TO users;
-RENAME TABLE user TO users;
+RENAME TABLE user TO users;       -- another way, same result
 
 -- add a primary key to a table that has none
 ALTER TABLE category ADD PRIMARY KEY (id);
@@ -149,6 +152,7 @@ Sometimes you need a helper table for a short while, or want a backup before cha
 - **Table copy**: `LIKE` copies only the shape (no data), then `INSERT ... SELECT` copies the data.
 
 ```sql
+-- save each user's total spending into a helper table
 -- lives only for this connection, disappears automatically
 CREATE TEMPORARY TABLE tmp_report AS
 SELECT user_id, SUM(total_amount) AS total FROM orders GROUP BY user_id;

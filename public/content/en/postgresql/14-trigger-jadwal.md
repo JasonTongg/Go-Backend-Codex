@@ -12,10 +12,12 @@ This chapter also covers **scheduled tasks** (for example, deleting old data eve
 This function holds **what to do**. For example, reject products whose price is 0 or negative:
 
 ```sql
+-- function that rejects products with a price of 0 or below
 CREATE OR REPLACE FUNCTION validate_product_price() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql AS $$   -- the function body (PL/pgSQL) goes between $$ ... $$
 BEGIN
-    IF NEW.price <= 0 THEN
+    IF NEW.price <= 0 THEN   -- check the price of the row about to be saved
+        -- cancel the statement and show an error message
         RAISE EXCEPTION 'Product price must be greater than 0 (given: %)', NEW.price;
     END IF;
     RETURN NEW;          -- REQUIRED in a BEFORE ... FOR EACH ROW trigger
@@ -30,6 +32,7 @@ $$;
 The trigger holds **when** the function is called. The example below means: "before an `INSERT`, or before an `UPDATE` of the `price` column, on the `products` table, for each row, call `validate_product_price()`".
 
 ```sql
+-- attach the trigger: check the price before an insert or price update
 CREATE TRIGGER trigger_validate_product_price
 BEFORE INSERT OR UPDATE OF price ON products
 FOR EACH ROW
@@ -122,6 +125,7 @@ Example: for `UPDATE products SET price = 120 WHERE id = 1` (old price 100), `OL
 Every time a product price changes, save the old and new price to `price_history`. We use `AFTER`, because we only record, we don't change the data.
 
 ```sql
+-- table that stores the history of price changes
 CREATE TABLE price_history (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     product_id BIGINT NOT NULL,
@@ -130,15 +134,18 @@ CREATE TABLE price_history (
     changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- function that records the old and new price in price_history
 CREATE OR REPLACE FUNCTION log_price_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- save one history row: product id, old price, new price
     INSERT INTO price_history (product_id, old_price, new_price)
     VALUES (NEW.id, OLD.price, NEW.price);
     RETURN NULL;   -- AFTER: value is ignored
 END;
 $$;
 
+-- attach the trigger: log every update of the price column
 CREATE TRIGGER trigger_log_price_change
 AFTER UPDATE OF price ON products
 FOR EACH ROW
@@ -157,6 +164,7 @@ The function itself can be replaced at any time with `CREATE OR REPLACE FUNCTION
 One function that records every change across many tables. The old and new rows are saved as JSONB, so this function doesn't need to know which columns each table has.
 
 ```sql
+-- log table for every change across many tables
 CREATE TABLE audit_log (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     table_name TEXT NOT NULL,
@@ -164,22 +172,26 @@ CREATE TABLE audit_log (
     old_data   JSONB,
     new_data   JSONB,
     changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    changed_by TEXT NOT NULL DEFAULT current_user
+    changed_by TEXT NOT NULL DEFAULT current_user   -- filled in with the user who made the change
 );
 
+-- generic audit function: record the table, operation, old and new data
 CREATE OR REPLACE FUNCTION audit_trigger() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- write one log row for this change
     INSERT INTO audit_log (table_name, operation, old_data, new_data)
     VALUES (TG_TABLE_NAME, TG_OP,
-            CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END,
-            CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END);
-    RETURN NULL;
+            CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END,   -- old data, except on INSERT
+            CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END);  -- new data, except on DELETE
+    RETURN NULL;   -- AFTER: value is ignored
 END;
 $$;
 
+-- attach the audit function to the payments table
 CREATE TRIGGER trg_payments_audit AFTER INSERT OR UPDATE OR DELETE ON payments
 FOR EACH ROW EXECUTE FUNCTION audit_trigger();
+-- attach the same function to the merchants table
 CREATE TRIGGER trg_merchants_audit AFTER INSERT OR UPDATE OR DELETE ON merchants
 FOR EACH ROW EXECUTE FUNCTION audit_trigger();
 ```
@@ -191,16 +203,19 @@ How it works: `TG_TABLE_NAME` holds the table name, `TG_OP` holds the kind of op
 A payment that is already `success` or `failed` must not have its status changed again. A `BEFORE UPDATE` trigger rejects it with an error:
 
 ```sql
+-- function that rejects changes to a status that is already final
 CREATE OR REPLACE FUNCTION prevent_terminal_status_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- is the old status final and the new status different?
     IF OLD.status IN ('success', 'failed') AND NEW.status IS DISTINCT FROM OLD.status THEN
-        RAISE EXCEPTION 'Payment % status is already final (%)', OLD.id, OLD.status;
+        RAISE EXCEPTION 'Payment % status is already final (%)', OLD.id, OLD.status;  -- cancel the UPDATE
     END IF;
-    RETURN NEW;
+    RETURN NEW;   -- the status may change: save the row
 END;
 $$;
 
+-- attach the trigger: check before the status column is updated
 CREATE TRIGGER trg_payments_terminal BEFORE UPDATE OF status ON payments
 FOR EACH ROW EXECUTE FUNCTION prevent_terminal_status_change();
 ```
@@ -216,20 +231,23 @@ See chapter 2 (Creating & Altering Tables): the `set_updated_at()` function + a 
 The catch is that a statement-level trigger has no per-row `NEW`/`OLD`. The solution is **transition tables**: `REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows` lets you read all the old and new rows like normal tables.
 
 ```sql
+-- function that logs every price change from one UPDATE at once
 CREATE OR REPLACE FUNCTION log_bulk_price_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- copy old & new prices from the transition tables into the history
     INSERT INTO price_history (product_id, old_price, new_price)
     SELECT n.id, o.price, n.price
-    FROM new_rows n JOIN old_rows o ON o.id = n.id
-    WHERE n.price IS DISTINCT FROM o.price;
-    RETURN NULL;
+    FROM new_rows n JOIN old_rows o ON o.id = n.id   -- match each new row with its old row
+    WHERE n.price IS DISTINCT FROM o.price;          -- only rows whose price changed
+    RETURN NULL;   -- AFTER: value is ignored
 END;
 $$;
 
+-- attach a trigger that runs once per UPDATE statement
 CREATE TRIGGER trg_products_bulk_price
 AFTER UPDATE ON products
-REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows
+REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows   -- name the old & new row tables
 FOR EACH STATEMENT EXECUTE FUNCTION log_bulk_price_change();
 ```
 
@@ -245,11 +263,14 @@ The difference: a PostgreSQL trigger **can** modify the same table that fired it
 
 ## Managing triggers
 
+Commands to view, temporarily disable, and drop triggers:
+
 ```sql
 \d products                                     -- psql: triggers are listed at the bottom
+-- list the user-created triggers on the products table
 SELECT tgname FROM pg_trigger WHERE tgrelid = 'products'::regclass AND NOT tgisinternal;
 ALTER TABLE products DISABLE TRIGGER trigger_log_price_change;   -- turn off temporarily (e.g. during an import)
-ALTER TABLE products ENABLE TRIGGER trigger_log_price_change;
+ALTER TABLE products ENABLE TRIGGER trigger_log_price_change;    -- turn it back on
 DROP TRIGGER IF EXISTS trigger_log_price_change ON products;      -- the table name is required
 ```
 
@@ -265,17 +286,19 @@ DROP TRIGGER IF EXISTS trigger_log_price_change ON products;      -- the table n
 ```sql
 CREATE EXTENSION pg_cron;   -- requires shared_preload_libraries = 'pg_cron' in the server config
 
+-- schedule deleting old test payments every day at 02:00
 SELECT cron.schedule('cleanup-test-payments', '0 2 * * *', $$
     DELETE FROM payments WHERE reference LIKE 'TEST-%' AND created_at < now() - INTERVAL '7 days'
 $$);
 
+-- refresh the merchant summary every 15 minutes
 -- CONCURRENTLY needs a unique index on the materialized view (chapter 13)
 SELECT cron.schedule('refresh-merchant-summary', '*/15 * * * *',
     'REFRESH MATERIALIZED VIEW CONCURRENTLY mv_merchant_summary');
 
-SELECT * FROM cron.job;
-SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
-SELECT cron.unschedule('cleanup-test-payments');
+SELECT * FROM cron.job;                                              -- list the schedules
+SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;  -- last 10 runs
+SELECT cron.unschedule('cleanup-test-payments');                       -- remove the cleanup schedule
 ```
 
 The schedule format is the same as Linux cron: minute, hour, day of month, month, day of week.
@@ -304,11 +327,11 @@ The safeguards for cleanup in production are the same as in MySQL:
 With `NOTIFY`, the database **tells** the application. A trigger sends a message to a "channel", and an application that is `LISTEN`ing on that channel receives it right away:
 
 ```sql
--- in the trigger function
+-- in the trigger function: send the id & new status to payment_status
 PERFORM pg_notify('payment_status', json_build_object('id', NEW.id, 'status', NEW.status)::text);
 
 -- in the application / psql
-LISTEN payment_status;
+LISTEN payment_status;   -- start receiving messages from that channel
 ```
 
 Limitations:

@@ -34,10 +34,10 @@ Tiga perintah utama:
 - `ROLLBACK`: batalkan semua perubahan sejak `START TRANSACTION`.
 
 ```sql
-START TRANSACTION;   -- atau BEGIN
+START TRANSACTION;   -- mulai paket transaksi (atau BEGIN)
 
-UPDATE merchants SET balance = balance - 100 WHERE id = 1;
-UPDATE merchants SET balance = balance + 100 WHERE id = 2;
+UPDATE merchants SET balance = balance - 100 WHERE id = 1;  -- kurangi saldo merchant 1
+UPDATE merchants SET balance = balance + 100 WHERE id = 2;  -- tambah saldo merchant 2
 
 COMMIT;              -- simpan permanen
 -- atau
@@ -48,11 +48,12 @@ Coba sendiri: insert data, lihat hasilnya, lalu batalkan.
 
 ```sql
 -- coba insert lalu batalkan
-START TRANSACTION;
+START TRANSACTION;  -- mulai transaksi
+-- tambah satu pembayaran percobaan
 INSERT INTO payments (merchant_id, customer_id, reference, amount) VALUES (1, 1, 'PAY-TEST', 1000);
-SELECT * FROM payments WHERE reference = 'PAY-TEST'; -- terlihat di session ini
-ROLLBACK;
-SELECT * FROM payments WHERE reference = 'PAY-TEST'; -- hilang
+SELECT * FROM payments WHERE reference = 'PAY-TEST'; -- cek: baris baru terlihat di session ini
+ROLLBACK;           -- batalkan insert tadi
+SELECT * FROM payments WHERE reference = 'PAY-TEST'; -- cek lagi: barisnya sudah hilang
 ```
 
 Selama belum di-commit, data baru hanya terlihat di session (koneksi) yang membuatnya. Setelah `ROLLBACK`, data itu hilang seperti tidak pernah ada.
@@ -62,7 +63,7 @@ Selama belum di-commit, data baru hanya terlihat di session (koneksi) yang membu
 Secara default `autocommit = 1`. Artinya, setiap perintah yang ditulis **di luar** `START TRANSACTION` langsung di-commit sendiri. Jadi `UPDATE` biasa tanpa transaksi langsung tersimpan permanen dan tidak bisa di-rollback.
 
 ```sql
-SELECT @@autocommit;
+SELECT @@autocommit;  -- lihat status autocommit: 1 = nyala, 0 = mati
 SET autocommit = 0;  -- semua perintah menunggu COMMIT/ROLLBACK manual (jarang dipakai)
 ```
 
@@ -71,9 +72,9 @@ SET autocommit = 0;  -- semua perintah menunggu COMMIT/ROLLBACK manual (jarang d
 **Savepoint** adalah titik simpan di tengah transaksi, mirip "save game". Kalau ada yang salah, kita bisa kembali ke titik itu tanpa membatalkan seluruh transaksi.
 
 ```sql
-START TRANSACTION;
-INSERT INTO orders (user_id, total_amount) VALUES (2, 100000);
-SAVEPOINT setelah_order;
+START TRANSACTION;                                              -- mulai transaksi
+INSERT INTO orders (user_id, total_amount) VALUES (2, 100000);  -- buat order baru
+SAVEPOINT setelah_order;                                        -- tandai titik simpan di sini
 
 INSERT INTO order_details (...) VALUES (...);  -- misalnya gagal / salah
 ROLLBACK TO SAVEPOINT setelah_order;            -- batalkan hanya detail
@@ -127,14 +128,17 @@ Kedua request membaca stok 1 sebelum ada yang sempat mengurangi, jadi keduanya m
 
 ### Solusinya: kunci baris saat dibaca
 
-```sql
-START TRANSACTION;
+Bungkus langkah baca-cek-ubah dalam satu transaksi, dan baca stoknya dengan `FOR UPDATE`:
 
+```sql
+START TRANSACTION;  -- mulai transaksi
+
+-- baca stok sambil mengunci barisnya sampai COMMIT
 SELECT stock FROM products WHERE id = 1 FOR UPDATE;   -- request kedua menunggu di sini
 
 -- aplikasi cek: stock >= quantity?
-UPDATE products SET stock = stock - 2 WHERE id = 1;
-INSERT INTO orders (...) VALUES (...);
+UPDATE products SET stock = stock - 2 WHERE id = 1;  -- kurangi stok
+INSERT INTO orders (...) VALUES (...);               -- catat order-nya
 
 COMMIT;  -- lock dilepas, request kedua baru membaca stok yang sudah berkurang
 ```
@@ -165,10 +169,11 @@ Contoh `SKIP LOCKED`: ada tabel `jobs` berisi pekerjaan yang harus diproses, dan
 
 ```sql
 -- worker mengambil 1 job yang belum diambil worker lain
-START TRANSACTION;
+START TRANSACTION;  -- mulai transaksi
+-- ambil 1 job pending tertua, lewati job yang sedang dikunci worker lain
 SELECT id FROM jobs WHERE status = 'pending' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED;
-UPDATE jobs SET status = 'processing' WHERE id = ?;
-COMMIT;
+UPDATE jobs SET status = 'processing' WHERE id = ?;  -- tandai job itu sedang diproses
+COMMIT;             -- simpan dan lepas kunci
 ```
 
 ### Alternatif tanpa `SELECT ... FOR UPDATE`: update bersyarat
@@ -176,6 +181,7 @@ COMMIT;
 Untuk kasus sederhana, cukup satu `UPDATE` dengan syarat. Satu perintah `UPDATE` sudah atomik (tidak bisa disela di tengah jalan):
 
 ```sql
+-- kurangi stok 2, tapi hanya kalau stoknya masih cukup
 UPDATE products SET stock = stock - 2 WHERE id = 1 AND stock >= 2;
 -- affected rows = 1 → berhasil; 0 → stok tidak cukup
 ```
@@ -222,9 +228,11 @@ Tiga masalah baca yang mungkin terjadi:
 | `REPEATABLE READ` (**default InnoDB**) | tidak | tidak | sebagian besar dicegah |
 | `SERIALIZABLE` | tidak | tidak | tidak |
 
+Cara melihat dan mengganti isolation level untuk koneksi saat ini:
+
 ```sql
-SELECT @@transaction_isolation;
-SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
+SELECT @@transaction_isolation;                          -- lihat isolation level saat ini
+SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;  -- ganti ke READ COMMITTED untuk koneksi ini
 ```
 
 **Yang perlu diingat dari level default (`REPEATABLE READ`):** di dalam satu transaksi, `SELECT` biasa selalu melihat snapshot (foto) yang sama, yaitu foto saat `SELECT` pertama dijalankan. Perubahan yang di-commit transaksi lain setelah itu tidak terlihat.
@@ -237,15 +245,15 @@ Cara paling mudah memahami lock adalah mencobanya. Buka dua tab di MySQL Workben
 
 ```sql
 -- Session A
-START TRANSACTION;
-UPDATE merchants SET balance = balance + 10 WHERE id = 1;
+START TRANSACTION;                                         -- mulai transaksi
+UPDATE merchants SET balance = balance + 10 WHERE id = 1;  -- ubah saldo, baris id=1 ikut terkunci
 -- belum commit
 
 -- Session B
-UPDATE merchants SET balance = balance + 20 WHERE id = 1;  -- menggantung (menunggu)
+UPDATE merchants SET balance = balance + 20 WHERE id = 1;  -- baris sama: menggantung (menunggu)
 
 -- Session A
-COMMIT;    -- session B langsung lanjut
+COMMIT;    -- simpan dan lepas kunci, session B langsung lanjut
 ```
 
 Perhatikan: `UPDATE` di session B tidak selesai (menggantung) sampai session A menjalankan `COMMIT`.

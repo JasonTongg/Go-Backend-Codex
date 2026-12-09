@@ -11,6 +11,7 @@ Bab ini juga membahas `DELIMITER`, variabel, kontrol alur (`IF`, perulangan), da
 **View** adalah query yang disimpan dengan nama, sering disebut "tabel virtual". Contohnya, query join panjang yang sering dipakai cukup ditulis sekali sebagai view. Setelah itu, cukup `SELECT * FROM nama_view`.
 
 ```sql
+-- simpan query join order + user sebagai view
 CREATE VIEW vw_rekap_penjualan AS
 SELECT
     o.id           AS order_id,
@@ -19,8 +20,9 @@ SELECT
     o.status       AS status_pembayaran,
     o.total_amount AS total_bayar
 FROM orders o
-JOIN users u ON u.id = o.user_id;
+JOIN users u ON u.id = o.user_id;   -- pasangkan order dengan user pemiliknya
 
+-- baca view seperti tabel: ambil order yang sudah dibayar
 SELECT * FROM vw_rekap_penjualan WHERE status_pembayaran = 'PAID';
 ```
 
@@ -33,10 +35,10 @@ FROM products p
 JOIN categories c ON c.id = p.category_id;
 
 ALTER VIEW vw_produk_ringkas AS SELECT ...;       -- ganti definisi
-DROP VIEW vw_produk_ringkas;
-DROP VIEW IF EXISTS vw_produk_ringkas;
-SHOW CREATE VIEW vw_produk_ringkas;
-SHOW FULL TABLES WHERE Table_type = 'VIEW';
+DROP VIEW vw_produk_ringkas;   -- hapus view (error kalau view tidak ada)
+DROP VIEW IF EXISTS vw_produk_ringkas;   -- hapus view, tanpa error kalau tidak ada
+SHOW CREATE VIEW vw_produk_ringkas;   -- lihat query asli di balik view
+SHOW FULL TABLES WHERE Table_type = 'VIEW';   -- tampilkan semua view di database
 ```
 
 Yang perlu diketahui:
@@ -62,15 +64,15 @@ Masalahnya: isi procedure, function, dan trigger berisi banyak perintah, dan set
 Solusinya: ganti tanda akhir perintah (**delimiter**) sementara, misalnya menjadi `//`. Setelah procedure selesai dibuat, kembalikan lagi ke `;`.
 
 ```sql
-DELIMITER //
+DELIMITER //   -- sementara, perintah diakhiri // (bukan ;)
 
-CREATE PROCEDURE sp_contoh()
+CREATE PROCEDURE sp_contoh()   -- buat procedure contoh berisi dua SELECT
 BEGIN
-    SELECT 1;
-    SELECT 2;
-END //
+    SELECT 1;   -- ; di sini tidak lagi mengakhiri CREATE PROCEDURE
+    SELECT 2;   -- perintah kedua di dalam procedure
+END //   -- // menandai CREATE PROCEDURE selesai
 
-DELIMITER ;
+DELIMITER ;   -- kembalikan tanda akhir perintah ke ;
 ```
 
 - Delimiter boleh apa saja (`//`, `$$`, `;;`), asal tidak muncul di dalam isi procedure.
@@ -84,19 +86,22 @@ Procedure dibuat sekali dengan `CREATE PROCEDURE`, lalu dijalankan kapan saja de
 ```sql
 DELIMITER //
 
+-- buat procedure untuk mencari produk per kategori dan harga maksimal
 CREATE PROCEDURE sp_get_products_by_category_and_price(
-    IN p_category_name VARCHAR(50),
-    IN p_max_price     DECIMAL(12,2)
+    IN p_category_name VARCHAR(50),   -- nama kategori yang dicari
+    IN p_max_price     DECIMAL(12,2)   -- batas harga tertinggi
 )
 BEGIN
+    -- ambil produk dari kategori itu yang harganya tidak lebih dari batas
     SELECT p.id, p.name, p.price, p.stock
     FROM products p
-    JOIN categories c ON c.id = p.category_id
+    JOIN categories c ON c.id = p.category_id   -- pasangkan produk dengan kategorinya
     WHERE c.name = p_category_name AND p.price <= p_max_price;
 END //
 
 DELIMITER ;
 
+-- jalankan procedure: produk Elektronik dengan harga maks 200.000
 CALL sp_get_products_by_category_and_price('Elektronik', 200000.00);
 ```
 
@@ -116,20 +121,24 @@ Contoh `OUT`: procedure menghitung jumlah order dan total belanja seorang user. 
 
 ```sql
 DELIMITER //
+-- buat procedure yang mengembalikan jumlah order dan total belanja user
 CREATE PROCEDURE sp_get_user_shopping_stats(
-    IN  p_user_id      INT,
-    OUT p_total_orders INT,
-    OUT p_total_spent  DECIMAL(12,2)
+    IN  p_user_id      INT,   -- user yang dihitung
+    OUT p_total_orders INT,   -- hasil: jumlah order
+    OUT p_total_spent  DECIMAL(12,2)   -- hasil: total belanja
 )
 BEGIN
+    -- hitung jumlah order dan total belanja (0 kalau belum ada order)
     SELECT COUNT(*), COALESCE(SUM(total_amount), 0)
-    INTO p_total_orders, p_total_spent
+    INTO p_total_orders, p_total_spent   -- taruh hasilnya ke parameter OUT
     FROM orders
     WHERE user_id = p_user_id;
 END //
 DELIMITER ;
 
+-- jalankan untuk user id 2, hasilnya masuk ke dua variabel @
 CALL sp_get_user_shopping_stats(2, @total_order, @total_nominal);
+-- baca isi kedua variabel hasil
 SELECT @total_order AS total_transaksi, @total_nominal AS total_pengeluaran;
 ```
 
@@ -137,16 +146,17 @@ Contoh `INOUT`: nilai `@harga` masuk, dipotong diskon, lalu nilai barunya dikemb
 
 ```sql
 DELIMITER //
+-- buat procedure yang memotong p_amount sebesar p_rate persen
 CREATE PROCEDURE sp_apply_discount_step(INOUT p_amount DECIMAL(12,2), IN p_rate DECIMAL(5,2))
 BEGIN
-    SET p_amount = p_amount - p_amount * p_rate / 100;
+    SET p_amount = p_amount - p_amount * p_rate / 100;   -- kurangi nilai dengan diskonnya
 END //
 DELIMITER ;
 
-SET @harga = 100;
-CALL sp_apply_discount_step(@harga, 20);   -- 80
-CALL sp_apply_discount_step(@harga, 50);   -- 40
-SELECT @harga;
+SET @harga = 100;   -- nilai awal
+CALL sp_apply_discount_step(@harga, 20);   -- potong 20%: @harga jadi 80
+CALL sp_apply_discount_step(@harga, 50);   -- potong 50% lagi: @harga jadi 40
+SELECT @harga;   -- lihat nilai akhir (40)
 ```
 
 ### Variabel
@@ -164,9 +174,10 @@ Gampangnya: tanpa `@` = variabel lokal di dalam procedure. Satu `@` = variabel m
 Mengisi variabel dari hasil query memakai `SELECT ... INTO`:
 
 ```sql
-DECLARE current_stock INT;
+DECLARE current_stock INT;   -- buat variabel lokal untuk menampung stok
+-- ambil stok produk ke dalam variabel
 SELECT stock INTO current_stock FROM products WHERE id = p_product_id;
-SET current_stock = current_stock - 1;
+SET current_stock = current_stock - 1;   -- kurangi stok di variabel (tabel tidak berubah)
 ```
 
 **Jebakan:** `SELECT ... INTO` harus menghasilkan **tepat satu baris**.
@@ -179,30 +190,30 @@ SET current_stock = current_stock - 1;
 Di dalam procedure, kita bisa memakai percabangan (`IF`, `CASE`) dan perulangan (`WHILE`, `REPEAT`, `LOOP`), mirip bahasa pemrograman biasa.
 
 ```sql
-IF stok >= qty THEN
+IF stok >= qty THEN   -- stok cukup
     ...
-ELSEIF stok > 0 THEN
+ELSEIF stok > 0 THEN   -- stok ada tapi kurang
     ...
-ELSE
+ELSE   -- stok habis
     ...
 END IF;
 
-CASE p_status
-    WHEN 'PAID' THEN ...;
-    ELSE ...;
+CASE p_status   -- pilih aksi berdasarkan nilai p_status
+    WHEN 'PAID' THEN ...;   -- kalau statusnya PAID
+    ELSE ...;   -- untuk status lainnya
 END CASE;
 
 -- perulangan
-WHILE i <= 10 DO
-    SET i = i + 1;
+WHILE i <= 10 DO   -- ulangi selama i masih <= 10
+    SET i = i + 1;   -- naikkan i
 END WHILE;
 
-REPEAT
-    SET i = i + 1;
-UNTIL i > 10 END REPEAT;
+REPEAT   -- jalankan isi dulu, baru cek syarat
+    SET i = i + 1;   -- naikkan i
+UNTIL i > 10 END REPEAT;   -- berhenti kalau i sudah > 10
 
-my_loop: LOOP
-    SET i = i + 1;
+my_loop: LOOP   -- ulang terus sampai keluar dengan LEAVE
+    SET i = i + 1;   -- naikkan i
     IF i > 10 THEN LEAVE my_loop; END IF;   -- LEAVE = break, ITERATE = continue
 END LOOP;
 ```
@@ -220,45 +231,52 @@ Procedure ini menggabungkan semua yang dibahas di atas: variabel, transaksi, loc
 ```sql
 DELIMITER //
 
+-- buat procedure yang membuat order baru dan mengurangi stok
 CREATE PROCEDURE sp_create_new_order(
-    IN p_user_id    INT,
-    IN p_product_id INT,
-    IN p_quantity   INT
+    IN p_user_id    INT,   -- user yang memesan
+    IN p_product_id INT,   -- produk yang dibeli
+    IN p_quantity   INT   -- jumlah yang dibeli
 )
 BEGIN
-    DECLARE v_stock INT;
-    DECLARE v_price DECIMAL(12,2);
-    DECLARE v_order_id INT;
+    DECLARE v_stock INT;   -- stok produk saat ini
+    DECLARE v_price DECIMAL(12,2);   -- harga produk
+    DECLARE v_order_id INT;   -- id order yang baru dibuat
 
-    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION   -- kalau ada error: jalankan blok ini lalu keluar
     BEGIN
         ROLLBACK;     -- batalkan semua perubahan
         RESIGNAL;     -- teruskan error ke pemanggil
     END;
 
-    START TRANSACTION;
+    START TRANSACTION;   -- mulai transaksi: berhasil semua atau batal semua
 
+    -- ambil stok dan harga produk ke variabel
     SELECT stock, price INTO v_stock, v_price
     FROM products WHERE id = p_product_id
-    FOR UPDATE;                                 -- kunci baris produk
+    FOR UPDATE;                                 -- kunci baris produk agar stok tidak diubah order lain
 
-    IF v_stock IS NULL THEN
+    IF v_stock IS NULL THEN   -- produk tidak ditemukan
+        -- lempar error, handler akan membatalkan transaksi
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Produk tidak ditemukan';
     END IF;
 
-    IF v_stock < p_quantity THEN
+    IF v_stock < p_quantity THEN   -- stok kurang dari jumlah pesanan
+        -- lempar error stok kurang
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Stok barang tidak mencukupi';
     END IF;
 
+    -- buat order baru, total = harga x jumlah
     INSERT INTO orders (user_id, total_amount, status) VALUES (p_user_id, v_price * p_quantity, 'PENDING');
-    SET v_order_id = LAST_INSERT_ID();
+    SET v_order_id = LAST_INSERT_ID();   -- simpan id order yang baru dibuat
 
+    -- simpan detail order, termasuk harga saat beli
     INSERT INTO order_details (order_id, product_id, price_at_purchase, quantity)
     VALUES (v_order_id, p_product_id, v_price, p_quantity);
 
+    -- kurangi stok sesuai jumlah yang dibeli
     UPDATE products SET stock = stock - p_quantity WHERE id = p_product_id;
 
-    COMMIT;
+    COMMIT;   -- simpan semua perubahan secara permanen
 END //
 
 DELIMITER ;
@@ -319,18 +337,19 @@ Kondisi yang bisa ditangkap:
 **Cursor** dipakai untuk membaca hasil query **baris per baris** di dalam procedure, lalu memproses setiap baris satu per satu.
 
 ```sql
-DECLARE done BOOLEAN DEFAULT FALSE;
-DECLARE v_id INT;
+DECLARE done BOOLEAN DEFAULT FALSE;   -- penanda: apakah baris sudah habis
+DECLARE v_id INT;   -- menampung id dari setiap baris
+-- cursor untuk membaca id order PENDING satu per satu
 DECLARE cur CURSOR FOR SELECT id FROM orders WHERE status = 'PENDING';
-DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;
+DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;   -- baris habis: ubah done jadi TRUE
 
-OPEN cur;
-read_loop: LOOP
-    FETCH cur INTO v_id;
-    IF done THEN LEAVE read_loop; END IF;
+OPEN cur;   -- jalankan query cursor
+read_loop: LOOP   -- ulangi untuk setiap baris
+    FETCH cur INTO v_id;   -- ambil baris berikutnya ke v_id
+    IF done THEN LEAVE read_loop; END IF;   -- keluar dari loop kalau baris sudah habis
     -- proses v_id
 END LOOP;
-CLOSE cur;
+CLOSE cur;   -- tutup cursor setelah selesai
 ```
 
 Cara kerjanya:
@@ -354,15 +373,17 @@ Contoh: menghitung nominal bersih (amount dikurangi fee):
 ```sql
 DELIMITER //
 
+-- buat function yang menghitung amount dikurangi fee
 CREATE FUNCTION fn_net_amount(p_amount DECIMAL(15,2), p_fee DECIMAL(15,2))
-RETURNS DECIMAL(15,2)
-DETERMINISTIC
+RETURNS DECIMAL(15,2)   -- tipe nilai yang dikembalikan
+DETERMINISTIC   -- input sama selalu menghasilkan output sama
 BEGIN
-    RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);
+    RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- kembalikan amount - fee, NULL dianggap 0
 END //
 
 DELIMITER ;
 
+-- pakai function langsung di query untuk setiap payment
 SELECT id, amount, fee, fn_net_amount(amount, fee) AS net FROM payments;
 ```
 
@@ -386,13 +407,15 @@ Yang perlu diketahui:
 
 ## Mengelola procedure dan function
 
-```sql
-SHOW PROCEDURE STATUS WHERE Db = DATABASE();
-SHOW FUNCTION STATUS WHERE Db = DATABASE();
-SHOW CREATE PROCEDURE sp_create_new_order;
+Perintah berikut dipakai untuk melihat, membaca isi, dan menghapus procedure atau function:
 
-DROP PROCEDURE IF EXISTS sp_create_new_order;
-DROP FUNCTION IF EXISTS fn_net_amount;
+```sql
+SHOW PROCEDURE STATUS WHERE Db = DATABASE();   -- daftar procedure di database aktif
+SHOW FUNCTION STATUS WHERE Db = DATABASE();   -- daftar function di database aktif
+SHOW CREATE PROCEDURE sp_create_new_order;   -- lihat kode lengkap procedure
+
+DROP PROCEDURE IF EXISTS sp_create_new_order;   -- hapus procedure kalau ada
+DROP FUNCTION IF EXISTS fn_net_amount;   -- hapus function kalau ada
 ```
 
 Isi procedure **tidak bisa diubah** dengan `ALTER`. Untuk mengubahnya, `DROP PROCEDURE IF EXISTS` lalu `CREATE` lagi (MySQL 8 tidak punya `CREATE OR REPLACE PROCEDURE`).

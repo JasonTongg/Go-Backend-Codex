@@ -5,6 +5,7 @@ Bab ini membahas cara membuat tabel, mengubah bentuknya, mengosongkan isinya, da
 `CREATE TABLE` membuat tabel baru. Di dalam kurung kita tulis daftar kolom. Setiap kolom punya nama, tipe data, lalu atribut tambahan (misalnya wajib diisi atau tidak).
 
 ```sql
+-- buat tabel produk: kode, nama, deskripsi, harga, stok, waktu dibuat
 CREATE TABLE products (
     id          VARCHAR(10)   NOT NULL,
     name        VARCHAR(100)  NOT NULL,
@@ -27,8 +28,9 @@ Cara membaca contoh di atas:
 Primary key juga bisa ditulis langsung di samping kolomnya:
 
 ```sql
+-- buat tabel kategori dengan id yang terisi otomatis
 CREATE TABLE categories (
-    id   INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    id   INT NOT NULL AUTO_INCREMENT PRIMARY KEY,  -- id naik sendiri: 1, 2, 3, ...
     name VARCHAR(50) NOT NULL
 ) ENGINE = InnoDB;
 
@@ -55,7 +57,8 @@ Atribut adalah aturan tambahan yang ditempel ke kolom. Ini yang paling sering di
 Pola kolom waktu yang sangat umum. Hampir setiap tabel punya tiga kolom ini:
 
 ```sql
-created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- waktu baris dibuat, terisi sendiri
+-- waktu terakhir diubah, ikut berubah setiap kali baris di-update
 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 deleted_at TIMESTAMP NULL -- soft delete: NULL = belum dihapus
 ```
@@ -69,7 +72,7 @@ deleted_at TIMESTAMP NULL -- soft delete: NULL = belum dihapus
 Dengan `AUTO_INCREMENT`, kita tidak perlu mengisi `id` sendiri. Masalahnya, setelah insert kita sering perlu tahu id berapa yang baru dibuat (misalnya untuk menyimpan detail order). Untuk itu ada `LAST_INSERT_ID()`.
 
 ```sql
-INSERT INTO admin (first_name, last_name) VALUES ('jason', 'tong');
+INSERT INTO admin (first_name, last_name) VALUES ('jason', 'tong'); -- id dibuat otomatis
 SELECT LAST_INSERT_ID(); -- id yang baru dibuat oleh KONEKSI ini
 ```
 
@@ -83,9 +86,9 @@ SELECT LAST_INSERT_ID(); -- id yang baru dibuat oleh KONEKSI ini
 
 ```sql
 -- tambah kolom (di akhir, setelah kolom tertentu, atau paling depan)
-ALTER TABLE products ADD COLUMN category ENUM('Makanan','Minuman','Lain-Lain');
-ALTER TABLE products ADD COLUMN category VARCHAR(50) AFTER name;
-ALTER TABLE products ADD COLUMN code VARCHAR(10) FIRST;
+ALTER TABLE products ADD COLUMN category ENUM('Makanan','Minuman','Lain-Lain'); -- di akhir
+ALTER TABLE products ADD COLUMN category VARCHAR(50) AFTER name; -- setelah kolom name
+ALTER TABLE products ADD COLUMN code VARCHAR(10) FIRST;           -- paling depan
 
 -- beberapa perubahan dalam satu perintah (lebih cepat untuk tabel besar)
 ALTER TABLE users
@@ -101,12 +104,12 @@ ALTER TABLE products DROP COLUMN category;
 ALTER TABLE user_logs MODIFY created_at BIGINT NOT NULL;
 
 -- ganti nama kolom
-ALTER TABLE users RENAME COLUMN name TO first_name;
+ALTER TABLE users RENAME COLUMN name TO first_name;              -- nama saja, tipe tetap
 ALTER TABLE users CHANGE name first_name VARCHAR(100) NOT NULL; -- ganti nama + tipe
 
 -- ganti nama tabel
 ALTER TABLE user RENAME TO users;
-RENAME TABLE user TO users;
+RENAME TABLE user TO users;       -- cara lain, hasilnya sama
 
 -- tambah primary key ke tabel yang belum punya
 ALTER TABLE category ADD PRIMARY KEY (id);
@@ -149,6 +152,7 @@ Kadang kita butuh tabel bantuan untuk sementara, atau ingin membuat cadangan seb
 - **Salinan tabel**: `LIKE` menyalin bentuknya saja (tanpa data), lalu `INSERT ... SELECT` menyalin datanya.
 
 ```sql
+-- simpan total belanja per user ke tabel bantuan
 -- hanya hidup selama koneksi ini, hilang otomatis
 CREATE TEMPORARY TABLE tmp_report AS
 SELECT user_id, SUM(total_amount) AS total FROM orders GROUP BY user_id;

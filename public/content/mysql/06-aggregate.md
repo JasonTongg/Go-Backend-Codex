@@ -7,12 +7,13 @@ Dengan `GROUP BY`, ringkasan itu dihitung **per kelompok**. Contohnya bukan "tot
 Tanpa `GROUP BY`, fungsi agregat meringkas seluruh tabel menjadi satu baris hasil.
 
 ```sql
+-- ringkas seluruh tabel payments jadi satu baris
 SELECT
     COUNT(*)     AS total_payment,   -- jumlah baris
-    SUM(amount)  AS sum_amount,
-    AVG(amount)  AS avg_amount,
-    MAX(amount)  AS highest_amount,
-    MIN(amount)  AS lowest_amount
+    SUM(amount)  AS sum_amount,      -- total nominal
+    AVG(amount)  AS avg_amount,      -- rata-rata nominal
+    MAX(amount)  AS highest_amount,  -- nominal terbesar
+    MIN(amount)  AS lowest_amount    -- nominal terkecil
 FROM payments;
 ```
 
@@ -44,12 +45,15 @@ id | merchant_id | amount         merchant_id | COUNT(*) | SUM(amount)
 
 Baris id 1 dan 2 punya `merchant_id` yang sama, jadi digabung menjadi satu kelompok.
 
+Berikut `GROUP BY` dalam query SQL:
+
 ```sql
+-- jumlah produk dan total stok per kategori
 SELECT category_id, COUNT(*) AS total_product, SUM(stock) AS total_stock
 FROM products
 GROUP BY category_id;
 
--- beberapa kolom
+-- jumlah dan total pembayaran per merchant per status
 SELECT merchant_id, status, COUNT(*), SUM(amount)
 FROM payments
 GROUP BY merchant_id, status;
@@ -84,7 +88,7 @@ HAVING COUNT(*) > 1;
 -- merchant dengan total sukses di atas 3000
 SELECT m.id, m.name, SUM(p.amount) AS total
 FROM payments p
-JOIN merchants m ON m.id = p.merchant_id
+JOIN merchants m ON m.id = p.merchant_id    -- sambungkan pembayaran ke merchant-nya
 WHERE p.status = 'success'          -- filter BARIS sebelum grouping
 GROUP BY m.id, m.name
 HAVING SUM(p.amount) > 3000;        -- filter KELOMPOK setelah grouping
@@ -113,15 +117,17 @@ Teknik ini menghitung beberapa kondisi sekaligus dalam satu query. Contohnya: un
 Caranya: taruh `CASE` di dalam fungsi agregat, sehingga hanya baris yang cocok yang ikut dihitung.
 
 ```sql
+-- per merchant: jumlah pembayaran, yang sukses, yang gagal, nominal sukses
 SELECT
     m.id,
     m.name,
     COUNT(p.id)                                         AS total_payment,
+    -- CASE tanpa ELSE: baris yang tidak cocok jadi NULL, tidak ikut dihitung
     COUNT(CASE WHEN p.status = 'success' THEN 1 END)    AS total_success,
     COUNT(CASE WHEN p.status = 'failed'  THEN 1 END)    AS total_failed,
     SUM(CASE WHEN p.status = 'success' THEN p.amount ELSE 0 END) AS success_amount
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id    -- merchant tanpa pembayaran tetap muncul
 GROUP BY m.id, m.name;
 ```
 
@@ -145,9 +151,10 @@ Jebakan yang perlu diingat:
 Kategori yang belum punya produk menghasilkan `SUM(...) = NULL`, bukan 0. Supaya tampil 0, bungkus dengan `COALESCE` (bab 5):
 
 ```sql
+-- jumlah produk dan total stok per kategori, 0 kalau belum ada produk
 SELECT c.name, COUNT(p.id) AS jumlah_produk, COALESCE(SUM(p.stock), 0) AS total_stok
 FROM categories c
-LEFT JOIN products p ON p.category_id = c.id
+LEFT JOIN products p ON p.category_id = c.id    -- kategori tanpa produk tetap muncul
 GROUP BY c.id, c.name;
 ```
 
@@ -156,12 +163,13 @@ GROUP BY c.id, c.name;
 `GROUP_CONCAT` menggabungkan nilai dari banyak baris dalam satu kelompok menjadi satu teks. Contohnya daftar nama produk dalam satu order.
 
 ```sql
+-- daftar nama produk di tiap order, digabung jadi satu teks
 SELECT o.id, GROUP_CONCAT(p.name ORDER BY p.name SEPARATOR ', ') AS produk
 FROM orders o
-JOIN order_details od ON od.order_id = o.id
-JOIN products p ON p.id = od.product_id
+JOIN order_details od ON od.order_id = o.id    -- ambil item-item tiap order
+JOIN products p ON p.id = od.product_id        -- ambil nama produk tiap item
 GROUP BY o.id;
--- 1 | Keyboard Mechanical, Mouse Wireless
+-- contoh hasil: 1 | Keyboard Mechanical, Mouse Wireless
 ```
 
 Panjang hasilnya dibatasi `group_concat_max_len` (default 1024 byte). Kalau lebih panjang, hasilnya **terpotong diam-diam** tanpa error. Naikkan batasnya kalau perlu: `SET SESSION group_concat_max_len = 100000;`.
@@ -171,6 +179,7 @@ Panjang hasilnya dibatasi `group_concat_max_len` (default 1024 byte). Kalau lebi
 `WITH ROLLUP` menambahkan baris subtotal dan total keseluruhan ke hasil `GROUP BY`, mirip laporan di Excel.
 
 ```sql
+-- total per merchant per status, plus subtotal dan total keseluruhan
 SELECT merchant_id, status, SUM(amount)
 FROM payments
 GROUP BY merchant_id, status WITH ROLLUP;

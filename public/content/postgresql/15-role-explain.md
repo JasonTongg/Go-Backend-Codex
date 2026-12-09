@@ -10,18 +10,18 @@ Di PostgreSQL, **user dan group sama-sama disebut role**. Bedanya cuma satu: use
 Analogi: role `readonly` seperti jabatan "staf laporan" di kantor. Jabatan itu sendiri tidak bisa login. Tapi siapa pun yang diberi jabatan itu otomatis mendapat semua hak aksesnya.
 
 ```sql
-CREATE ROLE app LOGIN PASSWORD 'password-kuat';
+CREATE ROLE app LOGIN PASSWORD 'password-kuat';     -- buat user app yang boleh login
 CREATE USER app PASSWORD 'password-kuat';           -- sama dengan baris di atas (LOGIN otomatis)
 CREATE ROLE readonly NOLOGIN;                        -- role "group" untuk dikumpulkan hak aksesnya
 
-ALTER ROLE app PASSWORD 'password-baru';
-ALTER ROLE app VALID UNTIL '2027-01-01';
-ALTER ROLE app CONNECTION LIMIT 20;
-DROP ROLE app;
+ALTER ROLE app PASSWORD 'password-baru';             -- ganti password
+ALTER ROLE app VALID UNTIL '2027-01-01';             -- password tidak berlaku lagi setelah tanggal ini
+ALTER ROLE app CONNECTION LIMIT 20;                  -- maksimal 20 koneksi bersamaan
+DROP ROLE app;                                       -- hapus role
 
 \du                                                  -- psql: daftar role
-SELECT rolname, rolsuper, rolcanlogin FROM pg_roles;
-SELECT current_user;
+SELECT rolname, rolsuper, rolcanlogin FROM pg_roles; -- semua role: superuser? boleh login?
+SELECT current_user;                                 -- role yang sedang dipakai sekarang
 ```
 
 **Beda dengan MySQL:** di MySQL, user terikat ke host, misalnya `'app'@'%'` dan `'app'@'localhost'` bisa jadi dua user berbeda. Di PostgreSQL, role **tidak** terikat ke host. Pengaturan "boleh konek dari mana" dipindah ke file `pg_hba.conf`.
@@ -43,11 +43,11 @@ Setiap baris adalah satu aturan. Aturan dibaca **dari atas ke bawah**, dan **atu
 
 ```text
 # TYPE   DATABASE   USER     ADDRESS          METHOD
-local    all        all                       scram-sha-256
-host     all        all      127.0.0.1/32     scram-sha-256
-host     all        all      ::1/128          scram-sha-256
-host     belajar    app      10.0.0.0/24      scram-sha-256
-host     all        all      0.0.0.0/0        reject
+local    all        all                       scram-sha-256   # mesin yang sama: pakai password
+host     all        all      127.0.0.1/32     scram-sha-256   # localhost IPv4: pakai password
+host     all        all      ::1/128          scram-sha-256   # localhost IPv6: pakai password
+host     belajar    app      10.0.0.0/24      scram-sha-256   # app dari jaringan internal
+host     all        all      0.0.0.0/0        reject          # selain itu: tolak
 ```
 
 Cara membaca contoh di atas, baris per baris:
@@ -91,27 +91,28 @@ Kalau satu lapis tidak diberi, user tetap ditolak walaupun lapis lain sudah dibe
 
 ```sql
 -- user aplikasi: CRUD di schema public
-GRANT CONNECT ON DATABASE belajar TO app;
-GRANT USAGE ON SCHEMA public TO app;
+GRANT CONNECT ON DATABASE belajar TO app;                  -- boleh konek ke database belajar
+GRANT USAGE ON SCHEMA public TO app;                       -- boleh masuk ke schema public
+-- boleh baca, tambah, ubah, hapus data di semua tabel yang ada sekarang
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app;      -- perlu untuk kolom SERIAL
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO app;    -- boleh memanggil semua function
 
 -- tabel yang dibuat NANTI juga otomatis dapat hak akses
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app;   -- untuk tabel baru
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
-    GRANT USAGE, SELECT ON SEQUENCES TO app;
+    GRANT USAGE, SELECT ON SEQUENCES TO app;                 -- untuk sequence baru
 
 -- role read-only, lalu berikan ke user
-GRANT USAGE ON SCHEMA public TO readonly;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO readonly;
-GRANT readonly TO report_user;
+GRANT USAGE ON SCHEMA public TO readonly;                  -- role readonly boleh masuk schema
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO readonly;   -- dan hanya boleh membaca tabel
+GRANT readonly TO report_user;                             -- report_user dapat semua hak readonly
 
 -- kolom tertentu
-GRANT SELECT (id, name, price) ON products TO report_user;
+GRANT SELECT (id, name, price) ON products TO report_user;  -- hanya boleh baca 3 kolom ini
 
-REVOKE DELETE ON ALL TABLES IN SCHEMA public FROM app;
+REVOKE DELETE ON ALL TABLES IN SCHEMA public FROM app;      -- cabut hak hapus dari app
 \dp products                                        -- psql: lihat hak akses tabel
 ```
 
@@ -127,7 +128,8 @@ Hal yang sering terlewat saat pindah dari MySQL:
 **Row Level Security (RLS)** membatasi **baris mana** yang boleh dilihat setiap user. Contohnya, user 5 hanya boleh melihat order miliknya sendiri, walaupun query-nya `SELECT * FROM orders` tanpa `WHERE`. PostgreSQL otomatis menambahkan filter dari policy.
 
 ```sql
-ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;   -- aktifkan pembatasan per baris di orders
+-- policy: user hanya melihat order dengan user_id miliknya
 CREATE POLICY orders_owner ON orders
     USING (user_id = current_setting('app.user_id', true)::bigint);  -- true: NULL kalau belum di-set, bukan error
 -- aplikasi menjalankan: SET app.user_id = '5'; lalu SELECT * FROM orders hanya melihat order user 5
@@ -141,8 +143,10 @@ CREATE POLICY orders_owner ON orders
 Beda dengan MySQL: `EXPLAIN` di MySQL menampilkan **tabel**. `EXPLAIN` di PostgreSQL menampilkan **pohon rencana** (plan tree): langkah-langkah yang bersarang, ditandai dengan indentasi. Cara membacanya: mulai dari bagian yang **paling menjorok ke dalam**, karena langkah itu yang dikerjakan lebih dulu, lalu hasilnya naik ke langkah di atasnya.
 
 ```sql
-EXPLAIN SELECT * FROM products WHERE name = 'Mouse Wireless';
+EXPLAIN SELECT * FROM products WHERE name = 'Mouse Wireless';  -- lihat rencana, query tidak dijalankan
 ```
+
+Hasilnya adalah rencana kerja PostgreSQL untuk query itu:
 
 ```text
 Seq Scan on products  (cost=0.00..1.07 rows=1 width=72)
@@ -175,9 +179,12 @@ Angka `cost` tidak punya satuan waktu. Gunanya untuk **membandingkan**: rencana 
 `EXPLAIN` biasa hanya menampilkan **perkiraan**. `EXPLAIN ANALYZE` menjalankan query-nya sungguhan lalu menampilkan **angka nyata** (waktu dan jumlah baris yang sebenarnya). `BUFFERS` menambahkan info berapa halaman data yang dibaca.
 
 ```sql
+-- jalankan query sungguhan, tampilkan waktu, jumlah baris, dan halaman yang dibaca
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM payments WHERE merchant_id = 1 AND status = 'success';
 ```
+
+Contoh hasilnya, berisi angka perkiraan dan angka nyata:
 
 ```text
 Index Scan using idx_payments_merchant_status on payments
@@ -227,6 +234,7 @@ PostgreSQL memilih rencana berdasarkan **statistik**, yaitu ringkasan isi tabel 
 ```sql
 ANALYZE payments;                  -- perbarui statistik untuk optimizer (autovacuum juga melakukannya)
 VACUUM (ANALYZE) payments;         -- bersihkan versi baris mati + statistik
+-- tabel dengan baris mati terbanyak, dan kapan terakhir di-vacuum
 SELECT relname, n_live_tup, n_dead_tup, last_autovacuum
 FROM pg_stat_user_tables ORDER BY n_dead_tup DESC;
 
@@ -244,6 +252,7 @@ Ada tiga alat utama:
 - Extension **`pg_stat_statements`**: mengumpulkan statistik semua query (total waktu, rata-rata, jumlah panggilan). Query di bawah menampilkan 10 query yang paling banyak menghabiskan waktu secara total.
 
 ```sql
+-- 10 query yang total waktunya paling besar, beserta rata-ratanya
 SELECT query, calls, round(mean_exec_time::numeric, 2) AS avg_ms, round(total_exec_time::numeric) AS total_ms
 FROM pg_stat_statements
 ORDER BY total_exec_time DESC

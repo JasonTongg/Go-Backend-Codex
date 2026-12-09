@@ -15,17 +15,17 @@ This chapter covers all of those differences.
 - `SAVEPOINT` is a "save point" in the middle of a transaction, like a save point in a game. `ROLLBACK TO SAVEPOINT` cancels changes back to that point only, not the whole transaction.
 
 ```sql
-BEGIN;                -- or START TRANSACTION
-UPDATE merchants SET balance = balance - 100 WHERE id = 1;
-UPDATE merchants SET balance = balance + 100 WHERE id = 2;
-COMMIT;               -- or ROLLBACK
+BEGIN;                -- start a transaction (START TRANSACTION also works)
+UPDATE merchants SET balance = balance - 100 WHERE id = 1;   -- take 100 from merchant 1
+UPDATE merchants SET balance = balance + 100 WHERE id = 2;   -- give 100 to merchant 2
+COMMIT;               -- save both changes (ROLLBACK to cancel them)
 
-BEGIN;
-SAVEPOINT before_detail;
--- ...
-ROLLBACK TO SAVEPOINT before_detail;
-RELEASE SAVEPOINT before_detail;
-COMMIT;
+BEGIN;                                 -- start a new transaction
+SAVEPOINT before_detail;               -- mark a save point mid-transaction
+-- ... (other statements here)
+ROLLBACK TO SAVEPOINT before_detail;   -- undo only the changes since the save point
+RELEASE SAVEPOINT before_detail;       -- drop the save point once it's no longer needed
+COMMIT;                                -- save the remaining changes
 ```
 
 Without `BEGIN`, each statement runs as its own transaction and is saved right away. This is called **autocommit**.
@@ -50,22 +50,22 @@ The other rows of this table are explained in the sections below.
 In MySQL, if one statement fails in the middle of a transaction, the next statements can still run. In PostgreSQL they **can't**. As soon as there is one error, the transaction is considered broken, and every following statement is rejected:
 
 ```sql
-BEGIN;
+BEGIN;                                              -- start a transaction
 INSERT INTO categories (name) VALUES ('Makanan');   -- say it fails: duplicate key
-INSERT INTO categories (name) VALUES ('Minuman');
+INSERT INTO categories (name) VALUES ('Minuman');   -- rejected, the transaction is already broken
 -- ERROR: current transaction is aborted, commands ignored until end of transaction block
-ROLLBACK;
+ROLLBACK;                                           -- the only way out: cancel everything
 ```
 
 After an error, the only thing you can do is `ROLLBACK`. If you want the transaction to keep going even when one statement fails, set a savepoint before the statement that might fail. If it fails, go back to that savepoint, and the transaction recovers:
 
 ```sql
-BEGIN;
-SAVEPOINT sp;
+BEGIN;                                              -- start a transaction
+SAVEPOINT sp;                                       -- save point before the statement that may fail
 INSERT INTO categories (name) VALUES ('Makanan');   -- fails
-ROLLBACK TO SAVEPOINT sp;                           -- transaction recovers
+ROLLBACK TO SAVEPOINT sp;                           -- back to the save point, transaction recovers
 INSERT INTO categories (name) VALUES ('Minuman');   -- runs
-COMMIT;
+COMMIT;                                             -- save 'Minuman'
 ```
 
 For duplicate data like this example, `ON CONFLICT DO NOTHING` is actually a better fit. The statement doesn't fail, the duplicate row is simply skipped.
@@ -80,8 +80,10 @@ PostgreSQL uses **MVCC** (*Multi-Version Concurrency Control*, meaning "handling
 
 Analogy: it is like revising a document by making a new copy, not by scribbling on the old one. Someone who is reading the old version can finish reading it. Someone who comes later sees the new version.
 
+The picture below shows the table contents before and after one `UPDATE`:
+
 ```text
-UPDATE products SET stock = 8 WHERE id = 1;
+UPDATE products SET stock = 8 WHERE id = 1;   -- change product 1's stock to 8
 
 before:  [id=1, stock=10]  ← live version
 after:   [id=1, stock=10]  ← dead version (older transactions can still see it)
@@ -98,10 +100,12 @@ As a result:
 
 The **isolation level** decides how much one transaction can "see" of changes made by other transactions running at the same time. The higher the level, the more isolated (safer) it is, but the more often clashes happen that have to be retried.
 
+How to check and change the isolation level:
+
 ```sql
-SHOW transaction_isolation;
-BEGIN ISOLATION LEVEL REPEATABLE READ;
-SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;   -- must be the first statement in the transaction
+SHOW transaction_isolation;                     -- see which isolation level is in use
+BEGIN ISOLATION LEVEL REPEATABLE READ;          -- start a transaction at REPEATABLE READ
+SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;   -- change this transaction's level (must come first)
 ```
 
 | Level | Behavior in PostgreSQL |
@@ -128,11 +132,13 @@ A **row lock** is a lock on one row. While one transaction holds the lock, other
 
 Analogy: it is like a fitting room in a clothing store. If it is in use, the next person waits in line at the door.
 
+An example that locks a product row before reducing its stock:
+
 ```sql
-BEGIN;
-SELECT stock FROM products WHERE id = 1 FOR UPDATE;   -- other requests that FOR UPDATE this row will wait
-UPDATE products SET stock = stock - 2 WHERE id = 1;
-COMMIT;
+BEGIN;                                                -- start a transaction
+SELECT stock FROM products WHERE id = 1 FOR UPDATE;   -- read the stock and lock the row until COMMIT
+UPDATE products SET stock = stock - 2 WHERE id = 1;   -- reduce stock while the row is still locked
+COMMIT;                                               -- save the change and release the lock
 ```
 
 PostgreSQL has several lock strengths. The one you use most is `FOR UPDATE`. The rest are rarely written by hand:
@@ -149,14 +155,14 @@ PostgreSQL has several lock strengths. The one you use most is `FOR UPDATE`. The
 An example of `SKIP LOCKED`: several workers take jobs from a `jobs` table. If worker 1 is locking job #1, worker 2 doesn't need to wait. Worker 2 skips job #1 and takes job #2.
 
 ```sql
--- a worker takes a job
+-- a worker takes one pending job and marks it 'processing'
 UPDATE jobs SET status = 'processing', started_at = now()
 WHERE id = (
-    SELECT id FROM jobs WHERE status = 'pending'
-    ORDER BY id LIMIT 1
-    FOR UPDATE SKIP LOCKED
+    SELECT id FROM jobs WHERE status = 'pending'   -- find jobs not started yet
+    ORDER BY id LIMIT 1                            -- take one, the oldest (smallest id)
+    FOR UPDATE SKIP LOCKED                         -- lock it, skip jobs other workers have locked
 )
-RETURNING *;
+RETURNING *;   -- return the job the worker got
 ```
 
 This single statement takes a job and marks it `processing` atomically (it can't be interrupted halfway). Two workers will never get the same job.
@@ -166,8 +172,9 @@ This single statement takes a job and marks it `processing` atomically (it can't
 For simple cases like reducing stock, you often don't need `SELECT ... FOR UPDATE`. Put the condition directly in the `UPDATE`. The database checks and changes in one step, so there is no gap for another request to slip in:
 
 ```sql
+-- take 2 from stock only if there is enough
 UPDATE products SET stock = stock - 2
-WHERE id = 1 AND stock >= 2
+WHERE id = 1 AND stock >= 2   -- the check happens together with the change
 RETURNING stock;   -- no rows = not enough stock
 ```
 
@@ -182,12 +189,12 @@ Analogy: it is like the office bathroom key hanging at the reception desk. The k
 It is used to make sure **only one process** runs a given task at a time:
 
 ```sql
--- inside a transaction: released automatically on COMMIT/ROLLBACK
+-- take lock 12345 (wait if held); released automatically on COMMIT/ROLLBACK
 SELECT pg_advisory_xact_lock(12345);
 
--- try to acquire, without waiting: true/false
+-- try to take a named lock, without waiting: returns true/false
 SELECT pg_try_advisory_lock(hashtext('cron:daily-report'));
-SELECT pg_advisory_unlock(hashtext('cron:daily-report'));
+SELECT pg_advisory_unlock(hashtext('cron:daily-report'));   -- release the lock when the task is done
 ```
 
 How to read the example above:
@@ -206,11 +213,11 @@ In MySQL, the similar function is `GET_LOCK()`.
 Besides row locks, there are also locks on a whole table. You rarely need to write table locks by hand. What matters more is the **timeouts**, i.e. limits on how long to wait:
 
 ```sql
-LOCK TABLE products IN SHARE MODE;       -- rarely needed
+LOCK TABLE products IN SHARE MODE;       -- block changes to the whole table (rarely needed)
 
 SET lock_timeout = '5s';                 -- don't wait for a lock longer than 5 seconds
 SET statement_timeout = '30s';           -- cancel queries that run longer than 30 seconds
-SET idle_in_transaction_session_timeout = '60s';
+SET idle_in_transaction_session_timeout = '60s';   -- end transactions idle for over 60 seconds
 ```
 
 | Setting | Meaning |
@@ -253,7 +260,7 @@ If a query looks stuck, the queries below show which process is blocking which, 
 -- who is blocking whom
 SELECT pid, pg_blocking_pids(pid) AS blocked_by, state, query
 FROM pg_stat_activity
-WHERE cardinality(pg_blocking_pids(pid)) > 0;
+WHERE cardinality(pg_blocking_pids(pid)) > 0;   -- only processes that are waiting
 
 SELECT pg_cancel_backend(789);      -- cancel the query in that process
 SELECT pg_terminate_backend(789);   -- terminate its connection

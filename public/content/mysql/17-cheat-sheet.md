@@ -19,10 +19,14 @@ Cara membaca: `t`, `a`, `b` = nama tabel, `c`, `col`, `x` = nama kolom, `db` = n
 
 ## Kolom waktu standar
 
+Tiga kolom waktu yang biasa ditaruh di setiap tabel:
+
 ```sql
+-- waktu baris dibuat, terisi otomatis saat insert
 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+-- waktu terakhir diubah, diperbarui otomatis setiap update
 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-deleted_at TIMESTAMP NULL
+deleted_at TIMESTAMP NULL  -- soft delete: NULL = belum dihapus
 ```
 
 ## CRUD

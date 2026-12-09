@@ -7,9 +7,10 @@ The examples use the tables `merchants`, `customers`, `payments`, `products`, `o
 **The problem:** we want a list of **all** merchants with their payment count, including merchants that have no payments at all (count 0).
 
 ```sql
+-- every merchant + its payment count (0 if it has none)
 SELECT m.name, COUNT(p.id) AS total_payment
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- merchants without payments still appear
 GROUP BY m.id;
 ```
 
@@ -25,14 +26,16 @@ In PostgreSQL, `GROUP BY m.id` is enough even though `m.name` is also in the `SE
 **The problem:** in one query, we want each merchant's total payments, success count, failed count, success amount, and success percentage.
 
 ```sql
+-- payment summary per merchant in one query
 SELECT m.id, m.name,
        COUNT(p.id)                                              AS total,
        COUNT(*) FILTER (WHERE p.status = 'success')             AS success_count,
        COUNT(*) FILTER (WHERE p.status = 'failed')              AS failed_count,
        COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_amount,
+       -- success percentage; NULLIF prevents a division-by-zero error
        round(100.0 * COUNT(*) FILTER (WHERE p.status = 'success') / NULLIF(COUNT(p.id), 0), 1) AS success_rate_pct
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- merchants without payments still appear
 GROUP BY m.id;
 ```
 
@@ -47,6 +50,7 @@ GROUP BY m.id;
 ```sql
 SELECT COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) * 100 FROM payments;          -- always 0 or 100
 SELECT 100.0 * COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) FROM payments;        -- correct
+-- also correct: convert to numeric first, then round to 2 decimals
 SELECT round(COUNT(*) FILTER (WHERE status = 'success')::numeric / COUNT(*) * 100, 2) FROM payments;
 ```
 
@@ -59,8 +63,9 @@ The fix: multiply by `100.0` **first** (so the number becomes a decimal before d
 **The problem:** we want the number of payments per status, plus each one's percentage of all payments.
 
 ```sql
+-- payment count per status + its percentage of all payments
 SELECT status, COUNT(*),
-       round(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentage
+       round(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentage   -- divide by the grand total
 FROM payments
 GROUP BY status;
 ```
@@ -73,9 +78,9 @@ GROUP BY status;
 
 ```sql
 -- the latest payment for each customer
-SELECT DISTINCT ON (customer_id) *
+SELECT DISTINCT ON (customer_id) *                -- keep one row per customer
 FROM payments
-ORDER BY customer_id, created_at DESC, id DESC;
+ORDER BY customer_id, created_at DESC, id DESC;   -- newest first, so that one is kept
 ```
 
 How `DISTINCT ON (customer_id)` works: sort the data first with `ORDER BY`, then for each `customer_id` take **only the first row**. Because it is sorted by `created_at DESC`, the first row is the newest payment. `id DESC` is added so the result is predictable when two payments have the same time.
@@ -96,7 +101,7 @@ FROM merchants m JOIN payments p ON p.merchant_id = m.id
 WHERE p.status = 'success'
 GROUP BY m.id
 ORDER BY total DESC
-FETCH FIRST 1 ROWS WITH TIES;
+FETCH FIRST 1 ROWS WITH TIES;   -- take the top one, plus any with the same total
 ```
 
 - `OFFSET 1 LIMIT 1` means "skip 1 row, then take 1 row". `DISTINCT` is used so the same amount isn't counted twice.
@@ -119,6 +124,7 @@ UPDATE products SET stock = stock - 2 WHERE id = 1 AND stock >= 2 RETURNING stoc
 
 -- empty a queue and fetch its contents at the same time
 DELETE FROM email_queue WHERE id IN (
+    -- take 100 ids, skipping rows another worker has locked
     SELECT id FROM email_queue ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED
 ) RETURNING *;
 ```
@@ -132,9 +138,11 @@ DELETE FROM email_queue WHERE id IN (
 **Upsert** means "insert, but if the data already exists, update it instead". Example: counting product views per day. If today's row doesn't exist yet, create it. If it does, add 1.
 
 ```sql
+-- add 1 view for today, or create the row if it does not exist yet
 INSERT INTO product_views (product_id, view_date, views) VALUES (1, CURRENT_DATE, 1)
 ON CONFLICT (product_id, view_date) DO UPDATE SET views = product_views.views + 1;
 
+-- add the category only if it is not there yet, with no error
 INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT (name) DO NOTHING;
 ```
 
@@ -163,7 +171,7 @@ WHERE lower(email) = lower($1)  -- with an index: CREATE INDEX ... ON users (low
 **The problem:** in MySQL, `"Makanan"` can be used as text. In PostgreSQL, double quotes mean **a column or table name**, not text.
 
 ```sql
-SELECT * FROM products WHERE category = "Makanan";
+SELECT * FROM products WHERE category = "Makanan";   -- WRONG: read as a column name
 -- ERROR: column "Makanan" does not exist
 SELECT * FROM products WHERE category = 'Makanan';   -- correct
 ```
@@ -177,6 +185,7 @@ A related trap: don't create tables with uppercase names inside double quotes, l
 **The problem:** we want customers who have **never** had a payment.
 
 ```sql
+-- customers who have never had a payment
 SELECT c.* FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 ```
@@ -188,9 +197,10 @@ Same as MySQL: always choose `NOT EXISTS`, not `NOT IN (SELECT ...)`. If the `NO
 **The problem:** we want every user with their number of `PAID` orders, including users with no `PAID` orders (count 0).
 
 ```sql
+-- every user + their PAID order count (0 if none)
 SELECT u.name, COUNT(o.id) AS paid_orders
 FROM users u
-LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'
+LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- PAID filter in ON, not WHERE
 GROUP BY u.id;
 ```
 
@@ -203,9 +213,11 @@ Same as MySQL: the condition on the right table (`o.status = 'PAID'`) must go in
 The fix: first build a list of **all** dates with `generate_series`, then `LEFT JOIN` the payments. Dates with no payments still show up with revenue 0.
 
 ```sql
+-- daily revenue for March 2026, days without payments still appear
 SELECT d::date AS day, COALESCE(SUM(p.amount), 0) AS revenue
-FROM generate_series('2026-03-01'::date, '2026-03-31', INTERVAL '1 day') d
+FROM generate_series('2026-03-01'::date, '2026-03-31', INTERVAL '1 day') d   -- days 1-31
 LEFT JOIN payments p
+       -- successful payments made on that day
        ON p.created_at >= d AND p.created_at < d + INTERVAL '1 day' AND p.status = 'success'
 GROUP BY d ORDER BY d;
 ```
@@ -215,10 +227,11 @@ GROUP BY d ORDER BY d;
 **The problem:** we want total payments per month.
 
 ```sql
-SELECT date_trunc('month', created_at) AS month, SUM(amount)
+-- total successful payments per month during 2026
+SELECT date_trunc('month', created_at) AS month, SUM(amount)   -- cut the date to the month start
 FROM payments
 WHERE status = 'success' AND created_at >= '2026-01-01' AND created_at < '2027-01-01'
-GROUP BY 1 ORDER BY 1;
+GROUP BY 1 ORDER BY 1;   -- 1 = the first column (month)
 ```
 
 `date_trunc('month', created_at)` "cuts" a date down to the start of the month. For example `2026-03-17 14:22` becomes `2026-03-01 00:00`. Every payment in March ends up with the same value, so they can be grouped with `GROUP BY`.
@@ -230,7 +243,7 @@ GROUP BY 1 ORDER BY 1;
 **The problem:** when sorting prices from most expensive, products with no price (`NULL`) show up at the very top.
 
 ```sql
-SELECT * FROM products ORDER BY price DESC NULLS LAST;
+SELECT * FROM products ORDER BY price DESC NULLS LAST;   -- most expensive first, NULL prices last
 ```
 
 In PostgreSQL, `NULL` is treated as **larger** than every value. So `DESC` puts `NULL` at the **top**, and products with no price suddenly look like the "most expensive". (MySQL is the opposite: `NULL` is treated as the smallest.) `NULLS LAST` forces `NULL` to the bottom.
@@ -242,10 +255,11 @@ In PostgreSQL, `NULL` is treated as **larger** than every value. So `DESC` puts 
 **Keyset pagination** doesn't use `OFFSET`. The application remembers the last row of the previous page, then asks for "the rows after that one":
 
 ```sql
-CREATE INDEX idx_payments_created_id ON payments (created_at DESC, id DESC);
+CREATE INDEX idx_payments_created_id ON payments (created_at DESC, id DESC);  -- page order
 
+-- get the 20 payments after the last row of the previous page
 SELECT * FROM payments
-WHERE (created_at, id) < ('2026-03-01 10:00:00+07', 532)
+WHERE (created_at, id) < ('2026-03-01 10:00:00+07', 532)   -- older than the last row
 ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
@@ -265,8 +279,8 @@ The query below finds foreign keys that have no index yet:
 SELECT c.conrelid::regclass AS table_name, a.attname AS fk_column
 FROM pg_constraint c
 JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
-WHERE c.contype = 'f'
-  AND NOT EXISTS (
+WHERE c.contype = 'f'          -- only foreign key constraints
+  AND NOT EXISTS (              -- with no index that starts with that column
       SELECT 1 FROM pg_index i
       WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1]
   );
@@ -279,8 +293,9 @@ This query is a simple version: it only checks the first column of each foreign 
 **The problem:** the `guestbooks` table has several rows with the same email. We want to keep one row per email (the one with the smallest `id`) and delete the rest.
 
 ```sql
+-- delete duplicate emails, keep the row with the smallest id
 DELETE FROM guestbooks g
-USING guestbooks g2
+USING guestbooks g2                -- pair the table with itself
 WHERE g.email = g2.email AND g.id > g2.id;
 
 -- without an id column: use ctid (the physical row address)
@@ -301,6 +316,7 @@ The cause is MVCC (chapter 12): each transaction may see a different version of 
 If an **approximate** number is enough (e.g. "about 1.2 million transactions" on a dashboard), take it from the statistics:
 
 ```sql
+-- estimated row count from the statistics, returns instantly
 SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = 'payments'::regclass;
 ```
 
@@ -311,10 +327,11 @@ If you only want to know "is there any data or not", use `EXISTS`, not `COUNT(*)
 **The problem:** we are about to run a big `UPDATE` and want to make sure the result is right before it is saved for good.
 
 ```sql
-BEGIN;
+BEGIN;      -- start a transaction
+-- raise prices by 10% and show the changed rows
 UPDATE products SET price = price * 1.1 WHERE category = 'Makanan' RETURNING id, name, price;
 -- check the result
-ROLLBACK;   -- or COMMIT
+ROLLBACK;   -- undo everything (or COMMIT to keep it)
 ```
 
 Run the change inside `BEGIN` and look at the result through `RETURNING`. If it is wrong, `ROLLBACK` and nothing changes. If it is right, `COMMIT`.

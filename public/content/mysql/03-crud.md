@@ -29,6 +29,7 @@ INSERT INTO products (id, name, description, price, quantity) VALUES
 Selain mengetik nilai satu per satu, kita bisa memasukkan hasil `SELECT` langsung ke tabel lain. Contoh di bawah memindahkan order lama ke tabel arsip.
 
 ```sql
+-- salin order sebelum 2025 ke tabel arsip
 INSERT INTO order_archive (id, user_id, total_amount)
 SELECT id, user_id, total_amount
 FROM orders
@@ -72,6 +73,7 @@ Pakai `ON DUPLICATE KEY UPDATE` untuk upsert. Hindari `REPLACE` di tabel yang di
 **Penting:** tanpa `WHERE`, **semua** baris di tabel ikut berubah.
 
 ```sql
+-- isi kategori untuk satu produk saja (p0001)
 UPDATE products
 SET category = 'Makanan'
 WHERE id = 'p0001';
@@ -104,7 +106,7 @@ Kadang syarat untuk mengubah sebuah baris ada di **tabel lain**. Contohnya: bata
 ```sql
 -- batalkan order PENDING milik user yang diblokir
 UPDATE orders o
-JOIN users u ON u.id = o.user_id
+JOIN users u ON u.id = o.user_id   -- sambungkan order dengan pemiliknya
 SET o.status = 'CANCELLED'
 WHERE u.is_blocked = TRUE AND o.status = 'PENDING';
 ```
@@ -114,11 +116,12 @@ WHERE u.is_blocked = TRUE AND o.status = 'PENDING';
 `CASE` dipakai kalau kita ingin mengubah banyak baris dengan nilai **berbeda-beda** dalam satu perintah. Bacanya: "kalau id-nya `p0001` jadikan 16000, kalau `p0002` jadikan 21000, selain itu biarkan harga lama".
 
 ```sql
+-- ubah harga dua produk dengan nilai berbeda dalam satu perintah
 UPDATE products
 SET price = CASE id
     WHEN 'p0001' THEN 16000
     WHEN 'p0002' THEN 21000
-    ELSE price
+    ELSE price          -- selain itu harga tetap (tanpa ini jadi NULL)
 END
 WHERE id IN ('p0001', 'p0002');
 ```
@@ -130,11 +133,11 @@ WHERE id IN ('p0001', 'p0002');
 `DELETE` menghapus baris. Sama seperti `UPDATE`, tanpa `WHERE` **semua** baris terhapus.
 
 ```sql
-DELETE FROM products WHERE id = 'p0009';
+DELETE FROM products WHERE id = 'p0009'; -- hapus satu produk berdasarkan id
 
--- hapus berdasarkan tabel lain
+-- hapus status 'sudah dibaca' milik notifikasi lama (syarat di tabel lain)
 DELETE nr FROM notificationread nr
-JOIN notification n ON n.id = nr.notification_id
+JOIN notification n ON n.id = nr.notification_id  -- ambil tanggal notifikasinya
 WHERE n.create_at < '2025-01-01';
 
 -- hapus maksimal N baris (berguna untuk hapus bertahap di tabel besar)
@@ -156,7 +159,7 @@ Kalau memang yakin, pengamannya bisa dimatikan sebentar:
 
 ```sql
 SET SQL_SAFE_UPDATES = 0; -- matikan untuk session ini
-UPDATE products SET stock = 45 WHERE name = 'Kaos Polos Black';
+UPDATE products SET stock = 45 WHERE name = 'Kaos Polos Black'; -- WHERE bukan key
 SET SQL_SAFE_UPDATES = 1; -- nyalakan lagi
 ```
 
@@ -170,10 +173,10 @@ Cara yang lebih baik: ubah query supaya memakai primary key. Cari id-nya dulu, l
 2. Jalankan di dalam **transaksi**. Transaksi membuat perubahan belum permanen sampai kita bilang `COMMIT`. Cek hasilnya dulu, baru `COMMIT` (atau `ROLLBACK` untuk membatalkan kalau salah).
 
 ```sql
-START TRANSACTION;
-DELETE FROM guestbooks WHERE email = 'eko@gmail.com';
-SELECT * FROM guestbooks;    -- cek
-ROLLBACK;                    -- atau COMMIT kalau sudah benar
+START TRANSACTION;           -- mulai transaksi: perubahan belum permanen
+DELETE FROM guestbooks WHERE email = 'eko@gmail.com'; -- hapus pesan dari email ini
+SELECT * FROM guestbooks;    -- cek apakah hasilnya sudah benar
+ROLLBACK;                    -- batalkan semua; pakai COMMIT kalau sudah benar
 ```
 
 3. Perhatikan pesan `N row(s) affected` (jumlah baris yang kena). Kalau angkanya jauh dari perkiraan, rollback.

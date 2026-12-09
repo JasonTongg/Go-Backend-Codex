@@ -4,6 +4,8 @@ For example: we want to see **every product**, and next to each product the aver
 
 ## `GROUP BY` vs window function
 
+The two queries below compute the same average price in two different ways:
+
 ```sql
 -- GROUP BY: one row per category
 SELECT category_id, AVG(price) FROM products GROUP BY category_id;
@@ -32,7 +34,7 @@ category_id | AVG(price)         id | name   | category_id | price | avg_categor
 A window function is always written with `OVER (...)`. What goes inside `OVER` decides which rows take part in the calculation.
 
 ```sql
-function() OVER (
+function() OVER (                 -- the window function, e.g. SUM() or RANK()
     PARTITION BY group_column     -- optional: compute separately per group
     ORDER BY order_column         -- optional: order inside the group
     ROWS BETWEEN ... AND ...      -- optional: row range (frame)
@@ -56,10 +58,11 @@ Notes:
 All three give each row a position number (a rank). The difference is how they handle **equal values** (ties).
 
 ```sql
+-- rank payments from the largest amount, three ways
 SELECT id, amount,
-       ROW_NUMBER() OVER (ORDER BY amount DESC) AS row_num,
-       RANK()       OVER (ORDER BY amount DESC) AS rnk,
-       DENSE_RANK() OVER (ORDER BY amount DESC) AS dense_rnk
+       ROW_NUMBER() OVER (ORDER BY amount DESC) AS row_num,    -- always 1, 2, 3, 4
+       RANK()       OVER (ORDER BY amount DESC) AS rnk,        -- ties share a number, then skip
+       DENSE_RANK() OVER (ORDER BY amount DESC) AS dense_rnk   -- ties share a number, no skip
 FROM payments;
 ```
 
@@ -104,11 +107,13 @@ It takes two steps:
 Because a window function cannot be used in `WHERE`, step 1 is wrapped in a CTE (`WITH ranked AS ...`) first, then step 2 filters the result:
 
 ```sql
+-- the 2 most expensive products in each category
 WITH ranked AS (
+    -- step 1: number rows per category, most expensive = 1
     SELECT p.*, ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC) AS rn
     FROM products p
 )
-SELECT * FROM ranked WHERE rn <= 2;
+SELECT * FROM ranked WHERE rn <= 2;  -- step 2: keep numbers 1 and 2
 ```
 
 Replace `ROW_NUMBER` with `DENSE_RANK` if all products with the same price must be included. With `ROW_NUMBER`, if 3 products share the top price, only 2 are returned.
@@ -122,10 +127,11 @@ Regular aggregate functions (`SUM`, `AVG`, `MIN`, `MAX`, `COUNT`) can also be us
 Every payment is still shown, plus the total of all payments for the same merchant:
 
 ```sql
+-- every payment, plus the total of all its merchant's payments
 SELECT p.id, m.name, p.amount,
        SUM(p.amount) OVER (PARTITION BY p.merchant_id) AS merchant_total
 FROM payments p
-JOIN merchants m ON m.id = p.merchant_id;
+JOIN merchants m ON m.id = p.merchant_id;  -- get the merchant name
 ```
 
 ### Difference from the group average
@@ -133,8 +139,10 @@ JOIN merchants m ON m.id = p.merchant_id;
 Example: how far each product's price is from its category average. The average is computed in a subquery first, then subtracted outside:
 
 ```sql
+-- how far each product's price is from its category average
 SELECT *, price - avg_category_price AS difference
 FROM (
+    -- first put the category average on every row
     SELECT *, AVG(price) OVER (PARTITION BY category_id) AS avg_category_price
     FROM products
 ) AS p;
@@ -142,7 +150,10 @@ FROM (
 
 ### Group min and max
 
+The highest and lowest price of the category can also be attached to every product:
+
 ```sql
+-- the category's highest and lowest price next to every product
 SELECT *,
        MAX(price) OVER (PARTITION BY category_id) AS max_category_price,
        MIN(price) OVER (PARTITION BY category_id) AS min_category_price
@@ -154,6 +165,7 @@ FROM products;
 A **running total** is a total that keeps growing from row to row, like the balance in a bank book. Example: each user's total spending up to their n-th order.
 
 ```sql
+-- each user's running spending total, by order date
 SELECT id, user_id, ordered_at, total_amount,
        SUM(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at) AS user_running_total
 FROM orders
@@ -161,6 +173,8 @@ WHERE status = 'PAID';
 ```
 
 As soon as there is an `ORDER BY` inside `OVER`, `SUM` becomes cumulative: it adds up from the first row to the current row.
+
+Example result for one user:
 
 ```text
 ordered_at | total_amount | user_running_total
@@ -204,6 +218,7 @@ GROUP BY status;
 They are for comparing a row with the rows near it, for example "how much does this payment differ from the previous payment of the same merchant".
 
 ```sql
+-- compare each payment with the payments before and after it
 SELECT id, merchant_id, amount, created_at,
        LAG(amount)  OVER (PARTITION BY merchant_id ORDER BY created_at) AS previous_amount,
        LEAD(amount) OVER (PARTITION BY merchant_id ORDER BY created_at) AS next_amount,
@@ -218,11 +233,12 @@ Example: monthly revenue growth. This month's revenue minus last month's revenue
 
 ```sql
 -- monthly revenue growth in percent
-WITH monthly AS (
+WITH monthly AS (    -- total successful revenue per month
     SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, SUM(amount) AS revenue
     FROM payments WHERE status = 'success'
     GROUP BY month
 )
+-- (this month - last month) / last month * 100
 SELECT month, revenue,
        ROUND((revenue - LAG(revenue) OVER (ORDER BY month))
              / LAG(revenue) OVER (ORDER BY month) * 100, 2) AS growth_pct
@@ -267,11 +283,12 @@ So `ROWS BETWEEN 2 PRECEDING AND CURRENT ROW` means "from 2 rows before up to th
 When the same `OVER (...)` definition is used many times, write it once in a `WINDOW` clause, give it a name, then use the name:
 
 ```sql
+-- two rankings that share the same window definition
 SELECT id, amount,
        ROW_NUMBER() OVER w AS rn,
        RANK()       OVER w AS rnk
 FROM payments
-WINDOW w AS (PARTITION BY merchant_id ORDER BY amount DESC);
+WINDOW w AS (PARTITION BY merchant_id ORDER BY amount DESC);  -- window definition named w
 ```
 
 The result is the same as writing `OVER (PARTITION BY merchant_id ORDER BY amount DESC)` twice, just tidier.

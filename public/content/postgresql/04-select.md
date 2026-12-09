@@ -11,8 +11,9 @@ Dasar `SELECT` di PostgreSQL sama dengan MySQL. Bab ini hanya membahas yang berb
 **Alias** adalah nama lain untuk kolom atau tabel di hasil query.
 
 ```sql
+-- tampilkan kolom dengan nama lain (alias) di hasil
 SELECT id, name AS nama, price AS "Harga Jual" FROM products;
-SELECT p.id, p.name FROM products p WHERE p.id = 1;
+SELECT p.id, p.name FROM products p WHERE p.id = 1;  -- p = alias pendek untuk tabel products
 ```
 
 **Jebakan:** kalau alias mengandung spasi atau huruf besar, pakai tanda kutip **ganda** (`"Harga Jual"`), bukan tunggal. Alasannya, alias adalah nama (identifier), dan di PostgreSQL nama memakai kutip ganda. `AS 'Harga'` error di PostgreSQL, padahal di MySQL boleh.
@@ -52,6 +53,7 @@ Kalau ingin tidak peka, ada dua cara: ubah keduanya jadi huruf kecil dengan `low
 Masalahnya: user mendaftar dengan `budi@gmail.com`, lalu user lain mendaftar dengan `Budi@Gmail.com`. Di PostgreSQL, dua teks itu dianggap beda, jadi `UNIQUE` biasa membiarkan keduanya masuk. Solusinya, buat unique index pada versi huruf kecilnya:
 
 ```sql
+-- email unik tanpa peduli huruf besar-kecil
 CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email));
 SELECT * FROM users WHERE lower(email) = lower('Budi@Gmail.com');  -- memakai index di atas
 ```
@@ -89,9 +91,10 @@ Untuk membandingkan dua kolom yang mungkin berisi NULL, pakai `IS [NOT] DISTINCT
 Mengurutkan hasil. Cara tulisnya sama dengan MySQL, plus bisa mengatur di mana NULL diletakkan:
 
 ```sql
-SELECT * FROM products ORDER BY price DESC, id;
-SELECT * FROM products ORDER BY category NULLS FIRST;  -- atur posisi NULL
-SELECT * FROM products ORDER BY category DESC NULLS LAST;
+SELECT * FROM products ORDER BY price DESC, id;        -- urutkan dari termahal, lalu id
+SELECT * FROM products ORDER BY category NULLS FIRST;  -- NULL ditaruh paling awal
+SELECT * FROM products ORDER BY category DESC NULLS LAST;  -- kategori Z-A, NULL di akhir
+-- urutkan pakai alias nilai (harga x stok), terbesar dulu
 SELECT name, price * stock AS nilai FROM products ORDER BY nilai DESC;
 ```
 
@@ -110,13 +113,13 @@ Yang sering mengejutkan adalah **posisi NULL**. PostgreSQL menganggap NULL sebag
 Membatasi jumlah baris, misalnya untuk pagination (halaman 1, halaman 2, ...).
 
 ```sql
-SELECT * FROM payments ORDER BY amount DESC LIMIT 3;
-SELECT * FROM payments ORDER BY id LIMIT 3 OFFSET 3;
+SELECT * FROM payments ORDER BY amount DESC LIMIT 3;  -- 3 pembayaran terbesar
+SELECT * FROM payments ORDER BY id LIMIT 3 OFFSET 3;  -- halaman 2: lewati 3, ambil 3
 
--- standar SQL
+-- halaman 2 dengan cara tulis standar SQL
 SELECT * FROM payments ORDER BY id OFFSET 3 ROWS FETCH FIRST 3 ROWS ONLY;
 
--- ikutkan yang seri di posisi terakhir (PG 13+)
+-- top 3, ikutkan juga yang seri di posisi ke-3 (PG 13+)
 SELECT * FROM payments ORDER BY amount DESC FETCH FIRST 3 ROWS WITH TIES;
 ```
 
@@ -132,8 +135,8 @@ SELECT * FROM payments ORDER BY amount DESC FETCH FIRST 3 ROWS WITH TIES;
 `DISTINCT` menghapus baris yang sama persis, sama seperti di MySQL:
 
 ```sql
-SELECT DISTINCT category FROM products;
-SELECT COUNT(DISTINCT customer_id) FROM payments;
+SELECT DISTINCT category FROM products;  -- daftar kategori tanpa duplikat
+SELECT COUNT(DISTINCT customer_id) FROM payments;  -- jumlah customer berbeda yang pernah bayar
 ```
 
 ### `DISTINCT ON`: satu baris per kelompok
@@ -142,14 +145,14 @@ Masalah yang sering muncul: "ambil payment **terakhir** dari setiap customer" at
 
 ```sql
 -- payment terakhir setiap customer
-SELECT DISTINCT ON (customer_id) customer_id, id, amount, created_at
+SELECT DISTINCT ON (customer_id) customer_id, id, amount, created_at  -- satu baris per customer
 FROM payments
-ORDER BY customer_id, created_at DESC;
+ORDER BY customer_id, created_at DESC;  -- terbaru di atas, jadi itu yang diambil
 
 -- produk termahal di setiap kategori
-SELECT DISTINCT ON (category) category, name, price
+SELECT DISTINCT ON (category) category, name, price  -- satu baris per kategori
 FROM products
-ORDER BY category, price DESC;
+ORDER BY category, price DESC;  -- termahal di atas, jadi itu yang diambil
 ```
 
 Cara baca contoh pertama:

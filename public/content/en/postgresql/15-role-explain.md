@@ -10,18 +10,18 @@ In PostgreSQL, **users and groups are both called roles**. There is only one dif
 Analogy: the `readonly` role is like a "report staff" job title at an office. The job title itself can't log in. But anyone who is given that title automatically gets all of its access rights.
 
 ```sql
-CREATE ROLE app LOGIN PASSWORD 'strong-password';
+CREATE ROLE app LOGIN PASSWORD 'strong-password';   -- create user app, allowed to log in
 CREATE USER app PASSWORD 'strong-password';         -- same as the line above (LOGIN is automatic)
 CREATE ROLE readonly NOLOGIN;                        -- a "group" role that collects privileges
 
-ALTER ROLE app PASSWORD 'new-password';
-ALTER ROLE app VALID UNTIL '2027-01-01';
-ALTER ROLE app CONNECTION LIMIT 20;
-DROP ROLE app;
+ALTER ROLE app PASSWORD 'new-password';              -- change the password
+ALTER ROLE app VALID UNTIL '2027-01-01';             -- the password stops working after this date
+ALTER ROLE app CONNECTION LIMIT 20;                  -- at most 20 connections at the same time
+DROP ROLE app;                                       -- delete the role
 
 \du                                                  -- psql: list roles
-SELECT rolname, rolsuper, rolcanlogin FROM pg_roles;
-SELECT current_user;
+SELECT rolname, rolsuper, rolcanlogin FROM pg_roles; -- all roles: superuser? can log in?
+SELECT current_user;                                 -- the role you are using right now
 ```
 
 **Different from MySQL:** in MySQL, a user is tied to a host, e.g. `'app'@'%'` and `'app'@'localhost'` can be two different users. In PostgreSQL, a role is **not** tied to a host. The "where may it connect from" setting lives in the `pg_hba.conf` file instead.
@@ -43,11 +43,11 @@ Each line is one rule. Rules are read **from top to bottom**, and **the first ru
 
 ```text
 # TYPE   DATABASE   USER     ADDRESS          METHOD
-local    all        all                       scram-sha-256
-host     all        all      127.0.0.1/32     scram-sha-256
-host     all        all      ::1/128          scram-sha-256
-host     belajar    app      10.0.0.0/24      scram-sha-256
-host     all        all      0.0.0.0/0        reject
+local    all        all                       scram-sha-256   # same machine: password required
+host     all        all      127.0.0.1/32     scram-sha-256   # localhost IPv4: password required
+host     all        all      ::1/128          scram-sha-256   # localhost IPv6: password required
+host     belajar    app      10.0.0.0/24      scram-sha-256   # app from the internal network
+host     all        all      0.0.0.0/0        reject          # everything else: rejected
 ```
 
 How to read the example above, line by line:
@@ -91,27 +91,28 @@ If one layer is missing, the user is still refused even when the other layers ar
 
 ```sql
 -- application user: CRUD in the public schema
-GRANT CONNECT ON DATABASE belajar TO app;
-GRANT USAGE ON SCHEMA public TO app;
+GRANT CONNECT ON DATABASE belajar TO app;                  -- may connect to the belajar database
+GRANT USAGE ON SCHEMA public TO app;                       -- may enter the public schema
+-- may read, add, change, and delete data in every table that exists now
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app;      -- needed for SERIAL columns
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO app;    -- may call every function
 
 -- tables created LATER also get privileges automatically
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app;   -- for new tables
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
-    GRANT USAGE, SELECT ON SEQUENCES TO app;
+    GRANT USAGE, SELECT ON SEQUENCES TO app;                 -- for new sequences
 
 -- a read-only role, then grant it to a user
-GRANT USAGE ON SCHEMA public TO readonly;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO readonly;
-GRANT readonly TO report_user;
+GRANT USAGE ON SCHEMA public TO readonly;                  -- the readonly role may enter the schema
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO readonly;   -- and may only read the tables
+GRANT readonly TO report_user;                             -- report_user gets all readonly privileges
 
 -- specific columns
-GRANT SELECT (id, name, price) ON products TO report_user;
+GRANT SELECT (id, name, price) ON products TO report_user;  -- may read only these 3 columns
 
-REVOKE DELETE ON ALL TABLES IN SCHEMA public FROM app;
+REVOKE DELETE ON ALL TABLES IN SCHEMA public FROM app;      -- take away app's delete privilege
 \dp products                                        -- psql: show table privileges
 ```
 
@@ -127,7 +128,8 @@ Things that are often missed when moving from MySQL:
 **Row Level Security (RLS)** limits **which rows** each user may see. For example, user 5 may only see their own orders, even if the query is `SELECT * FROM orders` with no `WHERE`. PostgreSQL adds the filter from the policy automatically.
 
 ```sql
-ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;   -- turn on per-row restrictions for orders
+-- policy: a user only sees orders with their own user_id
 CREATE POLICY orders_owner ON orders
     USING (user_id = current_setting('app.user_id', true)::bigint);  -- true: NULL if never set, instead of an error
 -- the application runs: SET app.user_id = '5'; then SELECT * FROM orders only sees user 5's orders
@@ -141,8 +143,10 @@ CREATE POLICY orders_owner ON orders
 Different from MySQL: MySQL's `EXPLAIN` shows a **table**. PostgreSQL's `EXPLAIN` shows a **plan tree**: nested steps, marked by indentation. How to read it: start from the **most deeply indented** part, because that step runs first, and its result moves up to the step above it.
 
 ```sql
-EXPLAIN SELECT * FROM products WHERE name = 'Mouse Wireless';
+EXPLAIN SELECT * FROM products WHERE name = 'Mouse Wireless';  -- show the plan, the query does not run
 ```
+
+The result is PostgreSQL's plan for that query:
 
 ```text
 Seq Scan on products  (cost=0.00..1.07 rows=1 width=72)
@@ -175,9 +179,12 @@ The `cost` number has no time unit. It is for **comparing**: a plan with a lower
 Plain `EXPLAIN` only shows **estimates**. `EXPLAIN ANALYZE` actually runs the query and shows **real numbers** (real time and real row counts). `BUFFERS` adds how many data pages were read.
 
 ```sql
+-- really run the query, show the time, row counts, and pages read
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM payments WHERE merchant_id = 1 AND status = 'success';
 ```
+
+A sample result, with both estimated and actual numbers:
 
 ```text
 Index Scan using idx_payments_merchant_status on payments
@@ -227,6 +234,7 @@ PostgreSQL chooses a plan based on **statistics**, i.e. a summary of the table's
 ```sql
 ANALYZE payments;                  -- update statistics for the optimizer (autovacuum also does this)
 VACUUM (ANALYZE) payments;         -- clean up dead row versions + statistics
+-- tables with the most dead rows, and when they were last vacuumed
 SELECT relname, n_live_tup, n_dead_tup, last_autovacuum
 FROM pg_stat_user_tables ORDER BY n_dead_tup DESC;
 
@@ -244,6 +252,7 @@ There are three main tools:
 - The **`pg_stat_statements`** extension: collects statistics for all queries (total time, average, number of calls). The query below shows the 10 queries that use the most time in total.
 
 ```sql
+-- the 10 queries with the highest total time, with their average
 SELECT query, calls, round(mean_exec_time::numeric, 2) AS avg_ms, round(total_exec_time::numeric) AS total_ms
 FROM pg_stat_statements
 ORDER BY total_exec_time DESC

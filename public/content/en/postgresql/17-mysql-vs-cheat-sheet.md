@@ -114,18 +114,21 @@ Commands that start with `\` are special psql commands (PostgreSQL's command-lin
 
 ### Tables
 
+A sample table with the most commonly used column types:
+
 ```sql
+-- create a sample table with the usual columns
 CREATE TABLE t (
-    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,   -- id filled in automatically
     name       TEXT NOT NULL,
-    price      NUMERIC(12,2) NOT NULL CHECK (price > 0),
-    tags       TEXT[] NOT NULL DEFAULT '{}',
-    metadata   JSONB NOT NULL DEFAULT '{}',
-    parent_id  BIGINT REFERENCES parent (id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    price      NUMERIC(12,2) NOT NULL CHECK (price > 0),          -- money, must be above 0
+    tags       TEXT[] NOT NULL DEFAULT '{}',                      -- text array, empty at first
+    metadata   JSONB NOT NULL DEFAULT '{}',                       -- free-form JSON data
+    parent_id  BIGINT REFERENCES parent (id) ON DELETE CASCADE,   -- deleted along with its parent
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),                -- creation time, with time zone
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_t_parent ON t (parent_id);
+CREATE INDEX idx_t_parent ON t (parent_id);   -- index for the FK (not created automatically)
 ```
 
 | Task | Syntax |
@@ -200,24 +203,30 @@ CREATE INDEX idx_t_parent ON t (parent_id);
 
 ### Functions, procedures, triggers
 
+A short skeleton of a function, procedure, trigger, and materialized view:
+
 ```sql
+-- function that returns p * 2 and rejects negative numbers
 CREATE OR REPLACE FUNCTION f(p INT) RETURNS INT LANGUAGE plpgsql AS $$
-DECLARE v INT := 0;
+DECLARE v INT := 0;                                               -- local variable, starts at 0
 BEGIN
-    IF p < 0 THEN RAISE EXCEPTION 'p is negative: %', p; END IF;
-    RETURN p * 2;
+    IF p < 0 THEN RAISE EXCEPTION 'p is negative: %', p; END IF;  -- error if p is negative
+    RETURN p * 2;                                                 -- the function's result
 END; $$;
 
+-- procedure: run with CALL, not inside a SELECT
 CREATE OR REPLACE PROCEDURE sp(p INT) LANGUAGE plpgsql AS $$ BEGIN ... END; $$;
-CALL sp(1);
+CALL sp(1);                                  -- run the procedure
 
+-- trigger function that fills in updated_at automatically
 CREATE OR REPLACE FUNCTION trg_fn() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN NEW.updated_at := now(); RETURN NEW; END; $$;
+BEGIN NEW.updated_at := now(); RETURN NEW; END; $$;   -- set the current time, then save the row
+-- attach trg_fn before every UPDATE on table t
 CREATE TRIGGER trg BEFORE UPDATE ON t FOR EACH ROW EXECUTE FUNCTION trg_fn();
 
-CREATE MATERIALIZED VIEW mv AS SELECT ...;
+CREATE MATERIALIZED VIEW mv AS SELECT ...;   -- store a query result like a table
 CREATE UNIQUE INDEX ON mv (id);              -- required for CONCURRENTLY
-REFRESH MATERIALIZED VIEW CONCURRENTLY mv;
+REFRESH MATERIALIZED VIEW CONCURRENTLY mv;   -- update its contents without blocking readers
 ```
 
 ### Roles and performance

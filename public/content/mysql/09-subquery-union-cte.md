@@ -58,7 +58,7 @@ SELECT c.*
 FROM customers c
 WHERE EXISTS (
     SELECT 1 FROM payments p
-    WHERE p.customer_id = c.id AND p.status = 'success'
+    WHERE p.customer_id = c.id AND p.status = 'success'  -- bayar sukses milik customer ini
 );
 
 -- customer yang belum pernah bayar
@@ -88,6 +88,7 @@ Hasil sebuah query juga bisa dipakai seolah-olah **tabel**, lalu di-query lagi. 
 Contoh di bawah: gabungkan dulu semua email dari dua tabel, lalu hitung berapa kali setiap email muncul.
 
 ```sql
+-- hitung berapa kali setiap email muncul di kedua tabel
 SELECT ue.email, COUNT(*) AS total
 FROM (
     SELECT email FROM guestbooks
@@ -106,7 +107,7 @@ Derived table berguna untuk memakai hasil window function atau agregat sebagai t
 Ada satu batasan khas MySQL: saat meng-update atau menghapus sebuah tabel, subquery di dalamnya **tidak boleh** membaca tabel yang sama secara langsung.
 
 ```sql
--- MySQL tidak mengizinkan subquery membaca tabel yang sama yang sedang di-update:
+-- hapus produk di bawah rata-rata: DITOLAK, subquery membaca tabel yang sama
 DELETE FROM products WHERE price < (SELECT AVG(price) FROM products);
 -- Error 1093: You can't specify target table 'products' for update in FROM clause
 
@@ -163,13 +164,15 @@ Kalau query punya subquery bertumpuk, membacanya jadi susah: harus dari dalam ke
 Analoginya seperti resep masakan: "siapkan bumbu dulu (langkah 1), lalu masak dengan bumbu tadi (langkah 2)". Dibaca berurutan dari atas ke bawah.
 
 ```sql
-WITH merchant_success AS (
+-- merchant dengan total pembayaran sukses di atas 3000
+WITH merchant_success AS (           -- langkah 1: rekap bayar sukses per merchant
     SELECT m.id, m.name, COUNT(p.id) AS success_count, SUM(p.amount) AS success_amount
     FROM merchants m
-    JOIN payments p ON p.merchant_id = m.id
+    JOIN payments p ON p.merchant_id = m.id  -- pasangkan pembayaran dengan merchant-nya
     WHERE p.status = 'success'
     GROUP BY m.id, m.name
 )
+-- langkah 2: ambil merchant yang totalnya di atas 3000
 SELECT *
 FROM merchant_success
 WHERE success_amount > 3000
@@ -181,16 +184,18 @@ Cara membacanya: langkah 1, hitung jumlah dan total pembayaran sukses per mercha
 Bisa juga beberapa CTE sekaligus, dipisah koma. CTE berikutnya boleh memakai CTE sebelumnya:
 
 ```sql
+-- 3 user dengan total belanja terbesar
 WITH
-paid AS (
+paid AS (                -- total belanja yang sudah dibayar per user
     SELECT user_id, SUM(total_amount) AS spent FROM orders WHERE status = 'PAID' GROUP BY user_id
 ),
-ranked AS (
+ranked AS (              -- beri peringkat, belanja terbesar = 1
     SELECT user_id, spent, RANK() OVER (ORDER BY spent DESC) AS rnk FROM paid
 )
+-- ambil 3 teratas dan tampilkan nama user-nya
 SELECT u.name, r.spent
 FROM ranked r
-JOIN users u ON u.id = r.user_id
+JOIN users u ON u.id = r.user_id  -- ambil nama dari tabel users
 WHERE r.rnk <= 3;
 ```
 
@@ -216,25 +221,28 @@ CTE rekursif adalah CTE yang **memanggil dirinya sendiri**. Dipakai untuk data b
 ```sql
 -- deret tanggal 1–7 Maret (berguna untuk laporan harian yang tidak boleh bolong)
 WITH RECURSIVE dates AS (
-    SELECT DATE('2026-03-01') AS d
+    SELECT DATE('2026-03-01') AS d                           -- titik awal: 1 Maret
     UNION ALL
-    SELECT d + INTERVAL 1 DAY FROM dates WHERE d < '2026-03-07'
+    SELECT d + INTERVAL 1 DAY FROM dates WHERE d < '2026-03-07'  -- tambah 1 hari s.d. 7 Maret
 )
+-- revenue per tanggal, 0 kalau hari itu tidak ada order
 SELECT dates.d, COALESCE(SUM(o.total_amount), 0) AS revenue
 FROM dates
+-- LEFT JOIN supaya tanggal tanpa order tetap muncul
 LEFT JOIN orders o ON DATE(o.ordered_at) = dates.d AND o.status = 'PAID'
 GROUP BY dates.d
 ORDER BY dates.d;
 
 -- semua sub-kategori dari kategori 1
 WITH RECURSIVE tree AS (
-    SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1
+    SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1  -- titik awal
     UNION ALL
+    -- ambil anak dari kategori yang sudah ditemukan, tingkat + 1
     SELECT c.id, c.name, c.parent_id, t.depth + 1
     FROM categories c
-    JOIN tree t ON c.parent_id = t.id
+    JOIN tree t ON c.parent_id = t.id  -- induknya ada di hasil sebelumnya
 )
-SELECT * FROM tree;
+SELECT * FROM tree;                    -- tampilkan seluruh pohon kategori
 ```
 
 Cara kerjanya dua bagian:
@@ -242,7 +250,7 @@ Cara kerjanya dua bagian:
 1. Bagian sebelum `UNION ALL` adalah titik awal (*anchor*). Dijalankan sekali.
 2. Bagian setelah `UNION ALL` dijalankan **berulang**, setiap kali memakai baris yang dihasilkan putaran sebelumnya. Pengulangan berhenti saat tidak ada baris baru lagi.
 
-Contoh deret tanggal:
+Contoh deret tanggal, baris yang dihasilkan di setiap putaran:
 
 ```text
 anchor     → 2026-03-01

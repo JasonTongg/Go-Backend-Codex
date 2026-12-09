@@ -34,10 +34,10 @@ The three main commands:
 - `ROLLBACK`: cancel all changes since `START TRANSACTION`.
 
 ```sql
-START TRANSACTION;   -- or BEGIN
+START TRANSACTION;   -- start the transaction package (or BEGIN)
 
-UPDATE merchants SET balance = balance - 100 WHERE id = 1;
-UPDATE merchants SET balance = balance + 100 WHERE id = 2;
+UPDATE merchants SET balance = balance - 100 WHERE id = 1;  -- take 100 from merchant 1
+UPDATE merchants SET balance = balance + 100 WHERE id = 2;  -- give 100 to merchant 2
 
 COMMIT;              -- save permanently
 -- or
@@ -48,11 +48,12 @@ Try it yourself: insert data, look at it, then cancel.
 
 ```sql
 -- try an insert, then undo it
-START TRANSACTION;
+START TRANSACTION;  -- start a transaction
+-- add one test payment
 INSERT INTO payments (merchant_id, customer_id, reference, amount) VALUES (1, 1, 'PAY-TEST', 1000);
-SELECT * FROM payments WHERE reference = 'PAY-TEST'; -- visible in this session
-ROLLBACK;
-SELECT * FROM payments WHERE reference = 'PAY-TEST'; -- gone
+SELECT * FROM payments WHERE reference = 'PAY-TEST'; -- check: new row visible in this session
+ROLLBACK;           -- undo the insert
+SELECT * FROM payments WHERE reference = 'PAY-TEST'; -- check again: the row is gone
 ```
 
 Until it is committed, the new data is only visible in the session (connection) that created it. After `ROLLBACK`, it is gone as if it never existed.
@@ -62,7 +63,7 @@ Until it is committed, the new data is only visible in the session (connection) 
 By default `autocommit = 1`. That means every statement written **outside** `START TRANSACTION` is committed on its own right away. So a normal `UPDATE` without a transaction is saved permanently at once and cannot be rolled back.
 
 ```sql
-SELECT @@autocommit;
+SELECT @@autocommit;  -- see the autocommit setting: 1 = on, 0 = off
 SET autocommit = 0;  -- every statement waits for a manual COMMIT/ROLLBACK (rarely used)
 ```
 
@@ -71,9 +72,9 @@ SET autocommit = 0;  -- every statement waits for a manual COMMIT/ROLLBACK (rare
 A **savepoint** is a checkpoint in the middle of a transaction, like a "save game". If something goes wrong, you can go back to that point without cancelling the whole transaction.
 
 ```sql
-START TRANSACTION;
-INSERT INTO orders (user_id, total_amount) VALUES (2, 100000);
-SAVEPOINT after_order;
+START TRANSACTION;                                              -- start a transaction
+INSERT INTO orders (user_id, total_amount) VALUES (2, 100000);  -- create a new order
+SAVEPOINT after_order;                                          -- mark a checkpoint here
 
 INSERT INTO order_details (...) VALUES (...);  -- e.g. it fails / is wrong
 ROLLBACK TO SAVEPOINT after_order;              -- undo only the details
@@ -127,14 +128,17 @@ Both requests read stock 1 before either had a chance to reduce it, so both thin
 
 ### The fix: lock the row when reading it
 
-```sql
-START TRANSACTION;
+Wrap the read-check-change steps in one transaction, and read the stock with `FOR UPDATE`:
 
+```sql
+START TRANSACTION;  -- start a transaction
+
+-- read the stock and lock the row until COMMIT
 SELECT stock FROM products WHERE id = 1 FOR UPDATE;   -- the second request waits here
 
 -- the application checks: stock >= quantity?
-UPDATE products SET stock = stock - 2 WHERE id = 1;
-INSERT INTO orders (...) VALUES (...);
+UPDATE products SET stock = stock - 2 WHERE id = 1;  -- reduce the stock
+INSERT INTO orders (...) VALUES (...);               -- record the order
 
 COMMIT;  -- lock released, only now does the second request read the reduced stock
 ```
@@ -165,10 +169,11 @@ Other uses: deducting a wallet balance, using a coupon that can only be used onc
 
 ```sql
 -- a worker takes 1 job not yet taken by another worker
-START TRANSACTION;
+START TRANSACTION;  -- start a transaction
+-- take the oldest pending job, skipping jobs locked by other workers
 SELECT id FROM jobs WHERE status = 'pending' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED;
-UPDATE jobs SET status = 'processing' WHERE id = ?;
-COMMIT;
+UPDATE jobs SET status = 'processing' WHERE id = ?;  -- mark that job as being processed
+COMMIT;             -- save and release the lock
 ```
 
 ### An alternative without `SELECT ... FOR UPDATE`: a conditional update
@@ -176,6 +181,7 @@ COMMIT;
 For simple cases, one `UPDATE` with a condition is enough. A single `UPDATE` statement is already atomic (it cannot be interrupted halfway):
 
 ```sql
+-- reduce stock by 2, but only if there is still enough
 UPDATE products SET stock = stock - 2 WHERE id = 1 AND stock >= 2;
 -- affected rows = 1 → success; 0 → not enough stock
 ```
@@ -222,9 +228,11 @@ The three read problems that can happen:
 | `REPEATABLE READ` (**InnoDB default**) | no | no | mostly prevented |
 | `SERIALIZABLE` | no | no | no |
 
+How to see and change the isolation level for the current connection:
+
 ```sql
-SELECT @@transaction_isolation;
-SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
+SELECT @@transaction_isolation;                          -- see the isolation level in use now
+SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;  -- switch this connection to READ COMMITTED
 ```
 
 **What to remember about the default level (`REPEATABLE READ`):** inside one transaction, a plain `SELECT` always sees the same snapshot (photo), taken when the first `SELECT` ran. Changes committed by other transactions after that are not visible.
@@ -237,15 +245,15 @@ The easiest way to understand locks is to try them. Open two tabs in MySQL Workb
 
 ```sql
 -- Session A
-START TRANSACTION;
-UPDATE merchants SET balance = balance + 10 WHERE id = 1;
+START TRANSACTION;                                         -- start a transaction
+UPDATE merchants SET balance = balance + 10 WHERE id = 1;  -- change balance; row id=1 is now locked
 -- not committed yet
 
 -- Session B
-UPDATE merchants SET balance = balance + 20 WHERE id = 1;  -- hangs (waiting)
+UPDATE merchants SET balance = balance + 20 WHERE id = 1;  -- same row: hangs (waiting)
 
 -- Session A
-COMMIT;    -- session B continues immediately
+COMMIT;    -- save and release the lock; session B continues immediately
 ```
 
 Notice: the `UPDATE` in session B does not finish (it hangs) until session A runs `COMMIT`.

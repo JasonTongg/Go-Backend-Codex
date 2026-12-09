@@ -8,7 +8,7 @@ This chapter covers two things attached to a table:
 A **primary key** is the column (or set of columns) that uniquely identifies each row. Like an ID card number: everyone has one, and no two people share the same number.
 
 ```sql
--- single column
+-- single column: an auto-increasing number that identifies the row
 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY
 
 -- composite primary key: the combination of columns must be unique
@@ -29,15 +29,18 @@ CREATE TABLE order_details (
 `UNIQUE` makes sure values in a column don't repeat. The difference from a primary key: a table can have many `UNIQUE` columns, and they may be NULL. The most common example: a user's email.
 
 ```sql
+-- a customers table where an email cannot repeat
 CREATE TABLE customers (
     id    INT NOT NULL AUTO_INCREMENT,
     email VARCHAR(100) NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY email_unique (email)
+    UNIQUE KEY email_unique (email)    -- reject an email that is already registered
 );
 
-email VARCHAR(150) NOT NULL UNIQUE              -- short form
+email VARCHAR(150) NOT NULL UNIQUE              -- short form: UNIQUE right on the column
+-- add a unique rule to an existing table
 ALTER TABLE customers ADD CONSTRAINT email_unique UNIQUE (email);
+-- category names cannot repeat (through a unique index)
 CREATE UNIQUE INDEX idx_categories_name_unique ON categories(name);
 ```
 
@@ -50,15 +53,17 @@ CREATE UNIQUE INDEX idx_categories_name_unique ON categories(name);
 `CHECK` is a free-form rule that every row must satisfy. For example `amount > 0` so there are no zero or negative payments.
 
 ```sql
+-- reject payments with a zero/negative amount or a negative fee
 CREATE TABLE payments (
     amount DECIMAL(15,2) NOT NULL,
     fee    DECIMAL(15,2) NOT NULL DEFAULT 0,
-    CONSTRAINT chk_payment_amount CHECK (amount > 0),
-    CONSTRAINT chk_payment_fee    CHECK (fee >= 0)
+    CONSTRAINT chk_payment_amount CHECK (amount > 0),    -- amount must be more than 0
+    CONSTRAINT chk_payment_fee    CHECK (fee >= 0)       -- fee cannot be negative
 );
 
+-- add a rule: product price must be at least 1000
 ALTER TABLE products ADD CONSTRAINT price_check CHECK (price >= 1000);
-ALTER TABLE products DROP CHECK price_check;
+ALTER TABLE products DROP CHECK price_check;    -- remove the price_check rule
 ```
 
 > **Watch the version:** `CHECK` has only really been enforced since **MySQL 8.0.16**. In older versions, you can write `CHECK` but it is **silently ignored**, so bad data still gets in.
@@ -70,20 +75,24 @@ A **foreign key** (FK) is a column that points to a row in another table. A fore
 Example: the `wishlist` table has a `customer_id` column that points to `customers.id`. Here `customers` is the **parent**, `wishlist` is the **child**. With a foreign key, you cannot insert a wishlist for `customer_id = 99` if customer 99 does not exist.
 
 ```sql
+-- a wishlist can only point to products and customers that really exist
 CREATE TABLE wishlist (
     id          INT NOT NULL AUTO_INCREMENT,
     id_product  VARCHAR(10) NOT NULL,
     customer_id INT NOT NULL,
     PRIMARY KEY (id),
+    -- id_product must exist in products, customer_id must exist in customers
     CONSTRAINT fk_wishlist_product  FOREIGN KEY (id_product)  REFERENCES products (id),
     CONSTRAINT fk_wishlist_customer FOREIGN KEY (customer_id) REFERENCES customers (id)
 ) ENGINE = InnoDB;
 
+-- add an FK: deleting/changing a product deletes/changes its wishlists too
 ALTER TABLE wishlist
 ADD CONSTRAINT fk_wishlist_product FOREIGN KEY (id_product) REFERENCES products (id)
     ON DELETE CASCADE ON UPDATE CASCADE;
 
-ALTER TABLE wishlist DROP FOREIGN KEY fk_wishlist_product; -- MySQL 8.0.19+: DROP CONSTRAINT also works
+-- remove the foreign key (MySQL 8.0.19+: DROP CONSTRAINT also works)
+ALTER TABLE wishlist DROP FOREIGN KEY fk_wishlist_product;
 ```
 
 Requirements for creating a foreign key:
@@ -103,9 +112,14 @@ The question is: when a parent row is deleted, what happens to the child rows po
 | `CASCADE` | children are deleted / changed too | deleting an order → its order details are deleted too |
 | `SET NULL` | the FK column in the child becomes NULL (the column must allow NULL) | deleting a payment method → the payment stays, `payment_method_id` becomes NULL |
 
+The three actions written inside a `CREATE TABLE`:
+
 ```sql
+-- deleting an order deletes its order details too
 CONSTRAINT fk_order_details_orders   FOREIGN KEY (order_id)   REFERENCES orders(id)   ON DELETE CASCADE,
+-- a product still used in order details cannot be deleted
 CONSTRAINT fk_order_details_products FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
+-- deleting a payment method sets payment_method_id to NULL
 CONSTRAINT fk_payment_method FOREIGN KEY (payment_method_id) REFERENCES payment_methods(id) ON DELETE SET NULL
 ```
 
@@ -129,15 +143,17 @@ An **index** is like the index at the back of a book: instead of reading the boo
 
 The trade-off: every insert/update gets slightly slower (the index has to be updated too), and indexes take disk space.
 
-```sql
-CREATE INDEX idx_orders_status ON orders(status);
-ALTER TABLE products ADD INDEX name_index (name);
+How to create, list, and drop an index:
 
--- inside CREATE TABLE
+```sql
+CREATE INDEX idx_orders_status ON orders(status);      -- speed up finding orders by status
+ALTER TABLE products ADD INDEX name_index (name);      -- another way: index to find products by name
+
+-- inside CREATE TABLE: index for filtering/sorting by date
 INDEX idx_payment_created_at (created_at)
 
-SHOW INDEX FROM orders;
-DROP INDEX idx_orders_status ON orders;
+SHOW INDEX FROM orders;                    -- list the indexes on the orders table
+DROP INDEX idx_orders_status ON orders;    -- remove an index you no longer need
 ```
 
 ### Composite indexes and the leftmost prefix rule
@@ -145,6 +161,7 @@ DROP INDEX idx_orders_status ON orders;
 A **composite index** is one index that holds several columns at once, in a specific order.
 
 ```sql
+-- one index for filtering by merchant + status + a date range
 CREATE INDEX idx_payments_merchant_status_created
 ON payments (merchant_id, status, created_at);
 ```
@@ -181,6 +198,7 @@ How to confirm an index is really used: `EXPLAIN` (chapter 15).
 A fulltext index is for searching **words** in long text, such as product names and descriptions. Faster and smarter than `LIKE '%word%'` (which cannot use a normal index, see chapter 4).
 
 ```sql
+-- create a word-search index on product name and description
 ALTER TABLE products ADD FULLTEXT product_search (name, description);
 
 -- natural language: sorted by relevance
@@ -191,6 +209,7 @@ WHERE MATCH(name, description) AGAINST('sayuran' IN NATURAL LANGUAGE MODE);
 SELECT * FROM products
 WHERE MATCH(name, description) AGAINST('+mie -bakso' IN BOOLEAN MODE);
 
+-- find words starting with 'ayam' (ayam, ayamnya, ...)
 SELECT * FROM products
 WHERE MATCH(name, description) AGAINST('ayam*' IN BOOLEAN MODE);
 

@@ -21,16 +21,21 @@ Contoh "key duplikat": kalau disimpan `{"a": 1, "a": 2}`, `JSONB` hanya menyimpa
 
 Pakai `JSON` hanya kalau teks aslinya harus disimpan persis sampai ke spasinya. Contohnya payload webhook yang nanti dicek signature-nya, karena signature dihitung dari teks asli.
 
+Contoh tabel dengan kolom `JSONB`, lalu dua cara mengisinya:
+
 ```sql
+-- tabel payments dengan kolom metadata bertipe JSONB
 CREATE TABLE payments (
     id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     amount   NUMERIC(15,2) NOT NULL,
-    metadata JSONB NOT NULL DEFAULT '{}'
+    metadata JSONB NOT NULL DEFAULT '{}'   -- kalau tidak diisi, metadata jadi objek kosong
 );
 
+-- isi metadata dengan menulis teks JSON langsung
 INSERT INTO payments (amount, metadata)
 VALUES (1000, '{"source": "web", "campaign": "summer", "tags": ["promo", "new"], "customer": {"city": "Jakarta"}}');
 
+-- isi metadata dengan fungsi pembuat JSON, tanpa menulis teks JSON
 INSERT INTO payments (amount, metadata)
 VALUES (2500, jsonb_build_object('source', 'mobile', 'tags', jsonb_build_array('promo')));
 ```
@@ -53,11 +58,14 @@ Ada dua jenis operator, dan bedanya penting:
 
 `#>` dan `#>>` dipakai untuk mengambil nilai yang bertingkat sekaligus. `'{customer,city}'` artinya "masuk ke `customer`, lalu ambil `city`".
 
+Contoh mengambil beberapa nilai dari `metadata` sebagai kolom biasa:
+
 ```sql
+-- tampilkan isi metadata sebagai kolom-kolom biasa
 SELECT id,
        metadata ->> 'source'               AS source,
        metadata ->> 'campaign'             AS campaign,
-       metadata #>> '{customer,city}'      AS city,
+       metadata #>> '{customer,city}'      AS city,   -- ambil customer.city
        (metadata ->> 'discount')::numeric  AS discount   -- ->> selalu text, cast untuk hitungan
 FROM payments;
 ```
@@ -85,23 +93,24 @@ Ada beberapa cara mencari baris berdasarkan isi JSON:
 - `@?`: pencarian dengan SQL/JSON path (lanjutan, jarang dipakai).
 
 ```sql
--- key bernilai tertentu
+-- payment dengan campaign 'summer' (bandingkan satu key)
 SELECT * FROM payments WHERE metadata ->> 'campaign' = 'summer';
 
 -- @> "berisi": dokumen memuat potongan JSON ini (bisa memakai index GIN)
 SELECT * FROM payments WHERE metadata @> '{"campaign": "summer"}';
 SELECT * FROM payments WHERE metadata @> '{"tags": ["promo"]}';          -- array tags berisi "promo"
-SELECT * FROM payments WHERE metadata @> '{"customer": {"city": "Jakarta"}}';
+SELECT * FROM payments WHERE metadata @> '{"customer": {"city": "Jakarta"}}';   -- customer dari Jakarta
 
 -- ? : punya key (atau elemen array string)
-SELECT * FROM payments WHERE metadata ? 'campaign';
+SELECT * FROM payments WHERE metadata ? 'campaign';   -- punya key campaign
 SELECT * FROM payments WHERE metadata ?| ARRAY['campaign', 'coupon'];    -- punya salah satu
 SELECT * FROM payments WHERE metadata ?& ARRAY['source', 'campaign'];    -- punya semua
 SELECT * FROM payments WHERE metadata -> 'tags' ? 'promo';               -- array tags berisi "promo"
 
 -- SQL/JSON path (PG 12+)
+-- payment yang tags-nya berisi "promo"
 SELECT * FROM payments WHERE metadata @? '$.tags[*] ? (@ == "promo")';
-SELECT jsonb_path_query(metadata, '$.tags[*]') FROM payments;
+SELECT jsonb_path_query(metadata, '$.tags[*]') FROM payments;   -- ambil tiap elemen tags
 ```
 
 Cara membaca `@>`: `metadata @> '{"campaign": "summer"}'` artinya "apakah di dalam `metadata` ada `campaign` yang nilainya `summer`?". Key lain di `metadata` tidak dipedulikan.
@@ -123,16 +132,20 @@ Untuk mengubah sebagian isi JSON, tidak perlu menimpa seluruh dokumen. Ada opera
 | hapus path bertingkat | `metadata #- '{customer,city}'` |
 | hapus elemen array | `metadata #- '{tags,0}'` |
 
+Contoh pemakaiannya di `UPDATE`:
+
 ```sql
+-- tambah atau timpa key source
 UPDATE payments SET metadata = metadata || '{"source": "instagram"}' WHERE id = 1;
+-- isi key discount_code dengan "SAVE20"
 UPDATE payments SET metadata = jsonb_set(metadata, '{discount_code}', to_jsonb('SAVE20'::text)) WHERE id = 1;
-UPDATE payments SET metadata = metadata - 'campaign' WHERE id = 1;
+UPDATE payments SET metadata = metadata - 'campaign' WHERE id = 1;   -- hapus key campaign
 
 -- kolom yang mungkin NULL: mulai dari objek kosong
 UPDATE payments SET metadata = COALESCE(metadata, '{}') || '{"source": "web"}' WHERE id = 2;
 
 -- subscript assignment (PG 14+)
-UPDATE payments SET metadata['source'] = '"web"' WHERE id = 3;
+UPDATE payments SET metadata['source'] = '"web"' WHERE id = 3;   -- ubah source jadi "web"
 ```
 
 Hal yang perlu diperhatikan:
@@ -147,24 +160,24 @@ Hal yang perlu diperhatikan:
 Kadang isi JSON perlu diperlakukan seperti baris tabel. Contohnya menghitung berapa payment untuk setiap tag. Fungsi-fungsi di bawah mengubah array atau objek JSON menjadi baris, dan sebaliknya:
 
 ```sql
--- array → baris
+-- array → baris: satu baris per tag
 SELECT p.id, tag
 FROM payments p, jsonb_array_elements_text(p.metadata -> 'tags') AS tag;
 
--- objek → pasangan key/value
+-- objek → baris: satu baris per key/value
 SELECT key, value FROM payments, jsonb_each_text(metadata) WHERE id = 1;
 
--- daftar key
+-- daftar key yang ada di metadata payment 1
 SELECT jsonb_object_keys(metadata) FROM payments WHERE id = 1;
 
--- statistik per tag
+-- hitung jumlah payment per tag
 SELECT tag, COUNT(*)
 FROM payments, jsonb_array_elements_text(metadata -> 'tags') AS tag
 GROUP BY tag;
 
--- baris → JSON (untuk API)
+-- baris → JSON (untuk API): semua payment jadi satu array JSON
 SELECT jsonb_agg(jsonb_build_object('id', id, 'amount', amount)) FROM payments;
-SELECT row_to_json(p) FROM payments p LIMIT 1;
+SELECT row_to_json(p) FROM payments p LIMIT 1;   -- satu baris jadi satu objek JSON
 ```
 
 Contoh hasil "array → baris" untuk payment pertama (`tags: ["promo", "new"]`):
@@ -191,7 +204,7 @@ CREATE INDEX idx_payments_metadata_path ON payments USING gin (metadata jsonb_pa
 
 -- B-Tree untuk satu key yang sering dicari dengan =, <, ORDER BY
 CREATE INDEX idx_payments_source ON payments ((metadata ->> 'source'));
-SELECT * FROM payments WHERE metadata ->> 'source' = 'web';
+SELECT * FROM payments WHERE metadata ->> 'source' = 'web';   -- query ini memakai index di atas
 ```
 
 **Jebakan:** bentuk query harus cocok dengan index-nya. Index GIN dipakai untuk `metadata @> '{"source":"web"}'`, tapi **tidak** dipakai untuk `metadata ->> 'source' = 'web'`. Untuk bentuk kedua, butuh index B-Tree pada `(metadata ->> 'source')` seperti contoh terakhir. Jadi pilih bentuk query yang sesuai dengan index yang ada.

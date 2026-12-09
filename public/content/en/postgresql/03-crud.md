@@ -8,18 +8,20 @@ Writing `INSERT`, `UPDATE`, and `DELETE` in PostgreSQL is almost the same as in 
 Adds new data. The syntax is the same as in MySQL:
 
 ```sql
+-- add one product
 INSERT INTO products (name, price, stock, category)
 VALUES ('Mouse', 250000, 20, 'Mouse');
 
+-- add two products at once
 INSERT INTO products (name, price, stock, category) VALUES
     ('Keyboard Mechanical', 450000, 10, 'Keyboard'),
     ('Kaos Polos Black',     75000, 50, 'Pakaian');
 
--- from a query result
+-- copy orders before 2025 into the archive table
 INSERT INTO order_archive (id, user_id, total_amount)
 SELECT id, user_id, total_amount FROM orders WHERE ordered_at < '2025-01-01';
 
--- all columns use their defaults
+-- add one row where every column uses its default
 INSERT INTO counters DEFAULT VALUES;
 ```
 
@@ -37,17 +39,17 @@ The problem it solves: after an insert, we often need the newly created id. Afte
 - **In PostgreSQL**, just add `RETURNING` at the end of the query. The result comes back right away, just like a `SELECT` result.
 
 ```sql
--- the new id and defaults, without an extra query
+-- add a product and get its new id and created_at right away
 INSERT INTO products (name, price, stock)
 VALUES ('Mouse Wireless', 150000, 20)
 RETURNING id, created_at;
 
--- the row after the change
+-- reduce stock by 2 and see the new stock right away
 UPDATE products SET stock = stock - 2
-WHERE id = 1 AND stock >= 2
+WHERE id = 1 AND stock >= 2  -- only if there is enough stock
 RETURNING id, stock;
 
--- the deleted rows
+-- delete expired sessions and get their user_id
 DELETE FROM sessions WHERE expires_at < now()
 RETURNING user_id;
 ```
@@ -74,21 +76,21 @@ ON CONFLICT (name) DO NOTHING;
 
 -- update if it already exists. EXCLUDED = the row that failed to insert
 INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
-ON CONFLICT (sku) DO UPDATE
-SET name = EXCLUDED.name,
+ON CONFLICT (sku) DO UPDATE  -- if the sku exists, update the old row
+SET name = EXCLUDED.name,  -- use the name and price from the new data
     price = EXCLUDED.price;
 
--- counter
+-- count views per product per day: insert 1 or add 1
 INSERT INTO product_views (product_id, view_date, views) VALUES (1, CURRENT_DATE, 1)
 ON CONFLICT (product_id, view_date) DO UPDATE
-SET views = product_views.views + 1;
+SET views = product_views.views + 1;  -- add 1 to the existing view count
 
--- update only if a condition is met
+-- update the price only if it changed
 INSERT INTO products (sku, name, price) VALUES ('P-001', 'Mie Ayam', 16000)
 ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price
-WHERE products.price <> EXCLUDED.price;
+WHERE products.price <> EXCLUDED.price;  -- skip when old price = new price
 
--- a constraint name also works
+-- name the constraint instead of the columns
 ON CONFLICT ON CONSTRAINT products_sku_key DO NOTHING
 ```
 
@@ -115,10 +117,12 @@ Note: MySQL's `INSERT IGNORE` ignores many kinds of errors. `ON CONFLICT DO NOTH
 `MERGE` is a standard SQL command for **syncing** one table with a source table. For example: product data from a supplier is first loaded into a `staging_products` table, then matched into the `products` table.
 
 ```sql
+-- sync products with the contents of staging_products
 MERGE INTO products p
-USING staging_products s ON p.sku = s.sku
-WHEN MATCHED AND s.deleted THEN DELETE
-WHEN MATCHED THEN UPDATE SET price = s.price, stock = s.stock
+USING staging_products s ON p.sku = s.sku  -- match rows by sku
+WHEN MATCHED AND s.deleted THEN DELETE  -- exists but marked deleted: delete it
+WHEN MATCHED THEN UPDATE SET price = s.price, stock = s.stock  -- exists: update price and stock
+-- not there yet: insert a new product
 WHEN NOT MATCHED THEN INSERT (sku, name, price, stock) VALUES (s.sku, s.name, s.price, s.stock);
 ```
 
@@ -135,13 +139,14 @@ How to read it, for each row in `staging_products`:
 Changes existing data. The syntax is the same as in MySQL:
 
 ```sql
-UPDATE products SET category = 'Makanan' WHERE id = 1;
+UPDATE products SET category = 'Makanan' WHERE id = 1;  -- change the category of product 1
 
+-- raise all food prices by 10% and record the change time
 UPDATE products
 SET price = price * 1.10, updated_at = now()
 WHERE category = 'Makanan';
 
-UPDATE products SET category = 'Minuman' WHERE id IN (26, 27);
+UPDATE products SET category = 'Minuman' WHERE id IN (26, 27);  -- recategorize products 26 and 27
 UPDATE products SET category = 'Minuman' WHERE id = ANY(ARRAY[26, 27]);  -- array, convenient from an application
 ```
 
@@ -156,10 +161,11 @@ Used when the update condition depends on another table. Example: cancel every `
 
 ```sql
 -- MySQL: UPDATE orders o JOIN users u ON ... SET ...
+-- cancel PENDING orders of blocked users
 UPDATE orders o
 SET status = 'CANCELLED'
-FROM users u
-WHERE u.id = o.user_id
+FROM users u  -- the other table used in the condition
+WHERE u.id = o.user_id  -- join condition: the order's owner
   AND u.is_blocked = true
   AND o.status = 'PENDING';
 ```
@@ -171,10 +177,11 @@ WHERE u.id = o.user_id
 Example: product 1's price becomes 16000 and product 2's becomes 21000, in one query. The trick is to build a "small table" from `VALUES`, then update with `FROM`:
 
 ```sql
+-- update several products, each to a different price
 UPDATE products AS p
 SET price = v.price
-FROM (VALUES (1, 16000), (2, 21000)) AS v(id, price)
-WHERE p.id = v.id;
+FROM (VALUES (1, 16000), (2, 21000)) AS v(id, price)  -- small table of (id, new price) pairs
+WHERE p.id = v.id;  -- match each product to its row in the small table
 ```
 
 `(VALUES (1, 16000), (2, 21000)) AS v(id, price)` is a temporary table with two rows and the columns `id` and `price`.
@@ -184,11 +191,13 @@ WHERE p.id = v.id;
 Deletes data:
 
 ```sql
-DELETE FROM products WHERE id = 9;
+DELETE FROM products WHERE id = 9;  -- delete product 9
 
 -- delete based on another table: DELETE ... USING
+-- delete read records for notifications before 2025
 DELETE FROM notification_read nr
-USING notification n
+USING notification n  -- the other table used in the condition
+-- join condition + only notifications before 2025
 WHERE n.id = nr.notification_id AND n.created_at < '2025-01-01';
 ```
 
@@ -197,12 +206,13 @@ To delete based on another table, PostgreSQL uses `DELETE ... USING`. It works l
 **`DELETE ... LIMIT` does not exist** in PostgreSQL. Yet deleting millions of rows in one go can put heavy load on the database. The way to delete a little at a time (for example 10,000 rows per run) is with a subquery:
 
 ```sql
+-- delete at most 10,000 old logs per run
 DELETE FROM user_logs
 WHERE id IN (
-    SELECT id FROM user_logs
+    SELECT id FROM user_logs  -- pick the ids of old logs to delete
     WHERE created_at < '2025-01-01'
     ORDER BY id
-    LIMIT 10000
+    LIMIT 10000  -- limit to 10,000 rows per run
 );
 ```
 
@@ -216,9 +226,9 @@ Run it repeatedly until no more rows are deleted.
 A safe habit: run changes inside a transaction, look at the result, then decide.
 
 ```sql
-BEGIN;
+BEGIN;      -- start a transaction
 UPDATE products SET price = price * 1.1 WHERE category = 'Makanan' RETURNING id, price;  -- check the result
-ROLLBACK;   -- or COMMIT if it is correct
+ROLLBACK;   -- undo the change (or COMMIT if it is correct)
 ```
 
 The steps:

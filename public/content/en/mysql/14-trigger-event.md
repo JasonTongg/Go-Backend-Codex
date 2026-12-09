@@ -8,19 +8,22 @@ This chapter covers code that runs **by itself**, without being called:
 Example: every time a product's price is changed, save the old price and the new price into the `price_logs` table.
 
 ```sql
+-- end statements with // for now, so the ; inside the trigger does not cut it off
 DELIMITER //
 
+-- create a trigger that records every product price change
 CREATE TRIGGER trg_log_perubahan_harga
-BEFORE UPDATE ON products
-FOR EACH ROW
+BEFORE UPDATE ON products   -- runs before a products row is updated
+FOR EACH ROW                -- runs once for every changed row
 BEGIN
-    IF NEW.price <> OLD.price THEN
+    IF NEW.price <> OLD.price THEN   -- only if the price really changed
+        -- save the old and new price into the log table
         INSERT INTO price_logs (product_id, old_price, new_price)
         VALUES (NEW.id, OLD.price, NEW.price);
     END IF;
 END //
 
-DELIMITER ;
+DELIMITER ;   -- switch the statement end back to ;
 ```
 
 The parts:
@@ -64,21 +67,24 @@ The three most common uses of triggers.
 An **audit log** is a history of changes: what changed, from what to what, and when. Example: every time a payment's status changes, record the old and new status.
 
 ```sql
+-- table that stores the history of payment status changes
 CREATE TABLE payment_status_audit (
     id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     payment_id BIGINT UNSIGNED NOT NULL,
     old_status VARCHAR(20) NOT NULL,
     new_status VARCHAR(20) NOT NULL,
-    changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_audit_payment_id (payment_id)
+    changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,   -- time of the change, filled automatically
+    INDEX idx_audit_payment_id (payment_id)           -- find one payment's history quickly
 );
 
 DELIMITER //
+-- record the old and new status every time a payment's status changes
 CREATE TRIGGER trg_payment_status_audit
-AFTER UPDATE ON payments
+AFTER UPDATE ON payments   -- runs after a payments row has been updated
 FOR EACH ROW
 BEGIN
-    IF OLD.status <> NEW.status THEN
+    IF OLD.status <> NEW.status THEN   -- only if the status changed
+        -- write one history row into the audit table
         INSERT INTO payment_status_audit (payment_id, old_status, new_status)
         VALUES (NEW.id, OLD.status, NEW.status);
     END IF;
@@ -94,11 +100,13 @@ A `BEFORE` trigger can **reject** a change by raising an error with `SIGNAL`. Wh
 
 ```sql
 DELIMITER //
+-- reject new products with a price of 0 or less
 CREATE TRIGGER trg_check_product_price
-BEFORE INSERT ON products
+BEFORE INSERT ON products   -- runs before a new product is saved
 FOR EACH ROW
 BEGIN
-    IF NEW.price <= 0 THEN
+    IF NEW.price <= 0 THEN   -- price is 0 or negative?
+        -- raise an error: the insert is cancelled with this message
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Product price must be greater than 0';
     END IF;
 END //
@@ -108,8 +116,9 @@ CREATE TRIGGER trg_before_payment_status_update
 BEFORE UPDATE ON payments
 FOR EACH ROW
 BEGIN
+    -- the old status is already final, but someone wants to change it?
     IF OLD.status IN ('success', 'failed') AND OLD.status <> NEW.status THEN
-        SIGNAL SQLSTATE '45000'
+        SIGNAL SQLSTATE '45000'   -- reject the update with an error
             SET MESSAGE_TEXT = 'Cannot modify status of a terminal payment';
     END IF;
 END //
@@ -119,8 +128,8 @@ CREATE TRIGGER trg_prevent_user_delete
 BEFORE DELETE ON users
 FOR EACH ROW
 BEGIN
-    IF EXISTS (SELECT 1 FROM orders WHERE user_id = OLD.id) THEN
-        SIGNAL SQLSTATE '45000'
+    IF EXISTS (SELECT 1 FROM orders WHERE user_id = OLD.id) THEN   -- does this user have orders?
+        SIGNAL SQLSTATE '45000'   -- reject the delete with an error
             SET MESSAGE_TEXT = 'User cannot be deleted because they have a transaction history';
     END IF;
 END //
@@ -145,17 +154,21 @@ The three examples above:
 
 ```sql
 DELIMITER //
+-- runs every time a new order item is added
 CREATE TRIGGER trg_reduce_stock_after_order
 AFTER INSERT ON order_details
 FOR EACH ROW
 BEGIN
+    -- reduce the product's stock by the ordered quantity
     UPDATE products SET stock = stock - NEW.quantity WHERE id = NEW.product_id;
 END //
 
+-- runs every time an order item is deleted
 CREATE TRIGGER trg_restore_stock_after_delete
 AFTER DELETE ON order_details
 FOR EACH ROW
 BEGIN
+    -- give back the stock of the deleted item
     UPDATE products SET stock = stock + OLD.quantity WHERE id = OLD.product_id;
 END //
 DELIMITER ;
@@ -172,11 +185,13 @@ DELIMITER ;
 
 ## Managing triggers
 
+Commands to list triggers, read their code, and delete them:
+
 ```sql
-SHOW TRIGGERS;
-SHOW TRIGGERS LIKE 'products';
-SHOW CREATE TRIGGER trg_log_perubahan_harga;
-DROP TRIGGER IF EXISTS trg_log_perubahan_harga;
+SHOW TRIGGERS;                                    -- list all triggers in this database
+SHOW TRIGGERS LIKE 'products';                    -- list only the triggers on products
+SHOW CREATE TRIGGER trg_log_perubahan_harga;      -- show this trigger's full code
+DROP TRIGGER IF EXISTS trg_log_perubahan_harga;   -- delete the trigger (no error if missing)
 ```
 
 - Triggers cannot be `ALTER`ed. To change one, drop it and create it again.
@@ -200,7 +215,7 @@ An **event** is a task MySQL runs by itself on a schedule. It is run by the **ev
 First, make sure the event scheduler is on:
 
 ```sql
-SHOW VARIABLES LIKE 'event_scheduler';
+SHOW VARIABLES LIKE 'event_scheduler';   -- check whether the event scheduler is on
 SET GLOBAL event_scheduler = ON;   -- ON by default in MySQL 8; use this to turn it back on if it was disabled (needs admin privileges)
 ```
 
@@ -212,24 +227,25 @@ There are two kinds of schedule:
 ```sql
 DELIMITER //
 
--- recurring: every day at 02:00
+-- recurring: every day at 02:00, clean up old test payments
 CREATE EVENT ev_cleanup_test_payments
-ON SCHEDULE EVERY 1 DAY
-STARTS '2026-03-01 02:00:00'
+ON SCHEDULE EVERY 1 DAY          -- repeat once a day
+STARTS '2026-03-01 02:00:00'     -- first run at this time
 DO
 BEGIN
+    -- delete test payments older than 7 days
     DELETE FROM payments
     WHERE reference LIKE 'TEST-%'
       AND created_at < NOW() - INTERVAL 7 DAY
-    LIMIT 10000;
+    LIMIT 10000;   -- at most 10,000 rows per run
 END //
 
 DELIMITER ;
 
--- one-time
+-- one-time: turn off a promo at a set time
 CREATE EVENT ev_expire_promo
-ON SCHEDULE AT '2026-04-01 00:00:00'
-DO UPDATE promos SET active = FALSE WHERE code = 'RAMADAN';
+ON SCHEDULE AT '2026-04-01 00:00:00'   -- runs only once, at this time
+DO UPDATE promos SET active = FALSE WHERE code = 'RAMADAN';   -- deactivate the RAMADAN promo
 ```
 
 The first example deletes test payments (reference starting with `TEST-`) older than 7 days, at most 10,000 rows each run. The second example turns off a promo exactly on 1 April 2026.
@@ -237,10 +253,10 @@ The first example deletes test payments (reference starting with `TEST-`) older 
 Managing events:
 
 ```sql
-SHOW EVENTS;
-ALTER EVENT ev_cleanup_test_payments DISABLE;
-ALTER EVENT ev_cleanup_test_payments ENABLE;
-DROP EVENT IF EXISTS ev_cleanup_test_payments;
+SHOW EVENTS;                                      -- list all events in this database
+ALTER EVENT ev_cleanup_test_payments DISABLE;     -- pause this event
+ALTER EVENT ev_cleanup_test_payments ENABLE;      -- resume the paused event
+DROP EVENT IF EXISTS ev_cleanup_test_payments;    -- delete the event (no error if missing)
 ```
 
 A one-off event is deleted automatically after it runs, unless you write `ON COMPLETION PRESERVE`.

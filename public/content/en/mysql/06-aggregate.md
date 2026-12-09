@@ -7,12 +7,13 @@ With `GROUP BY`, that summary is calculated **per group**. For example not "the 
 Without `GROUP BY`, aggregate functions summarize the whole table into a single result row.
 
 ```sql
+-- summarize the whole payments table into one row
 SELECT
     COUNT(*)     AS total_payment,   -- number of rows
-    SUM(amount)  AS sum_amount,
-    AVG(amount)  AS avg_amount,
-    MAX(amount)  AS highest_amount,
-    MIN(amount)  AS lowest_amount
+    SUM(amount)  AS sum_amount,      -- total amount
+    AVG(amount)  AS avg_amount,      -- average amount
+    MAX(amount)  AS highest_amount,  -- largest amount
+    MIN(amount)  AS lowest_amount    -- smallest amount
 FROM payments;
 ```
 
@@ -44,12 +45,15 @@ id | merchant_id | amount         merchant_id | COUNT(*) | SUM(amount)
 
 Rows 1 and 2 have the same `merchant_id`, so they are merged into one group.
 
+Here is `GROUP BY` in an SQL query:
+
 ```sql
+-- number of products and total stock per category
 SELECT category_id, COUNT(*) AS total_product, SUM(stock) AS total_stock
 FROM products
 GROUP BY category_id;
 
--- several columns
+-- count and total of payments per merchant per status
 SELECT merchant_id, status, COUNT(*), SUM(amount)
 FROM payments
 GROUP BY merchant_id, status;
@@ -84,7 +88,7 @@ HAVING COUNT(*) > 1;
 -- merchants with a successful total above 3000
 SELECT m.id, m.name, SUM(p.amount) AS total
 FROM payments p
-JOIN merchants m ON m.id = p.merchant_id
+JOIN merchants m ON m.id = p.merchant_id    -- link each payment to its merchant
 WHERE p.status = 'success'          -- filters ROWS before grouping
 GROUP BY m.id, m.name
 HAVING SUM(p.amount) > 3000;        -- filters GROUPS after grouping
@@ -113,15 +117,17 @@ This technique counts several conditions at once in a single query. For example:
 How: put a `CASE` inside the aggregate function, so only matching rows get counted.
 
 ```sql
+-- per merchant: payment count, successes, failures, successful amount
 SELECT
     m.id,
     m.name,
     COUNT(p.id)                                         AS total_payment,
+    -- CASE without ELSE: non-matching rows become NULL and are not counted
     COUNT(CASE WHEN p.status = 'success' THEN 1 END)    AS total_success,
     COUNT(CASE WHEN p.status = 'failed'  THEN 1 END)    AS total_failed,
     SUM(CASE WHEN p.status = 'success' THEN p.amount ELSE 0 END) AS success_amount
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id    -- merchants with no payments still appear
 GROUP BY m.id, m.name;
 ```
 
@@ -145,9 +151,10 @@ Traps to remember:
 A category with no products gives `SUM(...) = NULL`, not 0. To show 0, wrap it in `COALESCE` (chapter 5):
 
 ```sql
+-- product count and total stock per category, 0 when it has no products
 SELECT c.name, COUNT(p.id) AS product_count, COALESCE(SUM(p.stock), 0) AS total_stock
 FROM categories c
-LEFT JOIN products p ON p.category_id = c.id
+LEFT JOIN products p ON p.category_id = c.id    -- categories with no products still appear
 GROUP BY c.id, c.name;
 ```
 
@@ -156,12 +163,13 @@ GROUP BY c.id, c.name;
 `GROUP_CONCAT` joins the values from many rows in a group into one piece of text. For example the list of product names in one order.
 
 ```sql
+-- product names in each order, joined into one piece of text
 SELECT o.id, GROUP_CONCAT(p.name ORDER BY p.name SEPARATOR ', ') AS products
 FROM orders o
-JOIN order_details od ON od.order_id = o.id
-JOIN products p ON p.id = od.product_id
+JOIN order_details od ON od.order_id = o.id    -- get the items of each order
+JOIN products p ON p.id = od.product_id        -- get the product name of each item
 GROUP BY o.id;
--- 1 | Keyboard Mechanical, Mouse Wireless
+-- example result: 1 | Keyboard Mechanical, Mouse Wireless
 ```
 
 The result length is limited by `group_concat_max_len` (default 1024 bytes). If it is longer, the result is **silently cut off** with no error. Raise the limit if needed: `SET SESSION group_concat_max_len = 100000;`.
@@ -171,6 +179,7 @@ The result length is limited by `group_concat_max_len` (default 1024 bytes). If 
 `WITH ROLLUP` adds subtotal rows and a grand total to a `GROUP BY` result, like a report in Excel.
 
 ```sql
+-- total per merchant per status, plus subtotals and a grand total
 SELECT merchant_id, status, SUM(amount)
 FROM payments
 GROUP BY merchant_id, status WITH ROLLUP;

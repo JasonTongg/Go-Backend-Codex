@@ -28,11 +28,11 @@ Di aplikasi, hindari `SELECT *`. Alasannya: kolom yang tidak dipakai tetap dibac
 Kolom di `SELECT` tidak harus kolom asli. Bisa juga hasil hitungan, misalnya `amount - fee`. Hasilnya dihitung per baris dan diberi nama dengan alias.
 
 ```sql
-SELECT amount, fee, amount - fee AS net_amount FROM payments;
+SELECT amount, fee, amount - fee AS net_amount FROM payments; -- uang bersih setelah biaya
 SELECT id, price DIV 1000 AS price_in_k FROM products;  -- pembagian bulat
-SELECT id, price / 1000 AS price_k_decimal FROM products;
+SELECT id, price / 1000 AS price_k_decimal FROM products; -- pembagian biasa, desimal tetap
 SELECT 10 MOD 3;                                        -- sisa bagi: 1
-SELECT NOW(), 1 + 1;                                    -- SELECT tanpa tabel juga boleh
+SELECT NOW(), 1 + 1;                                    -- tanpa tabel juga boleh: waktu sekarang dan 2
 ```
 
 Beda `DIV` dan `/`: `DIV` membuang angka di belakang koma (15500 `DIV` 1000 = 15), sedangkan `/` tetap menyimpan desimalnya (15.5).
@@ -59,8 +59,8 @@ Beda `DIV` dan `/`: `DIV` membuang angka di belakang koma (15500 `DIV` 1000 = 15
 - `OR`: **salah satu** syarat cukup.
 
 ```sql
-SELECT * FROM products WHERE quantity > 100 AND price > 20000;
-SELECT * FROM products WHERE quantity > 500 OR price > 1000000;
+SELECT * FROM products WHERE quantity > 100 AND price > 20000;  -- stok > 100 DAN harga > 20rb
+SELECT * FROM products WHERE quantity > 500 OR price > 1000000; -- stok > 500 ATAU harga > 1 juta
 
 -- AND dihitung lebih dulu daripada OR. Pakai kurung supaya maksudnya jelas:
 SELECT * FROM products
@@ -75,7 +75,7 @@ Ini sumber bug yang sangat umum. Contohnya filter "notifikasi milik user ini" ya
 -- SALAH: notifikasi global (user_id NULL) dari kategori mana pun ikut tampil
 WHERE user_id = 'eko' OR user_id IS NULL AND category_id = 'PROMO'
 
--- BENAR
+-- BENAR: hanya PROMO, baik milik eko maupun global
 WHERE (user_id = 'eko' OR user_id IS NULL) AND category_id = 'PROMO'
 ```
 
@@ -109,8 +109,8 @@ Gampangnya: kalau mencampur `AND` dan `OR`, **selalu pakai kurung**.
 Untuk mencari `NULL`, pakai `IS NULL`, bukan `= NULL`:
 
 ```sql
-SELECT * FROM products WHERE description IS NULL;
-SELECT * FROM products WHERE description IS NOT NULL;
+SELECT * FROM products WHERE description IS NULL;      -- produk yang deskripsinya kosong
+SELECT * FROM products WHERE description IS NOT NULL;  -- produk yang deskripsinya terisi
 
 SELECT * FROM products WHERE description = NULL;  -- SALAH: selalu kosong
 ```
@@ -122,8 +122,8 @@ Jadi perbandingan apa pun dengan `NULL` hasilnya `NULL`, dan barisnya tidak lolo
 Selalu pakai `IS NULL` / `IS NOT NULL`, atau operator `<=>` (disebut null-safe equal) yang menganggap dua `NULL` itu sama:
 
 ```sql
-SELECT NULL = NULL;   -- NULL
-SELECT NULL <=> NULL; -- 1
+SELECT NULL = NULL;   -- hasilnya NULL (tidak tahu)
+SELECT NULL <=> NULL; -- hasilnya 1 (dianggap sama)
 ```
 
 ## `ORDER BY`
@@ -167,7 +167,7 @@ Selalu pakai `ORDER BY` dengan kolom yang unik (misalnya `id`). Kalau urutannya 
 `DISTINCT` membuang baris yang dobel di hasil, jadi setiap baris hanya muncul sekali.
 
 ```sql
-SELECT DISTINCT price FROM products ORDER BY price;
+SELECT DISTINCT price FROM products ORDER BY price; -- daftar harga tanpa dobel
 SELECT DISTINCT category_id, price FROM products; -- unik untuk KOMBINASI kolom
 SELECT COUNT(DISTINCT customer_id) FROM payments; -- jumlah customer unik
 ```
@@ -183,6 +183,7 @@ Bagian ini menjelaskan kenapa alias kadang bisa dipakai dan kadang tidak.
 Query ditulis dalam urutan ini:
 
 ```sql
+-- urutan menulis bagian-bagian query
 SELECT ... FROM ... JOIN ... WHERE ... GROUP BY ... HAVING ... ORDER BY ... LIMIT ...
 ```
 

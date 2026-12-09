@@ -33,6 +33,8 @@ Penjelasan singkat beberapa yang sering membingungkan:
 - `CONCAT` menghasilkan `NULL` kalau salah satu argumennya `NULL`. Contohnya `CONCAT('Halo ', NULL)` hasilnya `NULL`, bukan `'Halo '`. Pakai `CONCAT_WS`, atau bungkus nilainya dengan `COALESCE`.
 - `LENGTH` menghitung **byte**, `CHAR_LENGTH` menghitung **huruf**. Huruf seperti `é` atau emoji memakai lebih dari 1 byte. Untuk mengecek panjang input dari user (yang bisa berisi huruf non-Latin atau emoji), pakai `CHAR_LENGTH`, bukan `LENGTH`.
 
+Dua contoh pemakaian fungsi string di query sungguhan:
+
 ```sql
 -- ambil domain email
 SELECT email, SUBSTRING_INDEX(email, '@', -1) AS domain FROM customers;
@@ -65,11 +67,12 @@ Fungsi angka dipakai untuk membulatkan, memotong desimal, sisa bagi, dan sejenis
 Fungsi tanggal dipakai untuk mengambil waktu sekarang, mengambil bagian tanggal (tahun, bulan, hari), menghitung selisih, dan maju-mundur sekian hari.
 
 ```sql
-SELECT NOW();            -- 2026-03-01 14:30:00 (tanggal + jam)
-SELECT CURRENT_DATE();   -- 2026-03-01  (sama dengan CURDATE())
-SELECT CURRENT_TIME();   -- 14:30:00
-SELECT UTC_TIMESTAMP();  -- waktu UTC
+SELECT NOW();            -- tanggal + jam sekarang, mis. 2026-03-01 14:30:00
+SELECT CURRENT_DATE();   -- tanggal hari ini saja (sama dengan CURDATE())
+SELECT CURRENT_TIME();   -- jam sekarang saja, mis. 14:30:00
+SELECT UTC_TIMESTAMP();  -- waktu sekarang dalam zona UTC
 
+-- ambil bagian-bagian tanggal (tahun, bulan, jam, ...) tiap pembayaran
 SELECT YEAR(created_at), MONTH(created_at), DAY(created_at),
        HOUR(created_at), MINUTE(created_at), SECOND(created_at),
        DATE(created_at),          -- buang jam
@@ -96,12 +99,14 @@ Perhatikan urutan argumen: `DATEDIFF(a, b)` menghitung **a dikurangi b**, sedang
 
 `STR_TO_DATE` kebalikannya: mengubah teks menjadi tanggal.
 
+Contoh fungsi tanggal dalam query laporan:
+
 ```sql
 -- pembayaran sukses per bulan
 SELECT DATE_FORMAT(created_at, '%Y-%m') AS bulan, SUM(amount) AS total
 FROM payments
 WHERE status = 'success'
-GROUP BY bulan
+GROUP BY bulan        -- satu baris hasil per bulan
 ORDER BY bulan;
 
 -- berapa hari sejak pembayaran dibuat
@@ -115,6 +120,7 @@ SELECT id, DATEDIFF(CURRENT_DATE, created_at) AS days_passed FROM payments;
 Bentuk **searched** (paling fleksibel, kondisinya bebas):
 
 ```sql
+-- beri label ukuran (small/medium/large) ke tiap pembayaran
 SELECT id, amount,
     CASE
         WHEN amount < 1000  THEN 'small'
@@ -129,6 +135,7 @@ Contoh hasilnya: amount 500 → `small`, amount 1500 → `medium`, amount 5000 �
 Bentuk **simple** (membandingkan satu kolom dengan beberapa nilai pakai `=`):
 
 ```sql
+-- beri label teks sesuai kategori produk
 SELECT id,
     CASE category
         WHEN 'Makanan' THEN 'Enak'
@@ -161,13 +168,13 @@ SELECT * FROM orders ORDER BY FIELD(status, 'PENDING', 'PAID', 'CANCELLED');
 Fungsi-fungsi ini adalah versi pendek untuk kasus yang sering muncul: pilih satu dari dua nilai, atau ganti `NULL` dengan nilai lain.
 
 ```sql
-SELECT IF(price <= 15000, 'Murah', 'Mahal') FROM products;
+SELECT IF(price <= 15000, 'Murah', 'Mahal') FROM products;    -- label harga: Murah atau Mahal
 
 -- IF bersarang: lebih rapi ditulis dengan CASE
 SELECT IF(price <= 15000, 'Murah', IF(price <= 20000, 'Sedang', 'Mahal')) FROM products;
 
-SELECT IFNULL(description, 'tidak ada deskripsi') FROM products;    -- 2 argumen
-SELECT COALESCE(phone, email, 'tidak ada kontak') FROM customers;   -- nilai pertama yang bukan NULL
+SELECT IFNULL(description, 'tidak ada deskripsi') FROM products;    -- teks pengganti kalau NULL
+SELECT COALESCE(phone, email, 'tidak ada kontak') FROM customers;   -- kontak pertama yang tidak NULL
 SELECT total / NULLIF(qty, 0) FROM report;                           -- hindari bagi 0: hasilnya NULL
 ```
 
@@ -189,10 +196,10 @@ Pakai `COALESCE` kalau ingin query yang juga jalan di database lain seperti Post
 Kadang nilai perlu diubah tipenya, misalnya teks `'123'` menjadi angka 123. Untuk itu ada `CAST` dan `CONVERT`.
 
 ```sql
-SELECT CAST('123' AS UNSIGNED);          -- 123
-SELECT CAST(amount AS CHAR);
-SELECT CAST('2026-03-01' AS DATE);
-SELECT CONVERT('123', SIGNED);
+SELECT CAST('123' AS UNSIGNED);          -- teks '123' jadi angka 123
+SELECT CAST(amount AS CHAR);             -- angka jadi teks
+SELECT CAST('2026-03-01' AS DATE);       -- teks jadi tanggal
+SELECT CONVERT('123', SIGNED);           -- sama seperti CAST: teks jadi angka
 ```
 
 MySQL juga mengubah tipe secara otomatis kalau perlu (`'10' + 5` = `15`).

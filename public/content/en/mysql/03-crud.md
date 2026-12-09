@@ -29,6 +29,7 @@ INSERT INTO products (id, name, description, price, quantity) VALUES
 Instead of typing values one by one, you can put the result of a `SELECT` straight into another table. The example below moves old orders into an archive table.
 
 ```sql
+-- copy orders from before 2025 into the archive table
 INSERT INTO order_archive (id, user_id, total_amount)
 SELECT id, user_id, total_amount
 FROM orders
@@ -72,6 +73,7 @@ Use `ON DUPLICATE KEY UPDATE` for upserts. Avoid `REPLACE` on tables referenced 
 **Important:** without `WHERE`, **every** row in the table changes.
 
 ```sql
+-- set the category for one product only (p0001)
 UPDATE products
 SET category = 'Makanan'
 WHERE id = 'p0001';
@@ -104,7 +106,7 @@ Sometimes the condition for changing a row lives in **another table**. For examp
 ```sql
 -- cancel PENDING orders belonging to blocked users
 UPDATE orders o
-JOIN users u ON u.id = o.user_id
+JOIN users u ON u.id = o.user_id   -- link each order to its owner
 SET o.status = 'CANCELLED'
 WHERE u.is_blocked = TRUE AND o.status = 'PENDING';
 ```
@@ -114,11 +116,12 @@ WHERE u.is_blocked = TRUE AND o.status = 'PENDING';
 `CASE` is used when you want to change many rows to **different** values in one statement. Read it as: "if the id is `p0001` make it 16000, if `p0002` make it 21000, otherwise keep the old price".
 
 ```sql
+-- give two products different prices in one statement
 UPDATE products
 SET price = CASE id
     WHEN 'p0001' THEN 16000
     WHEN 'p0002' THEN 21000
-    ELSE price
+    ELSE price          -- otherwise keep the price (without this it becomes NULL)
 END
 WHERE id IN ('p0001', 'p0002');
 ```
@@ -130,11 +133,11 @@ WHERE id IN ('p0001', 'p0002');
 `DELETE` removes rows. Just like `UPDATE`, without `WHERE` **every** row is deleted.
 
 ```sql
-DELETE FROM products WHERE id = 'p0009';
+DELETE FROM products WHERE id = 'p0009'; -- delete one product by id
 
--- delete based on another table
+-- delete 'read' marks for old notifications (condition is in another table)
 DELETE nr FROM notificationread nr
-JOIN notification n ON n.id = nr.notification_id
+JOIN notification n ON n.id = nr.notification_id  -- get the notification's date
 WHERE n.create_at < '2025-01-01';
 
 -- delete at most N rows (useful for deleting in batches on large tables)
@@ -156,7 +159,7 @@ If you are really sure, you can turn the safety catch off for a moment:
 
 ```sql
 SET SQL_SAFE_UPDATES = 0; -- turn off for this session
-UPDATE products SET stock = 45 WHERE name = 'Kaos Polos Black';
+UPDATE products SET stock = 45 WHERE name = 'Kaos Polos Black'; -- WHERE is not a key
 SET SQL_SAFE_UPDATES = 1; -- turn it back on
 ```
 
@@ -170,10 +173,10 @@ An `UPDATE` or `DELETE` that hits the wrong rows is hard to undo. Get used to th
 2. Run it inside a **transaction**. A transaction keeps changes from being permanent until you say `COMMIT`. Check the result first, then `COMMIT` (or `ROLLBACK` to undo if it is wrong).
 
 ```sql
-START TRANSACTION;
-DELETE FROM guestbooks WHERE email = 'eko@gmail.com';
-SELECT * FROM guestbooks;    -- check
-ROLLBACK;                    -- or COMMIT if it is correct
+START TRANSACTION;           -- start a transaction: changes are not permanent yet
+DELETE FROM guestbooks WHERE email = 'eko@gmail.com'; -- delete messages from this email
+SELECT * FROM guestbooks;    -- check whether the result looks right
+ROLLBACK;                    -- undo everything; use COMMIT if it is correct
 ```
 
 3. Watch the `N row(s) affected` message (how many rows were hit). If the number is far from what you expected, roll back.

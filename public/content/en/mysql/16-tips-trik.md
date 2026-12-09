@@ -11,10 +11,10 @@ SELECT m.name, COUNT(*) FROM payments p JOIN merchants m ON m.id = p.merchant_id
 -- WRONG: COUNT(*) counts the NULL row from the LEFT JOIN → a merchant without payments gets 1
 SELECT m.name, COUNT(*) FROM merchants m LEFT JOIN payments p ON p.merchant_id = m.id GROUP BY m.id, m.name;
 
--- RIGHT
+-- RIGHT: COUNT(p.id) skips NULL, so a merchant without payments gets 0
 SELECT m.name, COUNT(p.id) AS total_payment
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- every merchant still appears
 GROUP BY m.id, m.name;
 ```
 
@@ -31,9 +31,10 @@ The trick: put the table whose rows must all appear on the **left** of the `LEFT
 Task: the number of **PAID** orders per user. Users with no PAID order still appear with 0.
 
 ```sql
+-- PAID orders per user; users without a PAID order still show 0
 SELECT u.name, COUNT(o.id) AS paid_orders
 FROM users u
-LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- in ON
+LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- filter in ON: the user still appears
 GROUP BY u.id, u.name;
 ```
 
@@ -45,8 +46,8 @@ The same applies to chained joins (joining more than two tables):
 -- units sold per product, only from PAID orders, unsold products still show 0
 SELECT pr.name, COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN od.quantity END), 0) AS sold
 FROM products pr
-LEFT JOIN order_details od ON od.product_id = pr.id
-LEFT JOIN orders o ON o.id = od.order_id AND o.status = 'PAID'
+LEFT JOIN order_details od ON od.product_id = pr.id   -- every product still appears
+LEFT JOIN orders o ON o.id = od.order_id AND o.status = 'PAID'   -- only pair PAID orders
 GROUP BY pr.id, pr.name;
 ```
 
@@ -57,15 +58,17 @@ This query has an extra trap. `od.quantity` from orders that are **not** PAID st
 **Conditional aggregation** means counting with a condition inside the aggregate function. This way one query can produce many numbers at once, for example the number of successful and failed payments per merchant.
 
 ```sql
+-- total, success, failed, amount, and success rate per merchant
 SELECT
     m.id, m.name,
     COUNT(p.id)                                   AS total,
-    COALESCE(SUM(p.status = 'success'), 0)        AS success_count,
-    COALESCE(SUM(p.status = 'failed'), 0)         AS failed_count,
+    COALESCE(SUM(p.status = 'success'), 0)        AS success_count,   -- number of successful payments
+    COALESCE(SUM(p.status = 'failed'), 0)         AS failed_count,   -- number of failed payments
+    -- total amount of successful payments
     COALESCE(SUM(IF(p.status = 'success', p.amount, 0)), 0) AS success_amount,
-    ROUND(AVG(p.status = 'success') * 100, 1)     AS success_rate_pct
+    ROUND(AVG(p.status = 'success') * 100, 1)     AS success_rate_pct   -- percent of successful payments
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- merchants without payments still appear
 GROUP BY m.id, m.name;
 ```
 
@@ -81,8 +84,12 @@ Note: the task "total successful **amount** per merchant" needs `SUM(p.amount)`,
 
 ## 4. Percentage of the total: `SUM(COUNT(*)) OVER ()`
 
+This query counts payments per status together with their percentage of all payments.
+
 ```sql
+-- payments per status and their percentage of the total
 SELECT status, COUNT(*) AS total,
+       -- divide this status's count by the total of all, as a percent
        ROUND(COUNT(*) / SUM(COUNT(*)) OVER () * 100, 2) AS percentage
 FROM payments
 GROUP BY status;
@@ -123,11 +130,13 @@ SELECT m.name FROM ... GROUP BY m.id ORDER BY SUM(p.amount) DESC LIMIT 1;
 
 -- RIGHT: every tie is included
 WITH totals AS (
+    -- successful payment total per merchant
     SELECT m.id, m.name, SUM(p.amount) AS total
     FROM merchants m JOIN payments p ON p.merchant_id = m.id
     WHERE p.status = 'success'
     GROUP BY m.id, m.name
 )
+-- take every merchant whose total equals the highest value
 SELECT * FROM totals WHERE total = (SELECT MAX(total) FROM totals);
 ```
 
@@ -142,17 +151,19 @@ Examples: "the 2 largest payments of each merchant" or "the last payment of each
 ```sql
 -- the 2 largest payments per merchant
 WITH ranked AS (
+    -- number rows 1, 2, 3... per merchant, largest amount first
     SELECT p.*, ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY amount DESC, id) AS rn
     FROM payments p
 )
-SELECT * FROM ranked WHERE rn <= 2;
+SELECT * FROM ranked WHERE rn <= 2;   -- keep the top 2 of each merchant
 
 -- the LATEST payment of each customer
 WITH last AS (
+    -- number 1 = the newest payment of each customer
     SELECT p.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS rn
     FROM payments p
 )
-SELECT * FROM last WHERE rn = 1;
+SELECT * FROM last WHERE rn = 1;   -- keep only the newest one
 ```
 
 How: number the rows in each group with `ROW_NUMBER`, then keep the numbers you want. A window function cannot go in `WHERE`, so the result is filtered outside through a CTE.
@@ -174,6 +185,7 @@ WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 For "at least one", `EXISTS` fits better than a join + `GROUP BY` + `HAVING COUNT(...) >= 1`:
 
 ```sql
+-- customers with at least one successful payment
 SELECT c.name FROM customers c
 WHERE EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id AND p.status = 'success');
 ```
@@ -186,7 +198,7 @@ First, remember: `%` means "any text, possibly empty". So `'%ayam%'` = contains 
 
 ```sql
 -- '%ayam%' already covers 'ayam%' and '%ayam'
-WHERE name LIKE '%ayam%'
+WHERE name LIKE '%ayam%'   -- names that contain the word ayam
 
 -- searching for several words: one pattern per word is enough
 WHERE name LIKE '%Wireless%' OR name LIKE '%Mechanical%'
@@ -210,8 +222,11 @@ Remember De Morgan's law: the opposite of `A OR B` is `NOT A AND NOT B`.
 A **running total** is a total that keeps growing from row to row. The **difference** is this row's value minus the previous row's value (`LAG`).
 
 ```sql
+-- running total and difference of PAID orders per user, by time
 SELECT id, user_id, ordered_at, total_amount,
+       -- add up total_amount from the first order to this row
        SUM(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS running_total,
+       -- difference from the same user's previous order
        total_amount - LAG(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS diff_prev
 FROM orders
 WHERE status = 'PAID';
@@ -221,9 +236,11 @@ Add `id` to the window's `ORDER BY` so rows with the same time are not summed to
 
 ## 11. Per-period reports without missing dates
 
+An example report of successful payment totals per month:
+
 ```sql
 -- total per month
-SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, SUM(amount) AS total
+SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, SUM(amount) AS total   -- month in the 2026-03 format
 FROM payments WHERE status = 'success'
 GROUP BY month ORDER BY month;
 ```
@@ -232,14 +249,16 @@ GROUP BY month ORDER BY month;
 
 ## 12. Date filters that still use the index
 
+Two ways to write a date filter that give the same result but run at different speeds:
+
 ```sql
 -- slow: function on the column
-WHERE DATE(ordered_at) = '2026-03-01'
-WHERE YEAR(created_at) = 2026 AND MONTH(created_at) = 3
+WHERE DATE(ordered_at) = '2026-03-01'   -- orders on 1 March 2026
+WHERE YEAR(created_at) = 2026 AND MONTH(created_at) = 3   -- data for March 2026
 
 -- fast: half-open range
-WHERE ordered_at >= '2026-03-01' AND ordered_at < '2026-03-02'
-WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'
+WHERE ordered_at >= '2026-03-01' AND ordered_at < '2026-03-02'   -- orders on 1 March 2026
+WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'   -- data for March 2026
 ```
 
 If the column is wrapped in a function like `DATE()` or `YEAR()`, MySQL cannot use the index and has to check every row. The fix: use a **half-open range**, meaning `>=` the start date and `<` the day after the end.
@@ -248,15 +267,20 @@ If the column is wrapped in a function like `DATE()` or `YEAR()`, MySQL cannot u
 
 ## 13. Group by id, display the name
 
+When grouping data per merchant, write the `GROUP BY` like this:
+
 ```sql
-GROUP BY m.id, m.name   -- not GROUP BY m.name
+GROUP BY m.id, m.name   -- group by the unique id, not by name
 ```
 
 If you group by name, two different merchants that happen to share a name are **merged** into one. `id` is always unique, so group by `id` and display the name.
 
 ## 14. `COALESCE` for empty results
 
+Example: total stock per category, including categories with no products yet.
+
 ```sql
+-- total stock per category; empty categories get 0, not NULL
 SELECT c.name, COALESCE(SUM(p.stock), 0) AS total_stock
 FROM categories c LEFT JOIN products p ON p.category_id = c.id
 GROUP BY c.id, c.name;
@@ -275,6 +299,7 @@ ALTER TABLE merchants ADD INDEX idx_x (id, status, created_at);
 -- RIGHT: the index is on the table being searched
 CREATE INDEX idx_payments_merchant_status_created ON payments (merchant_id, status, created_at);
 
+-- check whether this query uses the new index
 EXPLAIN
 SELECT * FROM payments
 WHERE merchant_id = 1 AND status = 'success' AND created_at >= '2026-01-01';
@@ -289,7 +314,7 @@ Column order: columns compared with `=` go first, columns used with a range (`>=
 **Atomic** means one step that cannot be interrupted halfway.
 
 ```sql
--- one statement, no race condition
+-- take 500 from the balance only if enough, in one statement
 UPDATE merchants SET balance = balance - 500 WHERE id = 1 AND balance >= 500;
 -- check affected rows: 0 means the balance is not enough
 ```
@@ -301,8 +326,9 @@ Do not read the balance into the application, calculate in code, then write the 
 **Upsert** = insert if it does not exist, update if it does. Example: counting product views per day.
 
 ```sql
+-- add 1 view for today; create the row if it is not there yet
 INSERT INTO product_views (product_id, view_date, views) VALUES (1, CURDATE(), 1)
-ON DUPLICATE KEY UPDATE views = views + 1;
+ON DUPLICATE KEY UPDATE views = views + 1;   -- already there: just increase views
 ```
 
 - It needs a `PRIMARY KEY`/`UNIQUE (product_id, view_date)`, so MySQL knows when a row counts as "already there".
@@ -321,8 +347,8 @@ SELECT * FROM payments WHERE id > 100020 ORDER BY id LIMIT 20;
 
 -- sorting by a non-unique column: use the pair (column, id) as a tiebreaker
 SELECT * FROM payments
-WHERE created_at < '2026-03-01 10:00:00'
-   OR (created_at = '2026-03-01 10:00:00' AND id < 532)
+WHERE created_at < '2026-03-01 10:00:00'   -- older than the last row shown
+   OR (created_at = '2026-03-01 10:00:00' AND id < 532)   -- same time: continue after the last id
 ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
@@ -334,6 +360,8 @@ LIMIT 20;
 The downside of keyset: it cannot jump straight to a specific page (for example page 50). But it fits infinite scroll and "load more" APIs.
 
 ## 19. Checking "exists or not" with `EXISTS`
+
+Two ways to check whether user 5 has any order:
 
 ```sql
 -- reads every matching row just to know whether it is > 0
@@ -347,13 +375,15 @@ If all you need to know is "is there any", do not use `COUNT(*)`. `COUNT(*)` cou
 
 ## 20. Delete duplicate rows, keep one
 
+An example of cleaning up repeated emails in the `guestbooks` table:
+
 ```sql
 -- look at the duplicates first
 SELECT email, COUNT(*) FROM guestbooks GROUP BY email HAVING COUNT(*) > 1;
 
 -- delete them, keeping the smallest id per email
 DELETE g1 FROM guestbooks g1
-JOIN guestbooks g2 ON g1.email = g2.email AND g1.id > g2.id;
+JOIN guestbooks g2 ON g1.email = g2.email AND g1.id > g2.id;   -- g1 = the duplicate with the larger id
 ```
 
 How the `DELETE` above works: the table is joined with itself. For each pair of rows with the same email, the row with the **larger** `id` is deleted. In the end, only the row with the smallest `id` per email is left.

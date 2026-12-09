@@ -8,19 +8,22 @@ Bab ini membahas kode yang berjalan **sendiri**, tanpa dipanggil:
 Contoh: setiap kali harga produk diubah, simpan harga lama dan harga baru ke tabel `price_logs`.
 
 ```sql
+-- ganti tanda akhir perintah jadi //, supaya ; di dalam trigger tidak memotongnya
 DELIMITER //
 
+-- buat trigger yang mencatat setiap perubahan harga produk
 CREATE TRIGGER trg_log_perubahan_harga
-BEFORE UPDATE ON products
-FOR EACH ROW
+BEFORE UPDATE ON products   -- jalan sebelum baris products di-update
+FOR EACH ROW                -- jalan sekali untuk setiap baris yang diubah
 BEGIN
-    IF NEW.price <> OLD.price THEN
+    IF NEW.price <> OLD.price THEN   -- hanya kalau harganya benar-benar berubah
+        -- simpan harga lama dan harga baru ke tabel log
         INSERT INTO price_logs (product_id, old_price, new_price)
         VALUES (NEW.id, OLD.price, NEW.price);
     END IF;
 END //
 
-DELIMITER ;
+DELIMITER ;   -- kembalikan tanda akhir perintah ke ;
 ```
 
 Bagian-bagiannya:
@@ -64,21 +67,24 @@ Tiga pemakaian trigger yang paling umum.
 **Audit log** adalah catatan riwayat perubahan: siapa/apa berubah, dari apa ke apa, kapan. Contoh: setiap kali status payment berubah, catat status lama dan baru.
 
 ```sql
+-- tabel untuk menyimpan riwayat perubahan status payment
 CREATE TABLE payment_status_audit (
     id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     payment_id BIGINT UNSIGNED NOT NULL,
     old_status VARCHAR(20) NOT NULL,
     new_status VARCHAR(20) NOT NULL,
-    changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_audit_payment_id (payment_id)
+    changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,   -- waktu perubahan terisi otomatis
+    INDEX idx_audit_payment_id (payment_id)           -- cari riwayat satu payment dengan cepat
 );
 
 DELIMITER //
+-- catat status lama dan baru setiap kali status payment berubah
 CREATE TRIGGER trg_payment_status_audit
-AFTER UPDATE ON payments
+AFTER UPDATE ON payments   -- jalan setelah baris payments selesai di-update
 FOR EACH ROW
 BEGIN
-    IF OLD.status <> NEW.status THEN
+    IF OLD.status <> NEW.status THEN   -- hanya kalau statusnya berubah
+        -- tulis satu baris riwayat ke tabel audit
         INSERT INTO payment_status_audit (payment_id, old_status, new_status)
         VALUES (NEW.id, OLD.status, NEW.status);
     END IF;
@@ -94,11 +100,13 @@ Trigger `BEFORE` bisa **menolak** perubahan dengan melempar error lewat `SIGNAL`
 
 ```sql
 DELIMITER //
+-- tolak produk baru yang harganya 0 atau minus
 CREATE TRIGGER trg_check_product_price
-BEFORE INSERT ON products
+BEFORE INSERT ON products   -- jalan sebelum produk baru disimpan
 FOR EACH ROW
 BEGIN
-    IF NEW.price <= 0 THEN
+    IF NEW.price <= 0 THEN   -- harganya 0 atau minus?
+        -- lempar error: insert dibatalkan dengan pesan ini
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Harga produk harus lebih dari 0';
     END IF;
 END //
@@ -108,8 +116,9 @@ CREATE TRIGGER trg_before_payment_status_update
 BEFORE UPDATE ON payments
 FOR EACH ROW
 BEGIN
+    -- status lama sudah final, tapi mau diganti?
     IF OLD.status IN ('success', 'failed') AND OLD.status <> NEW.status THEN
-        SIGNAL SQLSTATE '45000'
+        SIGNAL SQLSTATE '45000'   -- tolak update dengan error
             SET MESSAGE_TEXT = 'Cannot modify status of a terminal payment';
     END IF;
 END //
@@ -119,8 +128,8 @@ CREATE TRIGGER trg_prevent_user_delete
 BEFORE DELETE ON users
 FOR EACH ROW
 BEGIN
-    IF EXISTS (SELECT 1 FROM orders WHERE user_id = OLD.id) THEN
-        SIGNAL SQLSTATE '45000'
+    IF EXISTS (SELECT 1 FROM orders WHERE user_id = OLD.id) THEN   -- user ini punya order?
+        SIGNAL SQLSTATE '45000'   -- tolak delete dengan error
             SET MESSAGE_TEXT = 'User tidak bisa dihapus karena memiliki riwayat transaksi';
     END IF;
 END //
@@ -145,17 +154,21 @@ Tiga contoh di atas:
 
 ```sql
 DELIMITER //
+-- jalan setiap ada item order baru masuk
 CREATE TRIGGER trg_reduce_stock_after_order
 AFTER INSERT ON order_details
 FOR EACH ROW
 BEGIN
+    -- kurangi stok produk sebanyak jumlah yang dipesan
     UPDATE products SET stock = stock - NEW.quantity WHERE id = NEW.product_id;
 END //
 
+-- jalan setiap ada item order yang dihapus
 CREATE TRIGGER trg_restore_stock_after_delete
 AFTER DELETE ON order_details
 FOR EACH ROW
 BEGIN
+    -- kembalikan stok sebanyak jumlah item yang dihapus
     UPDATE products SET stock = stock + OLD.quantity WHERE id = OLD.product_id;
 END //
 DELIMITER ;
@@ -172,11 +185,13 @@ DELIMITER ;
 
 ## Mengelola trigger
 
+Perintah untuk melihat, membaca isi, dan menghapus trigger:
+
 ```sql
-SHOW TRIGGERS;
-SHOW TRIGGERS LIKE 'products';
-SHOW CREATE TRIGGER trg_log_perubahan_harga;
-DROP TRIGGER IF EXISTS trg_log_perubahan_harga;
+SHOW TRIGGERS;                                    -- lihat semua trigger di database ini
+SHOW TRIGGERS LIKE 'products';                    -- lihat trigger milik tabel products saja
+SHOW CREATE TRIGGER trg_log_perubahan_harga;      -- lihat kode lengkap trigger ini
+DROP TRIGGER IF EXISTS trg_log_perubahan_harga;   -- hapus trigger (tanpa error kalau tidak ada)
 ```
 
 - Trigger tidak bisa di-`ALTER`. Untuk mengubah, drop lalu buat ulang.
@@ -200,7 +215,7 @@ DROP TRIGGER IF EXISTS trg_log_perubahan_harga;
 Pertama, pastikan event scheduler menyala:
 
 ```sql
-SHOW VARIABLES LIKE 'event_scheduler';
+SHOW VARIABLES LIKE 'event_scheduler';   -- cek apakah event scheduler menyala
 SET GLOBAL event_scheduler = ON;   -- default MySQL 8 sudah ON; perintah ini untuk menyalakan kalau dimatikan (butuh hak admin)
 ```
 
@@ -212,24 +227,25 @@ Ada dua jenis jadwal:
 ```sql
 DELIMITER //
 
--- berulang: setiap hari jam 02:00
+-- berulang: setiap hari jam 02:00, bersihkan payment tes lama
 CREATE EVENT ev_cleanup_test_payments
-ON SCHEDULE EVERY 1 DAY
-STARTS '2026-03-01 02:00:00'
+ON SCHEDULE EVERY 1 DAY          -- ulangi setiap 1 hari
+STARTS '2026-03-01 02:00:00'     -- jalan pertama kali pada waktu ini
 DO
 BEGIN
+    -- hapus payment tes yang umurnya lebih dari 7 hari
     DELETE FROM payments
     WHERE reference LIKE 'TEST-%'
       AND created_at < NOW() - INTERVAL 7 DAY
-    LIMIT 10000;
+    LIMIT 10000;   -- maksimal 10.000 baris sekali jalan
 END //
 
 DELIMITER ;
 
--- sekali jalan
+-- sekali jalan: matikan promo pada waktu tertentu
 CREATE EVENT ev_expire_promo
-ON SCHEDULE AT '2026-04-01 00:00:00'
-DO UPDATE promos SET active = FALSE WHERE code = 'RAMADAN';
+ON SCHEDULE AT '2026-04-01 00:00:00'   -- jalan sekali saja pada waktu ini
+DO UPDATE promos SET active = FALSE WHERE code = 'RAMADAN';   -- nonaktifkan promo RAMADAN
 ```
 
 Contoh pertama menghapus payment tes (referensi diawali `TEST-`) yang umurnya lebih dari 7 hari, maksimal 10.000 baris setiap kali jalan. Contoh kedua mematikan promo tepat pada 1 April 2026.
@@ -237,10 +253,10 @@ Contoh pertama menghapus payment tes (referensi diawali `TEST-`) yang umurnya le
 Mengelola event:
 
 ```sql
-SHOW EVENTS;
-ALTER EVENT ev_cleanup_test_payments DISABLE;
-ALTER EVENT ev_cleanup_test_payments ENABLE;
-DROP EVENT IF EXISTS ev_cleanup_test_payments;
+SHOW EVENTS;                                      -- lihat semua event di database ini
+ALTER EVENT ev_cleanup_test_payments DISABLE;     -- hentikan sementara event ini
+ALTER EVENT ev_cleanup_test_payments ENABLE;      -- jalankan lagi event yang dihentikan
+DROP EVENT IF EXISTS ev_cleanup_test_payments;    -- hapus event (tanpa error kalau tidak ada)
 ```
 
 Event sekali jalan otomatis terhapus setelah dijalankan, kecuali ditulis `ON COMPLETION PRESERVE`.

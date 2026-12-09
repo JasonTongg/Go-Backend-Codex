@@ -24,8 +24,8 @@ Before running SQL, you need to log in (connect) to the MySQL server from a term
 
 ```bash
 mysql -u root -p                     # local, prompts for the password
-mysql -h 127.0.0.1 -P 3306 -u root -p belajar_mysql
-docker exec -it mysql mysql -u root -p
+mysql -h 127.0.0.1 -P 3306 -u root -p belajar_mysql  # open belajar_mysql right away
+docker exec -it mysql mysql -u root -p  # log in to MySQL inside a Docker container
 ```
 
 ## Databases
@@ -33,17 +33,18 @@ docker exec -it mysql mysql -u root -p
 One MySQL server can hold many **databases**. A database is a group of tables for one application, for example `belajar_mysql`. Before creating tables, pick which database to use with `USE`.
 
 ```sql
-SHOW DATABASES;
+SHOW DATABASES;        -- list all databases on the server
 
-CREATE DATABASE belajar_mysql;
+CREATE DATABASE belajar_mysql;   -- create a new database
+-- create it only if missing, so no error if it already exists
 CREATE DATABASE IF NOT EXISTS belajar_mysql
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;  -- can store every character + emoji
 
 USE belajar_mysql;      -- select the active database
 SELECT DATABASE();      -- check the active database
 
 DROP DATABASE belajar_mysql;           -- deletes it along with ALL its tables
-DROP DATABASE IF EXISTS belajar_mysql;
+DROP DATABASE IF EXISTS belajar_mysql; -- delete it, but no error if it doesn't exist
 ```
 
 **Careful:** `DROP DATABASE` deletes the database together with **all** its tables and data.
@@ -55,11 +56,11 @@ DROP DATABASE IF EXISTS belajar_mysql;
 These commands let you "peek" inside a database: which tables exist, what columns they have, and what indexes they have.
 
 ```sql
-SHOW TABLES;
-DESCRIBE products;          -- same as: DESC products;
-SHOW COLUMNS FROM products;
+SHOW TABLES;                -- list the tables in the active database
+DESCRIBE products;          -- see the columns and their types (same as DESC products;)
+SHOW COLUMNS FROM products; -- same as DESCRIBE
 SHOW CREATE TABLE products; -- the full CREATE statement, including constraints and indexes
-SHOW INDEX FROM products;
+SHOW INDEX FROM products;   -- see which indexes this table has
 ```
 
 `SHOW CREATE TABLE` is most useful when you need the name of a constraint that MySQL generated automatically. For example before dropping a foreign key, because you have to drop it by name.

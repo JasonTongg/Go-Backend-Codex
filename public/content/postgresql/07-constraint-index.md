@@ -9,21 +9,23 @@ Bab ini membahas tiga hal:
 Contoh tabel dengan berbagai constraint:
 
 ```sql
+-- tabel payments dengan PK, FK, UNIQUE, DEFAULT, dan CHECK
 CREATE TABLE payments (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    merchant_id BIGINT NOT NULL REFERENCES merchants (id),
+    merchant_id BIGINT NOT NULL REFERENCES merchants (id),   -- merchant_id wajib ada di tabel merchants
     customer_id BIGINT NOT NULL,
-    reference   TEXT   NOT NULL UNIQUE,
+    reference   TEXT   NOT NULL UNIQUE,   -- nomor referensi tidak boleh kembar
     amount      NUMERIC(15,2) NOT NULL,
-    fee         NUMERIC(15,2) NOT NULL DEFAULT 0,
+    fee         NUMERIC(15,2) NOT NULL DEFAULT 0,   -- kalau tidak diisi, fee otomatis 0
     CONSTRAINT fk_payment_customer FOREIGN KEY (customer_id) REFERENCES customers (id),
-    CONSTRAINT chk_payment_amount  CHECK (amount > 0),
+    CONSTRAINT chk_payment_amount  CHECK (amount > 0),   -- tolak amount nol atau negatif
     CONSTRAINT chk_payment_fee     CHECK (fee >= 0 AND fee < amount)
 );
 
-ALTER TABLE products ADD CONSTRAINT price_check CHECK (price >= 1000);
-ALTER TABLE products DROP CONSTRAINT price_check;
-ALTER TABLE wishlist DROP CONSTRAINT fk_wishlist_product;   -- semua jenis constraint memakai DROP CONSTRAINT
+ALTER TABLE products ADD CONSTRAINT price_check CHECK (price >= 1000);   -- tambah aturan: harga minimal 1000
+ALTER TABLE products DROP CONSTRAINT price_check;                        -- hapus aturan price_check
+-- hapus FK (semua jenis constraint dihapus dengan DROP CONSTRAINT)
+ALTER TABLE wishlist DROP CONSTRAINT fk_wishlist_product;
 ```
 
 Isi contoh di atas:
@@ -53,7 +55,8 @@ Perbedaan dengan MySQL:
 Aksi FK menentukan apa yang terjadi pada baris anak kalau baris induknya dihapus. Pilihannya sama dengan MySQL: `NO ACTION` (default), `RESTRICT`, `CASCADE`, `SET NULL`. PostgreSQL menambah satu lagi: `SET DEFAULT`.
 
 ```sql
-order_id BIGINT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+order_id BIGINT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,   -- order dihapus, detail order-nya ikut terhapus
+-- metode dihapus, kolom ini jadi NULL
 payment_method_id BIGINT REFERENCES payment_methods (id) ON DELETE SET NULL
 ```
 
@@ -78,11 +81,12 @@ ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_users;        -- cek data lama 
 `UNIQUE` hanya bisa menolak nilai yang **sama persis**. Tapi ada kasus seperti booking ruangan: ruang A jam 09–11 dan ruang A jam 10–12 tidak sama persis, tapi **bertabrakan**. `EXCLUDE` bisa menolak hal seperti ini:
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE EXTENSION IF NOT EXISTS btree_gist;   -- supaya kolom biasa (room_id) bisa ikut di index GiST
 
+-- tabel booking ruangan yang menolak jadwal bertabrakan
 CREATE TABLE room_bookings (
     room_id INT NOT NULL,
-    during  TSTZRANGE NOT NULL,
+    during  TSTZRANGE NOT NULL,   -- rentang waktu booking, mis. 09:00 sampai 11:00
     EXCLUDE USING gist (room_id WITH =, during WITH &&)   -- ruangan sama + waktu bertabrakan = ditolak
 );
 ```
@@ -94,11 +98,13 @@ Cara bacanya: tolak baris baru kalau `room_id`-nya sama (`=`) **dan** rentang wa
 Cara membuat dan menghapus index:
 
 ```sql
-CREATE INDEX idx_orders_status ON orders (status);
+CREATE INDEX idx_orders_status ON orders (status);   -- percepat pencarian order berdasarkan status
+-- composite index: cari payment per merchant, status, dan waktu
 CREATE INDEX idx_payments_merchant_status_created ON payments (merchant_id, status, created_at);
-CREATE UNIQUE INDEX uq_categories_name ON categories (name);
-DROP INDEX idx_orders_status;              -- tanpa ON nama_tabel
-\di                                         -- psql: daftar index
+CREATE UNIQUE INDEX uq_categories_name ON categories (name);   -- index yang juga menolak nama kategori kembar
+DROP INDEX idx_orders_status;              -- hapus index (tanpa ON nama_tabel)
+\di                                         -- psql: tampilkan daftar index
+-- lihat semua index tabel payments beserta definisinya
 SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'payments';
 ```
 
@@ -115,8 +121,9 @@ Aturan *leftmost prefix* untuk composite index sama dengan MySQL (lihat bab MySQ
 Masalahnya: `CREATE INDEX` biasa **memblokir** `INSERT`/`UPDATE`/`DELETE` ke tabel itu sampai index selesai dibuat. Di tabel besar, ini bisa berarti aplikasi tidak bisa menyimpan data selama beberapa menit. Di production, pakai `CONCURRENTLY`:
 
 ```sql
+-- buat index tanpa memblokir INSERT/UPDATE/DELETE ke tabel
 CREATE INDEX CONCURRENTLY idx_payments_created_at ON payments (created_at);
-DROP INDEX CONCURRENTLY idx_payments_created_at;
+DROP INDEX CONCURRENTLY idx_payments_created_at;   -- hapus index tanpa memblokir tulis
 ```
 
 - **Kelebihannya:** tabel tetap bisa ditulis selama index dibuat.
@@ -148,9 +155,11 @@ CREATE UNIQUE INDEX uq_users_email_active ON users (email) WHERE deleted_at IS N
 **Expression index** adalah index untuk hasil sebuah rumus, bukan kolom mentah. Contohnya index untuk `lower(email)`:
 
 ```sql
+-- index hasil lower(email), untuk cari email tanpa beda huruf besar
 CREATE INDEX idx_users_email_lower ON users (lower(email));
 SELECT * FROM users WHERE lower(email) = 'budi@gmail.com';   -- memakai index
 
+-- index tanggal (zona Jakarta) untuk cari payment per tanggal
 CREATE INDEX idx_payments_created_date ON payments (((created_at AT TIME ZONE 'Asia/Jakarta')::date));  -- ekspresi dibungkus kurung. created_at::date saja ditolak untuk TIMESTAMPTZ (hasilnya bergantung zona waktu, tidak IMMUTABLE)
 ```
 
@@ -166,6 +175,7 @@ Tentang contoh kedua (tanggal dari `created_at`):
 Biasanya, setelah menemukan baris lewat index, database masih harus membaca tabel untuk mengambil kolom lainnya. **Covering index** menitipkan kolom tambahan di dalam index, supaya query bisa dijawab dari index saja.
 
 ```sql
+-- index user_id yang ikut menyimpan status dan total_amount
 CREATE INDEX idx_orders_user ON orders (user_id) INCLUDE (status, total_amount);
 SELECT status, total_amount FROM orders WHERE user_id = 5;   -- Index Only Scan: umumnya tidak perlu membaca tabel (kecuali halaman yang belum ditandai all-visible oleh vacuum)
 ```
@@ -200,15 +210,17 @@ Fulltext search adalah pencarian kata di dalam teks, seperti kotak pencarian di 
 
 ```sql
 -- konfigurasi bahasa: 'indonesian' memakai stemmer bahasa Indonesia, 'simple' tanpa stemming
+-- lihat bagaimana kalimat diubah jadi tsvector
 SELECT to_tsvector('indonesian', 'Kripik singkong pedas, makanan ringan');
 -- hasilnya daftar kata dasar (sudah di-stemming, huruf kecil) beserta posisinya, mis. 'kripik':1 'pedas':3 ...
 
--- cari
+-- cari barang yang namanya berisi 'kripik' dan 'pedas'
 SELECT * FROM barang
 WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'kripik & pedas');
 
--- input dari user (aman dari karakter khusus)
+-- input dari user (aman dari karakter khusus): semua kata harus ada
 WHERE to_tsvector('indonesian', nama) @@ plainto_tsquery('indonesian', 'kripik pedas')
+-- gaya Google: -manis dikecualikan, "..." dicari sebagai frasa
 WHERE to_tsvector('indonesian', nama) @@ websearch_to_tsquery('indonesian', 'kripik -manis "singkong pedas"')
 ```
 
@@ -237,10 +249,11 @@ CREATE INDEX barang_nama_search ON barang USING gin (to_tsvector('indonesian', n
 -- cara 2: generated column (PG 12+), lebih mudah dipakai
 ALTER TABLE barang ADD COLUMN search tsvector
     GENERATED ALWAYS AS (to_tsvector('indonesian', coalesce(nama, '') || ' ' || coalesce(deskripsi, ''))) STORED;
-CREATE INDEX idx_barang_search ON barang USING gin (search);
+CREATE INDEX idx_barang_search ON barang USING gin (search);   -- index GIN untuk kolom search
 
+-- cari 'kripik pedas', hasil paling cocok di atas
 SELECT nama, ts_rank(search, q) AS rank
-FROM barang, websearch_to_tsquery('indonesian', 'kripik pedas') q
+FROM barang, websearch_to_tsquery('indonesian', 'kripik pedas') q   -- q = kata kunci yang dicari
 WHERE search @@ q
 ORDER BY rank DESC;
 ```
@@ -259,10 +272,11 @@ ORDER BY rank DESC;
 `LIKE '%ayam%'` (ada `%` di depan) biasanya tidak bisa memakai index biasa, jadi lambat di tabel besar. Extension `pg_trgm` menyelesaikan ini. **Trigram** artinya teks dipecah jadi potongan 3 huruf, misalnya "ayam" menjadi "aya" dan "yam". Index menyimpan potongan-potongan itu, sehingga pencarian sebagian kata bisa cepat.
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;   -- aktifkan fitur trigram
+-- index trigram supaya LIKE '%...%' di nama produk cepat
 CREATE INDEX idx_products_name_trgm ON products USING gin (name gin_trgm_ops);
 
-SELECT * FROM products WHERE name ILIKE '%ayam%';                 -- memakai index
+SELECT * FROM products WHERE name ILIKE '%ayam%';                 -- cari nama berisi 'ayam', pakai index
 SELECT name, similarity(name, 'ayem goreng') FROM products
 WHERE name % 'ayem goreng' ORDER BY 2 DESC;                       -- pencarian yang toleran typo
 ```

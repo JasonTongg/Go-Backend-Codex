@@ -4,14 +4,17 @@ For cases like this, MySQL has the `JSON` column type. It holds a JSON document,
 
 ## Creating and filling
 
+An example table with a JSON column, then two ways to fill it:
+
 ```sql
 -- a cut-down payments table, other columns left out
 CREATE TABLE payments (
     id       BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     amount   DECIMAL(15,2) NOT NULL,
-    metadata JSON
+    metadata JSON                    -- JSON column, checked for validity on insert
 );
 
+-- store JSON written as plain text
 INSERT INTO payments (amount, metadata)
 VALUES (1000, '{"source": "web", "campaign": "summer", "tags": ["promo", "new"]}');
 
@@ -48,19 +51,22 @@ Say the document is:
 
 ## Reading values
 
+Two ways to read the `source` value from the `metadata` column:
+
 ```sql
+-- read source from metadata, full function version
 SELECT
     id,
     JSON_EXTRACT(metadata, '$.source')                 AS source_json,  -- "web" (with quotes)
     JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.source'))   AS source        -- web
 FROM payments;
 
--- shorthand
+-- the same, short version with the -> and ->> operators
 SELECT
     metadata->'$.source'  AS source_json,   -- same as JSON_EXTRACT
     metadata->>'$.source' AS source         -- same as JSON_UNQUOTE(JSON_EXTRACT(...))
 FROM payments
-WHERE metadata IS NOT NULL;
+WHERE metadata IS NOT NULL;               -- skip rows without metadata
 ```
 
 There are two kinds of result:
@@ -72,20 +78,22 @@ Simply put: almost always use `->>` for display or for comparing with a string. 
 
 ## Filtering by JSON content
 
+JSON contents can be used in `WHERE` and `GROUP BY` like a normal column:
+
 ```sql
--- key with a specific value
+-- payments from the summer campaign
 SELECT * FROM payments WHERE metadata->>'$.campaign' = 'summer';
 
 -- tags array contains "promo" (the second argument must be valid JSON, so the string needs double quotes)
 SELECT * FROM payments WHERE JSON_CONTAINS(metadata, '"promo"', '$.tags');
 
--- MySQL 8.0.17+: shorter
+-- same: tags contains "promo", shorter way (MySQL 8.0.17+)
 SELECT * FROM payments WHERE 'promo' MEMBER OF (metadata->'$.tags');
 
--- has a specific key
+-- payments that have a campaign key
 SELECT * FROM payments WHERE JSON_CONTAINS_PATH(metadata, 'one', '$.campaign');
 
--- stats per source
+-- count and total amount per source
 SELECT metadata->>'$.source' AS source, COUNT(*), SUM(amount)
 FROM payments
 GROUP BY source;
@@ -123,18 +131,22 @@ Important: the functions below **do not change the column directly**. They only 
 
 Simply put: `JSON_SET` = "set it, no matter what". `JSON_INSERT` = "set it only if it is not there yet". `JSON_REPLACE` = "set it only if it is already there".
 
+Examples in `SELECT` and `UPDATE`:
+
 ```sql
 -- preview the result first without saving
 SELECT JSON_SET(metadata, '$.discount_code', 'SAVE20', '$.source', 'instagram')
 FROM payments WHERE id = 1;
 
--- save
+-- save discount_code into payment 1's metadata
 UPDATE payments
 SET metadata = JSON_SET(metadata, '$.discount_code', 'SAVE20')
 WHERE id = 1;
 
+-- remove the campaign key
 UPDATE payments SET metadata = JSON_REMOVE(metadata, '$.campaign') WHERE id = 1;
 
+-- add 'vip' to the end of the tags array
 UPDATE payments SET metadata = JSON_ARRAY_APPEND(metadata, '$.tags', 'vip') WHERE id = 1;
 
 -- metadata still NULL? JSON_SET(NULL, ...) returns NULL. Start from an empty object:
@@ -158,9 +170,10 @@ An **index** is a helper structure that makes searching fast, like the table of 
 The fix: create a **generated column**, a column whose value is calculated automatically from another column. Pull the frequently searched key out into its own column, then index that column:
 
 ```sql
+-- source column calculated from the JSON automatically, then indexed
 ALTER TABLE payments
     ADD COLUMN source VARCHAR(20) GENERATED ALWAYS AS (metadata->>'$.source') VIRTUAL,
-    ADD INDEX idx_payments_source (source);
+    ADD INDEX idx_payments_source (source);  -- so searching by source is fast
 
 SELECT * FROM payments WHERE source = 'web';  -- uses the index
 ```
@@ -170,6 +183,7 @@ SELECT * FROM payments WHERE source = 'web';  -- uses the index
 MySQL 8.0.13+ also supports a **functional index**, an index built directly from an expression, without an extra column:
 
 ```sql
+-- index built directly from the campaign value in the JSON
 CREATE INDEX idx_payments_campaign
 ON payments ((CAST(metadata->>'$.campaign' AS CHAR(30)) COLLATE utf8mb4_bin));
 ```
@@ -179,6 +193,7 @@ The downside: the expression in the query must match the expression in the index
 For JSON **arrays** (like `tags`), MySQL 8.0.17+ has a **multi-valued index**, an index that records every element of the array. It is used by `MEMBER OF`, `JSON_CONTAINS`, and `JSON_OVERLAPS`:
 
 ```sql
+-- index every element of the tags array
 ALTER TABLE payments ADD INDEX idx_payments_tags ((CAST(metadata->'$.tags' AS CHAR(20) ARRAY)));
 
 SELECT * FROM payments WHERE 'promo' MEMBER OF (metadata->'$.tags');  -- uses the index

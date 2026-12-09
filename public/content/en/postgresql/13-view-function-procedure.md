@@ -10,13 +10,16 @@ Views in PostgreSQL are similar to MySQL, plus there are **materialized views** 
 
 A **view** is a query saved under a name. Once created, `SELECT * FROM vw_rekap_penjualan` is the same as running the join query inside it. The data is not stored. The original query runs again every time the view is read.
 
+How to create, change, and drop a view:
+
 ```sql
+-- save the "orders + buyer name" query as a view
 CREATE VIEW vw_rekap_penjualan AS
 SELECT o.id AS order_id, o.ordered_at, u.name, o.status, o.total_amount
-FROM orders o JOIN users u ON u.id = o.user_id;
+FROM orders o JOIN users u ON u.id = o.user_id;   -- pair each order with the user who placed it
 
-CREATE OR REPLACE VIEW vw_rekap_penjualan AS ...;   -- may only ADD columns at the end
-DROP VIEW IF EXISTS vw_rekap_penjualan;
+CREATE OR REPLACE VIEW vw_rekap_penjualan AS ...;   -- change view; may only ADD columns at the end
+DROP VIEW IF EXISTS vw_rekap_penjualan;             -- drop the view, no error if it doesn't exist
 DROP VIEW vw_rekap_penjualan CASCADE;               -- also drops other views that depend on it
 ```
 
@@ -32,14 +35,18 @@ Things that are different or worth watching in PostgreSQL:
 
 A **materialized view** is a view whose **result is stored** like a table. The heavy query runs once, the result is saved, and later reads just read that result. Good for reports that don't need to be real-time (a few minutes or hours late is fine). MySQL doesn't have this feature.
 
+An example of creating, reading, and refreshing a materialized view:
+
 ```sql
+-- compute successful payments per merchant once, then store the result
 CREATE MATERIALIZED VIEW mv_merchant_summary AS
 SELECT m.id, m.name,
-       COUNT(*) FILTER (WHERE p.status = 'success') AS success_count,
+       COUNT(*) FILTER (WHERE p.status = 'success') AS success_count,   -- count only successes
+       -- total amount of successful payments; 0 if the merchant has none
        COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_total
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
-GROUP BY m.id;
+LEFT JOIN payments p ON p.merchant_id = m.id   -- keep merchants with no payments
+GROUP BY m.id;                                 -- one row per merchant
 
 SELECT * FROM mv_merchant_summary ORDER BY success_total DESC;   -- fast, reads the stored result
 
@@ -65,16 +72,18 @@ A **function** takes input, runs some logic, then returns a result. You can use 
 An example function that calculates the net amount (amount minus fee):
 
 ```sql
+-- create a net-amount function: amount minus fee
 CREATE OR REPLACE FUNCTION fn_net_amount(p_amount NUMERIC, p_fee NUMERIC)
 RETURNS NUMERIC
 LANGUAGE plpgsql
 IMMUTABLE
 AS $$
 BEGIN
-    RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);
+    RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- treat NULL as 0, then subtract
 END;
 $$;
 
+-- use the function in a query: show the net amount of each payment
 SELECT id, amount, fee, fn_net_amount(amount, fee) AS net FROM payments;
 ```
 
@@ -95,9 +104,10 @@ Notes:
 - **A function whose body is just one query** can be written with `LANGUAGE sql`, without `BEGIN`/`END`:
 
 ```sql
+-- the same function, written in plain SQL
 CREATE OR REPLACE FUNCTION fn_net_amount(p_amount NUMERIC, p_fee NUMERIC)
 RETURNS NUMERIC LANGUAGE sql IMMUTABLE
-RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- short form, PG 14+
+RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- return the result directly (PG 14+)
 ```
 
 ### Volatility
@@ -119,16 +129,17 @@ A simple example: `fn_net_amount(1000, 50)` always returns `950`, whenever it is
 A function can also return **many rows**, not just one value. You do it with `RETURNS TABLE (...)`:
 
 ```sql
+-- a function that returns one category's products, with a price cap
 CREATE OR REPLACE FUNCTION fn_products_by_category(p_category TEXT, p_max_price NUMERIC DEFAULT 1e12)
-RETURNS TABLE (id BIGINT, name TEXT, price NUMERIC, stock INT)
+RETURNS TABLE (id BIGINT, name TEXT, price NUMERIC, stock INT)   -- the result columns
 LANGUAGE sql STABLE
 AS $$
     SELECT p.id, p.name, p.price, p.stock
-    FROM products p JOIN categories c ON c.id = p.category_id
-    WHERE c.name = p_category AND p.price <= p_max_price;
+    FROM products p JOIN categories c ON c.id = p.category_id   -- get each product's category name
+    WHERE c.name = p_category AND p.price <= p_max_price;       -- filter by category and price
 $$;
 
-SELECT * FROM fn_products_by_category('Elektronik', 200000);
+SELECT * FROM fn_products_by_category('Elektronik', 200000);   -- Elektronik products <= 200,000
 SELECT * FROM fn_products_by_category(p_category => 'Elektronik');   -- named argument, uses the default
 ```
 
@@ -141,13 +152,15 @@ The last line of the example uses a **named argument** (`p_category => 'Elektron
 Another way to return several values at once is with `OUT` parameters. Each `OUT` parameter becomes one column in the result:
 
 ```sql
+-- a function that returns one user's order count and total spent
 CREATE OR REPLACE FUNCTION fn_user_stats(p_user_id BIGINT, OUT total_orders BIGINT, OUT total_spent NUMERIC)
 LANGUAGE sql STABLE
 AS $$
+    -- the first column goes into total_orders, the second into total_spent
     SELECT COUNT(*), COALESCE(SUM(total_amount), 0) FROM orders WHERE user_id = p_user_id;
 $$;
 
-SELECT * FROM fn_user_stats(2);      -- total_orders | total_spent
+SELECT * FROM fn_user_stats(2);      -- stats for user 2: columns total_orders | total_spent
 ```
 
 The difference from MySQL: PostgreSQL has no `@x` session variables. In MySQL, an `OUT` result is put into `@x` and then selected. In PostgreSQL, `OUT` results appear directly as columns.
@@ -159,30 +172,30 @@ This section covers the "language" inside a function: variables, `IF`, loops. Th
 ```sql
 DO $$                                          -- anonymous block: run without creating a function
 DECLARE
-    v_stock  INTEGER;
-    v_total  NUMERIC := 0;                     -- := for assignment
-    r        RECORD;
+    v_stock  INTEGER;                          -- holds the product's stock
+    v_total  NUMERIC := 0;                     -- running total, starts at 0 (:= assigns a value)
+    r        RECORD;                           -- holds one row during the loop
 BEGIN
-    SELECT stock INTO v_stock FROM products WHERE id = 1;
-    IF NOT FOUND THEN                          -- FOUND = whether the last query affected a row
-        RAISE EXCEPTION 'Product % not found', 1;
+    SELECT stock INTO v_stock FROM products WHERE id = 1;   -- put product 1's stock into v_stock
+    IF NOT FOUND THEN                          -- product missing? (FOUND = query got a row)
+        RAISE EXCEPTION 'Product % not found', 1;   -- stop with an error
     END IF;
 
-    IF v_stock >= 10 THEN
+    IF v_stock >= 10 THEN                      -- stock of 10 or more
         RAISE NOTICE 'stock OK: %', v_stock;   -- info message (shown in the pgAdmin Messages tab)
-    ELSIF v_stock > 0 THEN                     -- ELSIF (the usual spelling; ELSEIF also works)
-        RAISE NOTICE 'stock running low';
-    ELSE
-        RAISE NOTICE 'out of stock';
+    ELSIF v_stock > 0 THEN                     -- stock 1 to 9 (ELSEIF also works)
+        RAISE NOTICE 'stock running low';      -- warn that stock is low
+    ELSE                                       -- otherwise: out of stock
+        RAISE NOTICE 'out of stock';           -- report that stock is gone
     END IF;
 
     FOR r IN SELECT id, price FROM products WHERE stock > 0 LOOP   -- loop over query results, no manual cursor
-        v_total := v_total + r.price;
+        v_total := v_total + r.price;          -- add up each product's price
     END LOOP;
 
-    FOR i IN 1..5 LOOP
-        CONTINUE WHEN i = 3;
-        EXIT WHEN i = 5;
+    FOR i IN 1..5 LOOP                         -- repeat for i = 1 to 5
+        CONTINUE WHEN i = 3;                   -- skip the round where i = 3
+        EXIT WHEN i = 5;                       -- leave the loop when i = 5
     END LOOP;
 END;
 $$;
@@ -215,15 +228,15 @@ There are two sides: **throwing** an error (stopping the process with a message)
 ```sql
 -- raise an error, % is replaced by the arguments
 RAISE EXCEPTION 'Insufficient stock for product % (remaining %)', p_product_id, v_stock
-    USING ERRCODE = 'P0001', HINT = 'Reduce the order quantity';
+    USING ERRCODE = 'P0001', HINT = 'Reduce the order quantity';   -- add an error code and a hint
 
 -- catch an error
 BEGIN
-    INSERT INTO categories (name) VALUES (p_name);
-EXCEPTION
-    WHEN unique_violation THEN
-        RAISE NOTICE 'category % already exists', p_name;
-    WHEN OTHERS THEN
+    INSERT INTO categories (name) VALUES (p_name);   -- try to add a new category
+EXCEPTION                                            -- if anything above fails, jump here
+    WHEN unique_violation THEN                       -- error because the name already exists
+        RAISE NOTICE 'category % already exists', p_name;   -- just report it, keep going
+    WHEN OTHERS THEN                                 -- any other error
         RAISE;                   -- re-raise (equivalent to RESIGNAL)
 END;
 ```
@@ -248,41 +261,45 @@ What is the difference between a function and a procedure in PostgreSQL?
 An example procedure that creates an order: check stock, create the order, create the detail, reduce stock.
 
 ```sql
+-- create a procedure: order one product and reduce its stock
 CREATE OR REPLACE PROCEDURE sp_create_order(
     p_user_id    BIGINT,
     p_product_id BIGINT,
     p_quantity   INT,
-    INOUT p_order_id BIGINT DEFAULT NULL
+    INOUT p_order_id BIGINT DEFAULT NULL    -- the new order id is returned through this
 )
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_price NUMERIC;
-    v_stock INT;
+    v_price NUMERIC;    -- product price
+    v_stock INT;        -- current product stock
 BEGIN
+    -- get the product's price and stock
     SELECT price, stock INTO v_price, v_stock
     FROM products WHERE id = p_product_id
-    FOR UPDATE;
+    FOR UPDATE;                        -- lock the row so other transactions can't change the stock
 
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Product % not found', p_product_id;
+    IF NOT FOUND THEN                  -- product doesn't exist
+        RAISE EXCEPTION 'Product % not found', p_product_id;   -- stop with an error
     END IF;
-    IF v_stock < p_quantity THEN
-        RAISE EXCEPTION 'Insufficient stock';
+    IF v_stock < p_quantity THEN       -- stock is less than the quantity ordered
+        RAISE EXCEPTION 'Insufficient stock';   -- stop, all changes are cancelled
     END IF;
 
+    -- create the order and store its id in p_order_id
     INSERT INTO orders (user_id, total_amount, status)
     VALUES (p_user_id, v_price * p_quantity, 'PENDING')
     RETURNING id INTO p_order_id;                         -- RETURNING ... INTO, no LAST_INSERT_ID
 
+    -- save the details of the item bought
     INSERT INTO order_details (order_id, product_id, price_at_purchase, quantity)
     VALUES (p_order_id, p_product_id, v_price, p_quantity);
 
-    UPDATE products SET stock = stock - p_quantity WHERE id = p_product_id;
+    UPDATE products SET stock = stock - p_quantity WHERE id = p_product_id;   -- reduce stock
 END;
 $$;
 
-CALL sp_create_order(2, 5, 2);     -- the INOUT result is shown as a row: p_order_id
+CALL sp_create_order(2, 5, 2);     -- user 2 orders 2 of product 5; the order id is in the result
 ```
 
 Notes:
@@ -298,11 +315,12 @@ Commands to list functions, read their code, and delete them:
 
 ```sql
 \df                                         -- psql: list functions
+-- list function names in the public schema, using plain SQL
 SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace;
-SELECT pg_get_functiondef('fn_net_amount'::regproc);
+SELECT pg_get_functiondef('fn_net_amount'::regproc);   -- show the function's full CREATE code
 
-DROP FUNCTION IF EXISTS fn_net_amount(NUMERIC, NUMERIC);   -- include the parameter types
-DROP PROCEDURE IF EXISTS sp_create_order;
+DROP FUNCTION IF EXISTS fn_net_amount(NUMERIC, NUMERIC);   -- drop a function; include parameter types
+DROP PROCEDURE IF EXISTS sp_create_order;                  -- drop the procedure if it exists
 ```
 
 **Why does `DROP FUNCTION` sometimes need the parameter types?** PostgreSQL supports **overloading**: several functions may share a name as long as their parameters differ. For example, `fn_net_amount(NUMERIC, NUMERIC)` and `fn_net_amount(INT, INT)` can exist at the same time. To make clear which one to delete, give the parameter types.

@@ -8,7 +8,10 @@ Cara kerjanya sama seperti di MySQL. Perbedaan utamanya:
 
 ## Fungsi agregat
 
+Contoh fungsi agregat yang paling sering dipakai, semuanya dihitung dari tabel `payments`:
+
 ```sql
+-- hitung jumlah baris, total, rata-rata, terkecil, dan terbesar payment
 SELECT COUNT(*), COUNT(phone), COUNT(DISTINCT customer_id),
        SUM(amount), AVG(amount), MIN(amount), MAX(amount)
 FROM payments;
@@ -33,10 +36,11 @@ FROM payments;
 Contoh: total pembayaran sukses per merchant, hanya yang totalnya di atas 3000.
 
 ```sql
+-- total payment sukses per merchant, hanya yang totalnya di atas 3000
 SELECT m.id, m.name, SUM(p.amount) AS total
 FROM merchants m
-JOIN payments p ON p.merchant_id = m.id
-WHERE p.status = 'success'
+JOIN payments p ON p.merchant_id = m.id   -- pasangkan tiap payment dengan merchant-nya
+WHERE p.status = 'success'                -- buang payment yang tidak sukses dulu
 GROUP BY m.id                      -- m.name boleh karena m.id primary key
 HAVING SUM(p.amount) > 3000;       -- alias "total" TIDAK boleh dipakai di HAVING
 ```
@@ -58,6 +62,7 @@ Masalah yang sering muncul: dalam satu query, kita ingin menghitung beberapa hal
 - **Di PostgreSQL**, ada `FILTER (WHERE ...)`. Ini fitur standar SQL yang tidak ada di MySQL, dan jauh lebih rapi.
 
 ```sql
+-- per merchant: jumlah semua payment, yang sukses, yang gagal, dan uang sukses
 SELECT
     m.id, m.name,
     COUNT(p.id)                                          AS total,
@@ -65,7 +70,7 @@ SELECT
     COUNT(*) FILTER (WHERE p.status = 'failed')          AS failed_count,
     COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_amount
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- merchant tanpa payment tetap ikut muncul
 GROUP BY m.id, m.name;
 ```
 
@@ -81,8 +86,8 @@ Di PostgreSQL, hasil perbandingan adalah `boolean` (true/false), bukan angka. Ja
 
 ```sql
 SUM(status = 'success')                 -- ERROR: function sum(boolean) does not exist
-SUM((status = 'success')::int)          -- jalan
-COUNT(*) FILTER (WHERE status = 'success')   -- paling jelas
+SUM((status = 'success')::int)          -- jalan: true/false diubah jadi 1/0 dulu
+COUNT(*) FILTER (WHERE status = 'success')   -- paling jelas: hitung baris sukses saja
 AVG((status = 'success')::int)          -- rasio sukses 0–1
 ```
 
@@ -97,12 +102,13 @@ AVG((status = 'success')::int)          -- rasio sukses 0–1
 Dipakai untuk menggabungkan banyak nilai dari satu kelompok jadi satu. Contoh: untuk setiap order, tampilkan daftar nama produknya dalam satu baris.
 
 ```sql
+-- untuk tiap order, gabungkan nama dan id produknya jadi satu baris
 SELECT o.id,
        string_agg(p.name, ', ' ORDER BY p.name)  AS produk,
        array_agg(p.id ORDER BY p.id)            AS product_ids
 FROM orders o
-JOIN order_details od ON od.order_id = o.id
-JOIN products p ON p.id = od.product_id
+JOIN order_details od ON od.order_id = o.id   -- ambil item-item tiap order
+JOIN products p ON p.id = od.product_id       -- ambil nama produk tiap item
 GROUP BY o.id;
 -- 1 | Keyboard Mechanical, Mouse Wireless | {1,2}
 ```
@@ -120,9 +126,10 @@ Perbedaan dengan `GROUP_CONCAT` di MySQL:
 Sama dengan MySQL: `SUM` dari nol baris hasilnya NULL, bukan 0. Contohnya kategori yang belum punya produk sama sekali. Bungkus dengan `COALESCE(..., 0)` supaya hasilnya 0:
 
 ```sql
+-- jumlah produk dan total stok per kategori, 0 kalau belum ada produk
 SELECT c.name, COUNT(p.id) AS jumlah_produk, COALESCE(SUM(p.stock), 0) AS total_stok
 FROM categories c
-LEFT JOIN products p ON p.category_id = c.id
+LEFT JOIN products p ON p.category_id = c.id   -- kategori tanpa produk tetap muncul
 GROUP BY c.id, c.name;
 ```
 
@@ -152,6 +159,7 @@ GROUP BY GROUPING SETS ((merchant_id), (status), ());
 Di baris subtotal, kolom yang "dirangkum" berisi NULL. Untuk memberi label yang jelas, pakai `GROUPING(kolom)`. Nilainya 1 kalau baris itu adalah baris subtotal untuk kolom tersebut:
 
 ```sql
+-- total per merchant, lalu baris grand total diberi label 'TOTAL'
 SELECT CASE WHEN GROUPING(merchant_id) = 1 THEN 'TOTAL' ELSE merchant_id::text END AS merchant,
        SUM(amount)
 FROM payments

@@ -10,10 +10,10 @@ Many PostgreSQL functions have the same names as in MySQL. But some of the most 
 To **cast** means to change a value from one type to another, for example the text `'123'` into the number `123`. In PostgreSQL, the short way is to write `::` followed by the type name.
 
 ```sql
-SELECT '123'::INTEGER;            -- 123
-SELECT '2026-03-01'::DATE;
+SELECT '123'::INTEGER;            -- turn the text '123' into the number 123
+SELECT '2026-03-01'::DATE;        -- turn text into a date
 SELECT now()::DATE;               -- drop the time
-SELECT price::TEXT FROM products;
+SELECT price::TEXT FROM products;  -- turn the price number into text
 SELECT CAST('123' AS INTEGER);    -- SQL standard, same thing
 ```
 
@@ -89,11 +89,12 @@ SELECT CURRENT_DATE;         -- no parentheses
 SELECT CURRENT_TIMESTAMP;    -- same as now()
 SELECT clock_timestamp();    -- actual time when called (changes within a transaction)
 
-SELECT EXTRACT(YEAR FROM created_at),
-       EXTRACT(MONTH FROM created_at),
-       EXTRACT(DOW FROM created_at),        -- 0 = Sunday
-       date_part('day', created_at),
-       created_at::date
+-- pull date parts out of created_at
+SELECT EXTRACT(YEAR FROM created_at),       -- year
+       EXTRACT(MONTH FROM created_at),      -- month (1-12)
+       EXTRACT(DOW FROM created_at),        -- day of the week, 0 = Sunday
+       date_part('day', created_at),        -- day of the month (1-31)
+       created_at::date                     -- date only, time dropped
 FROM payments;
 ```
 
@@ -139,11 +140,11 @@ Examples:
 
 ```sql
 -- successful total per month
-SELECT date_trunc('month', created_at) AS month, SUM(amount)
+SELECT date_trunc('month', created_at) AS month, SUM(amount)  -- round down to the month
 FROM payments
-WHERE status = 'success'
+WHERE status = 'success'  -- only successful payments
 GROUP BY 1          -- 1 = first column in SELECT
-ORDER BY 1;
+ORDER BY 1;         -- sort by month
 
 -- how many days since creation
 SELECT id, CURRENT_DATE - created_at::date AS days_passed FROM payments;
@@ -162,6 +163,7 @@ SELECT id, CURRENT_DATE - created_at::date AS days_passed FROM payments;
 `CASE` is "if-else" inside SQL. It is written exactly the same as in MySQL (both the `CASE WHEN ...` form and the `CASE column WHEN ...` form).
 
 ```sql
+-- label each payment by size
 SELECT id, amount,
     CASE
         WHEN amount < 1000  THEN 'small'
@@ -190,11 +192,13 @@ What they mean, briefly:
 
 ## Other useful functions
 
+A few other functions that come in handy day to day:
+
 ```sql
-SELECT gen_random_uuid();                       -- UUID v4
-SELECT md5('teks'), encode(sha256('teks'), 'hex');
+SELECT gen_random_uuid();                       -- make a random UUID (v4)
+SELECT md5('teks'), encode(sha256('teks'), 'hex');  -- hash text with MD5 and SHA-256
 SELECT pg_typeof(price) FROM products LIMIT 1;  -- check the type of an expression
-SELECT version();
+SELECT version();                               -- show the PostgreSQL version
 ```
 
 - `gen_random_uuid()`: creates a random UUID (version 4).

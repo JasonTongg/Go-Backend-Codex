@@ -10,7 +10,10 @@ Bagian di dalam `OVER (...)` menentukan "kelompok baris" yang dilihat oleh fungs
 - `ORDER BY price DESC`: urutan baris di dalam kelompok, penting untuk peringkat dan nomor urut.
 - `WINDOW w AS (...)`: memberi nama pada `OVER (...)` supaya tidak ditulis berulang-ulang.
 
+Contoh di bawah memberi peringkat produk di tiap kategori dan membandingkan harganya dengan rata-rata kategori:
+
 ```sql
+-- peringkat harga tiap produk di kategorinya + rata-rata kategori
 SELECT id, category_id, price,
        ROW_NUMBER() OVER w                              AS row_num,
        RANK()       OVER w                              AS rnk,
@@ -18,7 +21,7 @@ SELECT id, category_id, price,
        AVG(price)   OVER (PARTITION BY category_id)     AS avg_category,
        price - AVG(price) OVER (PARTITION BY category_id) AS diff_from_avg
 FROM products
-WINDOW w AS (PARTITION BY category_id ORDER BY price DESC);
+WINDOW w AS (PARTITION BY category_id ORDER BY price DESC);   -- w = per kategori, urut dari termahal
 ```
 
 | Fungsi | Hasil |
@@ -81,7 +84,7 @@ WITH ranked AS (
     SELECT p.*, ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC) AS rn
     FROM products p
 )
-SELECT * FROM ranked WHERE rn <= 2;
+SELECT * FROM ranked WHERE rn <= 2;   -- ambil 2 teratas per kategori
 
 -- 2. DISTINCT ON (khusus top-1)
 SELECT DISTINCT ON (category_id) * FROM products ORDER BY category_id, price DESC;
@@ -89,7 +92,7 @@ SELECT DISTINCT ON (category_id) * FROM products ORDER BY category_id, price DES
 -- 3. LATERAL + LIMIT (cepat kalau ada index (category_id, price DESC))
 SELECT c.name, top.*
 FROM categories c
-CROSS JOIN LATERAL (
+CROSS JOIN LATERAL (   -- jalankan subquery ini untuk tiap kategori
     SELECT name, price FROM products p
     WHERE p.category_id = c.id ORDER BY price DESC LIMIT 2
 ) top;
@@ -106,6 +109,7 @@ CROSS JOIN LATERAL (
 `FILTER (WHERE ...)` artinya "hanya hitung baris yang memenuhi syarat ini". Fitur ini tidak ada di MySQL. Contoh di bawah menampilkan setiap payment, plus berapa payment `failed` yang dimiliki merchant-nya:
 
 ```sql
+-- tiap payment + jumlah payment gagal di merchant yang sama
 SELECT id, merchant_id, status, amount,
        COUNT(*) FILTER (WHERE status = 'failed') OVER (PARTITION BY merchant_id) AS merchant_failed_count
 FROM payments;
@@ -124,6 +128,8 @@ Yang ada di PostgreSQL tapi **tidak ada di MySQL**:
 
 - `GROUPS`: dihitung berdasarkan **kelompok nilai yang sama**. Baris-baris dengan nilai sama dianggap satu langkah.
 - `EXCLUDE`: mengeluarkan baris tertentu dari frame, misalnya baris itu sendiri.
+
+Contoh pemakaian `RANGE`, `GROUPS`, dan `EXCLUDE`:
 
 ```sql
 -- rata-rata bergerak 7 hari berdasarkan NILAI tanggal (bukan jumlah baris), cocok kalau ada hari yang bolong

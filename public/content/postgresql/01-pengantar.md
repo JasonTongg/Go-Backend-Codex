@@ -50,10 +50,10 @@ Ini juga alasan `USE belajar;` di pgAdmin menghasilkan error. Di pgAdmin, cara m
 `psql` adalah aplikasi command line resmi untuk terhubung ke PostgreSQL, mirip `mysql` di MySQL. Beberapa cara memakainya:
 
 ```bash
-psql -U postgres                          # database default = nama user
-psql -h 127.0.0.1 -p 5432 -U postgres -d belajar
-psql "postgresql://postgres:secret@localhost:5432/belajar"
-docker exec -it postgres psql -U postgres
+psql -U postgres                          # login sebagai postgres, database = nama user
+psql -h 127.0.0.1 -p 5432 -U postgres -d belajar  # login ke host, port, dan database tertentu
+psql "postgresql://postgres:secret@localhost:5432/belajar"  # login pakai satu connection string
+docker exec -it postgres psql -U postgres  # buka psql di dalam container Docker
 ```
 
 - Baris pertama: login sebagai user `postgres`. Kalau database tidak disebut, yang dibuka adalah database yang namanya sama dengan nama user.
@@ -86,7 +86,7 @@ SELECT datname FROM pg_database;                                  -- daftar data
 SELECT current_database();                                        -- database aktif
 SELECT tablename FROM pg_tables WHERE schemaname = 'public';      -- daftar tabel
 SELECT column_name, data_type FROM information_schema.columns
-WHERE table_name = 'products';                                    -- kolom
+WHERE table_name = 'products';                                    -- kolom tabel products
 ```
 
 ## Database dan schema
@@ -94,15 +94,16 @@ WHERE table_name = 'products';                                    -- kolom
 Bagian ini berisi perintah untuk membuat dan menghapus database dan schema.
 
 ```sql
-CREATE DATABASE belajar;
+CREATE DATABASE belajar;            -- buat database baru
+-- buat database ber-encoding UTF-8 dari template bawaan yang bersih
 CREATE DATABASE belajar ENCODING 'UTF8' TEMPLATE template0;
-DROP DATABASE belajar;              -- tidak bisa menghapus database yang sedang dipakai koneksi
-DROP DATABASE IF EXISTS belajar;
+DROP DATABASE belajar;              -- hapus database (gagal kalau masih dipakai koneksi)
+DROP DATABASE IF EXISTS belajar;    -- hapus hanya kalau ada, tanpa error
 
-CREATE SCHEMA audit;
-CREATE TABLE audit.price_history (...);
-SHOW search_path;                   -- "$user", public
-SET search_path TO audit, public;   -- urutan schema yang dicari kalau nama tabel tanpa prefix
+CREATE SCHEMA audit;                -- buat schema baru bernama audit
+CREATE TABLE audit.price_history (...);  -- buat tabel di dalam schema audit
+SHOW search_path;                   -- lihat urutan schema yang dicari (default: "$user", public)
+SET search_path TO audit, public;   -- tabel tanpa prefix dicari di audit dulu, lalu public
 ```
 
 Penjelasan singkat:
@@ -182,9 +183,11 @@ Tipe-tipe ini tidak ada di MySQL, atau ada tapi cara kerjanya beda.
 
 ```sql
 -- ENUM di PostgreSQL adalah tipe tersendiri
+-- buat tipe ENUM berisi 4 status yang boleh dipakai
 CREATE TYPE payment_status AS ENUM ('pending', 'success', 'failed', 'refunded');
+-- kolom status memakai tipe itu, default-nya 'pending'
 CREATE TABLE payments (status payment_status NOT NULL DEFAULT 'pending');
-ALTER TYPE payment_status ADD VALUE 'processing';  -- tambah nilai
+ALTER TYPE payment_status ADD VALUE 'processing';  -- tambah nilai baru ke ENUM
 ```
 
 **Jebakan:** nilai `ENUM` tidak bisa dihapus tanpa membuat ulang tipenya. Mengganti nama nilai masih bisa, dengan `ALTER TYPE ... RENAME VALUE`. Karena itu banyak tim memilih `TEXT` + `CHECK (status IN (...))` daripada `ENUM`. Dengan cara itu, menambah atau menghapus nilai cukup dengan mengubah `CHECK`-nya.
@@ -209,6 +212,8 @@ Ini perbedaan yang **paling sering bikin bingung** saat pindah dari MySQL. Ada e
 
 ## Komentar
 
+Ada dua cara menulis komentar di SQL PostgreSQL: satu baris dengan `--`, atau beberapa baris dengan `/* ... */`.
+
 ```sql
 -- satu baris
 /* beberapa
@@ -225,7 +230,7 @@ Ini perbedaan yang **paling sering bikin bingung** saat pindah dari MySQL. Ada e
 CREATE EXTENSION IF NOT EXISTS pg_trgm;             -- index untuk LIKE '%kata%'
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;  -- statistik query (butuh setting server)
 CREATE EXTENSION IF NOT EXISTS citext;              -- tipe teks tidak peka huruf besar-kecil
-SELECT * FROM pg_extension;
+SELECT * FROM pg_extension;                         -- lihat extension yang sudah terpasang
 ```
 
 - `pg_trgm`: membuat index yang bisa mempercepat pencarian `LIKE '%kata%'`.

@@ -10,17 +10,19 @@ Subqueries, `UNION`, and CTEs work the same as in MySQL. PostgreSQL adds a few t
 A **subquery** is a query inside a query. It is written the same as in MySQL:
 
 ```sql
--- scalar subquery
+-- scalar subquery: products priced above the average
 SELECT * FROM products WHERE price > (SELECT AVG(price) FROM products);
 
 -- IN / EXISTS / NOT EXISTS: same as MySQL
+-- customers with at least one successful payment
 SELECT c.* FROM customers c
 WHERE EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id AND p.status = 'success');
 
+-- customers who have never paid
 SELECT c.* FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 
--- = ANY with a subquery (same as IN)
+-- guests whose email is also in customers (= ANY is the same as IN)
 SELECT * FROM guestbooks WHERE email = ANY (SELECT email FROM customers);
 ```
 
@@ -36,10 +38,11 @@ SELECT * FROM guestbooks WHERE email = ANY (SELECT email FROM customers);
 A **derived table** is a subquery in the `FROM` part, used like a normal table. Example: combine the emails from two tables, then count how many times each email appears.
 
 ```sql
+-- count how many times each email appears in the two tables
 SELECT ue.email, COUNT(*)
 FROM (
     SELECT email FROM guestbooks
-    UNION ALL
+    UNION ALL   -- join the emails of both tables, keeping duplicates
     SELECT email FROM customers
 ) AS ue
 GROUP BY ue.email;
@@ -53,7 +56,9 @@ Since PostgreSQL 16, the derived table alias (`AS ue`) may be left out. But make
 - **In PostgreSQL**, this error **does not exist**. The query just runs:
 
 ```sql
+-- delete products priced below the average
 DELETE FROM products WHERE price < (SELECT AVG(price) FROM products);   -- just works
+-- raise the price by 10% for products with stock above 100
 UPDATE products SET price = price * 1.1
 WHERE id IN (SELECT id FROM products WHERE stock > 100);
 ```
@@ -83,6 +88,7 @@ SELECT email FROM guestbooks EXCEPT SELECT email FROM customers;      -- in gues
 A **CTE** (Common Table Expression) is a query given a name with `WITH`, then used in the main query like a table. The point is to make long queries easier to read: compute part A first, give it a name, then use it.
 
 ```sql
+-- total successful payments per merchant, then keep those above 3000
 WITH merchant_success AS (
     SELECT m.id, m.name, SUM(p.amount) AS total
     FROM merchants m
@@ -123,7 +129,7 @@ This is a PostgreSQL-only feature. An `INSERT`/`UPDATE`/`DELETE` with `RETURNING
 WITH moved AS (
     DELETE FROM user_logs
     WHERE created_at < now() - INTERVAL '90 days'
-    RETURNING *
+    RETURNING *   -- return the rows just deleted
 )
 INSERT INTO user_logs_archive SELECT * FROM moved;
 
@@ -131,10 +137,10 @@ INSERT INTO user_logs_archive SELECT * FROM moved;
 WITH new_order AS (
     INSERT INTO orders (user_id, total_amount, status)
     VALUES (2, 300000, 'PENDING')
-    RETURNING id
+    RETURNING id   -- return the new order id
 )
 INSERT INTO order_details (order_id, product_id, price_at_purchase, quantity)
-SELECT id, 5, 150000, 2 FROM new_order;
+SELECT id, 5, 150000, 2 FROM new_order;   -- use that new order id
 ```
 
 **Example 1: moving old logs into an archive.**
@@ -156,11 +162,13 @@ In MySQL, this needs two separate queries with `LAST_INSERT_ID()` in between.
 `WITH RECURSIVE` is used for nested data like a category tree (category → subcategory → sub-subcategory). It is written the same as in MySQL:
 
 ```sql
+-- get category 1 with all its descendants and their depth
 WITH RECURSIVE tree AS (
+    -- starting point: category id 1, depth 0
     SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1
     UNION ALL
     SELECT c.id, c.name, c.parent_id, t.depth + 1
-    FROM categories c JOIN tree t ON c.parent_id = t.id
+    FROM categories c JOIN tree t ON c.parent_id = t.id   -- find the children of rows already found
 )
 SELECT * FROM tree;
 ```
@@ -181,14 +189,15 @@ PostgreSQL 14+ adds two clauses (rarely used):
 `generate_series` creates a series of numbers or dates. In MySQL, the same thing needs a longer `WITH RECURSIVE`.
 
 ```sql
-SELECT generate_series(1, 5);                                            -- 1..5
+SELECT generate_series(1, 5);                                            -- make the numbers 1 to 5
+-- make a list of dates from 1 to 7 March 2026
 SELECT generate_series('2026-03-01'::date, '2026-03-07', INTERVAL '1 day')::date AS d;
 
 -- daily revenue with no missing dates
 SELECT d::date AS day, COALESCE(SUM(o.total_amount), 0) AS revenue
 FROM generate_series('2026-03-01'::date, '2026-03-07', INTERVAL '1 day') AS d
-LEFT JOIN orders o
-       ON o.ordered_at >= d AND o.ordered_at < d + INTERVAL '1 day'
+LEFT JOIN orders o   -- days with no orders still show up
+       ON o.ordered_at >= d AND o.ordered_at < d + INTERVAL '1 day'   -- only orders on that day
       AND o.status = 'PAID'
 GROUP BY d
 ORDER BY d;
@@ -207,12 +216,14 @@ Three common uses:
 
 ## `ARRAY(...)` subqueries and `VALUES`
 
+Two more short tricks: turning a subquery result into an array, and building a small table with `VALUES`.
+
 ```sql
--- the subquery result becomes an array directly
+-- each order with its product_ids in one array
 SELECT o.id, ARRAY(SELECT product_id FROM order_details od WHERE od.order_id = o.id) AS products
 FROM orders o;
 
--- VALUES as a small table
+-- a small table of statuses + sort numbers, no CREATE TABLE
 SELECT * FROM (VALUES ('pending', 1), ('success', 2), ('failed', 3)) AS s(status, sort_order);
 ```
 

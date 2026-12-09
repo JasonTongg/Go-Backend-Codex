@@ -11,10 +11,10 @@ SELECT m.name, COUNT(*) FROM payments p JOIN merchants m ON m.id = p.merchant_id
 -- SALAH: COUNT(*) menghitung baris NULL hasil LEFT JOIN → merchant tanpa payment dapat 1
 SELECT m.name, COUNT(*) FROM merchants m LEFT JOIN payments p ON p.merchant_id = m.id GROUP BY m.id, m.name;
 
--- BENAR
+-- BENAR: COUNT(p.id) melewati NULL, merchant tanpa payment dapat 0
 SELECT m.name, COUNT(p.id) AS total_payment
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- semua merchant tetap muncul
 GROUP BY m.id, m.name;
 ```
 
@@ -31,9 +31,10 @@ Trik: tabel yang semua barisnya harus muncul ditaruh di **kiri** `LEFT JOIN`, la
 Soal: jumlah order **PAID** per user. User yang tidak punya order PAID tetap tampil dengan angka 0.
 
 ```sql
+-- jumlah order PAID per user, user tanpa order PAID tetap muncul (0)
 SELECT u.name, COUNT(o.id) AS paid_orders
 FROM users u
-LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- di ON
+LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- filter di ON: user tetap muncul
 GROUP BY u.id, u.name;
 ```
 
@@ -45,8 +46,8 @@ Hal yang sama berlaku untuk join berantai (join lebih dari dua tabel):
 -- jumlah terjual per produk, hanya dari order PAID, produk yang belum terjual tetap 0
 SELECT pr.name, COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN od.quantity END), 0) AS sold
 FROM products pr
-LEFT JOIN order_details od ON od.product_id = pr.id
-LEFT JOIN orders o ON o.id = od.order_id AND o.status = 'PAID'
+LEFT JOIN order_details od ON od.product_id = pr.id   -- semua produk tetap muncul
+LEFT JOIN orders o ON o.id = od.order_id AND o.status = 'PAID'   -- hanya pasangkan order PAID
 GROUP BY pr.id, pr.name;
 ```
 
@@ -57,15 +58,17 @@ Di query ini ada jebakan tambahan. `od.quantity` dari order yang **bukan** PAID 
 **Conditional aggregation** artinya menghitung dengan syarat di dalam fungsi agregat. Dengan cara ini, satu query bisa menghasilkan banyak angka sekaligus, misalnya jumlah payment sukses dan gagal per merchant.
 
 ```sql
+-- total, sukses, gagal, nominal, dan rasio sukses per merchant
 SELECT
     m.id, m.name,
     COUNT(p.id)                                   AS total,
-    COALESCE(SUM(p.status = 'success'), 0)        AS success_count,
-    COALESCE(SUM(p.status = 'failed'), 0)         AS failed_count,
+    COALESCE(SUM(p.status = 'success'), 0)        AS success_count,   -- jumlah payment sukses
+    COALESCE(SUM(p.status = 'failed'), 0)         AS failed_count,   -- jumlah payment gagal
+    -- total nominal dari payment sukses
     COALESCE(SUM(IF(p.status = 'success', p.amount, 0)), 0) AS success_amount,
-    ROUND(AVG(p.status = 'success') * 100, 1)     AS success_rate_pct
+    ROUND(AVG(p.status = 'success') * 100, 1)     AS success_rate_pct   -- persen payment sukses
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- merchant tanpa payment tetap muncul
 GROUP BY m.id, m.name;
 ```
 
@@ -81,8 +84,12 @@ Perhatikan: soal "total **nominal** sukses per merchant" butuh `SUM(p.amount)`, 
 
 ## 4. Persentase dari total: `SUM(COUNT(*)) OVER ()`
 
+Query ini menghitung jumlah payment per status sekaligus persentasenya dari seluruh payment.
+
 ```sql
+-- jumlah payment per status dan persentasenya dari total
 SELECT status, COUNT(*) AS total,
+       -- bagi jumlah status ini dengan total semua status, jadikan persen
        ROUND(COUNT(*) / SUM(COUNT(*)) OVER () * 100, 2) AS percentage
 FROM payments
 GROUP BY status;
@@ -123,11 +130,13 @@ SELECT m.name FROM ... GROUP BY m.id ORDER BY SUM(p.amount) DESC LIMIT 1;
 
 -- BENAR: semua yang seri ikut
 WITH totals AS (
+    -- total payment sukses per merchant
     SELECT m.id, m.name, SUM(p.amount) AS total
     FROM merchants m JOIN payments p ON p.merchant_id = m.id
     WHERE p.status = 'success'
     GROUP BY m.id, m.name
 )
+-- ambil semua merchant yang totalnya sama dengan nilai tertinggi
 SELECT * FROM totals WHERE total = (SELECT MAX(total) FROM totals);
 ```
 
@@ -142,17 +151,19 @@ Contoh: "2 payment terbesar di setiap merchant" atau "payment terakhir setiap cu
 ```sql
 -- 2 payment terbesar per merchant
 WITH ranked AS (
+    -- beri nomor 1, 2, 3... per merchant, mulai dari amount terbesar
     SELECT p.*, ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY amount DESC, id) AS rn
     FROM payments p
 )
-SELECT * FROM ranked WHERE rn <= 2;
+SELECT * FROM ranked WHERE rn <= 2;   -- ambil 2 teratas tiap merchant
 
 -- payment TERAKHIR setiap customer
 WITH last AS (
+    -- nomor 1 = payment paling baru tiap customer
     SELECT p.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS rn
     FROM payments p
 )
-SELECT * FROM last WHERE rn = 1;
+SELECT * FROM last WHERE rn = 1;   -- ambil yang paling baru saja
 ```
 
 Caranya: beri nomor urut di setiap kelompok dengan `ROW_NUMBER`, lalu ambil nomor yang diinginkan. Window function tidak bisa ditaruh di `WHERE`, jadi hasilnya difilter di luar lewat CTE.
@@ -174,6 +185,7 @@ WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 Untuk "minimal satu", `EXISTS` lebih tepat daripada join + `GROUP BY` + `HAVING COUNT(...) >= 1`:
 
 ```sql
+-- customer yang punya minimal satu payment sukses
 SELECT c.name FROM customers c
 WHERE EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id AND p.status = 'success');
 ```
@@ -186,7 +198,7 @@ Ingat dulu: `%` artinya "teks apa saja, boleh kosong". Jadi `'%ayam%'` = mengand
 
 ```sql
 -- '%ayam%' sudah mencakup 'ayam%' dan '%ayam'
-WHERE name LIKE '%ayam%'
+WHERE name LIKE '%ayam%'   -- nama yang mengandung kata ayam
 
 -- mencari beberapa kata: cukup satu pola per kata
 WHERE name LIKE '%Wireless%' OR name LIKE '%Mechanical%'
@@ -210,8 +222,11 @@ Ingat hukum De Morgan: kebalikan dari `A OR B` adalah `NOT A AND NOT B`.
 **Running total** = total yang terus bertambah dari baris ke baris. **Selisih** = nilai baris ini dikurangi nilai baris sebelumnya (`LAG`).
 
 ```sql
+-- running total dan selisih order PAID per user, urut waktu
 SELECT id, user_id, ordered_at, total_amount,
+       -- jumlahkan total_amount dari order pertama sampai baris ini
        SUM(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS running_total,
+       -- selisih dengan order sebelumnya milik user yang sama
        total_amount - LAG(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS diff_prev
 FROM orders
 WHERE status = 'PAID';
@@ -221,9 +236,11 @@ Tambahkan `id` di `ORDER BY` window supaya baris dengan waktu yang sama tidak di
 
 ## 11. Laporan per periode tanpa tanggal bolong
 
+Contoh laporan total payment sukses per bulan:
+
 ```sql
 -- total per bulan
-SELECT DATE_FORMAT(created_at, '%Y-%m') AS bulan, SUM(amount) AS total
+SELECT DATE_FORMAT(created_at, '%Y-%m') AS bulan, SUM(amount) AS total   -- bulan dengan format 2026-03
 FROM payments WHERE status = 'success'
 GROUP BY bulan ORDER BY bulan;
 ```
@@ -232,14 +249,16 @@ GROUP BY bulan ORDER BY bulan;
 
 ## 12. Filter tanggal yang tetap memakai index
 
+Dua cara menulis filter tanggal yang hasilnya sama, tapi kecepatannya berbeda:
+
 ```sql
 -- lambat: fungsi di kolom
-WHERE DATE(ordered_at) = '2026-03-01'
-WHERE YEAR(created_at) = 2026 AND MONTH(created_at) = 3
+WHERE DATE(ordered_at) = '2026-03-01'   -- order tanggal 1 Maret 2026
+WHERE YEAR(created_at) = 2026 AND MONTH(created_at) = 3   -- data bulan Maret 2026
 
 -- cepat: rentang setengah terbuka
-WHERE ordered_at >= '2026-03-01' AND ordered_at < '2026-03-02'
-WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'
+WHERE ordered_at >= '2026-03-01' AND ordered_at < '2026-03-02'   -- order tanggal 1 Maret 2026
+WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'   -- data bulan Maret 2026
 ```
 
 Kalau kolom dibungkus fungsi seperti `DATE()` atau `YEAR()`, MySQL tidak bisa memakai index dan harus memeriksa setiap baris. Solusinya: pakai **rentang setengah terbuka**, yaitu `>=` tanggal awal dan `<` tanggal sesudah akhir.
@@ -248,15 +267,20 @@ Kalau kolom dibungkus fungsi seperti `DATE()` atau `YEAR()`, MySQL tidak bisa me
 
 ## 13. Group by id, tampilkan nama
 
+Saat mengelompokkan data per merchant, tulis `GROUP BY` seperti ini:
+
 ```sql
-GROUP BY m.id, m.name   -- bukan GROUP BY m.name
+GROUP BY m.id, m.name   -- kelompokkan per id yang unik, bukan per nama
 ```
 
 Kalau grouping memakai nama, dua merchant berbeda yang kebetulan namanya sama akan **tergabung** menjadi satu. `id` selalu unik, jadi group by `id`, lalu tampilkan namanya.
 
 ## 14. `COALESCE` untuk hasil kosong
 
+Contoh: total stok per kategori, termasuk kategori yang belum punya produk.
+
 ```sql
+-- total stok per kategori, kategori kosong dapat 0, bukan NULL
 SELECT c.name, COALESCE(SUM(p.stock), 0) AS total_stok
 FROM categories c LEFT JOIN products p ON p.category_id = c.id
 GROUP BY c.id, c.name;
@@ -275,6 +299,7 @@ ALTER TABLE merchants ADD INDEX idx_x (id, status, created_at);
 -- BENAR: index di tabel yang dicari
 CREATE INDEX idx_payments_merchant_status_created ON payments (merchant_id, status, created_at);
 
+-- cek apakah query ini memakai index yang baru dibuat
 EXPLAIN
 SELECT * FROM payments
 WHERE merchant_id = 1 AND status = 'success' AND created_at >= '2026-01-01';
@@ -289,7 +314,7 @@ Urutan kolom: yang dibandingkan dengan `=` di depan, yang memakai rentang (`>=`)
 **Atomic** artinya satu langkah yang tidak bisa disela di tengah jalan.
 
 ```sql
--- satu perintah, tanpa race condition
+-- potong saldo 500 hanya jika cukup, dalam satu perintah
 UPDATE merchants SET balance = balance - 500 WHERE id = 1 AND balance >= 500;
 -- cek affected rows: 0 berarti saldo tidak cukup
 ```
@@ -301,8 +326,9 @@ Jangan membaca saldo ke aplikasi, menghitung di kode, lalu menulis angka hasilny
 **Upsert** = insert kalau belum ada, update kalau sudah ada. Contoh: menghitung jumlah view produk per hari.
 
 ```sql
+-- tambah 1 view produk hari ini, buat baris baru kalau belum ada
 INSERT INTO product_views (product_id, view_date, views) VALUES (1, CURDATE(), 1)
-ON DUPLICATE KEY UPDATE views = views + 1;
+ON DUPLICATE KEY UPDATE views = views + 1;   -- sudah ada: naikkan views saja
 ```
 
 - Butuh `PRIMARY KEY`/`UNIQUE (product_id, view_date)`, supaya MySQL tahu kapan sebuah baris dianggap "sudah ada".
@@ -321,8 +347,8 @@ SELECT * FROM payments WHERE id > 100020 ORDER BY id LIMIT 20;
 
 -- urut berdasarkan kolom yang tidak unik: pakai pasangan (kolom, id) sebagai penentu
 SELECT * FROM payments
-WHERE created_at < '2026-03-01 10:00:00'
-   OR (created_at = '2026-03-01 10:00:00' AND id < 532)
+WHERE created_at < '2026-03-01 10:00:00'   -- lebih lama dari baris terakhir
+   OR (created_at = '2026-03-01 10:00:00' AND id < 532)   -- waktu sama: lanjut dari id terakhir
 ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
@@ -334,6 +360,8 @@ LIMIT 20;
 Kekurangan keyset: tidak bisa loncat langsung ke halaman tertentu (misalnya halaman 50). Tapi cocok untuk infinite scroll dan API "load more".
 
 ## 19. Cek "ada atau tidak" dengan `EXISTS`
+
+Dua cara mengecek apakah user 5 punya order:
 
 ```sql
 -- membaca semua baris yang cocok hanya untuk tahu > 0
@@ -347,13 +375,15 @@ Kalau yang ingin diketahui hanya "ada atau tidak", jangan pakai `COUNT(*)`. `COU
 
 ## 20. Hapus data duplikat, sisakan satu
 
+Contoh membersihkan email ganda di tabel `guestbooks`:
+
 ```sql
 -- lihat dulu duplikatnya
 SELECT email, COUNT(*) FROM guestbooks GROUP BY email HAVING COUNT(*) > 1;
 
 -- hapus, sisakan id terkecil per email
 DELETE g1 FROM guestbooks g1
-JOIN guestbooks g2 ON g1.email = g2.email AND g1.id > g2.id;
+JOIN guestbooks g2 ON g1.email = g2.email AND g1.id > g2.id;   -- g1 = duplikat dengan id lebih besar
 ```
 
 Cara kerja `DELETE` di atas: tabel di-join dengan dirinya sendiri. Untuk setiap pasangan baris dengan email yang sama, baris dengan `id` yang **lebih besar** dihapus. Hasilnya, hanya baris dengan `id` terkecil per email yang tersisa.

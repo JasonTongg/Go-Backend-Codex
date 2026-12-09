@@ -50,10 +50,10 @@ That is also why `USE belajar;` in pgAdmin gives an error. In pgAdmin, you choos
 `psql` is the official command line app for connecting to PostgreSQL, similar to `mysql` for MySQL. Some ways to use it:
 
 ```bash
-psql -U postgres                          # default database = user name
-psql -h 127.0.0.1 -p 5432 -U postgres -d belajar
-psql "postgresql://postgres:secret@localhost:5432/belajar"
-docker exec -it postgres psql -U postgres
+psql -U postgres                          # log in as postgres, database = user name
+psql -h 127.0.0.1 -p 5432 -U postgres -d belajar  # log in to a specific host, port, and database
+psql "postgresql://postgres:secret@localhost:5432/belajar"  # log in with one connection string
+docker exec -it postgres psql -U postgres  # open psql inside the Docker container
 ```
 
 - Line one: log in as the `postgres` user. If no database is given, it opens the database with the same name as the user.
@@ -86,7 +86,7 @@ SELECT datname FROM pg_database;                                  -- list databa
 SELECT current_database();                                        -- current database
 SELECT tablename FROM pg_tables WHERE schemaname = 'public';      -- list tables
 SELECT column_name, data_type FROM information_schema.columns
-WHERE table_name = 'products';                                    -- columns
+WHERE table_name = 'products';                                    -- products table columns
 ```
 
 ## Databases and schemas
@@ -94,15 +94,16 @@ WHERE table_name = 'products';                                    -- columns
 This section has the commands for creating and dropping databases and schemas.
 
 ```sql
-CREATE DATABASE belajar;
+CREATE DATABASE belajar;            -- create a new database
+-- create a UTF-8 database from the clean built-in template
 CREATE DATABASE belajar ENCODING 'UTF8' TEMPLATE template0;
-DROP DATABASE belajar;              -- cannot drop a database that a connection is using
-DROP DATABASE IF EXISTS belajar;
+DROP DATABASE belajar;              -- drop the database (fails while a connection uses it)
+DROP DATABASE IF EXISTS belajar;    -- drop only if it exists, no error otherwise
 
-CREATE SCHEMA audit;
-CREATE TABLE audit.price_history (...);
-SHOW search_path;                   -- "$user", public
-SET search_path TO audit, public;   -- order of schemas searched when a table name has no prefix
+CREATE SCHEMA audit;                -- create a new schema called audit
+CREATE TABLE audit.price_history (...);  -- create a table inside the audit schema
+SHOW search_path;                   -- show the schema search order (default: "$user", public)
+SET search_path TO audit, public;   -- unprefixed tables are looked up in audit first, then public
 ```
 
 Quick explanation:
@@ -182,9 +183,11 @@ These types do not exist in MySQL, or they exist but work differently.
 
 ```sql
 -- in PostgreSQL, an ENUM is a separate type
+-- create an ENUM type with the 4 allowed statuses
 CREATE TYPE payment_status AS ENUM ('pending', 'success', 'failed', 'refunded');
+-- the status column uses that type, defaulting to 'pending'
 CREATE TABLE payments (status payment_status NOT NULL DEFAULT 'pending');
-ALTER TYPE payment_status ADD VALUE 'processing';  -- add a value
+ALTER TYPE payment_status ADD VALUE 'processing';  -- add a new value to the ENUM
 ```
 
 **Gotcha:** an `ENUM` value cannot be removed without recreating the type. Renaming a value is still possible, with `ALTER TYPE ... RENAME VALUE`. That is why many teams choose `TEXT` + `CHECK (status IN (...))` instead of `ENUM`. That way, adding or removing a value only means changing the `CHECK`.
@@ -209,6 +212,8 @@ This is the difference that **confuses people most** when moving from MySQL. The
 
 ## Comments
 
+There are two ways to write comments in PostgreSQL SQL: one line with `--`, or several lines with `/* ... */`.
+
 ```sql
 -- single line
 /* multiple
@@ -225,7 +230,7 @@ An **extension** is an add-on feature you can install in PostgreSQL, like a plug
 CREATE EXTENSION IF NOT EXISTS pg_trgm;             -- index for LIKE '%word%'
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;  -- query statistics (needs a server setting)
 CREATE EXTENSION IF NOT EXISTS citext;              -- case-insensitive text type
-SELECT * FROM pg_extension;
+SELECT * FROM pg_extension;                         -- see which extensions are installed
 ```
 
 - `pg_trgm`: creates indexes that can speed up `LIKE '%word%'` searches.

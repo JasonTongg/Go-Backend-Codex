@@ -24,8 +24,8 @@ Sebelum menjalankan SQL, kita perlu masuk (connect) ke server MySQL lewat termin
 
 ```bash
 mysql -u root -p                     # lokal, password ditanya
-mysql -h 127.0.0.1 -P 3306 -u root -p belajar_mysql
-docker exec -it mysql mysql -u root -p
+mysql -h 127.0.0.1 -P 3306 -u root -p belajar_mysql  # langsung buka belajar_mysql
+docker exec -it mysql mysql -u root -p  # masuk ke MySQL di container Docker
 ```
 
 ## Database
@@ -33,17 +33,18 @@ docker exec -it mysql mysql -u root -p
 Satu server MySQL bisa berisi banyak **database**. Satu database adalah kumpulan tabel untuk satu aplikasi, misalnya `belajar_mysql`. Sebelum membuat tabel, pilih dulu database mana yang dipakai dengan `USE`.
 
 ```sql
-SHOW DATABASES;
+SHOW DATABASES;        -- lihat semua database di server
 
-CREATE DATABASE belajar_mysql;
+CREATE DATABASE belajar_mysql;   -- buat database baru
+-- buat hanya kalau belum ada, jadi tidak error kalau sudah ada
 CREATE DATABASE IF NOT EXISTS belajar_mysql
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;  -- bisa simpan semua huruf + emoji
 
 USE belajar_mysql;      -- pilih database aktif
 SELECT DATABASE();      -- cek database aktif
 
 DROP DATABASE belajar_mysql;           -- hapus beserta SEMUA tabelnya
-DROP DATABASE IF EXISTS belajar_mysql;
+DROP DATABASE IF EXISTS belajar_mysql; -- hapus, tapi tidak error kalau tidak ada
 ```
 
 **Hati-hati:** `DROP DATABASE` menghapus database beserta **semua** tabel dan datanya.
@@ -55,11 +56,11 @@ DROP DATABASE IF EXISTS belajar_mysql;
 Perintah-perintah ini dipakai untuk "mengintip" isi database: tabel apa saja yang ada, kolomnya apa, dan index-nya apa.
 
 ```sql
-SHOW TABLES;
-DESCRIBE products;          -- sama dengan: DESC products;
-SHOW COLUMNS FROM products;
+SHOW TABLES;                -- daftar tabel di database aktif
+DESCRIBE products;          -- lihat kolom dan tipenya (sama dengan DESC products;)
+SHOW COLUMNS FROM products; -- sama seperti DESCRIBE
 SHOW CREATE TABLE products; -- perintah CREATE lengkap, termasuk constraint dan index
-SHOW INDEX FROM products;
+SHOW INDEX FROM products;   -- lihat index apa saja di tabel ini
 ```
 
 `SHOW CREATE TABLE` paling berguna saat butuh nama constraint yang dibuat otomatis oleh MySQL. Contohnya sebelum menghapus foreign key, karena menghapusnya harus pakai nama.

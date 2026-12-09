@@ -18,12 +18,12 @@ CREATE USER 'jason'@'localhost' IDENTIFIED BY 'password-kuat';    -- hanya dari 
 CREATE USER 'app'@'%' IDENTIFIED BY 'password-kuat';              -- dari host mana saja
 CREATE USER 'app'@'10.0.%' IDENTIFIED BY 'password-kuat';         -- dari jaringan 10.0.x.x
 
-ALTER USER 'app'@'%' IDENTIFIED BY 'password-baru';
-RENAME USER 'app'@'%' TO 'api'@'%';
-DROP USER 'jason'@'localhost';
+ALTER USER 'app'@'%' IDENTIFIED BY 'password-baru';   -- ganti password user app
+RENAME USER 'app'@'%' TO 'api'@'%';                    -- ganti nama user app menjadi api
+DROP USER 'jason'@'localhost';                         -- hapus user jason
 
-SELECT user, host FROM mysql.user;
-SELECT CURRENT_USER();
+SELECT user, host FROM mysql.user;   -- lihat daftar semua user beserta host-nya
+SELECT CURRENT_USER();               -- lihat user yang sedang kita pakai
 ```
 
 **Jebakan:** saat `DROP USER`, `SHOW GRANTS`, atau `REVOKE`, nama **dan** host harus sama persis dengan saat user dibuat. Salah ketik host (misalnya `'loclahost'`) menghasilkan error *no such grant* atau *operation failed*.
@@ -51,10 +51,10 @@ GRANT EXECUTE ON PROCEDURE belajar_mysql.sp_create_new_order TO 'app'@'%';
 -- semua hak di satu database (untuk user migration, bukan user aplikasi)
 GRANT ALL PRIVILEGES ON belajar_mysql.* TO 'migrator'@'%';
 
-SHOW GRANTS FOR 'app'@'%';
+SHOW GRANTS FOR 'app'@'%';   -- lihat hak apa saja yang dimiliki user app
 
-REVOKE DELETE ON belajar_mysql.* FROM 'app'@'%';
-REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'app'@'%';
+REVOKE DELETE ON belajar_mysql.* FROM 'app'@'%';      -- cabut hak hapus data dari user app
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'app'@'%';   -- cabut semua hak user app
 ```
 
 Hak akses bisa diberikan di beberapa tingkat, dari yang paling luas sampai paling sempit:
@@ -75,10 +75,10 @@ Di MySQL 8, `GRANT` **langsung berlaku**. `FLUSH PRIVILEGES` hanya diperlukan ka
 **Role** adalah kumpulan hak akses yang diberi nama. Daripada memberi hak yang sama satu per satu ke banyak user, buat satu role, lalu berikan role itu ke user-user tersebut. Mirip "jabatan": semua orang dengan jabatan yang sama punya akses yang sama.
 
 ```sql
-CREATE ROLE 'read_only';
-GRANT SELECT ON belajar_mysql.* TO 'read_only';
-GRANT 'read_only' TO 'jason'@'localhost';
-SET DEFAULT ROLE ALL TO 'jason'@'localhost';
+CREATE ROLE 'read_only';                         -- buat role bernama read_only
+GRANT SELECT ON belajar_mysql.* TO 'read_only';   -- role ini hanya boleh membaca belajar_mysql
+GRANT 'read_only' TO 'jason'@'localhost';         -- berikan role itu ke user jason
+SET DEFAULT ROLE ALL TO 'jason'@'localhost';      -- aktifkan role otomatis saat jason login
 ```
 
 `SET DEFAULT ROLE` membuat role itu langsung aktif setiap kali user login.
@@ -102,6 +102,7 @@ Contohnya, kalau user aplikasi tidak punya hak `DROP`, maka bug atau serangan SQ
 Dari hasilnya kita bisa tahu: apakah MySQL memakai index, atau membaca semua baris satu per satu (lambat untuk tabel besar).
 
 ```sql
+-- lihat cara MySQL mencari produk ini: pakai index atau baca semua baris
 EXPLAIN SELECT * FROM products WHERE name = 'Mouse Wireless';
 ```
 
@@ -160,6 +161,7 @@ Gampangnya: kalau melihat `ALL` di tabel yang besar, itu tanda perlu index.
 Ada di MySQL 8.0.18+. Bedanya dengan `EXPLAIN` biasa: `EXPLAIN ANALYZE` **benar-benar menjalankan** query, lalu menampilkan waktu dan jumlah baris **sebenarnya** di setiap langkah (bukan perkiraan).
 
 ```sql
+-- jalankan query sungguhan, lalu tampilkan waktu dan jumlah baris aslinya
 EXPLAIN ANALYZE
 SELECT * FROM payments WHERE merchant_id = 1 AND status = 'success';
 ```

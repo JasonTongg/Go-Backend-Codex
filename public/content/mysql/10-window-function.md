@@ -4,6 +4,8 @@ Contohnya: kita ingin melihat **semua produk**, dan di samping setiap produk ada
 
 ## `GROUP BY` vs window function
 
+Dua query di bawah menghitung rata-rata harga yang sama, dengan dua cara berbeda:
+
 ```sql
 -- GROUP BY: satu baris per kategori
 SELECT category_id, AVG(price) FROM products GROUP BY category_id;
@@ -32,7 +34,7 @@ category_id | AVG(price)         id | name   | category_id | price | avg_categor
 Window function selalu ditulis dengan `OVER (...)`. Isi kurung `OVER` menentukan baris mana saja yang ikut dihitung.
 
 ```sql
-fungsi() OVER (
+fungsi() OVER (                   -- fungsi window-nya, misalnya SUM() atau RANK()
     PARTITION BY kolom_kelompok   -- opsional: hitung terpisah per kelompok
     ORDER BY kolom_urutan         -- opsional: urutan di dalam kelompok
     ROWS BETWEEN ... AND ...      -- opsional: rentang baris (frame)
@@ -56,10 +58,11 @@ Catatan:
 Ketiganya memberi nomor urut (peringkat) ke setiap baris. Bedanya ada di cara menangani **nilai yang sama** (seri).
 
 ```sql
+-- beri peringkat payment dari amount terbesar, dengan tiga cara
 SELECT id, amount,
-       ROW_NUMBER() OVER (ORDER BY amount DESC) AS row_num,
-       RANK()       OVER (ORDER BY amount DESC) AS rnk,
-       DENSE_RANK() OVER (ORDER BY amount DESC) AS dense_rnk
+       ROW_NUMBER() OVER (ORDER BY amount DESC) AS row_num,    -- selalu 1, 2, 3, 4
+       RANK()       OVER (ORDER BY amount DESC) AS rnk,        -- seri nomor sama, lalu loncat
+       DENSE_RANK() OVER (ORDER BY amount DESC) AS dense_rnk   -- seri nomor sama, tidak loncat
 FROM payments;
 ```
 
@@ -104,11 +107,13 @@ Caranya dua langkah:
 Karena window function tidak bisa dipakai di `WHERE`, langkah 1 dibungkus dulu dengan CTE (`WITH ranked AS ...`), lalu langkah 2 memfilter hasilnya:
 
 ```sql
+-- 2 produk termahal di setiap kategori
 WITH ranked AS (
+    -- langkah 1: beri nomor per kategori, termahal = 1
     SELECT p.*, ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC) AS rn
     FROM products p
 )
-SELECT * FROM ranked WHERE rn <= 2;
+SELECT * FROM ranked WHERE rn <= 2;  -- langkah 2: ambil nomor 1 dan 2
 ```
 
 Ganti `ROW_NUMBER` dengan `DENSE_RANK` kalau produk dengan harga sama harus ikut semua. Dengan `ROW_NUMBER`, kalau ada 3 produk seharga sama di posisi teratas, hanya 2 yang diambil.
@@ -122,10 +127,11 @@ Fungsi agregat biasa (`SUM`, `AVG`, `MIN`, `MAX`, `COUNT`) juga bisa dipakai den
 Setiap payment tetap tampil, ditambah total semua payment milik merchant yang sama:
 
 ```sql
+-- setiap payment, plus total semua payment merchant-nya
 SELECT p.id, m.name, p.amount,
        SUM(p.amount) OVER (PARTITION BY p.merchant_id) AS merchant_total
 FROM payments p
-JOIN merchants m ON m.id = p.merchant_id;
+JOIN merchants m ON m.id = p.merchant_id;  -- ambil nama merchant
 ```
 
 ### Selisih dengan rata-rata kelompok
@@ -133,8 +139,10 @@ JOIN merchants m ON m.id = p.merchant_id;
 Contoh: seberapa jauh harga setiap produk dari rata-rata kategorinya. Rata-rata dihitung dulu di subquery, lalu dikurangkan di luar:
 
 ```sql
+-- selisih harga setiap produk dengan rata-rata kategorinya
 SELECT *, price - avg_category_price AS difference
 FROM (
+    -- hitung dulu rata-rata kategori di setiap baris
     SELECT *, AVG(price) OVER (PARTITION BY category_id) AS avg_category_price
     FROM products
 ) AS p;
@@ -142,7 +150,10 @@ FROM (
 
 ### Min dan max kelompok
 
+Harga tertinggi dan terendah kategori juga bisa ditempel di setiap produk:
+
 ```sql
+-- harga termahal dan termurah kategori di samping setiap produk
 SELECT *,
        MAX(price) OVER (PARTITION BY category_id) AS max_category_price,
        MIN(price) OVER (PARTITION BY category_id) AS min_category_price
@@ -154,6 +165,7 @@ FROM products;
 **Running total** adalah total yang terus bertambah dari baris ke baris, seperti saldo di buku tabungan. Contoh: total belanja setiap user sampai order ke-sekian.
 
 ```sql
+-- total belanja berjalan setiap user, urut tanggal order
 SELECT id, user_id, ordered_at, total_amount,
        SUM(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at) AS user_running_total
 FROM orders
@@ -161,6 +173,8 @@ WHERE status = 'PAID';
 ```
 
 Begitu ada `ORDER BY` di dalam `OVER`, `SUM` berubah menjadi kumulatif: menjumlahkan dari baris pertama sampai baris saat ini.
+
+Contoh hasil untuk satu user:
 
 ```text
 ordered_at | total_amount | user_running_total
@@ -204,6 +218,7 @@ GROUP BY status;
 Gunanya untuk membandingkan satu baris dengan baris di dekatnya, misalnya "berapa selisih payment ini dengan payment sebelumnya dari merchant yang sama".
 
 ```sql
+-- bandingkan setiap payment dengan payment sebelum dan sesudahnya
 SELECT id, merchant_id, amount, created_at,
        LAG(amount)  OVER (PARTITION BY merchant_id ORDER BY created_at) AS previous_amount,
        LEAD(amount) OVER (PARTITION BY merchant_id ORDER BY created_at) AS next_amount,
@@ -218,11 +233,12 @@ Contoh: pertumbuhan revenue per bulan. Revenue bulan ini dikurangi revenue bulan
 
 ```sql
 -- pertumbuhan revenue per bulan dalam persen
-WITH monthly AS (
+WITH monthly AS (    -- total revenue sukses per bulan
     SELECT DATE_FORMAT(created_at, '%Y-%m') AS bulan, SUM(amount) AS revenue
     FROM payments WHERE status = 'success'
     GROUP BY bulan
 )
+-- (revenue bulan ini - bulan lalu) / bulan lalu * 100
 SELECT bulan, revenue,
        ROUND((revenue - LAG(revenue) OVER (ORDER BY bulan))
              / LAG(revenue) OVER (ORDER BY bulan) * 100, 2) AS growth_pct
@@ -267,11 +283,12 @@ Jadi `ROWS BETWEEN 2 PRECEDING AND CURRENT ROW` artinya "2 baris sebelum sampai 
 Kalau definisi `OVER (...)` yang sama dipakai berkali-kali, tulis sekali saja di bagian `WINDOW`, beri nama, lalu pakai namanya:
 
 ```sql
+-- dua peringkat yang memakai definisi window yang sama
 SELECT id, amount,
        ROW_NUMBER() OVER w AS rn,
        RANK()       OVER w AS rnk
 FROM payments
-WINDOW w AS (PARTITION BY merchant_id ORDER BY amount DESC);
+WINDOW w AS (PARTITION BY merchant_id ORDER BY amount DESC);  -- definisi window bernama w
 ```
 
 Hasilnya sama dengan menulis `OVER (PARTITION BY merchant_id ORDER BY amount DESC)` dua kali, hanya lebih rapi.

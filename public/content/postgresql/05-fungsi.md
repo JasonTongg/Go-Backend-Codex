@@ -10,10 +10,10 @@ Banyak fungsi di PostgreSQL namanya sama dengan MySQL. Tapi beberapa yang paling
 **Cast** artinya mengubah nilai dari satu tipe ke tipe lain, misalnya teks `'123'` menjadi angka `123`. Di PostgreSQL, cara singkatnya adalah menulis `::` lalu nama tipenya.
 
 ```sql
-SELECT '123'::INTEGER;            -- 123
-SELECT '2026-03-01'::DATE;
+SELECT '123'::INTEGER;            -- teks '123' jadi angka 123
+SELECT '2026-03-01'::DATE;        -- teks jadi tanggal
 SELECT now()::DATE;               -- buang jam
-SELECT price::TEXT FROM products;
+SELECT price::TEXT FROM products;  -- angka harga jadi teks
 SELECT CAST('123' AS INTEGER);    -- standar SQL, sama saja
 ```
 
@@ -89,11 +89,12 @@ SELECT CURRENT_DATE;         -- tanpa tanda kurung
 SELECT CURRENT_TIMESTAMP;    -- sama dengan now()
 SELECT clock_timestamp();    -- waktu nyata saat dipanggil (berubah di dalam transaksi)
 
-SELECT EXTRACT(YEAR FROM created_at),
-       EXTRACT(MONTH FROM created_at),
-       EXTRACT(DOW FROM created_at),        -- 0 = Minggu
-       date_part('day', created_at),
-       created_at::date
+-- ambil bagian-bagian tanggal dari created_at
+SELECT EXTRACT(YEAR FROM created_at),       -- tahun
+       EXTRACT(MONTH FROM created_at),      -- bulan (1-12)
+       EXTRACT(DOW FROM created_at),        -- hari dalam minggu, 0 = Minggu
+       date_part('day', created_at),        -- tanggal dalam bulan (1-31)
+       created_at::date                     -- tanggal saja, jam dibuang
 FROM payments;
 ```
 
@@ -139,11 +140,11 @@ Contoh pemakaian:
 
 ```sql
 -- total sukses per bulan
-SELECT date_trunc('month', created_at) AS bulan, SUM(amount)
+SELECT date_trunc('month', created_at) AS bulan, SUM(amount)  -- bulatkan ke awal bulan
 FROM payments
-WHERE status = 'success'
+WHERE status = 'success'  -- hanya pembayaran sukses
 GROUP BY 1          -- 1 = kolom pertama di SELECT
-ORDER BY 1;
+ORDER BY 1;         -- urutkan per bulan
 
 -- berapa hari sejak dibuat
 SELECT id, CURRENT_DATE - created_at::date AS days_passed FROM payments;
@@ -162,6 +163,7 @@ SELECT id, CURRENT_DATE - created_at::date AS days_passed FROM payments;
 `CASE` adalah "if-else" di dalam SQL. Cara tulisnya sama persis dengan MySQL (bentuk `CASE WHEN ...` maupun `CASE kolom WHEN ...`).
 
 ```sql
+-- beri label ukuran untuk setiap pembayaran
 SELECT id, amount,
     CASE
         WHEN amount < 1000  THEN 'small'
@@ -190,11 +192,13 @@ Arti singkatnya:
 
 ## Fungsi lain yang berguna
 
+Beberapa fungsi lain yang sering dipakai sehari-hari:
+
 ```sql
-SELECT gen_random_uuid();                       -- UUID v4
-SELECT md5('teks'), encode(sha256('teks'), 'hex');
+SELECT gen_random_uuid();                       -- buat UUID acak (v4)
+SELECT md5('teks'), encode(sha256('teks'), 'hex');  -- hash teks dengan MD5 dan SHA-256
 SELECT pg_typeof(price) FROM products LIMIT 1;  -- cek tipe sebuah ekspresi
-SELECT version();
+SELECT version();                               -- lihat versi PostgreSQL
 ```
 
 - `gen_random_uuid()`: membuat UUID acak (versi 4).

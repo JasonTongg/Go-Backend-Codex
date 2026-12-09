@@ -7,9 +7,10 @@ Contoh memakai tabel `merchants`, `customers`, `payments`, `products`, `orders`,
 **Masalahnya:** kita ingin daftar **semua** merchant beserta jumlah payment-nya, termasuk merchant yang belum punya payment sama sekali (jumlahnya 0).
 
 ```sql
+-- semua merchant + jumlah payment-nya (0 kalau belum ada)
 SELECT m.name, COUNT(p.id) AS total_payment
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- merchant tanpa payment tetap muncul
 GROUP BY m.id;
 ```
 
@@ -25,14 +26,16 @@ Di PostgreSQL, `GROUP BY m.id` sudah cukup walaupun `m.name` ikut di-`SELECT`. A
 **Masalahnya:** dalam satu query, kita ingin tahu total payment, jumlah yang sukses, jumlah yang gagal, nominal sukses, dan persentase sukses per merchant.
 
 ```sql
+-- ringkasan payment per merchant dalam satu query
 SELECT m.id, m.name,
        COUNT(p.id)                                              AS total,
        COUNT(*) FILTER (WHERE p.status = 'success')             AS success_count,
        COUNT(*) FILTER (WHERE p.status = 'failed')              AS failed_count,
        COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_amount,
+       -- persentase sukses; NULLIF mencegah error pembagian dengan nol
        round(100.0 * COUNT(*) FILTER (WHERE p.status = 'success') / NULLIF(COUNT(p.id), 0), 1) AS success_rate_pct
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- merchant tanpa payment tetap muncul
 GROUP BY m.id;
 ```
 
@@ -47,6 +50,7 @@ GROUP BY m.id;
 ```sql
 SELECT COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) * 100 FROM payments;          -- selalu 0 atau 100
 SELECT 100.0 * COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) FROM payments;        -- benar
+-- juga benar: ubah ke numeric dulu, lalu bulatkan 2 angka desimal
 SELECT round(COUNT(*) FILTER (WHERE status = 'success')::numeric / COUNT(*) * 100, 2) FROM payments;
 ```
 
@@ -59,8 +63,9 @@ Solusinya: kalikan dengan `100.0` **di depan** (supaya angkanya jadi desimal seb
 **Masalahnya:** kita ingin jumlah payment per status, sekaligus persentasenya terhadap semua payment.
 
 ```sql
+-- jumlah payment per status + persentasenya dari semua payment
 SELECT status, COUNT(*),
-       round(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentage
+       round(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentage   -- bagi dengan total semua
 FROM payments
 GROUP BY status;
 ```
@@ -73,9 +78,9 @@ GROUP BY status;
 
 ```sql
 -- payment terakhir setiap customer
-SELECT DISTINCT ON (customer_id) *
+SELECT DISTINCT ON (customer_id) *                -- ambil satu baris per customer
 FROM payments
-ORDER BY customer_id, created_at DESC, id DESC;
+ORDER BY customer_id, created_at DESC, id DESC;   -- terbaru di atas, jadi itu yang diambil
 ```
 
 Cara kerja `DISTINCT ON (customer_id)`: urutkan data dulu dengan `ORDER BY`, lalu untuk setiap `customer_id` ambil **baris pertama saja**. Karena diurutkan `created_at DESC`, baris pertama adalah payment terbaru. `id DESC` ditambahkan supaya hasilnya pasti kalau ada dua payment dengan waktu yang sama.
@@ -96,7 +101,7 @@ FROM merchants m JOIN payments p ON p.merchant_id = m.id
 WHERE p.status = 'success'
 GROUP BY m.id
 ORDER BY total DESC
-FETCH FIRST 1 ROWS WITH TIES;
+FETCH FIRST 1 ROWS WITH TIES;   -- ambil yang teratas, plus yang totalnya sama
 ```
 
 - `OFFSET 1 LIMIT 1` artinya "lewati 1 baris, lalu ambil 1 baris". `DISTINCT` dipakai supaya nominal yang sama tidak dihitung dua kali.
@@ -119,6 +124,7 @@ UPDATE products SET stock = stock - 2 WHERE id = 1 AND stock >= 2 RETURNING stoc
 
 -- kosongkan antrian sekaligus mengambil isinya
 DELETE FROM email_queue WHERE id IN (
+    -- ambil 100 id, lewati yang sedang dikunci worker lain
     SELECT id FROM email_queue ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED
 ) RETURNING *;
 ```
@@ -132,9 +138,11 @@ DELETE FROM email_queue WHERE id IN (
 **Upsert** artinya "insert, tapi kalau datanya sudah ada, update saja". Contoh: hitung jumlah view produk per hari. Kalau baris hari ini belum ada, buat baru. Kalau sudah ada, tambah 1.
 
 ```sql
+-- tambah 1 view hari ini, atau buat barisnya kalau belum ada
 INSERT INTO product_views (product_id, view_date, views) VALUES (1, CURRENT_DATE, 1)
 ON CONFLICT (product_id, view_date) DO UPDATE SET views = product_views.views + 1;
 
+-- tambah kategori hanya kalau belum ada, tanpa error
 INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT (name) DO NOTHING;
 ```
 
@@ -163,7 +171,7 @@ WHERE lower(email) = lower($1)  -- dengan index: CREATE INDEX ... ON users (lowe
 **Masalahnya:** di MySQL, `"Makanan"` bisa dipakai sebagai teks. Di PostgreSQL, tanda kutip ganda artinya **nama kolom atau tabel**, bukan teks.
 
 ```sql
-SELECT * FROM products WHERE category = "Makanan";
+SELECT * FROM products WHERE category = "Makanan";   -- SALAH: dibaca sebagai nama kolom
 -- ERROR: column "Makanan" does not exist
 SELECT * FROM products WHERE category = 'Makanan';   -- benar
 ```
@@ -177,6 +185,7 @@ Jebakan terkait: jangan membuat tabel dengan nama berhuruf besar di dalam tanda 
 **Masalahnya:** kita ingin customer yang **belum pernah** punya payment.
 
 ```sql
+-- customer yang belum pernah punya payment
 SELECT c.* FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 ```
@@ -188,9 +197,10 @@ Sama dengan MySQL: selalu pilih `NOT EXISTS`, jangan `NOT IN (SELECT ...)`. Kala
 **Masalahnya:** kita ingin semua user beserta jumlah order `PAID`-nya, termasuk user yang belum punya order `PAID` (jumlahnya 0).
 
 ```sql
+-- semua user + jumlah order PAID-nya (0 kalau tidak ada)
 SELECT u.name, COUNT(o.id) AS paid_orders
 FROM users u
-LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'
+LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- syarat PAID di ON, bukan WHERE
 GROUP BY u.id;
 ```
 
@@ -203,9 +213,11 @@ Sama dengan MySQL: syarat untuk tabel kanan (`o.status = 'PAID'`) harus ditulis 
 Solusinya: buat dulu daftar **semua** tanggal dengan `generate_series`, lalu `LEFT JOIN` ke payment. Tanggal tanpa payment tetap muncul dengan revenue 0.
 
 ```sql
+-- revenue harian Maret 2026, tanggal tanpa payment tetap muncul
 SELECT d::date AS tanggal, COALESCE(SUM(p.amount), 0) AS revenue
-FROM generate_series('2026-03-01'::date, '2026-03-31', INTERVAL '1 day') d
+FROM generate_series('2026-03-01'::date, '2026-03-31', INTERVAL '1 day') d   -- tanggal 1-31
 LEFT JOIN payments p
+       -- payment sukses yang terjadi di tanggal itu
        ON p.created_at >= d AND p.created_at < d + INTERVAL '1 day' AND p.status = 'success'
 GROUP BY d ORDER BY d;
 ```
@@ -215,10 +227,11 @@ GROUP BY d ORDER BY d;
 **Masalahnya:** kita ingin total payment per bulan.
 
 ```sql
-SELECT date_trunc('month', created_at) AS bulan, SUM(amount)
+-- total payment sukses per bulan selama 2026
+SELECT date_trunc('month', created_at) AS bulan, SUM(amount)   -- tanggal dipotong ke awal bulan
 FROM payments
 WHERE status = 'success' AND created_at >= '2026-01-01' AND created_at < '2027-01-01'
-GROUP BY 1 ORDER BY 1;
+GROUP BY 1 ORDER BY 1;   -- 1 = kolom pertama (bulan)
 ```
 
 `date_trunc('month', created_at)` "memotong" tanggal ke awal bulan. Contohnya `2026-03-17 14:22` menjadi `2026-03-01 00:00`. Semua payment di bulan Maret jadi punya nilai yang sama, sehingga bisa di-`GROUP BY`.
@@ -230,7 +243,7 @@ GROUP BY 1 ORDER BY 1;
 **Masalahnya:** saat mengurutkan harga dari yang termahal, produk yang harganya kosong (`NULL`) malah muncul paling atas.
 
 ```sql
-SELECT * FROM products ORDER BY price DESC NULLS LAST;
+SELECT * FROM products ORDER BY price DESC NULLS LAST;   -- termahal dulu, harga NULL paling bawah
 ```
 
 Di PostgreSQL, `NULL` dianggap **lebih besar** dari semua nilai. Jadi `DESC` menaruh `NULL` di **atas**, dan produk tanpa harga tiba-tiba terlihat sebagai "termahal". (Di MySQL kebalikannya, `NULL` dianggap paling kecil.) `NULLS LAST` memaksa `NULL` ditaruh di bawah.
@@ -242,10 +255,11 @@ Di PostgreSQL, `NULL` dianggap **lebih besar** dari semua nilai. Jadi `DESC` men
 **Keyset pagination** tidak memakai `OFFSET`. Aplikasi mengingat baris terakhir di halaman sebelumnya, lalu meminta "baris setelah baris itu":
 
 ```sql
-CREATE INDEX idx_payments_created_id ON payments (created_at DESC, id DESC);
+CREATE INDEX idx_payments_created_id ON payments (created_at DESC, id DESC);  -- urutan halaman
 
+-- ambil 20 payment setelah baris terakhir halaman sebelumnya
 SELECT * FROM payments
-WHERE (created_at, id) < ('2026-03-01 10:00:00+07', 532)
+WHERE (created_at, id) < ('2026-03-01 10:00:00+07', 532)   -- lebih lama dari baris terakhir
 ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
@@ -265,8 +279,8 @@ Query di bawah mencari foreign key yang belum punya index:
 SELECT c.conrelid::regclass AS tabel, a.attname AS kolom_fk
 FROM pg_constraint c
 JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
-WHERE c.contype = 'f'
-  AND NOT EXISTS (
+WHERE c.contype = 'f'          -- hanya constraint foreign key
+  AND NOT EXISTS (              -- yang tidak punya index diawali kolom itu
       SELECT 1 FROM pg_index i
       WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1]
   );
@@ -279,8 +293,9 @@ Query ini versi sederhana: hanya mengecek kolom pertama dari foreign key, dan ha
 **Masalahnya:** tabel `guestbooks` punya beberapa baris dengan email yang sama. Kita ingin menyisakan satu baris per email (yang `id`-nya paling kecil) dan menghapus sisanya.
 
 ```sql
+-- hapus email duplikat, sisakan baris dengan id terkecil
 DELETE FROM guestbooks g
-USING guestbooks g2
+USING guestbooks g2                -- pasangkan tabel dengan dirinya sendiri
 WHERE g.email = g2.email AND g.id > g2.id;
 
 -- tanpa kolom id: pakai ctid (alamat fisik baris)
@@ -301,6 +316,7 @@ Penyebabnya MVCC (bab 12): setiap transaksi bisa melihat versi data yang berbeda
 Kalau cukup angka **perkiraan** (misalnya "sekitar 1,2 juta transaksi" di dashboard), ambil dari statistik:
 
 ```sql
+-- perkiraan jumlah baris dari statistik, hasilnya instan
 SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = 'payments'::regclass;
 ```
 
@@ -311,10 +327,11 @@ Kalau yang ingin diketahui hanya "ada datanya atau tidak", pakai `EXISTS`, bukan
 **Masalahnya:** kita mau menjalankan `UPDATE` besar dan ingin memastikan hasilnya benar sebelum disimpan permanen.
 
 ```sql
-BEGIN;
+BEGIN;      -- mulai transaksi
+-- naikkan harga 10% dan tampilkan baris yang berubah
 UPDATE products SET price = price * 1.1 WHERE category = 'Makanan' RETURNING id, name, price;
 -- cek hasilnya
-ROLLBACK;   -- atau COMMIT
+ROLLBACK;   -- batalkan semua (atau COMMIT untuk menyimpan)
 ```
 
 Jalankan perubahan di dalam `BEGIN`, lihat hasilnya lewat `RETURNING`. Kalau salah, `ROLLBACK` dan tidak ada yang berubah. Kalau benar, `COMMIT`.

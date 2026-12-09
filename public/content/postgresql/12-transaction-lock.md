@@ -15,17 +15,17 @@ Bab ini membahas semua perbedaan itu.
 - `SAVEPOINT` adalah "titik simpan" di tengah transaksi, seperti save point di game. `ROLLBACK TO SAVEPOINT` membatalkan perubahan sampai titik itu saja, bukan seluruh transaksi.
 
 ```sql
-BEGIN;                -- atau START TRANSACTION
-UPDATE merchants SET balance = balance - 100 WHERE id = 1;
-UPDATE merchants SET balance = balance + 100 WHERE id = 2;
-COMMIT;               -- atau ROLLBACK
+BEGIN;                -- mulai transaksi (bisa juga START TRANSACTION)
+UPDATE merchants SET balance = balance - 100 WHERE id = 1;   -- kurangi saldo merchant 1
+UPDATE merchants SET balance = balance + 100 WHERE id = 2;   -- tambah saldo merchant 2
+COMMIT;               -- simpan kedua perubahan (ROLLBACK untuk membatalkan)
 
-BEGIN;
-SAVEPOINT sebelum_detail;
--- ...
-ROLLBACK TO SAVEPOINT sebelum_detail;
-RELEASE SAVEPOINT sebelum_detail;
-COMMIT;
+BEGIN;                                  -- mulai transaksi baru
+SAVEPOINT sebelum_detail;               -- buat titik simpan di tengah transaksi
+-- ... (perintah-perintah lain di sini)
+ROLLBACK TO SAVEPOINT sebelum_detail;   -- batalkan perubahan sejak titik simpan saja
+RELEASE SAVEPOINT sebelum_detail;       -- hapus titik simpan yang sudah tidak dipakai
+COMMIT;                                 -- simpan perubahan yang tersisa
 ```
 
 Tanpa `BEGIN`, setiap perintah berjalan sebagai transaksinya sendiri dan langsung disimpan. Ini disebut **autocommit**.
@@ -50,22 +50,22 @@ Baris-baris lain di tabel ini dijelaskan di bagian-bagian berikutnya.
 Di MySQL, kalau satu perintah di tengah transaksi gagal, perintah berikutnya tetap bisa jalan. Di PostgreSQL **tidak**. Begitu ada satu error, transaksi dianggap rusak, dan semua perintah berikutnya ditolak:
 
 ```sql
-BEGIN;
+BEGIN;                                              -- mulai transaksi
 INSERT INTO categories (name) VALUES ('Makanan');   -- misalnya gagal: duplicate key
-INSERT INTO categories (name) VALUES ('Minuman');
+INSERT INTO categories (name) VALUES ('Minuman');   -- ditolak, karena transaksi sudah rusak
 -- ERROR: current transaction is aborted, commands ignored until end of transaction block
-ROLLBACK;
+ROLLBACK;                                           -- satu-satunya jalan keluar: batalkan semua
 ```
 
 Setelah error, satu-satunya yang bisa dilakukan adalah `ROLLBACK`. Kalau ingin transaksi tetap lanjut walaupun satu perintah gagal, pasang savepoint sebelum perintah yang mungkin gagal. Kalau gagal, kembali ke savepoint itu, dan transaksi pulih:
 
 ```sql
-BEGIN;
-SAVEPOINT sp;
+BEGIN;                                              -- mulai transaksi
+SAVEPOINT sp;                                       -- titik simpan sebelum perintah yang bisa gagal
 INSERT INTO categories (name) VALUES ('Makanan');   -- gagal
-ROLLBACK TO SAVEPOINT sp;                           -- transaksi pulih
+ROLLBACK TO SAVEPOINT sp;                           -- kembali ke titik simpan, transaksi pulih
 INSERT INTO categories (name) VALUES ('Minuman');   -- jalan
-COMMIT;
+COMMIT;                                             -- simpan 'Minuman'
 ```
 
 Untuk kasus data duplikat seperti contoh ini, sebenarnya `ON CONFLICT DO NOTHING` lebih tepat. Perintahnya tidak error, baris duplikat cukup dilewati.
@@ -80,8 +80,10 @@ PostgreSQL memakai **MVCC** (*Multi-Version Concurrency Control*, artinya "menga
 
 Analogi: seperti dokumen yang direvisi dengan membuat salinan baru, bukan dengan mencoret dokumen lama. Orang yang sedang membaca versi lama tetap bisa membacanya sampai selesai. Orang yang datang belakangan melihat versi baru.
 
+Gambaran di bawah menunjukkan isi tabel sebelum dan sesudah satu `UPDATE`:
+
 ```text
-UPDATE products SET stock = 8 WHERE id = 1;
+UPDATE products SET stock = 8 WHERE id = 1;   -- ubah stok produk 1 menjadi 8
 
 sebelum:  [id=1, stock=10]  ← versi hidup
 sesudah:  [id=1, stock=10]  ← versi mati (masih bisa dilihat transaksi lama)
@@ -98,10 +100,12 @@ Akibatnya:
 
 **Isolation level** menentukan seberapa banyak satu transaksi bisa "melihat" perubahan dari transaksi lain yang berjalan bersamaan. Makin tinggi level-nya, makin terisolasi (aman), tapi makin sering terjadi bentrok yang harus diulang.
 
+Cara melihat dan mengganti isolation level:
+
 ```sql
-SHOW transaction_isolation;
-BEGIN ISOLATION LEVEL REPEATABLE READ;
-SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;   -- harus perintah pertama di transaksi
+SHOW transaction_isolation;                     -- lihat isolation level yang sedang dipakai
+BEGIN ISOLATION LEVEL REPEATABLE READ;          -- mulai transaksi dengan level REPEATABLE READ
+SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;   -- ganti level transaksi ini (harus perintah pertama)
 ```
 
 | Level | Perilaku di PostgreSQL |
@@ -128,11 +132,13 @@ A: SELECT stock ... → READ COMMITTED: 8   |   REPEATABLE READ: tetap 10
 
 Analogi: seperti kamar pas di toko baju. Kalau sedang dipakai, orang berikutnya antre di depan pintu.
 
+Contoh mengunci baris produk sebelum mengurangi stoknya:
+
 ```sql
-BEGIN;
-SELECT stock FROM products WHERE id = 1 FOR UPDATE;   -- request lain yang FOR UPDATE baris ini menunggu
-UPDATE products SET stock = stock - 2 WHERE id = 1;
-COMMIT;
+BEGIN;                                                -- mulai transaksi
+SELECT stock FROM products WHERE id = 1 FOR UPDATE;   -- baca stok dan kunci barisnya sampai COMMIT
+UPDATE products SET stock = stock - 2 WHERE id = 1;   -- kurangi stok selagi baris masih terkunci
+COMMIT;                                               -- simpan perubahan dan lepas kuncinya
 ```
 
 PostgreSQL punya beberapa tingkat kunci. Yang paling sering dipakai adalah `FOR UPDATE`, sisanya jarang ditulis manual:
@@ -149,14 +155,14 @@ PostgreSQL punya beberapa tingkat kunci. Yang paling sering dipakai adalah `FOR 
 Contoh pemakaian `SKIP LOCKED`: beberapa worker mengambil job dari tabel `jobs`. Kalau worker 1 sedang mengunci job #1, worker 2 tidak perlu menunggu. Worker 2 langsung melewati job #1 dan mengambil job #2.
 
 ```sql
--- worker mengambil job
+-- worker mengambil satu job pending dan menandainya 'processing'
 UPDATE jobs SET status = 'processing', started_at = now()
 WHERE id = (
-    SELECT id FROM jobs WHERE status = 'pending'
-    ORDER BY id LIMIT 1
-    FOR UPDATE SKIP LOCKED
+    SELECT id FROM jobs WHERE status = 'pending'   -- cari job yang belum dikerjakan
+    ORDER BY id LIMIT 1                            -- ambil satu, yang paling lama (id terkecil)
+    FOR UPDATE SKIP LOCKED                         -- kunci job itu, lewati yang dikunci worker lain
 )
-RETURNING *;
+RETURNING *;   -- kembalikan data job yang didapat worker
 ```
 
 Satu perintah ini mengambil job sekaligus menandainya `processing` secara atomik (tidak bisa disela di tengah jalan). Dua worker tidak akan pernah mendapat job yang sama.
@@ -166,8 +172,9 @@ Satu perintah ini mengambil job sekaligus menandainya `processing` secara atomik
 Untuk kasus sederhana seperti mengurangi stok, sering tidak perlu `SELECT ... FOR UPDATE`. Masukkan syaratnya langsung ke `UPDATE`. Database mengecek dan mengubah dalam satu langkah, jadi tidak ada celah untuk request lain menyela:
 
 ```sql
+-- kurangi stok 2 hanya kalau stoknya cukup
 UPDATE products SET stock = stock - 2
-WHERE id = 1 AND stock >= 2
+WHERE id = 1 AND stock >= 2   -- syarat dicek bersamaan dengan perubahan
 RETURNING stock;   -- tidak ada baris = stok tidak cukup
 ```
 
@@ -182,12 +189,12 @@ Analogi: seperti kunci kamar mandi kantor yang digantung di meja resepsionis. Ku
 Gunanya untuk memastikan **hanya satu proses** yang menjalankan suatu tugas di satu waktu:
 
 ```sql
--- di dalam transaksi: otomatis dilepas saat COMMIT/ROLLBACK
+-- ambil kunci 12345 (tunggu kalau dipegang); lepas otomatis saat COMMIT/ROLLBACK
 SELECT pg_advisory_xact_lock(12345);
 
--- coba ambil, tanpa menunggu: true/false
+-- coba ambil kunci bernama, tanpa menunggu: hasilnya true/false
 SELECT pg_try_advisory_lock(hashtext('cron:daily-report'));
-SELECT pg_advisory_unlock(hashtext('cron:daily-report'));
+SELECT pg_advisory_unlock(hashtext('cron:daily-report'));   -- lepas kunci setelah tugas selesai
 ```
 
 Cara membaca contoh di atas:
@@ -206,11 +213,11 @@ Di MySQL, fungsi yang mirip adalah `GET_LOCK()`.
 Selain kunci baris, ada juga kunci untuk seluruh tabel. Kunci tabel jarang perlu ditulis manual. Yang lebih penting diketahui adalah **timeout**, yaitu batas waktu menunggu:
 
 ```sql
-LOCK TABLE products IN SHARE MODE;       -- jarang diperlukan
+LOCK TABLE products IN SHARE MODE;       -- cegah perubahan ke seluruh tabel (jarang diperlukan)
 
 SET lock_timeout = '5s';                 -- jangan menunggu lock lebih dari 5 detik
 SET statement_timeout = '30s';           -- batalkan query yang lebih dari 30 detik
-SET idle_in_transaction_session_timeout = '60s';
+SET idle_in_transaction_session_timeout = '60s';   -- putus transaksi yang diam > 60 detik
 ```
 
 | Setting | Artinya |
@@ -253,7 +260,7 @@ Kalau ada query yang terlihat macet, query di bawah menunjukkan proses mana yang
 -- siapa memblokir siapa
 SELECT pid, pg_blocking_pids(pid) AS blocked_by, state, query
 FROM pg_stat_activity
-WHERE cardinality(pg_blocking_pids(pid)) > 0;
+WHERE cardinality(pg_blocking_pids(pid)) > 0;   -- hanya proses yang sedang menunggu
 
 SELECT pg_cancel_backend(789);      -- batalkan query di proses itu
 SELECT pg_terminate_backend(789);   -- putuskan koneksinya

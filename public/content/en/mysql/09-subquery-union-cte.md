@@ -58,7 +58,7 @@ SELECT c.*
 FROM customers c
 WHERE EXISTS (
     SELECT 1 FROM payments p
-    WHERE p.customer_id = c.id AND p.status = 'success'
+    WHERE p.customer_id = c.id AND p.status = 'success'  -- a successful payment by this customer
 );
 
 -- customers who have never paid
@@ -88,6 +88,7 @@ The result of a query can also be used as if it were a **table**, and queried ag
 The example below: first combine all emails from two tables, then count how many times each email appears.
 
 ```sql
+-- count how many times each email appears in both tables
 SELECT ue.email, COUNT(*) AS total
 FROM (
     SELECT email FROM guestbooks
@@ -106,7 +107,7 @@ A derived table is useful when you want to use the result of a window function o
 There is one MySQL-specific limit: when updating or deleting from a table, a subquery inside it **cannot** read that same table directly.
 
 ```sql
--- MySQL does not allow a subquery to read the same table that is being updated:
+-- delete products below the average: REJECTED, subquery reads the same table
 DELETE FROM products WHERE price < (SELECT AVG(price) FROM products);
 -- Error 1093: You can't specify target table 'products' for update in FROM clause
 
@@ -163,13 +164,15 @@ When a query has nested subqueries, it becomes hard to read: you have to read fr
 Think of a recipe: "prepare the sauce first (step 1), then cook with that sauce (step 2)". It reads in order from top to bottom.
 
 ```sql
-WITH merchant_success AS (
+-- merchants whose successful payments total more than 3000
+WITH merchant_success AS (           -- step 1: sum successful payments per merchant
     SELECT m.id, m.name, COUNT(p.id) AS success_count, SUM(p.amount) AS success_amount
     FROM merchants m
-    JOIN payments p ON p.merchant_id = m.id
+    JOIN payments p ON p.merchant_id = m.id  -- pair each payment with its merchant
     WHERE p.status = 'success'
     GROUP BY m.id, m.name
 )
+-- step 2: keep the merchants whose total is above 3000
 SELECT *
 FROM merchant_success
 WHERE success_amount > 3000
@@ -181,16 +184,18 @@ How to read it: step 1, calculate the count and total of successful payments per
 You can also have several CTEs at once, separated by commas. A later CTE can use an earlier one:
 
 ```sql
+-- the 3 users who spent the most
 WITH
-paid AS (
+paid AS (                -- total paid spending per user
     SELECT user_id, SUM(total_amount) AS spent FROM orders WHERE status = 'PAID' GROUP BY user_id
 ),
-ranked AS (
+ranked AS (              -- rank them, biggest spender = 1
     SELECT user_id, spent, RANK() OVER (ORDER BY spent DESC) AS rnk FROM paid
 )
+-- take the top 3 and show the user names
 SELECT u.name, r.spent
 FROM ranked r
-JOIN users u ON u.id = r.user_id
+JOIN users u ON u.id = r.user_id  -- get the name from the users table
 WHERE r.rnk <= 3;
 ```
 
@@ -216,25 +221,28 @@ A recursive CTE is a CTE that **refers to itself**. It is used for hierarchical 
 ```sql
 -- date series March 1–7 (useful for daily reports that must not have gaps)
 WITH RECURSIVE dates AS (
-    SELECT DATE('2026-03-01') AS d
+    SELECT DATE('2026-03-01') AS d                           -- starting point: March 1
     UNION ALL
-    SELECT d + INTERVAL 1 DAY FROM dates WHERE d < '2026-03-07'
+    SELECT d + INTERVAL 1 DAY FROM dates WHERE d < '2026-03-07'  -- add 1 day up to March 7
 )
+-- revenue per date, 0 if that day has no orders
 SELECT dates.d, COALESCE(SUM(o.total_amount), 0) AS revenue
 FROM dates
+-- LEFT JOIN so dates without orders still show up
 LEFT JOIN orders o ON DATE(o.ordered_at) = dates.d AND o.status = 'PAID'
 GROUP BY dates.d
 ORDER BY dates.d;
 
 -- all sub-categories of category 1
 WITH RECURSIVE tree AS (
-    SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1
+    SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1  -- starting point
     UNION ALL
+    -- take the children of categories found so far, level + 1
     SELECT c.id, c.name, c.parent_id, t.depth + 1
     FROM categories c
-    JOIN tree t ON c.parent_id = t.id
+    JOIN tree t ON c.parent_id = t.id  -- its parent is in the previous result
 )
-SELECT * FROM tree;
+SELECT * FROM tree;                    -- show the whole category tree
 ```
 
 It works in two parts:
@@ -242,7 +250,7 @@ It works in two parts:
 1. The part before `UNION ALL` is the starting point (the *anchor*). It runs once.
 2. The part after `UNION ALL` runs **repeatedly**, each time using the rows produced by the previous round. It stops when there are no new rows.
 
-The date series example:
+The date series example, the row produced in each round:
 
 ```text
 anchor   → 2026-03-01

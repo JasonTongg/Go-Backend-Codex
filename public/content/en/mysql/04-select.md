@@ -28,11 +28,11 @@ In applications, avoid `SELECT *`. The reasons: unused columns are still read an
 A column in `SELECT` does not have to be a real column. It can also be a calculation, like `amount - fee`. The result is calculated per row and named with an alias.
 
 ```sql
-SELECT amount, fee, amount - fee AS net_amount FROM payments;
+SELECT amount, fee, amount - fee AS net_amount FROM payments; -- net money after the fee
 SELECT id, price DIV 1000 AS price_in_k FROM products;  -- integer division
-SELECT id, price / 1000 AS price_k_decimal FROM products;
+SELECT id, price / 1000 AS price_k_decimal FROM products; -- normal division, keeps decimals
 SELECT 10 MOD 3;                                        -- remainder: 1
-SELECT NOW(), 1 + 1;                                    -- SELECT without a table is fine too
+SELECT NOW(), 1 + 1;                                    -- no table needed: current time and 2
 ```
 
 The difference between `DIV` and `/`: `DIV` throws away the digits after the decimal point (15500 `DIV` 1000 = 15), while `/` keeps the decimals (15.5).
@@ -59,8 +59,8 @@ The difference between `DIV` and `/`: `DIV` throws away the digits after the dec
 - `OR`: **any one** condition is enough.
 
 ```sql
-SELECT * FROM products WHERE quantity > 100 AND price > 20000;
-SELECT * FROM products WHERE quantity > 500 OR price > 1000000;
+SELECT * FROM products WHERE quantity > 100 AND price > 20000;  -- stock > 100 AND price > 20k
+SELECT * FROM products WHERE quantity > 500 OR price > 1000000; -- stock > 500 OR price > 1 million
 
 -- AND is evaluated before OR. Use parentheses to make the intent clear:
 SELECT * FROM products
@@ -75,7 +75,7 @@ This is a very common source of bugs. For example a "notifications for this user
 -- WRONG: global notifications (user_id NULL) from any category also show up
 WHERE user_id = 'eko' OR user_id IS NULL AND category_id = 'PROMO'
 
--- CORRECT
+-- CORRECT: only PROMO, whether it belongs to eko or is global
 WHERE (user_id = 'eko' OR user_id IS NULL) AND category_id = 'PROMO'
 ```
 
@@ -109,8 +109,8 @@ In short: when you mix `AND` and `OR`, **always use parentheses**.
 To find `NULL`, use `IS NULL`, not `= NULL`:
 
 ```sql
-SELECT * FROM products WHERE description IS NULL;
-SELECT * FROM products WHERE description IS NOT NULL;
+SELECT * FROM products WHERE description IS NULL;      -- products with no description
+SELECT * FROM products WHERE description IS NOT NULL;  -- products that have a description
 
 SELECT * FROM products WHERE description = NULL;  -- WRONG: always empty
 ```
@@ -122,8 +122,8 @@ So any comparison with `NULL` returns `NULL`, and the row does not pass the filt
 Always use `IS NULL` / `IS NOT NULL`, or the `<=>` operator (called null-safe equal), which treats two `NULL`s as equal:
 
 ```sql
-SELECT NULL = NULL;   -- NULL
-SELECT NULL <=> NULL; -- 1
+SELECT NULL = NULL;   -- result is NULL (don't know)
+SELECT NULL <=> NULL; -- result is 1 (treated as equal)
 ```
 
 ## `ORDER BY`
@@ -167,7 +167,7 @@ Always use `ORDER BY` on a unique column (such as `id`). If the order is not fix
 `DISTINCT` removes duplicate rows from the result, so each row appears only once.
 
 ```sql
-SELECT DISTINCT price FROM products ORDER BY price;
+SELECT DISTINCT price FROM products ORDER BY price; -- list of prices without duplicates
 SELECT DISTINCT category_id, price FROM products; -- unique per COMBINATION of columns
 SELECT COUNT(DISTINCT customer_id) FROM payments; -- number of unique customers
 ```
@@ -183,6 +183,7 @@ This section explains why an alias sometimes works and sometimes doesn't.
 A query is written in this order:
 
 ```sql
+-- the order in which you write the parts of a query
 SELECT ... FROM ... JOIN ... WHERE ... GROUP BY ... HAVING ... ORDER BY ... LIMIT ...
 ```
 

@@ -8,7 +8,10 @@ It works the same as in MySQL. The main differences:
 
 ## Aggregate functions
 
+The most commonly used aggregate functions, all computed over the `payments` table:
+
 ```sql
+-- count rows and get the total, average, smallest and largest payment
 SELECT COUNT(*), COUNT(phone), COUNT(DISTINCT customer_id),
        SUM(amount), AVG(amount), MIN(amount), MAX(amount)
 FROM payments;
@@ -33,10 +36,11 @@ FROM payments;
 Example: total successful payments per merchant, only those with a total above 3000.
 
 ```sql
+-- total successful payments per merchant, only totals above 3000
 SELECT m.id, m.name, SUM(p.amount) AS total
 FROM merchants m
-JOIN payments p ON p.merchant_id = m.id
-WHERE p.status = 'success'
+JOIN payments p ON p.merchant_id = m.id   -- pair each payment with its merchant
+WHERE p.status = 'success'                -- drop unsuccessful payments first
 GROUP BY m.id                      -- m.name is allowed because m.id is the primary key
 HAVING SUM(p.amount) > 3000;       -- the alias "total" can NOT be used in HAVING
 ```
@@ -58,6 +62,7 @@ A common problem: in one query, we want to count several things at once. For exa
 - **In PostgreSQL**, there is `FILTER (WHERE ...)`. It is a standard SQL feature that MySQL does not have, and it is much tidier.
 
 ```sql
+-- per merchant: all payments, successful ones, failed ones, successful amount
 SELECT
     m.id, m.name,
     COUNT(p.id)                                          AS total,
@@ -65,7 +70,7 @@ SELECT
     COUNT(*) FILTER (WHERE p.status = 'failed')          AS failed_count,
     COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_amount
 FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
+LEFT JOIN payments p ON p.merchant_id = m.id   -- merchants with no payments still show up
 GROUP BY m.id, m.name;
 ```
 
@@ -81,8 +86,8 @@ In PostgreSQL, a comparison gives a `boolean` (true/false), not a number. So `SU
 
 ```sql
 SUM(status = 'success')                 -- ERROR: function sum(boolean) does not exist
-SUM((status = 'success')::int)          -- works
-COUNT(*) FILTER (WHERE status = 'success')   -- clearest
+SUM((status = 'success')::int)          -- works: true/false is turned into 1/0 first
+COUNT(*) FILTER (WHERE status = 'success')   -- clearest: count only successful rows
 AVG((status = 'success')::int)          -- success ratio 0–1
 ```
 
@@ -97,12 +102,13 @@ AVG((status = 'success')::int)          -- success ratio 0–1
 Used to combine many values from one group into one. Example: for each order, show the list of its product names in one row.
 
 ```sql
+-- for each order, join its product names and ids into one row
 SELECT o.id,
        string_agg(p.name, ', ' ORDER BY p.name)  AS product_names,
        array_agg(p.id ORDER BY p.id)            AS product_ids
 FROM orders o
-JOIN order_details od ON od.order_id = o.id
-JOIN products p ON p.id = od.product_id
+JOIN order_details od ON od.order_id = o.id   -- get the items of each order
+JOIN products p ON p.id = od.product_id       -- get the product name of each item
 GROUP BY o.id;
 -- 1 | Keyboard Mechanical, Mouse Wireless | {1,2}
 ```
@@ -120,9 +126,10 @@ Differences from MySQL's `GROUP_CONCAT`:
 Same as MySQL: `SUM` over zero rows gives NULL, not 0. For example a category that has no products at all. Wrap it in `COALESCE(..., 0)` so the result is 0:
 
 ```sql
+-- product count and total stock per category, 0 if it has no products
 SELECT c.name, COUNT(p.id) AS product_count, COALESCE(SUM(p.stock), 0) AS total_stock
 FROM categories c
-LEFT JOIN products p ON p.category_id = c.id
+LEFT JOIN products p ON p.category_id = c.id   -- categories with no products still show up
 GROUP BY c.id, c.name;
 ```
 
@@ -152,6 +159,7 @@ GROUP BY GROUPING SETS ((merchant_id), (status), ());
 In a subtotal row, the column being "summed over" holds NULL. To give it a clear label, use `GROUPING(column)`. It is 1 when that row is a subtotal row for that column:
 
 ```sql
+-- total per merchant, then label the grand total row 'TOTAL'
 SELECT CASE WHEN GROUPING(merchant_id) = 1 THEN 'TOTAL' ELSE merchant_id::text END AS merchant,
        SUM(amount)
 FROM payments

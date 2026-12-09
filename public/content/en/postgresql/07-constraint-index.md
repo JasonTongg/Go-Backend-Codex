@@ -9,21 +9,23 @@ This chapter covers three things:
 An example table with various constraints:
 
 ```sql
+-- payments table with PK, FK, UNIQUE, DEFAULT and CHECK
 CREATE TABLE payments (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    merchant_id BIGINT NOT NULL REFERENCES merchants (id),
+    merchant_id BIGINT NOT NULL REFERENCES merchants (id),   -- merchant_id must exist in the merchants table
     customer_id BIGINT NOT NULL,
-    reference   TEXT   NOT NULL UNIQUE,
+    reference   TEXT   NOT NULL UNIQUE,   -- the reference number must be unique
     amount      NUMERIC(15,2) NOT NULL,
-    fee         NUMERIC(15,2) NOT NULL DEFAULT 0,
+    fee         NUMERIC(15,2) NOT NULL DEFAULT 0,   -- if not given, fee is 0
     CONSTRAINT fk_payment_customer FOREIGN KEY (customer_id) REFERENCES customers (id),
-    CONSTRAINT chk_payment_amount  CHECK (amount > 0),
+    CONSTRAINT chk_payment_amount  CHECK (amount > 0),   -- reject a zero or negative amount
     CONSTRAINT chk_payment_fee     CHECK (fee >= 0 AND fee < amount)
 );
 
-ALTER TABLE products ADD CONSTRAINT price_check CHECK (price >= 1000);
-ALTER TABLE products DROP CONSTRAINT price_check;
-ALTER TABLE wishlist DROP CONSTRAINT fk_wishlist_product;   -- every constraint type uses DROP CONSTRAINT
+ALTER TABLE products ADD CONSTRAINT price_check CHECK (price >= 1000);   -- add a rule: price at least 1000
+ALTER TABLE products DROP CONSTRAINT price_check;                        -- remove the price_check rule
+-- remove the FK (every constraint type is removed with DROP CONSTRAINT)
+ALTER TABLE wishlist DROP CONSTRAINT fk_wishlist_product;
 ```
 
 What the example contains:
@@ -53,7 +55,8 @@ Differences from MySQL:
 FK actions decide what happens to child rows when the parent row is deleted. The choices are the same as in MySQL: `NO ACTION` (default), `RESTRICT`, `CASCADE`, `SET NULL`. PostgreSQL adds one more: `SET DEFAULT`.
 
 ```sql
-order_id BIGINT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+order_id BIGINT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,   -- delete an order and its order details go too
+-- delete a method and this column becomes NULL
 payment_method_id BIGINT REFERENCES payment_methods (id) ON DELETE SET NULL
 ```
 
@@ -78,11 +81,12 @@ ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_users;        -- checks existin
 `UNIQUE` can only reject values that are **exactly the same**. But there are cases like room bookings: room A from 09–11 and room A from 10–12 are not exactly the same, but they **clash**. `EXCLUDE` can reject this kind of thing:
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE EXTENSION IF NOT EXISTS btree_gist;   -- lets a plain column (room_id) be used in a GiST index
 
+-- room booking table that rejects overlapping bookings
 CREATE TABLE room_bookings (
     room_id INT NOT NULL,
-    during  TSTZRANGE NOT NULL,
+    during  TSTZRANGE NOT NULL,   -- the booking time range, e.g. 09:00 to 11:00
     EXCLUDE USING gist (room_id WITH =, during WITH &&)   -- same room + overlapping time = rejected
 );
 ```
@@ -94,11 +98,13 @@ How to read it: reject a new row if its `room_id` is the same (`=`) **and** its 
 How to create and drop indexes:
 
 ```sql
-CREATE INDEX idx_orders_status ON orders (status);
+CREATE INDEX idx_orders_status ON orders (status);   -- speed up finding orders by status
+-- composite index: find payments by merchant, status and time
 CREATE INDEX idx_payments_merchant_status_created ON payments (merchant_id, status, created_at);
-CREATE UNIQUE INDEX uq_categories_name ON categories (name);
-DROP INDEX idx_orders_status;              -- no ON table_name
-\di                                         -- psql: list indexes
+CREATE UNIQUE INDEX uq_categories_name ON categories (name);   -- index that also rejects duplicate category names
+DROP INDEX idx_orders_status;              -- remove the index (no ON table_name)
+\di                                         -- psql: show the list of indexes
+-- see all indexes of the payments table with their definitions
 SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'payments';
 ```
 
@@ -115,8 +121,9 @@ The *leftmost prefix* rule for composite indexes is the same as in MySQL (see My
 The problem: a normal `CREATE INDEX` **blocks** `INSERT`/`UPDATE`/`DELETE` on that table until the index is finished. On a big table, that can mean the application cannot save data for several minutes. In production, use `CONCURRENTLY`:
 
 ```sql
+-- build the index without blocking INSERT/UPDATE/DELETE on the table
 CREATE INDEX CONCURRENTLY idx_payments_created_at ON payments (created_at);
-DROP INDEX CONCURRENTLY idx_payments_created_at;
+DROP INDEX CONCURRENTLY idx_payments_created_at;   -- remove the index without blocking writes
 ```
 
 - **The upside:** the table can still be written to while the index is being built.
@@ -148,9 +155,11 @@ CREATE UNIQUE INDEX uq_users_email_active ON users (email) WHERE deleted_at IS N
 An **expression index** is an index on the result of a formula, not on the raw column. For example an index on `lower(email)`:
 
 ```sql
+-- index on lower(email), to find emails ignoring upper/lower case
 CREATE INDEX idx_users_email_lower ON users (lower(email));
 SELECT * FROM users WHERE lower(email) = 'budi@gmail.com';   -- uses the index
 
+-- index on the date (Jakarta time) to find payments per day
 CREATE INDEX idx_payments_created_date ON payments (((created_at AT TIME ZONE 'Asia/Jakarta')::date));  -- the expression is wrapped in parentheses. Plain created_at::date is rejected for TIMESTAMPTZ (depends on the time zone, not IMMUTABLE)
 ```
 
@@ -166,6 +175,7 @@ About the second example (a date from `created_at`):
 Normally, after finding a row through an index, the database still has to read the table to get the other columns. A **covering index** stores extra columns inside the index, so the query can be answered from the index alone.
 
 ```sql
+-- index on user_id that also stores status and total_amount
 CREATE INDEX idx_orders_user ON orders (user_id) INCLUDE (status, total_amount);
 SELECT status, total_amount FROM orders WHERE user_id = 5;   -- Index Only Scan: usually skips the table (except pages vacuum has not yet marked all-visible)
 ```
@@ -200,15 +210,17 @@ Fulltext search means searching for words inside text, like the search box in an
 
 ```sql
 -- language configuration: 'indonesian' uses the Indonesian stemmer, 'simple' does no stemming
+-- see how a sentence is turned into a tsvector
 SELECT to_tsvector('indonesian', 'Kripik singkong pedas, makanan ringan');
 -- the result is a list of base words (stemmed, lowercase) with their positions, e.g. 'kripik':1 'pedas':3 ...
 
--- search
+-- find items whose name has 'kripik' and 'pedas'
 SELECT * FROM barang
 WHERE to_tsvector('indonesian', nama) @@ to_tsquery('indonesian', 'kripik & pedas');
 
--- user input (safe from special characters)
+-- user input (safe from special characters): every word must match
 WHERE to_tsvector('indonesian', nama) @@ plainto_tsquery('indonesian', 'kripik pedas')
+-- Google style: -manis is excluded, "..." is searched as a phrase
 WHERE to_tsvector('indonesian', nama) @@ websearch_to_tsquery('indonesian', 'kripik -manis "singkong pedas"')
 ```
 
@@ -237,10 +249,11 @@ CREATE INDEX barang_nama_search ON barang USING gin (to_tsvector('indonesian', n
 -- option 2: generated column (PG 12+), easier to use
 ALTER TABLE barang ADD COLUMN search tsvector
     GENERATED ALWAYS AS (to_tsvector('indonesian', coalesce(nama, '') || ' ' || coalesce(deskripsi, ''))) STORED;
-CREATE INDEX idx_barang_search ON barang USING gin (search);
+CREATE INDEX idx_barang_search ON barang USING gin (search);   -- GIN index on the search column
 
+-- search 'kripik pedas', best matches first
 SELECT nama, ts_rank(search, q) AS rank
-FROM barang, websearch_to_tsquery('indonesian', 'kripik pedas') q
+FROM barang, websearch_to_tsquery('indonesian', 'kripik pedas') q   -- q = the search terms
 WHERE search @@ q
 ORDER BY rank DESC;
 ```
@@ -259,10 +272,11 @@ ORDER BY rank DESC;
 `LIKE '%ayam%'` (with `%` at the front) usually cannot use a normal index, so it is slow on big tables. The `pg_trgm` extension solves this. **Trigram** means the text is split into 3-letter pieces, for example "ayam" becomes "aya" and "yam". The index stores those pieces, so searching for part of a word becomes fast.
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;   -- turn on the trigram feature
+-- trigram index so LIKE '%...%' on product names is fast
 CREATE INDEX idx_products_name_trgm ON products USING gin (name gin_trgm_ops);
 
-SELECT * FROM products WHERE name ILIKE '%ayam%';                 -- uses the index
+SELECT * FROM products WHERE name ILIKE '%ayam%';                 -- find names containing 'ayam', uses the index
 SELECT name, similarity(name, 'ayem goreng') FROM products
 WHERE name % 'ayem goreng' ORDER BY 2 DESC;                       -- typo-tolerant search
 ```

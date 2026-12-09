@@ -11,6 +11,7 @@ This chapter also covers `DELIMITER`, variables, control flow (`IF`, loops), and
 A **view** is a query saved under a name, often called a "virtual table". For example, a long join query that you use often can be written once as a view. After that, just `SELECT * FROM view_name`.
 
 ```sql
+-- save the order + user join query as a view
 CREATE VIEW vw_rekap_penjualan AS
 SELECT
     o.id           AS order_id,
@@ -19,8 +20,9 @@ SELECT
     o.status       AS payment_status,
     o.total_amount AS total_paid
 FROM orders o
-JOIN users u ON u.id = o.user_id;
+JOIN users u ON u.id = o.user_id;   -- pair each order with the user who owns it
 
+-- read the view like a table: get the paid orders
 SELECT * FROM vw_rekap_penjualan WHERE payment_status = 'PAID';
 ```
 
@@ -33,10 +35,10 @@ FROM products p
 JOIN categories c ON c.id = p.category_id;
 
 ALTER VIEW vw_produk_ringkas AS SELECT ...;       -- replace the definition
-DROP VIEW vw_produk_ringkas;
-DROP VIEW IF EXISTS vw_produk_ringkas;
-SHOW CREATE VIEW vw_produk_ringkas;
-SHOW FULL TABLES WHERE Table_type = 'VIEW';
+DROP VIEW vw_produk_ringkas;   -- delete the view (error if it does not exist)
+DROP VIEW IF EXISTS vw_produk_ringkas;   -- delete the view, no error if it does not exist
+SHOW CREATE VIEW vw_produk_ringkas;   -- show the query behind the view
+SHOW FULL TABLES WHERE Table_type = 'VIEW';   -- list every view in the database
 ```
 
 What to know:
@@ -62,15 +64,15 @@ The problem: the body of a procedure, function, or trigger holds many statements
 The fix: temporarily change the end-of-statement marker (the **delimiter**), for example to `//`. After the procedure is created, change it back to `;`.
 
 ```sql
-DELIMITER //
+DELIMITER //   -- for now, statements end with // (not ;)
 
-CREATE PROCEDURE sp_contoh()
+CREATE PROCEDURE sp_contoh()   -- create a sample procedure with two SELECTs
 BEGIN
-    SELECT 1;
-    SELECT 2;
-END //
+    SELECT 1;   -- ; here no longer ends the CREATE PROCEDURE
+    SELECT 2;   -- second statement inside the procedure
+END //   -- // marks the end of CREATE PROCEDURE
 
-DELIMITER ;
+DELIMITER ;   -- switch the statement end back to ;
 ```
 
 - The delimiter can be anything (`//`, `$$`, `;;`), as long as it does not appear inside the procedure body.
@@ -84,19 +86,22 @@ A procedure is created once with `CREATE PROCEDURE`, then run any time with `CAL
 ```sql
 DELIMITER //
 
+-- create a procedure that finds products by category and max price
 CREATE PROCEDURE sp_get_products_by_category_and_price(
-    IN p_category_name VARCHAR(50),
-    IN p_max_price     DECIMAL(12,2)
+    IN p_category_name VARCHAR(50),   -- category name to search for
+    IN p_max_price     DECIMAL(12,2)   -- highest allowed price
 )
 BEGIN
+    -- get products in that category priced at or below the limit
     SELECT p.id, p.name, p.price, p.stock
     FROM products p
-    JOIN categories c ON c.id = p.category_id
+    JOIN categories c ON c.id = p.category_id   -- pair each product with its category
     WHERE c.name = p_category_name AND p.price <= p_max_price;
 END //
 
 DELIMITER ;
 
+-- run the procedure: Elektronik products up to 200,000
 CALL sp_get_products_by_category_and_price('Elektronik', 200000.00);
 ```
 
@@ -116,20 +121,24 @@ Parameters have a direction. It decides whether a value goes into the procedure,
 
 ```sql
 DELIMITER //
+-- create a procedure that returns a user's order count and spending
 CREATE PROCEDURE sp_get_user_shopping_stats(
-    IN  p_user_id      INT,
-    OUT p_total_orders INT,
-    OUT p_total_spent  DECIMAL(12,2)
+    IN  p_user_id      INT,   -- the user to count for
+    OUT p_total_orders INT,   -- result: number of orders
+    OUT p_total_spent  DECIMAL(12,2)   -- result: total spent
 )
 BEGIN
+    -- count orders and total spent (0 if there are no orders)
     SELECT COUNT(*), COALESCE(SUM(total_amount), 0)
-    INTO p_total_orders, p_total_spent
+    INTO p_total_orders, p_total_spent   -- put the results into the OUT parameters
     FROM orders
     WHERE user_id = p_user_id;
 END //
 DELIMITER ;
 
+-- run it for user id 2; the results go into two @ variables
 CALL sp_get_user_shopping_stats(2, @total_orders, @total_amount);
+-- read the two result variables
 SELECT @total_orders AS total_transactions, @total_amount AS total_spending;
 ```
 
@@ -137,16 +146,17 @@ SELECT @total_orders AS total_transactions, @total_amount AS total_spending;
 
 ```sql
 DELIMITER //
+-- create a procedure that cuts p_amount by p_rate percent
 CREATE PROCEDURE sp_apply_discount_step(INOUT p_amount DECIMAL(12,2), IN p_rate DECIMAL(5,2))
 BEGIN
-    SET p_amount = p_amount - p_amount * p_rate / 100;
+    SET p_amount = p_amount - p_amount * p_rate / 100;   -- subtract the discount from the value
 END //
 DELIMITER ;
 
-SET @price = 100;
-CALL sp_apply_discount_step(@price, 20);   -- 80
-CALL sp_apply_discount_step(@price, 50);   -- 40
-SELECT @price;
+SET @price = 100;   -- starting value
+CALL sp_apply_discount_step(@price, 20);   -- cut 20%: @price becomes 80
+CALL sp_apply_discount_step(@price, 50);   -- cut 50% more: @price becomes 40
+SELECT @price;   -- show the final value (40)
 ```
 
 ### Variables
@@ -164,9 +174,10 @@ Simply put: no `@` = a local variable inside the procedure. One `@` = a variable
 To fill a variable from a query result, use `SELECT ... INTO`:
 
 ```sql
-DECLARE current_stock INT;
+DECLARE current_stock INT;   -- create a local variable to hold the stock
+-- copy the product's stock into the variable
 SELECT stock INTO current_stock FROM products WHERE id = p_product_id;
-SET current_stock = current_stock - 1;
+SET current_stock = current_stock - 1;   -- reduce the stock in the variable (the table is unchanged)
 ```
 
 **Gotcha:** `SELECT ... INTO` must return **exactly one row**.
@@ -179,30 +190,30 @@ SET current_stock = current_stock - 1;
 Inside a procedure you can use branching (`IF`, `CASE`) and loops (`WHILE`, `REPEAT`, `LOOP`), like a normal programming language.
 
 ```sql
-IF stock >= qty THEN
+IF stock >= qty THEN   -- enough stock
     ...
-ELSEIF stock > 0 THEN
+ELSEIF stock > 0 THEN   -- some stock, but not enough
     ...
-ELSE
+ELSE   -- out of stock
     ...
 END IF;
 
-CASE p_status
-    WHEN 'PAID' THEN ...;
-    ELSE ...;
+CASE p_status   -- pick an action based on p_status
+    WHEN 'PAID' THEN ...;   -- when the status is PAID
+    ELSE ...;   -- for any other status
 END CASE;
 
 -- loops
-WHILE i <= 10 DO
-    SET i = i + 1;
+WHILE i <= 10 DO   -- repeat while i is still <= 10
+    SET i = i + 1;   -- increase i
 END WHILE;
 
-REPEAT
-    SET i = i + 1;
-UNTIL i > 10 END REPEAT;
+REPEAT   -- run the body first, then check the condition
+    SET i = i + 1;   -- increase i
+UNTIL i > 10 END REPEAT;   -- stop once i is > 10
 
-my_loop: LOOP
-    SET i = i + 1;
+my_loop: LOOP   -- repeat until we exit with LEAVE
+    SET i = i + 1;   -- increase i
     IF i > 10 THEN LEAVE my_loop; END IF;   -- LEAVE = break, ITERATE = continue
 END LOOP;
 ```
@@ -220,45 +231,52 @@ This procedure combines everything above: variables, a transaction, a lock (`FOR
 ```sql
 DELIMITER //
 
+-- create a procedure that makes a new order and reduces stock
 CREATE PROCEDURE sp_create_new_order(
-    IN p_user_id    INT,
-    IN p_product_id INT,
-    IN p_quantity   INT
+    IN p_user_id    INT,   -- user placing the order
+    IN p_product_id INT,   -- product being bought
+    IN p_quantity   INT   -- quantity being bought
 )
 BEGIN
-    DECLARE v_stock INT;
-    DECLARE v_price DECIMAL(12,2);
-    DECLARE v_order_id INT;
+    DECLARE v_stock INT;   -- current product stock
+    DECLARE v_price DECIMAL(12,2);   -- product price
+    DECLARE v_order_id INT;   -- id of the new order
 
-    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION   -- on any error: run this block, then exit
     BEGIN
         ROLLBACK;     -- undo all changes
         RESIGNAL;     -- pass the error on to the caller
     END;
 
-    START TRANSACTION;
+    START TRANSACTION;   -- start a transaction: all steps succeed or none do
 
+    -- copy the product's stock and price into variables
     SELECT stock, price INTO v_stock, v_price
     FROM products WHERE id = p_product_id
-    FOR UPDATE;                                 -- lock the product row
+    FOR UPDATE;                                 -- lock the product row so other orders cannot change it
 
-    IF v_stock IS NULL THEN
+    IF v_stock IS NULL THEN   -- product not found
+        -- raise an error; the handler will roll back
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Product not found';
     END IF;
 
-    IF v_stock < p_quantity THEN
+    IF v_stock < p_quantity THEN   -- stock is lower than the quantity ordered
+        -- raise an insufficient stock error
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Insufficient stock';
     END IF;
 
+    -- create the new order, total = price x quantity
     INSERT INTO orders (user_id, total_amount, status) VALUES (p_user_id, v_price * p_quantity, 'PENDING');
-    SET v_order_id = LAST_INSERT_ID();
+    SET v_order_id = LAST_INSERT_ID();   -- keep the id of the order just created
 
+    -- save the order details, including the price at purchase
     INSERT INTO order_details (order_id, product_id, price_at_purchase, quantity)
     VALUES (v_order_id, p_product_id, v_price, p_quantity);
 
+    -- reduce the stock by the quantity bought
     UPDATE products SET stock = stock - p_quantity WHERE id = p_product_id;
 
-    COMMIT;
+    COMMIT;   -- save all the changes permanently
 END //
 
 DELIMITER ;
@@ -319,18 +337,19 @@ Conditions you can catch:
 A **cursor** reads a query result **row by row** inside a procedure, so each row can be processed one at a time.
 
 ```sql
-DECLARE done BOOLEAN DEFAULT FALSE;
-DECLARE v_id INT;
+DECLARE done BOOLEAN DEFAULT FALSE;   -- flag: have we run out of rows?
+DECLARE v_id INT;   -- holds the id of each row
+-- cursor that reads PENDING order ids one at a time
 DECLARE cur CURSOR FOR SELECT id FROM orders WHERE status = 'PENDING';
-DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;
+DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;   -- no rows left: set done to TRUE
 
-OPEN cur;
-read_loop: LOOP
-    FETCH cur INTO v_id;
-    IF done THEN LEAVE read_loop; END IF;
+OPEN cur;   -- run the cursor query
+read_loop: LOOP   -- repeat for every row
+    FETCH cur INTO v_id;   -- read the next row into v_id
+    IF done THEN LEAVE read_loop; END IF;   -- leave the loop when rows run out
     -- process v_id
 END LOOP;
-CLOSE cur;
+CLOSE cur;   -- close the cursor when done
 ```
 
 How it works:
@@ -354,15 +373,17 @@ Example: calculating the net amount (amount minus fee):
 ```sql
 DELIMITER //
 
+-- create a function that calculates amount minus fee
 CREATE FUNCTION fn_net_amount(p_amount DECIMAL(15,2), p_fee DECIMAL(15,2))
-RETURNS DECIMAL(15,2)
-DETERMINISTIC
+RETURNS DECIMAL(15,2)   -- type of the returned value
+DETERMINISTIC   -- same input always gives the same output
 BEGIN
-    RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);
+    RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- return amount - fee, treating NULL as 0
 END //
 
 DELIMITER ;
 
+-- use the function directly in a query for every payment
 SELECT id, amount, fee, fn_net_amount(amount, fee) AS net FROM payments;
 ```
 
@@ -386,13 +407,15 @@ What to know:
 
 ## Managing procedures and functions
 
-```sql
-SHOW PROCEDURE STATUS WHERE Db = DATABASE();
-SHOW FUNCTION STATUS WHERE Db = DATABASE();
-SHOW CREATE PROCEDURE sp_create_new_order;
+These commands list, show, and delete procedures and functions:
 
-DROP PROCEDURE IF EXISTS sp_create_new_order;
-DROP FUNCTION IF EXISTS fn_net_amount;
+```sql
+SHOW PROCEDURE STATUS WHERE Db = DATABASE();   -- list procedures in the current database
+SHOW FUNCTION STATUS WHERE Db = DATABASE();   -- list functions in the current database
+SHOW CREATE PROCEDURE sp_create_new_order;   -- show the full code of the procedure
+
+DROP PROCEDURE IF EXISTS sp_create_new_order;   -- delete the procedure if it exists
+DROP FUNCTION IF EXISTS fn_net_amount;   -- delete the function if it exists
 ```
 
 A procedure's body **cannot be changed** with `ALTER`. To change it, `DROP PROCEDURE IF EXISTS` and then `CREATE` it again (MySQL 8 has no `CREATE OR REPLACE PROCEDURE`).
