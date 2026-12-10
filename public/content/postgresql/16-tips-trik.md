@@ -2,63 +2,13 @@ Bab ini berisi kumpulan trik praktis. Isinya trik-trik dari bab Tips & Trik MySQ
 
 Contoh memakai tabel `merchants`, `customers`, `payments`, `products`, `orders`, `order_details`.
 
-Setiap trik dilengkapi **Data** (isi tabel sebelum query dijalankan) dan **Hasil** (apa yang dikembalikan query), supaya mudah dibayangkan. Sebagian besar trik memakai data contoh kecil yang sama:
-
-**merchants**
-
-| id | name |
-| --- | --- |
-| 1 | Toko Budi |
-| 2 | Kopi Sari |
-| 3 | Warung Ani |
-
-**customers**
-
-| id | name |
-| --- | --- |
-| 1 | Andi |
-| 2 | Bela |
-| 3 | Cici |
-
-**payments** (`amount` dalam rupiah)
-
-| id | merchant_id | customer_id | amount | status | created_at |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 1 | 1 | 50000 | success | 2026-03-01 09:00 |
-| 2 | 1 | 2 | 30000 | failed | 2026-03-01 10:00 |
-| 3 | 1 | 1 | 30000 | success | 2026-03-03 08:00 |
-| 4 | 2 | 2 | 50000 | success | 2026-03-03 11:00 |
-| 5 | 2 | 1 | 30000 | success | 2026-03-04 15:00 |
-| 6 | 2 | 2 | 20000 | pending | 2026-03-04 16:00 |
-
-Yang perlu diperhatikan: Warung Ani belum punya payment, Cici belum pernah membayar, dan tidak ada payment pada tanggal 2 dan 5 Maret. Di setiap trik, tabel ini ditampilkan lagi, cukup kolom yang dipakai.
-
-Query tanpa `ORDER BY` boleh mengembalikan baris dengan urutan apa saja. Di sini hasilnya ditulis berurutan supaya mudah dibaca. Waktu ditulis singkat, tanpa detik dan zona waktu.
+Setiap trik dilengkapi contoh **Data** (isi tabel) dan **Hasil** query-nya, dibuat kecil supaya mudah dibayangkan.
 
 ## 1. Merchant termasuk yang belum punya payment
 
 **Masalahnya:** kita ingin daftar **semua** merchant beserta jumlah payment-nya, termasuk merchant yang belum punya payment sama sekali (jumlahnya 0).
 
-**Data:**
-
-**merchants**
-
-| id | name |
-| --- | --- |
-| 1 | Toko Budi |
-| 2 | Kopi Sari |
-| 3 | Warung Ani |
-
-**payments**
-
-| id | merchant_id |
-| --- | --- |
-| 1 | 1 |
-| 2 | 1 |
-| 3 | 1 |
-| 4 | 2 |
-| 5 | 2 |
-| 6 | 2 |
+**Data:** `merchants`: 1 = Toko Budi, 2 = Kopi Sari, 3 = Warung Ani. `payments`: Toko Budi dan Kopi Sari masing-masing punya 3 payment, Warung Ani belum punya.
 
 ```sql
 -- semua merchant + jumlah payment-nya (0 kalau belum ada)
@@ -89,7 +39,7 @@ Di PostgreSQL, `GROUP BY m.id` sudah cukup walaupun `m.name` ikut di-`SELECT`. A
 
 **Masalahnya:** dalam satu query, kita ingin tahu total payment, jumlah yang sukses, jumlah yang gagal, nominal sukses, dan persentase sukses per merchant.
 
-**Data:** merchants seperti di trik 1, dan payments:
+**Data:** `merchants`: 1 = Toko Budi, 2 = Kopi Sari, 3 = Warung Ani (belum punya payment). Isi `payments`:
 
 | id | merchant_id | amount | status |
 | --- | --- | --- | --- |
@@ -132,16 +82,7 @@ Warung Ani tidak punya payment, jadi persentasenya `NULL` (berkat `NULLIF`), buk
 
 **Masalahnya:** query persentase hasilnya selalu 0 (atau 100), padahal datanya jelas tidak begitu.
 
-**Data:** payments, 4 dari 6 sukses:
-
-| id | status |
-| --- | --- |
-| 1 | success |
-| 2 | failed |
-| 3 | success |
-| 4 | success |
-| 5 | success |
-| 6 | pending |
+**Data:** `payments` berisi 6 baris: 4 `success`, 1 `failed`, 1 `pending`.
 
 ```sql
 SELECT COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) * 100 FROM payments;          -- selalu 0 atau 100
@@ -194,18 +135,16 @@ Setiap baris dibagi dengan total semua payment, yaitu 6.
 
 **Masalahnya:** kita ingin payment **terakhir** dari setiap customer, satu baris per customer.
 
-**Data:**
+**Data:** `payments` (kolom lain tidak ditampilkan):
 
-**payments**
-
-| id | merchant_id | customer_id | amount | status | created_at |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 1 | 1 | 50000 | success | 2026-03-01 09:00 |
-| 2 | 1 | 2 | 30000 | failed | 2026-03-01 10:00 |
-| 3 | 1 | 1 | 30000 | success | 2026-03-03 08:00 |
-| 4 | 2 | 2 | 50000 | success | 2026-03-03 11:00 |
-| 5 | 2 | 1 | 30000 | success | 2026-03-04 15:00 |
-| 6 | 2 | 2 | 20000 | pending | 2026-03-04 16:00 |
+| id | customer_id | created_at |
+| --- | --- | --- |
+| 1 | 1 | 2026-03-01 09:00 |
+| 2 | 2 | 2026-03-01 10:00 |
+| 3 | 1 | 2026-03-03 08:00 |
+| 4 | 2 | 2026-03-03 11:00 |
+| 5 | 1 | 2026-03-04 15:00 |
+| 6 | 2 | 2026-03-04 16:00 |
 
 ```sql
 -- payment terakhir setiap customer
@@ -214,12 +153,12 @@ FROM payments
 ORDER BY customer_id, created_at DESC, id DESC;   -- terbaru di atas, jadi itu yang diambil
 ```
 
-**Hasil:**
+**Hasil:** (kolom lain tidak ditampilkan)
 
-| id | merchant_id | customer_id | amount | status | created_at |
-| --- | --- | --- | --- | --- | --- |
-| 5 | 2 | 1 | 30000 | success | 2026-03-04 15:00 |
-| 6 | 2 | 2 | 20000 | pending | 2026-03-04 16:00 |
+| id | customer_id | created_at |
+| --- | --- | --- |
+| 5 | 1 | 2026-03-04 15:00 |
+| 6 | 2 | 2026-03-04 16:00 |
 
 Andi (customer 1) punya 3 payment, yang terbaru id 5. Bela (customer 2) juga 3, yang terbaru id 6. Cici tidak punya payment, jadi tidak muncul.
 
@@ -231,7 +170,7 @@ Ini lebih singkat daripada `ROW_NUMBER()` + CTE. Tapi `DISTINCT ON` hanya bisa a
 
 **Masalahnya:** (a) kita ingin nominal tertinggi **kedua**, dan (b) kita ingin merchant dengan total tertinggi, tapi kalau ada dua merchant yang totalnya sama-sama tertinggi, keduanya harus muncul.
 
-**Data:** merchants seperti di trik 1, dan payments:
+**Data:** `merchants`: 1 = Toko Budi, 2 = Kopi Sari, 3 = Warung Ani. Isi `payments`:
 
 | id | merchant_id | amount | status |
 | --- | --- | --- | --- |
@@ -255,13 +194,7 @@ ORDER BY total DESC
 FETCH FIRST 1 ROWS WITH TIES;   -- ambil yang teratas, plus yang totalnya sama
 ```
 
-**Hasil:** query pertama
-
-| amount |
-| --- |
-| 30000 |
-
-Tanpa `DISTINCT`, hasilnya `50000`, karena 50000 muncul dua kali (id 1 dan 4), jadi baris kedua juga 50000.
+Query pertama menghasilkan `30000`. Tanpa `DISTINCT`, hasilnya `50000`, karena 50000 muncul dua kali (id 1 dan 4), jadi baris kedua juga 50000.
 
 **Hasil:** query kedua
 
@@ -281,29 +214,7 @@ Di MySQL, kasus (b) harus memakai subquery `= (SELECT MAX(...))` atau `RANK()`.
 
 **Masalahnya:** setelah `INSERT`/`UPDATE`/`DELETE`, kita sering butuh data hasilnya (id baru, sisa stok, baris yang dihapus). Di MySQL, itu biasanya butuh query `SELECT` tambahan.
 
-**Data:**
-
-**orders**
-
-| id | user_id | status | total_amount |
-| --- | --- | --- | --- |
-| 1 | 1 | PAID | 150000 |
-| 2 | 1 | PAID | 80000 |
-| 3 | 2 | PENDING | 200000 |
-
-**products** (hanya kolom yang dipakai)
-
-| id | name | stock |
-| --- | --- | --- |
-| 1 | Keripik | 5 |
-
-**email_queue**
-
-| id | to_email |
-| --- | --- |
-| 1 | andi@mail.com |
-| 2 | bela@mail.com |
-| 3 | cici@mail.com |
+**Data:** `orders` berisi 3 baris (id 1–3). `products`: Keripik (id 1) stoknya 5. `email_queue` berisi 3 email: andi@mail.com, bela@mail.com, cici@mail.com.
 
 Di PostgreSQL, tambahkan `RETURNING` di akhir perintah, dan hasilnya langsung dikembalikan:
 
@@ -323,11 +234,7 @@ DELETE FROM email_queue WHERE id IN (
 
 **Hasil:**
 
-Contoh 1 mengembalikan id order baru:
-
-| id |
-| --- |
-| 4 |
+Contoh 1 mengembalikan id order baru, yaitu `4`.
 
 Contoh 2, kalau dijalankan tiga kali berturut-turut:
 
@@ -337,13 +244,7 @@ Contoh 2, kalau dijalankan tiga kali berturut-turut:
 | 2 | 1 |
 | 3 | tidak ada baris: stok tinggal 1, tidak cukup |
 
-Contoh 3 mengembalikan semua baris yang dihapus, dan setelah itu `email_queue` kosong:
-
-| id | to_email |
-| --- | --- |
-| 1 | andi@mail.com |
-| 2 | bela@mail.com |
-| 3 | cici@mail.com |
+Contoh 3 mengembalikan ketiga baris yang dihapus (id 1, 2, 3 beserta email-nya), dan setelah itu `email_queue` kosong.
 
 - Contoh 1: buat order, langsung dapat `id`-nya (tanpa `LAST_INSERT_ID()`).
 - Contoh 2: kurangi stok hanya kalau cukup, sekaligus dapat sisanya. Kalau tidak ada baris yang kembali, berarti stok tidak cukup.
@@ -353,20 +254,7 @@ Contoh 3 mengembalikan semua baris yang dihapus, dan setelah itu `email_queue` k
 
 **Upsert** artinya "insert, tapi kalau datanya sudah ada, update saja". Contoh: hitung jumlah view produk per hari. Kalau baris hari ini belum ada, buat baru. Kalau sudah ada, tambah 1.
 
-**Data:** (anggap hari ini `2026-03-10`)
-
-**product_views**
-
-| product_id | view_date | views |
-| --- | --- | --- |
-| 1 | 2026-03-10 | 4 |
-
-**categories**
-
-| id | name |
-| --- | --- |
-| 1 | Makanan |
-| 2 | Minuman |
+**Data:** anggap hari ini `2026-03-10`. `product_views` sudah punya baris produk 1 untuk hari ini dengan `views` = 4. `categories` sudah berisi Makanan dan Minuman.
 
 ```sql
 -- tambah 1 view hari ini, atau buat barisnya kalau belum ada
@@ -398,21 +286,7 @@ Query kedua tidak mengubah apa-apa, karena `Makanan` sudah ada. Tidak ada error,
 
 **Masalahnya:** di MySQL (dengan collation default), `'mouse'` dan `'Mouse'` dianggap sama. Di PostgreSQL **tidak**. Perbandingan teks membedakan huruf besar dan kecil.
 
-**Data:**
-
-**products**
-
-| id | name |
-| --- | --- |
-| 1 | Mouse |
-| 2 | Mouse Pad |
-| 3 | Keyboard |
-
-**users**
-
-| id | email |
-| --- | --- |
-| 1 | Jason@Mail.com |
+**Data:** `products`: Mouse, Mouse Pad, Keyboard. `users`: satu user dengan email `Jason@Mail.com`.
 
 ```sql
 WHERE name = 'mouse'            -- tidak cocok dengan 'Mouse'
@@ -437,16 +311,7 @@ WHERE lower(email) = lower($1)  -- dengan index: CREATE INDEX ... ON users (lowe
 
 **Masalahnya:** di MySQL, `"Makanan"` bisa dipakai sebagai teks. Di PostgreSQL, tanda kutip ganda artinya **nama kolom atau tabel**, bukan teks.
 
-**Data:**
-
-**products**
-
-| id | name | category | price | stock |
-| --- | --- | --- | --- | --- |
-| 1 | Keripik | Makanan | 15000.00 | 5 |
-| 2 | Mouse | Elektronik | 120000.00 | 3 |
-| 3 | Teh Botol | Minuman | NULL | 10 |
-| 4 | Roti | Makanan | 8000.00 | 0 |
+**Data:** `products`: Keripik (Makanan), Mouse (Elektronik), Teh Botol (Minuman), Roti (Makanan).
 
 ```sql
 SELECT * FROM products WHERE category = "Makanan";   -- SALAH: dibaca sebagai nama kolom
@@ -454,12 +319,12 @@ SELECT * FROM products WHERE category = "Makanan";   -- SALAH: dibaca sebagai na
 SELECT * FROM products WHERE category = 'Makanan';   -- benar
 ```
 
-**Hasil:** query pertama gagal dengan error di atas. Query kedua:
+**Hasil:** query pertama gagal dengan error di atas. Query kedua (kolom lain tidak ditampilkan):
 
-| id | name | category | price | stock |
-| --- | --- | --- | --- | --- |
-| 1 | Keripik | Makanan | 15000.00 | 5 |
-| 4 | Roti | Makanan | 8000.00 | 0 |
+| id | name | category |
+| --- | --- | --- |
+| 1 | Keripik | Makanan |
+| 4 | Roti | Makanan |
 
 PostgreSQL membaca `"Makanan"` sebagai "kolom bernama Makanan", lalu bingung karena kolom itu tidak ada. Teks (string) **selalu** pakai tanda kutip tunggal: `'Makanan'`.
 
@@ -469,26 +334,7 @@ Jebakan terkait: jangan membuat tabel dengan nama berhuruf besar di dalam tanda 
 
 **Masalahnya:** kita ingin customer yang **belum pernah** punya payment.
 
-**Data:**
-
-**customers**
-
-| id | name |
-| --- | --- |
-| 1 | Andi |
-| 2 | Bela |
-| 3 | Cici |
-
-**payments** (hanya kolom yang dipakai)
-
-| id | customer_id |
-| --- | --- |
-| 1 | 1 |
-| 2 | 2 |
-| 3 | 1 |
-| 4 | 2 |
-| 5 | 1 |
-| 6 | 2 |
+**Data:** `customers`: 1 = Andi, 2 = Bela, 3 = Cici. `payments` hanya berisi `customer_id` 1 dan 2.
 
 ```sql
 -- customer yang belum pernah punya payment
@@ -502,11 +348,7 @@ WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 | --- | --- |
 | 3 | Cici |
 
-Sekarang lihat jebakan `NOT IN`. Misalnya ada satu payment tambahan dari tamu tanpa akun, jadi `customer_id`-nya `NULL`:
-
-| id | customer_id |
-| --- | --- |
-| 7 | NULL |
+Sekarang lihat jebakan `NOT IN`. Misalnya ada satu payment tambahan (id 7) dari tamu tanpa akun, jadi `customer_id`-nya `NULL`.
 
 ```sql
 -- versi NOT IN: kelihatannya sama saja
@@ -514,12 +356,7 @@ SELECT c.* FROM customers c
 WHERE c.id NOT IN (SELECT customer_id FROM payments);
 ```
 
-| Query | Hasil setelah ada payment id 7 |
-| --- | --- |
-| `NOT EXISTS` | Cici |
-| `NOT IN` | kosong (0 baris), tanpa error |
-
-`NOT IN` jadi kosong karena PostgreSQL tidak bisa memastikan `3 <> NULL`, jadi tidak ada customer yang lolos.
+Setelah ada payment id 7, `NOT EXISTS` tetap mengembalikan Cici, tapi `NOT IN` jadi kosong (0 baris) tanpa error. Penyebabnya, PostgreSQL tidak bisa memastikan `3 <> NULL`, jadi tidak ada customer yang lolos.
 
 Sama dengan MySQL: selalu pilih `NOT EXISTS`, jangan `NOT IN (SELECT ...)`. Kalau hasil subquery `NOT IN` mengandung satu saja `NULL`, seluruh hasilnya jadi kosong tanpa error.
 
@@ -527,17 +364,7 @@ Sama dengan MySQL: selalu pilih `NOT EXISTS`, jangan `NOT IN (SELECT ...)`. Kala
 
 **Masalahnya:** kita ingin semua user beserta jumlah order `PAID`-nya, termasuk user yang belum punya order `PAID` (jumlahnya 0).
 
-**Data:**
-
-**users**
-
-| id | name |
-| --- | --- |
-| 1 | Andi |
-| 2 | Bela |
-| 3 | Cici |
-
-**orders**
+**Data:** `users`: 1 = Andi, 2 = Bela, 3 = Cici. Isi `orders`:
 
 | id | user_id | status |
 | --- | --- | --- |
@@ -571,18 +398,16 @@ Sama dengan MySQL: syarat untuk tabel kanan (`o.status = 'PAID'`) harus ditulis 
 
 Solusinya: buat dulu daftar **semua** tanggal dengan `generate_series`, lalu `LEFT JOIN` ke payment. Tanggal tanpa payment tetap muncul dengan revenue 0.
 
-**Data:**
+**Data:** `payments`:
 
-**payments**
-
-| id | amount | status | created_at |
-| --- | --- | --- | --- |
-| 1 | 50000 | success | 2026-03-01 09:00 |
-| 2 | 30000 | failed | 2026-03-01 10:00 |
-| 3 | 30000 | success | 2026-03-03 08:00 |
-| 4 | 50000 | success | 2026-03-03 11:00 |
-| 5 | 30000 | success | 2026-03-04 15:00 |
-| 6 | 20000 | pending | 2026-03-04 16:00 |
+| amount | status | created_at |
+| --- | --- | --- |
+| 50000 | success | 2026-03-01 09:00 |
+| 30000 | failed | 2026-03-01 10:00 |
+| 30000 | success | 2026-03-03 08:00 |
+| 50000 | success | 2026-03-03 11:00 |
+| 30000 | success | 2026-03-04 15:00 |
+| 20000 | pending | 2026-03-04 16:00 |
 
 ```sql
 -- revenue harian Maret 2026, tanggal tanpa payment tetap muncul
@@ -645,17 +470,6 @@ Februari tidak muncul, karena satu-satunya payment di bulan itu `failed`. Kalau 
 ## 15. `NULLS LAST` saat mengurutkan
 
 **Masalahnya:** saat mengurutkan harga dari yang termahal, produk yang harganya kosong (`NULL`) malah muncul paling atas.
-
-**Data:**
-
-**products**
-
-| id | name | price |
-| --- | --- | --- |
-| 1 | Keripik | 15000.00 |
-| 2 | Mouse | 120000.00 |
-| 3 | Teh Botol | NULL |
-| 4 | Roti | 8000.00 |
 
 ```sql
 SELECT * FROM products ORDER BY price DESC NULLS LAST;   -- termahal dulu, harga NULL paling bawah
@@ -744,17 +558,7 @@ Query ini versi sederhana: hanya mengecek kolom pertama dari foreign key, dan ha
 
 **Masalahnya:** tabel `guestbooks` punya beberapa baris dengan email yang sama. Kita ingin menyisakan satu baris per email (yang `id`-nya paling kecil) dan menghapus sisanya.
 
-**Data:**
-
-**guestbooks**
-
-| id | email |
-| --- | --- |
-| 1 | a@mail.com |
-| 2 | b@mail.com |
-| 3 | a@mail.com |
-| 4 | a@mail.com |
-| 5 | b@mail.com |
+**Data:** `guestbooks` berisi 5 baris: id 1, 3, 4 = `a@mail.com`, id 2, 5 = `b@mail.com`.
 
 ```sql
 -- hapus email duplikat, sisakan baris dengan id terkecil
@@ -799,16 +603,7 @@ Kalau yang ingin diketahui hanya "ada datanya atau tidak", pakai `EXISTS`, bukan
 
 **Masalahnya:** kita mau menjalankan `UPDATE` besar dan ingin memastikan hasilnya benar sebelum disimpan permanen.
 
-**Data:**
-
-**products**
-
-| id | name | category | price |
-| --- | --- | --- | --- |
-| 1 | Keripik | Makanan | 15000.00 |
-| 2 | Mouse | Elektronik | 120000.00 |
-| 3 | Teh Botol | Minuman | NULL |
-| 4 | Roti | Makanan | 8000.00 |
+**Data:** `products` kategori Makanan: Keripik (id 1) 15000.00 dan Roti (id 4) 8000.00. Produk lain bukan kategori Makanan.
 
 ```sql
 BEGIN;      -- mulai transaksi
