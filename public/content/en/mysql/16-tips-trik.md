@@ -1,8 +1,106 @@
 A collection of query tricks that came up while doing exercises. Many of them are **traps**: the query runs without errors and the result looks right, but it is wrong. The examples use the `merchants`, `customers`, `payments`, `products`, `orders`, and `order_details` tables.
 
+## Sample data
+
+Every tip in this chapter uses the same small data, so you can check each query's result by eye. The data is "tricky" on purpose: one merchant has no payments yet, some amounts are equal, and one month has no transactions. Each tip shows the columns it uses again, right next to the query.
+
+`merchants`:
+
+| id | name | balance |
+| --- | --- | --- |
+| 1 | Toko Andi | 1200 |
+| 2 | Toko Budi | 300 |
+| 3 | Toko Citra | 0 |
+
+`customers`:
+
+| id | name |
+| --- | --- |
+| 1 | Ani |
+| 2 | Beni |
+| 3 | Caca |
+| 4 | Dodi |
+
+`payments` (`amount` is `DECIMAL(15,2)`, so MySQL shows it with `.00`):
+
+| id | merchant_id | customer_id | amount | status | created_at |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 1 | 5000.00 | success | 2026-01-05 09:00:00 |
+| 2 | 1 | 2 | 3000.00 | failed | 2026-01-20 14:00:00 |
+| 3 | 1 | 1 | 2000.00 | success | 2026-03-02 10:00:00 |
+| 4 | 2 | 2 | 5000.00 | success | 2026-03-10 08:00:00 |
+| 5 | 2 | 4 | 2000.00 | failed | 2026-03-15 11:00:00 |
+| 6 | 2 | 1 | 2000.00 | success | 2026-03-20 16:00:00 |
+| 7 | 1 | 2 | 1000.00 | pending | 2026-03-31 10:00:00 |
+
+Things to notice in this data:
+
+- Toko Citra has no payments at all.
+- Caca has never paid. Dodi has paid, but it failed.
+- There are no payments in February.
+
+`users` and `orders` (`total_amount` is `DECIMAL(12,2)`):
+
+| id | name |
+| --- | --- |
+| 1 | Ani |
+| 2 | Beni |
+| 3 | Caca |
+
+| id | user_id | status | total_amount | ordered_at |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | PAID | 100.00 | 2026-03-01 09:00:00 |
+| 2 | 1 | PAID | 50.00 | 2026-03-05 10:00:00 |
+| 3 | 2 | PENDING | 75.00 | 2026-03-02 11:00:00 |
+| 4 | 1 | PAID | 120.00 | 2026-03-08 13:00:00 |
+| 5 | 2 | PAID | 30.00 | 2026-03-09 15:00:00 |
+
+`categories`, `products`, and `order_details`:
+
+| id | name |
+| --- | --- |
+| 1 | Minuman |
+| 2 | Makanan |
+| 3 | Snack |
+
+| id | name | category_id | stock |
+| --- | --- | --- | --- |
+| 1 | Kopi | 1 | 10 |
+| 2 | Teh | 1 | 20 |
+| 3 | Roti | 2 | 5 |
+
+| order_id | product_id | quantity |
+| --- | --- | --- |
+| 1 | 1 | 2 |
+| 3 | 1 | 5 |
+| 2 | 2 | 1 |
+| 5 | 2 | 3 |
+
 ## 1. "Including zero": `LEFT JOIN` + `COUNT(column)`
 
 Task: show every merchant **including those with no payments yet**, with their payment count.
+
+**Data:**
+
+`merchants`:
+
+| id | name |
+| --- | --- |
+| 1 | Toko Andi |
+| 2 | Toko Budi |
+| 3 | Toko Citra |
+
+`payments`:
+
+| id | merchant_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 1 |
+| 4 | 2 |
+| 5 | 2 |
+| 6 | 2 |
+| 7 | 1 |
 
 ```sql
 -- WRONG: INNER JOIN drops merchants without payments
@@ -18,6 +116,14 @@ LEFT JOIN payments p ON p.merchant_id = m.id   -- every merchant still appears
 GROUP BY m.id, m.name;
 ```
 
+**Result** of the three queries:
+
+| name | query 1: `JOIN` + `COUNT(*)` | query 2: `LEFT JOIN` + `COUNT(*)` | query 3: `LEFT JOIN` + `COUNT(p.id)` |
+| --- | --- | --- | --- |
+| Toko Andi | 4 | 4 | 4 |
+| Toko Budi | 3 | 3 | 3 |
+| Toko Citra | (missing) | 1 (wrong) | **0** (right) |
+
 Why the first two queries are wrong:
 
 - **`INNER JOIN`** (a plain `JOIN`) only keeps merchants that have a match in `payments`. Merchants without payments disappear from the result.
@@ -30,6 +136,26 @@ The trick: put the table whose rows must all appear on the **left** of the `LEFT
 
 Task: the number of **PAID** orders per user. Users with no PAID order still appear with 0.
 
+**Data:**
+
+`users`:
+
+| id | name |
+| --- | --- |
+| 1 | Ani |
+| 2 | Beni |
+| 3 | Caca |
+
+`orders`:
+
+| id | user_id | status |
+| --- | --- | --- |
+| 1 | 1 | PAID |
+| 2 | 1 | PAID |
+| 3 | 2 | PENDING |
+| 4 | 1 | PAID |
+| 5 | 2 | PAID |
+
 ```sql
 -- PAID orders per user; users without a PAID order still show 0
 SELECT u.name, COUNT(o.id) AS paid_orders
@@ -38,9 +164,36 @@ LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- filter in ON: 
 GROUP BY u.id, u.name;
 ```
 
+**Result:**
+
+| name | filter in `ON` (query above) | filter in `WHERE` |
+| --- | --- | --- |
+| Ani | 3 | 3 |
+| Beni | 1 | 1 |
+| Caca | **0** | (missing) |
+
 If `o.status = 'PAID'` is moved to `WHERE`, users without a PAID order **disappear** (Relations, Joins & Table Design chapter). The reason: `WHERE` runs after the join, and a user row without orders has `o.status` = NULL, so it does not pass `= 'PAID'`. When the condition is in `ON`, it only affects which rows get paired, not which users appear.
 
 The same applies to chained joins (joining more than two tables):
+
+**Data:** the same `orders` as above (order 3 is still `PENDING`), plus:
+
+`products`:
+
+| id | name |
+| --- | --- |
+| 1 | Kopi |
+| 2 | Teh |
+| 3 | Roti |
+
+`order_details`:
+
+| order_id | product_id | quantity |
+| --- | --- | --- |
+| 1 | 1 | 2 |
+| 3 | 1 | 5 |
+| 2 | 2 | 1 |
+| 5 | 2 | 3 |
 
 ```sql
 -- units sold per product, only from PAID orders, unsold products still show 0
@@ -51,11 +204,31 @@ LEFT JOIN orders o ON o.id = od.order_id AND o.status = 'PAID'   -- only pair PA
 GROUP BY pr.id, pr.name;
 ```
 
+**Result:**
+
+| name | sold (query above) | with a plain `SUM(od.quantity)` |
+| --- | --- | --- |
+| Kopi | **2** | 7 (wrong: the 5 from `PENDING` order 3 is counted) |
+| Teh | 4 | 4 |
+| Roti | 0 | 0 |
+
 This query has an extra trap. `od.quantity` from orders that are **not** PAID still gets joined, because the join to `order_details` knows nothing about the order status. That is why quantity is only summed when `o.id` exists (meaning the order is PAID). A cleaner alternative: join `orders` and `order_details` in a subquery first, then `LEFT JOIN` the result to `products`.
 
 ## 3. Conditional aggregation: many counts in one query
 
 **Conditional aggregation** means counting with a condition inside the aggregate function. This way one query can produce many numbers at once, for example the number of successful and failed payments per merchant.
+
+**Data:** `merchants` (Toko Andi, Toko Budi, Toko Citra) and `payments`:
+
+| id | merchant_id | amount | status |
+| --- | --- | --- | --- |
+| 1 | 1 | 5000.00 | success |
+| 2 | 1 | 3000.00 | failed |
+| 3 | 1 | 2000.00 | success |
+| 4 | 2 | 5000.00 | success |
+| 5 | 2 | 2000.00 | failed |
+| 6 | 2 | 2000.00 | success |
+| 7 | 1 | 1000.00 | pending |
 
 ```sql
 -- total, success, failed, amount, and success rate per merchant
@@ -72,6 +245,14 @@ LEFT JOIN payments p ON p.merchant_id = m.id   -- merchants without payments sti
 GROUP BY m.id, m.name;
 ```
 
+**Result:**
+
+| id | name | total | success_count | failed_count | success_amount | success_rate_pct |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Toko Andi | 4 | 2 | 1 | 7000.00 | 50.0 |
+| 2 | Toko Budi | 3 | 2 | 1 | 7000.00 | 66.7 |
+| 3 | Toko Citra | 0 | 0 | 0 | 0.00 | NULL |
+
 How it works:
 
 - In MySQL, a comparison like `p.status = 'success'` gives **1** (true) or **0** (false).
@@ -86,6 +267,18 @@ Note: the task "total successful **amount** per merchant" needs `SUM(p.amount)`,
 
 This query counts payments per status together with their percentage of all payments.
 
+**Data** (`payments`):
+
+| id | status |
+| --- | --- |
+| 1 | success |
+| 2 | failed |
+| 3 | success |
+| 4 | success |
+| 5 | failed |
+| 6 | success |
+| 7 | pending |
+
 ```sql
 -- payments per status and their percentage of the total
 SELECT status, COUNT(*) AS total,
@@ -95,6 +288,16 @@ FROM payments
 GROUP BY status;
 ```
 
+**Result:**
+
+| status | total | percentage |
+| --- | --- | --- |
+| success | 4 | 57.14 |
+| failed | 2 | 28.57 |
+| pending | 1 | 14.29 |
+
+All statuses together = 7, so `success` = 4 / 7 × 100 = 57.14.
+
 `COUNT(*)` counts per status, then `SUM(COUNT(*)) OVER ()` adds all those results into the overall total (full explanation in the Window Functions chapter).
 
 Without a window function, the overall total has to come from a subquery: `COUNT(*) / (SELECT COUNT(*) FROM payments)`.
@@ -102,6 +305,18 @@ Without a window function, the overall total has to come from a subquery: `COUNT
 ## 5. The N-th highest value (e.g. the second)
 
 Task: the second highest **distinct** (no duplicates) payment amount. For example, if the amounts are 5000, 5000, 3000, 2000, the answer is 3000, not 5000.
+
+**Data** (`payments`): the amounts are 5000, 3000, 2000, 5000, 2000, 2000, 1000. The distinct values are 5000, 3000, 2000, 1000, so the answer is **3000**.
+
+| id | amount | status |
+| --- | --- | --- |
+| 1 | 5000.00 | success |
+| 2 | 3000.00 | failed |
+| 3 | 2000.00 | success |
+| 4 | 5000.00 | success |
+| 5 | 2000.00 | failed |
+| 6 | 2000.00 | success |
+| 7 | 1000.00 | pending |
 
 ```sql
 -- WRONG: returns the top TWO rows, not the second value
@@ -118,11 +333,30 @@ SELECT * FROM r WHERE rnk = 2;
 SELECT MAX(amount) FROM payments WHERE amount < (SELECT MAX(amount) FROM payments);
 ```
 
+**Result:**
+
+- WRONG query: two rows with amount 5000.00 (id 1 and id 4), not the second highest value.
+- Ways 1 and 3: one number, `3000.00`.
+- Way 2 (some columns shown):
+
+| id | amount | status | rnk |
+| --- | --- | --- | --- |
+| 2 | 3000.00 | failed | 2 |
+
 Why the first way is wrong: `DISTINCT *` removes nothing, because every row is already unique by `id`. `DISTINCT` must be applied to the value column only (`DISTINCT amount`).
 
 ## 6. "The highest" can be more than one: careful with `LIMIT 1`
 
 Task: the merchant(s) (one **or more**) with the highest successful total.
+
+**Data** (`payments`): `success` payments only. The totals are tied: Toko Andi 5000 + 2000 = 7000, Toko Budi 5000 + 2000 = 7000.
+
+| id | merchant_id | amount | status |
+| --- | --- | --- | --- |
+| 1 | 1 | 5000.00 | success |
+| 3 | 1 | 2000.00 | success |
+| 4 | 2 | 5000.00 | success |
+| 6 | 2 | 2000.00 | success |
 
 ```sql
 -- not quite right: if two merchants have the same total, one gets cut off
@@ -140,6 +374,13 @@ WITH totals AS (
 SELECT * FROM totals WHERE total = (SELECT MAX(total) FROM totals);
 ```
 
+**Result:** the `LIMIT 1` query returns only one merchant (Toko Andi or Toko Budi, not guaranteed which). The right query returns both:
+
+| id | name | total |
+| --- | --- | --- |
+| 1 | Toko Andi | 7000.00 |
+| 2 | Toko Budi | 7000.00 |
+
 `LIMIT 1` always takes just one row. If two merchants have exactly the same total, one of them is cut off without warning. The right way: compute the highest value first, then take **every** merchant with that value.
 
 Another way: `RANK() OVER (ORDER BY total DESC) = 1`.
@@ -147,6 +388,18 @@ Another way: `RANK() OVER (ORDER BY total DESC) = 1`.
 ## 7. Top-N per group
 
 Examples: "the 2 largest payments of each merchant" or "the last payment of each customer".
+
+**Data** (`payments`):
+
+| id | merchant_id | customer_id | amount | created_at |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | 1 | 5000.00 | 2026-01-05 09:00:00 |
+| 2 | 1 | 2 | 3000.00 | 2026-01-20 14:00:00 |
+| 3 | 1 | 1 | 2000.00 | 2026-03-02 10:00:00 |
+| 4 | 2 | 2 | 5000.00 | 2026-03-10 08:00:00 |
+| 5 | 2 | 4 | 2000.00 | 2026-03-15 11:00:00 |
+| 6 | 2 | 1 | 2000.00 | 2026-03-20 16:00:00 |
+| 7 | 1 | 2 | 1000.00 | 2026-03-31 10:00:00 |
 
 ```sql
 -- the 2 largest payments per merchant
@@ -166,6 +419,27 @@ WITH last AS (
 SELECT * FROM last WHERE rn = 1;   -- keep only the newest one
 ```
 
+**Result** for the 2 biggest payments per merchant (some columns shown):
+
+| id | merchant_id | amount | rn |
+| --- | --- | --- | --- |
+| 1 | 1 | 5000.00 | 1 |
+| 2 | 1 | 3000.00 | 2 |
+| 4 | 2 | 5000.00 | 1 |
+| 5 | 2 | 2000.00 | 2 |
+
+Payments 5 and 6 are both 2000.00. Id 5 is picked because `id` decides the order (smaller first).
+
+**Result** for the last payment of each customer:
+
+| id | customer_id | created_at | rn |
+| --- | --- | --- | --- |
+| 6 | 1 | 2026-03-20 16:00:00 | 1 |
+| 7 | 2 | 2026-03-31 10:00:00 | 1 |
+| 5 | 4 | 2026-03-15 11:00:00 | 1 |
+
+Caca (customer 3) does not appear because she has no payments.
+
 How: number the rows in each group with `ROW_NUMBER`, then keep the numbers you want. A window function cannot go in `WHERE`, so the result is filtered outside through a CTE.
 
 `id` is added to `ORDER BY` so the order is fixed when values are equal.
@@ -174,11 +448,40 @@ How: number the rows in each group with `ROW_NUMBER`, then keep the numbers you 
 
 Task: customers who have **never** paid.
 
+**Data:**
+
+`customers`:
+
+| id | name |
+| --- | --- |
+| 1 | Ani |
+| 2 | Beni |
+| 3 | Caca |
+| 4 | Dodi |
+
+`payments`:
+
+| id | customer_id | status |
+| --- | --- | --- |
+| 1 | 1 | success |
+| 2 | 2 | failed |
+| 3 | 1 | success |
+| 4 | 2 | success |
+| 5 | 4 | failed |
+| 6 | 1 | success |
+| 7 | 2 | pending |
+
 ```sql
 -- customers who have never paid
 SELECT c.* FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 ```
+
+**Result:**
+
+| id | name |
+| --- | --- |
+| 3 | Caca |
 
 **The `NOT IN` trap:** `NOT IN (SELECT customer_id FROM ...)` returns **zero rows** if there is even one NULL in the subquery result (Subqueries, Union & CTEs chapter). So use `NOT EXISTS`. `LEFT JOIN ... WHERE p.id IS NULL` is also safe.
 
@@ -190,11 +493,36 @@ SELECT c.name FROM customers c
 WHERE EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id AND p.status = 'success');
 ```
 
+**Result:**
+
+| name |
+| --- |
+| Ani |
+| Beni |
+
+Dodi does not appear because his payment failed, and Caca has never paid.
+
+To see the `NOT IN` trap, imagine one more payment with `customer_id` NULL (for example, a guest payment without an account):
+
+| query | result |
+| --- | --- |
+| `WHERE c.id NOT IN (SELECT customer_id FROM payments)` | **empty** (0 rows) |
+| `WHERE NOT EXISTS (...)` | Caca |
+
 `EXISTS` stops searching as soon as it finds one matching row, and it does not duplicate customer rows the way a join does.
 
 ## 9. `LIKE` and `NOT LIKE`
 
 First, remember: `%` means "any text, possibly empty". So `'%ayam%'` = contains the word "ayam" anywhere.
+
+**Data:** a `menus` table:
+
+| name |
+| --- |
+| ayam goreng |
+| nasi ayam |
+| soto ayam kampung |
+| es teh manis |
 
 ```sql
 -- '%ayam%' already covers 'ayam%' and '%ayam'
@@ -209,6 +537,15 @@ WHERE name NOT LIKE 'ayam%' OR name NOT LIKE '%ayam'
 WHERE name NOT LIKE '%ayam%'
 ```
 
+**Result** ("yes" = the row passes the filter):
+
+| name | `LIKE '%ayam%'` | `NOT LIKE 'ayam%' OR NOT LIKE '%ayam'` | `NOT LIKE '%ayam%'` |
+| --- | --- | --- | --- |
+| ayam goreng | yes | yes (wrong) | - |
+| nasi ayam | yes | yes (wrong) | - |
+| soto ayam kampung | yes | yes (wrong) | - |
+| es teh manis | - | yes | yes |
+
 The trap in the third example, tried with the name "ayam goreng":
 
 - `name NOT LIKE 'ayam%'`: false, because the name does start with "ayam".
@@ -221,6 +558,16 @@ Remember De Morgan's law: the opposite of `A OR B` is `NOT A AND NOT B`.
 
 A **running total** is a total that keeps growing from row to row. The **difference** is this row's value minus the previous row's value (`LAG`).
 
+**Data** (`orders`):
+
+| id | user_id | status | total_amount | ordered_at |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | PAID | 100.00 | 2026-03-01 09:00:00 |
+| 2 | 1 | PAID | 50.00 | 2026-03-05 10:00:00 |
+| 3 | 2 | PENDING | 75.00 | 2026-03-02 11:00:00 |
+| 4 | 1 | PAID | 120.00 | 2026-03-08 13:00:00 |
+| 5 | 2 | PAID | 30.00 | 2026-03-09 15:00:00 |
+
 ```sql
 -- running total and difference of PAID orders per user, by time
 SELECT id, user_id, ordered_at, total_amount,
@@ -232,11 +579,31 @@ FROM orders
 WHERE status = 'PAID';
 ```
 
+**Result** (order 3 is left out because it is still `PENDING`):
+
+| id | user_id | ordered_at | total_amount | running_total | diff_prev |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 2026-03-01 09:00:00 | 100.00 | 100.00 | NULL |
+| 2 | 1 | 2026-03-05 10:00:00 | 50.00 | 150.00 | -50.00 |
+| 4 | 1 | 2026-03-08 13:00:00 | 120.00 | 270.00 | 70.00 |
+| 5 | 2 | 2026-03-09 15:00:00 | 30.00 | 30.00 | NULL |
+
+`diff_prev` is NULL on each user's first order, because there is no earlier order. The running total also starts over for user 2 (`PARTITION BY user_id`).
+
 Add `id` to the window's `ORDER BY` so rows with the same time are not summed together (Window Functions chapter).
 
 ## 11. Per-period reports without missing dates
 
 An example report of successful payment totals per month:
+
+**Data** (`payments`): `success` payments only:
+
+| id | amount | created_at |
+| --- | --- | --- |
+| 1 | 5000.00 | 2026-01-05 09:00:00 |
+| 3 | 2000.00 | 2026-03-02 10:00:00 |
+| 4 | 5000.00 | 2026-03-10 08:00:00 |
+| 6 | 2000.00 | 2026-03-20 16:00:00 |
 
 ```sql
 -- total per month
@@ -245,11 +612,32 @@ FROM payments WHERE status = 'success'
 GROUP BY month ORDER BY month;
 ```
 
+**Result:**
+
+| month | total |
+| --- | --- |
+| 2026-01 | 5000.00 |
+| 2026-03 | 9000.00 |
+
+February (`2026-02`) is missing from the result, although a chart should show it as 0.
+
 **Trap:** months or days with no transactions **do not show up at all** in the result, rather than showing up with 0. If the report must be complete (for example for a chart), build a date series with `WITH RECURSIVE`, then `LEFT JOIN` it to the transaction data (Subqueries, Union & CTEs chapter).
 
 ## 12. Date filters that still use the index
 
 Two ways to write a date filter that give the same result but run at different speeds:
+
+**Data** (`payments`):
+
+| id | created_at |
+| --- | --- |
+| 1 | 2026-01-05 09:00:00 |
+| 2 | 2026-01-20 14:00:00 |
+| 3 | 2026-03-02 10:00:00 |
+| 4 | 2026-03-10 08:00:00 |
+| 5 | 2026-03-15 11:00:00 |
+| 6 | 2026-03-20 16:00:00 |
+| 7 | 2026-03-31 10:00:00 |
 
 ```sql
 -- slow: function on the column
@@ -260,6 +648,16 @@ WHERE YEAR(created_at) = 2026 AND MONTH(created_at) = 3   -- data for March 2026
 WHERE ordered_at >= '2026-03-01' AND ordered_at < '2026-03-02'   -- orders on 1 March 2026
 WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'   -- data for March 2026
 ```
+
+**Result** (the slow and fast ways return the same rows; only the speed differs. `BETWEEN` is added to show the trap):
+
+| filter | ids returned |
+| --- | --- |
+| `DATE(ordered_at) = '2026-03-01'` (`orders` table) | order 1 |
+| `ordered_at >= '2026-03-01' AND ordered_at < '2026-03-02'` | order 1 |
+| `YEAR(created_at) = 2026 AND MONTH(created_at) = 3` | 3, 4, 5, 6, 7 |
+| `created_at >= '2026-03-01' AND created_at < '2026-04-01'` | 3, 4, 5, 6, 7 |
+| `created_at BETWEEN '2026-03-01' AND '2026-03-31'` | 3, 4, 5, 6 (id 7 **missed**) |
 
 If the column is wrapped in a function like `DATE()` or `YEAR()`, MySQL cannot use the index and has to check every row. The fix: use a **half-open range**, meaning `>=` the start date and `<` the day after the end.
 
@@ -273,11 +671,71 @@ When grouping data per merchant, write the `GROUP BY` like this:
 GROUP BY m.id, m.name   -- group by the unique id, not by name
 ```
 
+An example with data just for this tip, where two different merchants have the same name:
+
+`merchants`:
+
+| id | name |
+| --- | --- |
+| 1 | Toko Maju |
+| 2 | Toko Maju |
+| 3 | Toko Sinar |
+
+`payments`:
+
+| id | merchant_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 2 |
+| 4 | 3 |
+
+```sql
+-- number of payments per merchant
+SELECT m.id, m.name, COUNT(p.id) AS total_payment
+FROM merchants m
+LEFT JOIN payments p ON p.merchant_id = m.id
+GROUP BY m.id, m.name;   -- try GROUP BY m.name instead (and remove m.id from SELECT)
+```
+
+**Result** with `GROUP BY m.id, m.name` (right, each merchant on its own):
+
+| id | name | total_payment |
+| --- | --- | --- |
+| 1 | Toko Maju | 2 |
+| 2 | Toko Maju | 1 |
+| 3 | Toko Sinar | 1 |
+
+**Result** with `GROUP BY m.name` (wrong, the two Toko Maju are merged into one):
+
+| name | total_payment |
+| --- | --- |
+| Toko Maju | 3 |
+| Toko Sinar | 1 |
+
 If you group by name, two different merchants that happen to share a name are **merged** into one. `id` is always unique, so group by `id` and display the name.
 
 ## 14. `COALESCE` for empty results
 
 Example: total stock per category, including categories with no products yet.
+
+**Data:**
+
+`categories`:
+
+| id | name |
+| --- | --- |
+| 1 | Minuman |
+| 2 | Makanan |
+| 3 | Snack |
+
+`products`:
+
+| id | name | category_id | stock |
+| --- | --- | --- | --- |
+| 1 | Kopi | 1 | 10 |
+| 2 | Teh | 1 | 20 |
+| 3 | Roti | 2 | 5 |
 
 ```sql
 -- total stock per category; empty categories get 0, not NULL
@@ -285,6 +743,14 @@ SELECT c.name, COALESCE(SUM(p.stock), 0) AS total_stock
 FROM categories c LEFT JOIN products p ON p.category_id = c.id
 GROUP BY c.id, c.name;
 ```
+
+**Result:**
+
+| name | total_stock | without `COALESCE` |
+| --- | --- | --- |
+| Minuman | 30 | 30 |
+| Makanan | 5 | 5 |
+| Snack | **0** | NULL |
 
 `SUM` over zero rows gives `NULL`, not 0. `COALESCE(x, 0)` means "use x, but if it is NULL, use 0". The same happens in the application: a `SELECT SUM(...)` that finds no rows returns NULL, so the code must be ready for NULL.
 
@@ -313,11 +779,29 @@ Column order: columns compared with `=` go first, columns used with a range (`>=
 
 **Atomic** means one step that cannot be interrupted halfway.
 
+**Data before** (`merchants`):
+
+| id | name | balance |
+| --- | --- | --- |
+| 1 | Toko Andi | 1200 |
+| 2 | Toko Budi | 300 |
+| 3 | Toko Citra | 0 |
+
 ```sql
 -- take 500 from the balance only if enough, in one statement
 UPDATE merchants SET balance = balance - 500 WHERE id = 1 AND balance >= 500;
 -- check affected rows: 0 means the balance is not enough
 ```
+
+**Result:** `1 row affected`, Toko Andi's balance drops from 1200 to 700.
+
+| id | name | balance |
+| --- | --- | --- |
+| 1 | Toko Andi | **700** |
+| 2 | Toko Budi | 300 |
+| 3 | Toko Citra | 0 |
+
+If the same statement runs for Toko Budi (`WHERE id = 2 AND balance >= 500`), the result is `0 rows affected` because the balance is only 300. It stays 300 and never goes negative.
 
 Do not read the balance into the application, calculate in code, then write the resulting number (`SET balance = 9500`). If two requests come at the same time, both read the same old balance, and one of the changes gets overwritten. This is called a **race condition** (two processes "racing" to change the same data). If you need several steps, use a transaction + `SELECT ... FOR UPDATE` (Transactions & Locking chapter).
 
@@ -325,11 +809,26 @@ Do not read the balance into the application, calculate in code, then write the 
 
 **Upsert** = insert if it does not exist, update if it does. Example: counting product views per day.
 
+**Data before** (`product_views`, say today is `2026-03-10`):
+
+| product_id | view_date | views |
+| --- | --- | --- |
+| 1 | 2026-03-10 | 4 |
+
 ```sql
 -- add 1 view for today; create the row if it is not there yet
 INSERT INTO product_views (product_id, view_date, views) VALUES (1, CURDATE(), 1)
 ON DUPLICATE KEY UPDATE views = views + 1;   -- already there: just increase views
 ```
+
+**Result:** today's row for product 1 already exists, so `views` goes from 4 to 5. If the same query runs for product 2 (`VALUES (2, CURDATE(), 1)`), there is no row yet, so a new one is created:
+
+| product_id | view_date | views |
+| --- | --- | --- |
+| 1 | 2026-03-10 | **5** |
+| 2 | 2026-03-10 | **1** |
+
+MySQL reports `2 rows affected` when a row is updated, and `1 row affected` when a new row is created.
 
 - It needs a `PRIMARY KEY`/`UNIQUE (product_id, view_date)`, so MySQL knows when a row counts as "already there".
 - This one query replaces "check whether it exists, then insert or update". That two-step approach is prone to race conditions: two requests can both see "not there yet" and both insert.
@@ -353,6 +852,35 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
+**A small example** with the `payments` data (ids 1 to 7) and 3 rows per page:
+
+| page | query | ids returned |
+| --- | --- | --- |
+| 1 | `ORDER BY id LIMIT 3` | 1, 2, 3 |
+| 2 | `WHERE id > 3 ORDER BY id LIMIT 3` | 4, 5, 6 |
+| 3 | `WHERE id > 6 ORDER BY id LIMIT 3` | 7 |
+
+The number after `id >` is the last id of the previous page.
+
+For the third query (ordered by `created_at`), say the data looks like this. Three rows have exactly the same time (10:00):
+
+| id | created_at |
+| --- | --- |
+| 529 | 2026-03-01 09:00:00 |
+| 530 | 2026-03-01 11:00:00 |
+| 531 | 2026-03-01 10:00:00 |
+| 532 | 2026-03-01 10:00:00 |
+| 533 | 2026-03-01 10:00:00 |
+
+With `ORDER BY created_at DESC, id DESC` and 3 rows per page, page 1 holds 530, 533, 532. Its last row is `(10:00, 532)`, and those are the values used in the query. Page 2:
+
+| id | created_at |
+| --- | --- |
+| 531 | 2026-03-01 10:00:00 |
+| 529 | 2026-03-01 09:00:00 |
+
+With only `created_at < '2026-03-01 10:00:00'`, row 531 would be **skipped**, because its time is the same as the last row of page 1.
+
 - **`OFFSET`** is slow when the number is large. For page 5,001, MySQL still reads the first 100,000 rows and then throws them away.
 - **Keyset** remembers the last position ("the last id shown was 100020"), then continues straight from there using the index.
 - If the order is by a non-unique column (for example `created_at`), use the pair (column, id) so no row is skipped or repeated.
@@ -363,6 +891,16 @@ The downside of keyset: it cannot jump straight to a specific page (for example 
 
 Two ways to check whether user 5 has any order:
 
+**Data** (`orders`):
+
+| id | user_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 2 |
+| 4 | 1 |
+| 5 | 2 |
+
 ```sql
 -- reads every matching row just to know whether it is > 0
 SELECT COUNT(*) FROM orders WHERE user_id = 5;
@@ -371,11 +909,31 @@ SELECT COUNT(*) FROM orders WHERE user_id = 5;
 SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = 5) AS has_order;
 ```
 
+**Result** (user 5 has no orders, user 1 has three):
+
+| query | user 5 | user 1 |
+| --- | --- | --- |
+| `COUNT(*)` | 0 | 3 |
+| `EXISTS (...)` | 0 | 1 |
+
+`EXISTS` only answers 1 (yes) or 0 (no). For user 1, `EXISTS` already stops at the first order.
+
 If all you need to know is "is there any", do not use `COUNT(*)`. `COUNT(*)` counts every matching row, while `EXISTS` stops as soon as it finds the first one.
 
 ## 20. Delete duplicate rows, keep one
 
 An example of cleaning up repeated emails in the `guestbooks` table:
+
+**Data before** (`guestbooks`):
+
+| id | email |
+| --- | --- |
+| 1 | ani@mail.com |
+| 2 | beni@mail.com |
+| 3 | ani@mail.com |
+| 4 | ani@mail.com |
+| 5 | beni@mail.com |
+| 6 | caca@mail.com |
 
 ```sql
 -- look at the duplicates first
@@ -385,6 +943,21 @@ SELECT email, COUNT(*) FROM guestbooks GROUP BY email HAVING COUNT(*) > 1;
 DELETE g1 FROM guestbooks g1
 JOIN guestbooks g2 ON g1.email = g2.email AND g1.id > g2.id;   -- g1 = the duplicate with the larger id
 ```
+
+**Result** of the duplicate `SELECT`:
+
+| email | COUNT(*) |
+| --- | --- |
+| ani@mail.com | 3 |
+| beni@mail.com | 2 |
+
+**Data after** the `DELETE` (`3 rows affected`: ids 3, 4, and 5 are deleted):
+
+| id | email |
+| --- | --- |
+| 1 | ani@mail.com |
+| 2 | beni@mail.com |
+| 6 | caca@mail.com |
 
 How the `DELETE` above works: the table is joined with itself. For each pair of rows with the same email, the row with the **larger** `id` is deleted. In the end, only the row with the smallest `id` per email is left.
 

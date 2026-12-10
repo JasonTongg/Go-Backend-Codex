@@ -2,9 +2,63 @@ This chapter is a collection of practical tricks. It contains the tricks from th
 
 The examples use the tables `merchants`, `customers`, `payments`, `products`, `orders`, `order_details`.
 
+Each trick comes with **Data** (what the tables hold before the query runs) and a **Result** (what the query returns), so it is easy to picture. Most tricks use the same small sample data:
+
+**merchants**
+
+| id | name |
+| --- | --- |
+| 1 | Toko Budi |
+| 2 | Kopi Sari |
+| 3 | Warung Ani |
+
+**customers**
+
+| id | name |
+| --- | --- |
+| 1 | Andi |
+| 2 | Bela |
+| 3 | Cici |
+
+**payments** (`amount` in rupiah)
+
+| id | merchant_id | customer_id | amount | status | created_at |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 1 | 50000 | success | 2026-03-01 09:00 |
+| 2 | 1 | 2 | 30000 | failed | 2026-03-01 10:00 |
+| 3 | 1 | 1 | 30000 | success | 2026-03-03 08:00 |
+| 4 | 2 | 2 | 50000 | success | 2026-03-03 11:00 |
+| 5 | 2 | 1 | 30000 | success | 2026-03-04 15:00 |
+| 6 | 2 | 2 | 20000 | pending | 2026-03-04 16:00 |
+
+Things to notice: Warung Ani has no payments yet, Cici has never paid, and there are no payments on March 2 and 5. Each trick shows these tables again, with only the columns it uses.
+
+A query without `ORDER BY` may return rows in any order. Here the results are written in order so they are easy to read. Times are written short, without seconds or time zone.
+
 ## 1. Merchants, including those with no payments
 
 **The problem:** we want a list of **all** merchants with their payment count, including merchants that have no payments at all (count 0).
+
+**Data:**
+
+**merchants**
+
+| id | name |
+| --- | --- |
+| 1 | Toko Budi |
+| 2 | Kopi Sari |
+| 3 | Warung Ani |
+
+**payments**
+
+| id | merchant_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 1 |
+| 4 | 2 |
+| 5 | 2 |
+| 6 | 2 |
 
 ```sql
 -- every merchant + its payment count (0 if it has none)
@@ -13,6 +67,16 @@ FROM merchants m
 LEFT JOIN payments p ON p.merchant_id = m.id   -- merchants without payments still appear
 GROUP BY m.id;
 ```
+
+**Result:**
+
+| name | total_payment |
+| --- | --- |
+| Toko Budi | 3 |
+| Kopi Sari | 3 |
+| Warung Ani | 0 |
+
+Warung Ani still shows up, with 0. With `COUNT(*)`, Warung Ani would show 1 instead, because its `LEFT JOIN` row (with the payment columns set to `NULL`) is counted too.
 
 It works the same as in MySQL:
 
@@ -24,6 +88,17 @@ In PostgreSQL, `GROUP BY m.id` is enough even though `m.name` is also in the `SE
 ## 2. Many counts at once with `FILTER`
 
 **The problem:** in one query, we want each merchant's total payments, success count, failed count, success amount, and success percentage.
+
+**Data:** merchants as in trick 1, and payments:
+
+| id | merchant_id | amount | status |
+| --- | --- | --- | --- |
+| 1 | 1 | 50000 | success |
+| 2 | 1 | 30000 | failed |
+| 3 | 1 | 30000 | success |
+| 4 | 2 | 50000 | success |
+| 5 | 2 | 30000 | success |
+| 6 | 2 | 20000 | pending |
 
 ```sql
 -- payment summary per merchant in one query
@@ -39,6 +114,16 @@ LEFT JOIN payments p ON p.merchant_id = m.id   -- merchants without payments sti
 GROUP BY m.id;
 ```
 
+**Result:**
+
+| id | name | total | success_count | failed_count | success_amount | success_rate_pct |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Toko Budi | 3 | 2 | 1 | 80000 | 66.7 |
+| 2 | Kopi Sari | 3 | 2 | 0 | 80000 | 66.7 |
+| 3 | Warung Ani | 0 | 0 | 0 | 0 | NULL |
+
+Warung Ani has no payments, so its percentage is `NULL` (thanks to `NULLIF`), not a division-by-zero error.
+
 - `COUNT(*) FILTER (WHERE p.status = 'success')` means "count rows, but only those with status `success`".
 - The MySQL trick `SUM(status = 'success')` **fails** in PostgreSQL, because PostgreSQL can't sum boolean values (there is no `sum(boolean)`). `FILTER` is clearer to read, and the result is 0 for merchants with no payments.
 - `NULLIF(COUNT(p.id), 0)` turns 0 into `NULL`. This prevents a *division by zero* error. A number divided by `NULL` gives `NULL`, not an error.
@@ -47,12 +132,33 @@ GROUP BY m.id;
 
 **The problem:** a percentage query always returns 0 (or 100), even though the data clearly isn't like that.
 
+**Data:** payments, 4 of 6 succeeded:
+
+| id | status |
+| --- | --- |
+| 1 | success |
+| 2 | failed |
+| 3 | success |
+| 4 | success |
+| 5 | success |
+| 6 | pending |
+
 ```sql
 SELECT COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) * 100 FROM payments;          -- always 0 or 100
 SELECT 100.0 * COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) FROM payments;        -- correct
 -- also correct: convert to numeric first, then round to 2 decimals
 SELECT round(COUNT(*) FILTER (WHERE status = 'success')::numeric / COUNT(*) * 100, 2) FROM payments;
 ```
+
+**Result:**
+
+| Query | Result |
+| --- | --- |
+| line 1: `... / COUNT(*) * 100` | `0` |
+| line 2: `100.0 * ... / COUNT(*)` | `66.6666666666666667` |
+| line 3: `round(...::numeric / COUNT(*) * 100, 2)` | `66.67` |
+
+Line 1 is wrong because `4 / 6` is computed first as whole numbers, giving `0`, and `0 * 100` is still `0`.
 
 The cause: in PostgreSQL, **a whole number divided by a whole number gives a whole number**, and the decimal part is dropped. So 7 successes out of 10 payments: `7 / 10` = `0`, then `0 * 100` = `0`.
 
@@ -62,6 +168,8 @@ The fix: multiply by `100.0` **first** (so the number becomes a decimal before d
 
 **The problem:** we want the number of payments per status, plus each one's percentage of all payments.
 
+**Data:** the same payments as in trick 3: 4 `success`, 1 `failed`, 1 `pending`.
+
 ```sql
 -- payment count per status + its percentage of all payments
 SELECT status, COUNT(*),
@@ -70,11 +178,34 @@ FROM payments
 GROUP BY status;
 ```
 
+**Result:**
+
+| status | count | percentage |
+| --- | --- | --- |
+| success | 4 | 66.67 |
+| failed | 1 | 16.67 |
+| pending | 1 | 16.67 |
+
+Each row is divided by the total of all payments, which is 6.
+
 `SUM(COUNT(*)) OVER ()` means "add up the `COUNT(*)` results of all groups". The result is the total of all payments, attached to every row. This is a window function (see chapter 10).
 
 ## 5. One row per group: `DISTINCT ON`
 
 **The problem:** we want the **latest** payment of each customer, one row per customer.
+
+**Data:**
+
+**payments**
+
+| id | merchant_id | customer_id | amount | status | created_at |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 1 | 50000 | success | 2026-03-01 09:00 |
+| 2 | 1 | 2 | 30000 | failed | 2026-03-01 10:00 |
+| 3 | 1 | 1 | 30000 | success | 2026-03-03 08:00 |
+| 4 | 2 | 2 | 50000 | success | 2026-03-03 11:00 |
+| 5 | 2 | 1 | 30000 | success | 2026-03-04 15:00 |
+| 6 | 2 | 2 | 20000 | pending | 2026-03-04 16:00 |
 
 ```sql
 -- the latest payment for each customer
@@ -83,6 +214,15 @@ FROM payments
 ORDER BY customer_id, created_at DESC, id DESC;   -- newest first, so that one is kept
 ```
 
+**Result:**
+
+| id | merchant_id | customer_id | amount | status | created_at |
+| --- | --- | --- | --- | --- | --- |
+| 5 | 2 | 1 | 30000 | success | 2026-03-04 15:00 |
+| 6 | 2 | 2 | 20000 | pending | 2026-03-04 16:00 |
+
+Andi (customer 1) has 3 payments, and the latest is id 5. Bela (customer 2) also has 3, and the latest is id 6. Cici has no payments, so she does not appear.
+
 How `DISTINCT ON (customer_id)` works: sort the data first with `ORDER BY`, then for each `customer_id` take **only the first row**. Because it is sorted by `created_at DESC`, the first row is the newest payment. `id DESC` is added so the result is predictable when two payments have the same time.
 
 This is shorter than `ROW_NUMBER()` + a CTE. But `DISTINCT ON` can only take 1 row per group. For top-N (more than 1) per group, use `ROW_NUMBER()` or `LATERAL ... LIMIT N` (chapters 8 and 10).
@@ -90,6 +230,17 @@ This is shorter than `ROW_NUMBER()` + a CTE. But `DISTINCT ON` can only take 1 r
 ## 6. The Nth highest value, and ties
 
 **The problem:** (a) we want the **second** highest amount, and (b) we want the merchant with the highest total, but if two merchants tie for the highest total, both must show up.
+
+**Data:** merchants as in trick 1, and payments:
+
+| id | merchant_id | amount | status |
+| --- | --- | --- | --- |
+| 1 | 1 | 50000 | success |
+| 2 | 1 | 30000 | failed |
+| 3 | 1 | 30000 | success |
+| 4 | 2 | 50000 | success |
+| 5 | 2 | 30000 | success |
+| 6 | 2 | 20000 | pending |
 
 ```sql
 -- second highest distinct amount
@@ -104,6 +255,23 @@ ORDER BY total DESC
 FETCH FIRST 1 ROWS WITH TIES;   -- take the top one, plus any with the same total
 ```
 
+**Result:** first query
+
+| amount |
+| --- |
+| 30000 |
+
+Without `DISTINCT`, the result is `50000`, because 50000 appears twice (ids 1 and 4), so the second row is 50000 too.
+
+**Result:** second query
+
+| name | total |
+| --- | --- |
+| Toko Budi | 80000 |
+| Kopi Sari | 80000 |
+
+Toko Budi (50000 + 30000) and Kopi Sari (50000 + 30000) both total 80000. With `LIMIT 1`, only one would show, even though both are the highest.
+
 - `OFFSET 1 LIMIT 1` means "skip 1 row, then take 1 row". `DISTINCT` is used so the same amount isn't counted twice.
 - `FETCH FIRST 1 ROWS WITH TIES` (PG 13+) is like `LIMIT 1`, but other rows whose value is **equal** to the last row are included too. If two merchants both have a total of 5 million at the top, both show up.
 
@@ -112,6 +280,30 @@ In MySQL, case (b) needs a `= (SELECT MAX(...))` subquery or `RANK()`.
 ## 7. `RETURNING`: save one query
 
 **The problem:** after an `INSERT`/`UPDATE`/`DELETE`, we often need the resulting data (the new id, the remaining stock, the deleted rows). In MySQL, that usually needs an extra `SELECT`.
+
+**Data:**
+
+**orders**
+
+| id | user_id | status | total_amount |
+| --- | --- | --- | --- |
+| 1 | 1 | PAID | 150000 |
+| 2 | 1 | PAID | 80000 |
+| 3 | 2 | PENDING | 200000 |
+
+**products** (only the columns used)
+
+| id | name | stock |
+| --- | --- | --- |
+| 1 | Keripik | 5 |
+
+**email_queue**
+
+| id | to_email |
+| --- | --- |
+| 1 | andi@mail.com |
+| 2 | bela@mail.com |
+| 3 | cici@mail.com |
 
 In PostgreSQL, add `RETURNING` at the end of the statement, and the result comes back right away:
 
@@ -129,6 +321,30 @@ DELETE FROM email_queue WHERE id IN (
 ) RETURNING *;
 ```
 
+**Result:**
+
+Example 1 returns the new order's id:
+
+| id |
+| --- |
+| 4 |
+
+Example 2, run three times in a row:
+
+| Run | `RETURNING stock` gives |
+| --- | --- |
+| 1 | 3 |
+| 2 | 1 |
+| 3 | no rows: only 1 left, not enough |
+
+Example 3 returns every deleted row, and afterwards `email_queue` is empty:
+
+| id | to_email |
+| --- | --- |
+| 1 | andi@mail.com |
+| 2 | bela@mail.com |
+| 3 | cici@mail.com |
+
 - Example 1: create an order and get its `id` right away (no `LAST_INSERT_ID()`).
 - Example 2: reduce stock only if there is enough, and get what is left at the same time. If no row comes back, there wasn't enough stock.
 - Example 3: take 100 emails from the queue and delete them from the table in one go. `SKIP LOCKED` lets several workers run at the same time without taking the same email (see chapter 12).
@@ -136,6 +352,21 @@ DELETE FROM email_queue WHERE id IN (
 ## 8. Upsert and "insert if it does not exist"
 
 **Upsert** means "insert, but if the data already exists, update it instead". Example: counting product views per day. If today's row doesn't exist yet, create it. If it does, add 1.
+
+**Data:** (say today is `2026-03-10`)
+
+**product_views**
+
+| product_id | view_date | views |
+| --- | --- | --- |
+| 1 | 2026-03-10 | 4 |
+
+**categories**
+
+| id | name |
+| --- | --- |
+| 1 | Makanan |
+| 2 | Minuman |
 
 ```sql
 -- add 1 view for today, or create the row if it does not exist yet
@@ -146,6 +377,18 @@ ON CONFLICT (product_id, view_date) DO UPDATE SET views = product_views.views + 
 INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT (name) DO NOTHING;
 ```
 
+**Result:**
+
+After the first query, today's row goes up by 1:
+
+| product_id | view_date | views |
+| --- | --- | --- |
+| 1 | 2026-03-10 | 5 |
+
+If the same query runs tomorrow (`2026-03-11`), there is no row for that date yet, so a new row `(1, 2026-03-11, 1)` is created.
+
+The second query changes nothing, because `Makanan` already exists. There is no error; PostgreSQL just reports `INSERT 0 0` (0 rows added).
+
 - `ON CONFLICT (...) DO UPDATE`: if it clashes with a unique key, run the update. `product_views.views` refers to the value already in the table.
 - `ON CONFLICT (...) DO NOTHING`: if it already exists, just skip it with no error.
 
@@ -155,11 +398,35 @@ INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT (name) DO NOTHING;
 
 **The problem:** in MySQL (with the default collation), `'mouse'` and `'Mouse'` are treated as equal. In PostgreSQL they are **not**. Text comparison is case-sensitive.
 
+**Data:**
+
+**products**
+
+| id | name |
+| --- | --- |
+| 1 | Mouse |
+| 2 | Mouse Pad |
+| 3 | Keyboard |
+
+**users**
+
+| id | email |
+| --- | --- |
+| 1 | Jason@Mail.com |
+
 ```sql
 WHERE name = 'mouse'            -- does not match 'Mouse'
 WHERE name ILIKE '%mouse%'      -- matches
 WHERE lower(email) = lower($1)  -- with an index: CREATE INDEX ... ON users (lower(email))
 ```
+
+**Result:**
+
+| Line | Result |
+| --- | --- |
+| `name = 'mouse'` | nothing (0 rows) |
+| `name ILIKE '%mouse%'` | Mouse, Mouse Pad |
+| `lower(email) = lower($1)`, `$1 = 'jason@mail.com'` | user 1 (`Jason@Mail.com`) |
 
 - `ILIKE` is a `LIKE` that ignores upper/lower case.
 - `lower(email) = lower($1)` turns both sides into lowercase before comparing. To keep it fast, create an index on `lower(email)` (an expression index).
@@ -170,11 +437,29 @@ WHERE lower(email) = lower($1)  -- with an index: CREATE INDEX ... ON users (low
 
 **The problem:** in MySQL, `"Makanan"` can be used as text. In PostgreSQL, double quotes mean **a column or table name**, not text.
 
+**Data:**
+
+**products**
+
+| id | name | category | price | stock |
+| --- | --- | --- | --- | --- |
+| 1 | Keripik | Makanan | 15000.00 | 5 |
+| 2 | Mouse | Elektronik | 120000.00 | 3 |
+| 3 | Teh Botol | Minuman | NULL | 10 |
+| 4 | Roti | Makanan | 8000.00 | 0 |
+
 ```sql
 SELECT * FROM products WHERE category = "Makanan";   -- WRONG: read as a column name
 -- ERROR: column "Makanan" does not exist
 SELECT * FROM products WHERE category = 'Makanan';   -- correct
 ```
+
+**Result:** the first query fails with the error above. The second query:
+
+| id | name | category | price | stock |
+| --- | --- | --- | --- | --- |
+| 1 | Keripik | Makanan | 15000.00 | 5 |
+| 4 | Roti | Makanan | 8000.00 | 0 |
 
 PostgreSQL reads `"Makanan"` as "a column named Makanan", then gets confused because that column doesn't exist. Text (strings) **always** uses single quotes: `'Makanan'`.
 
@@ -184,17 +469,81 @@ A related trap: don't create tables with uppercase names inside double quotes, l
 
 **The problem:** we want customers who have **never** had a payment.
 
+**Data:**
+
+**customers**
+
+| id | name |
+| --- | --- |
+| 1 | Andi |
+| 2 | Bela |
+| 3 | Cici |
+
+**payments** (only the columns used)
+
+| id | customer_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 2 |
+| 3 | 1 |
+| 4 | 2 |
+| 5 | 1 |
+| 6 | 2 |
+
 ```sql
 -- customers who have never had a payment
 SELECT c.* FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 ```
 
+**Result:**
+
+| id | name |
+| --- | --- |
+| 3 | Cici |
+
+Now look at the `NOT IN` trap. Say there is one more payment from a guest without an account, so its `customer_id` is `NULL`:
+
+| id | customer_id |
+| --- | --- |
+| 7 | NULL |
+
+```sql
+-- NOT IN version: looks the same
+SELECT c.* FROM customers c
+WHERE c.id NOT IN (SELECT customer_id FROM payments);
+```
+
+| Query | Result once payment id 7 exists |
+| --- | --- |
+| `NOT EXISTS` | Cici |
+| `NOT IN` | empty (0 rows), no error |
+
+`NOT IN` becomes empty because PostgreSQL cannot be sure that `3 <> NULL`, so no customer passes.
+
 Same as MySQL: always choose `NOT EXISTS`, not `NOT IN (SELECT ...)`. If the `NOT IN` subquery result contains even one `NULL`, the whole result becomes empty with no error.
 
 ## 12. Filter a `LEFT JOIN` in `ON`
 
 **The problem:** we want every user with their number of `PAID` orders, including users with no `PAID` orders (count 0).
+
+**Data:**
+
+**users**
+
+| id | name |
+| --- | --- |
+| 1 | Andi |
+| 2 | Bela |
+| 3 | Cici |
+
+**orders**
+
+| id | user_id | status |
+| --- | --- | --- |
+| 1 | 1 | PAID |
+| 2 | 1 | PAID |
+| 3 | 2 | PENDING |
 
 ```sql
 -- every user + their PAID order count (0 if none)
@@ -204,6 +553,16 @@ LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- PAID filter in
 GROUP BY u.id;
 ```
 
+**Result:**
+
+| name | paid_orders |
+| --- | --- |
+| Andi | 2 |
+| Bela | 0 |
+| Cici | 0 |
+
+If `o.status = 'PAID'` moves to `WHERE`, only one row is left, `Andi | 2`. Bela (her order is `PENDING`) and Cici (no orders) disappear.
+
 Same as MySQL: the condition on the right table (`o.status = 'PAID'`) must go in `ON`, not in `WHERE`. If it goes in `WHERE`, users with no orders (whose `o.status` is `NULL`) are thrown out too, so the `LEFT JOIN` behaves like an `INNER JOIN`.
 
 ## 13. Reports without missing dates: `generate_series`
@@ -211,6 +570,19 @@ Same as MySQL: the condition on the right table (`o.status = 'PAID'`) must go in
 **The problem:** a daily revenue report. If there are no payments on the 5th, a plain `GROUP BY` won't show the 5th at all. The chart has a gap.
 
 The fix: first build a list of **all** dates with `generate_series`, then `LEFT JOIN` the payments. Dates with no payments still show up with revenue 0.
+
+**Data:**
+
+**payments**
+
+| id | amount | status | created_at |
+| --- | --- | --- | --- |
+| 1 | 50000 | success | 2026-03-01 09:00 |
+| 2 | 30000 | failed | 2026-03-01 10:00 |
+| 3 | 30000 | success | 2026-03-03 08:00 |
+| 4 | 50000 | success | 2026-03-03 11:00 |
+| 5 | 30000 | success | 2026-03-04 15:00 |
+| 6 | 20000 | pending | 2026-03-04 16:00 |
 
 ```sql
 -- daily revenue for March 2026, days without payments still appear
@@ -222,9 +594,32 @@ LEFT JOIN payments p
 GROUP BY d ORDER BY d;
 ```
 
+**Result:** 31 rows, one per date (cut in the middle):
+
+| day | revenue |
+| --- | --- |
+| 2026-03-01 | 50000 |
+| 2026-03-02 | 0 |
+| 2026-03-03 | 80000 |
+| 2026-03-04 | 30000 |
+| 2026-03-05 | 0 |
+| … | … |
+| 2026-03-31 | 0 |
+
+March 2 and 5 still show up, with 0. March 4 is only 30000, because the 20000 payment is still `pending`.
+
 ## 14. Group by month: `date_trunc`
 
 **The problem:** we want total payments per month.
+
+**Data:** payments from January to March:
+
+| id | amount | status | created_at |
+| --- | --- | --- | --- |
+| 1 | 100000 | success | 2026-01-15 10:00 |
+| 2 | 50000 | success | 2026-01-20 13:30 |
+| 3 | 75000 | failed | 2026-02-03 09:00 |
+| 4 | 200000 | success | 2026-03-17 14:22 |
 
 ```sql
 -- total successful payments per month during 2026
@@ -234,6 +629,15 @@ WHERE status = 'success' AND created_at >= '2026-01-01' AND created_at < '2027-0
 GROUP BY 1 ORDER BY 1;   -- 1 = the first column (month)
 ```
 
+**Result:** (session time zone `Asia/Jakarta`, so it shows `+07`)
+
+| month | sum |
+| --- | --- |
+| 2026-01-01 00:00:00+07 | 150000 |
+| 2026-03-01 00:00:00+07 | 200000 |
+
+February does not appear, because its only payment is `failed`. If empty months must still show, use the approach from trick 13.
+
 `date_trunc('month', created_at)` "cuts" a date down to the start of the month. For example `2026-03-17 14:22` becomes `2026-03-01 00:00`. Every payment in March ends up with the same value, so they can be grouped with `GROUP BY`.
 
 **Important for performance:** still write the date range filter as `>=` and `<` on the original column (`created_at`), so the index on `created_at` is used. `date_trunc` only belongs in `SELECT` and `GROUP BY`. If you write `WHERE date_trunc(...) = ...`, a normal index is not used.
@@ -242,9 +646,31 @@ GROUP BY 1 ORDER BY 1;   -- 1 = the first column (month)
 
 **The problem:** when sorting prices from most expensive, products with no price (`NULL`) show up at the very top.
 
+**Data:**
+
+**products**
+
+| id | name | price |
+| --- | --- | --- |
+| 1 | Keripik | 15000.00 |
+| 2 | Mouse | 120000.00 |
+| 3 | Teh Botol | NULL |
+| 4 | Roti | 8000.00 |
+
 ```sql
 SELECT * FROM products ORDER BY price DESC NULLS LAST;   -- most expensive first, NULL prices last
 ```
+
+**Result:** (other columns not shown)
+
+| name | price |
+| --- | --- |
+| Mouse | 120000.00 |
+| Keripik | 15000.00 |
+| Roti | 8000.00 |
+| Teh Botol | NULL |
+
+Without `NULLS LAST`, Teh Botol (price `NULL`) would be the top row.
 
 In PostgreSQL, `NULL` is treated as **larger** than every value. So `DESC` puts `NULL` at the **top**, and products with no price suddenly look like the "most expensive". (MySQL is the opposite: `NULL` is treated as the smallest.) `NULLS LAST` forces `NULL` to the bottom.
 
@@ -252,7 +678,18 @@ In PostgreSQL, `NULL` is treated as **larger** than every value. So `DESC` puts 
 
 **The problem:** pagination with `OFFSET 10000` gets slower on later pages, because the database still has to step over 10,000 rows first.
 
-**Keyset pagination** doesn't use `OFFSET`. The application remembers the last row of the previous page, then asks for "the rows after that one":
+**Keyset pagination** doesn't use `OFFSET`. The application remembers the last row of the previous page, then asks for "the rows after that one".
+
+**Data:** the last row on the previous page is id 532:
+
+| id | created_at |
+| --- | --- |
+| 535 | 2026-03-01 11:00 |
+| 534 | 2026-03-01 10:00 |
+| 533 | 2026-03-01 10:00 |
+| 532 ← last | 2026-03-01 10:00 |
+| 531 | 2026-03-01 10:00 |
+| 530 | 2026-03-01 09:30 |
 
 ```sql
 CREATE INDEX idx_payments_created_id ON payments (created_at DESC, id DESC);  -- page order
@@ -263,6 +700,15 @@ WHERE (created_at, id) < ('2026-03-01 10:00:00+07', 532)   -- older than the las
 ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
+
+**Result:**
+
+| id | created_at |
+| --- | --- |
+| 531 | 2026-03-01 10:00 |
+| 530 | 2026-03-01 09:30 |
+
+533 and 534 have the same time as 532 but a bigger id, so they were already on the previous page. 531 has the same time and a smaller id, so it is included. No row is skipped or shown twice.
 
 `(created_at, id) < ('2026-03-01 10:00:00+07', 532)` compares two columns at once. It means: `created_at` is smaller, **or** `created_at` is equal but `id` is smaller. `id` is the tie-breaker when several payments have the same time.
 
@@ -286,11 +732,29 @@ WHERE c.contype = 'f'          -- only foreign key constraints
   );
 ```
 
+**Example result**, if `payments.merchant_id` already has an index but `payments.customer_id` does not:
+
+| table_name | fk_column |
+| --- | --- |
+| payments | customer_id |
+
 This query is a simple version: it only checks the first column of each foreign key, and only checks whether that column is the first column of some index.
 
 ## 18. Delete duplicates, keep one
 
 **The problem:** the `guestbooks` table has several rows with the same email. We want to keep one row per email (the one with the smallest `id`) and delete the rest.
+
+**Data:**
+
+**guestbooks**
+
+| id | email |
+| --- | --- |
+| 1 | a@mail.com |
+| 2 | b@mail.com |
+| 3 | a@mail.com |
+| 4 | a@mail.com |
+| 5 | b@mail.com |
 
 ```sql
 -- delete duplicate emails, keep the row with the smallest id
@@ -302,6 +766,15 @@ WHERE g.email = g2.email AND g.id > g2.id;
 DELETE FROM guestbooks a USING guestbooks b
 WHERE a.email = b.email AND a.ctid > b.ctid;
 ```
+
+**Result:** `guestbooks` after the first query (PostgreSQL reports `DELETE 3`):
+
+| id | email |
+| --- | --- |
+| 1 | a@mail.com |
+| 2 | b@mail.com |
+
+Rows 3 and 4 have a match `a@mail.com` with a smaller id (id 1), and row 5 has a match `b@mail.com` (id 2). So all three are deleted.
 
 How to read it: the `guestbooks` table is paired with itself (`g` and `g2`). Delete row `g` if there is another row `g2` with the same email and a smaller `id`. The row with the smallest `id` has no smaller partner, so it survives.
 
@@ -326,6 +799,17 @@ If you only want to know "is there any data or not", use `EXISTS`, not `COUNT(*)
 
 **The problem:** we are about to run a big `UPDATE` and want to make sure the result is right before it is saved for good.
 
+**Data:**
+
+**products**
+
+| id | name | category | price |
+| --- | --- | --- | --- |
+| 1 | Keripik | Makanan | 15000.00 |
+| 2 | Mouse | Elektronik | 120000.00 |
+| 3 | Teh Botol | Minuman | NULL |
+| 4 | Roti | Makanan | 8000.00 |
+
 ```sql
 BEGIN;      -- start a transaction
 -- raise prices by 10% and show the changed rows
@@ -333,6 +817,15 @@ UPDATE products SET price = price * 1.1 WHERE category = 'Makanan' RETURNING id,
 -- check the result
 ROLLBACK;   -- undo everything (or COMMIT to keep it)
 ```
+
+**Result:** what `RETURNING` shows:
+
+| id | name | price |
+| --- | --- | --- |
+| 1 | Keripik | 16500.00 |
+| 4 | Roti | 8800.00 |
+
+After `ROLLBACK`, the prices go back to 15000.00 and 8000.00, as if the `UPDATE` never ran.
 
 Run the change inside `BEGIN` and look at the result through `RETURNING`. If it is wrong, `ROLLBACK` and nothing changes. If it is right, `COMMIT`.
 
