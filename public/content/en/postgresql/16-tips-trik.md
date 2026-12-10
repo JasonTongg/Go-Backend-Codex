@@ -8,7 +8,28 @@ Each trick shows small example **Data** (what the tables hold) and the query's *
 
 **The problem:** we want a list of **all** merchants with their payment count, including merchants that have no payments at all (count 0).
 
-**Data:** `merchants`: 1 = Toko Budi, 2 = Kopi Sari, 3 = Warung Ani. `payments`: Toko Budi and Kopi Sari have 3 payments each, Warung Ani has none.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Budi |
+| 2 | Kopi Sari |
+| 3 | Warung Ani |
+
+`payments`
+
+| id | merchant_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 1 |
+| 4 | 2 |
+| 5 | 2 |
+| 6 | 2 |
+
+Warung Ani has no payments yet.
 
 ```sql
 -- every merchant + its payment count (0 if it has none)
@@ -39,7 +60,17 @@ In PostgreSQL, `GROUP BY m.id` is enough even though `m.name` is also in the `SE
 
 **The problem:** in one query, we want each merchant's total payments, success count, failed count, success amount, and success percentage.
 
-**Data:** `merchants`: 1 = Toko Budi, 2 = Kopi Sari, 3 = Warung Ani (no payments yet). The `payments` rows:
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Budi |
+| 2 | Kopi Sari |
+| 3 | Warung Ani |
+
+`payments`
 
 | id | merchant_id | amount | status |
 | --- | --- | --- | --- |
@@ -82,7 +113,18 @@ Warung Ani has no payments, so its percentage is `NULL` (thanks to `NULLIF`), no
 
 **The problem:** a percentage query always returns 0 (or 100), even though the data clearly isn't like that.
 
-**Data:** `payments` has 6 rows: 4 `success`, 1 `failed`, 1 `pending`.
+**Data:**
+
+`payments`
+
+| id | status |
+| --- | --- |
+| 1 | success |
+| 2 | failed |
+| 3 | success |
+| 4 | success |
+| 5 | success |
+| 6 | pending |
 
 ```sql
 SELECT COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) * 100 FROM payments;          -- always 0 or 100
@@ -109,7 +151,20 @@ The fix: multiply by `100.0` **first** (so the number becomes a decimal before d
 
 **The problem:** we want the number of payments per status, plus each one's percentage of all payments.
 
-**Data:** the same payments as in trick 3: 4 `success`, 1 `failed`, 1 `pending`.
+**Data:**
+
+`payments`
+
+| id | status |
+| --- | --- |
+| 1 | success |
+| 2 | failed |
+| 3 | success |
+| 4 | success |
+| 5 | success |
+| 6 | pending |
+
+The same as in trick 3.
 
 ```sql
 -- payment count per status + its percentage of all payments
@@ -135,7 +190,9 @@ Each row is divided by the total of all payments, which is 6.
 
 **The problem:** we want the **latest** payment of each customer, one row per customer.
 
-**Data:** `payments` (other columns not shown):
+**Data:**
+
+`payments` (other columns not shown)
 
 | id | customer_id | created_at |
 | --- | --- | --- |
@@ -170,7 +227,17 @@ This is shorter than `ROW_NUMBER()` + a CTE. But `DISTINCT ON` can only take 1 r
 
 **The problem:** (a) we want the **second** highest amount, and (b) we want the merchant with the highest total, but if two merchants tie for the highest total, both must show up.
 
-**Data:** `merchants`: 1 = Toko Budi, 2 = Kopi Sari, 3 = Warung Ani. The `payments` rows:
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Budi |
+| 2 | Kopi Sari |
+| 3 | Warung Ani |
+
+`payments`
 
 | id | merchant_id | amount | status |
 | --- | --- | --- | --- |
@@ -214,7 +281,32 @@ In MySQL, case (b) needs a `= (SELECT MAX(...))` subquery or `RANK()`.
 
 **The problem:** after an `INSERT`/`UPDATE`/`DELETE`, we often need the resulting data (the new id, the remaining stock, the deleted rows). In MySQL, that usually needs an extra `SELECT`.
 
-**Data:** `orders` has 3 rows (ids 1–3). `products`: Keripik (id 1) has stock 5. `email_queue` holds 3 emails: andi@mail.com, bela@mail.com, cici@mail.com.
+**Data:**
+
+`orders`
+
+| id | user_id | status | total_amount |
+| --- | --- | --- | --- |
+| 1 | 1 | PAID | 150000 |
+| 2 | 1 | PAID | 80000 |
+| 3 | 2 | PENDING | 200000 |
+
+`products`
+
+| id | name | stock |
+| --- | --- | --- |
+| 1 | Keripik | 5 |
+| 2 | Mouse | 3 |
+| 3 | Teh Botol | 10 |
+| 4 | Roti | 0 |
+
+`email_queue`
+
+| id | to_email |
+| --- | --- |
+| 1 | andi@mail.com |
+| 2 | bela@mail.com |
+| 3 | cici@mail.com |
 
 In PostgreSQL, add `RETURNING` at the end of the statement, and the result comes back right away:
 
@@ -254,7 +346,22 @@ Example 3 returns all three deleted rows (ids 1, 2, 3 with their emails), and af
 
 **Upsert** means "insert, but if the data already exists, update it instead". Example: counting product views per day. If today's row doesn't exist yet, create it. If it does, add 1.
 
-**Data:** say today is `2026-03-10`. `product_views` already has a row for product 1 today with `views` = 4. `categories` already holds Makanan and Minuman.
+**Data:**
+
+`product_views`
+
+| product_id | view_date | views |
+| --- | --- | --- |
+| 1 | 2026-03-10 | 4 |
+
+`categories`
+
+| id | name |
+| --- | --- |
+| 1 | Makanan |
+| 2 | Minuman |
+
+Say today is `2026-03-10`.
 
 ```sql
 -- add 1 view for today, or create the row if it does not exist yet
@@ -286,7 +393,21 @@ The second query changes nothing, because `Makanan` already exists. There is no 
 
 **The problem:** in MySQL (with the default collation), `'mouse'` and `'Mouse'` are treated as equal. In PostgreSQL they are **not**. Text comparison is case-sensitive.
 
-**Data:** `products`: Mouse, Mouse Pad, Keyboard. `users`: one user with email `Jason@Mail.com`.
+**Data:**
+
+`products`
+
+| id | name |
+| --- | --- |
+| 1 | Mouse |
+| 2 | Mouse Pad |
+| 3 | Keyboard |
+
+`users`
+
+| id | email |
+| --- | --- |
+| 1 | Jason@Mail.com |
 
 ```sql
 WHERE name = 'mouse'            -- does not match 'Mouse'
@@ -311,7 +432,16 @@ WHERE lower(email) = lower($1)  -- with an index: CREATE INDEX ... ON users (low
 
 **The problem:** in MySQL, `"Makanan"` can be used as text. In PostgreSQL, double quotes mean **a column or table name**, not text.
 
-**Data:** `products`: Keripik (Makanan), Mouse (Elektronik), Teh Botol (Minuman), Roti (Makanan).
+**Data:**
+
+`products`
+
+| id | name | category |
+| --- | --- | --- |
+| 1 | Keripik | Makanan |
+| 2 | Mouse | Elektronik |
+| 3 | Teh Botol | Minuman |
+| 4 | Roti | Makanan |
 
 ```sql
 SELECT * FROM products WHERE category = "Makanan";   -- WRONG: read as a column name
@@ -334,7 +464,26 @@ A related trap: don't create tables with uppercase names inside double quotes, l
 
 **The problem:** we want customers who have **never** had a payment.
 
-**Data:** `customers`: 1 = Andi, 2 = Bela, 3 = Cici. `payments` only has `customer_id` 1 and 2.
+**Data:**
+
+`customers`
+
+| id | name |
+| --- | --- |
+| 1 | Andi |
+| 2 | Bela |
+| 3 | Cici |
+
+`payments`
+
+| id | customer_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 2 |
+| 3 | 1 |
+| 4 | 2 |
+| 5 | 1 |
+| 6 | 2 |
 
 ```sql
 -- customers who have never had a payment
@@ -364,7 +513,17 @@ Same as MySQL: always choose `NOT EXISTS`, not `NOT IN (SELECT ...)`. If the `NO
 
 **The problem:** we want every user with their number of `PAID` orders, including users with no `PAID` orders (count 0).
 
-**Data:** `users`: 1 = Andi, 2 = Bela, 3 = Cici. The `orders` rows:
+**Data:**
+
+`users`
+
+| id | name |
+| --- | --- |
+| 1 | Andi |
+| 2 | Bela |
+| 3 | Cici |
+
+`orders`
 
 | id | user_id | status |
 | --- | --- | --- |
@@ -398,7 +557,9 @@ Same as MySQL: the condition on the right table (`o.status = 'PAID'`) must go in
 
 The fix: first build a list of **all** dates with `generate_series`, then `LEFT JOIN` the payments. Dates with no payments still show up with revenue 0.
 
-**Data:** `payments`:
+**Data:**
+
+`payments`
 
 | amount | status | created_at |
 | --- | --- | --- |
@@ -437,7 +598,9 @@ March 2 and 5 still show up, with 0. March 4 is only 30000, because the 20000 pa
 
 **The problem:** we want total payments per month.
 
-**Data:** payments from January to March:
+**Data:**
+
+`payments`
 
 | id | amount | status | created_at |
 | --- | --- | --- | --- |
@@ -471,6 +634,17 @@ February does not appear, because its only payment is `failed`. If empty months 
 
 **The problem:** when sorting prices from most expensive, products with no price (`NULL`) show up at the very top.
 
+**Data:**
+
+`products`
+
+| id | name | price |
+| --- | --- | --- |
+| 1 | Keripik | 15000.00 |
+| 2 | Mouse | 120000.00 |
+| 3 | Teh Botol | NULL |
+| 4 | Roti | 8000.00 |
+
 ```sql
 SELECT * FROM products ORDER BY price DESC NULLS LAST;   -- most expensive first, NULL prices last
 ```
@@ -494,7 +668,9 @@ In PostgreSQL, `NULL` is treated as **larger** than every value. So `DESC` puts 
 
 **Keyset pagination** doesn't use `OFFSET`. The application remembers the last row of the previous page, then asks for "the rows after that one".
 
-**Data:** the last row on the previous page is id 532:
+**Data:**
+
+`payments`
 
 | id | created_at |
 | --- | --- |
@@ -504,6 +680,8 @@ In PostgreSQL, `NULL` is treated as **larger** than every value. So `DESC` puts 
 | 532 ← last | 2026-03-01 10:00 |
 | 531 | 2026-03-01 10:00 |
 | 530 | 2026-03-01 09:30 |
+
+The last row on the previous page is id 532.
 
 ```sql
 CREATE INDEX idx_payments_created_id ON payments (created_at DESC, id DESC);  -- page order
@@ -558,7 +736,17 @@ This query is a simple version: it only checks the first column of each foreign 
 
 **The problem:** the `guestbooks` table has several rows with the same email. We want to keep one row per email (the one with the smallest `id`) and delete the rest.
 
-**Data:** `guestbooks` has 5 rows: ids 1, 3, 4 = `a@mail.com`, ids 2, 5 = `b@mail.com`.
+**Data:**
+
+`guestbooks`
+
+| id | email |
+| --- | --- |
+| 1 | a@mail.com |
+| 2 | b@mail.com |
+| 3 | a@mail.com |
+| 4 | a@mail.com |
+| 5 | b@mail.com |
 
 ```sql
 -- delete duplicate emails, keep the row with the smallest id
@@ -603,7 +791,16 @@ If you only want to know "is there any data or not", use `EXISTS`, not `COUNT(*)
 
 **The problem:** we are about to run a big `UPDATE` and want to make sure the result is right before it is saved for good.
 
-**Data:** `products` in category Makanan: Keripik (id 1) 15000.00 and Roti (id 4) 8000.00. The other products are not Makanan.
+**Data:**
+
+`products`
+
+| id | name | category | price |
+| --- | --- | --- | --- |
+| 1 | Keripik | Makanan | 15000.00 |
+| 2 | Mouse | Elektronik | 120000.00 |
+| 3 | Teh Botol | Minuman | NULL |
+| 4 | Roti | Makanan | 8000.00 |
 
 ```sql
 BEGIN;      -- start a transaction

@@ -4,7 +4,29 @@ A collection of query tricks that came up while doing exercises. Many of them ar
 
 Task: show every merchant **including those with no payments yet**, with their payment count.
 
-**Data:** `merchants` holds Toko Andi, Toko Budi, and Toko Citra. In `payments`, Toko Andi has 4 payments, Toko Budi 3, and Toko Citra none at all.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Andi |
+| 2 | Toko Budi |
+| 3 | Toko Citra |
+
+`payments`
+
+| id | merchant_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 1 |
+| 4 | 2 |
+| 5 | 2 |
+| 6 | 2 |
+| 7 | 1 |
+
+Toko Citra (id 3) has no payments at all.
 
 ```sql
 -- WRONG: INNER JOIN drops merchants without payments
@@ -42,7 +64,17 @@ The trick: put the table whose rows must all appear on the **left** of the `LEFT
 
 Task: the number of **PAID** orders per user. Users with no PAID order still appear with 0.
 
-**Data:** `users` holds Ani (id 1), Beni (id 2), and Caca (id 3). The `orders`:
+**Data:**
+
+`users`
+
+| id | name |
+| --- | --- |
+| 1 | Ani |
+| 2 | Beni |
+| 3 | Caca |
+
+`orders`
 
 | id | user_id | status |
 | --- | --- | --- |
@@ -72,7 +104,26 @@ If `o.status = 'PAID'` is moved to `WHERE`, users without a PAID order **disappe
 
 The same applies to chained joins (joining more than two tables):
 
-**Extra data:** `products` holds Kopi, Teh, and Roti. In `order_details`, Kopi was bought 2 in order 1 (PAID) and 5 in order 3 (still `PENDING`). Teh was bought 1 in order 2 and 3 in order 5 (both PAID). Roti has never been bought.
+**Data:** the same `orders` as above, plus:
+
+`products`
+
+| id | name |
+| --- | --- |
+| 1 | Kopi |
+| 2 | Teh |
+| 3 | Roti |
+
+`order_details`
+
+| order_id | product_id | quantity |
+| --- | --- | --- |
+| 1 | 1 | 2 |
+| 3 | 1 | 5 |
+| 2 | 2 | 1 |
+| 5 | 2 | 3 |
+
+Order 3 is still `PENDING`, the other orders are PAID. Roti has never been bought.
 
 ```sql
 -- units sold per product, only from PAID orders, unsold products still show 0
@@ -91,7 +142,29 @@ This query has an extra trap. `od.quantity` from orders that are **not** PAID st
 
 **Conditional aggregation** means counting with a condition inside the aggregate function. This way one query can produce many numbers at once, for example the number of successful and failed payments per merchant.
 
-**Data:** in `payments`, Toko Andi has 5000 (success), 3000 (failed), 2000 (success), and 1000 (pending). Toko Budi has 5000 (success), 2000 (failed), and 2000 (success). Toko Citra has no payments yet.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Andi |
+| 2 | Toko Budi |
+| 3 | Toko Citra |
+
+`payments`
+
+| id | merchant_id | amount | status |
+| --- | --- | --- | --- |
+| 1 | 1 | 5000.00 | success |
+| 2 | 1 | 3000.00 | failed |
+| 3 | 1 | 2000.00 | success |
+| 4 | 2 | 5000.00 | success |
+| 5 | 2 | 2000.00 | failed |
+| 6 | 2 | 2000.00 | success |
+| 7 | 1 | 1000.00 | pending |
+
+Toko Citra (id 3) has no payments yet.
 
 ```sql
 -- total, success, failed, amount, and success rate per merchant
@@ -130,7 +203,21 @@ Note: the task "total successful **amount** per merchant" needs `SUM(p.amount)`,
 
 This query counts payments per status together with their percentage of all payments.
 
-**Data:** `payments` holds 7 payments: 4 `success`, 2 `failed`, and 1 `pending`.
+**Data:**
+
+`payments`
+
+| id | status |
+| --- | --- |
+| 1 | success |
+| 2 | failed |
+| 3 | success |
+| 4 | success |
+| 5 | failed |
+| 6 | success |
+| 7 | pending |
+
+That is 7 payments: 4 `success`, 2 `failed`, and 1 `pending`.
 
 ```sql
 -- payments per status and their percentage of the total
@@ -159,7 +246,21 @@ Without a window function, the overall total has to come from a subquery: `COUNT
 
 Task: the second highest **distinct** (no duplicates) payment amount. For example, if the amounts are 5000, 5000, 3000, 2000, the answer is 3000, not 5000.
 
-**Data** (`payments`): the amounts are 5000, 3000, 2000, 5000, 2000, 2000, 1000. The distinct values are 5000, 3000, 2000, 1000, so the answer is **3000**.
+**Data:**
+
+`payments`
+
+| id | amount |
+| --- | --- |
+| 1 | 5000.00 |
+| 2 | 3000.00 |
+| 3 | 2000.00 |
+| 4 | 5000.00 |
+| 5 | 2000.00 |
+| 6 | 2000.00 |
+| 7 | 1000.00 |
+
+The distinct values are 5000, 3000, 2000, 1000, so the answer is **3000**.
 
 ```sql
 -- WRONG: returns the top TWO rows, not the second value
@@ -188,7 +289,26 @@ Why the first way is wrong: `DISTINCT *` removes nothing, because every row is a
 
 Task: the merchant(s) (one **or more**) with the highest successful total.
 
-**Data** (`payments`): `success` payments only. The totals are tied: Toko Andi 5000 + 2000 = 7000, Toko Budi 5000 + 2000 = 7000.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Andi |
+| 2 | Toko Budi |
+| 3 | Toko Citra |
+
+`payments`
+
+| id | merchant_id | amount | status |
+| --- | --- | --- | --- |
+| 1 | 1 | 5000.00 | success |
+| 3 | 1 | 2000.00 | success |
+| 4 | 2 | 5000.00 | success |
+| 6 | 2 | 2000.00 | success |
+
+Only `success` payments count. The totals are tied: Toko Andi 5000 + 2000 = 7000, Toko Budi 5000 + 2000 = 7000.
 
 ```sql
 -- not quite right: if two merchants have the same total, one gets cut off
@@ -221,7 +341,19 @@ Another way: `RANK() OVER (ORDER BY total DESC) = 1`.
 
 Examples: "the 2 largest payments of each merchant" or "the last payment of each customer".
 
-**Data:** in `payments`, merchant 1 has id 1 = 5000, id 2 = 3000, id 3 = 2000, and id 7 = 1000. Merchant 2 has id 4 = 5000, id 5 = 2000, and id 6 = 2000.
+**Data:**
+
+`payments`
+
+| id | merchant_id | customer_id | amount | created_at |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | 1 | 5000.00 | 2026-01-05 09:00:00 |
+| 2 | 1 | 2 | 3000.00 | 2026-01-20 14:00:00 |
+| 3 | 1 | 1 | 2000.00 | 2026-03-02 10:00:00 |
+| 4 | 2 | 2 | 5000.00 | 2026-03-10 08:00:00 |
+| 5 | 2 | 4 | 2000.00 | 2026-03-15 11:00:00 |
+| 6 | 2 | 1 | 2000.00 | 2026-03-20 16:00:00 |
+| 7 | 1 | 2 | 1000.00 | 2026-03-31 10:00:00 |
 
 ```sql
 -- the 2 largest payments per merchant
@@ -262,7 +394,30 @@ How: number the rows in each group with `ROW_NUMBER`, then keep the numbers you 
 
 Task: customers who have **never** paid.
 
-**Data:** `customers` holds Ani (id 1), Beni (id 2), Caca (id 3), and Dodi (id 4). In `payments`, Ani has 3 successful payments, Beni has 1 success, 1 failure, and 1 pending, Dodi has only 1 failed payment, and Caca has never paid.
+**Data:**
+
+`customers`
+
+| id | name |
+| --- | --- |
+| 1 | Ani |
+| 2 | Beni |
+| 3 | Caca |
+| 4 | Dodi |
+
+`payments`
+
+| id | customer_id | status |
+| --- | --- | --- |
+| 1 | 1 | success |
+| 2 | 2 | failed |
+| 3 | 1 | success |
+| 4 | 2 | success |
+| 5 | 4 | failed |
+| 6 | 1 | success |
+| 7 | 2 | pending |
+
+Caca (id 3) has never paid, and the only payment from Dodi (id 4) failed.
 
 ```sql
 -- customers who have never paid
@@ -296,7 +451,16 @@ To see the `NOT IN` trap, say there is one more payment with a NULL `customer_id
 
 First, remember: `%` means "any text, possibly empty". So `'%ayam%'` = contains the word "ayam" anywhere.
 
-**Data:** the `menus` table holds ayam goreng, nasi ayam, soto ayam kampung, and es teh manis.
+**Data:**
+
+`menus`
+
+| name |
+| --- |
+| ayam goreng |
+| nasi ayam |
+| soto ayam kampung |
+| es teh manis |
 
 ```sql
 -- '%ayam%' already covers 'ayam%' and '%ayam'
@@ -331,6 +495,18 @@ Remember De Morgan's law: the opposite of `A OR B` is `NOT A AND NOT B`.
 
 A **running total** is a total that keeps growing from row to row. The **difference** is this row's value minus the previous row's value (`LAG`).
 
+**Data:**
+
+`orders`
+
+| id | user_id | status | total_amount | ordered_at |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | PAID | 100.00 | 2026-03-01 09:00:00 |
+| 2 | 1 | PAID | 50.00 | 2026-03-05 10:00:00 |
+| 3 | 2 | PENDING | 75.00 | 2026-03-02 11:00:00 |
+| 4 | 1 | PAID | 120.00 | 2026-03-08 13:00:00 |
+| 5 | 2 | PAID | 30.00 | 2026-03-09 15:00:00 |
+
 ```sql
 -- running total and difference of PAID orders per user, by time
 SELECT id, user_id, ordered_at, total_amount,
@@ -359,7 +535,21 @@ Add `id` to the window's `ORDER BY` so rows with the same time are not summed to
 
 An example report of successful payment totals per month:
 
-**Data:** `success` payments happened in January (5000) and March (2000, 5000, 2000). There are no payments in February.
+**Data:**
+
+`payments`
+
+| id | amount | status | created_at |
+| --- | --- | --- | --- |
+| 1 | 5000.00 | success | 2026-01-05 09:00:00 |
+| 2 | 3000.00 | failed | 2026-01-20 14:00:00 |
+| 3 | 2000.00 | success | 2026-03-02 10:00:00 |
+| 4 | 5000.00 | success | 2026-03-10 08:00:00 |
+| 5 | 2000.00 | failed | 2026-03-15 11:00:00 |
+| 6 | 2000.00 | success | 2026-03-20 16:00:00 |
+| 7 | 1000.00 | pending | 2026-03-31 10:00:00 |
+
+`success` payments happened in January (5000) and March (2000, 5000, 2000). There are no payments in February.
 
 ```sql
 -- total per month
@@ -383,7 +573,21 @@ February (`2026-02`) is missing from the result, although a chart should show it
 
 Two ways to write a date filter that give the same result but run at different speeds:
 
-**Data:** in `payments`, the March payments are id 3 (March 2), 4 (March 10), 5 (March 15), 6 (March 20), and 7 (March 31 at 10:00).
+**Data:**
+
+`payments`
+
+| id | created_at |
+| --- | --- |
+| 1 | 2026-01-05 09:00:00 |
+| 2 | 2026-01-20 14:00:00 |
+| 3 | 2026-03-02 10:00:00 |
+| 4 | 2026-03-10 08:00:00 |
+| 5 | 2026-03-15 11:00:00 |
+| 6 | 2026-03-20 16:00:00 |
+| 7 | 2026-03-31 10:00:00 |
+
+The March payments are id 3 to 7. Id 7 happened on March 31 at 10:00.
 
 ```sql
 -- slow: function on the column
@@ -409,7 +613,26 @@ When grouping data per merchant, write the `GROUP BY` like this:
 GROUP BY m.id, m.name   -- group by the unique id, not by name
 ```
 
-Example: `merchants` holds id 1 = Toko Maju, id 2 = Toko Maju (a different shop that happens to have the same name), and id 3 = Toko Sinar. In `payments`, merchant 1 has 2 payments, and merchants 2 and 3 have 1 each.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Maju |
+| 2 | Toko Maju |
+| 3 | Toko Sinar |
+
+`payments`
+
+| id | merchant_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 2 |
+| 4 | 3 |
+
+Merchants 1 and 2 are two different shops that happen to have the same name.
 
 ```sql
 -- number of payments per merchant
@@ -435,7 +658,25 @@ If you group by name, two different merchants that happen to share a name are **
 
 Example: total stock per category, including categories with no products yet.
 
-**Data:** `categories` holds Minuman, Makanan, and Snack. `products` holds Kopi (Minuman, stock 10), Teh (Minuman, stock 20), and Roti (Makanan, stock 5). Snack has no products yet.
+**Data:**
+
+`categories`
+
+| id | name |
+| --- | --- |
+| 1 | Minuman |
+| 2 | Makanan |
+| 3 | Snack |
+
+`products`
+
+| id | name | category_id | stock |
+| --- | --- | --- | --- |
+| 1 | Kopi | 1 | 10 |
+| 2 | Teh | 1 | 20 |
+| 3 | Roti | 2 | 5 |
+
+Snack (id 3) has no products yet.
 
 ```sql
 -- total stock per category; empty categories get 0, not NULL
@@ -481,7 +722,15 @@ Column order: columns compared with `=` go first, columns used with a range (`>=
 
 **Atomic** means one step that cannot be interrupted halfway.
 
-**Data:** in `merchants`, Toko Andi (id 1) has a balance of 1200 and Toko Budi (id 2) has 300.
+**Data:**
+
+`merchants`
+
+| id | name | balance |
+| --- | --- | --- |
+| 1 | Toko Andi | 1200 |
+| 2 | Toko Budi | 300 |
+| 3 | Toko Citra | 0 |
 
 ```sql
 -- take 500 from the balance only if enough, in one statement
@@ -504,7 +753,13 @@ Do not read the balance into the application, calculate in code, then write the 
 
 **Upsert** = insert if it does not exist, update if it does. Example: counting product views per day.
 
-**Data:** say today is `2026-03-10`, and `product_views` holds just one row: product 1, date 2026-03-10, `views` 4.
+**Data:** say today is `2026-03-10`.
+
+`product_views`
+
+| product_id | view_date | views |
+| --- | --- | --- |
+| 1 | 2026-03-10 | 4 |
 
 ```sql
 -- add 1 view for today; create the row if it is not there yet
@@ -547,6 +802,8 @@ LIMIT 20;
 
 For the third query (ordered by `created_at`), say the data looks like this. Three rows have exactly the same time (10:00):
 
+`payments`
+
 | id | created_at |
 | --- | --- |
 | 529 | 2026-03-01 09:00:00 |
@@ -569,7 +826,19 @@ The downside of keyset: it cannot jump straight to a specific page (for example 
 
 Two ways to check whether user 5 has any order:
 
-**Data:** in `orders`, user 1 has 3 orders, user 2 has 2 orders, and user 5 has none.
+**Data:**
+
+`orders`
+
+| id | user_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 2 |
+| 4 | 1 |
+| 5 | 2 |
+
+User 1 has 3 orders, user 2 has 2 orders, and user 5 has none.
 
 ```sql
 -- reads every matching row just to know whether it is > 0
@@ -594,7 +863,9 @@ If all you need to know is "is there any", do not use `COUNT(*)`. `COUNT(*)` cou
 
 An example of cleaning up repeated emails in the `guestbooks` table:
 
-**Data** (`guestbooks`):
+**Data:**
+
+`guestbooks`
 
 | id | email |
 | --- | --- |

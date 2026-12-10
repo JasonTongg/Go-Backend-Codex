@@ -4,7 +4,29 @@ Kumpulan trik query yang muncul dari latihan soal. Banyak di antaranya adalah **
 
 Soal: tampilkan setiap merchant **termasuk yang belum punya payment**, beserta jumlah payment-nya.
 
-**Data:** `merchants` berisi Toko Andi, Toko Budi, dan Toko Citra. Di `payments`, Toko Andi punya 4 payment, Toko Budi 3, dan Toko Citra belum punya sama sekali.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Andi |
+| 2 | Toko Budi |
+| 3 | Toko Citra |
+
+`payments`
+
+| id | merchant_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 1 |
+| 4 | 2 |
+| 5 | 2 |
+| 6 | 2 |
+| 7 | 1 |
+
+Toko Citra (id 3) belum punya payment sama sekali.
 
 ```sql
 -- SALAH: INNER JOIN membuang merchant tanpa payment
@@ -42,7 +64,17 @@ Trik: tabel yang semua barisnya harus muncul ditaruh di **kiri** `LEFT JOIN`, la
 
 Soal: jumlah order **PAID** per user. User yang tidak punya order PAID tetap tampil dengan angka 0.
 
-**Data:** `users` berisi Ani (id 1), Beni (id 2), dan Caca (id 3). Isi `orders`:
+**Data:**
+
+`users`
+
+| id | name |
+| --- | --- |
+| 1 | Ani |
+| 2 | Beni |
+| 3 | Caca |
+
+`orders`
 
 | id | user_id | status |
 | --- | --- | --- |
@@ -72,7 +104,26 @@ Kalau `o.status = 'PAID'` dipindah ke `WHERE`, user tanpa order PAID **hilang** 
 
 Hal yang sama berlaku untuk join berantai (join lebih dari dua tabel):
 
-**Data tambahan:** `products` berisi Kopi, Teh, dan Roti. Di `order_details`, Kopi dibeli 2 di order 1 (PAID) dan 5 di order 3 (masih `PENDING`). Teh dibeli 1 di order 2 dan 3 di order 5 (keduanya PAID). Roti belum pernah dibeli.
+**Data:** `orders` sama seperti di atas, ditambah:
+
+`products`
+
+| id | name |
+| --- | --- |
+| 1 | Kopi |
+| 2 | Teh |
+| 3 | Roti |
+
+`order_details`
+
+| order_id | product_id | quantity |
+| --- | --- | --- |
+| 1 | 1 | 2 |
+| 3 | 1 | 5 |
+| 2 | 2 | 1 |
+| 5 | 2 | 3 |
+
+Order 3 masih `PENDING`, order lainnya PAID. Roti belum pernah dibeli.
 
 ```sql
 -- jumlah terjual per produk, hanya dari order PAID, produk yang belum terjual tetap 0
@@ -91,7 +142,29 @@ Di query ini ada jebakan tambahan. `od.quantity` dari order yang **bukan** PAID 
 
 **Conditional aggregation** artinya menghitung dengan syarat di dalam fungsi agregat. Dengan cara ini, satu query bisa menghasilkan banyak angka sekaligus, misalnya jumlah payment sukses dan gagal per merchant.
 
-**Data:** di `payments`, Toko Andi punya 5000 (success), 3000 (failed), 2000 (success), dan 1000 (pending). Toko Budi punya 5000 (success), 2000 (failed), dan 2000 (success). Toko Citra belum punya payment.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Andi |
+| 2 | Toko Budi |
+| 3 | Toko Citra |
+
+`payments`
+
+| id | merchant_id | amount | status |
+| --- | --- | --- | --- |
+| 1 | 1 | 5000.00 | success |
+| 2 | 1 | 3000.00 | failed |
+| 3 | 1 | 2000.00 | success |
+| 4 | 2 | 5000.00 | success |
+| 5 | 2 | 2000.00 | failed |
+| 6 | 2 | 2000.00 | success |
+| 7 | 1 | 1000.00 | pending |
+
+Toko Citra (id 3) belum punya payment.
 
 ```sql
 -- total, sukses, gagal, nominal, dan rasio sukses per merchant
@@ -130,7 +203,21 @@ Perhatikan: soal "total **nominal** sukses per merchant" butuh `SUM(p.amount)`, 
 
 Query ini menghitung jumlah payment per status sekaligus persentasenya dari seluruh payment.
 
-**Data:** `payments` berisi 7 payment: 4 `success`, 2 `failed`, dan 1 `pending`.
+**Data:**
+
+`payments`
+
+| id | status |
+| --- | --- |
+| 1 | success |
+| 2 | failed |
+| 3 | success |
+| 4 | success |
+| 5 | failed |
+| 6 | success |
+| 7 | pending |
+
+Totalnya 7 payment: 4 `success`, 2 `failed`, dan 1 `pending`.
 
 ```sql
 -- jumlah payment per status dan persentasenya dari total
@@ -159,7 +246,21 @@ Tanpa window function, total keseluruhan harus diambil dengan subquery: `COUNT(*
 
 Soal: nominal payment **distinct** (tanpa duplikat) tertinggi kedua. Misalnya nominalnya 5000, 5000, 3000, 2000. Jawabannya 3000, bukan 5000.
 
-**Data** (`payments`): nominalnya 5000, 3000, 2000, 5000, 2000, 2000, 1000. Nilai distinct-nya 5000, 3000, 2000, 1000, jadi jawabannya **3000**.
+**Data:**
+
+`payments`
+
+| id | amount |
+| --- | --- |
+| 1 | 5000.00 |
+| 2 | 3000.00 |
+| 3 | 2000.00 |
+| 4 | 5000.00 |
+| 5 | 2000.00 |
+| 6 | 2000.00 |
+| 7 | 1000.00 |
+
+Nilai distinct-nya 5000, 3000, 2000, 1000, jadi jawabannya **3000**.
 
 ```sql
 -- SALAH: mengembalikan DUA baris teratas, bukan nilai kedua
@@ -188,7 +289,26 @@ Kenapa cara pertama salah: `DISTINCT *` tidak menghapus apa pun, karena setiap b
 
 Soal: merchant (satu **atau lebih**) dengan total sukses tertinggi.
 
-**Data** (`payments`): payment `success` saja. Totalnya seri: Toko Andi 5000 + 2000 = 7000, Toko Budi 5000 + 2000 = 7000.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Andi |
+| 2 | Toko Budi |
+| 3 | Toko Citra |
+
+`payments`
+
+| id | merchant_id | amount | status |
+| --- | --- | --- | --- |
+| 1 | 1 | 5000.00 | success |
+| 3 | 1 | 2000.00 | success |
+| 4 | 2 | 5000.00 | success |
+| 6 | 2 | 2000.00 | success |
+
+Hanya payment `success` yang dihitung. Totalnya seri: Toko Andi 5000 + 2000 = 7000, Toko Budi 5000 + 2000 = 7000.
 
 ```sql
 -- kurang tepat: kalau ada dua merchant dengan total sama, satu terpotong
@@ -221,7 +341,19 @@ Cara lain: `RANK() OVER (ORDER BY total DESC) = 1`.
 
 Contoh: "2 payment terbesar di setiap merchant" atau "payment terakhir setiap customer".
 
-**Data:** di `payments`, merchant 1 punya id 1 = 5000, id 2 = 3000, id 3 = 2000, dan id 7 = 1000. Merchant 2 punya id 4 = 5000, id 5 = 2000, dan id 6 = 2000.
+**Data:**
+
+`payments`
+
+| id | merchant_id | customer_id | amount | created_at |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | 1 | 5000.00 | 2026-01-05 09:00:00 |
+| 2 | 1 | 2 | 3000.00 | 2026-01-20 14:00:00 |
+| 3 | 1 | 1 | 2000.00 | 2026-03-02 10:00:00 |
+| 4 | 2 | 2 | 5000.00 | 2026-03-10 08:00:00 |
+| 5 | 2 | 4 | 2000.00 | 2026-03-15 11:00:00 |
+| 6 | 2 | 1 | 2000.00 | 2026-03-20 16:00:00 |
+| 7 | 1 | 2 | 1000.00 | 2026-03-31 10:00:00 |
 
 ```sql
 -- 2 payment terbesar per merchant
@@ -262,7 +394,30 @@ Caranya: beri nomor urut di setiap kelompok dengan `ROW_NUMBER`, lalu ambil nomo
 
 Soal: customer yang **belum pernah** bayar.
 
-**Data:** `customers` berisi Ani (id 1), Beni (id 2), Caca (id 3), dan Dodi (id 4). Di `payments`, Ani punya 3 payment sukses, Beni punya 1 sukses, 1 gagal, dan 1 pending, Dodi hanya punya 1 yang gagal, dan Caca belum pernah bayar.
+**Data:**
+
+`customers`
+
+| id | name |
+| --- | --- |
+| 1 | Ani |
+| 2 | Beni |
+| 3 | Caca |
+| 4 | Dodi |
+
+`payments`
+
+| id | customer_id | status |
+| --- | --- | --- |
+| 1 | 1 | success |
+| 2 | 2 | failed |
+| 3 | 1 | success |
+| 4 | 2 | success |
+| 5 | 4 | failed |
+| 6 | 1 | success |
+| 7 | 2 | pending |
+
+Caca (id 3) belum pernah bayar, dan satu-satunya payment Dodi (id 4) gagal.
 
 ```sql
 -- customer yang belum pernah bayar
@@ -296,7 +451,16 @@ Untuk melihat jebakan `NOT IN`, misalkan ada satu payment lagi dengan `customer_
 
 Ingat dulu: `%` artinya "teks apa saja, boleh kosong". Jadi `'%ayam%'` = mengandung kata "ayam" di mana saja.
 
-**Data:** tabel `menus` berisi ayam goreng, nasi ayam, soto ayam kampung, dan es teh manis.
+**Data:**
+
+`menus`
+
+| name |
+| --- |
+| ayam goreng |
+| nasi ayam |
+| soto ayam kampung |
+| es teh manis |
 
 ```sql
 -- '%ayam%' sudah mencakup 'ayam%' dan '%ayam'
@@ -331,6 +495,18 @@ Ingat hukum De Morgan: kebalikan dari `A OR B` adalah `NOT A AND NOT B`.
 
 **Running total** = total yang terus bertambah dari baris ke baris. **Selisih** = nilai baris ini dikurangi nilai baris sebelumnya (`LAG`).
 
+**Data:**
+
+`orders`
+
+| id | user_id | status | total_amount | ordered_at |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | PAID | 100.00 | 2026-03-01 09:00:00 |
+| 2 | 1 | PAID | 50.00 | 2026-03-05 10:00:00 |
+| 3 | 2 | PENDING | 75.00 | 2026-03-02 11:00:00 |
+| 4 | 1 | PAID | 120.00 | 2026-03-08 13:00:00 |
+| 5 | 2 | PAID | 30.00 | 2026-03-09 15:00:00 |
+
 ```sql
 -- running total dan selisih order PAID per user, urut waktu
 SELECT id, user_id, ordered_at, total_amount,
@@ -359,7 +535,21 @@ Tambahkan `id` di `ORDER BY` window supaya baris dengan waktu yang sama tidak di
 
 Contoh laporan total payment sukses per bulan:
 
-**Data:** payment `success` ada di Januari (5000) dan Maret (2000, 5000, 2000). Di Februari tidak ada payment.
+**Data:**
+
+`payments`
+
+| id | amount | status | created_at |
+| --- | --- | --- | --- |
+| 1 | 5000.00 | success | 2026-01-05 09:00:00 |
+| 2 | 3000.00 | failed | 2026-01-20 14:00:00 |
+| 3 | 2000.00 | success | 2026-03-02 10:00:00 |
+| 4 | 5000.00 | success | 2026-03-10 08:00:00 |
+| 5 | 2000.00 | failed | 2026-03-15 11:00:00 |
+| 6 | 2000.00 | success | 2026-03-20 16:00:00 |
+| 7 | 1000.00 | pending | 2026-03-31 10:00:00 |
+
+Payment `success` ada di Januari (5000) dan Maret (2000, 5000, 2000). Di Februari tidak ada payment.
 
 ```sql
 -- total per bulan
@@ -383,7 +573,21 @@ Februari (`2026-02`) tidak ada di hasil, padahal di grafik seharusnya muncul seb
 
 Dua cara menulis filter tanggal yang hasilnya sama, tapi kecepatannya berbeda:
 
-**Data:** di `payments`, payment bulan Maret adalah id 3 (2 Maret), 4 (10 Maret), 5 (15 Maret), 6 (20 Maret), dan 7 (31 Maret jam 10:00).
+**Data:**
+
+`payments`
+
+| id | created_at |
+| --- | --- |
+| 1 | 2026-01-05 09:00:00 |
+| 2 | 2026-01-20 14:00:00 |
+| 3 | 2026-03-02 10:00:00 |
+| 4 | 2026-03-10 08:00:00 |
+| 5 | 2026-03-15 11:00:00 |
+| 6 | 2026-03-20 16:00:00 |
+| 7 | 2026-03-31 10:00:00 |
+
+Payment bulan Maret adalah id 3 sampai 7. Id 7 terjadi tanggal 31 Maret jam 10:00.
 
 ```sql
 -- lambat: fungsi di kolom
@@ -409,7 +613,26 @@ Saat mengelompokkan data per merchant, tulis `GROUP BY` seperti ini:
 GROUP BY m.id, m.name   -- kelompokkan per id yang unik, bukan per nama
 ```
 
-Contoh: `merchants` berisi id 1 = Toko Maju, id 2 = Toko Maju (toko lain yang kebetulan namanya sama), dan id 3 = Toko Sinar. Di `payments`, merchant 1 punya 2 payment, merchant 2 dan 3 masing-masing 1.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Maju |
+| 2 | Toko Maju |
+| 3 | Toko Sinar |
+
+`payments`
+
+| id | merchant_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 2 |
+| 4 | 3 |
+
+Merchant 1 dan 2 adalah dua toko berbeda yang kebetulan namanya sama.
 
 ```sql
 -- jumlah payment per merchant
@@ -435,7 +658,25 @@ Kalau grouping memakai nama, dua merchant berbeda yang kebetulan namanya sama ak
 
 Contoh: total stok per kategori, termasuk kategori yang belum punya produk.
 
-**Data:** `categories` berisi Minuman, Makanan, dan Snack. `products` berisi Kopi (Minuman, stok 10), Teh (Minuman, stok 20), dan Roti (Makanan, stok 5). Snack belum punya produk.
+**Data:**
+
+`categories`
+
+| id | name |
+| --- | --- |
+| 1 | Minuman |
+| 2 | Makanan |
+| 3 | Snack |
+
+`products`
+
+| id | name | category_id | stock |
+| --- | --- | --- | --- |
+| 1 | Kopi | 1 | 10 |
+| 2 | Teh | 1 | 20 |
+| 3 | Roti | 2 | 5 |
+
+Snack (id 3) belum punya produk.
 
 ```sql
 -- total stok per kategori, kategori kosong dapat 0, bukan NULL
@@ -481,7 +722,15 @@ Urutan kolom: yang dibandingkan dengan `=` di depan, yang memakai rentang (`>=`)
 
 **Atomic** artinya satu langkah yang tidak bisa disela di tengah jalan.
 
-**Data:** di `merchants`, saldo Toko Andi (id 1) 1200 dan saldo Toko Budi (id 2) 300.
+**Data:**
+
+`merchants`
+
+| id | name | balance |
+| --- | --- | --- |
+| 1 | Toko Andi | 1200 |
+| 2 | Toko Budi | 300 |
+| 3 | Toko Citra | 0 |
 
 ```sql
 -- potong saldo 500 hanya jika cukup, dalam satu perintah
@@ -504,7 +753,13 @@ Jangan membaca saldo ke aplikasi, menghitung di kode, lalu menulis angka hasilny
 
 **Upsert** = insert kalau belum ada, update kalau sudah ada. Contoh: menghitung jumlah view produk per hari.
 
-**Data:** misalkan hari ini `2026-03-10`, dan `product_views` baru berisi satu baris: produk 1, tanggal 2026-03-10, `views` 4.
+**Data:** misalkan hari ini `2026-03-10`.
+
+`product_views`
+
+| product_id | view_date | views |
+| --- | --- | --- |
+| 1 | 2026-03-10 | 4 |
 
 ```sql
 -- tambah 1 view produk hari ini, buat baris baru kalau belum ada
@@ -547,6 +802,8 @@ LIMIT 20;
 
 Untuk query ketiga (urut `created_at`), misalkan datanya seperti ini. Tiga baris punya waktu yang sama persis (10:00):
 
+`payments`
+
 | id | created_at |
 | --- | --- |
 | 529 | 2026-03-01 09:00:00 |
@@ -569,7 +826,19 @@ Kekurangan keyset: tidak bisa loncat langsung ke halaman tertentu (misalnya hala
 
 Dua cara mengecek apakah user 5 punya order:
 
-**Data:** di `orders`, user 1 punya 3 order, user 2 punya 2 order, dan user 5 tidak punya order.
+**Data:**
+
+`orders`
+
+| id | user_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 2 |
+| 4 | 1 |
+| 5 | 2 |
+
+User 1 punya 3 order, user 2 punya 2 order, dan user 5 tidak punya order.
 
 ```sql
 -- membaca semua baris yang cocok hanya untuk tahu > 0
@@ -594,7 +863,9 @@ Kalau yang ingin diketahui hanya "ada atau tidak", jangan pakai `COUNT(*)`. `COU
 
 Contoh membersihkan email ganda di tabel `guestbooks`:
 
-**Data** (`guestbooks`):
+**Data:**
+
+`guestbooks`
 
 | id | email |
 | --- | --- |

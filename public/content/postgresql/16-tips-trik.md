@@ -8,7 +8,28 @@ Setiap trik dilengkapi contoh **Data** (isi tabel) dan **Hasil** query-nya, dibu
 
 **Masalahnya:** kita ingin daftar **semua** merchant beserta jumlah payment-nya, termasuk merchant yang belum punya payment sama sekali (jumlahnya 0).
 
-**Data:** `merchants`: 1 = Toko Budi, 2 = Kopi Sari, 3 = Warung Ani. `payments`: Toko Budi dan Kopi Sari masing-masing punya 3 payment, Warung Ani belum punya.
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Budi |
+| 2 | Kopi Sari |
+| 3 | Warung Ani |
+
+`payments`
+
+| id | merchant_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 1 |
+| 3 | 1 |
+| 4 | 2 |
+| 5 | 2 |
+| 6 | 2 |
+
+Warung Ani belum punya payment.
 
 ```sql
 -- semua merchant + jumlah payment-nya (0 kalau belum ada)
@@ -39,7 +60,17 @@ Di PostgreSQL, `GROUP BY m.id` sudah cukup walaupun `m.name` ikut di-`SELECT`. A
 
 **Masalahnya:** dalam satu query, kita ingin tahu total payment, jumlah yang sukses, jumlah yang gagal, nominal sukses, dan persentase sukses per merchant.
 
-**Data:** `merchants`: 1 = Toko Budi, 2 = Kopi Sari, 3 = Warung Ani (belum punya payment). Isi `payments`:
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Budi |
+| 2 | Kopi Sari |
+| 3 | Warung Ani |
+
+`payments`
 
 | id | merchant_id | amount | status |
 | --- | --- | --- | --- |
@@ -82,7 +113,18 @@ Warung Ani tidak punya payment, jadi persentasenya `NULL` (berkat `NULLIF`), buk
 
 **Masalahnya:** query persentase hasilnya selalu 0 (atau 100), padahal datanya jelas tidak begitu.
 
-**Data:** `payments` berisi 6 baris: 4 `success`, 1 `failed`, 1 `pending`.
+**Data:**
+
+`payments`
+
+| id | status |
+| --- | --- |
+| 1 | success |
+| 2 | failed |
+| 3 | success |
+| 4 | success |
+| 5 | success |
+| 6 | pending |
 
 ```sql
 SELECT COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) * 100 FROM payments;          -- selalu 0 atau 100
@@ -109,7 +151,20 @@ Solusinya: kalikan dengan `100.0` **di depan** (supaya angkanya jadi desimal seb
 
 **Masalahnya:** kita ingin jumlah payment per status, sekaligus persentasenya terhadap semua payment.
 
-**Data:** payments yang sama dengan trik 3: 4 `success`, 1 `failed`, 1 `pending`.
+**Data:**
+
+`payments`
+
+| id | status |
+| --- | --- |
+| 1 | success |
+| 2 | failed |
+| 3 | success |
+| 4 | success |
+| 5 | success |
+| 6 | pending |
+
+Sama dengan trik 3.
 
 ```sql
 -- jumlah payment per status + persentasenya dari semua payment
@@ -135,7 +190,9 @@ Setiap baris dibagi dengan total semua payment, yaitu 6.
 
 **Masalahnya:** kita ingin payment **terakhir** dari setiap customer, satu baris per customer.
 
-**Data:** `payments` (kolom lain tidak ditampilkan):
+**Data:**
+
+`payments` (kolom lain tidak ditampilkan)
 
 | id | customer_id | created_at |
 | --- | --- | --- |
@@ -170,7 +227,17 @@ Ini lebih singkat daripada `ROW_NUMBER()` + CTE. Tapi `DISTINCT ON` hanya bisa a
 
 **Masalahnya:** (a) kita ingin nominal tertinggi **kedua**, dan (b) kita ingin merchant dengan total tertinggi, tapi kalau ada dua merchant yang totalnya sama-sama tertinggi, keduanya harus muncul.
 
-**Data:** `merchants`: 1 = Toko Budi, 2 = Kopi Sari, 3 = Warung Ani. Isi `payments`:
+**Data:**
+
+`merchants`
+
+| id | name |
+| --- | --- |
+| 1 | Toko Budi |
+| 2 | Kopi Sari |
+| 3 | Warung Ani |
+
+`payments`
 
 | id | merchant_id | amount | status |
 | --- | --- | --- | --- |
@@ -214,7 +281,32 @@ Di MySQL, kasus (b) harus memakai subquery `= (SELECT MAX(...))` atau `RANK()`.
 
 **Masalahnya:** setelah `INSERT`/`UPDATE`/`DELETE`, kita sering butuh data hasilnya (id baru, sisa stok, baris yang dihapus). Di MySQL, itu biasanya butuh query `SELECT` tambahan.
 
-**Data:** `orders` berisi 3 baris (id 1–3). `products`: Keripik (id 1) stoknya 5. `email_queue` berisi 3 email: andi@mail.com, bela@mail.com, cici@mail.com.
+**Data:**
+
+`orders`
+
+| id | user_id | status | total_amount |
+| --- | --- | --- | --- |
+| 1 | 1 | PAID | 150000 |
+| 2 | 1 | PAID | 80000 |
+| 3 | 2 | PENDING | 200000 |
+
+`products`
+
+| id | name | stock |
+| --- | --- | --- |
+| 1 | Keripik | 5 |
+| 2 | Mouse | 3 |
+| 3 | Teh Botol | 10 |
+| 4 | Roti | 0 |
+
+`email_queue`
+
+| id | to_email |
+| --- | --- |
+| 1 | andi@mail.com |
+| 2 | bela@mail.com |
+| 3 | cici@mail.com |
 
 Di PostgreSQL, tambahkan `RETURNING` di akhir perintah, dan hasilnya langsung dikembalikan:
 
@@ -254,7 +346,22 @@ Contoh 3 mengembalikan ketiga baris yang dihapus (id 1, 2, 3 beserta email-nya),
 
 **Upsert** artinya "insert, tapi kalau datanya sudah ada, update saja". Contoh: hitung jumlah view produk per hari. Kalau baris hari ini belum ada, buat baru. Kalau sudah ada, tambah 1.
 
-**Data:** anggap hari ini `2026-03-10`. `product_views` sudah punya baris produk 1 untuk hari ini dengan `views` = 4. `categories` sudah berisi Makanan dan Minuman.
+**Data:**
+
+`product_views`
+
+| product_id | view_date | views |
+| --- | --- | --- |
+| 1 | 2026-03-10 | 4 |
+
+`categories`
+
+| id | name |
+| --- | --- |
+| 1 | Makanan |
+| 2 | Minuman |
+
+Anggap hari ini `2026-03-10`.
 
 ```sql
 -- tambah 1 view hari ini, atau buat barisnya kalau belum ada
@@ -286,7 +393,21 @@ Query kedua tidak mengubah apa-apa, karena `Makanan` sudah ada. Tidak ada error,
 
 **Masalahnya:** di MySQL (dengan collation default), `'mouse'` dan `'Mouse'` dianggap sama. Di PostgreSQL **tidak**. Perbandingan teks membedakan huruf besar dan kecil.
 
-**Data:** `products`: Mouse, Mouse Pad, Keyboard. `users`: satu user dengan email `Jason@Mail.com`.
+**Data:**
+
+`products`
+
+| id | name |
+| --- | --- |
+| 1 | Mouse |
+| 2 | Mouse Pad |
+| 3 | Keyboard |
+
+`users`
+
+| id | email |
+| --- | --- |
+| 1 | Jason@Mail.com |
 
 ```sql
 WHERE name = 'mouse'            -- tidak cocok dengan 'Mouse'
@@ -311,7 +432,16 @@ WHERE lower(email) = lower($1)  -- dengan index: CREATE INDEX ... ON users (lowe
 
 **Masalahnya:** di MySQL, `"Makanan"` bisa dipakai sebagai teks. Di PostgreSQL, tanda kutip ganda artinya **nama kolom atau tabel**, bukan teks.
 
-**Data:** `products`: Keripik (Makanan), Mouse (Elektronik), Teh Botol (Minuman), Roti (Makanan).
+**Data:**
+
+`products`
+
+| id | name | category |
+| --- | --- | --- |
+| 1 | Keripik | Makanan |
+| 2 | Mouse | Elektronik |
+| 3 | Teh Botol | Minuman |
+| 4 | Roti | Makanan |
 
 ```sql
 SELECT * FROM products WHERE category = "Makanan";   -- SALAH: dibaca sebagai nama kolom
@@ -334,7 +464,26 @@ Jebakan terkait: jangan membuat tabel dengan nama berhuruf besar di dalam tanda 
 
 **Masalahnya:** kita ingin customer yang **belum pernah** punya payment.
 
-**Data:** `customers`: 1 = Andi, 2 = Bela, 3 = Cici. `payments` hanya berisi `customer_id` 1 dan 2.
+**Data:**
+
+`customers`
+
+| id | name |
+| --- | --- |
+| 1 | Andi |
+| 2 | Bela |
+| 3 | Cici |
+
+`payments`
+
+| id | customer_id |
+| --- | --- |
+| 1 | 1 |
+| 2 | 2 |
+| 3 | 1 |
+| 4 | 2 |
+| 5 | 1 |
+| 6 | 2 |
 
 ```sql
 -- customer yang belum pernah punya payment
@@ -364,7 +513,17 @@ Sama dengan MySQL: selalu pilih `NOT EXISTS`, jangan `NOT IN (SELECT ...)`. Kala
 
 **Masalahnya:** kita ingin semua user beserta jumlah order `PAID`-nya, termasuk user yang belum punya order `PAID` (jumlahnya 0).
 
-**Data:** `users`: 1 = Andi, 2 = Bela, 3 = Cici. Isi `orders`:
+**Data:**
+
+`users`
+
+| id | name |
+| --- | --- |
+| 1 | Andi |
+| 2 | Bela |
+| 3 | Cici |
+
+`orders`
 
 | id | user_id | status |
 | --- | --- | --- |
@@ -398,7 +557,9 @@ Sama dengan MySQL: syarat untuk tabel kanan (`o.status = 'PAID'`) harus ditulis 
 
 Solusinya: buat dulu daftar **semua** tanggal dengan `generate_series`, lalu `LEFT JOIN` ke payment. Tanggal tanpa payment tetap muncul dengan revenue 0.
 
-**Data:** `payments`:
+**Data:**
+
+`payments`
 
 | amount | status | created_at |
 | --- | --- | --- |
@@ -437,7 +598,9 @@ Tanggal 2 dan 5 tetap muncul dengan 0. Tanggal 4 hanya 30000, karena payment 200
 
 **Masalahnya:** kita ingin total payment per bulan.
 
-**Data:** payments dari Januari sampai Maret:
+**Data:**
+
+`payments`
 
 | id | amount | status | created_at |
 | --- | --- | --- | --- |
@@ -471,6 +634,17 @@ Februari tidak muncul, karena satu-satunya payment di bulan itu `failed`. Kalau 
 
 **Masalahnya:** saat mengurutkan harga dari yang termahal, produk yang harganya kosong (`NULL`) malah muncul paling atas.
 
+**Data:**
+
+`products`
+
+| id | name | price |
+| --- | --- | --- |
+| 1 | Keripik | 15000.00 |
+| 2 | Mouse | 120000.00 |
+| 3 | Teh Botol | NULL |
+| 4 | Roti | 8000.00 |
+
 ```sql
 SELECT * FROM products ORDER BY price DESC NULLS LAST;   -- termahal dulu, harga NULL paling bawah
 ```
@@ -494,7 +668,9 @@ Di PostgreSQL, `NULL` dianggap **lebih besar** dari semua nilai. Jadi `DESC` men
 
 **Keyset pagination** tidak memakai `OFFSET`. Aplikasi mengingat baris terakhir di halaman sebelumnya, lalu meminta "baris setelah baris itu".
 
-**Data:** baris terakhir di halaman sebelumnya adalah id 532:
+**Data:**
+
+`payments`
 
 | id | created_at |
 | --- | --- |
@@ -504,6 +680,8 @@ Di PostgreSQL, `NULL` dianggap **lebih besar** dari semua nilai. Jadi `DESC` men
 | 532 ← terakhir | 2026-03-01 10:00 |
 | 531 | 2026-03-01 10:00 |
 | 530 | 2026-03-01 09:30 |
+
+Baris terakhir di halaman sebelumnya adalah id 532.
 
 ```sql
 CREATE INDEX idx_payments_created_id ON payments (created_at DESC, id DESC);  -- urutan halaman
@@ -558,7 +736,17 @@ Query ini versi sederhana: hanya mengecek kolom pertama dari foreign key, dan ha
 
 **Masalahnya:** tabel `guestbooks` punya beberapa baris dengan email yang sama. Kita ingin menyisakan satu baris per email (yang `id`-nya paling kecil) dan menghapus sisanya.
 
-**Data:** `guestbooks` berisi 5 baris: id 1, 3, 4 = `a@mail.com`, id 2, 5 = `b@mail.com`.
+**Data:**
+
+`guestbooks`
+
+| id | email |
+| --- | --- |
+| 1 | a@mail.com |
+| 2 | b@mail.com |
+| 3 | a@mail.com |
+| 4 | a@mail.com |
+| 5 | b@mail.com |
 
 ```sql
 -- hapus email duplikat, sisakan baris dengan id terkecil
@@ -603,7 +791,16 @@ Kalau yang ingin diketahui hanya "ada datanya atau tidak", pakai `EXISTS`, bukan
 
 **Masalahnya:** kita mau menjalankan `UPDATE` besar dan ingin memastikan hasilnya benar sebelum disimpan permanen.
 
-**Data:** `products` kategori Makanan: Keripik (id 1) 15000.00 dan Roti (id 4) 8000.00. Produk lain bukan kategori Makanan.
+**Data:**
+
+`products`
+
+| id | name | category | price |
+| --- | --- | --- | --- |
+| 1 | Keripik | Makanan | 15000.00 |
+| 2 | Mouse | Elektronik | 120000.00 |
+| 3 | Teh Botol | Minuman | NULL |
+| 4 | Roti | Makanan | 8000.00 |
 
 ```sql
 BEGIN;      -- mulai transaksi
