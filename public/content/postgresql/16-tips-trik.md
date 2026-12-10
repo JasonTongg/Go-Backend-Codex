@@ -4,6 +4,66 @@ Contoh memakai tabel `merchants`, `customers`, `payments`, `products`, `orders`,
 
 Setiap trik dilengkapi contoh **Data** (isi tabel) dan **Hasil** query-nya, dibuat kecil supaya mudah dibayangkan.
 
+## Model GORM
+
+Setiap trik juga punya versi **GORM**. Semua contoh GORM memakai struct di bawah ini, dan `db` adalah `*gorm.DB` yang sudah terhubung ke PostgreSQL (cara koneksinya ada di bab GORM "Koneksi"). Nama tabel ditebak GORM dari nama struct, misalnya `Payment` → `payments`. Contoh yang memakai `clause` butuh import `gorm.io/gorm/clause`.
+
+```go
+type Customer struct {
+	ID   int64
+	Name string
+}
+
+type Payment struct {
+	ID         int64
+	MerchantID int64
+	CustomerID *int64 // pointer karena boleh NULL (tamu tanpa akun)
+	Amount     int64
+	Status     string // success, failed, pending
+	CreatedAt  time.Time
+}
+
+type User struct {
+	ID    int64
+	Name  string
+	Email string
+}
+
+type Order struct {
+	ID          int64
+	UserID      int64
+	Status      string `gorm:"default:PENDING"` // kosong = PENDING
+	TotalAmount int64
+}
+
+type Product struct {
+	ID       int64
+	Name     string
+	Category string
+	Price    *float64 // NUMERIC(12,2); pointer karena boleh NULL
+	Stock    int
+}
+
+type Category struct {
+	ID   int64
+	Name string // unique
+}
+
+type ProductView struct {
+	ProductID int64     `gorm:"primaryKey"`
+	ViewDate  time.Time `gorm:"primaryKey;type:date"` // kolom DATE
+	Views     int
+}
+
+type EmailQueue struct {
+	ID      int64
+	ToEmail string
+}
+
+// nama tabelnya email_queue, bukan email_queues
+func (EmailQueue) TableName() string { return "email_queue" }
+```
+
 ## 1. Merchant termasuk yang belum punya payment
 
 **Masalahnya:** kita ingin daftar **semua** merchant beserta jumlah payment-nya, termasuk merchant yang belum punya payment sama sekali (jumlahnya 0).
@@ -38,6 +98,25 @@ FROM merchants m
 LEFT JOIN payments p ON p.merchant_id = m.id   -- merchant tanpa payment tetap muncul
 GROUP BY m.id;
 ```
+
+**Dengan GORM:**
+
+```go
+// wadah hasil: nama field cocok dengan nama kolom hasil (total_payment → TotalPayment)
+type MerchantCount struct {
+	Name         string
+	TotalPayment int64
+}
+
+var rows []MerchantCount
+err := db.Table("merchants m").
+	Select("m.name, COUNT(p.id) AS total_payment").
+	Joins("LEFT JOIN payments p ON p.merchant_id = m.id"). // merchant tanpa payment tetap muncul
+	Group("m.id").
+	Scan(&rows).Error
+```
+
+`Scan` dipakai (bukan `Find`) karena hasilnya bukan baris `merchants` utuh, melainkan nama dan hitungan.
 
 **Hasil:**
 
@@ -95,6 +174,34 @@ LEFT JOIN payments p ON p.merchant_id = m.id   -- merchant tanpa payment tetap m
 GROUP BY m.id;
 ```
 
+**Dengan GORM:**
+
+```go
+type MerchantSummary struct {
+	ID             int64
+	Name           string
+	Total          int64
+	SuccessCount   int64
+	FailedCount    int64
+	SuccessAmount  int64
+	SuccessRatePct *float64 // pointer: NULL untuk merchant tanpa payment
+}
+
+var rows []MerchantSummary
+err := db.Table("merchants m").
+	Select(`m.id, m.name,
+		COUNT(p.id) AS total,
+		COUNT(*) FILTER (WHERE p.status = 'success') AS success_count,
+		COUNT(*) FILTER (WHERE p.status = 'failed') AS failed_count,
+		COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_amount,
+		round(100.0 * COUNT(*) FILTER (WHERE p.status = 'success') / NULLIF(COUNT(p.id), 0), 1) AS success_rate_pct`).
+	Joins("LEFT JOIN payments p ON p.merchant_id = m.id").
+	Group("m.id").
+	Scan(&rows).Error
+```
+
+GORM tidak punya method khusus untuk `FILTER`, jadi ekspresinya ditulis langsung di `Select`. `SuccessRatePct` memakai pointer supaya `NULL` (Warung Ani) terbaca sebagai `nil`, bukan 0.
+
 **Hasil:**
 
 | id | name | total | success_count | failed_count | success_amount | success_rate_pct |
@@ -132,6 +239,17 @@ SELECT 100.0 * COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) FROM paymen
 -- juga benar: ubah ke numeric dulu, lalu bulatkan 2 angka desimal
 SELECT round(COUNT(*) FILTER (WHERE status = 'success')::numeric / COUNT(*) * 100, 2) FROM payments;
 ```
+
+**Dengan GORM:**
+
+```go
+var pct float64 // float, supaya angka di belakang koma tidak hilang
+err := db.Model(&Payment{}).
+	Select("round(COUNT(*) FILTER (WHERE status = 'success')::numeric / COUNT(*) * 100, 2)").
+	Scan(&pct).Error // pct = 66.67
+```
+
+Jebakan yang sama ada di Go: kalau hasilnya ditampung ke `int64`, komanya hilang. Menghitung `success / total * 100` dengan dua `int64` di Go juga menghasilkan 0.
 
 **Hasil:**
 
@@ -174,6 +292,22 @@ FROM payments
 GROUP BY status;
 ```
 
+**Dengan GORM:**
+
+```go
+type StatusShare struct {
+	Status     string
+	Count      int64
+	Percentage float64
+}
+
+var rows []StatusShare
+err := db.Model(&Payment{}).
+	Select("status, COUNT(*) AS count, round(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentage").
+	Group("status").
+	Scan(&rows).Error
+```
+
 **Hasil:**
 
 | status | count | percentage |
@@ -209,6 +343,17 @@ SELECT DISTINCT ON (customer_id) *                -- ambil satu baris per custom
 FROM payments
 ORDER BY customer_id, created_at DESC, id DESC;   -- terbaru di atas, jadi itu yang diambil
 ```
+
+**Dengan GORM:**
+
+```go
+var last []Payment
+err := db.Select("DISTINCT ON (customer_id) *"). // satu baris per customer
+	Order("customer_id, created_at DESC, id DESC"). // terbaru di atas
+	Find(&last).Error
+```
+
+GORM tidak punya method untuk `DISTINCT ON` (`Distinct()` hanya menghasilkan `DISTINCT` biasa), jadi ditulis di `Select`. Hasilnya baris `payments` utuh, jadi bisa pakai `Find`.
 
 **Hasil:** (kolom lain tidak ditampilkan)
 
@@ -260,6 +405,33 @@ GROUP BY m.id
 ORDER BY total DESC
 FETCH FIRST 1 ROWS WITH TIES;   -- ambil yang teratas, plus yang totalnya sama
 ```
+
+**Dengan GORM:**
+
+```go
+// (a) nominal distinct tertinggi kedua
+var second int64
+err := db.Model(&Payment{}).
+	Distinct("amount").
+	Order("amount DESC").
+	Offset(1).Limit(1). // lewati 1, ambil 1
+	Scan(&second).Error // second = 30000
+
+// (b) GORM tidak punya method untuk FETCH ... WITH TIES, jadi pakai Raw
+type MerchantTotal struct {
+	Name  string
+	Total int64
+}
+var top []MerchantTotal
+err = db.Raw(`SELECT m.name, SUM(p.amount) AS total
+	FROM merchants m JOIN payments p ON p.merchant_id = m.id
+	WHERE p.status = ?
+	GROUP BY m.id
+	ORDER BY total DESC
+	FETCH FIRST 1 ROWS WITH TIES`, "success").Scan(&top).Error
+```
+
+`Limit(1)` di GORM sama dengan `LIMIT 1`: merchant yang seri tidak ikut.
 
 Query pertama menghasilkan `30000`. Tanpa `DISTINCT`, hasilnya `50000`, karena 50000 muncul dua kali (id 1 dan 4), jadi baris kedua juga 50000.
 
@@ -324,6 +496,38 @@ DELETE FROM email_queue WHERE id IN (
 ) RETURNING *;
 ```
 
+**Dengan GORM:**
+
+```go
+// 1. Create: GORM otomatis menambahkan RETURNING "id" dan mengisi order.ID
+order := Order{UserID: 2, TotalAmount: 300000}
+if err := db.Create(&order).Error; err != nil {
+	// tangani error
+}
+fmt.Println(order.ID) // 4
+
+// 2. potong stok hanya kalau cukup; sisa stok masuk ke p.Stock
+var p Product
+res := db.Model(&p).
+	Clauses(clause.Returning{Columns: []clause.Column{{Name: "stock"}}}).
+	Where("id = ? AND stock >= ?", 1, 2).
+	Update("stock", gorm.Expr("stock - ?", 2)) // dihitung di database
+if res.RowsAffected == 0 {
+	// tidak ada baris yang berubah = stok kurang
+}
+fmt.Println(p.Stock) // 3
+
+// 3. ambil 100 email sekaligus menghapusnya dari antrian
+var emails []EmailQueue
+sub := db.Model(&EmailQueue{}).Select("id").Order("id").Limit(100).
+	Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}) // FOR UPDATE SKIP LOCKED
+err := db.Clauses(clause.Returning{}). // RETURNING *: baris yang dihapus masuk ke emails
+	Where("id IN (?)", sub).
+	Delete(&emails).Error
+```
+
+`clause.Returning` hanya berguna di PostgreSQL. Di MySQL, GORM mengabaikannya (bab GORM "MySQL vs PostgreSQL").
+
 **Hasil:**
 
 Contoh 1 mengembalikan id order baru, yaitu `4`.
@@ -372,6 +576,28 @@ ON CONFLICT (product_id, view_date) DO UPDATE SET views = product_views.views + 
 INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT (name) DO NOTHING;
 ```
 
+**Dengan GORM:**
+
+```go
+// tambah 1 view hari ini, atau buat barisnya kalau belum ada
+view := ProductView{ProductID: 1, ViewDate: time.Now(), Views: 1} // kolom DATE: jamnya dibuang
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{{Name: "product_id"}, {Name: "view_date"}}, // kalau bentrok di sini...
+	DoUpdates: clause.Assignments(map[string]any{
+		"views": gorm.Expr("product_views.views + 1"), // ...tambah 1 ke nilai yang sudah ada
+	}),
+}).Create(&view).Error
+
+// tambah kategori hanya kalau belum ada, tanpa error
+res := db.Clauses(clause.OnConflict{
+	Columns:   []clause.Column{{Name: "name"}},
+	DoNothing: true,
+}).Create(&Category{Name: "Makanan"})
+// res.RowsAffected == 0 artinya kategori sudah ada
+```
+
+`time.Now()` memakai tanggal dari jam aplikasi, sedangkan `CURRENT_DATE` memakai jam database. Hasilnya sama selama zona waktunya sama.
+
 **Hasil:**
 
 Setelah query pertama, baris hari ini bertambah 1:
@@ -415,6 +641,17 @@ WHERE name ILIKE '%mouse%'      -- cocok
 WHERE lower(email) = lower($1)  -- dengan index: CREATE INDEX ... ON users (lower(email))
 ```
 
+**Dengan GORM:**
+
+```go
+var products []Product
+err := db.Where("name ILIKE ?", "%mouse%").Find(&products).Error // Mouse, Mouse Pad
+
+email := "jason@mail.com" // yang diketik user saat login
+var user User
+err = db.Where("lower(email) = lower(?)", email).First(&user).Error // user 1
+```
+
 **Hasil:**
 
 | Baris | Hasil |
@@ -448,6 +685,15 @@ SELECT * FROM products WHERE category = "Makanan";   -- SALAH: dibaca sebagai na
 -- ERROR: column "Makanan" does not exist
 SELECT * FROM products WHERE category = 'Makanan';   -- benar
 ```
+
+**Dengan GORM:**
+
+```go
+var products []Product
+err := db.Where("category = ?", "Makanan").Find(&products).Error // Keripik, Roti
+```
+
+Kirim nilai lewat `?`, jangan ditulis langsung di string. GORM mengirimnya sebagai nilai, jadi masalah tanda kutip ini tidak terjadi. `db.Where("category = \"Makanan\"")` tetap error `column "Makanan" does not exist`.
 
 **Hasil:** query pertama gagal dengan error di atas. Query kedua (kolom lain tidak ditampilkan):
 
@@ -490,6 +736,17 @@ Jebakan terkait: jangan membuat tabel dengan nama berhuruf besar di dalam tanda 
 SELECT c.* FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 ```
+
+**Dengan GORM:**
+
+```go
+var customers []Customer
+err := db.Where("NOT EXISTS (?)",
+	db.Table("payments p").Select("1").Where("p.customer_id = customers.id"), // subquery
+).Find(&customers).Error // Cici
+```
+
+Query GORM yang dimasukkan ke `?` (tanpa `Find`/`Scan` di ujungnya) menjadi subquery.
 
 **Hasil:**
 
@@ -539,6 +796,24 @@ LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- syarat PAID di
 GROUP BY u.id;
 ```
 
+**Dengan GORM:**
+
+```go
+type UserPaid struct {
+	Name       string
+	PaidOrders int64
+}
+
+var rows []UserPaid
+err := db.Table("users u").
+	Select("u.name, COUNT(o.id) AS paid_orders").
+	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", "PAID"). // syarat PAID di ON
+	Group("u.id").
+	Scan(&rows).Error
+```
+
+Jangan pindahkan syaratnya ke `.Where("o.status = ?", "PAID")`. `Where` di GORM menjadi `WHERE` biasa, jadi Bela dan Cici hilang.
+
 **Hasil:**
 
 | name | paid_orders |
@@ -580,6 +855,24 @@ LEFT JOIN payments p
 GROUP BY d ORDER BY d;
 ```
 
+**Dengan GORM:**
+
+```go
+type DailyRevenue struct {
+	Tanggal time.Time
+	Revenue int64
+}
+
+var days []DailyRevenue
+err := db.Raw(`SELECT d::date AS tanggal, COALESCE(SUM(p.amount), 0) AS revenue
+	FROM generate_series(?::date, ?::date, INTERVAL '1 day') d
+	LEFT JOIN payments p
+	       ON p.created_at >= d AND p.created_at < d + INTERVAL '1 day' AND p.status = 'success'
+	GROUP BY d ORDER BY d`, "2026-03-01", "2026-03-31").Scan(&days).Error
+```
+
+GORM tidak punya method untuk `generate_series`, jadi pakai `Raw`. Tanggal awal dan akhir tetap dikirim lewat `?`.
+
 **Hasil:** 31 baris, satu per tanggal (dipotong di tengah):
 
 | tanggal | revenue |
@@ -617,6 +910,22 @@ WHERE status = 'success' AND created_at >= '2026-01-01' AND created_at < '2027-0
 GROUP BY 1 ORDER BY 1;   -- 1 = kolom pertama (bulan)
 ```
 
+**Dengan GORM:**
+
+```go
+type MonthlyTotal struct {
+	Bulan time.Time
+	Sum   int64
+}
+
+var rows []MonthlyTotal
+err := db.Model(&Payment{}).
+	Select("date_trunc('month', created_at) AS bulan, SUM(amount) AS sum").
+	Where("status = ? AND created_at >= ? AND created_at < ?", "success", "2026-01-01", "2027-01-01").
+	Group("bulan").Order("bulan"). // sama dengan GROUP BY 1 ORDER BY 1
+	Scan(&rows).Error
+```
+
 **Hasil:** (zona waktu sesi `Asia/Jakarta`, jadi tertulis `+07`)
 
 | bulan | sum |
@@ -647,6 +956,13 @@ Februari tidak muncul, karena satu-satunya payment di bulan itu `failed`. Kalau 
 
 ```sql
 SELECT * FROM products ORDER BY price DESC NULLS LAST;   -- termahal dulu, harga NULL paling bawah
+```
+
+**Dengan GORM:**
+
+```go
+var products []Product
+err := db.Order("price DESC NULLS LAST").Find(&products).Error
 ```
 
 **Hasil:** (kolom lain tidak ditampilkan)
@@ -691,6 +1007,18 @@ SELECT * FROM payments
 WHERE (created_at, id) < ('2026-03-01 10:00:00+07', 532)   -- lebih lama dari baris terakhir
 ORDER BY created_at DESC, id DESC
 LIMIT 20;
+```
+
+**Dengan GORM:**
+
+```go
+// lastCreatedAt dan lastID diambil dari baris terakhir halaman sebelumnya
+var page []Payment
+err := db.Where("(created_at, id) < (?, ?)", lastCreatedAt, lastID).
+	Order("created_at DESC, id DESC").
+	Limit(20).
+	Find(&page).Error
+// halaman berikutnya: pakai CreatedAt dan ID dari page[len(page)-1]
 ```
 
 **Hasil:**
@@ -759,6 +1087,17 @@ DELETE FROM guestbooks a USING guestbooks b
 WHERE a.email = b.email AND a.ctid > b.ctid;
 ```
 
+**Dengan GORM:**
+
+```go
+res := db.Exec(`DELETE FROM guestbooks g
+	USING guestbooks g2
+	WHERE g.email = g2.email AND g.id > g2.id`)
+fmt.Println(res.RowsAffected) // 3
+```
+
+GORM tidak punya method untuk `DELETE ... USING`, jadi pakai `Exec`. `RowsAffected` berisi jumlah baris yang dihapus.
+
 **Hasil:** isi `guestbooks` setelah query pertama (PostgreSQL melaporkan `DELETE 3`):
 
 | id | email |
@@ -785,6 +1124,19 @@ Kalau cukup angka **perkiraan** (misalnya "sekitar 1,2 juta transaksi" di dashbo
 SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = 'payments'::regclass;
 ```
 
+**Dengan GORM:**
+
+```go
+var total int64
+db.Model(&Payment{}).Count(&total) // SELECT count(*): tepat, tapi lambat di tabel besar
+
+var estimate int64 // perkiraan dari statistik, instan
+db.Raw("SELECT reltuples::bigint FROM pg_class WHERE oid = 'payments'::regclass").Scan(&estimate)
+
+var exists bool // cukup tahu ada atau tidak
+db.Raw("SELECT EXISTS (SELECT 1 FROM payments)").Scan(&exists)
+```
+
 Kalau yang ingin diketahui hanya "ada datanya atau tidak", pakai `EXISTS`, bukan `COUNT(*) > 0`. `EXISTS` berhenti begitu menemukan satu baris.
 
 ## 20. Lihat hasil sebelum commit
@@ -808,6 +1160,21 @@ BEGIN;      -- mulai transaksi
 UPDATE products SET price = price * 1.1 WHERE category = 'Makanan' RETURNING id, name, price;
 -- cek hasilnya
 ROLLBACK;   -- batalkan semua (atau COMMIT untuk menyimpan)
+```
+
+**Dengan GORM:**
+
+```go
+tx := db.Begin() // BEGIN
+
+var changed []Product
+tx.Model(&changed).
+	Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}, {Name: "name"}, {Name: "price"}}}).
+	Where("category = ?", "Makanan").
+	Update("price", gorm.Expr("price * ?", 1.1)) // baris yang berubah masuk ke changed
+
+fmt.Println(changed) // cek hasilnya
+tx.Rollback()        // batalkan semua (atau tx.Commit() untuk menyimpan)
 ```
 
 **Hasil:** yang ditampilkan `RETURNING`:

@@ -4,6 +4,66 @@ The examples use the tables `merchants`, `customers`, `payments`, `products`, `o
 
 Each trick shows small example **Data** (what the tables hold) and the query's **Result**, so it is easy to picture.
 
+## GORM models
+
+Every trick also has a **GORM** version. All GORM examples use the structs below, and `db` is a `*gorm.DB` already connected to PostgreSQL (how to connect is in the GORM chapter "Connection"). GORM guesses the table name from the struct name, for example `Payment` → `payments`. Examples that use `clause` need the import `gorm.io/gorm/clause`.
+
+```go
+type Customer struct {
+	ID   int64
+	Name string
+}
+
+type Payment struct {
+	ID         int64
+	MerchantID int64
+	CustomerID *int64 // pointer because it may be NULL (guest without an account)
+	Amount     int64
+	Status     string // success, failed, pending
+	CreatedAt  time.Time
+}
+
+type User struct {
+	ID    int64
+	Name  string
+	Email string
+}
+
+type Order struct {
+	ID          int64
+	UserID      int64
+	Status      string `gorm:"default:PENDING"` // empty = PENDING
+	TotalAmount int64
+}
+
+type Product struct {
+	ID       int64
+	Name     string
+	Category string
+	Price    *float64 // NUMERIC(12,2); pointer because it may be NULL
+	Stock    int
+}
+
+type Category struct {
+	ID   int64
+	Name string // unique
+}
+
+type ProductView struct {
+	ProductID int64     `gorm:"primaryKey"`
+	ViewDate  time.Time `gorm:"primaryKey;type:date"` // DATE column
+	Views     int
+}
+
+type EmailQueue struct {
+	ID      int64
+	ToEmail string
+}
+
+// the table is email_queue, not email_queues
+func (EmailQueue) TableName() string { return "email_queue" }
+```
+
 ## 1. Merchants, including those with no payments
 
 **The problem:** we want a list of **all** merchants with their payment count, including merchants that have no payments at all (count 0).
@@ -38,6 +98,25 @@ FROM merchants m
 LEFT JOIN payments p ON p.merchant_id = m.id   -- merchants without payments still appear
 GROUP BY m.id;
 ```
+
+**With GORM:**
+
+```go
+// result holder: field names match the result column names (total_payment → TotalPayment)
+type MerchantCount struct {
+	Name         string
+	TotalPayment int64
+}
+
+var rows []MerchantCount
+err := db.Table("merchants m").
+	Select("m.name, COUNT(p.id) AS total_payment").
+	Joins("LEFT JOIN payments p ON p.merchant_id = m.id"). // merchants with no payments still show up
+	Group("m.id").
+	Scan(&rows).Error
+```
+
+`Scan` is used (not `Find`) because the result is not a full `merchants` row, just a name and a count.
 
 **Result:**
 
@@ -95,6 +174,34 @@ LEFT JOIN payments p ON p.merchant_id = m.id   -- merchants without payments sti
 GROUP BY m.id;
 ```
 
+**With GORM:**
+
+```go
+type MerchantSummary struct {
+	ID             int64
+	Name           string
+	Total          int64
+	SuccessCount   int64
+	FailedCount    int64
+	SuccessAmount  int64
+	SuccessRatePct *float64 // pointer: NULL for a merchant with no payments
+}
+
+var rows []MerchantSummary
+err := db.Table("merchants m").
+	Select(`m.id, m.name,
+		COUNT(p.id) AS total,
+		COUNT(*) FILTER (WHERE p.status = 'success') AS success_count,
+		COUNT(*) FILTER (WHERE p.status = 'failed') AS failed_count,
+		COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_amount,
+		round(100.0 * COUNT(*) FILTER (WHERE p.status = 'success') / NULLIF(COUNT(p.id), 0), 1) AS success_rate_pct`).
+	Joins("LEFT JOIN payments p ON p.merchant_id = m.id").
+	Group("m.id").
+	Scan(&rows).Error
+```
+
+GORM has no method for `FILTER`, so the expressions are written straight into `Select`. `SuccessRatePct` is a pointer so that `NULL` (Warung Ani) reads as `nil`, not 0.
+
 **Result:**
 
 | id | name | total | success_count | failed_count | success_amount | success_rate_pct |
@@ -132,6 +239,17 @@ SELECT 100.0 * COUNT(*) FILTER (WHERE status = 'success') / COUNT(*) FROM paymen
 -- also correct: convert to numeric first, then round to 2 decimals
 SELECT round(COUNT(*) FILTER (WHERE status = 'success')::numeric / COUNT(*) * 100, 2) FROM payments;
 ```
+
+**With GORM:**
+
+```go
+var pct float64 // float, so the decimals are not lost
+err := db.Model(&Payment{}).
+	Select("round(COUNT(*) FILTER (WHERE status = 'success')::numeric / COUNT(*) * 100, 2)").
+	Scan(&pct).Error // pct = 66.67
+```
+
+The same trap exists in Go: if the result goes into an `int64`, the decimals are lost. Computing `success / total * 100` with two `int64` values in Go also gives 0.
 
 **Result:**
 
@@ -174,6 +292,22 @@ FROM payments
 GROUP BY status;
 ```
 
+**With GORM:**
+
+```go
+type StatusShare struct {
+	Status     string
+	Count      int64
+	Percentage float64
+}
+
+var rows []StatusShare
+err := db.Model(&Payment{}).
+	Select("status, COUNT(*) AS count, round(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentage").
+	Group("status").
+	Scan(&rows).Error
+```
+
 **Result:**
 
 | status | count | percentage |
@@ -209,6 +343,17 @@ SELECT DISTINCT ON (customer_id) *                -- keep one row per customer
 FROM payments
 ORDER BY customer_id, created_at DESC, id DESC;   -- newest first, so that one is kept
 ```
+
+**With GORM:**
+
+```go
+var last []Payment
+err := db.Select("DISTINCT ON (customer_id) *"). // one row per customer
+	Order("customer_id, created_at DESC, id DESC"). // newest first
+	Find(&last).Error
+```
+
+GORM has no method for `DISTINCT ON` (`Distinct()` only produces a plain `DISTINCT`), so it is written in `Select`. The result is full `payments` rows, so `Find` works.
 
 **Result:** (other columns not shown)
 
@@ -260,6 +405,33 @@ GROUP BY m.id
 ORDER BY total DESC
 FETCH FIRST 1 ROWS WITH TIES;   -- take the top one, plus any with the same total
 ```
+
+**With GORM:**
+
+```go
+// (a) the second-highest distinct amount
+var second int64
+err := db.Model(&Payment{}).
+	Distinct("amount").
+	Order("amount DESC").
+	Offset(1).Limit(1). // skip 1, take 1
+	Scan(&second).Error // second = 30000
+
+// (b) GORM has no method for FETCH ... WITH TIES, so use Raw
+type MerchantTotal struct {
+	Name  string
+	Total int64
+}
+var top []MerchantTotal
+err = db.Raw(`SELECT m.name, SUM(p.amount) AS total
+	FROM merchants m JOIN payments p ON p.merchant_id = m.id
+	WHERE p.status = ?
+	GROUP BY m.id
+	ORDER BY total DESC
+	FETCH FIRST 1 ROWS WITH TIES`, "success").Scan(&top).Error
+```
+
+`Limit(1)` in GORM is the same as `LIMIT 1`: a merchant with a tied total is left out.
 
 The first query returns `30000`. Without `DISTINCT`, the result is `50000`, because 50000 appears twice (ids 1 and 4), so the second row is 50000 too.
 
@@ -324,6 +496,38 @@ DELETE FROM email_queue WHERE id IN (
 ) RETURNING *;
 ```
 
+**With GORM:**
+
+```go
+// 1. Create: GORM adds RETURNING "id" by itself and fills order.ID
+order := Order{UserID: 2, TotalAmount: 300000}
+if err := db.Create(&order).Error; err != nil {
+	// handle the error
+}
+fmt.Println(order.ID) // 4
+
+// 2. cut stock only if there is enough; the remaining stock goes into p.Stock
+var p Product
+res := db.Model(&p).
+	Clauses(clause.Returning{Columns: []clause.Column{{Name: "stock"}}}).
+	Where("id = ? AND stock >= ?", 1, 2).
+	Update("stock", gorm.Expr("stock - ?", 2)) // computed in the database
+if res.RowsAffected == 0 {
+	// no row changed = not enough stock
+}
+fmt.Println(p.Stock) // 3
+
+// 3. take 100 emails and delete them from the queue at the same time
+var emails []EmailQueue
+sub := db.Model(&EmailQueue{}).Select("id").Order("id").Limit(100).
+	Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}) // FOR UPDATE SKIP LOCKED
+err := db.Clauses(clause.Returning{}). // RETURNING *: the deleted rows go into emails
+	Where("id IN (?)", sub).
+	Delete(&emails).Error
+```
+
+`clause.Returning` only works on PostgreSQL. On MySQL, GORM ignores it (GORM chapter "MySQL vs PostgreSQL").
+
 **Result:**
 
 Example 1 returns the new order's id, which is `4`.
@@ -372,6 +576,28 @@ ON CONFLICT (product_id, view_date) DO UPDATE SET views = product_views.views + 
 INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT (name) DO NOTHING;
 ```
 
+**With GORM:**
+
+```go
+// add 1 view for today, or create the row if it does not exist
+view := ProductView{ProductID: 1, ViewDate: time.Now(), Views: 1} // DATE column: the time part is dropped
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{{Name: "product_id"}, {Name: "view_date"}}, // if these clash...
+	DoUpdates: clause.Assignments(map[string]any{
+		"views": gorm.Expr("product_views.views + 1"), // ...add 1 to the existing value
+	}),
+}).Create(&view).Error
+
+// add a category only if it does not exist, without an error
+res := db.Clauses(clause.OnConflict{
+	Columns:   []clause.Column{{Name: "name"}},
+	DoNothing: true,
+}).Create(&Category{Name: "Makanan"})
+// res.RowsAffected == 0 means the category already exists
+```
+
+`time.Now()` uses the application's clock, while `CURRENT_DATE` uses the database's. The result is the same as long as the time zones match.
+
 **Result:**
 
 After the first query, today's row goes up by 1:
@@ -415,6 +641,17 @@ WHERE name ILIKE '%mouse%'      -- matches
 WHERE lower(email) = lower($1)  -- with an index: CREATE INDEX ... ON users (lower(email))
 ```
 
+**With GORM:**
+
+```go
+var products []Product
+err := db.Where("name ILIKE ?", "%mouse%").Find(&products).Error // Mouse, Mouse Pad
+
+email := "jason@mail.com" // what the user typed at login
+var user User
+err = db.Where("lower(email) = lower(?)", email).First(&user).Error // user 1
+```
+
 **Result:**
 
 | Line | Result |
@@ -448,6 +685,15 @@ SELECT * FROM products WHERE category = "Makanan";   -- WRONG: read as a column 
 -- ERROR: column "Makanan" does not exist
 SELECT * FROM products WHERE category = 'Makanan';   -- correct
 ```
+
+**With GORM:**
+
+```go
+var products []Product
+err := db.Where("category = ?", "Makanan").Find(&products).Error // Keripik, Roti
+```
+
+Pass values with `?`, do not write them into the string. GORM sends them as values, so this quote problem cannot happen. `db.Where("category = \"Makanan\"")` still fails with `column "Makanan" does not exist`.
 
 **Result:** the first query fails with the error above. The second query (other columns not shown):
 
@@ -490,6 +736,17 @@ A related trap: don't create tables with uppercase names inside double quotes, l
 SELECT c.* FROM customers c
 WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.customer_id = c.id);
 ```
+
+**With GORM:**
+
+```go
+var customers []Customer
+err := db.Where("NOT EXISTS (?)",
+	db.Table("payments p").Select("1").Where("p.customer_id = customers.id"), // subquery
+).Find(&customers).Error // Cici
+```
+
+A GORM query passed into `?` (without `Find`/`Scan` at the end) becomes a subquery.
 
 **Result:**
 
@@ -539,6 +796,24 @@ LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'PAID'   -- PAID filter in
 GROUP BY u.id;
 ```
 
+**With GORM:**
+
+```go
+type UserPaid struct {
+	Name       string
+	PaidOrders int64
+}
+
+var rows []UserPaid
+err := db.Table("users u").
+	Select("u.name, COUNT(o.id) AS paid_orders").
+	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", "PAID"). // the PAID condition in ON
+	Group("u.id").
+	Scan(&rows).Error
+```
+
+Do not move the condition into `.Where("o.status = ?", "PAID")`. GORM's `Where` becomes a normal `WHERE`, so Bela and Cici disappear.
+
 **Result:**
 
 | name | paid_orders |
@@ -580,6 +855,24 @@ LEFT JOIN payments p
 GROUP BY d ORDER BY d;
 ```
 
+**With GORM:**
+
+```go
+type DailyRevenue struct {
+	Day     time.Time
+	Revenue int64
+}
+
+var days []DailyRevenue
+err := db.Raw(`SELECT d::date AS day, COALESCE(SUM(p.amount), 0) AS revenue
+	FROM generate_series(?::date, ?::date, INTERVAL '1 day') d
+	LEFT JOIN payments p
+	       ON p.created_at >= d AND p.created_at < d + INTERVAL '1 day' AND p.status = 'success'
+	GROUP BY d ORDER BY d`, "2026-03-01", "2026-03-31").Scan(&days).Error
+```
+
+GORM has no method for `generate_series`, so use `Raw`. The start and end dates are still passed with `?`.
+
 **Result:** 31 rows, one per date (cut in the middle):
 
 | day | revenue |
@@ -617,6 +910,22 @@ WHERE status = 'success' AND created_at >= '2026-01-01' AND created_at < '2027-0
 GROUP BY 1 ORDER BY 1;   -- 1 = the first column (month)
 ```
 
+**With GORM:**
+
+```go
+type MonthlyTotal struct {
+	Month time.Time
+	Sum   int64
+}
+
+var rows []MonthlyTotal
+err := db.Model(&Payment{}).
+	Select("date_trunc('month', created_at) AS month, SUM(amount) AS sum").
+	Where("status = ? AND created_at >= ? AND created_at < ?", "success", "2026-01-01", "2027-01-01").
+	Group("month").Order("month"). // same as GROUP BY 1 ORDER BY 1
+	Scan(&rows).Error
+```
+
 **Result:** (session time zone `Asia/Jakarta`, so it shows `+07`)
 
 | month | sum |
@@ -647,6 +956,13 @@ February does not appear, because its only payment is `failed`. If empty months 
 
 ```sql
 SELECT * FROM products ORDER BY price DESC NULLS LAST;   -- most expensive first, NULL prices last
+```
+
+**With GORM:**
+
+```go
+var products []Product
+err := db.Order("price DESC NULLS LAST").Find(&products).Error
 ```
 
 **Result:** (other columns not shown)
@@ -691,6 +1007,18 @@ SELECT * FROM payments
 WHERE (created_at, id) < ('2026-03-01 10:00:00+07', 532)   -- older than the last row
 ORDER BY created_at DESC, id DESC
 LIMIT 20;
+```
+
+**With GORM:**
+
+```go
+// lastCreatedAt and lastID come from the last row of the previous page
+var page []Payment
+err := db.Where("(created_at, id) < (?, ?)", lastCreatedAt, lastID).
+	Order("created_at DESC, id DESC").
+	Limit(20).
+	Find(&page).Error
+// next page: use CreatedAt and ID from page[len(page)-1]
 ```
 
 **Result:**
@@ -759,6 +1087,17 @@ DELETE FROM guestbooks a USING guestbooks b
 WHERE a.email = b.email AND a.ctid > b.ctid;
 ```
 
+**With GORM:**
+
+```go
+res := db.Exec(`DELETE FROM guestbooks g
+	USING guestbooks g2
+	WHERE g.email = g2.email AND g.id > g2.id`)
+fmt.Println(res.RowsAffected) // 3
+```
+
+GORM has no method for `DELETE ... USING`, so use `Exec`. `RowsAffected` holds the number of deleted rows.
+
 **Result:** `guestbooks` after the first query (PostgreSQL reports `DELETE 3`):
 
 | id | email |
@@ -785,6 +1124,19 @@ If an **approximate** number is enough (e.g. "about 1.2 million transactions" on
 SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = 'payments'::regclass;
 ```
 
+**With GORM:**
+
+```go
+var total int64
+db.Model(&Payment{}).Count(&total) // SELECT count(*): exact, but slow on a large table
+
+var estimate int64 // estimate from statistics, instant
+db.Raw("SELECT reltuples::bigint FROM pg_class WHERE oid = 'payments'::regclass").Scan(&estimate)
+
+var exists bool // only need to know if any row exists
+db.Raw("SELECT EXISTS (SELECT 1 FROM payments)").Scan(&exists)
+```
+
 If you only want to know "is there any data or not", use `EXISTS`, not `COUNT(*) > 0`. `EXISTS` stops as soon as it finds one row.
 
 ## 20. Check the result before committing
@@ -808,6 +1160,21 @@ BEGIN;      -- start a transaction
 UPDATE products SET price = price * 1.1 WHERE category = 'Makanan' RETURNING id, name, price;
 -- check the result
 ROLLBACK;   -- undo everything (or COMMIT to keep it)
+```
+
+**With GORM:**
+
+```go
+tx := db.Begin() // BEGIN
+
+var changed []Product
+tx.Model(&changed).
+	Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}, {Name: "name"}, {Name: "price"}}}).
+	Where("category = ?", "Makanan").
+	Update("price", gorm.Expr("price * ?", 1.1)) // the changed rows go into changed
+
+fmt.Println(changed) // check the result
+tx.Rollback()        // undo everything (or tx.Commit() to save)
 ```
 
 **Result:** what `RETURNING` shows:
