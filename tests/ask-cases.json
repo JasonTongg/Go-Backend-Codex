@@ -481,5 +481,42 @@
 "id",
 "beda partition by dan group by",
 "mysql/window-function"
+],
+[
+"id",
+"perbedaan view dan with",
+[
+"mysql/view-procedure-function",
+"postgresql/view-function-procedure"
+]
+],
+[
+"id",
+"bedanya cte sama view apa",
+[
+"mysql/view-procedure-function",
+"postgresql/view-function-procedure"
+]
+],
+[
+"en",
+"difference between view and with",
+[
+"mysql/view-procedure-function",
+"postgresql/view-function-procedure"
+]
+],
+[
+"en",
+"view vs cte",
+[
+"mysql/view-procedure-function",
+"postgresql/view-function-procedure"
+]
+],
+[
+"en",
+"login with jwt",
+"jwt"
 ]
 ]

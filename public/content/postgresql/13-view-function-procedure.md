@@ -65,6 +65,45 @@ Urutan pakainya:
 
 **Jebakan:** isi materialized view **tidak** ikut berubah saat tabel aslinya berubah. Kalau ada payment baru, hasilnya baru terlihat setelah refresh. Refresh biasanya dijadwalkan (cron, `pg_cron`) atau dipanggil dari aplikasi.
 
+## View vs CTE (`WITH`)
+
+Keduanya sama-sama **memberi nama pada sebuah query**, lalu nama itu dipakai seperti tabel. Bedanya ada di **berapa lama nama itu hidup**.
+
+- **CTE** seperti coretan di kertas buram saat mengerjakan satu soal. Soalnya selesai, kertasnya dibuang.
+- **View** seperti rumus yang ditempel di dinding. Siapa saja bisa memakainya kapan saja, sampai dicopot (`DROP VIEW`).
+
+```sql
+-- CTE: hanya ada selama query ini berjalan
+WITH paid AS (
+    SELECT * FROM orders WHERE status = 'PAID'   -- order yang sudah dibayar
+)
+SELECT COUNT(*) FROM paid;   -- query berikutnya sudah tidak kenal "paid"
+
+-- View: disimpan di database, bisa dipakai query mana saja
+CREATE VIEW vw_paid_orders AS
+SELECT * FROM orders WHERE status = 'PAID';      -- order yang sudah dibayar
+
+SELECT COUNT(*) FROM vw_paid_orders;             -- dipakai sekarang
+SELECT * FROM vw_paid_orders WHERE user_id = 7;  -- besok, dari aplikasi lain, tetap bisa
+```
+
+| | CTE (`WITH`) | View | Materialized view |
+| --- | --- | --- | --- |
+| Disimpan di database | tidak, hilang setelah query selesai | ya, sampai di-`DROP VIEW` | ya, sampai di-`DROP MATERIALIZED VIEW` |
+| Bisa dipakai query lain | tidak, hanya di query tempat ia ditulis | ya | ya |
+| Menyimpan data | tidak | tidak, query aslinya dijalankan ulang setiap kali dibaca | **ya**, hasilnya disimpan |
+| Datanya selalu terbaru | ya | ya | tidak, baru terbaru setelah `REFRESH` |
+| Membuat query lebih cepat | tidak otomatis | tidak otomatis | ya, karena cukup membaca hasil tersimpan |
+| Mengatur hak akses (`GRANT`) | tidak bisa | bisa | bisa |
+| Di kode Go | ditulis di string query, ikut berubah bersama kode | dibuat sekali lewat migration | dibuat lewat migration, lalu refresh dijadwalkan |
+
+Kapan pakai yang mana:
+
+- **CTE**: logikanya hanya dibutuhkan di satu query. Misalnya untuk memecah query panjang jadi langkah-langkah yang mudah dibaca.
+- **View**: query yang sama dipakai berulang di banyak tempat (laporan, dashboard, aplikasi lain), atau ingin memberi user akses ke sebagian kolom saja.
+- **Materialized view**: query-nya berat dan datanya boleh telat sebentar, misalnya laporan harian.
+- Semuanya bisa digabung: isi view boleh memakai CTE, dan CTE boleh membaca dari view.
+
 ## Struktur function PL/pgSQL
 
 **Function** menerima input, menjalankan logika, lalu mengembalikan hasil. Bisa dipakai langsung di `SELECT`, seperti fungsi bawaan `round()` atau `upper()`.

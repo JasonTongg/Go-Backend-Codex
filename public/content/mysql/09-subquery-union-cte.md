@@ -249,6 +249,8 @@ Hasilnya sama saja. Bedanya ada di cara menulis dan membaca:
 
 Gampangnya: subquery pendek boleh langsung ditulis di tempat. Kalau query mulai panjang atau bertingkat-tingkat, pindahkan ke CTE.
 
+Bedanya CTE dengan **view** dibahas di bab 13, bagian *View vs CTE*.
+
 ## `WITH RECURSIVE` (lanjutan)
 
 CTE rekursif adalah CTE yang **memanggil dirinya sendiri**. Dipakai untuk data bertingkat (kategori induk-anak, struktur organisasi) atau untuk membuat deret, misalnya daftar tanggal.

@@ -130,6 +130,8 @@ SELECT * FROM merchant_success WHERE total > 3000 ORDER BY total DESC;
 
 How to read it: first compute the total successful payments per merchant and call it `merchant_success`. After that, take the ones with a total above 3000.
 
+How a CTE differs from a **view** and a **materialized view** is covered in chapter 13, section *View vs CTE*.
+
 ### `MATERIALIZED` / `NOT MATERIALIZED` (advanced, fine to skip for now)
 
 There are two ways the database can run a CTE:

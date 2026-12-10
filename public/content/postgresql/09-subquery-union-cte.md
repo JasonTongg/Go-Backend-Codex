@@ -130,6 +130,8 @@ SELECT * FROM merchant_success WHERE total > 3000 ORDER BY total DESC;
 
 Cara bacanya: pertama hitung total pembayaran sukses per merchant dan beri nama `merchant_success`. Setelah itu, ambil yang totalnya di atas 3000.
 
+Bedanya CTE dengan **view** dan **materialized view** dibahas di bab 13, bagian *View vs CTE*.
+
 ### `MATERIALIZED` / `NOT MATERIALIZED` (lanjutan, boleh dilewati dulu)
 
 Ada dua cara database menjalankan CTE:

@@ -249,6 +249,8 @@ The result is the same. The difference is in how you write and read it:
 
 In short: a short subquery can be written right where it is used. When a query gets long or has several levels, move the pieces into CTEs.
 
+How a CTE differs from a **view** is covered in chapter 13, section *View vs CTE*.
+
 ## `WITH RECURSIVE` (advanced)
 
 A recursive CTE is a CTE that **refers to itself**. It is used for hierarchical data (parent-child categories, org charts) or for generating a series, such as a list of dates.

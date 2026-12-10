@@ -57,6 +57,43 @@ A view can also be used for `UPDATE`/`INSERT`, and the change goes into the orig
 - A view with a join can also be updated, with a limit: one statement may only change columns from one table.
 - Add `WITH CHECK OPTION` so that an update which would push a row "out" of the view's filter is rejected. Example: the view only holds `PAID` orders, and someone changes a status through the view to `PENDING`. With `WITH CHECK OPTION`, that change is rejected.
 
+## View vs CTE (`WITH`)
+
+Both **give a name to a query**, and that name is then used like a table. The difference is **how long the name lives**.
+
+- A **CTE** is like scratch paper while solving one problem. When the problem is done, the paper is thrown away.
+- A **view** is like a formula pinned to the wall. Anyone can use it at any time, until it is taken down (`DROP VIEW`).
+
+```sql
+-- CTE: exists only while this query runs
+WITH paid AS (
+    SELECT * FROM orders WHERE status = 'PAID'   -- orders that are paid
+)
+SELECT COUNT(*) FROM paid;   -- the next query no longer knows "paid"
+
+-- View: stored in the database, any query can use it
+CREATE VIEW vw_paid_orders AS
+SELECT * FROM orders WHERE status = 'PAID';      -- orders that are paid
+
+SELECT COUNT(*) FROM vw_paid_orders;             -- used now
+SELECT * FROM vw_paid_orders WHERE user_id = 7;  -- tomorrow, from another app, still works
+```
+
+| | CTE (`WITH`) | View |
+| --- | --- | --- |
+| Stored in the database | no, gone when the query finishes | yes, until `DROP VIEW` |
+| Usable by other queries | no, only inside the query where it is written | yes, any query, from any application |
+| Stores data | no | no, its query runs again every time it is read |
+| Makes queries faster | not by itself | not by itself |
+| Controls access (`GRANT`) | no | yes, for example giving access to only some columns |
+| In Go code | written in the query string, changes together with the code | created once in a migration, the code just runs `SELECT ... FROM vw_...` |
+
+When to use which:
+
+- **CTE**: the logic is only needed in one query. For example, to break a long query into steps that are easy to read.
+- **View**: the same query is reused in many places (reports, dashboards, other applications), or you want to give a user access to only some columns.
+- They can be combined: a view's query may use a CTE, and a CTE may read from a view.
+
 ## `DELIMITER`
 
 The problem: the body of a procedure, function, or trigger holds many statements, and each one ends with `;`. The `mysql` client normally treats `;` as "statement done, run it". So as soon as it meets the first `;` inside the procedure, the client thinks the `CREATE PROCEDURE` is finished, but it is not.

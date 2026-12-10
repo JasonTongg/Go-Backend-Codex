@@ -57,6 +57,43 @@ View juga bisa dipakai untuk `UPDATE`/`INSERT`, dan perubahannya masuk ke tabel 
 - View dengan join juga bisa di-update, dengan batasan: satu perintah hanya boleh mengubah kolom dari satu tabel.
 - Tambahkan `WITH CHECK OPTION` supaya update yang membuat baris "keluar" dari filter view ditolak. Contoh: view hanya berisi order `PAID`, lalu ada yang mengubah status lewat view menjadi `PENDING`. Dengan `WITH CHECK OPTION`, perubahan itu ditolak.
 
+## View vs CTE (`WITH`)
+
+Keduanya sama-sama **memberi nama pada sebuah query**, lalu nama itu dipakai seperti tabel. Bedanya ada di **berapa lama nama itu hidup**.
+
+- **CTE** seperti coretan di kertas buram saat mengerjakan satu soal. Soalnya selesai, kertasnya dibuang.
+- **View** seperti rumus yang ditempel di dinding. Siapa saja bisa memakainya kapan saja, sampai dicopot (`DROP VIEW`).
+
+```sql
+-- CTE: hanya ada selama query ini berjalan
+WITH paid AS (
+    SELECT * FROM orders WHERE status = 'PAID'   -- order yang sudah dibayar
+)
+SELECT COUNT(*) FROM paid;   -- query berikutnya sudah tidak kenal "paid"
+
+-- View: disimpan di database, bisa dipakai query mana saja
+CREATE VIEW vw_paid_orders AS
+SELECT * FROM orders WHERE status = 'PAID';      -- order yang sudah dibayar
+
+SELECT COUNT(*) FROM vw_paid_orders;             -- dipakai sekarang
+SELECT * FROM vw_paid_orders WHERE user_id = 7;  -- besok, dari aplikasi lain, tetap bisa
+```
+
+| | CTE (`WITH`) | View |
+| --- | --- | --- |
+| Disimpan di database | tidak, hilang setelah query selesai | ya, sampai di-`DROP VIEW` |
+| Bisa dipakai query lain | tidak, hanya di query tempat ia ditulis | ya, query mana saja, dari aplikasi mana saja |
+| Menyimpan data | tidak | tidak, query aslinya dijalankan ulang setiap kali dibaca |
+| Membuat query lebih cepat | tidak otomatis | tidak otomatis |
+| Mengatur hak akses (`GRANT`) | tidak bisa | bisa, misalnya hanya memberi akses ke sebagian kolom |
+| Di kode Go | ditulis di string query, ikut berubah bersama kode | dibuat sekali lewat migration, kode cukup `SELECT ... FROM vw_...` |
+
+Kapan pakai yang mana:
+
+- **CTE**: logikanya hanya dibutuhkan di satu query. Misalnya untuk memecah query panjang jadi langkah-langkah yang mudah dibaca.
+- **View**: query yang sama dipakai berulang di banyak tempat (laporan, dashboard, aplikasi lain), atau ingin memberi user akses ke sebagian kolom saja.
+- Keduanya bisa digabung: isi view boleh memakai CTE, dan CTE boleh membaca dari view.
+
 ## `DELIMITER`
 
 Masalahnya: isi procedure, function, dan trigger berisi banyak perintah, dan setiap perintah diakhiri `;`. Client `mysql` biasanya menganggap `;` sebagai "perintah selesai, jalankan". Jadi begitu bertemu `;` pertama di dalam procedure, client mengira `CREATE PROCEDURE`-nya sudah selesai, padahal belum.

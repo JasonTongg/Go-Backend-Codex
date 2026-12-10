@@ -65,6 +65,45 @@ How to use it, step by step:
 
 **Gotcha:** the content of a materialized view does **not** change when the source tables change. If a new payment comes in, it only shows up after a refresh. Refreshes are usually scheduled (cron, `pg_cron`) or called from the application.
 
+## View vs CTE (`WITH`)
+
+Both **give a name to a query**, and that name is then used like a table. The difference is **how long the name lives**.
+
+- A **CTE** is like scratch paper while solving one problem. When the problem is done, the paper is thrown away.
+- A **view** is like a formula pinned to the wall. Anyone can use it at any time, until it is taken down (`DROP VIEW`).
+
+```sql
+-- CTE: exists only while this query runs
+WITH paid AS (
+    SELECT * FROM orders WHERE status = 'PAID'   -- orders that are paid
+)
+SELECT COUNT(*) FROM paid;   -- the next query no longer knows "paid"
+
+-- View: stored in the database, any query can use it
+CREATE VIEW vw_paid_orders AS
+SELECT * FROM orders WHERE status = 'PAID';      -- orders that are paid
+
+SELECT COUNT(*) FROM vw_paid_orders;             -- used now
+SELECT * FROM vw_paid_orders WHERE user_id = 7;  -- tomorrow, from another app, still works
+```
+
+| | CTE (`WITH`) | View | Materialized view |
+| --- | --- | --- | --- |
+| Stored in the database | no, gone when the query finishes | yes, until `DROP VIEW` | yes, until `DROP MATERIALIZED VIEW` |
+| Usable by other queries | no, only inside the query where it is written | yes | yes |
+| Stores data | no | no, its query runs again every time it is read | **yes**, the result is stored |
+| Data always up to date | yes | yes | no, only after `REFRESH` |
+| Makes queries faster | not by itself | not by itself | yes, it just reads the stored result |
+| Controls access (`GRANT`) | no | yes | yes |
+| In Go code | written in the query string, changes together with the code | created once in a migration | created in a migration, then refresh is scheduled |
+
+When to use which:
+
+- **CTE**: the logic is only needed in one query. For example, to break a long query into steps that are easy to read.
+- **View**: the same query is reused in many places (reports, dashboards, other applications), or you want to give a user access to only some columns.
+- **Materialized view**: the query is heavy and the data may be a little late, for example a daily report.
+- They can all be combined: a view's query may use a CTE, and a CTE may read from a view.
+
 ## PL/pgSQL function structure
 
 A **function** takes input, runs some logic, then returns a result. You can use it directly in a `SELECT`, like the built-in functions `round()` or `upper()`.

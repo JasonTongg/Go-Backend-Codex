@@ -6,7 +6,7 @@ export type AskCtx = { lang: Lang; pages: Page[]; cols: Col[] };
 export type Hit = { p: Page; s: Section; sc: number; strong: boolean };
 
 const STOP = new Set(
-  'yang dan di ke dari untuk dengan apa apakah bagaimana gimana cara itu ini atau adalah juga bisa kalau jika saya aku kamu mau ingin tidak ga gak nggak harus perlu pakai buat sama ada beda bedanya kapan kenapa mengapa sih dong ya tolong jelaskan maksud maksudnya contoh contohnya agar supaya kok nih deh dapat darimana mana sudah udah belum lagi aja saja langsung kita kami dia mereka sebenarnya biasanya enggak tak baik bagus benar lebih paling seperti begitu tersebut dalam pada oleh saat ketika sebuah suatu hal bikin dipakai digunakan menggunakan memakai versus vs kurang paham ngerti mengerti bingung tahu tau jelas the a an is are of to in on for with how what why when which do does can i my me use using should need difference between and or it this that explain example we you your was were be if from by at as about there would could whats'.split(
+  'yang dan di ke dari untuk dengan apa apakah bagaimana gimana cara itu ini atau adalah juga bisa kalau jika saya aku kamu mau ingin tidak ga gak nggak harus perlu pakai buat sama ada beda bedanya perbedaan berbeda membedakan perbandingan bandingkan dibandingkan kapan kenapa mengapa sih dong ya tolong jelaskan maksud maksudnya contoh contohnya agar supaya kok nih deh dapat darimana mana sudah udah belum lagi aja saja langsung kita kami dia mereka sebenarnya biasanya enggak tak baik bagus benar lebih paling seperti begitu tersebut dalam pada oleh saat ketika sebuah suatu hal bikin dipakai digunakan menggunakan memakai versus vs kurang paham ngerti mengerti bingung tahu tau jelas the a an is are of to in on for with how what why when which do does can i my me use using should need difference between and or it this that explain example we you your was were be if from by at as about there would could whats'.split(
     ' ',
   ),
 );
@@ -15,17 +15,23 @@ const NYA = (w: string) => (w.length > 5 && w.endsWith('nya') ? w.slice(0, -3) :
 /* words joined by - or / stay together as a phrase: go-redis/cache, retry-after, allkeys-lru */
 const qcomp = (q: string) =>
   [...new Set(q.toLowerCase().match(/[a-z0-9_]+(?:[-/][a-z0-9_]+)+/g) || [])].filter((c) => c.length > 4);
+/* "with" is a stop word, except when it means the SQL keyword (WITH = CTE): in an Indonesian question
+   ("perbedaan view dan with"), written in capitals or backticks, or as the last word ("view vs with") */
+const sqlWith = (q: string, lang: Lang) =>
+  lang === 'id' || /\bWITH\b|`with`/.test(q) || /\bwith\s*[?.!]*\s*$/i.test(q);
 const SYMW = new Set('go golang simbol tanda arti artinya symbol symbols sign signs mean means meaning'.split(' '));
 
 export function qterms(q: string, lang: Lang): string[] {
   const lo = q.toLowerCase();
   const ts = [...new Set((lo.match(/[a-z0-9_][a-z0-9_.]*/g) || []).map((w) => NYA(w.replace(/\.+$/, ''))))].filter(
-    (w) => w.length > 1 && !STOP.has(w),
+    (w) => w.length > 1 && (!STOP.has(w) || (w === 'with' && sqlWith(q, lang))),
   );
   /* & and * are dropped by the tokenizer; read &x, *p, or a bare & / * with no other keywords as "pointer" */
   const ptr =
     /(^|[\s(,])[&*][a-z_]/.test(lo) ||
     (/(^|\s)[&*]+(\s|$|\?)/.test(lo) && !/\bselect\b|\bcount\b/.test(lo) && ts.every((w) => SYMW.has(w)));
+  /* WITH as the SQL keyword is a CTE: search for that name too */
+  if (ts.includes('with') && !ts.includes('cte')) ts.push('cte');
   if (!ptr) return ts;
   const rest = ts.filter((w) => !SYMW.has(w) && w !== 'pointer');
   if (/\b(arti|artinya|mean|means|meaning)\b/.test(lo)) rest.push(lang === 'en' ? 'mean' : 'arti');
