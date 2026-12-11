@@ -213,6 +213,86 @@ SELECT to_char(created_at, 'Day'), to_char(created_at, 'Month') FROM payments;
 - `date_trunc` rounds the time down to the start of the month/day and the result is still a **timestamp** (e.g. `2026-03-01 00:00:00`). Good for grouping and sorting.
 - `to_char` gives **text** (e.g. `'2026-03'`). Good for display.
 
+### `date_trunc` from zero
+
+Imagine you have a pile of shopping receipts and want to file them **by month**. You prepare one envelope per month and label each envelope with the **first day of that month**. A receipt from March 17 goes into the "March 1" envelope, and a receipt from March 31 goes into the "March 1" envelope too.
+
+`date_trunc` is the one writing those envelope labels. It **cuts off** every part of the time that is smaller than the unit you choose and fills it with the earliest value.
+
+How to write it:
+
+```sql
+date_trunc('unit', date_column)
+```
+
+The unit is written as text (in quotes). These are the results for the same moment, `2026-03-17 14:22:45` (a Tuesday), with different units:
+
+| unit | `date_trunc` result | meaning |
+| --- | --- | --- |
+| `'year'` | 2026-01-01 00:00:00 | start of the year |
+| `'quarter'` | 2026-01-01 00:00:00 | start of the quarter (Q1 = Jan–Mar) |
+| `'month'` | 2026-03-01 00:00:00 | start of the month |
+| `'week'` | 2026-03-16 00:00:00 | the Monday of that week |
+| `'day'` | 2026-03-17 00:00:00 | start of the day (00:00) |
+| `'hour'` | 2026-03-17 14:00:00 | start of the hour |
+| `'minute'` | 2026-03-17 14:22:00 | start of the minute |
+
+The pattern: every part **to the right of** the chosen unit is reset (month and day become 01, hour/minute/second become 00).
+
+**Why is this useful?** After cutting, every time in the same month has **exactly the same** value, so the rows can be grouped with `GROUP BY`.
+
+**Data:**
+
+`payments`
+
+| id | amount | created_at |
+| --- | --- | --- |
+| 1 | 50000 | 2026-02-10 09:00 |
+| 2 | 30000 | 2026-02-25 18:30 |
+| 3 | 20000 | 2026-03-01 08:15 |
+| 4 | 40000 | 2026-03-17 14:22 |
+| 5 | 10000 | 2026-03-31 23:59 |
+
+```sql
+-- total payments per month
+SELECT date_trunc('month', created_at) AS month, SUM(amount) AS total
+FROM payments
+GROUP BY 1      -- 1 = the first column in SELECT (month)
+ORDER BY 1;
+```
+
+Step 1, every `created_at` is cut down to the start of its month (it gets its envelope label):
+
+| id | created_at | `date_trunc('month', created_at)` |
+| --- | --- | --- |
+| 1 | 2026-02-10 09:00 | 2026-02-01 00:00 |
+| 2 | 2026-02-25 18:30 | 2026-02-01 00:00 |
+| 3 | 2026-03-01 08:15 | 2026-03-01 00:00 |
+| 4 | 2026-03-17 14:22 | 2026-03-01 00:00 |
+| 5 | 2026-03-31 23:59 | 2026-03-01 00:00 |
+
+Step 2, rows with the same label are added up.
+
+**Result:**
+
+| month | total |
+| --- | --- |
+| 2026-02-01 00:00:00 | 80000 |
+| 2026-03-01 00:00:00 | 70000 |
+
+If you change `'month'` to `'day'`, every date becomes its own group. Change it to `'week'` and the groups are weeks (Monday to Sunday).
+
+**For tidy output:** the `date_trunc` result is still a full timestamp with `00:00:00`. To show just the date, add `::date` (`date_trunc('month', created_at)::date` → `2026-03-01`). For text like `2026-03`, wrap it in `to_char(..., 'YYYY-MM')`.
+
+**Things to remember:**
+
+1. **Group with `date_trunc`, not `to_char`.** The `date_trunc` result is a time, so it always sorts correctly. `to_char(created_at, 'Mon YYYY')` gives text, which sorts like a dictionary, so `Apr 2026` comes before `Mar 2026`.
+2. **Don't use `date_trunc` in `WHERE` to filter.** `WHERE date_trunc('month', created_at) = '2026-03-01'` stops the index on `created_at` from being used. Write the range directly: `WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'`.
+3. **Months with no data will not show up.** If empty months must still appear with 0, combine it with `generate_series` (see the Tips & Trik Query chapter, trick 13).
+4. **A `timestamptz` column is cut using the session time zone.** "Start of day" in Jakarta is not the same as "start of day" in UTC. If you need a specific zone, pass it as the third argument: `date_trunc('day', created_at, 'Asia/Jakarta')`.
+
+MySQL has no `date_trunc`. The equivalent is `DATE_FORMAT(created_at, '%Y-%m-01')` for the start of the month, or `DATE(created_at)` for the start of the day. The GORM version of the monthly total example is in the Tips & Trik Query chapter, trick 14.
+
 ## `CASE`, `COALESCE`, `NULLIF`
 
 `CASE` is "if-else" inside SQL. It is written exactly the same as in MySQL (both the `CASE WHEN ...` form and the `CASE column WHEN ...` form).
