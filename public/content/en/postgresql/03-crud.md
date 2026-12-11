@@ -1,7 +1,9 @@
 Writing `INSERT`, `UPDATE`, and `DELETE` in PostgreSQL is almost the same as in MySQL. The difference is that PostgreSQL has two very useful features that MySQL does not:
 
-- **`RETURNING`**: after an insert/update/delete, return the changed rows right away. No extra `SELECT` needed.
+- **`RETURNING`**: after an insert/update/delete, return the changed rows right away. No extra `SELECT` needed (covered in chapter 16).
 - **`ON CONFLICT`**: for **upsert**, meaning "insert if it does not exist yet, update if it already exists".
+
+The PostgreSQL-only features related to this chapter, namely `RETURNING` and `MERGE`, are covered in chapter 16 (PostgreSQL-Only Features).
 
 ## `INSERT`
 
@@ -30,37 +32,6 @@ INSERT INTO counters DEFAULT VALUES;
 - `DEFAULT VALUES` means every column gets its default value.
 
 **Gotcha:** text **must** use single quotes. `VALUES ("Mouse", ...)` gives an error, because `"Mouse"` (double quotes) is read as a column name, not text.
-
-## `RETURNING`: get the result right away
-
-The problem it solves: after an insert, we often need the newly created id. After an update, we want to know the new value.
-
-- **In MySQL**, you need a second query: `SELECT LAST_INSERT_ID()` for the new id, or another `SELECT` to see the updated values.
-- **In PostgreSQL**, just add `RETURNING` at the end of the query. The result comes back right away, just like a `SELECT` result.
-
-```sql
--- add a product and get its new id and created_at right away
-INSERT INTO products (name, price, stock)
-VALUES ('Mouse Wireless', 150000, 20)
-RETURNING id, created_at;
-
--- reduce stock by 2 and see the new stock right away
-UPDATE products SET stock = stock - 2
-WHERE id = 1 AND stock >= 2  -- only if there is enough stock
-RETURNING id, stock;
-
--- delete expired sessions and get their user_id
-DELETE FROM sessions WHERE expires_at < now()
-RETURNING user_id;
-```
-
-The three examples above:
-
-1. **Insert**: get the `id` and `created_at` that the database created automatically.
-2. **Update**: get the `stock` after it was reduced. If the stock was below 2, no row changes, so the result is empty.
-3. **Delete**: get the `user_id` of the deleted sessions.
-
-`RETURNING *` returns every column.
 
 ## Upsert: `ON CONFLICT`
 
@@ -163,28 +134,6 @@ Compared with MySQL:
 | New value | `new.price`, after writing `AS new` | `EXCLUDED.price`, available right away |
 
 Don't confuse it with `NEW` and `OLD` in triggers (chapter 14). Those are built-in names too, but only inside a trigger function.
-
-## `MERGE` (PostgreSQL 15+)
-
-`MERGE` is a standard SQL command for **syncing** one table with a source table. For example: product data from a supplier is first loaded into a `staging_products` table, then matched into the `products` table.
-
-```sql
--- sync products with the contents of staging_products
-MERGE INTO products p
-USING staging_products s ON p.sku = s.sku  -- match rows by sku
-WHEN MATCHED AND s.deleted THEN DELETE  -- exists but marked deleted: delete it
-WHEN MATCHED THEN UPDATE SET price = s.price, stock = s.stock  -- exists: update price and stock
--- not there yet: insert a new product
-WHEN NOT MATCHED THEN INSERT (sku, name, price, stock) VALUES (s.sku, s.name, s.price, s.stock);
-```
-
-How to read it, for each row in `staging_products`:
-
-- if its `sku` exists in `products` and it is marked `deleted`: delete
-- if its `sku` exists: update the price and stock
-- if its `sku` does not exist yet: insert a new row
-
-**Which one to use:** for upserting one row from an application, `ON CONFLICT` is still simpler. `ON CONFLICT` is also safe when several inserts for the same data happen at the same time.
 
 ## `UPDATE`
 

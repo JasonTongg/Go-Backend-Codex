@@ -198,7 +198,7 @@ SELECT COUNT(DISTINCT customer_id) FROM payments; -- number of unique customers
 
 `SELECT DISTINCT * ...` is almost never useful, because every row is already unique thanks to its primary key.
 
-`COUNT(DISTINCT column)` means "remove the duplicates first, then count". A full example with tables is in the Aggregate, Group By & Having chapter.
+`COUNT(DISTINCT column)` means "remove the duplicates first, then count". A full example with tables is in the Aggregates, Group By & Having chapter.
 
 ## Writing order vs execution order
 

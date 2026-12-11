@@ -1,9 +1,11 @@
-Creating and changing tables in PostgreSQL is almost the same as in MySQL. There are four important differences covered in this chapter:
+Creating and changing tables in PostgreSQL is almost the same as in MySQL. There are four important differences:
 
 1. **Auto increment** uses identity or a sequence, not `AUTO_INCREMENT`.
 2. **Changing a column** (`ALTER COLUMN`) has its own syntax.
 3. **There is no `AFTER`**, so you cannot choose where a new column goes.
 4. **DDL can be rolled back.** DDL means commands that change table structure (`CREATE`, `ALTER`, `DROP`). In PostgreSQL, these can be undone when they run inside a transaction.
+
+The PostgreSQL-only features related to this chapter, namely sequences and DDL inside a transaction, are covered in chapter 16 (PostgreSQL-Only Features).
 
 ## `CREATE TABLE`
 
@@ -60,31 +62,6 @@ Identity itself has two versions: `ALWAYS` and `BY DEFAULT`. The difference is i
 | Follows the SQL standard | no | yes | yes |
 
 **In short:** use `GENERATED ALWAYS AS IDENTITY` so the id cannot be filled in carelessly. If you often need to insert ids by hand (for example when importing data), use `BY DEFAULT`.
-
-### Sequence: a number-dispensing machine
-
-Behind the scenes, identity and `SERIAL` both use a **sequence**. A sequence is a separate object whose job is to hand out numbers in order, like the queue ticket machine at a bank: each time you ask, the next number comes out.
-
-You can also create a sequence yourself, for example for invoice numbers that start at 1000:
-
-```sql
-CREATE SEQUENCE invoice_number_seq START 1000;  -- create a sequence starting at 1000
-SELECT nextval('invoice_number_seq');   -- take the next number: 1000, 1001, ...
-SELECT currval('invoice_number_seq');   -- see the last number taken in this session
-SELECT setval('invoice_number_seq', 5000);  -- force the sequence to jump to 5000
-
--- find the sequence used by products.id
-SELECT pg_get_serial_sequence('products', 'id');
-```
-
-- `nextval`: take the next number.
-- `currval`: see the last number taken **in this session (connection)**.
-- `setval`: force the sequence to jump to a certain number.
-- `pg_get_serial_sequence`: find the name of the sequence used by a column.
-
-**Getting the id you just created:** the best way is `INSERT ... RETURNING id` (covered in chapter 3), not `currval`. If you want the direct equivalent of MySQL's `LAST_INSERT_ID()`, use `lastval()`.
-
-> **Gotcha:** if you insert data by hand with specific ids (for example from an import), the sequence **does not move forward**. For example, the imported data has ids 1 to 500, but the sequence is still at 1. The next insert gets id 1 again and fails with a *duplicate key* error. Fix it by moving the sequence to the largest id: `SELECT setval(pg_get_serial_sequence('products','id'), (SELECT MAX(id) FROM products));`.
 
 ## Automatic `updated_at`
 
@@ -177,28 +154,6 @@ MySQL and PostgreSQL commands side by side:
 | `CHANGE old new TYPE` | `RENAME COLUMN` + `ALTER COLUMN ... TYPE` |
 | `ADD COLUMN c ... AFTER x` | does not exist. Column order cannot be set without recreating the table |
 | `RENAME TABLE a TO b` | `ALTER TABLE a RENAME TO b` |
-
-## DDL inside a transaction
-
-This is one of PostgreSQL's big advantages over MySQL.
-
-- **In MySQL**, a command like `ALTER TABLE` is permanent right away, even inside a transaction. It cannot be undone.
-- **In PostgreSQL**, almost all DDL **can be rolled back**.
-
-```sql
-BEGIN;                                               -- start a transaction
-ALTER TABLE products ADD COLUMN sku TEXT;            -- add the sku column
-UPDATE products SET sku = 'SKU-' || id;              -- fill sku from the id, e.g. SKU-1
-ALTER TABLE products ALTER COLUMN sku SET NOT NULL;  -- make sku required
--- something wrong?
-ROLLBACK;   -- undo everything: the sku column never existed
-```
-
-After `ROLLBACK`, everything goes back to how it was, as if the `sku` column was never created.
-
-Why does this matter? Because it makes **migrations** (scripts that change the database structure) much safer. If step 3 fails, steps 1 and 2 are undone too. The database is not left half-finished.
-
-**Exceptions:** `CREATE DATABASE`, `DROP DATABASE`, `CREATE INDEX CONCURRENTLY`, and `VACUUM` cannot run inside a transaction.
 
 ## Comments on objects
 

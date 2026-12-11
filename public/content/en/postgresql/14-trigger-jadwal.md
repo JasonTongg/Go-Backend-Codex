@@ -7,6 +7,8 @@ The main difference from MySQL: in PostgreSQL, a trigger is created in **two ste
 
 This chapter also covers **scheduled tasks** (for example, deleting old data every day at 2 a.m.). PostgreSQL has no built-in event scheduler like MySQL's `CREATE EVENT`, so scheduled tasks use the `pg_cron` extension or a scheduler outside the database.
 
+The PostgreSQL-only features related to this chapter, namely statement-level triggers with transition tables, and `LISTEN`/`NOTIFY`, are covered in chapter 16 (PostgreSQL-Only Features).
+
 ## Step 1: the trigger function
 
 This function holds **what to do**. For example, reject products whose price is 0 or negative:
@@ -281,33 +283,6 @@ FOR EACH ROW EXECUTE FUNCTION prevent_terminal_status_change();
 
 See chapter 2 (Creating & Altering Tables): the `set_updated_at()` function + a `BEFORE UPDATE` trigger.
 
-### Statement-level trigger with transition tables (advanced)
-
-`FOR EACH ROW` runs the function once **per row**. If one `UPDATE` changes 100,000 rows, the function runs 100,000 times. For bulk operations like that, `FOR EACH STATEMENT` is lighter: the function runs **once per statement**.
-
-The catch is that a statement-level trigger has no per-row `NEW`/`OLD`. The solution is **transition tables**: `REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows` lets you read all the old and new rows like normal tables.
-
-```sql
--- function that logs every price change from one UPDATE at once
-CREATE OR REPLACE FUNCTION log_bulk_price_change() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-    -- copy old & new prices from the transition tables into the history
-    INSERT INTO price_history (product_id, old_price, new_price)
-    SELECT n.id, o.price, n.price
-    FROM new_rows n JOIN old_rows o ON o.id = n.id   -- match each new row with its old row
-    WHERE n.price IS DISTINCT FROM o.price;          -- only rows whose price changed
-    RETURN NULL;   -- AFTER: value is ignored
-END;
-$$;
-
--- attach a trigger that runs once per UPDATE statement
-CREATE TRIGGER trg_products_bulk_price
-AFTER UPDATE ON products
-REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows   -- name the old & new row tables
-FOR EACH STATEMENT EXECUTE FUNCTION log_bulk_price_change();
-```
-
 ## Triggers and transactions
 
 Same as MySQL:
@@ -349,7 +324,7 @@ SELECT cron.schedule('cleanup-test-payments', '0 2 * * *', $$
 $$);
 
 -- refresh the merchant summary every 15 minutes
--- CONCURRENTLY needs a unique index on the materialized view (chapter 13)
+-- CONCURRENTLY needs a unique index on the materialized view (chapter 16)
 SELECT cron.schedule('refresh-merchant-summary', '*/15 * * * *',
     'REFRESH MATERIALIZED VIEW CONCURRENTLY mv_merchant_summary');
 
@@ -376,24 +351,3 @@ The safeguards for cleanup in production are the same as in MySQL:
 - delete in batches (a little at a time), not all at once,
 - the columns used in the filter have an index,
 - record the results (how many rows were deleted).
-
-## `LISTEN` / `NOTIFY` (bonus, fine to skip for now)
-
-**The problem:** the application wants to know as soon as a payment status changes. The usual way is polling, i.e. asking the database every few seconds "has anything changed?". That is wasteful.
-
-With `NOTIFY`, the database **tells** the application. A trigger sends a message to a "channel", and an application that is `LISTEN`ing on that channel receives it right away:
-
-```sql
--- in the trigger function: send the id & new status to payment_status
-PERFORM pg_notify('payment_status', json_build_object('id', NEW.id, 'status', NEW.status)::text);
-
--- in the application / psql
-LISTEN payment_status;   -- start receiving messages from that channel
-```
-
-Limitations:
-
-- A notification is only sent when the transaction **commits**. If the transaction is rolled back, the notification is not sent.
-- A notification is **lost** if no one is `LISTEN`ing at that moment. Nothing stores it.
-
-So for a queue that must not lose messages, still store the data in a table. Use `NOTIFY` just as a "nudge" that new data has arrived.

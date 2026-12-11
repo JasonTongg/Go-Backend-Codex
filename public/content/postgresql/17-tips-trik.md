@@ -366,7 +366,7 @@ Andi (customer 1) punya 3 payment, yang terbaru id 5. Bela (customer 2) juga 3, 
 
 Cara kerja `DISTINCT ON (customer_id)`: urutkan data dulu dengan `ORDER BY`, lalu untuk setiap `customer_id` ambil **baris pertama saja**. Karena diurutkan `created_at DESC`, baris pertama adalah payment terbaru. `id DESC` ditambahkan supaya hasilnya pasti kalau ada dua payment dengan waktu yang sama.
 
-Ini lebih singkat daripada `ROW_NUMBER()` + CTE. Tapi `DISTINCT ON` hanya bisa ambil 1 baris per kelompok. Untuk top-N (lebih dari 1) per kelompok, pakai `ROW_NUMBER()` atau `LATERAL ... LIMIT N` (bab 8 dan 10).
+Ini lebih singkat daripada `ROW_NUMBER()` + CTE. Tapi `DISTINCT ON` hanya bisa ambil 1 baris per kelompok. Untuk top-N (lebih dari 1) per kelompok, pakai `ROW_NUMBER()` atau `LATERAL ... LIMIT N` (bab 16 dan 10).
 
 ## 6. Nilai tertinggi ke-N dan yang seri
 

@@ -7,6 +7,8 @@ Beda utama dengan MySQL: di PostgreSQL, trigger dibuat dalam **dua langkah**:
 
 Bab ini juga membahas **tugas terjadwal** (misalnya hapus data lama setiap jam 2 pagi). PostgreSQL tidak punya event scheduler bawaan seperti `CREATE EVENT` di MySQL, jadi tugas terjadwal memakai extension `pg_cron` atau scheduler di luar database.
 
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu trigger per statement dengan transition table, serta `LISTEN`/`NOTIFY`, dibahas di bab 16 (Fitur Khusus PostgreSQL).
+
 ## Langkah 1: trigger function
 
 Function ini berisi **apa yang dilakukan**. Contohnya, tolak produk yang harganya 0 atau minus:
@@ -281,33 +283,6 @@ FOR EACH ROW EXECUTE FUNCTION prevent_terminal_status_change();
 
 Lihat bab 2 (Membuat & Mengubah Tabel): function `set_updated_at()` + trigger `BEFORE UPDATE`.
 
-### Trigger per statement dengan transition table (lanjutan)
-
-`FOR EACH ROW` menjalankan function sekali **per baris**. Kalau satu `UPDATE` mengubah 100.000 baris, function jalan 100.000 kali. Untuk operasi massal seperti itu, `FOR EACH STATEMENT` lebih ringan: function jalan **sekali per perintah**.
-
-Masalahnya, trigger per statement tidak punya `NEW`/`OLD` per baris. Solusinya **transition table**: `REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows` membuat semua baris lama dan baru bisa dibaca seperti tabel biasa.
-
-```sql
--- function yang mencatat semua perubahan harga dari satu UPDATE sekaligus
-CREATE OR REPLACE FUNCTION log_bulk_price_change() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-    -- salin harga lama & baru dari transition table ke riwayat
-    INSERT INTO price_history (product_id, old_price, new_price)
-    SELECT n.id, o.price, n.price
-    FROM new_rows n JOIN old_rows o ON o.id = n.id   -- pasangkan baris baru dengan baris lamanya
-    WHERE n.price IS DISTINCT FROM o.price;          -- hanya yang harganya berubah
-    RETURN NULL;   -- AFTER: nilai diabaikan
-END;
-$$;
-
--- pasang trigger yang jalan sekali per perintah UPDATE
-CREATE TRIGGER trg_products_bulk_price
-AFTER UPDATE ON products
-REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows   -- beri nama tabel baris lama & baru
-FOR EACH STATEMENT EXECUTE FUNCTION log_bulk_price_change();
-```
-
 ## Trigger dan transaksi
 
 Sama dengan MySQL:
@@ -349,7 +324,7 @@ SELECT cron.schedule('cleanup-test-payments', '0 2 * * *', $$
 $$);
 
 -- refresh ringkasan merchant setiap 15 menit
--- CONCURRENTLY butuh unique index di materialized view (bab 13)
+-- CONCURRENTLY butuh unique index di materialized view (bab 16)
 SELECT cron.schedule('refresh-merchant-summary', '*/15 * * * *',
     'REFRESH MATERIALIZED VIEW CONCURRENTLY mv_merchant_summary');
 
@@ -376,24 +351,3 @@ Pengaman untuk cleanup di production tetap sama dengan MySQL:
 - hapus bertahap (sedikit demi sedikit), bukan sekaligus,
 - kolom yang dipakai di filter punya index,
 - catat hasilnya (berapa baris terhapus).
-
-## `LISTEN` / `NOTIFY` (bonus, boleh dilewati dulu)
-
-**Masalahnya:** aplikasi ingin tahu begitu status payment berubah. Cara biasa adalah polling, yaitu bertanya ke database setiap beberapa detik "ada yang berubah?". Itu boros.
-
-Dengan `NOTIFY`, database yang **memberi tahu** aplikasi. Trigger mengirim pesan ke sebuah "saluran" (channel), dan aplikasi yang sedang `LISTEN` ke saluran itu langsung menerimanya:
-
-```sql
--- di trigger function: kirim id & status baru ke channel payment_status
-PERFORM pg_notify('payment_status', json_build_object('id', NEW.id, 'status', NEW.status)::text);
-
--- di aplikasi / psql
-LISTEN payment_status;   -- mulai menerima pesan dari channel itu
-```
-
-Batasannya:
-
-- Notifikasi baru terkirim saat transaksi **di-commit**. Kalau transaksinya di-rollback, notifikasi tidak terkirim.
-- Notifikasi **hilang** kalau saat itu tidak ada yang sedang `LISTEN`. Tidak ada yang menyimpannya.
-
-Jadi untuk antrian yang tidak boleh hilang, tetap simpan datanya ke tabel. `NOTIFY` cukup dipakai sebagai "colekan" bahwa ada data baru.

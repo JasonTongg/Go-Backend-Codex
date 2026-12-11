@@ -518,5 +518,50 @@
 "en",
 "login with jwt",
 "jwt"
+],
+[
+"id",
+"distinct on itu apa",
+"postgresql/fitur-khusus"
+],
+[
+"id",
+"cara pakai returning",
+"postgresql/fitur-khusus"
+],
+[
+"id",
+"apa itu lateral join",
+"postgresql/fitur-khusus"
+],
+[
+"id",
+"advisory lock itu apa",
+"postgresql/fitur-khusus"
+],
+[
+"id",
+"date trunc",
+"postgresql/fitur-khusus"
+],
+[
+"id",
+"row level security",
+"postgresql/fitur-khusus"
+],
+[
+"en",
+"what is distinct on",
+"postgresql/fitur-khusus"
+],
+[
+"en",
+"lateral join",
+"postgresql/fitur-khusus"
+],
+[
+"en",
+"partial index",
+"postgresql/fitur-khusus"
 ]
 ]

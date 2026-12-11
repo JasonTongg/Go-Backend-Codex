@@ -4,7 +4,9 @@ Bab ini membahas tiga cara menyimpan logika SQL di dalam database, supaya tidak 
 - **Function**: kode yang menerima input dan mengembalikan hasil, bisa dipanggil di dalam `SELECT`.
 - **Procedure**: kode yang dijalankan dengan `CALL`, biasanya untuk proses yang mengubah data.
 
-View di PostgreSQL mirip MySQL, plus ada **materialized view** (view yang hasilnya disimpan). Function dan procedure ditulis dengan bahasa **PL/pgSQL** (bahasa pemrograman bawaan PostgreSQL, punya `IF`, loop, variabel) atau dengan SQL biasa. Isinya dibungkus `$$ ... $$`, jadi tidak perlu `DELIMITER` seperti di MySQL.
+View di PostgreSQL mirip MySQL, plus ada **materialized view** (view yang hasilnya disimpan, dibahas di bab 16). Function dan procedure ditulis dengan bahasa **PL/pgSQL** (bahasa pemrograman bawaan PostgreSQL, punya `IF`, loop, variabel) atau dengan SQL biasa. Isinya dibungkus `$$ ... $$`, jadi tidak perlu `DELIMITER` seperti di MySQL.
+
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu materialized view, volatility, dan function yang mengembalikan tabel, dibahas di bab 16 (Fitur Khusus PostgreSQL).
 
 ## View
 
@@ -28,42 +30,6 @@ Hal yang berbeda atau perlu diperhatikan di PostgreSQL:
 - **`CREATE OR REPLACE VIEW` terbatas.** Perintah ini hanya boleh **menambah kolom di akhir**. Tidak boleh menghapus kolom, mengganti nama kolom, atau mengubah tipe kolom. Untuk perubahan seperti itu, jalankan `DROP VIEW` lalu `CREATE VIEW` lagi. Lakukan di dalam transaksi supaya aman (ingat, di PostgreSQL DDL bisa di-rollback).
 - **Tabel di bawah view ikut "terkunci" strukturnya.** Selama view masih ada, tabel yang dipakainya tidak bisa di-drop, dan tipe kolom yang dipakai view tidak bisa diubah. Errornya: `cannot alter type of a column used by a view or rule`. Solusinya: drop view-nya dulu, ubah tabel, lalu buat ulang view.
 - **View sederhana bisa diubah langsung.** View yang hanya mengambil dari satu tabel tanpa join/agregat otomatis bisa di-`UPDATE`/`INSERT`/`DELETE`, dan perubahannya masuk ke tabel aslinya. `WITH CHECK OPTION` (menolak perubahan yang membuat baris keluar dari filter view) juga tersedia.
-
-## Materialized view
-
-**Masalahnya:** ada laporan yang query-nya berat, misalnya rekap total transaksi semua merchant. Kalau dijalankan setiap kali halaman dibuka, database jadi berat.
-
-**Materialized view** adalah view yang **hasilnya disimpan** seperti tabel. Query beratnya dijalankan sekali, hasilnya disimpan, lalu pembacaan berikutnya cukup membaca hasil itu. Cocok untuk laporan yang tidak harus real-time (boleh telat beberapa menit atau jam). MySQL tidak punya fitur ini.
-
-Contoh membuat, membaca, dan me-refresh materialized view:
-
-```sql
--- hitung payment sukses per merchant sekali, lalu simpan hasilnya
-CREATE MATERIALIZED VIEW mv_merchant_summary AS
-SELECT m.id, m.name,
-       COUNT(*) FILTER (WHERE p.status = 'success') AS success_count,   -- hitung yang sukses saja
-       -- total nominal yang sukses; 0 kalau merchant belum punya payment
-       COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_total
-FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id   -- merchant tanpa payment tetap ikut
-GROUP BY m.id;                                 -- satu baris per merchant
-
-SELECT * FROM mv_merchant_summary ORDER BY success_total DESC;   -- cepat, membaca hasil tersimpan
-
-REFRESH MATERIALIZED VIEW mv_merchant_summary;                    -- hitung ulang (memblokir pembaca)
-
-CREATE UNIQUE INDEX ON mv_merchant_summary (id);                  -- syarat untuk CONCURRENTLY
-REFRESH MATERIALIZED VIEW CONCURRENTLY mv_merchant_summary;       -- pembaca tidak terblokir
-```
-
-Urutan pakainya:
-
-1. `CREATE MATERIALIZED VIEW`: jalankan query dan simpan hasilnya.
-2. `SELECT`: baca hasil yang tersimpan, cepat.
-3. `REFRESH MATERIALIZED VIEW`: jalankan ulang query untuk memperbarui hasilnya. Selama refresh, pembaca harus **menunggu**.
-4. `REFRESH ... CONCURRENTLY`: refresh tanpa memblokir pembaca. Syaratnya, materialized view harus punya **unique index**.
-
-**Jebakan:** isi materialized view **tidak** ikut berubah saat tabel aslinya berubah. Kalau ada payment baru, hasilnya baru terlihat setelah refresh. Refresh biasanya dijadwalkan (cron, `pg_cron`) atau dipanggil dari aplikasi.
 
 ## View vs CTE (`WITH`)
 
@@ -133,7 +99,7 @@ Bagian-bagiannya:
 | `fn_net_amount(p_amount NUMERIC, p_fee NUMERIC)` | nama function dan parameternya |
 | `RETURNS NUMERIC` | tipe hasilnya |
 | `LANGUAGE plpgsql` | bahasa yang dipakai di dalamnya |
-| `IMMUTABLE` | "input sama selalu menghasilkan output sama" (dijelaskan di bagian Volatility) |
+| `IMMUTABLE` | "input sama selalu menghasilkan output sama" (dijelaskan di bab 16, bagian Volatility) |
 | `AS $$ ... $$` | isi function |
 
 Catatan:
@@ -148,54 +114,6 @@ CREATE OR REPLACE FUNCTION fn_net_amount(p_amount NUMERIC, p_fee NUMERIC)
 RETURNS NUMERIC LANGUAGE sql IMMUTABLE
 RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- langsung kembalikan hasil (PG 14+)
 ```
-
-### Volatility
-
-**Volatility** adalah "janji" kita ke PostgreSQL tentang seberapa stabil hasil function. PostgreSQL memakai janji ini untuk optimasi, misalnya menyimpan hasil atau memakai function di index.
-
-| Kategori | Arti | Contoh |
-| --- | --- | --- |
-| `IMMUTABLE` | input sama → hasil selalu sama, tidak membaca database | hitungan matematika. **Syarat** untuk dipakai di index |
-| `STABLE` | hasil sama selama satu query, boleh membaca tabel | lookup kurs dari tabel |
-| `VOLATILE` (default) | bisa berubah setiap dipanggil atau mengubah data | `random()`, insert log |
-
-Contoh function `VOLATILE`:
-
-```sql
--- VOLATILE: hasilnya bisa beda setiap kali dipanggil
-CREATE OR REPLACE FUNCTION fn_random_discount()
-RETURNS NUMERIC LANGUAGE sql VOLATILE
-RETURN round((random() * 10)::numeric, 2);   -- diskon acak 0 sampai 10 (persen)
-
-SELECT fn_random_discount();   -- dipanggil dua kali, hasilnya bisa berbeda
-```
-
-Contoh mudahnya: `fn_net_amount(1000, 50)` hasilnya selalu `950`, kapan pun dipanggil, jadi `IMMUTABLE`. Function yang mengambil kurs dari tabel `kurs` bisa berubah besok kalau tabelnya di-update, jadi `STABLE`.
-
-**Jebakan:** jangan menandai `IMMUTABLE` pada function yang membaca tabel. PostgreSQL akan percaya janji itu. Kalau function itu dipakai di index, lalu isi tabelnya berubah, index-nya tetap menyimpan hasil lama dan isinya jadi salah.
-
-### Function yang mengembalikan tabel
-
-Function juga bisa mengembalikan **banyak baris**, bukan cuma satu nilai. Caranya dengan `RETURNS TABLE (...)`:
-
-```sql
--- function yang mengembalikan produk satu kategori, dengan batas harga
-CREATE OR REPLACE FUNCTION fn_products_by_category(p_category TEXT, p_max_price NUMERIC DEFAULT 1e12)
-RETURNS TABLE (id BIGINT, name TEXT, price NUMERIC, stock INT)   -- kolom-kolom hasilnya
-LANGUAGE sql STABLE
-AS $$
-    SELECT p.id, p.name, p.price, p.stock
-    FROM products p JOIN categories c ON c.id = p.category_id   -- ambil nama kategori produk
-    WHERE c.name = p_category AND p.price <= p_max_price;       -- saring kategori dan harga
-$$;
-
-SELECT * FROM fn_products_by_category('Elektronik', 200000);   -- produk Elektronik <= 200.000
-SELECT * FROM fn_products_by_category(p_category => 'Elektronik');   -- named argument, pakai default
-```
-
-Function seperti ini menggantikan stored procedure MySQL yang tugasnya mengembalikan hasil query. Kelebihannya, hasilnya bisa dipakai seperti tabel biasa: di-`JOIN`, difilter dengan `WHERE`, diurutkan dengan `ORDER BY`.
-
-Baris terakhir contoh di atas memakai **named argument** (`p_category => 'Elektronik'`): parameter disebut namanya, dan `p_max_price` yang tidak diisi memakai nilai default-nya (`1e12`, yaitu 1 triliun).
 
 ### Parameter `OUT` dan `INOUT`
 

@@ -2,6 +2,8 @@
 
 Kabar baiknya: di PostgreSQL (sudah ada sejak versi 8.4), cara menulisnya **sama** dengan MySQL 8, yaitu `OVER (PARTITION BY ... ORDER BY ... frame)`. Semua contoh di bab window MySQL juga jalan di sini. Bab ini merangkumnya, lalu membahas fitur tambahan yang hanya ada di PostgreSQL.
 
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu `FILTER` di window, dibahas di bab 16 (Fitur Khusus PostgreSQL).
+
 ## Window function dari nol: contoh siswa
 
 Bagian ini menjelaskan window function pelan-pelan dengan data yang sangat kecil: 5 siswa di 2 kelas. Kalau sudah paham bagian ini, sisa bab akan jauh lebih mudah dibaca.
@@ -366,17 +368,6 @@ CROSS JOIN LATERAL (   -- jalankan subquery ini untuk tiap kategori
 | `ROW_NUMBER` + CTE | cara umum, sama persis dengan MySQL, untuk N berapa pun |
 | `DISTINCT ON` | hanya butuh **1** baris per kelompok (misalnya produk termahal per kategori). Paling singkat ditulis |
 | `LATERAL` + `LIMIT` | data besar dan ada index `(category_id, price DESC)`. Untuk setiap kategori, PostgreSQL cukup mengambil 2 baris teratas dari index |
-
-## `FILTER` di window
-
-`FILTER (WHERE ...)` artinya "hanya hitung baris yang memenuhi syarat ini". Fitur ini tidak ada di MySQL. Contoh di bawah menampilkan setiap payment, plus berapa payment `failed` yang dimiliki merchant-nya:
-
-```sql
--- tiap payment + jumlah payment gagal di merchant yang sama
-SELECT id, merchant_id, status, amount,
-       COUNT(*) FILTER (WHERE status = 'failed') OVER (PARTITION BY merchant_id) AS merchant_failed_count
-FROM payments;
-```
 
 ## Frame
 

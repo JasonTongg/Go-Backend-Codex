@@ -3,6 +3,8 @@ This chapter covers two things that differ quite a lot from MySQL:
 1. **Access security**: who may get into the database, from where, and what they may do. PostgreSQL manages users as **roles**, controls who may connect through the `pg_hba.conf` file, and needs privileges at the schema and sequence level that MySQL doesn't have.
 2. **`EXPLAIN`**: how to see the way PostgreSQL runs a query, so you can tell why it is slow.
 
+The PostgreSQL-only features related to this chapter, namely Row Level Security, and statistics and maintenance (`ANALYZE`, `VACUUM`), are covered in chapter 16 (PostgreSQL-Only Features).
+
 ## Roles
 
 In PostgreSQL, **users and groups are both called roles**. There is only one difference: a user is a role that has the `LOGIN` privilege (it may log in). A role without `LOGIN` is used as a "group", i.e. a bundle of privileges that can be given to many users at once.
@@ -124,19 +126,6 @@ Things that are often missed when moving from MySQL:
 - **Since PostgreSQL 15, ordinary users can't create tables in the `public` schema**, unless granted `GRANT CREATE ON SCHEMA public`.
 - **The object owner always has every privilege** on that object. Make it a habit for tables to be owned by the migration role, not the application role. That way, if the application is hacked, the attacker can't `DROP TABLE`.
 
-### Row Level Security (bonus, fine to skip for now)
-
-**Row Level Security (RLS)** limits **which rows** each user may see. For example, user 5 may only see their own orders, even if the query is `SELECT * FROM orders` with no `WHERE`. PostgreSQL adds the filter from the policy automatically.
-
-```sql
-ALTER TABLE orders ENABLE ROW LEVEL SECURITY;   -- turn on per-row restrictions for orders
--- policy: a user only sees orders with their own user_id
-CREATE POLICY orders_owner ON orders
-    USING (user_id = current_setting('app.user_id', true)::bigint);  -- true: NULL if never set, instead of an error
--- the application runs: SET app.user_id = '5'; then SELECT * FROM orders only sees user 5's orders
--- note: the table owner and superusers bypass the policy unless ALTER TABLE orders FORCE ROW LEVEL SECURITY
-```
-
 ## `EXPLAIN`
 
 **What it is for:** when a query is slow, we need to know **how** PostgreSQL runs it. Does it read the whole table? Does it use an index? `EXPLAIN` shows PostgreSQL's "work plan" for a query.
@@ -228,24 +217,6 @@ Each step in the plan tree is called a **node**. This table explains the nodes y
 
 **A Seq Scan is not always a problem.** The PostgreSQL optimizer can choose a `Seq Scan` even when an index exists, if the statistics say it is cheaper. For example, if a query takes 90% of the table, reading the whole table really is faster than going back and forth through an index. What to watch for is a `Seq Scan` on a **large table** that returns a **small** number of `rows`. That is a sign a suitable index is missing or not being used.
 
-## Statistics and maintenance
-
-PostgreSQL chooses a plan based on **statistics**, i.e. a summary of the table's contents (how many rows, which values are common). Stale statistics can make PostgreSQL choose a bad plan. The commands below refresh statistics, clean up dead row versions (see MVCC in chapter 12), and find indexes that are never used:
-
-```sql
-ANALYZE payments;                  -- update statistics for the optimizer (autovacuum also does this)
-VACUUM (ANALYZE) payments;         -- clean up dead row versions + statistics
--- tables with the most dead rows, and when they were last vacuumed
-SELECT relname, n_live_tup, n_dead_tup, last_autovacuum
-FROM pg_stat_user_tables ORDER BY n_dead_tup DESC;
-
--- indexes that have never been used
-SELECT relname, indexrelname, idx_scan
-FROM pg_stat_user_indexes WHERE idx_scan = 0;
-```
-
-An index with `idx_scan = 0` has never been used since the statistics were last reset. Such an index only slows down `INSERT`/`UPDATE` and takes up space, so it may be worth removing.
-
 ## Finding slow queries
 
 There are three main tools:
@@ -270,4 +241,4 @@ The things that stop an index from being used are the same as in MySQL:
 - mismatched data types,
 - the leftmost column of a composite index not used in `WHERE` (although PostgreSQL 18 can *skip scan* when that leftmost column has only a few distinct values).
 
-The difference is that PostgreSQL has a fix for two of them: a function on the column can be handled with an **expression index**, and `LIKE '%word%'` can be handled with a **trigram index** (chapter 7, Constraints, Indexes & Full-Text Search).
+The difference is that PostgreSQL has a fix for two of them: a function on the column can be handled with an **expression index**, and `LIKE '%word%'` can be handled with a **trigram index** (chapter 16, PostgreSQL-Only Features).

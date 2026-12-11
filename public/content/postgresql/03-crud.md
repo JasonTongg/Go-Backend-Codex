@@ -1,7 +1,9 @@
 Cara menulis `INSERT`, `UPDATE`, dan `DELETE` di PostgreSQL hampir sama dengan MySQL. Bedanya, PostgreSQL punya dua fitur yang sangat berguna dan tidak ada di MySQL:
 
-- **`RETURNING`**: setelah insert/update/delete, langsung kembalikan baris yang berubah. Tidak perlu `SELECT` lagi.
+- **`RETURNING`**: setelah insert/update/delete, langsung kembalikan baris yang berubah. Tidak perlu `SELECT` lagi (dibahas di bab 16).
 - **`ON CONFLICT`**: untuk **upsert**, yaitu "insert kalau belum ada, update kalau sudah ada".
+
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu `RETURNING` dan `MERGE`, dibahas di bab 16 (Fitur Khusus PostgreSQL).
 
 ## `INSERT`
 
@@ -30,37 +32,6 @@ INSERT INTO counters DEFAULT VALUES;
 - `DEFAULT VALUES` artinya semua kolom diisi nilai default-nya.
 
 **Jebakan:** teks **wajib** pakai tanda kutip tunggal. `VALUES ("Mouse", ...)` akan error, karena `"Mouse"` (kutip ganda) dibaca sebagai nama kolom, bukan teks.
-
-## `RETURNING`: dapatkan hasilnya langsung
-
-Masalah yang diselesaikan: setelah insert, kita sering butuh id yang baru dibuat. Setelah update, kita ingin tahu nilai barunya.
-
-- **Di MySQL**, harus menjalankan query kedua: `SELECT LAST_INSERT_ID()` untuk id baru, atau `SELECT` lagi untuk melihat hasil update.
-- **Di PostgreSQL**, cukup tambahkan `RETURNING` di akhir query. Hasilnya langsung dikembalikan, seperti hasil `SELECT`.
-
-```sql
--- tambah produk dan langsung dapat id serta created_at-nya
-INSERT INTO products (name, price, stock)
-VALUES ('Mouse Wireless', 150000, 20)
-RETURNING id, created_at;
-
--- kurangi stok 2 dan langsung lihat stok barunya
-UPDATE products SET stock = stock - 2
-WHERE id = 1 AND stock >= 2  -- hanya kalau stok masih cukup
-RETURNING id, stock;
-
--- hapus session kedaluwarsa dan dapat user_id-nya
-DELETE FROM sessions WHERE expires_at < now()
-RETURNING user_id;
-```
-
-Tiga contoh di atas:
-
-1. **Insert**: dapat `id` dan `created_at` yang dibuat otomatis oleh database.
-2. **Update**: dapat `stock` setelah dikurangi. Kalau stoknya kurang dari 2, tidak ada baris yang berubah, jadi hasilnya kosong.
-3. **Delete**: dapat `user_id` dari session yang dihapus.
-
-`RETURNING *` mengembalikan semua kolom.
 
 ## Upsert: `ON CONFLICT`
 
@@ -163,28 +134,6 @@ Perbandingan dengan MySQL:
 | Nilai baru | `new.price`, setelah menulis `AS new` | `EXCLUDED.price`, langsung bisa |
 
 Jangan tertukar dengan `NEW` dan `OLD` di trigger (bab 14). Keduanya juga nama bawaan, tapi hanya berlaku di dalam function trigger.
-
-## `MERGE` (PostgreSQL 15+)
-
-`MERGE` adalah perintah standar SQL untuk **menyinkronkan** satu tabel dengan tabel sumber. Contohnya: data produk dari supplier dimasukkan dulu ke tabel `staging_products`, lalu disamakan ke tabel `products`.
-
-```sql
--- samakan products dengan isi staging_products
-MERGE INTO products p
-USING staging_products s ON p.sku = s.sku  -- cocokkan baris lewat sku
-WHEN MATCHED AND s.deleted THEN DELETE  -- sudah ada tapi ditandai deleted: hapus
-WHEN MATCHED THEN UPDATE SET price = s.price, stock = s.stock  -- sudah ada: update harga dan stok
--- belum ada: insert produk baru
-WHEN NOT MATCHED THEN INSERT (sku, name, price, stock) VALUES (s.sku, s.name, s.price, s.stock);
-```
-
-Cara bacanya, untuk setiap baris di `staging_products`:
-
-- kalau `sku`-nya ada di `products` dan ditandai `deleted`: hapus
-- kalau `sku`-nya ada: update harga dan stok
-- kalau `sku`-nya belum ada: insert baru
-
-**Kapan pakai yang mana:** untuk upsert satu baris dari aplikasi, `ON CONFLICT` tetap lebih sederhana. `ON CONFLICT` juga aman kalau ada beberapa insert bersamaan untuk data yang sama.
 
 ## `UPDATE`
 

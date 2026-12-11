@@ -24,7 +24,7 @@ const SYMW = new Set('go golang simbol tanda arti artinya symbol symbols sign si
 export function qterms(q: string, lang: Lang): string[] {
   const lo = q.toLowerCase();
   const ts = [...new Set((lo.match(/[a-z0-9_][a-z0-9_.]*/g) || []).map((w) => NYA(w.replace(/\.+$/, ''))))].filter(
-    (w) => w.length > 1 && (!STOP.has(w) || (w === 'with' && sqlWith(q, lang))),
+    (w) => w.length > 1 && (!STOP.has(w) || (w === 'with' && sqlWith(q, lang)) || (w === 'on' && /\bdistinct\s+on\b/.test(lo))),
   );
   /* & and * are dropped by the tokenizer; read &x, *p, or a bare & / * with no other keywords as "pointer" */
   const ptr =
@@ -137,7 +137,9 @@ export function retrieve(q: string, ctx: AskCtx, here: { c?: string | null; p?: 
       hit++;
       hitW += W;
       if (inH) inHead = true;
-      sc += W * ((tf * 2.2) / (tf + 1.2 * (0.25 + (0.75 * x.len) / I.avg))) + (inH ? W * 2 : 0) + (inP ? W : 0);
+      /* a heading that starts with the term ("RETURNING: ...") is about it, not just mentioning it */
+      const lead = inH && hl.replace(/^\d+\.\s*/, '').startsWith(w);
+      sc += W * ((tf * 2.2) / (tf + 1.2 * (0.25 + (0.75 * x.len) / I.avg))) + (inH ? W * 2 : 0) + (lead ? W : 0) + (inP ? W : 0);
     }
     if (!hit) continue;
     for (const [ph, W] of phr) {

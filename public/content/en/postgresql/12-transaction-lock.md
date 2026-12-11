@@ -8,6 +8,8 @@ The basic concepts are the same as in MySQL: ACID, `COMMIT`/`ROLLBACK`, savepoin
 
 This chapter covers all of those differences.
 
+The PostgreSQL-only features related to this chapter, namely advisory locks, are covered in chapter 16 (PostgreSQL-Only Features).
+
 ## Basic commands
 
 - `BEGIN` starts a transaction.
@@ -198,34 +200,6 @@ RETURNING stock;   -- no rows = not enough stock
 ```
 
 If the stock is less than 2, no row is changed and `RETURNING` returns nothing. The application just checks: no row means not enough stock.
-
-## Advisory locks
-
-An **advisory lock** is a lock based on **any number you choose**, not tied to any row or table. PostgreSQL only enforces the rule "one number can be held by only one process". What the number means is up to the application.
-
-Analogy: it is like the office bathroom key hanging at the reception desk. The key doesn't lock any door by itself, but everyone agrees "whoever holds the key may go in".
-
-It is used to make sure **only one process** runs a given task at a time:
-
-```sql
--- take lock 12345 (wait if held); released automatically on COMMIT/ROLLBACK
-SELECT pg_advisory_xact_lock(12345);
-
--- try to take a named lock, without waiting: returns true/false
-SELECT pg_try_advisory_lock(hashtext('cron:daily-report'));
-SELECT pg_advisory_unlock(hashtext('cron:daily-report'));   -- release the lock when the task is done
-```
-
-How to read the example above:
-
-- `pg_advisory_xact_lock(12345)`: take lock number 12345. If another process holds it, **wait**. It is released automatically on `COMMIT`/`ROLLBACK`.
-- `pg_try_advisory_lock(...)`: **try** to take the lock, without waiting. The result is `true` (got it) or `false` (someone else holds it).
-- `hashtext('cron:daily-report')`: turns text into a number, so the lock can have a readable name.
-- `pg_advisory_unlock(...)`: release the lock. A lock taken with `pg_try_advisory_lock` (the version without `xact`) is not released when the transaction ends, so it must be released by hand (or it is released when the connection closes).
-
-A real example: the application runs on 3 servers. Each server has a "send daily report" cron job at 08:00. Without a lock, the report is sent 3 times. With `pg_try_advisory_lock`, only the server that gets `true` sends it. The same trick is used to stop two application instances from running a migration at the same time.
-
-In MySQL, the similar function is `GET_LOCK()`.
 
 ## Table locks and timeouts
 

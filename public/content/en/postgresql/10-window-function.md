@@ -2,6 +2,8 @@ A **window function** calculates something from a group of rows, but **without m
 
 The good news: in PostgreSQL (available since version 8.4), you write them **the same way** as in MySQL 8, with `OVER (PARTITION BY ... ORDER BY ... frame)`. Every example in the MySQL window function chapter works here too. This chapter sums them up, then covers the extra features that only PostgreSQL has.
 
+The PostgreSQL-only features related to this chapter, namely `FILTER` in a window, are covered in chapter 16 (PostgreSQL-Only Features).
+
 ## Window functions from zero: a student example
 
 This part explains window functions slowly, with a very small data set: 5 students in 2 classes. Once this part makes sense, the rest of the chapter is much easier to read.
@@ -366,17 +368,6 @@ CROSS JOIN LATERAL (   -- run this subquery for every category
 | `ROW_NUMBER` + CTE | the general way, exactly like MySQL, works for any N |
 | `DISTINCT ON` | you only need **1** row per group (e.g. the most expensive product per category). Shortest to write |
 | `LATERAL` + `LIMIT` | big data with an index on `(category_id, price DESC)`. For each category, PostgreSQL only has to read the top 2 rows from the index |
-
-## `FILTER` in a window
-
-`FILTER (WHERE ...)` means "only count rows that match this condition". MySQL doesn't have it. The example below shows every payment, plus how many `failed` payments its merchant has:
-
-```sql
--- each payment + the number of failed payments at the same merchant
-SELECT id, merchant_id, status, amount,
-       COUNT(*) FILTER (WHERE status = 'failed') OVER (PARTITION BY merchant_id) AS merchant_failed_count
-FROM payments;
-```
 
 ## Frames
 

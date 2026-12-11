@@ -2,6 +2,8 @@ Sometimes we need to store data whose shape is not fixed. Take a payment's `meta
 
 PostgreSQL has two JSON types, and in practice the one you use is almost always **`JSONB`**. The way you read and change the data is quite different from MySQL's `JSON_*` functions, so this chapter covers it while comparing with MySQL.
 
+The PostgreSQL-only features related to this chapter, namely the array type, are covered in chapter 16 (PostgreSQL-Only Features).
+
 ## `JSON` vs `JSONB`
 
 The difference is in how the data is stored:
@@ -207,42 +209,6 @@ SELECT * FROM payments WHERE metadata ->> 'source' = 'web';   -- this query uses
 ```
 
 **Gotcha:** the query form must match the index. A GIN index is used for `metadata @> '{"source":"web"}'`, but **not** for `metadata ->> 'source' = 'web'`. The second form needs a B-Tree index on `(metadata ->> 'source')`, like the last example. So choose the query form that matches the index you have.
-
-## Arrays
-
-Besides JSON, PostgreSQL also has an **array** type: one column holding a list of values, e.g. `tags TEXT[]` holding `{promo,new}`. MySQL does not have this type.
-
-Arrays are also covered in chapter 8 (Relations, Joins, LATERAL & Arrays). Operator summary:
-
-| Operator / function | Example | Meaning |
-| --- | --- | --- |
-| `ARRAY[...]`, `'{a,b}'` | `ARRAY['promo','new']` | create an array |
-| `arr[1]` | `tags[1]` | first element (index starts at **1**) |
-| `= ANY(arr)` | `'promo' = ANY(tags)` | contains this element |
-| `@>` | `tags @> ARRAY['promo']` | contains all of these elements |
-| `&&` | `tags && ARRAY['promo','vip']` | has at least one element in common |
-| `\|\|` | `tags \|\| 'baru'::text` · `array_append(tags, 'baru')` | append an element |
-| `array_length(arr, 1)`, `cardinality(arr)` | | number of elements |
-| `unnest(arr)` | | array → rows |
-| `array_agg(x)` | | rows → array |
-
-Examples of the items in the table above:
-
-```sql
--- the tags TEXT[] column of the products table (see chapter 8)
-SELECT ARRAY['promo', 'new'];                                 -- create an array with ARRAY[...]
-SELECT '{promo,new}'::text[];                                 -- create an array from the text '{a,b}'
-SELECT id, tags[1] AS first_tag FROM products;                -- first element (index starts at 1)
-SELECT * FROM products WHERE 'promo' = ANY(tags);             -- has the promo tag
-SELECT * FROM products WHERE tags @> ARRAY['promo'];          -- has ALL of the listed tags
-SELECT * FROM products WHERE tags && ARRAY['promo', 'vip'];   -- has at least one tag in common
-UPDATE products SET tags = tags || 'baru'::text WHERE id = 5; -- append an element at the end
-SELECT id, array_length(tags, 1), cardinality(tags) FROM products;  -- element count; an empty array gives NULL and 0
-SELECT id, unnest(tags) AS tag FROM products;                 -- array to rows, one row per tag
-SELECT array_agg(name ORDER BY name) FROM products;           -- rows into one array of product names
-```
-
-**Gotcha:** array indexes start at **1** (`tags[1]` = first element), while array indexes inside JSONB start at **0** (`metadata -> 'tags' -> 0` = first element).
 
 ## When to use JSONB, arrays, or regular columns
 

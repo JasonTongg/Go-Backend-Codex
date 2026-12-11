@@ -5,6 +5,8 @@ Banyak fungsi di PostgreSQL namanya sama dengan MySQL. Tapi beberapa yang paling
 - mengolah tanggal pakai `date_trunc`, `EXTRACT`, dan `to_char`
 - **tidak ada** `IF()` dan `IFNULL()`
 
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu `date_trunc`, dibahas di bab 16 (Fitur Khusus PostgreSQL).
+
 ## Cast: `::`
 
 **Cast** artinya mengubah nilai dari satu tipe ke tipe lain, misalnya teks `'123'` menjadi angka `123`. Di PostgreSQL, cara singkatnya adalah menulis `::` lalu nama tipenya.
@@ -212,86 +214,6 @@ SELECT to_char(created_at, 'Day'), to_char(created_at, 'Month') FROM payments;
 
 - `date_trunc` membulatkan waktu ke awal bulan/hari dan hasilnya tetap **timestamp** (misalnya `2026-03-01 00:00:00`). Cocok untuk dikelompokkan dan diurutkan.
 - `to_char` hasilnya **teks** (misalnya `'2026-03'`). Cocok untuk ditampilkan.
-
-### `date_trunc` dari nol
-
-Bayangkan kamu punya banyak struk belanja dan ingin menyimpannya **per bulan**. Kamu siapkan satu amplop untuk setiap bulan, lalu setiap amplop diberi label tanggal **awal bulannya**. Struk tanggal 17 Maret masuk ke amplop "1 Maret", struk tanggal 31 Maret juga masuk ke amplop "1 Maret".
-
-`date_trunc` adalah tukang yang memberi label amplop itu. Dia **memotong** bagian waktu yang lebih kecil dari satuan yang kamu pilih, lalu mengisinya dengan nilai paling awal.
-
-Cara tulisnya:
-
-```sql
-date_trunc('satuan', kolom_tanggal)
-```
-
-Satuan ditulis sebagai teks (pakai tanda kutip). Ini hasil untuk satu waktu yang sama, `2026-03-17 14:22:45` (hari Selasa), dengan satuan yang berbeda-beda:
-
-| satuan | hasil `date_trunc` | artinya |
-| --- | --- | --- |
-| `'year'` | 2026-01-01 00:00:00 | awal tahun |
-| `'quarter'` | 2026-01-01 00:00:00 | awal kuartal (Q1 = Jan–Mar) |
-| `'month'` | 2026-03-01 00:00:00 | awal bulan |
-| `'week'` | 2026-03-16 00:00:00 | hari Senin di minggu itu |
-| `'day'` | 2026-03-17 00:00:00 | awal hari (jam 00:00) |
-| `'hour'` | 2026-03-17 14:00:00 | awal jam |
-| `'minute'` | 2026-03-17 14:22:00 | awal menit |
-
-Polanya: semua bagian **di sebelah kanan** satuan yang dipilih di-nol-kan (bulan dan tanggal jadi 01, jam/menit/detik jadi 00).
-
-**Kenapa ini berguna?** Karena setelah dipotong, semua waktu di bulan yang sama punya nilai yang **sama persis**, jadi bisa dikelompokkan dengan `GROUP BY`.
-
-**Data:**
-
-`payments`
-
-| id | amount | created_at |
-| --- | --- | --- |
-| 1 | 50000 | 2026-02-10 09:00 |
-| 2 | 30000 | 2026-02-25 18:30 |
-| 3 | 20000 | 2026-03-01 08:15 |
-| 4 | 40000 | 2026-03-17 14:22 |
-| 5 | 10000 | 2026-03-31 23:59 |
-
-```sql
--- total payment per bulan
-SELECT date_trunc('month', created_at) AS bulan, SUM(amount) AS total
-FROM payments
-GROUP BY 1      -- 1 = kolom pertama di SELECT (bulan)
-ORDER BY 1;
-```
-
-Langkah 1, setiap `created_at` dipotong ke awal bulan (diberi label amplop):
-
-| id | created_at | `date_trunc('month', created_at)` |
-| --- | --- | --- |
-| 1 | 2026-02-10 09:00 | 2026-02-01 00:00 |
-| 2 | 2026-02-25 18:30 | 2026-02-01 00:00 |
-| 3 | 2026-03-01 08:15 | 2026-03-01 00:00 |
-| 4 | 2026-03-17 14:22 | 2026-03-01 00:00 |
-| 5 | 2026-03-31 23:59 | 2026-03-01 00:00 |
-
-Langkah 2, baris dengan label yang sama dijumlahkan.
-
-**Hasil:**
-
-| bulan | total |
-| --- | --- |
-| 2026-02-01 00:00:00 | 80000 |
-| 2026-03-01 00:00:00 | 70000 |
-
-Kalau `'month'` diganti `'day'`, setiap tanggal jadi kelompok sendiri. Kalau diganti `'week'`, kelompoknya per minggu (Senin sampai Minggu).
-
-**Supaya tampilannya rapi:** hasil `date_trunc` masih berupa timestamp lengkap dengan jam `00:00:00`. Untuk menampilkan tanggalnya saja, tambahkan `::date` (`date_trunc('month', created_at)::date` → `2026-03-01`). Untuk teks seperti `2026-03`, bungkus dengan `to_char(..., 'YYYY-MM')`.
-
-**Hal yang perlu diingat:**
-
-1. **Kelompokkan pakai `date_trunc`, bukan `to_char`.** Hasil `date_trunc` adalah waktu, jadi urutannya pasti benar. Hasil `to_char(created_at, 'Mon YYYY')` adalah teks, jadi diurutkan seperti kamus dan `Apr 2026` muncul sebelum `Mar 2026`.
-2. **Jangan pakai `date_trunc` di `WHERE` untuk memfilter.** `WHERE date_trunc('month', created_at) = '2026-03-01'` membuat index di `created_at` tidak terpakai. Tulis rentangnya langsung: `WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'`.
-3. **Bulan yang tidak punya data tidak akan muncul.** Kalau bulan kosong tetap harus tampil dengan 0, gabungkan dengan `generate_series` (lihat bab Tips & Trik Query, trik 13).
-4. **Kolom `timestamptz` dipotong sesuai zona waktu sesi.** "Awal hari" di Jakarta berbeda dengan "awal hari" di UTC. Kalau perlu zona tertentu, tulis zonanya sebagai argumen ketiga: `date_trunc('day', created_at, 'Asia/Jakarta')`.
-
-MySQL tidak punya `date_trunc`. Padanannya `DATE_FORMAT(created_at, '%Y-%m-01')` untuk awal bulan, atau `DATE(created_at)` untuk awal hari. Versi GORM dari contoh total per bulan ada di bab Tips & Trik Query, trik 14.
 
 ## `CASE`, `COALESCE`, `NULLIF`
 

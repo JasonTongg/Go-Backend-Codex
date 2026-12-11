@@ -3,6 +3,8 @@ Bab ini membahas dua hal yang berbeda cukup jauh dari MySQL:
 1. **Keamanan akses**: siapa boleh masuk ke database, dari mana, dan boleh melakukan apa. PostgreSQL mengelola user sebagai **role**, mengatur siapa boleh konek lewat file `pg_hba.conf`, dan butuh hak akses di level schema dan sequence yang tidak ada di MySQL.
 2. **`EXPLAIN`**: cara melihat bagaimana PostgreSQL menjalankan sebuah query, supaya tahu kenapa query lambat.
 
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu Row Level Security serta statistik dan perawatan (`ANALYZE`, `VACUUM`), dibahas di bab 16 (Fitur Khusus PostgreSQL).
+
 ## Role
 
 Di PostgreSQL, **user dan group sama-sama disebut role**. Bedanya cuma satu: user adalah role yang punya hak `LOGIN` (boleh masuk). Role tanpa `LOGIN` dipakai sebagai "group", yaitu wadah kumpulan hak akses yang bisa diberikan ke banyak user sekaligus.
@@ -124,19 +126,6 @@ Hal yang sering terlewat saat pindah dari MySQL:
 - **Sejak PostgreSQL 15, user biasa tidak bisa membuat tabel di schema `public`**, kecuali diberi `GRANT CREATE ON SCHEMA public`.
 - **Pemilik objek (owner) selalu punya semua hak** atas objek itu. Biasakan tabel dimiliki role migration, bukan role aplikasi. Dengan begitu, kalau aplikasi diretas, penyerang tidak bisa `DROP TABLE`.
 
-### Row Level Security (bonus, boleh dilewati dulu)
-
-**Row Level Security (RLS)** membatasi **baris mana** yang boleh dilihat setiap user. Contohnya, user 5 hanya boleh melihat order miliknya sendiri, walaupun query-nya `SELECT * FROM orders` tanpa `WHERE`. PostgreSQL otomatis menambahkan filter dari policy.
-
-```sql
-ALTER TABLE orders ENABLE ROW LEVEL SECURITY;   -- aktifkan pembatasan per baris di orders
--- policy: user hanya melihat order dengan user_id miliknya
-CREATE POLICY orders_owner ON orders
-    USING (user_id = current_setting('app.user_id', true)::bigint);  -- true: NULL kalau belum di-set, bukan error
--- aplikasi menjalankan: SET app.user_id = '5'; lalu SELECT * FROM orders hanya melihat order user 5
--- catatan: pemilik tabel dan superuser melewati policy, kecuali ALTER TABLE orders FORCE ROW LEVEL SECURITY
-```
-
 ## `EXPLAIN`
 
 **Untuk apa:** saat query lambat, kita perlu tahu **bagaimana** PostgreSQL menjalankannya. Apakah membaca seluruh tabel? Apakah memakai index? `EXPLAIN` menampilkan "rencana kerja" PostgreSQL untuk sebuah query.
@@ -228,24 +217,6 @@ Setiap langkah di pohon rencana disebut **node**. Tabel ini menjelaskan node yan
 
 **Seq Scan tidak selalu masalah.** Optimizer PostgreSQL bisa memilih `Seq Scan` walaupun ada index, kalau menurut statistik itu lebih murah. Contohnya, kalau query mengambil 90% isi tabel, membaca seluruh tabel memang lebih cepat daripada bolak-balik lewat index. Yang perlu diwaspadai adalah `Seq Scan` di **tabel besar** yang hasil `rows`-nya **kecil**. Itu tanda index yang cocok belum ada atau tidak terpakai.
 
-## Statistik dan perawatan
-
-PostgreSQL memilih rencana berdasarkan **statistik**, yaitu ringkasan isi tabel (berapa baris, nilai apa yang sering muncul). Statistik yang basi bisa membuat PostgreSQL memilih rencana yang buruk. Perintah di bawah memperbarui statistik, membersihkan versi baris mati (lihat MVCC di bab 12), dan mencari index yang tidak pernah dipakai:
-
-```sql
-ANALYZE payments;                  -- perbarui statistik untuk optimizer (autovacuum juga melakukannya)
-VACUUM (ANALYZE) payments;         -- bersihkan versi baris mati + statistik
--- tabel dengan baris mati terbanyak, dan kapan terakhir di-vacuum
-SELECT relname, n_live_tup, n_dead_tup, last_autovacuum
-FROM pg_stat_user_tables ORDER BY n_dead_tup DESC;
-
--- index yang tidak pernah dipakai
-SELECT relname, indexrelname, idx_scan
-FROM pg_stat_user_indexes WHERE idx_scan = 0;
-```
-
-Index dengan `idx_scan = 0` tidak pernah dipakai sejak statistik terakhir di-reset. Index seperti itu cuma memperlambat `INSERT`/`UPDATE` dan memakan tempat, jadi bisa dipertimbangkan untuk dihapus.
-
 ## Menemukan query lambat
 
 Ada tiga alat utama:
@@ -270,4 +241,4 @@ Hal yang membuat index tidak terpakai sama dengan MySQL:
 - tipe data tidak cocok,
 - kolom paling kiri dari composite index tidak dipakai di `WHERE` (walaupun PostgreSQL 18 bisa *skip scan* kalau kolom kirinya hanya punya sedikit variasi nilai).
 
-Bedanya, PostgreSQL punya solusi untuk dua di antaranya: fungsi di kolom bisa diatasi dengan **expression index**, dan `LIKE '%kata%'` bisa diatasi dengan **trigram index** (bab 7, Constraint, Index & Fulltext).
+Bedanya, PostgreSQL punya solusi untuk dua di antaranya: fungsi di kolom bisa diatasi dengan **expression index**, dan `LIKE '%kata%'` bisa diatasi dengan **trigram index** (bab 16, Fitur Khusus PostgreSQL).

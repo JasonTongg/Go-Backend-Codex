@@ -1,4 +1,4 @@
-Subquery, `UNION`, dan CTE bekerja sama seperti di MySQL. PostgreSQL menambah beberapa hal:
+Subquery, `UNION`, dan CTE bekerja sama seperti di MySQL. PostgreSQL menambah beberapa hal. Tiga yang pertama dibahas di bab 16 (Fitur Khusus PostgreSQL):
 
 - `generate_series`: membuat deret angka atau tanggal dengan mudah
 - **writable CTE**: CTE yang bisa mengubah data (insert/update/delete)
@@ -132,62 +132,6 @@ Cara bacanya: pertama hitung total pembayaran sukses per merchant dan beri nama 
 
 Bedanya CTE dengan **view** dan **materialized view** dibahas di bab 13, bagian *View vs CTE*.
 
-### `MATERIALIZED` / `NOT MATERIALIZED` (lanjutan, boleh dilewati dulu)
-
-Ada dua cara database menjalankan CTE:
-
-- **Disimpan dulu (materialized):** CTE dihitung sekali, hasilnya disimpan sementara, lalu dipakai query utama.
-- **Dileburkan (inlined):** CTE "ditempel" langsung ke query utama, seolah ditulis sebagai subquery. Keuntungannya, filter dari query utama dan index tetap bisa dipakai untuk mempercepat.
-
-Sejak PostgreSQL 12, CTE yang hanya dipakai **sekali** otomatis dileburkan. Kalau perlu, bisa diatur sendiri:
-
-```sql
-WITH totals AS MATERIALIZED (...)      -- hitung sekali, simpan hasilnya (seperti PG ≤ 11)
-WITH totals AS NOT MATERIALIZED (...)  -- paksa dileburkan ke query utama
-```
-
-`MATERIALIZED` berguna dalam dua kasus:
-
-- CTE-nya berat dihitung dan dipakai berkali-kali di query utama, jadi lebih baik dihitung sekali saja.
-- Untuk "memagari" optimizer, yaitu mencegah database mengubah cara menjalankan bagian itu.
-
-## Writable CTE: mengubah data di dalam `WITH`
-
-Ini fitur khas PostgreSQL. `INSERT`/`UPDATE`/`DELETE` yang memakai `RETURNING` bisa dijadikan CTE. Baris yang dikembalikan lalu dipakai di query berikutnya. Semuanya terjadi dalam **satu perintah atomik**, artinya berhasil semua atau gagal semua.
-
-```sql
--- pindahkan log lama ke arsip dalam satu perintah
-WITH moved AS (
-    DELETE FROM user_logs
-    WHERE created_at < now() - INTERVAL '90 days'
-    RETURNING *   -- kembalikan baris yang baru dihapus
-)
-INSERT INTO user_logs_archive SELECT * FROM moved;
-
--- buat order lalu detailnya, memakai id order yang baru dibuat
-WITH new_order AS (
-    INSERT INTO orders (user_id, total_amount, status)
-    VALUES (2, 300000, 'PENDING')
-    RETURNING id   -- kembalikan id order baru
-)
-INSERT INTO order_details (order_id, product_id, price_at_purchase, quantity)
-SELECT id, 5, 150000, 2 FROM new_order;   -- pakai id order baru itu
-```
-
-**Contoh 1: memindahkan log lama ke arsip.**
-
-1. `DELETE` menghapus log yang lebih tua dari 90 hari, dan `RETURNING *` mengembalikan baris yang dihapus.
-2. `INSERT` memasukkan baris-baris itu ke `user_logs_archive`.
-
-Karena satu perintah, tidak mungkin terjadi "sudah dihapus tapi belum masuk arsip".
-
-**Contoh 2: membuat order lalu detailnya.**
-
-1. `INSERT` membuat order baru, dan `RETURNING id` mengembalikan id-nya.
-2. `INSERT` kedua memakai id itu untuk membuat detail order.
-
-Di MySQL, ini butuh dua query terpisah dan `LAST_INSERT_ID()` di antaranya.
-
 ## `WITH RECURSIVE`
 
 `WITH RECURSIVE` dipakai untuk data bertingkat seperti pohon kategori (kategori → sub-kategori → sub-sub-kategori). Cara tulisnya sama dengan MySQL:
@@ -214,49 +158,3 @@ PostgreSQL 14+ menambah dua klausa (jarang dipakai):
 
 - `SEARCH DEPTH FIRST BY ...`: mengatur urutan hasil (telusuri satu cabang sampai habis dulu).
 - `CYCLE ... SET ...`: mendeteksi loop di data graf, misalnya A → B → A, supaya rekursinya tidak berputar terus.
-
-## `generate_series`: deret tanpa rekursi
-
-`generate_series` membuat deret angka atau tanggal. Di MySQL, hal yang sama butuh `WITH RECURSIVE` yang lebih panjang.
-
-```sql
-SELECT generate_series(1, 5);                                            -- buat deret angka 1 sampai 5
--- buat daftar tanggal 1 sampai 7 Maret 2026
-SELECT generate_series('2026-03-01'::date, '2026-03-07', INTERVAL '1 day')::date AS d;
-
--- revenue harian tanpa tanggal bolong
-SELECT d::date AS tanggal, COALESCE(SUM(o.total_amount), 0) AS revenue
-FROM generate_series('2026-03-01'::date, '2026-03-07', INTERVAL '1 day') AS d
-LEFT JOIN orders o   -- hari tanpa order tetap muncul
-       ON o.ordered_at >= d AND o.ordered_at < d + INTERVAL '1 day'   -- ambil order di hari itu saja
-      AND o.status = 'PAID'
-GROUP BY d
-ORDER BY d;
-
--- data dummy 100 ribu baris untuk testing
-INSERT INTO products (name, price, stock)
-SELECT 'Produk ' || i, (random() * 100000)::int + 1000, (random() * 500)::int
-FROM generate_series(1, 100000) AS i;
-```
-
-Tiga pemakaian yang sering:
-
-1. **Deret angka atau tanggal:** `1..5`, atau setiap hari dari 1 sampai 7 Maret.
-2. **Laporan harian tanpa tanggal bolong.** Masalahnya, kalau hari tertentu tidak ada order, `GROUP BY` biasa tidak menampilkan hari itu sama sekali. Grafik jadi bolong. Solusinya, buat dulu daftar semua tanggal dengan `generate_series`, lalu `LEFT JOIN` ke `orders`. Hari tanpa order tetap muncul dengan revenue 0.
-3. **Data dummy untuk testing:** membuat 100 ribu produk dengan nama, harga, dan stok acak dalam satu query.
-
-## Subquery `ARRAY(...)` dan `VALUES`
-
-Dua trik singkat lagi: mengubah hasil subquery jadi array, dan membuat tabel kecil dengan `VALUES`.
-
-```sql
--- tiap order beserta daftar product_id-nya dalam satu array
-SELECT o.id, ARRAY(SELECT product_id FROM order_details od WHERE od.order_id = o.id) AS products
-FROM orders o;
-
--- tabel kecil berisi status + nomor urut, tanpa CREATE TABLE
-SELECT * FROM (VALUES ('pending', 1), ('success', 2), ('failed', 3)) AS s(status, urutan);
-```
-
-- **`ARRAY(subquery)`:** hasil subquery langsung dijadikan satu array. Contohnya, untuk setiap order, daftar `product_id`-nya dalam satu kolom, misalnya `{1,2,5}`.
-- **`VALUES` sebagai tabel kecil:** membuat tabel sementara langsung di query, tanpa `CREATE TABLE`. Contohnya, daftar status dengan nomor urutnya, yang bisa di-join untuk mengurutkan status.

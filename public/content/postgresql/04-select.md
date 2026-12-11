@@ -2,9 +2,11 @@ Dasar `SELECT` di PostgreSQL sama dengan MySQL. Bab ini hanya membahas yang berb
 
 - perbandingan teks **peka huruf besar-kecil** (`'Mouse'` tidak sama dengan `'mouse'`)
 - `ILIKE` dan regex untuk mencari teks
-- `DISTINCT ON` untuk mengambil satu baris per kelompok
+- `DISTINCT ON` untuk mengambil satu baris per kelompok (bab 16)
 - `NULLS FIRST/LAST` untuk mengatur posisi NULL saat diurutkan
 - cara menulis `LIMIT`
+
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu `DISTINCT ON`, dibahas di bab 16 (Fitur Khusus PostgreSQL).
 
 ## Memilih kolom dan alias
 
@@ -105,7 +107,7 @@ SELECT * FROM products WHERE name SIMILAR TO '(Mie|Nasi)%';  -- diawali Mie/Nasi
 
 **Gampangnya:** `~` = cocok regex, tambah `*` = tidak peka huruf besar-kecil, tambah `!` di depan = tidak cocok.
 
-Pencarian `LIKE '%kata%'` dan `ILIKE '%kata%'` bisa dipercepat dengan index trigram (extension `pg_trgm`, dibahas di bab 7). Di MySQL, pencarian dengan `%` di depan tidak bisa dibantu index biasa.
+Pencarian `LIKE '%kata%'` dan `ILIKE '%kata%'` bisa dipercepat dengan index trigram (extension `pg_trgm`, dibahas di bab 16). Di MySQL, pencarian dengan `%` di depan tidak bisa dibantu index biasa.
 
 ## `NULL`
 
@@ -159,7 +161,7 @@ SELECT * FROM payments ORDER BY amount DESC FETCH FIRST 3 ROWS WITH TIES;
 
 **Jebakan:** bentuk `LIMIT 3, 3` milik MySQL **tidak didukung**. Selalu tulis `LIMIT n OFFSET m`.
 
-## `DISTINCT` dan `DISTINCT ON`
+## `DISTINCT`
 
 `DISTINCT` menghapus baris yang sama persis, sama seperti di MySQL:
 
@@ -170,75 +172,7 @@ SELECT COUNT(DISTINCT customer_id) FROM payments;  -- jumlah customer berbeda ya
 
 `COUNT(DISTINCT kolom)` artinya "buang yang dobel dulu, baru hitung". Contoh lengkap dengan tabel ada di bab Aggregate, FILTER & Group By.
 
-### `DISTINCT ON`: satu baris per kelompok
-
-Masalah yang sering muncul: "ambil payment **terakhir** dari setiap customer" atau "ambil produk **termahal** di setiap kategori". Jawabannya bukan satu angka (seperti `MAX`), tapi **satu baris utuh** per kelompok. `DISTINCT ON` adalah fitur khas PostgreSQL untuk ini.
-
-**Analoginya:** murid dari beberapa kelas disuruh berbaris, **satu barisan per kelas**. Di dalam barisan, yang paling tinggi berdiri paling depan. Lalu guru mengambil **orang paling depan** dari setiap barisan. Hasilnya: satu murid per kelas, yaitu yang tertinggi.
-
-- "Satu barisan per kelas" = `DISTINCT ON (kelas)`.
-- "Yang tertinggi paling depan" = `ORDER BY kelas, tinggi DESC`.
-- "Ambil yang paling depan" = yang dilakukan `DISTINCT ON`.
-
-**Data:**
-
-`payments`
-
-| id | customer_id | amount | created_at |
-| --- | --- | --- | --- |
-| 1 | 1 | 50000 | 2026-03-01 09:00 |
-| 2 | 2 | 30000 | 2026-03-01 10:00 |
-| 3 | 1 | 30000 | 2026-03-03 08:00 |
-| 4 | 2 | 50000 | 2026-03-03 11:00 |
-| 5 | 1 | 30000 | 2026-03-04 15:00 |
-| 6 | 2 | 20000 | 2026-03-04 16:00 |
-
-```sql
--- payment terakhir setiap customer
-SELECT DISTINCT ON (customer_id) customer_id, id, amount, created_at  -- satu baris per customer
-FROM payments
-ORDER BY customer_id, created_at DESC;  -- terbaru di atas, jadi itu yang diambil
-```
-
-**Cara kerjanya**, dua langkah:
-
-1. **Urutkan** sesuai `ORDER BY`: kelompokkan per `customer_id`, lalu di dalam setiap customer, payment terbaru di atas.
-2. **Ambil baris pertama** dari setiap `customer_id`, buang sisanya.
-
-Setelah langkah 1, datanya terlihat seperti ini. Yang dicentang adalah yang diambil di langkah 2:
-
-| customer_id | id | amount | created_at | diambil? |
-| --- | --- | --- | --- | --- |
-| 1 | 5 | 30000 | 2026-03-04 15:00 | ✅ |
-| 1 | 3 | 30000 | 2026-03-03 08:00 | |
-| 1 | 1 | 50000 | 2026-03-01 09:00 | |
-| 2 | 6 | 20000 | 2026-03-04 16:00 | ✅ |
-| 2 | 4 | 50000 | 2026-03-03 11:00 | |
-| 2 | 2 | 30000 | 2026-03-01 10:00 | |
-
-**Hasil:** dua baris yang dicentang, yaitu customer 1 → payment id 5 (30000) dan customer 2 → payment id 6 (20000).
-
-**`ORDER BY` menentukan baris mana yang diambil.** Kalau diganti `ORDER BY customer_id, amount DESC`, yang paling depan adalah payment **terbesar**, jadi hasilnya customer 1 → id 1 (50000) dan customer 2 → id 4 (50000).
-
-Contoh lain dengan pola yang sama:
-
-```sql
--- produk termahal di setiap kategori
-SELECT DISTINCT ON (category) category, name, price  -- satu baris per kategori
-FROM products
-ORDER BY category, price DESC;  -- termahal di atas, jadi itu yang diambil
-```
-
-**Bedanya dengan `DISTINCT` biasa:** `DISTINCT` membuang baris yang **sama persis di semua kolom**. `SELECT DISTINCT customer_id FROM payments` memang memberi 1 dan 2, tapi tidak bisa ikut menampilkan `id`, `amount`, dan `created_at` dari payment terakhirnya. Kalau kolom itu ditambahkan, `DISTINCT` malah mengembalikan keenam baris, karena tidak ada dua baris yang sama persis.
-
-**Aturan dan jebakan:**
-
-- **Kolom di `DISTINCT ON (...)` harus menjadi kolom pertama di `ORDER BY`.** Kalau tidak, PostgreSQL menolak dengan error `SELECT DISTINCT ON expressions must match initial ORDER BY expressions`.
-- **Selalu tulis kolom pengurut setelahnya** (`created_at DESC`, `price DESC`). Tanpa itu, baris yang diambil dari setiap kelompok tidak bisa ditebak.
-- **Kalau bisa seri**, tambahkan kolom penentu, misalnya `ORDER BY customer_id, created_at DESC, id DESC`, supaya hasilnya selalu sama.
-- **Hanya satu baris per kelompok.** Untuk "3 payment terakhir per customer", pakai `ROW_NUMBER()` (bab Window Function) atau `LATERAL ... LIMIT 3` (bab Relasi, Join, LATERAL & Array).
-
-Di MySQL, `DISTINCT ON` tidak ada. Kasus ini ditulis dengan `ROW_NUMBER()` + subquery, jadi jauh lebih panjang. Versi GORM-nya ada di bab Tips & Trik Query, trik 5.
+Untuk mengambil satu baris utuh per kelompok (misalnya payment terakhir setiap customer), PostgreSQL punya `DISTINCT ON`, dibahas di bab 16.
 
 ## Pembagian integer
 

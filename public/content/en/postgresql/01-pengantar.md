@@ -16,6 +16,8 @@ These notes use **PostgreSQL 16–18**. Every chapter compares it with MySQL: "i
 - location/map data (with the PostGIS extension)
 - systems that need extra features through extensions
 
+The PostgreSQL-only features related to this chapter, namely PostgreSQL-specific data types (`BOOLEAN`, `UUID`, arrays, `ENUM`, and more) and extensions, are covered in chapter 16 (PostgreSQL-Only Features).
+
 ## Structure: cluster → database → schema → table
 
 This section explains how PostgreSQL groups tables. There is one extra level that MySQL does not have: the **schema**.
@@ -230,56 +232,6 @@ A `TIMESTAMPTZ` example: an order is created at 10:00 Jakarta time (WIB). What i
 
 In MySQL, `TIMESTAMP` only goes up to the year 2038. **PostgreSQL has no 2038 limit** like that.
 
-### PostgreSQL-specific types
-
-These types do not exist in MySQL, or they exist but work differently.
-
-| Type | Example | Notes |
-| --- | --- | --- |
-| `BOOLEAN` | `true`, `false` | a real boolean. In MySQL, `BOOLEAN` is really a 0/1 number |
-| `UUID` | `gen_random_uuid()` | a random 128-bit ID. The function to make one is built in since PG 13 |
-| `JSONB` / `JSON` | `'{"a":1}'` | covered in chapter 11 |
-| array | `TEXT[]`, `INTEGER[]` | one column holding a list of values. Written `'{promo,new}'` or `ARRAY['promo','new']` |
-| `ENUM` | `CREATE TYPE order_status AS ENUM ('PENDING','PAID')` | create the type first, then use it in a column |
-| `INET`, `CIDR` | `'192.168.1.10'` | IP addresses |
-| `TSVECTOR` | `to_tsvector('indonesian', nama)` | for fulltext search, covered in chapter 7 |
-| `BYTEA` | | binary data (files, images, etc.) |
-
-Examples of the types in the table above:
-
-```sql
-CREATE TABLE users (
-    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),  -- random ID
-    is_active  BOOLEAN NOT NULL DEFAULT true,   -- a real true / false
-    settings   JSONB NOT NULL DEFAULT '{}',     -- JSON data, can be indexed
-    raw_signup JSON,                            -- JSON stored as is
-    tags       TEXT[] NOT NULL DEFAULT '{}',    -- a list of labels
-    last_ip    INET,                            -- one IP address
-    office_net CIDR,                            -- one IP network
-    search     TSVECTOR,                        -- for fulltext search
-    avatar     BYTEA                            -- profile picture file
-);
--- fill some of the columns above
-INSERT INTO users (tags, last_ip, office_net, settings)
-VALUES (ARRAY['promo','new'], '192.168.1.10', '10.0.0.0/24', '{"a":1}');
-```
-
-#### ENUM: works differently from MySQL
-
-- **In MySQL**, the list of ENUM values is written right in the column: `status ENUM('pending','success')`.
-- **In PostgreSQL**, an ENUM is **its own type**. Create the type first with `CREATE TYPE`, then use that type name in the column.
-
-```sql
--- in PostgreSQL, an ENUM is a separate type
--- create an ENUM type with the 4 allowed statuses
-CREATE TYPE payment_status AS ENUM ('pending', 'success', 'failed', 'refunded');
--- the status column uses that type, defaulting to 'pending'
-CREATE TABLE payments (status payment_status NOT NULL DEFAULT 'pending');
-ALTER TYPE payment_status ADD VALUE 'processing';  -- add a new value to the ENUM
-```
-
-**Gotcha:** an `ENUM` value cannot be removed without recreating the type. Renaming a value is still possible, with `ALTER TYPE ... RENAME VALUE`. That is why many teams choose `TEXT` + `CHECK (status IN (...))` instead of `ENUM`. That way, adding or removing a value only means changing the `CHECK`.
-
 ## Upper/lower case and quotes
 
 This is the difference that **confuses people most** when moving from MySQL. There are four rules:
@@ -318,19 +270,3 @@ There are two ways to write comments in PostgreSQL SQL: one line with `--`, or s
 ```
 
 **Gotcha:** in MySQL, `#` can be used for comments. In PostgreSQL, `#` is **not** a comment.
-
-## Extensions
-
-An **extension** is an add-on feature you can install in PostgreSQL, like a plugin. Extensions are installed **per database**, so if you have two databases, install it in each one.
-
-```sql
-CREATE EXTENSION IF NOT EXISTS pg_trgm;             -- index for LIKE '%word%'
-CREATE EXTENSION IF NOT EXISTS pg_stat_statements;  -- query statistics (needs a server setting)
-CREATE EXTENSION IF NOT EXISTS citext;              -- case-insensitive text type
-SELECT * FROM pg_extension;                         -- see which extensions are installed
-```
-
-- `pg_trgm`: creates indexes that can speed up `LIKE '%word%'` searches.
-- `pg_stat_statements`: records query statistics (which queries are slowest, most frequent, etc.). Needs an extra setting on the server.
-- `citext`: a text type that ignores case, so `'Mouse'` and `'mouse'` are treated as equal.
-- `SELECT * FROM pg_extension;`: see which extensions are already installed.

@@ -1,9 +1,11 @@
-Membuat dan mengubah tabel di PostgreSQL hampir sama dengan MySQL. Ada empat perbedaan penting yang dibahas di bab ini:
+Membuat dan mengubah tabel di PostgreSQL hampir sama dengan MySQL. Ada empat perbedaan penting:
 
 1. **Auto increment** memakai identity atau sequence, bukan `AUTO_INCREMENT`.
 2. **Mengubah kolom** (`ALTER COLUMN`) punya cara tulis sendiri.
 3. **Tidak ada `AFTER`**, jadi posisi kolom baru tidak bisa diatur.
 4. **DDL bisa di-rollback.** DDL adalah perintah yang mengubah struktur tabel (`CREATE`, `ALTER`, `DROP`). Di PostgreSQL, perintah ini bisa dibatalkan kalau dijalankan di dalam transaction.
+
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu sequence dan DDL di dalam transaksi, dibahas di bab 16 (Fitur Khusus PostgreSQL).
 
 ## `CREATE TABLE`
 
@@ -60,31 +62,6 @@ Identity sendiri punya dua versi: `ALWAYS` dan `BY DEFAULT`. Bedanya ada di bari
 | Sesuai standar SQL | tidak | ya | ya |
 
 **Gampangnya:** pakai `GENERATED ALWAYS AS IDENTITY` supaya id tidak bisa diisi sembarangan. Kalau sering perlu insert id manual (misalnya import data), pakai `BY DEFAULT`.
-
-### Sequence: mesin penghasil nomor urut
-
-Di balik layar, identity dan `SERIAL` sama-sama memakai **sequence**. Sequence adalah objek terpisah yang tugasnya memberi angka urut, seperti mesin nomor antrian di bank: setiap kali diminta, keluar nomor berikutnya.
-
-Sequence juga bisa dibuat sendiri, misalnya untuk nomor invoice yang dimulai dari 1000:
-
-```sql
-CREATE SEQUENCE invoice_number_seq START 1000;  -- buat sequence yang mulai dari 1000
-SELECT nextval('invoice_number_seq');   -- ambil nomor berikutnya: 1000, 1001, ...
-SELECT currval('invoice_number_seq');   -- lihat nomor terakhir di session ini
-SELECT setval('invoice_number_seq', 5000);  -- paksa sequence lompat ke 5000
-
--- cari nama sequence yang dipakai kolom products.id
-SELECT pg_get_serial_sequence('products', 'id');
-```
-
-- `nextval`: ambil nomor berikutnya.
-- `currval`: lihat nomor terakhir yang diambil **di session (koneksi) ini**.
-- `setval`: paksa sequence lompat ke angka tertentu.
-- `pg_get_serial_sequence`: cari nama sequence yang dipakai oleh suatu kolom.
-
-**Mendapatkan id yang baru dibuat:** cara terbaik adalah `INSERT ... RETURNING id` (dibahas di bab 3), bukan `currval`. Kalau ingin padanan langsung `LAST_INSERT_ID()` di MySQL, pakai `lastval()`.
-
-> **Jebakan:** kalau data di-insert manual dengan id tertentu (misalnya hasil import), sequence **tidak ikut maju**. Contohnya, data import punya id 1 sampai 500, tapi sequence masih di angka 1. Insert berikutnya mendapat id 1 lagi dan error *duplicate key*. Perbaiki dengan menyamakan sequence ke id terbesar: `SELECT setval(pg_get_serial_sequence('products','id'), (SELECT MAX(id) FROM products));`.
 
 ## `updated_at` otomatis
 
@@ -177,28 +154,6 @@ Perbandingan perintah MySQL dan PostgreSQL:
 | `CHANGE old new TYPE` | `RENAME COLUMN` + `ALTER COLUMN ... TYPE` |
 | `ADD COLUMN c ... AFTER x` | tidak ada. Urutan kolom tidak bisa diatur tanpa membuat ulang tabel |
 | `RENAME TABLE a TO b` | `ALTER TABLE a RENAME TO b` |
-
-## DDL di dalam transaksi
-
-Ini salah satu kelebihan besar PostgreSQL dibanding MySQL.
-
-- **Di MySQL**, perintah seperti `ALTER TABLE` langsung permanen, meskipun ada di dalam transaction. Tidak bisa dibatalkan.
-- **Di PostgreSQL**, hampir semua DDL **bisa di-rollback**.
-
-```sql
-BEGIN;                                               -- mulai transaction
-ALTER TABLE products ADD COLUMN sku TEXT;            -- tambah kolom sku
-UPDATE products SET sku = 'SKU-' || id;              -- isi sku dari id, misalnya SKU-1
-ALTER TABLE products ALTER COLUMN sku SET NOT NULL;  -- jadikan sku wajib diisi
--- ada yang salah?
-ROLLBACK;   -- batalkan semua: kolom sku tidak pernah ada
-```
-
-Setelah `ROLLBACK`, semuanya kembali seperti semula, seolah kolom `sku` tidak pernah dibuat.
-
-Kenapa ini penting? Karena membuat **migration** (script perubahan struktur database) jauh lebih aman. Kalau langkah ke-3 gagal, langkah 1 dan 2 ikut batal. Database tidak tertinggal dalam keadaan setengah jadi.
-
-**Pengecualian:** `CREATE DATABASE`, `DROP DATABASE`, `CREATE INDEX CONCURRENTLY`, dan `VACUUM` tidak boleh dijalankan di dalam transaction.
 
 ## Komentar pada objek
 

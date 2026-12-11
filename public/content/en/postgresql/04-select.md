@@ -2,9 +2,11 @@ The basics of `SELECT` in PostgreSQL are the same as in MySQL. This chapter only
 
 - text comparison is **case-sensitive** (`'Mouse'` is not equal to `'mouse'`)
 - `ILIKE` and regex for searching text
-- `DISTINCT ON` for taking one row per group
+- `DISTINCT ON` for taking one row per group (chapter 16)
 - `NULLS FIRST/LAST` for choosing where NULLs go when sorting
 - how to write `LIMIT`
+
+The PostgreSQL-only features related to this chapter, namely `DISTINCT ON`, are covered in chapter 16 (PostgreSQL-Only Features).
 
 ## Choosing columns and aliases
 
@@ -105,7 +107,7 @@ SELECT * FROM products WHERE name SIMILAR TO '(Mie|Nasi)%';  -- starts Mie/Nasi
 
 **In short:** `~` = matches the regex, add `*` = ignore case, add `!` in front = does not match.
 
-`LIKE '%word%'` and `ILIKE '%word%'` searches can be sped up with a trigram index (the `pg_trgm` extension, covered in chapter 7). In MySQL, a search with `%` at the front cannot be helped by a normal index.
+`LIKE '%word%'` and `ILIKE '%word%'` searches can be sped up with a trigram index (the `pg_trgm` extension, covered in chapter 16). In MySQL, a search with `%` at the front cannot be helped by a normal index.
 
 ## `NULL`
 
@@ -159,7 +161,7 @@ SELECT * FROM payments ORDER BY amount DESC FETCH FIRST 3 ROWS WITH TIES;
 
 **Gotcha:** MySQL's `LIMIT 3, 3` form is **not supported**. Always write `LIMIT n OFFSET m`.
 
-## `DISTINCT` and `DISTINCT ON`
+## `DISTINCT`
 
 `DISTINCT` removes rows that are exactly the same, just like in MySQL:
 
@@ -168,77 +170,9 @@ SELECT DISTINCT category FROM products;  -- list categories without duplicates
 SELECT COUNT(DISTINCT customer_id) FROM payments;  -- number of different customers who paid
 ```
 
-`COUNT(DISTINCT column)` means "remove the duplicates first, then count". A full example with tables is in the Aggregate, FILTER & Group By chapter.
+`COUNT(DISTINCT column)` means "remove the duplicates first, then count". A full example with tables is in the Aggregates, FILTER & Group By chapter.
 
-### `DISTINCT ON`: one row per group
-
-A common problem: "get the **latest** payment of each customer" or "get the **most expensive** product in each category". The answer is not one number (like `MAX`) but **one whole row** per group. `DISTINCT ON` is a PostgreSQL-only feature for this.
-
-**An analogy:** students from several classes line up, **one line per class**. In each line, the tallest stands at the front. Then the teacher takes **the person at the front** of every line. The result: one student per class, the tallest one.
-
-- "One line per class" = `DISTINCT ON (class)`.
-- "Tallest at the front" = `ORDER BY class, height DESC`.
-- "Take the one at the front" = what `DISTINCT ON` does.
-
-**Data:**
-
-`payments`
-
-| id | customer_id | amount | created_at |
-| --- | --- | --- | --- |
-| 1 | 1 | 50000 | 2026-03-01 09:00 |
-| 2 | 2 | 30000 | 2026-03-01 10:00 |
-| 3 | 1 | 30000 | 2026-03-03 08:00 |
-| 4 | 2 | 50000 | 2026-03-03 11:00 |
-| 5 | 1 | 30000 | 2026-03-04 15:00 |
-| 6 | 2 | 20000 | 2026-03-04 16:00 |
-
-```sql
--- the latest payment for each customer
-SELECT DISTINCT ON (customer_id) customer_id, id, amount, created_at  -- one row per customer
-FROM payments
-ORDER BY customer_id, created_at DESC;  -- newest first, so that one is kept
-```
-
-**How it works**, in two steps:
-
-1. **Sort** by `ORDER BY`: group by `customer_id`, then within each customer put the newest payment on top.
-2. **Take the first row** of each `customer_id` and drop the rest.
-
-After step 1 the data looks like this. The ticked rows are the ones step 2 keeps:
-
-| customer_id | id | amount | created_at | kept? |
-| --- | --- | --- | --- | --- |
-| 1 | 5 | 30000 | 2026-03-04 15:00 | ✅ |
-| 1 | 3 | 30000 | 2026-03-03 08:00 | |
-| 1 | 1 | 50000 | 2026-03-01 09:00 | |
-| 2 | 6 | 20000 | 2026-03-04 16:00 | ✅ |
-| 2 | 4 | 50000 | 2026-03-03 11:00 | |
-| 2 | 2 | 30000 | 2026-03-01 10:00 | |
-
-**Result:** the two ticked rows: customer 1 → payment id 5 (30000) and customer 2 → payment id 6 (20000).
-
-**`ORDER BY` decides which row is kept.** Change it to `ORDER BY customer_id, amount DESC` and the front row becomes the **largest** payment, so the result is customer 1 → id 1 (50000) and customer 2 → id 4 (50000).
-
-Another example with the same pattern:
-
-```sql
--- the most expensive product in each category
-SELECT DISTINCT ON (category) category, name, price  -- one row per category
-FROM products
-ORDER BY category, price DESC;  -- most expensive first, so that one is kept
-```
-
-**How it differs from plain `DISTINCT`:** `DISTINCT` removes rows that are **identical in every column**. `SELECT DISTINCT customer_id FROM payments` does give 1 and 2, but it cannot also show the `id`, `amount` and `created_at` of the latest payment. Add those columns and `DISTINCT` returns all six rows, because no two rows are identical.
-
-**Rules and traps:**
-
-- **The columns in `DISTINCT ON (...)` must be the first columns in `ORDER BY`.** Otherwise PostgreSQL refuses with the error `SELECT DISTINCT ON expressions must match initial ORDER BY expressions`.
-- **Always add the sorting column after them** (`created_at DESC`, `price DESC`). Without it, which row is kept from each group is unpredictable.
-- **If ties are possible**, add a tie-breaker, for example `ORDER BY customer_id, created_at DESC, id DESC`, so the result is always the same.
-- **Only one row per group.** For "the last 3 payments per customer", use `ROW_NUMBER()` (the Window Function chapter) or `LATERAL ... LIMIT 3` (the Relasi, Join, LATERAL & Array chapter).
-
-MySQL has no `DISTINCT ON`. There, this case is written with `ROW_NUMBER()` + a subquery, so it is much longer. The GORM version is in the Tips & Trik Query chapter, trick 5.
+To take one whole row per group (for example each customer's latest payment), PostgreSQL has `DISTINCT ON`, covered in chapter 16.
 
 ## Integer division
 

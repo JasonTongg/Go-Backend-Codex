@@ -16,6 +16,8 @@ Catatan ini memakai **PostgreSQL 16–18**. Setiap bab membandingkannya dengan M
 - data lokasi/peta (dengan extension PostGIS)
 - sistem yang butuh fitur tambahan lewat extension
 
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu tipe data khas PostgreSQL (`BOOLEAN`, `UUID`, array, `ENUM`, dan lainnya) dan extension, dibahas di bab 16 (Fitur Khusus PostgreSQL).
+
 ## Struktur: cluster → database → schema → tabel
 
 Bagian ini menjelaskan cara PostgreSQL mengelompokkan tabel. Ada satu tingkat tambahan yang tidak ada di MySQL, yaitu **schema**.
@@ -230,56 +232,6 @@ Contoh `TIMESTAMPTZ`: order dibuat pukul 10:00 WIB. Yang disimpan adalah 03:00 U
 
 Di MySQL, `TIMESTAMP` hanya bisa sampai tahun 2038. **PostgreSQL tidak punya batas tahun 2038** seperti itu.
 
-### Tipe khas PostgreSQL
-
-Tipe-tipe ini tidak ada di MySQL, atau ada tapi cara kerjanya beda.
-
-| Tipe | Contoh | Catatan |
-| --- | --- | --- |
-| `BOOLEAN` | `true`, `false` | boolean sungguhan. Di MySQL, `BOOLEAN` sebenarnya angka 0/1 |
-| `UUID` | `gen_random_uuid()` | ID acak 128 bit. Fungsi pembuatnya sudah bawaan sejak PG 13 |
-| `JSONB` / `JSON` | `'{"a":1}'` | dibahas di bab 11 |
-| array | `TEXT[]`, `INTEGER[]` | satu kolom berisi daftar nilai. Ditulis `'{promo,new}'` atau `ARRAY['promo','new']` |
-| `ENUM` | `CREATE TYPE order_status AS ENUM ('PENDING','PAID')` | tipenya dibuat dulu, baru dipakai di kolom |
-| `INET`, `CIDR` | `'192.168.1.10'` | alamat IP |
-| `TSVECTOR` | `to_tsvector('indonesian', nama)` | untuk fulltext search, dibahas di bab 7 |
-| `BYTEA` | | data biner (file, gambar, dll.) |
-
-Contoh pemakaian dari tabel di atas:
-
-```sql
-CREATE TABLE users (
-    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),  -- ID acak
-    is_active  BOOLEAN NOT NULL DEFAULT true,   -- true / false sungguhan
-    settings   JSONB NOT NULL DEFAULT '{}',     -- data JSON, bisa di-index
-    raw_signup JSON,                            -- JSON disimpan apa adanya
-    tags       TEXT[] NOT NULL DEFAULT '{}',    -- daftar label
-    last_ip    INET,                            -- satu alamat IP
-    office_net CIDR,                            -- satu jaringan IP
-    search     TSVECTOR,                        -- untuk fulltext search
-    avatar     BYTEA                            -- file gambar profil
-);
--- isi beberapa kolom di atas
-INSERT INTO users (tags, last_ip, office_net, settings)
-VALUES (ARRAY['promo','new'], '192.168.1.10', '10.0.0.0/24', '{"a":1}');
-```
-
-#### ENUM: cara kerjanya beda dari MySQL
-
-- **Di MySQL**, daftar nilai ENUM ditulis langsung di kolom: `status ENUM('pending','success')`.
-- **Di PostgreSQL**, ENUM adalah **tipe tersendiri**. Buat tipenya dulu dengan `CREATE TYPE`, lalu pakai nama tipe itu di kolom.
-
-```sql
--- ENUM di PostgreSQL adalah tipe tersendiri
--- buat tipe ENUM berisi 4 status yang boleh dipakai
-CREATE TYPE payment_status AS ENUM ('pending', 'success', 'failed', 'refunded');
--- kolom status memakai tipe itu, default-nya 'pending'
-CREATE TABLE payments (status payment_status NOT NULL DEFAULT 'pending');
-ALTER TYPE payment_status ADD VALUE 'processing';  -- tambah nilai baru ke ENUM
-```
-
-**Jebakan:** nilai `ENUM` tidak bisa dihapus tanpa membuat ulang tipenya. Mengganti nama nilai masih bisa, dengan `ALTER TYPE ... RENAME VALUE`. Karena itu banyak tim memilih `TEXT` + `CHECK (status IN (...))` daripada `ENUM`. Dengan cara itu, menambah atau menghapus nilai cukup dengan mengubah `CHECK`-nya.
-
 ## Huruf besar-kecil dan tanda kutip
 
 Ini perbedaan yang **paling sering bikin bingung** saat pindah dari MySQL. Ada empat aturan:
@@ -318,19 +270,3 @@ Ada dua cara menulis komentar di SQL PostgreSQL: satu baris dengan `--`, atau be
 ```
 
 **Jebakan:** di MySQL, `#` bisa dipakai untuk komentar. Di PostgreSQL, `#` **bukan** komentar.
-
-## Extension
-
-**Extension** adalah fitur tambahan yang bisa dipasang ke PostgreSQL, mirip plugin. Extension dipasang **per database**, jadi kalau punya dua database, pasang di masing-masing.
-
-```sql
-CREATE EXTENSION IF NOT EXISTS pg_trgm;             -- index untuk LIKE '%kata%'
-CREATE EXTENSION IF NOT EXISTS pg_stat_statements;  -- statistik query (butuh setting server)
-CREATE EXTENSION IF NOT EXISTS citext;              -- tipe teks tidak peka huruf besar-kecil
-SELECT * FROM pg_extension;                         -- lihat extension yang sudah terpasang
-```
-
-- `pg_trgm`: membuat index yang bisa mempercepat pencarian `LIKE '%kata%'`.
-- `pg_stat_statements`: mencatat statistik query (query mana yang paling lambat, paling sering, dll.). Butuh setting tambahan di server.
-- `citext`: tipe teks yang tidak peka huruf besar-kecil, jadi `'Mouse'` dan `'mouse'` dianggap sama.
-- `SELECT * FROM pg_extension;`: melihat extension apa saja yang sudah terpasang.

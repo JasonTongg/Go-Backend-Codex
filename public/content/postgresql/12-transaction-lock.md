@@ -8,6 +8,8 @@ Konsep dasarnya sama dengan MySQL: ACID, `COMMIT`/`ROLLBACK`, savepoint, `SELECT
 
 Bab ini membahas semua perbedaan itu.
 
+Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu advisory lock, dibahas di bab 16 (Fitur Khusus PostgreSQL).
+
 ## Perintah dasar
 
 - `BEGIN` memulai transaksi.
@@ -198,34 +200,6 @@ RETURNING stock;   -- tidak ada baris = stok tidak cukup
 ```
 
 Kalau stok kurang dari 2, tidak ada baris yang diubah dan `RETURNING` tidak mengembalikan apa-apa. Aplikasi tinggal mengecek: tidak ada baris berarti stok tidak cukup.
-
-## Advisory lock
-
-**Advisory lock** adalah kunci berdasarkan **angka bebas** yang kita pilih sendiri, tidak terikat ke baris atau tabel mana pun. PostgreSQL hanya menjaga aturan "satu angka hanya boleh dipegang satu proses". Arti angkanya ditentukan oleh aplikasi.
-
-Analogi: seperti kunci kamar mandi kantor yang digantung di meja resepsionis. Kunci itu tidak mengunci pintu apa pun secara otomatis, tapi semua orang sepakat "yang pegang kunci, dia yang boleh masuk".
-
-Gunanya untuk memastikan **hanya satu proses** yang menjalankan suatu tugas di satu waktu:
-
-```sql
--- ambil kunci 12345 (tunggu kalau dipegang); lepas otomatis saat COMMIT/ROLLBACK
-SELECT pg_advisory_xact_lock(12345);
-
--- coba ambil kunci bernama, tanpa menunggu: hasilnya true/false
-SELECT pg_try_advisory_lock(hashtext('cron:daily-report'));
-SELECT pg_advisory_unlock(hashtext('cron:daily-report'));   -- lepas kunci setelah tugas selesai
-```
-
-Cara membaca contoh di atas:
-
-- `pg_advisory_xact_lock(12345)`: ambil kunci nomor 12345. Kalau sedang dipegang proses lain, **tunggu**. Dilepas otomatis saat `COMMIT`/`ROLLBACK`.
-- `pg_try_advisory_lock(...)`: **coba** ambil kunci, tanpa menunggu. Hasilnya `true` (dapat) atau `false` (sedang dipegang orang lain).
-- `hashtext('cron:daily-report')`: mengubah teks menjadi angka, supaya kuncinya bisa diberi nama yang mudah dibaca.
-- `pg_advisory_unlock(...)`: lepas kunci. Kunci yang diambil dengan `pg_try_advisory_lock` (versi tanpa `xact`) tidak dilepas saat transaksi selesai, jadi harus dilepas manual (atau lepas sendiri saat koneksi ditutup).
-
-Contoh pemakaian nyata: aplikasi berjalan di 3 server. Setiap server punya cron "kirim laporan harian" jam 08.00. Tanpa kunci, laporan terkirim 3 kali. Dengan `pg_try_advisory_lock`, hanya server yang mendapat `true` yang mengirim. Cara yang sama dipakai untuk mencegah dua instance aplikasi menjalankan migration bersamaan.
-
-Di MySQL, fungsi yang mirip adalah `GET_LOCK()`.
 
 ## Lock tabel dan timeout
 

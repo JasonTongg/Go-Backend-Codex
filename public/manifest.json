@@ -950,7 +950,7 @@
       "lang": "database",
       "color": "#b8c2d6",
       "colorInk": "#475a7d",
-      "summary": "Panduan umum PostgreSQL 16–18 dengan susunan yang sama seperti catatan MySQL, plus perbedaannya: schema dan psql, identity dan sequence, RETURNING dan ON CONFLICT, ILIKE dan DISTINCT ON, FILTER, index GIN/partial/expression dan fulltext, LATERAL dan array, generate_series dan writable CTE, JSONB, MVCC dan locking, PL/pgSQL, trigger dan pg_cron, role dan pg_hba.conf, EXPLAIN, tips dan trik, serta tabel perbandingan MySQL vs PostgreSQL.",
+      "summary": "Panduan umum PostgreSQL 16–18 dengan susunan yang sama seperti catatan MySQL, plus perbedaannya: schema dan psql, identity dan sequence, RETURNING dan ON CONFLICT, ILIKE dan DISTINCT ON, FILTER, index GIN/partial/expression dan fulltext, LATERAL dan array, generate_series dan writable CTE, JSONB, MVCC dan locking, PL/pgSQL, trigger dan pg_cron, role dan pg_hba.conf, EXPLAIN, bab khusus fitur yang hanya ada di PostgreSQL, tips dan trik, serta tabel perbandingan MySQL vs PostgreSQL.",
       "short": "SQL dengan PostgreSQL: materi yang sama dengan MySQL, plus semua perbedaan syntax dan fiturnya.",
       "pages": [
         {
@@ -967,13 +967,13 @@
         },
         {
           "id": "crud",
-          "title": "Insert, Update, Delete & RETURNING",
+          "title": "Insert, Update, Delete & Upsert",
           "file": "content/postgresql/03-crud.md",
           "file_en": "content/en/postgresql/03-crud.md"
         },
         {
           "id": "select",
-          "title": "Select, ILIKE, DISTINCT ON & Limit",
+          "title": "Select, ILIKE & Limit",
           "file": "content/postgresql/04-select.md",
           "file_en": "content/en/postgresql/04-select.md"
         },
@@ -997,13 +997,13 @@
         },
         {
           "id": "relasi-join",
-          "title": "Relasi, Join, LATERAL & Array",
+          "title": "Relasi & Join",
           "file": "content/postgresql/08-relasi-join.md",
           "file_en": "content/en/postgresql/08-relasi-join.md"
         },
         {
           "id": "subquery-union-cte",
-          "title": "Subquery, CTE & generate_series",
+          "title": "Subquery, Union & CTE",
           "file": "content/postgresql/09-subquery-union-cte.md",
           "file_en": "content/en/postgresql/09-subquery-union-cte.md"
         },
@@ -1015,7 +1015,7 @@
         },
         {
           "id": "jsonb-array",
-          "title": "JSONB & Array",
+          "title": "JSONB",
           "file": "content/postgresql/11-jsonb-array.md",
           "file_en": "content/en/postgresql/11-jsonb-array.md"
         },
@@ -1044,37 +1044,44 @@
           "file_en": "content/en/postgresql/15-role-explain.md"
         },
         {
+          "id": "fitur-khusus",
+          "title": "Fitur Khusus PostgreSQL",
+          "file": "content/postgresql/16-fitur-khusus.md",
+          "file_en": "content/en/postgresql/16-fitur-khusus.md"
+        },
+        {
           "id": "tips-trik",
           "title": "Tips & Trik Query",
-          "file": "content/postgresql/16-tips-trik.md",
-          "file_en": "content/en/postgresql/16-tips-trik.md"
+          "file": "content/postgresql/17-tips-trik.md",
+          "file_en": "content/en/postgresql/17-tips-trik.md"
         },
         {
           "id": "mysql-vs-cheat-sheet",
           "title": "MySQL vs PostgreSQL & Cheat Sheet",
-          "file": "content/postgresql/17-mysql-vs-cheat-sheet.md",
-          "file_en": "content/en/postgresql/17-mysql-vs-cheat-sheet.md"
+          "file": "content/postgresql/18-mysql-vs-cheat-sheet.md",
+          "file_en": "content/en/postgresql/18-mysql-vs-cheat-sheet.md"
         }
       ],
       "en": {
         "short": "SQL with PostgreSQL: the same topics as MySQL, plus every syntax and feature difference.",
-        "summary": "A general guide to PostgreSQL 16–18 laid out like the MySQL notes, plus the differences: schemas and psql, identity and sequences, RETURNING and ON CONFLICT, ILIKE and DISTINCT ON, FILTER, GIN/partial/expression indexes and full-text search, LATERAL and arrays, generate_series and writable CTEs, JSONB, MVCC and locking, PL/pgSQL, triggers and pg_cron, roles and pg_hba.conf, EXPLAIN, tips and tricks, and a MySQL vs PostgreSQL comparison table.",
+        "summary": "A general guide to PostgreSQL 16–18 laid out like the MySQL notes, plus the differences: schemas and psql, identity and sequences, RETURNING and ON CONFLICT, ILIKE and DISTINCT ON, FILTER, GIN/partial/expression indexes and full-text search, LATERAL and arrays, generate_series and writable CTEs, JSONB, MVCC and locking, PL/pgSQL, triggers and pg_cron, roles and pg_hba.conf, EXPLAIN, a chapter of PostgreSQL-only features, tips and tricks, and a MySQL vs PostgreSQL comparison table.",
         "titles": {
           "pengantar": "Introduction, Schemas & Data Types",
           "tabel": "Creating & Altering Tables",
-          "crud": "Insert, Update, Delete & RETURNING",
-          "select": "Select, ILIKE, DISTINCT ON & Limit",
+          "crud": "Insert, Update, Delete & Upsert",
+          "select": "Select, ILIKE & Limit",
           "fungsi": "Built-in Functions, Casts & CASE",
           "aggregate": "Aggregates, FILTER & Group By",
           "constraint-index": "Constraints, Indexes & Full-Text Search",
-          "relasi-join": "Relations, Joins, LATERAL & Arrays",
-          "subquery-union-cte": "Subqueries, CTEs & generate_series",
+          "relasi-join": "Relations & Joins",
+          "subquery-union-cte": "Subqueries, Unions & CTEs",
           "window-function": "Window Functions",
-          "jsonb-array": "JSONB & Arrays",
+          "jsonb-array": "JSONB",
           "transaction-lock": "Transactions, MVCC & Locking",
           "view-function-procedure": "Views, Functions & Procedures (PL/pgSQL)",
           "trigger-jadwal": "Triggers & Scheduled Jobs",
           "role-explain": "Roles, pg_hba.conf & EXPLAIN",
+          "fitur-khusus": "PostgreSQL-Only Features",
           "tips-trik": "Query Tips & Tricks",
           "mysql-vs-cheat-sheet": "MySQL vs PostgreSQL & Cheat Sheet"
         }

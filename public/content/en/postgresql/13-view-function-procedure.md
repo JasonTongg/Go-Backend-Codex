@@ -4,7 +4,9 @@ This chapter covers three ways to store SQL logic inside the database, so you do
 - **Function**: code that takes input and returns a result, and can be called inside a `SELECT`.
 - **Procedure**: code run with `CALL`, usually for processes that change data.
 
-Views in PostgreSQL are similar to MySQL, plus there are **materialized views** (views whose result is stored). Functions and procedures are written in **PL/pgSQL** (PostgreSQL's built-in programming language, with `IF`, loops, and variables) or in plain SQL. The body is wrapped in `$$ ... $$`, so you don't need `DELIMITER` like in MySQL.
+Views in PostgreSQL are similar to MySQL, plus there are **materialized views** (views whose result is stored, covered in chapter 16). Functions and procedures are written in **PL/pgSQL** (PostgreSQL's built-in programming language, with `IF`, loops, and variables) or in plain SQL. The body is wrapped in `$$ ... $$`, so you don't need `DELIMITER` like in MySQL.
+
+The PostgreSQL-only features related to this chapter, namely materialized views, volatility, and functions that return a table, are covered in chapter 16 (PostgreSQL-Only Features).
 
 ## Views
 
@@ -28,42 +30,6 @@ Things that are different or worth watching in PostgreSQL:
 - **`CREATE OR REPLACE VIEW` is limited.** It may only **add columns at the end**. It can't remove columns, rename columns, or change column types. For changes like that, run `DROP VIEW` and then `CREATE VIEW` again. Do it inside a transaction to be safe (remember, in PostgreSQL DDL can be rolled back).
 - **The tables under a view get their structure "locked" too.** While the view exists, the tables it uses can't be dropped, and the column types it uses can't be changed. The error is: `cannot alter type of a column used by a view or rule`. The fix: drop the view first, change the table, then create the view again.
 - **Simple views can be changed directly.** A view that reads from a single table with no joins/aggregates is automatically updatable with `UPDATE`/`INSERT`/`DELETE`, and the changes go into the original table. `WITH CHECK OPTION` (rejects changes that would make a row fall outside the view's filter) is also available.
-
-## Materialized views
-
-**The problem:** some reports have heavy queries, such as a summary of all merchants' transaction totals. If it runs every time the page opens, the database gets overloaded.
-
-A **materialized view** is a view whose **result is stored** like a table. The heavy query runs once, the result is saved, and later reads just read that result. Good for reports that don't need to be real-time (a few minutes or hours late is fine). MySQL doesn't have this feature.
-
-An example of creating, reading, and refreshing a materialized view:
-
-```sql
--- compute successful payments per merchant once, then store the result
-CREATE MATERIALIZED VIEW mv_merchant_summary AS
-SELECT m.id, m.name,
-       COUNT(*) FILTER (WHERE p.status = 'success') AS success_count,   -- count only successes
-       -- total amount of successful payments; 0 if the merchant has none
-       COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'success'), 0) AS success_total
-FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id   -- keep merchants with no payments
-GROUP BY m.id;                                 -- one row per merchant
-
-SELECT * FROM mv_merchant_summary ORDER BY success_total DESC;   -- fast, reads the stored result
-
-REFRESH MATERIALIZED VIEW mv_merchant_summary;                    -- recompute (blocks readers)
-
-CREATE UNIQUE INDEX ON mv_merchant_summary (id);                  -- required for CONCURRENTLY
-REFRESH MATERIALIZED VIEW CONCURRENTLY mv_merchant_summary;       -- readers are not blocked
-```
-
-How to use it, step by step:
-
-1. `CREATE MATERIALIZED VIEW`: run the query and store the result.
-2. `SELECT`: read the stored result, fast.
-3. `REFRESH MATERIALIZED VIEW`: run the query again to update the result. During the refresh, readers have to **wait**.
-4. `REFRESH ... CONCURRENTLY`: refresh without blocking readers. The requirement is that the materialized view has a **unique index**.
-
-**Gotcha:** the content of a materialized view does **not** change when the source tables change. If a new payment comes in, it only shows up after a refresh. Refreshes are usually scheduled (cron, `pg_cron`) or called from the application.
 
 ## View vs CTE (`WITH`)
 
@@ -133,7 +99,7 @@ Its parts:
 | `fn_net_amount(p_amount NUMERIC, p_fee NUMERIC)` | the function name and its parameters |
 | `RETURNS NUMERIC` | the type of the result |
 | `LANGUAGE plpgsql` | the language used inside |
-| `IMMUTABLE` | "the same input always gives the same output" (explained in the Volatility section) |
+| `IMMUTABLE` | "the same input always gives the same output" (explained in chapter 16, in the Volatility section) |
 | `AS $$ ... $$` | the function body |
 
 Notes:
@@ -148,54 +114,6 @@ CREATE OR REPLACE FUNCTION fn_net_amount(p_amount NUMERIC, p_fee NUMERIC)
 RETURNS NUMERIC LANGUAGE sql IMMUTABLE
 RETURN COALESCE(p_amount, 0) - COALESCE(p_fee, 0);   -- return the result directly (PG 14+)
 ```
-
-### Volatility
-
-**Volatility** is a "promise" you make to PostgreSQL about how stable a function's result is. PostgreSQL uses this promise for optimizations, such as reusing results or using the function in an index.
-
-| Category | Meaning | Example |
-| --- | --- | --- |
-| `IMMUTABLE` | same input → always the same result, does not read the database | math calculations. **Required** for use in an index |
-| `STABLE` | same result within one query, may read tables | looking up an exchange rate from a table |
-| `VOLATILE` (default) | may change on every call, or modifies data | `random()`, inserting a log |
-
-An example of a `VOLATILE` function:
-
-```sql
--- VOLATILE: the result can differ on every call
-CREATE OR REPLACE FUNCTION fn_random_discount()
-RETURNS NUMERIC LANGUAGE sql VOLATILE
-RETURN round((random() * 10)::numeric, 2);   -- random discount from 0 to 10 (percent)
-
-SELECT fn_random_discount();   -- call it twice and the results can differ
-```
-
-A simple example: `fn_net_amount(1000, 50)` always returns `950`, whenever it is called, so it is `IMMUTABLE`. A function that reads the exchange rate from a `kurs` table could return something different tomorrow if the table is updated, so it is `STABLE`.
-
-**Gotcha:** don't mark a function that reads tables as `IMMUTABLE`. PostgreSQL will trust that promise. If the function is used in an index and the table content then changes, the index still holds the old results and its content becomes wrong.
-
-### Functions that return a table
-
-A function can also return **many rows**, not just one value. You do it with `RETURNS TABLE (...)`:
-
-```sql
--- a function that returns one category's products, with a price cap
-CREATE OR REPLACE FUNCTION fn_products_by_category(p_category TEXT, p_max_price NUMERIC DEFAULT 1e12)
-RETURNS TABLE (id BIGINT, name TEXT, price NUMERIC, stock INT)   -- the result columns
-LANGUAGE sql STABLE
-AS $$
-    SELECT p.id, p.name, p.price, p.stock
-    FROM products p JOIN categories c ON c.id = p.category_id   -- get each product's category name
-    WHERE c.name = p_category AND p.price <= p_max_price;       -- filter by category and price
-$$;
-
-SELECT * FROM fn_products_by_category('Elektronik', 200000);   -- Elektronik products <= 200,000
-SELECT * FROM fn_products_by_category(p_category => 'Elektronik');   -- named argument, uses the default
-```
-
-A function like this replaces a MySQL stored procedure whose job is to return a query result. The advantage is that its result can be used like a normal table: in a `JOIN`, filtered with `WHERE`, sorted with `ORDER BY`.
-
-The last line of the example uses a **named argument** (`p_category => 'Elektronik'`): the parameter is given by name, and `p_max_price`, which is not filled in, uses its default value (`1e12`, i.e. one trillion).
 
 ### `OUT` and `INOUT` parameters
 

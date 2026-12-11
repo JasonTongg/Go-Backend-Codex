@@ -366,7 +366,7 @@ Andi (customer 1) has 3 payments, and the latest is id 5. Bela (customer 2) also
 
 How `DISTINCT ON (customer_id)` works: sort the data first with `ORDER BY`, then for each `customer_id` take **only the first row**. Because it is sorted by `created_at DESC`, the first row is the newest payment. `id DESC` is added so the result is predictable when two payments have the same time.
 
-This is shorter than `ROW_NUMBER()` + a CTE. But `DISTINCT ON` can only take 1 row per group. For top-N (more than 1) per group, use `ROW_NUMBER()` or `LATERAL ... LIMIT N` (chapters 8 and 10).
+This is shorter than `ROW_NUMBER()` + a CTE. But `DISTINCT ON` can only take 1 row per group. For top-N (more than 1) per group, use `ROW_NUMBER()` or `LATERAL ... LIMIT N` (chapters 16 and 10).
 
 ## 6. The Nth highest value, and ties
 
