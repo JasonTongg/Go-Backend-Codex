@@ -136,6 +136,48 @@ WHERE id = (
 RETURNING *;   -- return the job the worker got
 ```
 
+### How a job queue works: `SKIP LOCKED` and `RETURNING`
+
+**The problem:** a `jobs` table holds work to do (send an email, build a report), and several workers run **at the same time**. Each worker must take a **different** job. Two workers must never send the same email twice.
+
+**The analogy:** the order queue in a restaurant kitchen. Cook A takes the top order slip and sticks a "being cooked" note on it. Cook B arrives at the same second, sees the slip already has a note, so he **doesn't wait** and takes the next slip right away.
+
+- `FOR UPDATE` = sticking a "taken" note on that job (locking its row).
+- `SKIP LOCKED` = if another worker already holds the job, **skip it** and take the next one.
+- `RETURNING *` = once the job is marked, **send the job's data straight back** to the worker, so the worker knows which job it got.
+
+**Data:**
+
+`jobs`
+
+| id | status | payload |
+| --- | --- | --- |
+| 1 | pending | send email to Budi |
+| 2 | pending | send email to Sari |
+| 3 | pending | build the daily report |
+
+Worker A and Worker B run the query above **at the same moment**:
+
+| step | Worker A | Worker B |
+| --- | --- | --- |
+| 1 | find the earliest `pending` job: id 1, then lock it | find the earliest `pending` job: id 1 is locked by A, so it is **skipped**. Take id 2, then lock it |
+| 2 | change id 1 to `processing` | change id 2 to `processing` |
+| 3 | `RETURNING` sends back job 1 | `RETURNING` sends back job 2 |
+
+**Result** received by Worker A:
+
+| id | status | payload | started_at |
+| --- | --- | --- | --- |
+| 1 | processing | send email to Budi | 2026-03-01 10:00:00 |
+
+Worker B receives job 2. Job 3 stays `pending` and waits for the next worker. When there are no jobs left, the query returns 0 rows, which means the worker can rest for a moment and try again.
+
+**Without `SKIP LOCKED`:** Worker B sees that id 1 is locked, then **waits** until Worker A is done. The workers end up queuing one by one, while jobs 2 and 3 sit idle. Even after waiting, Worker B may come back with no job, because id 1 is no longer `pending`.
+
+**Without `RETURNING`:** the `UPDATE` only reports "1 row changed". The worker doesn't know **which job** it got, because the id was picked inside the subquery. It would have to guess with another `SELECT`, and between those two queries another worker could change the data.
+
+In MySQL, this pattern has to be a transaction with two steps: `SELECT ... FOR UPDATE SKIP LOCKED` to get the id, then `UPDATE ... WHERE id = ?`. The reason is that MySQL has no `RETURNING` and does not allow a subquery on the table being `UPDATE`d. In PostgreSQL, the single statement above is enough. `RETURNING` itself is covered fully in chapter 16.
+
 ### Conditional update + `RETURNING`
 
 The basics are the same as in MySQL. Read it in [MySQL chapter 12, Transactions & Locking](#mysql--transaction-lock), section *An alternative without `SELECT ... FOR UPDATE`: a conditional update*.

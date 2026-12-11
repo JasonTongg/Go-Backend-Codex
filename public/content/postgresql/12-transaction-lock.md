@@ -136,6 +136,48 @@ WHERE id = (
 RETURNING *;   -- kembalikan data job yang didapat worker
 ```
 
+### Cara kerja antrian job: `SKIP LOCKED` dan `RETURNING`
+
+**Masalahnya:** ada tabel `jobs` berisi pekerjaan (kirim email, buat laporan), dan ada beberapa worker yang jalan **bersamaan**. Setiap worker harus mengambil job yang **berbeda**. Jangan sampai dua worker mengirim email yang sama dua kali.
+
+**Analoginya:** antrean pesanan di dapur restoran. Koki A mengambil kertas pesanan paling atas dan menempelkan tanda "sedang dimasak". Koki B datang di detik yang sama, melihat kertas itu sudah ditandai, jadi dia **tidak menunggu** dan langsung mengambil kertas berikutnya.
+
+- `FOR UPDATE` = menempelkan tanda "sedang dipegang" di job itu (mengunci barisnya).
+- `SKIP LOCKED` = kalau job sudah dipegang worker lain, **lewati**, ambil job berikutnya.
+- `RETURNING *` = setelah job ditandai, langsung **kembalikan isi job itu** ke worker, supaya worker tahu job mana yang dia dapat.
+
+**Data:**
+
+`jobs`
+
+| id | status | payload |
+| --- | --- | --- |
+| 1 | pending | kirim email ke Budi |
+| 2 | pending | kirim email ke Sari |
+| 3 | pending | buat laporan harian |
+
+Worker A dan Worker B menjalankan query di atas **di saat yang sama**:
+
+| langkah | Worker A | Worker B |
+| --- | --- | --- |
+| 1 | cari job `pending` paling awal: id 1, lalu kunci | cari job `pending` paling awal: id 1 sedang dikunci A, jadi **dilewati**. Ambil id 2, lalu kunci |
+| 2 | ubah id 1 jadi `processing` | ubah id 2 jadi `processing` |
+| 3 | `RETURNING` mengembalikan job 1 | `RETURNING` mengembalikan job 2 |
+
+**Hasil** yang diterima Worker A:
+
+| id | status | payload | started_at |
+| --- | --- | --- | --- |
+| 1 | processing | kirim email ke Budi | 2026-03-01 10:00:00 |
+
+Worker B menerima job 2. Job 3 tetap `pending` dan menunggu worker berikutnya. Kalau tidak ada job lagi, query mengembalikan 0 baris, artinya worker boleh istirahat sebentar lalu mencoba lagi.
+
+**Kalau `SKIP LOCKED` tidak ditulis:** Worker B melihat id 1 sedang dikunci, lalu **menunggu** sampai Worker A selesai. Worker jadi antre satu per satu, padahal job 2 dan 3 menganggur. Setelah menunggu pun, Worker B bisa pulang tanpa job, karena id 1 ternyata sudah bukan `pending` lagi.
+
+**Kalau `RETURNING` tidak ditulis:** `UPDATE` hanya melaporkan "1 baris berubah". Worker tidak tahu **job mana** yang dia dapat, karena id-nya dipilih di dalam subquery. Dia harus menebak dengan `SELECT` lagi, dan di antara dua query itu worker lain bisa ikut mengubah data.
+
+Di MySQL, pola ini harus ditulis dalam transaksi berisi dua langkah: `SELECT ... FOR UPDATE SKIP LOCKED` untuk mendapat id, lalu `UPDATE ... WHERE id = ?`. Alasannya, MySQL tidak punya `RETURNING` dan tidak boleh memakai subquery ke tabel yang sedang di-`UPDATE`. Di PostgreSQL cukup satu perintah di atas. `RETURNING` sendiri dibahas lengkap di bab 16.
+
 ### Update bersyarat + `RETURNING`
 
 Dasarnya sama dengan MySQL. Baca di [MySQL bab 12, Transaction & Locking](#mysql--transaction-lock), bagian *Alternatif tanpa `SELECT ... FOR UPDATE`: update bersyarat*.
