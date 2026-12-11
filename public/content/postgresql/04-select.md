@@ -170,28 +170,73 @@ SELECT COUNT(DISTINCT customer_id) FROM payments;  -- jumlah customer berbeda ya
 
 ### `DISTINCT ON`: satu baris per kelompok
 
-Masalah yang sering muncul: "ambil payment **terakhir** dari setiap customer" atau "ambil produk **termahal** di setiap kategori". `DISTINCT ON` adalah fitur khas PostgreSQL untuk ini. Cara kerjanya: ambil **satu baris per kelompok**, yaitu baris pertama sesuai `ORDER BY`.
+Masalah yang sering muncul: "ambil payment **terakhir** dari setiap customer" atau "ambil produk **termahal** di setiap kategori". Jawabannya bukan satu angka (seperti `MAX`), tapi **satu baris utuh** per kelompok. `DISTINCT ON` adalah fitur khas PostgreSQL untuk ini.
+
+**Analoginya:** murid dari beberapa kelas disuruh berbaris, **satu barisan per kelas**. Di dalam barisan, yang paling tinggi berdiri paling depan. Lalu guru mengambil **orang paling depan** dari setiap barisan. Hasilnya: satu murid per kelas, yaitu yang tertinggi.
+
+- "Satu barisan per kelas" = `DISTINCT ON (kelas)`.
+- "Yang tertinggi paling depan" = `ORDER BY kelas, tinggi DESC`.
+- "Ambil yang paling depan" = yang dilakukan `DISTINCT ON`.
+
+**Data:**
+
+`payments`
+
+| id | customer_id | amount | created_at |
+| --- | --- | --- | --- |
+| 1 | 1 | 50000 | 2026-03-01 09:00 |
+| 2 | 2 | 30000 | 2026-03-01 10:00 |
+| 3 | 1 | 30000 | 2026-03-03 08:00 |
+| 4 | 2 | 50000 | 2026-03-03 11:00 |
+| 5 | 1 | 30000 | 2026-03-04 15:00 |
+| 6 | 2 | 20000 | 2026-03-04 16:00 |
 
 ```sql
 -- payment terakhir setiap customer
 SELECT DISTINCT ON (customer_id) customer_id, id, amount, created_at  -- satu baris per customer
 FROM payments
 ORDER BY customer_id, created_at DESC;  -- terbaru di atas, jadi itu yang diambil
+```
 
+**Cara kerjanya**, dua langkah:
+
+1. **Urutkan** sesuai `ORDER BY`: kelompokkan per `customer_id`, lalu di dalam setiap customer, payment terbaru di atas.
+2. **Ambil baris pertama** dari setiap `customer_id`, buang sisanya.
+
+Setelah langkah 1, datanya terlihat seperti ini. Yang dicentang adalah yang diambil di langkah 2:
+
+| customer_id | id | amount | created_at | diambil? |
+| --- | --- | --- | --- | --- |
+| 1 | 5 | 30000 | 2026-03-04 15:00 | ✅ |
+| 1 | 3 | 30000 | 2026-03-03 08:00 | |
+| 1 | 1 | 50000 | 2026-03-01 09:00 | |
+| 2 | 6 | 20000 | 2026-03-04 16:00 | ✅ |
+| 2 | 4 | 50000 | 2026-03-03 11:00 | |
+| 2 | 2 | 30000 | 2026-03-01 10:00 | |
+
+**Hasil:** dua baris yang dicentang, yaitu customer 1 → payment id 5 (30000) dan customer 2 → payment id 6 (20000).
+
+**`ORDER BY` menentukan baris mana yang diambil.** Kalau diganti `ORDER BY customer_id, amount DESC`, yang paling depan adalah payment **terbesar**, jadi hasilnya customer 1 → id 1 (50000) dan customer 2 → id 4 (50000).
+
+Contoh lain dengan pola yang sama:
+
+```sql
 -- produk termahal di setiap kategori
 SELECT DISTINCT ON (category) category, name, price  -- satu baris per kategori
 FROM products
 ORDER BY category, price DESC;  -- termahal di atas, jadi itu yang diambil
 ```
 
-Cara baca contoh pertama:
+**Bedanya dengan `DISTINCT` biasa:** `DISTINCT` membuang baris yang **sama persis di semua kolom**. `SELECT DISTINCT customer_id FROM payments` memang memberi 1 dan 2, tapi tidak bisa ikut menampilkan `id`, `amount`, dan `created_at` dari payment terakhirnya. Kalau kolom itu ditambahkan, `DISTINCT` malah mengembalikan keenam baris, karena tidak ada dua baris yang sama persis.
 
-1. Urutkan per `customer_id`, lalu dalam setiap customer urutkan dari `created_at` terbaru.
-2. Dari setiap `customer_id`, ambil baris pertama saja, yaitu payment terbaru.
+**Aturan dan jebakan:**
 
-**Aturannya:** kolom di `DISTINCT ON (...)` harus menjadi kolom **pertama** di `ORDER BY`. Kolom `ORDER BY` setelahnya menentukan baris mana yang diambil dari setiap kelompok.
+- **Kolom di `DISTINCT ON (...)` harus menjadi kolom pertama di `ORDER BY`.** Kalau tidak, PostgreSQL menolak dengan error `SELECT DISTINCT ON expressions must match initial ORDER BY expressions`.
+- **Selalu tulis kolom pengurut setelahnya** (`created_at DESC`, `price DESC`). Tanpa itu, baris yang diambil dari setiap kelompok tidak bisa ditebak.
+- **Kalau bisa seri**, tambahkan kolom penentu, misalnya `ORDER BY customer_id, created_at DESC, id DESC`, supaya hasilnya selalu sama.
+- **Hanya satu baris per kelompok.** Untuk "3 payment terakhir per customer", pakai `ROW_NUMBER()` (bab Window Function) atau `LATERAL ... LIMIT 3` (bab Relasi, Join, LATERAL & Array).
 
-Di MySQL, kasus ini butuh `ROW_NUMBER()` + subquery, jadi jauh lebih panjang.
+Di MySQL, `DISTINCT ON` tidak ada. Kasus ini ditulis dengan `ROW_NUMBER()` + subquery, jadi jauh lebih panjang. Versi GORM-nya ada di bab Tips & Trik Query, trik 5.
 
 ## Pembagian integer
 
