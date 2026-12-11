@@ -42,67 +42,26 @@ FROM payments;
 
 ### `COUNT(DISTINCT ...)`: hitung yang berbeda saja
 
-Bayangkan buku tamu di sebuah toko. Hari ini ada 5 tanda tangan, tapi Budi datang 3 kali. Kalau ditanya "berapa **kali** ada yang datang?", jawabannya 5. Kalau ditanya "berapa **orang** yang datang?", Budi cukup dihitung sekali.
-
-`DISTINCT` di dalam `COUNT` artinya: **buang dulu nilai yang dobel, baru hitung**. Jadi `COUNT(DISTINCT customer_id)` menjawab "ada berapa customer yang berbeda", bukan "ada berapa payment".
-
-**Data:**
-
-`payments`
-
-| id | customer_id | amount |
-| --- | --- | --- |
-| 1 | 1 | 50000 |
-| 2 | 2 | 30000 |
-| 3 | 1 | 50000 |
-| 4 | 1 | 40000 |
-| 5 | NULL | 10000 |
-
-```sql
-SELECT COUNT(*)                    AS jumlah_payment,
-       COUNT(customer_id)          AS payment_dengan_customer,
-       COUNT(DISTINCT customer_id) AS jumlah_customer
-FROM payments;
-```
-
-**Hasil:**
-
-| jumlah_payment | payment_dengan_customer | jumlah_customer |
-| --- | --- | --- |
-| 5 | 4 | 2 |
-
-- `COUNT(*)` menghitung semua baris, jadi hasilnya 5.
-- `COUNT(customer_id)` melewati baris yang `customer_id`-nya NULL (id 5), lalu menghitung nilai 1, 2, 1, 1. Customer 1 terhitung tiga kali, jadi hasilnya 4.
-- `COUNT(DISTINCT customer_id)` membuang yang dobel dulu sehingga tersisa 1 dan 2, lalu menghitungnya. NULL juga tidak ikut dihitung. Hasilnya 2.
-
-Ini bisa juga dihitung per kelompok. Misalnya `SELECT merchant_id, COUNT(DISTINCT customer_id) FROM payments GROUP BY merchant_id` menjawab "setiap merchant punya berapa customer".
-
-**Hati-hati dengan `SUM(DISTINCT ...)`.** `DISTINCT` juga bisa dipakai di `SUM` dan `AVG`, tapi hampir selalu salah. Di data di atas, `SUM(amount)` = 180000, sedangkan `SUM(DISTINCT amount)` = 130000, karena id 1 dan id 3 kebetulan sama-sama 50000 dan salah satunya dibuang. Padahal itu dua payment yang berbeda. Pakai `DISTINCT` hanya di `COUNT`, untuk menghitung "ada berapa yang berbeda".
+Sama dengan MySQL. Baca di [MySQL bab 6, Aggregate, Group By & Having](#mysql--aggregate), bagian *`COUNT(DISTINCT ...)`: hitung yang berbeda saja*.
 
 ## `GROUP BY` dan `HAVING`
 
-`GROUP BY` mengelompokkan baris, lalu fungsi agregat dihitung per kelompok. `HAVING` menyaring kelompoknya **setelah** dihitung (kalau `WHERE` menyaring baris **sebelum** dikelompokkan).
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 6, Aggregate, Group By & Having](#mysql--aggregate), bagian *`GROUP BY`* dan *`HAVING`: filter setelah dikelompokkan*.
 
-Contoh: total pembayaran sukses per merchant, hanya yang totalnya di atas 3000.
+Yang berbeda di PostgreSQL:
+
+- **Aturan `GROUP BY` selalu ketat.** Setiap kolom di `SELECT` harus ada di `GROUP BY`, atau dibungkus fungsi agregat. Di MySQL, aturan ini (`ONLY_FULL_GROUP_BY`) bisa dimatikan. Di PostgreSQL tidak bisa.
+- **Pengecualian primary key:** kalau primary key tabel ada di `GROUP BY`, kolom lain dari tabel itu boleh di `SELECT`. Jadi cukup `GROUP BY m.id`, lalu `m.name` boleh ditampilkan.
+- **Alias dari `SELECT` tidak boleh dipakai di `HAVING`.** Tulis ulang rumusnya: `HAVING SUM(p.amount) > 3000`, bukan `HAVING total > 3000`.
 
 ```sql
--- total payment sukses per merchant, hanya yang totalnya di atas 3000
+-- total payment per merchant, hanya yang totalnya di atas 3000
 SELECT m.id, m.name, SUM(p.amount) AS total
 FROM merchants m
-JOIN payments p ON p.merchant_id = m.id   -- pasangkan tiap payment dengan merchant-nya
-WHERE p.status = 'success'                -- buang payment yang tidak sukses dulu
+JOIN payments p ON p.merchant_id = m.id
 GROUP BY m.id                      -- m.name boleh karena m.id primary key
 HAVING SUM(p.amount) > 3000;       -- alias "total" TIDAK boleh dipakai di HAVING
 ```
-
-Aturan yang perlu diingat:
-
-- **Setiap kolom di `SELECT` harus ada di `GROUP BY`, atau dibungkus fungsi agregat.**
-  - Di MySQL, aturan ini (`ONLY_FULL_GROUP_BY`) bisa dimatikan.
-  - Di PostgreSQL, aturan ini **selalu berlaku** dan tidak bisa dimatikan.
-- **Pengecualian:** kalau primary key tabel ada di `GROUP BY`, kolom lain dari tabel itu boleh di `SELECT`. Di contoh, `m.name` boleh karena `m.id` adalah primary key. Satu `id` pasti punya satu `name`, jadi tidak ada keraguan.
-- **`GROUP BY 1, 2`** artinya kelompokkan berdasarkan kolom ke-1 dan ke-2 di `SELECT`. Praktis untuk query cepat.
-- **Di `HAVING`, tulis ulang rumusnya** (`SUM(p.amount)`). Alias seperti `total` tidak dikenali di sana.
 
 ## `FILTER`: agregasi bersyarat
 
@@ -223,17 +182,7 @@ SELECT string_agg(name, ', ' ORDER BY name) AS semua_produk FROM products;
 
 ## `COALESCE` untuk hasil kosong
 
-Sama dengan MySQL: `SUM` dari nol baris hasilnya NULL, bukan 0. Contohnya kategori yang belum punya produk sama sekali. Bungkus dengan `COALESCE(..., 0)` supaya hasilnya 0:
-
-```sql
--- jumlah produk dan total stok per kategori, 0 kalau belum ada produk
-SELECT c.name, COUNT(p.id) AS jumlah_produk, COALESCE(SUM(p.stock), 0) AS total_stok
-FROM categories c
-LEFT JOIN products p ON p.category_id = c.id   -- kategori tanpa produk tetap muncul
-GROUP BY c.id, c.name;
-```
-
-`COUNT(p.id)` tidak perlu `COALESCE`, karena `COUNT` memang sudah memberi 0 kalau tidak ada data.
+Sama dengan MySQL. Baca di [MySQL bab 6, Aggregate, Group By & Having](#mysql--aggregate), bagian *`COALESCE` untuk hasil agregat yang kosong*.
 
 ## `ROLLUP`, `CUBE`, `GROUPING SETS` (lanjutan, boleh dilewati dulu)
 

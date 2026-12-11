@@ -10,65 +10,32 @@ The PostgreSQL-only features related to this chapter, namely materialized views,
 
 ## Views
 
-A **view** is a query saved under a name. Once created, `SELECT * FROM vw_rekap_penjualan` is the same as running the join query inside it. The data is not stored. The original query runs again every time the view is read.
+The basics are the same as in MySQL. Read it in [MySQL chapter 13, Views, Stored Procedures & Functions](#mysql--view-procedure-function), sections *View* and *Updating through a view (advanced)*.
 
-How to create, change, and drop a view:
-
-```sql
--- save the "orders + buyer name" query as a view
-CREATE VIEW vw_rekap_penjualan AS
-SELECT o.id AS order_id, o.ordered_at, u.name, o.status, o.total_amount
-FROM orders o JOIN users u ON u.id = o.user_id;   -- pair each order with the user who placed it
-
-CREATE OR REPLACE VIEW vw_rekap_penjualan AS ...;   -- change view; may only ADD columns at the end
-DROP VIEW IF EXISTS vw_rekap_penjualan;             -- drop the view, no error if it doesn't exist
-DROP VIEW vw_rekap_penjualan CASCADE;               -- also drops other views that depend on it
-```
-
-Things that are different or worth watching in PostgreSQL:
+What is different in PostgreSQL:
 
 - **`CREATE OR REPLACE VIEW` is limited.** It may only **add columns at the end**. It can't remove columns, rename columns, or change column types. For changes like that, run `DROP VIEW` and then `CREATE VIEW` again. Do it inside a transaction to be safe (remember, in PostgreSQL DDL can be rolled back).
 - **The tables under a view get their structure "locked" too.** While the view exists, the tables it uses can't be dropped, and the column types it uses can't be changed. The error is: `cannot alter type of a column used by a view or rule`. The fix: drop the view first, change the table, then create the view again.
-- **Simple views can be changed directly.** A view that reads from a single table with no joins/aggregates is automatically updatable with `UPDATE`/`INSERT`/`DELETE`, and the changes go into the original table. `WITH CHECK OPTION` (rejects changes that would make a row fall outside the view's filter) is also available.
+- **`DROP VIEW ... CASCADE`** also drops other views that depend on that view.
+- **Only simple views can be changed directly.** A view that reads from a single table with no joins/aggregates is automatically updatable with `UPDATE`/`INSERT`/`DELETE`, and the changes go into the original table.
 
 ## View vs CTE (`WITH`)
 
-Both **give a name to a query**, and that name is then used like a table. The difference is **how long the name lives**.
+The basics are the same as in MySQL. Read it in [MySQL chapter 13, Views, Stored Procedures & Functions](#mysql--view-procedure-function), section *View vs CTE (`WITH`)*.
 
-- A **CTE** is like scratch paper while solving one problem. When the problem is done, the paper is thrown away.
-- A **view** is like a formula pinned to the wall. Anyone can use it at any time, until it is taken down (`DROP VIEW`).
+What is different in PostgreSQL:
 
-```sql
--- CTE: exists only while this query runs
-WITH paid AS (
-    SELECT * FROM orders WHERE status = 'PAID'   -- orders that are paid
-)
-SELECT COUNT(*) FROM paid;   -- the next query no longer knows "paid"
+- There is a third option: the **materialized view**, a view whose result is stored. Materialized views are covered in full in chapter 16 (PostgreSQL-Only Features).
+- **When to use a materialized view:** the query is heavy and the data may be a little late, for example a daily report.
 
--- View: stored in the database, any query can use it
-CREATE VIEW vw_paid_orders AS
-SELECT * FROM orders WHERE status = 'PAID';      -- orders that are paid
-
-SELECT COUNT(*) FROM vw_paid_orders;             -- used now
-SELECT * FROM vw_paid_orders WHERE user_id = 7;  -- tomorrow, from another app, still works
-```
+How it differs from a regular view and a CTE:
 
 | | CTE (`WITH`) | View | Materialized view |
 | --- | --- | --- | --- |
-| Stored in the database | no, gone when the query finishes | yes, until `DROP VIEW` | yes, until `DROP MATERIALIZED VIEW` |
-| Usable by other queries | no, only inside the query where it is written | yes | yes |
 | Stores data | no | no, its query runs again every time it is read | **yes**, the result is stored |
 | Data always up to date | yes | yes | no, only after `REFRESH` |
 | Makes queries faster | not by itself | not by itself | yes, it just reads the stored result |
-| Controls access (`GRANT`) | no | yes | yes |
-| In Go code | written in the query string, changes together with the code | created once in a migration | created in a migration, then refresh is scheduled |
-
-When to use which:
-
-- **CTE**: the logic is only needed in one query. For example, to break a long query into steps that are easy to read.
-- **View**: the same query is reused in many places (reports, dashboards, other applications), or you want to give a user access to only some columns.
-- **Materialized view**: the query is heavy and the data may be a little late, for example a daily report.
-- They can all be combined: a view's query may use a CTE, and a CTE may read from a view.
+| In Go code | written in the query string | created once in a migration | created in a migration, then refresh is scheduled |
 
 ## PL/pgSQL function structure
 

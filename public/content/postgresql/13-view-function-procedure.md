@@ -10,65 +10,32 @@ Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu materialized view, 
 
 ## View
 
-**View** adalah query yang disimpan dengan nama. Setelah dibuat, `SELECT * FROM vw_rekap_penjualan` sama saja dengan menjalankan query join di dalamnya. Datanya tidak disimpan, query aslinya dijalankan ulang setiap kali view dibaca.
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 13, View, Stored Procedure & Function](#mysql--view-procedure-function), bagian *View* dan *Update lewat view (lanjutan)*.
 
-Cara membuat, mengubah, dan menghapus view:
-
-```sql
--- simpan query rekap order + nama pembeli sebagai view
-CREATE VIEW vw_rekap_penjualan AS
-SELECT o.id AS order_id, o.ordered_at, u.name, o.status, o.total_amount
-FROM orders o JOIN users u ON u.id = o.user_id;   -- pasangkan order dengan user pemiliknya
-
-CREATE OR REPLACE VIEW vw_rekap_penjualan AS ...;   -- ubah view; hanya boleh MENAMBAH kolom di akhir
-DROP VIEW IF EXISTS vw_rekap_penjualan;             -- hapus view, tanpa error kalau tidak ada
-DROP VIEW vw_rekap_penjualan CASCADE;               -- ikut hapus view lain yang bergantung
-```
-
-Hal yang berbeda atau perlu diperhatikan di PostgreSQL:
+Yang berbeda di PostgreSQL:
 
 - **`CREATE OR REPLACE VIEW` terbatas.** Perintah ini hanya boleh **menambah kolom di akhir**. Tidak boleh menghapus kolom, mengganti nama kolom, atau mengubah tipe kolom. Untuk perubahan seperti itu, jalankan `DROP VIEW` lalu `CREATE VIEW` lagi. Lakukan di dalam transaksi supaya aman (ingat, di PostgreSQL DDL bisa di-rollback).
 - **Tabel di bawah view ikut "terkunci" strukturnya.** Selama view masih ada, tabel yang dipakainya tidak bisa di-drop, dan tipe kolom yang dipakai view tidak bisa diubah. Errornya: `cannot alter type of a column used by a view or rule`. Solusinya: drop view-nya dulu, ubah tabel, lalu buat ulang view.
-- **View sederhana bisa diubah langsung.** View yang hanya mengambil dari satu tabel tanpa join/agregat otomatis bisa di-`UPDATE`/`INSERT`/`DELETE`, dan perubahannya masuk ke tabel aslinya. `WITH CHECK OPTION` (menolak perubahan yang membuat baris keluar dari filter view) juga tersedia.
+- **`DROP VIEW ... CASCADE`** ikut menghapus view lain yang bergantung pada view itu.
+- **Hanya view sederhana yang bisa diubah langsung.** View yang mengambil dari satu tabel tanpa join/agregat otomatis bisa di-`UPDATE`/`INSERT`/`DELETE`, dan perubahannya masuk ke tabel aslinya.
 
 ## View vs CTE (`WITH`)
 
-Keduanya sama-sama **memberi nama pada sebuah query**, lalu nama itu dipakai seperti tabel. Bedanya ada di **berapa lama nama itu hidup**.
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 13, View, Stored Procedure & Function](#mysql--view-procedure-function), bagian *View vs CTE (`WITH`)*.
 
-- **CTE** seperti coretan di kertas buram saat mengerjakan satu soal. Soalnya selesai, kertasnya dibuang.
-- **View** seperti rumus yang ditempel di dinding. Siapa saja bisa memakainya kapan saja, sampai dicopot (`DROP VIEW`).
+Yang berbeda di PostgreSQL:
 
-```sql
--- CTE: hanya ada selama query ini berjalan
-WITH paid AS (
-    SELECT * FROM orders WHERE status = 'PAID'   -- order yang sudah dibayar
-)
-SELECT COUNT(*) FROM paid;   -- query berikutnya sudah tidak kenal "paid"
+- Ada pilihan ketiga, yaitu **materialized view**: view yang hasilnya disimpan. Materialized view dibahas lengkap di bab 16 (Fitur Khusus PostgreSQL).
+- **Kapan pakai materialized view:** query-nya berat dan datanya boleh telat sebentar, misalnya laporan harian.
 
--- View: disimpan di database, bisa dipakai query mana saja
-CREATE VIEW vw_paid_orders AS
-SELECT * FROM orders WHERE status = 'PAID';      -- order yang sudah dibayar
-
-SELECT COUNT(*) FROM vw_paid_orders;             -- dipakai sekarang
-SELECT * FROM vw_paid_orders WHERE user_id = 7;  -- besok, dari aplikasi lain, tetap bisa
-```
+Perbedaannya dengan view biasa dan CTE:
 
 | | CTE (`WITH`) | View | Materialized view |
 | --- | --- | --- | --- |
-| Disimpan di database | tidak, hilang setelah query selesai | ya, sampai di-`DROP VIEW` | ya, sampai di-`DROP MATERIALIZED VIEW` |
-| Bisa dipakai query lain | tidak, hanya di query tempat ia ditulis | ya | ya |
 | Menyimpan data | tidak | tidak, query aslinya dijalankan ulang setiap kali dibaca | **ya**, hasilnya disimpan |
 | Datanya selalu terbaru | ya | ya | tidak, baru terbaru setelah `REFRESH` |
 | Membuat query lebih cepat | tidak otomatis | tidak otomatis | ya, karena cukup membaca hasil tersimpan |
-| Mengatur hak akses (`GRANT`) | tidak bisa | bisa | bisa |
-| Di kode Go | ditulis di string query, ikut berubah bersama kode | dibuat sekali lewat migration | dibuat lewat migration, lalu refresh dijadwalkan |
-
-Kapan pakai yang mana:
-
-- **CTE**: logikanya hanya dibutuhkan di satu query. Misalnya untuk memecah query panjang jadi langkah-langkah yang mudah dibaca.
-- **View**: query yang sama dipakai berulang di banyak tempat (laporan, dashboard, aplikasi lain), atau ingin memberi user akses ke sebagian kolom saja.
-- **Materialized view**: query-nya berat dan datanya boleh telat sebentar, misalnya laporan harian.
-- Semuanya bisa digabung: isi view boleh memakai CTE, dan CTE boleh membaca dari view.
+| Di kode Go | ditulis di string query | dibuat sekali lewat migration | dibuat lewat migration, lalu refresh dijadwalkan |
 
 ## Struktur function PL/pgSQL
 

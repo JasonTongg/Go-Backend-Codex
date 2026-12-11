@@ -285,13 +285,12 @@ Lihat bab 2 (Membuat & Mengubah Tabel): function `set_updated_at()` + trigger `B
 
 ## Trigger dan transaksi
 
-Sama dengan MySQL:
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 14, Trigger & Event](#mysql--trigger-event), bagian *Trigger dan transaksi*.
 
-- Trigger berjalan di **transaksi yang sama** dengan perintah yang memicunya.
-- Error di trigger **membatalkan** perintah pemicunya juga.
-- Trigger function tidak boleh `COMMIT`.
+Yang berbeda di PostgreSQL:
 
-Bedanya: trigger di PostgreSQL **boleh** mengubah tabel yang sama dengan tabel yang memicunya (MySQL melarang ini). Hati-hati dengan rekursi tanpa akhir: misalnya trigger `AFTER UPDATE` di `products` yang menjalankan `UPDATE products`, yang memicu trigger itu lagi, dan seterusnya.
+- Trigger **boleh** mengubah tabel yang sama dengan tabel yang memicunya. MySQL melarang ini.
+- Hati-hati dengan rekursi tanpa akhir. Contoh: trigger `AFTER UPDATE` di `products` menjalankan `UPDATE products`. Perintah itu memicu trigger yang sama lagi, dan seterusnya.
 
 ## Mengelola trigger
 

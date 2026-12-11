@@ -54,7 +54,12 @@ Differences from MySQL:
 
 ### Foreign key actions
 
-FK actions decide what happens to child rows when the parent row is deleted. The choices are the same as in MySQL: `NO ACTION` (default), `RESTRICT`, `CASCADE`, `SET NULL`. PostgreSQL adds one more: `SET DEFAULT`.
+The basics are the same as in MySQL. Read it in [MySQL chapter 7, Constraints & Indexes](#mysql--constraint-index), section *Actions when parent data is deleted or changed*.
+
+What is different in PostgreSQL:
+
+- **There is one extra action: `SET DEFAULT`.** When the parent row is deleted, the FK column in the child row is set to its default value.
+- **An FK can be written right on the column line** with `REFERENCES`, together with its action. You do not need a separate `CONSTRAINT ... FOREIGN KEY` like in the MySQL notes.
 
 ```sql
 order_id BIGINT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,   -- delete an order and its order details go too
@@ -62,31 +67,23 @@ order_id BIGINT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,   -- delete a
 payment_method_id BIGINT REFERENCES payment_methods (id) ON DELETE SET NULL
 ```
 
-- `ON DELETE CASCADE`: an order is deleted, so its order details are deleted too.
-- `ON DELETE SET NULL`: a payment method is deleted, so `payment_method_id` is set to NULL.
-
 ## Basic indexes
 
-How to create and drop indexes:
+The basics are the same as in MySQL. Read it in [MySQL chapter 7, Constraints & Indexes](#mysql--constraint-index), sections *Indexes* and *Composite indexes and the leftmost prefix rule*.
+
+What is different in PostgreSQL:
+
+- **An index is always created with `CREATE INDEX`.** The MySQL forms `ALTER TABLE ... ADD INDEX` and `INDEX ...` inside `CREATE TABLE` do not exist in PostgreSQL.
+- **`DROP INDEX` is written without `ON table_name`.**
+- **Listing indexes:** use `\di` in psql, or query `pg_indexes`. In MySQL you use `SHOW INDEX FROM`.
+- **Index names must be unique per schema**, not per table as in MySQL. So two tables cannot have indexes with the same name. Use clear names, for example `idx_<table>_<column>`.
 
 ```sql
-CREATE INDEX idx_orders_status ON orders (status);   -- speed up finding orders by status
--- composite index: find payments by merchant, status and time
-CREATE INDEX idx_payments_merchant_status_created ON payments (merchant_id, status, created_at);
-CREATE UNIQUE INDEX uq_categories_name ON categories (name);   -- index that also rejects duplicate category names
-DROP INDEX idx_orders_status;              -- remove the index (no ON table_name)
-\di                                         -- psql: show the list of indexes
+DROP INDEX idx_orders_status;   -- remove the index (no ON table_name)
+\di                             -- psql: show the list of indexes
 -- see all indexes of the payments table with their definitions
 SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'payments';
 ```
-
-- An index can cover one column or several columns at once (a **composite index**).
-- A `UNIQUE INDEX` also rejects duplicate values.
-- **Unlike MySQL:** `DROP INDEX` is written without `ON table_name`.
-
-The *leftmost prefix* rule for composite indexes is the same as in MySQL (see MySQL chapter 7). In short, the index `(merchant_id, status, created_at)` can be used to search by `merchant_id` alone, or `merchant_id` + `status`, but not by `status` alone.
-
-**Gotcha:** index names in PostgreSQL must be unique per **schema**, not per table as in MySQL. So two tables cannot have indexes with the same name. Use clear names, for example `idx_<table>_<column>`.
 
 ## Fulltext search
 

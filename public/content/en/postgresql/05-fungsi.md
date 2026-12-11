@@ -217,68 +217,24 @@ SELECT to_char(created_at, 'Day'), to_char(created_at, 'Month') FROM payments;
 
 ## `CASE`, `COALESCE`, `NULLIF`
 
-`CASE` is "if-else" inside SQL. It is written exactly the same as in MySQL (both the `CASE WHEN ...` form and the `CASE column WHEN ...` form).
+The basics are the same as in MySQL. Read it in [MySQL chapter 5, Built-in Functions & CASE](#mysql--fungsi), sections *`CASE`* and *`IF`, `IFNULL`, `COALESCE`, `NULLIF`*. `CASE`, `COALESCE`, and `NULLIF` are written exactly the same.
+
+What is different in PostgreSQL:
+
+- There is **no** `IF()`. Use `CASE WHEN cond THEN a ELSE b END`.
+- There is **no** `IFNULL()`. Use `COALESCE(x, alt)`.
+- There is **no** `FIELD()`. Use `array_position(ARRAY['a','b'], column)`. If not found, the result is NULL, not 0.
+- Dividing by zero is an error in PostgreSQL. Use `total / NULLIF(count, 0)` so the result is NULL, not an error.
+- Every possible result in `CASE` or `COALESCE` must have the same type. `COALESCE(price, 'tidak ada')` is an error, because it mixes a number with text. Write `COALESCE(price::text, 'tidak ada')`.
 
 ```sql
--- label each payment by size
-SELECT id, amount,
-    CASE
-        WHEN amount < 1000  THEN 'small'
-        WHEN amount <= 2000 THEN 'medium'
-        ELSE 'large'
-    END AS size
-FROM payments;
-
--- instead of IF(): a one-line CASE WHEN
+-- instead of IF()
 SELECT id, CASE WHEN status = 'success' THEN 'paid' ELSE 'unpaid' END FROM payments;
--- instead of IFNULL(): show a NULL category as '-'
+-- instead of IFNULL()
 SELECT name, COALESCE(category, '-') FROM products;
--- NULLIF: treat an empty description ('') as NULL, then show '-'
-SELECT name, COALESCE(NULLIF(description, ''), '-') FROM products;
--- the first contact that is not NULL: phone, then email, then a fallback text
-SELECT COALESCE(phone, email, 'no contact') FROM customers;
--- same, but a phone that is '' also counts as empty
-SELECT COALESCE(NULLIF(phone, ''), email, 'no contact') FROM customers;
 -- instead of FIELD(): Makanan first, then Minuman, the rest (NULL) last
 SELECT * FROM products ORDER BY array_position(ARRAY['Makanan','Minuman'], category);
 ```
-
-What differs are MySQL's short functions that PostgreSQL does not have:
-
-| MySQL | PostgreSQL |
-| --- | --- |
-| `IF(cond, a, b)` | `CASE WHEN cond THEN a ELSE b END` |
-| `IFNULL(x, alt)` | `COALESCE(x, alt)` |
-| `COALESCE(...)` | same |
-| `NULLIF(a, b)` | same |
-| `FIELD(status, 'a', 'b')` | `array_position(ARRAY['a','b'], status)` (if not found the result is NULL, not 0) |
-
-What they mean, briefly:
-
-- `COALESCE(x, alt)`: use `x`, but if `x` is NULL, use `alt`.
-- `NULLIF(a, b)`: if `a` equals `b`, the result is NULL. Otherwise the result is `a`. A useful example: `total / NULLIF(count, 0)` so you don't get a division-by-zero error.
-
-Example `COALESCE(phone, email, 'no contact')`. `COALESCE` checks its arguments one by one **from left to right** and returns the first value that is not NULL. So the order of the arguments is the order of preference:
-
-| Argument | What it is for |
-| --- | --- |
-| 1. `phone` | first choice: if it is there, it is shown |
-| 2. `email` | fallback: used when `phone` is NULL |
-| 3. `'no contact'` | last resort: used when both `phone` and `email` are NULL |
-
-The result for each customer:
-
-| phone | email | Result |
-| --- | --- | --- |
-| 0812-1111-2222 | budi@mail.com | 0812-1111-2222 (phone is there, email is not looked at) |
-| NULL | ani@mail.com | ani@mail.com |
-| NULL | NULL | no contact |
-
-- You can pass any number of arguments, e.g. `COALESCE(phone, whatsapp, email, 'no contact')`.
-- The last argument is usually a fixed value, so the result is never NULL. Without `'no contact'`, a customer whose phone and email are both NULL still gives NULL.
-- An empty string `''` is **not** NULL. If phone is `''`, you get `''` (blank), not the email. To treat `''` as empty too, turn it into NULL first with `NULLIF(phone, '')`, as in the last line of the example above.
-
-**Gotcha:** every possible result in `CASE` or `COALESCE` must have the same type. `COALESCE(price, 'tidak ada')` is an error, because it mixes a number (`price`) with text (`'tidak ada'`). Write `COALESCE(price::text, 'tidak ada')`.
 
 ## Other useful functions
 

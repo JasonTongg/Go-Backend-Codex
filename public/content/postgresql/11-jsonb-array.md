@@ -212,12 +212,9 @@ SELECT * FROM payments WHERE metadata ->> 'source' = 'web';   -- query ini memak
 
 ## Kapan JSONB, array, atau kolom biasa
 
-Panduannya sama dengan MySQL:
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 11, Tipe JSON](#mysql--json), bagian *Kapan JSON, kapan kolom biasa*.
 
-| Jenis data | Pakai |
-| --- | --- |
-| selalu ada, sering difilter, di-join, atau butuh constraint (`NOT NULL`, `UNIQUE`, foreign key) | **kolom biasa** |
-| atribut opsional yang berbeda-beda, atau payload dari sistem luar | **JSONB** |
-| daftar nilai sederhana tanpa atribut tambahan (misalnya daftar tag) | **array** |
+Yang berbeda di PostgreSQL:
 
-Bedanya dengan MySQL: di PostgreSQL, JSONB dan array bisa diberi index GIN, jadi tetap cepat saat difilter.
+- Ada pilihan ketiga, yaitu **array**. Pakai array untuk daftar nilai sederhana tanpa atribut tambahan, misalnya daftar tag.
+- JSONB dan array bisa diberi **index GIN**, jadi tetap cepat saat difilter.

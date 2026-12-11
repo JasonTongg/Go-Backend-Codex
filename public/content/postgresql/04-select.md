@@ -10,15 +10,17 @@ Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu `DISTINCT ON`, diba
 
 ## Memilih kolom dan alias
 
-**Alias** adalah nama lain untuk kolom atau tabel di hasil query.
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 4, Select, Where, Order & Limit](#mysql--select), bagian *Memilih kolom dan alias*.
+
+Yang berbeda di PostgreSQL:
+
+- Alias adalah nama (identifier). Di PostgreSQL nama memakai tanda kutip **ganda**. Jadi kalau alias mengandung spasi atau huruf besar, tulis `"Harga Jual"`.
+- Kutip tunggal untuk alias error di PostgreSQL, padahal di MySQL boleh.
 
 ```sql
--- tampilkan kolom dengan nama lain (alias) di hasil
-SELECT id, name AS nama, price AS "Harga Jual" FROM products;
-SELECT p.id, p.name FROM products p WHERE p.id = 1;  -- p = alias pendek untuk tabel products
+SELECT price AS "Harga Jual" FROM products;  -- benar
+SELECT price AS 'Harga' FROM products;       -- error di PostgreSQL
 ```
-
-**Jebakan:** kalau alias mengandung spasi atau huruf besar, pakai tanda kutip **ganda** (`"Harga Jual"`), bukan tunggal. Alasannya, alias adalah nama (identifier), dan di PostgreSQL nama memakai kutip ganda. `AS 'Harga'` error di PostgreSQL, padahal di MySQL boleh.
 
 ## `WHERE`
 
@@ -111,9 +113,11 @@ Pencarian `LIKE '%kata%'` dan `ILIKE '%kata%'` bisa dipercepat dengan index trig
 
 ## `NULL`
 
-Sama seperti MySQL: pakai `IS NULL` / `IS NOT NULL`. Jangan pakai `= NULL`, karena hasilnya selalu NULL (bukan `true`), jadi tidak ada baris yang cocok.
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 4, Select, Where, Order & Limit](#mysql--select), bagian *`NULL`*.
 
-Untuk membandingkan dua kolom yang mungkin berisi NULL, pakai `IS [NOT] DISTINCT FROM` (lihat tabel di bagian `WHERE`).
+Yang berbeda di PostgreSQL:
+
+- Untuk membandingkan dua nilai yang mungkin NULL, pakai `IS [NOT] DISTINCT FROM`, bukan `<=>` seperti di MySQL. Lihat tabel di bagian `WHERE`.
 
 ## `ORDER BY`
 
@@ -163,16 +167,11 @@ SELECT * FROM payments ORDER BY amount DESC FETCH FIRST 3 ROWS WITH TIES;
 
 ## `DISTINCT`
 
-`DISTINCT` menghapus baris yang sama persis, sama seperti di MySQL:
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 4, Select, Where, Order & Limit](#mysql--select), bagian *`DISTINCT`*.
 
-```sql
-SELECT DISTINCT category FROM products;  -- daftar kategori tanpa duplikat
-SELECT COUNT(DISTINCT customer_id) FROM payments;  -- jumlah customer berbeda yang pernah bayar
-```
+Yang berbeda di PostgreSQL:
 
-`COUNT(DISTINCT kolom)` artinya "buang yang dobel dulu, baru hitung". Contoh lengkap dengan tabel ada di bab Aggregate, FILTER & Group By.
-
-Untuk mengambil satu baris utuh per kelompok (misalnya payment terakhir setiap customer), PostgreSQL punya `DISTINCT ON`, dibahas di bab 16.
+- Untuk mengambil satu baris utuh per kelompok (misalnya payment terakhir setiap customer), PostgreSQL punya `DISTINCT ON`, dibahas di bab 16.
 
 ## Pembagian integer
 
@@ -193,15 +192,10 @@ Contoh bug klasik: menghitung persentase dengan `COUNT(*) / total * 100`. Misaln
 
 ## Urutan eksekusi
 
-Database tidak menjalankan query dari atas ke bawah sesuai tulisan. Urutan sebenarnya sama dengan MySQL:
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 4, Select, Where, Order & Limit](#mysql--select), bagian *Urutan penulisan vs urutan eksekusi*.
 
-```text
-FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT
-```
+Yang berbeda di PostgreSQL:
 
-Perbedaannya ada di pemakaian alias:
-
-- **Di MySQL**, alias dari `SELECT` boleh dipakai di `HAVING`.
-- **Di PostgreSQL**, alias dari `SELECT` **tidak boleh** dipakai di `HAVING` maupun di `WHERE`. Alias hanya boleh di `ORDER BY` (dan di `GROUP BY` sebagai nama kolom output).
-
-Alasannya terlihat dari urutan di atas: `WHERE` dan `HAVING` dijalankan **sebelum** `SELECT`, jadi alias-nya belum ada.
+- Alias dari `SELECT` **tidak boleh** dipakai di `WHERE` maupun di `HAVING`. MySQL membolehkan alias di `HAVING`, PostgreSQL tidak.
+- Alias hanya boleh di `ORDER BY`, dan di `GROUP BY` sebagai nama kolom output.
+- Jadi di `HAVING`, tulis ulang ekspresinya. Contoh: `HAVING COUNT(*) > 5`, bukan `HAVING total > 5`.

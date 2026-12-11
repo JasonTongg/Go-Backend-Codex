@@ -212,12 +212,9 @@ SELECT * FROM payments WHERE metadata ->> 'source' = 'web';   -- this query uses
 
 ## When to use JSONB, arrays, or regular columns
 
-The guidance is the same as in MySQL:
+The basics are the same as in MySQL. Read it in [MySQL chapter 11, The JSON Type](#mysql--json), section *When to use JSON vs a regular column*.
 
-| Kind of data | Use |
-| --- | --- |
-| always present, often filtered, joined, or needs constraints (`NOT NULL`, `UNIQUE`, foreign key) | **regular column** |
-| optional attributes that vary, or payloads from outside systems | **JSONB** |
-| a simple list of values with no extra attributes (e.g. a list of tags) | **array** |
+What is different in PostgreSQL:
 
-The difference from MySQL: in PostgreSQL, JSONB and arrays can get a GIN index, so filtering on them stays fast.
+- There is a third option: **arrays**. Use an array for a simple list of values with no extra attributes, e.g. a list of tags.
+- JSONB and arrays can get a **GIN index**, so filtering on them stays fast.

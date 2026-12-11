@@ -12,25 +12,7 @@ Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu advisory lock, diba
 
 ## Perintah dasar
 
-- `BEGIN` memulai transaksi.
-- `COMMIT` menyimpan semua perubahan. `ROLLBACK` membatalkan semuanya.
-- `SAVEPOINT` adalah "titik simpan" di tengah transaksi, seperti save point di game. `ROLLBACK TO SAVEPOINT` membatalkan perubahan sampai titik itu saja, bukan seluruh transaksi.
-
-```sql
-BEGIN;                -- mulai transaksi (bisa juga START TRANSACTION)
-UPDATE merchants SET balance = balance - 100 WHERE id = 1;   -- kurangi saldo merchant 1
-UPDATE merchants SET balance = balance + 100 WHERE id = 2;   -- tambah saldo merchant 2
-COMMIT;               -- simpan kedua perubahan (ROLLBACK untuk membatalkan)
-
-BEGIN;                                  -- mulai transaksi baru
-SAVEPOINT sebelum_detail;               -- buat titik simpan di tengah transaksi
--- ... (perintah-perintah lain di sini)
-ROLLBACK TO SAVEPOINT sebelum_detail;   -- batalkan perubahan sejak titik simpan saja
-RELEASE SAVEPOINT sebelum_detail;       -- hapus titik simpan yang sudah tidak dipakai
-COMMIT;                                 -- simpan perubahan yang tersisa
-```
-
-Tanpa `BEGIN`, setiap perintah berjalan sebagai transaksinya sendiri dan langsung disimpan. Ini disebut **autocommit**.
+Sama dengan MySQL. Baca di [MySQL bab 12, Transaction & Locking](#mysql--transaction-lock), bagian *Perintah dasar*. Isinya `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, savepoint, dan autocommit.
 
 ## Perbedaan penting dengan MySQL
 
@@ -134,46 +116,14 @@ A: SELECT stock ... → READ COMMITTED: 8   |   REPEATABLE READ: tetap 10
 
 ## Row lock
 
-**Row lock** adalah kunci di satu baris. Selama baris itu dikunci oleh satu transaksi, transaksi lain yang ingin mengunci atau mengubah baris yang sama harus **menunggu**, sampai transaksi pertama `COMMIT` atau `ROLLBACK`.
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 12, Transaction & Locking](#mysql--transaction-lock), bagian *`SELECT ... FOR UPDATE`* dan *Jenis-jenis kunci*.
 
-Analogi: seperti kamar pas di toko baju. Kalau sedang dipakai, orang berikutnya antre di depan pintu.
+Yang berbeda di PostgreSQL:
 
-Contoh mengunci baris produk sebelum mengurangi stoknya:
-
-```sql
-BEGIN;                                                -- mulai transaksi
-SELECT stock FROM products WHERE id = 1 FOR UPDATE;   -- baca stok dan kunci barisnya sampai COMMIT
-UPDATE products SET stock = stock - 2 WHERE id = 1;   -- kurangi stok selagi baris masih terkunci
-COMMIT;                                               -- simpan perubahan dan lepas kuncinya
-```
-
-PostgreSQL punya beberapa tingkat kunci. Yang paling sering dipakai adalah `FOR UPDATE`, sisanya jarang ditulis manual:
-
-| Klausa | Mengunci dari |
-| --- | --- |
-| `FOR UPDATE` | semua perubahan dan semua lock lain di baris itu |
-| `FOR NO KEY UPDATE` | seperti `FOR UPDATE`, tapi tetap mengizinkan insert ke tabel anak yang merujuk baris ini (dipakai otomatis oleh `UPDATE` yang tidak mengubah key) |
-| `FOR SHARE` | perubahan. Transaksi lain tetap boleh `FOR SHARE` (banyak pembaca boleh mengunci bersamaan) |
-| `FOR KEY SHARE` | hanya penghapusan dan perubahan key (dipakai otomatis oleh pengecekan foreign key) |
-| `NOWAIT` | jangan menunggu: langsung error kalau barisnya sedang terkunci |
-| `SKIP LOCKED` | lewati baris yang sedang terkunci, ambil baris berikutnya (cocok untuk antrian job) |
-
-Contoh pemakaian dari tabel di atas:
-
-```sql
-BEGIN;  -- mulai transaksi
--- seperti FOR UPDATE, tapi insert ke tabel anak tetap boleh
-SELECT stock FROM products WHERE id = 1 FOR NO KEY UPDATE;
--- lock bersama: yang lain boleh FOR SHARE juga, tapi tidak boleh ubah
-SELECT stock FROM products WHERE id = 1 FOR SHARE;
--- hanya cegah hapus dan ubah key (seperti cek foreign key)
-SELECT id FROM categories WHERE id = 1 FOR KEY SHARE;
--- jangan menunggu: langsung error kalau baris sedang terkunci
-SELECT stock FROM products WHERE id = 1 FOR UPDATE NOWAIT;
-COMMIT;  -- simpan dan lepas semua lock
-```
-
-Contoh pemakaian `SKIP LOCKED`: beberapa worker mengambil job dari tabel `jobs`. Kalau worker 1 sedang mengunci job #1, worker 2 tidak perlu menunggu. Worker 2 langsung melewati job #1 dan mengambil job #2.
+- `FOR UPDATE`, `FOR SHARE`, `NOWAIT`, dan `SKIP LOCKED` sama dengan MySQL. PostgreSQL punya dua tingkat kunci tambahan. Keduanya jarang ditulis manual:
+  - `FOR NO KEY UPDATE`: seperti `FOR UPDATE`, tapi insert ke tabel anak yang merujuk baris ini tetap boleh. Dipakai otomatis oleh `UPDATE` yang tidak mengubah key.
+  - `FOR KEY SHARE`: hanya mencegah penghapusan dan perubahan key. Dipakai otomatis oleh pengecekan foreign key.
+- Antrian job dengan `SKIP LOCKED` bisa ditulis dalam **satu perintah**. Perintah ini mengambil job sekaligus menandainya `processing` secara atomik (tidak bisa disela di tengah jalan). Dua worker tidak akan pernah mendapat job yang sama.
 
 ```sql
 -- worker mengambil satu job pending dan menandainya 'processing'
@@ -186,20 +136,20 @@ WHERE id = (
 RETURNING *;   -- kembalikan data job yang didapat worker
 ```
 
-Satu perintah ini mengambil job sekaligus menandainya `processing` secara atomik (tidak bisa disela di tengah jalan). Dua worker tidak akan pernah mendapat job yang sama.
-
 ### Update bersyarat + `RETURNING`
 
-Untuk kasus sederhana seperti mengurangi stok, sering tidak perlu `SELECT ... FOR UPDATE`. Masukkan syaratnya langsung ke `UPDATE`. Database mengecek dan mengubah dalam satu langkah, jadi tidak ada celah untuk request lain menyela:
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 12, Transaction & Locking](#mysql--transaction-lock), bagian *Alternatif tanpa `SELECT ... FOR UPDATE`: update bersyarat*.
+
+Yang berbeda di PostgreSQL:
+
+- Tambahkan `RETURNING stock` di akhir `UPDATE`. Kalau berhasil, sisa stok langsung dikembalikan.
+- Kalau tidak ada baris yang dikembalikan, berarti stok tidak cukup.
 
 ```sql
--- kurangi stok 2 hanya kalau stoknya cukup
 UPDATE products SET stock = stock - 2
 WHERE id = 1 AND stock >= 2   -- syarat dicek bersamaan dengan perubahan
-RETURNING stock;   -- tidak ada baris = stok tidak cukup
+RETURNING stock;              -- tidak ada baris = stok tidak cukup
 ```
-
-Kalau stok kurang dari 2, tidak ada baris yang diubah dan `RETURNING` tidak mengembalikan apa-apa. Aplikasi tinggal mengecek: tidak ada baris berarti stok tidak cukup.
 
 ## Lock tabel dan timeout
 
@@ -234,20 +184,18 @@ Karena itu, migration di production biasanya diawali `SET lock_timeout = '3s'`. 
 
 ## Deadlock dan melihat lock
 
-**Deadlock** terjadi saat dua transaksi saling menunggu. Transaksi A memegang baris 1 dan menunggu baris 2. Transaksi B memegang baris 2 dan menunggu baris 1. Keduanya tidak akan pernah selesai. PostgreSQL mendeteksi ini dan membatalkan salah satunya dengan error:
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 12, Transaction & Locking](#mysql--transaction-lock), bagian *Deadlock*.
+
+Yang berbeda di PostgreSQL:
+
+Pesan errornya seperti ini:
 
 ```text
 ERROR: deadlock detected
 DETAIL: Process 123 waits for ShareLock on transaction 456; blocked by process 789.
 ```
 
-Cara mencegahnya sama dengan MySQL:
-
-- kunci baris dalam **urutan yang sama** di semua kode (misalnya selalu dari id terkecil),
-- buat transaksi **sesingkat** mungkin,
-- siapkan kode untuk **mengulang** transaksi yang gagal karena deadlock.
-
-Kalau ada query yang terlihat macet, query di bawah menunjukkan proses mana yang memblokir proses mana, dan cara menghentikannya:
+Kalau ada query yang terlihat macet, pakai `pg_stat_activity` dan `pg_blocking_pids` untuk melihat proses mana yang memblokir proses mana:
 
 ```sql
 -- siapa memblokir siapa
@@ -259,4 +207,5 @@ SELECT pg_cancel_backend(789);      -- batalkan query di proses itu
 SELECT pg_terminate_backend(789);   -- putuskan koneksinya
 ```
 
-`pg_cancel_backend` hanya membatalkan query yang sedang berjalan (koneksinya tetap hidup). `pg_terminate_backend` lebih keras: koneksinya diputus, dan transaksinya otomatis di-rollback.
+- `pg_cancel_backend` hanya membatalkan query yang sedang berjalan. Koneksinya tetap hidup.
+- `pg_terminate_backend` lebih keras. Koneksinya diputus, dan transaksinya otomatis di-rollback.

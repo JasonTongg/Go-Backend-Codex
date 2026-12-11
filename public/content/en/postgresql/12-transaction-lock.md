@@ -12,25 +12,7 @@ The PostgreSQL-only features related to this chapter, namely advisory locks, are
 
 ## Basic commands
 
-- `BEGIN` starts a transaction.
-- `COMMIT` saves all changes. `ROLLBACK` cancels all of them.
-- `SAVEPOINT` is a "save point" in the middle of a transaction, like a save point in a game. `ROLLBACK TO SAVEPOINT` cancels changes back to that point only, not the whole transaction.
-
-```sql
-BEGIN;                -- start a transaction (START TRANSACTION also works)
-UPDATE merchants SET balance = balance - 100 WHERE id = 1;   -- take 100 from merchant 1
-UPDATE merchants SET balance = balance + 100 WHERE id = 2;   -- give 100 to merchant 2
-COMMIT;               -- save both changes (ROLLBACK to cancel them)
-
-BEGIN;                                 -- start a new transaction
-SAVEPOINT before_detail;               -- mark a save point mid-transaction
--- ... (other statements here)
-ROLLBACK TO SAVEPOINT before_detail;   -- undo only the changes since the save point
-RELEASE SAVEPOINT before_detail;       -- drop the save point once it's no longer needed
-COMMIT;                                -- save the remaining changes
-```
-
-Without `BEGIN`, each statement runs as its own transaction and is saved right away. This is called **autocommit**.
+Same as in MySQL. Read it in [MySQL chapter 12, Transactions & Locking](#mysql--transaction-lock), section *Basic commands*. It covers `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, savepoints, and autocommit.
 
 ## Key differences from MySQL
 
@@ -134,46 +116,14 @@ A: SELECT stock ... → READ COMMITTED: 8   |   REPEATABLE READ: still 10
 
 ## Row locks
 
-A **row lock** is a lock on one row. While one transaction holds the lock, other transactions that want to lock or change the same row must **wait** until the first transaction does `COMMIT` or `ROLLBACK`.
+The basics are the same as in MySQL. Read it in [MySQL chapter 12, Transactions & Locking](#mysql--transaction-lock), sections *`SELECT ... FOR UPDATE`* and *Kinds of locks*.
 
-Analogy: it is like a fitting room in a clothing store. If it is in use, the next person waits in line at the door.
+What is different in PostgreSQL:
 
-An example that locks a product row before reducing its stock:
-
-```sql
-BEGIN;                                                -- start a transaction
-SELECT stock FROM products WHERE id = 1 FOR UPDATE;   -- read the stock and lock the row until COMMIT
-UPDATE products SET stock = stock - 2 WHERE id = 1;   -- reduce stock while the row is still locked
-COMMIT;                                               -- save the change and release the lock
-```
-
-PostgreSQL has several lock strengths. The one you use most is `FOR UPDATE`. The rest are rarely written by hand:
-
-| Clause | Locks out |
-| --- | --- |
-| `FOR UPDATE` | all changes and all other locks on that row |
-| `FOR NO KEY UPDATE` | like `FOR UPDATE`, but still allows inserts into child tables that reference this row (used automatically by an `UPDATE` that does not change the key) |
-| `FOR SHARE` | changes. Other transactions may still take `FOR SHARE` (many readers can lock at the same time) |
-| `FOR KEY SHARE` | only deletes and key changes (used automatically by foreign key checks) |
-| `NOWAIT` | don't wait: fail immediately if the row is locked |
-| `SKIP LOCKED` | skip rows that are locked and take the next one (good for job queues) |
-
-Examples of the items in the table above:
-
-```sql
-BEGIN;  -- start the transaction
--- like FOR UPDATE, but inserts into child tables are still allowed
-SELECT stock FROM products WHERE id = 1 FOR NO KEY UPDATE;
--- shared lock: others may FOR SHARE too, but not change it
-SELECT stock FROM products WHERE id = 1 FOR SHARE;
--- only block deletes and key changes (like a foreign key check)
-SELECT id FROM categories WHERE id = 1 FOR KEY SHARE;
--- don't wait: error right away if the row is locked
-SELECT stock FROM products WHERE id = 1 FOR UPDATE NOWAIT;
-COMMIT;  -- save and release all locks
-```
-
-An example of `SKIP LOCKED`: several workers take jobs from a `jobs` table. If worker 1 is locking job #1, worker 2 doesn't need to wait. Worker 2 skips job #1 and takes job #2.
+- `FOR UPDATE`, `FOR SHARE`, `NOWAIT`, and `SKIP LOCKED` are the same as in MySQL. PostgreSQL has two extra lock strengths. Both are rarely written by hand:
+  - `FOR NO KEY UPDATE`: like `FOR UPDATE`, but inserts into child tables that reference this row are still allowed. Used automatically by an `UPDATE` that does not change the key.
+  - `FOR KEY SHARE`: only blocks deletes and key changes. Used automatically by foreign key checks.
+- A `SKIP LOCKED` job queue can be written as **one statement**. It takes a job and marks it `processing` atomically (it can't be interrupted halfway). Two workers will never get the same job.
 
 ```sql
 -- a worker takes one pending job and marks it 'processing'
@@ -186,20 +136,20 @@ WHERE id = (
 RETURNING *;   -- return the job the worker got
 ```
 
-This single statement takes a job and marks it `processing` atomically (it can't be interrupted halfway). Two workers will never get the same job.
-
 ### Conditional update + `RETURNING`
 
-For simple cases like reducing stock, you often don't need `SELECT ... FOR UPDATE`. Put the condition directly in the `UPDATE`. The database checks and changes in one step, so there is no gap for another request to slip in:
+The basics are the same as in MySQL. Read it in [MySQL chapter 12, Transactions & Locking](#mysql--transaction-lock), section *An alternative without `SELECT ... FOR UPDATE`: a conditional update*.
+
+What is different in PostgreSQL:
+
+- Add `RETURNING stock` at the end of the `UPDATE`. If it works, the remaining stock comes back right away.
+- If no row comes back, there is not enough stock.
 
 ```sql
--- take 2 from stock only if there is enough
 UPDATE products SET stock = stock - 2
 WHERE id = 1 AND stock >= 2   -- the check happens together with the change
-RETURNING stock;   -- no rows = not enough stock
+RETURNING stock;              -- no rows = not enough stock
 ```
-
-If the stock is less than 2, no row is changed and `RETURNING` returns nothing. The application just checks: no row means not enough stock.
 
 ## Table locks and timeouts
 
@@ -234,20 +184,18 @@ That is why production migrations usually start with `SET lock_timeout = '3s'`. 
 
 ## Deadlocks and inspecting locks
 
-A **deadlock** happens when two transactions wait for each other. Transaction A holds row 1 and waits for row 2. Transaction B holds row 2 and waits for row 1. Neither will ever finish. PostgreSQL detects this and cancels one of them with an error:
+The basics are the same as in MySQL. Read it in [MySQL chapter 12, Transactions & Locking](#mysql--transaction-lock), section *Deadlock*.
+
+What is different in PostgreSQL:
+
+The error message looks like this:
 
 ```text
 ERROR: deadlock detected
 DETAIL: Process 123 waits for ShareLock on transaction 456; blocked by process 789.
 ```
 
-Prevention is the same as in MySQL:
-
-- lock rows in **the same order** in all code (e.g. always from the smallest id),
-- keep transactions as **short** as possible,
-- make your code ready to **retry** a transaction that failed because of a deadlock.
-
-If a query looks stuck, the queries below show which process is blocking which, and how to stop it:
+If a query looks stuck, use `pg_stat_activity` and `pg_blocking_pids` to see which process is blocking which:
 
 ```sql
 -- who is blocking whom
@@ -259,4 +207,5 @@ SELECT pg_cancel_backend(789);      -- cancel the query in that process
 SELECT pg_terminate_backend(789);   -- terminate its connection
 ```
 
-`pg_cancel_backend` only cancels the running query (the connection stays alive). `pg_terminate_backend` is harsher: the connection is closed, and its transaction is rolled back automatically.
+- `pg_cancel_backend` only cancels the running query. The connection stays alive.
+- `pg_terminate_backend` is harsher. The connection is closed, and its transaction is rolled back automatically.

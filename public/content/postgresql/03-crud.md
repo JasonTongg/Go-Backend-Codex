@@ -7,31 +7,17 @@ Fitur khusus PostgreSQL yang berkaitan dengan bab ini, yaitu `RETURNING` dan `ME
 
 ## `INSERT`
 
-Menambah data baru. Cara tulisnya sama seperti di MySQL:
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 3, Insert, Update & Delete](#mysql--crud), bagian *`INSERT`*.
+
+Yang berbeda di PostgreSQL:
+
+- `DEFAULT VALUES` menambah satu baris yang semua kolomnya diisi nilai default-nya.
 
 ```sql
--- tambah satu produk
-INSERT INTO products (name, price, stock, category)
-VALUES ('Mouse', 250000, 20, 'Mouse');
-
--- tambah dua produk sekaligus
-INSERT INTO products (name, price, stock, category) VALUES
-    ('Keyboard Mechanical', 450000, 10, 'Keyboard'),
-    ('Kaos Polos Black',     75000, 50, 'Pakaian');
-
--- salin order sebelum 2025 ke tabel arsip
-INSERT INTO order_archive (id, user_id, total_amount)
-SELECT id, user_id, total_amount FROM orders WHERE ordered_at < '2025-01-01';
-
--- tambah satu baris yang semua kolomnya pakai default
 INSERT INTO counters DEFAULT VALUES;
 ```
 
-- Bisa satu baris atau banyak baris sekaligus.
-- Bisa mengambil data dari hasil `SELECT` (contoh: memindahkan order lama ke tabel arsip).
-- `DEFAULT VALUES` artinya semua kolom diisi nilai default-nya.
-
-**Jebakan:** teks **wajib** pakai tanda kutip tunggal. `VALUES ("Mouse", ...)` akan error, karena `"Mouse"` (kutip ganda) dibaca sebagai nama kolom, bukan teks.
+- Teks **wajib** pakai tanda kutip tunggal. `VALUES ("Mouse", ...)` akan error, karena `"Mouse"` (kutip ganda) dibaca sebagai nama kolom, bukan teks. Di MySQL kutip ganda masih diterima.
 
 ## Upsert: `ON CONFLICT`
 
@@ -137,21 +123,16 @@ Jangan tertukar dengan `NEW` dan `OLD` di trigger (bab 14). Keduanya juga nama b
 
 ## `UPDATE`
 
-Mengubah data yang sudah ada. Cara tulisnya sama seperti MySQL:
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 3, Insert, Update & Delete](#mysql--crud), bagian *`UPDATE`*.
+
+Yang berbeda di PostgreSQL:
+
+- Selain `IN (...)`, bisa pakai `= ANY(ARRAY[...])`, artinya "id sama dengan salah satu isi array". Hasilnya sama dengan `IN (26, 27)`.
+- Ini enak dipakai dari aplikasi: cukup kirim **satu parameter** berisi daftar id, bukan menyusun `IN (?, ?, ?)` sendiri.
 
 ```sql
-UPDATE products SET category = 'Makanan' WHERE id = 1;  -- ubah kategori produk id 1
-
--- naikkan harga semua makanan 10% dan catat waktu ubahnya
-UPDATE products
-SET price = price * 1.10, updated_at = now()
-WHERE category = 'Makanan';
-
-UPDATE products SET category = 'Minuman' WHERE id IN (26, 27);  -- ubah kategori produk 26 dan 27
-UPDATE products SET category = 'Minuman' WHERE id = ANY(ARRAY[26, 27]);  -- array, enak dari aplikasi
+UPDATE products SET category = 'Minuman' WHERE id = ANY(ARRAY[26, 27]);
 ```
-
-Baris terakhir memakai `= ANY(ARRAY[...])`, artinya "id sama dengan salah satu isi array". Hasilnya sama dengan `IN (26, 27)`, tapi enak dipakai dari aplikasi: cukup kirim satu parameter berisi daftar id, bukan menyusun `IN (?, ?, ?)` sendiri.
 
 ### Update dengan tabel lain: `UPDATE ... FROM`
 

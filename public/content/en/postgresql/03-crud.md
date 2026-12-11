@@ -7,31 +7,17 @@ The PostgreSQL-only features related to this chapter, namely `RETURNING` and `ME
 
 ## `INSERT`
 
-Adds new data. The syntax is the same as in MySQL:
+The basics are the same as in MySQL. Read it in [MySQL chapter 3, Insert, Update & Delete](#mysql--crud), section *`INSERT`*.
+
+What is different in PostgreSQL:
+
+- `DEFAULT VALUES` adds one row where every column gets its default value.
 
 ```sql
--- add one product
-INSERT INTO products (name, price, stock, category)
-VALUES ('Mouse', 250000, 20, 'Mouse');
-
--- add two products at once
-INSERT INTO products (name, price, stock, category) VALUES
-    ('Keyboard Mechanical', 450000, 10, 'Keyboard'),
-    ('Kaos Polos Black',     75000, 50, 'Pakaian');
-
--- copy orders before 2025 into the archive table
-INSERT INTO order_archive (id, user_id, total_amount)
-SELECT id, user_id, total_amount FROM orders WHERE ordered_at < '2025-01-01';
-
--- add one row where every column uses its default
 INSERT INTO counters DEFAULT VALUES;
 ```
 
-- One row or many rows at once.
-- Can take data from a `SELECT` result (example: moving old orders into an archive table).
-- `DEFAULT VALUES` means every column gets its default value.
-
-**Gotcha:** text **must** use single quotes. `VALUES ("Mouse", ...)` gives an error, because `"Mouse"` (double quotes) is read as a column name, not text.
+- Text **must** use single quotes. `VALUES ("Mouse", ...)` gives an error, because `"Mouse"` (double quotes) is read as a column name, not text. MySQL still accepts double quotes.
 
 ## Upsert: `ON CONFLICT`
 
@@ -137,21 +123,16 @@ Don't confuse it with `NEW` and `OLD` in triggers (chapter 14). Those are built-
 
 ## `UPDATE`
 
-Changes existing data. The syntax is the same as in MySQL:
+The basics are the same as in MySQL. Read it in [MySQL chapter 3, Insert, Update & Delete](#mysql--crud), section *`UPDATE`*.
+
+What is different in PostgreSQL:
+
+- Besides `IN (...)`, you can use `= ANY(ARRAY[...])`, meaning "the id equals one of the items in the array". The result is the same as `IN (26, 27)`.
+- This is handy from an application: you send **one parameter** holding the list of ids, instead of building `IN (?, ?, ?)` yourself.
 
 ```sql
-UPDATE products SET category = 'Makanan' WHERE id = 1;  -- change the category of product 1
-
--- raise all food prices by 10% and record the change time
-UPDATE products
-SET price = price * 1.10, updated_at = now()
-WHERE category = 'Makanan';
-
-UPDATE products SET category = 'Minuman' WHERE id IN (26, 27);  -- recategorize products 26 and 27
-UPDATE products SET category = 'Minuman' WHERE id = ANY(ARRAY[26, 27]);  -- array, convenient from an application
+UPDATE products SET category = 'Minuman' WHERE id = ANY(ARRAY[26, 27]);
 ```
-
-The last line uses `= ANY(ARRAY[...])`, meaning "the id equals one of the items in the array". The result is the same as `IN (26, 27)`, but it is handy from an application: you send one parameter holding the list of ids, instead of building `IN (?, ?, ?)` yourself.
 
 ### Updating with another table: `UPDATE ... FROM`
 

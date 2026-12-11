@@ -261,12 +261,8 @@ SELECT 'a' = 'A';                             -- false: case-sensitive
 
 ## Comments
 
-There are two ways to write comments in PostgreSQL SQL: one line with `--`, or several lines with `/* ... */`.
+The basics are the same as in MySQL. Read it in [MySQL chapter 1, Introduction, Databases & Data Types](#mysql--pengantar), section *Comments*.
 
-```sql
--- single line
-/* multiple
-   lines */
-```
+What is different in PostgreSQL:
 
-**Gotcha:** in MySQL, `#` can be used for comments. In PostgreSQL, `#` is **not** a comment.
+- `#` is **not** a comment. MySQL allows `#`, PostgreSQL does not. Use `--` or `/* ... */`.

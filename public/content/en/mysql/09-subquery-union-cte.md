@@ -253,43 +253,120 @@ How a CTE differs from a **view** is covered in chapter 13, section *View vs CTE
 
 ## `WITH RECURSIVE` (advanced)
 
-A recursive CTE is a CTE that **refers to itself**. It is used for hierarchical data (parent-child categories, org charts) or for generating a series, such as a list of dates.
+`WITH RECURSIVE` is a CTE that **calls itself over and over**. It is used for nested data whose depth you don't know in advance, such as a category tree (Electronics → Laptops → Gaming Laptops), a boss-and-staff structure in a company, or comment replies. It can also build a series, such as a list of dates.
+
+**The analogy:** you want to know every descendant of a grandfather. You start with the grandfather and ask "who are his children?". Once you have them, you ask again "who are the children of these children?". You keep going round by round, until one round finds no new children. That is where you stop.
+
+It always has two parts joined with `UNION ALL`:
 
 ```sql
--- date series March 1–7 (useful for daily reports that must not have gaps)
+WITH RECURSIVE cte_name AS (
+    -- 1. starting point (anchor): runs ONCE
+    SELECT ...
+    UNION ALL
+    -- 2. repeating step: uses cte_name, keeps running until there are no new rows
+    SELECT ... FROM ... cte_name ...
+)
+SELECT * FROM cte_name;
+```
+
+### The simplest example: count from 1 to 5
+
+```sql
+WITH RECURSIVE numbers AS (
+    SELECT 1 AS n                           -- starting point
+    UNION ALL
+    SELECT n + 1 FROM numbers WHERE n < 5   -- repeating step
+)
+SELECT n FROM numbers;
+```
+
+| round | `numbers` holds (from the previous round) | new row |
+| --- | --- | --- |
+| start | – | 1 |
+| 1 | 1 | 2 |
+| 2 | 2 | 3 |
+| 3 | 3 | 4 |
+| 4 | 4 | 5 |
+| 5 | 5 | none, because `5 < 5` is false, so it stops |
+
+The result is 5 rows: 1, 2, 3, 4, 5. The key point: in the repeating step, `numbers` **only holds the new rows from the previous round**, not every row collected so far.
+
+### A real example: a category tree
+
+**Data:**
+
+`categories` (the `name` column is `VARCHAR(100)`)
+
+| id | name | parent_id |
+| --- | --- | --- |
+| 1 | Elektronik | NULL |
+| 2 | Laptop | 1 |
+| 3 | HP | 1 |
+| 4 | Laptop Gaming | 2 |
+| 5 | Aksesoris HP | 3 |
+| 6 | Pakaian | NULL |
+
+```sql
+-- the Elektronik category with all its descendants, their depth, and their path
+WITH RECURSIVE tree AS (
+    -- starting point: category id 1, depth 0
+    SELECT id, name, parent_id, 0 AS depth, CAST(name AS CHAR(500)) AS path
+    FROM categories
+    WHERE id = 1
+    UNION ALL
+    -- repeating step: find the children of the rows found in the previous round
+    SELECT c.id, c.name, c.parent_id, t.depth + 1, CONCAT(t.path, ' > ', c.name)
+    FROM categories c
+    JOIN tree t ON c.parent_id = t.id
+)
+SELECT id, name, depth, path FROM tree ORDER BY depth, id;
+```
+
+Round by round:
+
+| round | `tree` holds | looking for | new rows |
+| --- | --- | --- | --- |
+| start | – | category id 1 | Elektronik |
+| 1 | Elektronik | children of id 1 | Laptop, HP |
+| 2 | Laptop, HP | children of ids 2 and 3 | Laptop Gaming, Aksesoris HP |
+| 3 | Laptop Gaming, Aksesoris HP | children of ids 4 and 5 | none, so it stops |
+
+**Result:**
+
+| id | name | depth | path |
+| --- | --- | --- | --- |
+| 1 | Elektronik | 0 | Elektronik |
+| 2 | Laptop | 1 | Elektronik > Laptop |
+| 3 | HP | 1 | Elektronik > HP |
+| 4 | Laptop Gaming | 2 | Elektronik > Laptop > Laptop Gaming |
+| 5 | Aksesoris HP | 2 | Elektronik > HP > Aksesoris HP |
+
+Pakaian does not appear, because it is not a descendant of Elektronik. `depth` goes up by 1 for each level down, and `path` joins the names from top to bottom, which is handy for breadcrumbs.
+
+**The other direction (find all parents):** swap the join condition to `c.id = t.parent_id` and start from `WHERE id = 4`. The result is Laptop Gaming, Laptop, then Elektronik, walking up from the child to its root.
+
+### A date series for a daily report
+
+```sql
+-- the dates March 1–7 (useful for a daily report with no gaps)
 WITH RECURSIVE dates AS (
     SELECT DATE('2026-03-01') AS d                           -- starting point: March 1
     UNION ALL
-    SELECT d + INTERVAL 1 DAY FROM dates WHERE d < '2026-03-07'  -- add 1 day up to March 7
+    SELECT d + INTERVAL 1 DAY FROM dates WHERE d < '2026-03-07'  -- add 1 day until March 7
 )
--- revenue per date, 0 if that day has no orders
+-- revenue per date, 0 if there was no order that day
 SELECT dates.d, COALESCE(SUM(o.total_amount), 0) AS revenue
 FROM dates
 -- LEFT JOIN so dates without orders still show up
 LEFT JOIN orders o ON DATE(o.ordered_at) = dates.d AND o.status = 'PAID'
 GROUP BY dates.d
 ORDER BY dates.d;
-
--- all sub-categories of category 1
-WITH RECURSIVE tree AS (
-    SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1  -- starting point
-    UNION ALL
-    -- take the children of categories found so far, level + 1
-    SELECT c.id, c.name, c.parent_id, t.depth + 1
-    FROM categories c
-    JOIN tree t ON c.parent_id = t.id  -- its parent is in the previous result
-)
-SELECT * FROM tree;                    -- show the whole category tree
 ```
 
-It works in two parts:
+The rows produced in each round:
 
-1. The part before `UNION ALL` is the starting point (the *anchor*). It runs once.
-2. The part after `UNION ALL` runs **repeatedly**, each time using the rows produced by the previous round. It stops when there are no new rows.
-
-The date series example, the row produced in each round:
-
-| Round | New row | Notes |
+| Round | New row | Note |
 | --- | --- | --- |
 | anchor | 2026-03-01 | starting point |
 | 1 | 2026-03-02 | 03-01 < 03-07, continue |
@@ -298,8 +375,12 @@ The date series example, the row produced in each round:
 | 6 | 2026-03-07 | |
 | 7 | (none) | 03-07 is not < 03-07, stop |
 
-Then that date series is `LEFT JOIN`ed to `orders`, so days without orders still show up with revenue 0 (no gaps in the report).
+The date series is then `LEFT JOIN`ed to `orders`, so days without orders still appear with revenue 0 (no gaps in the report).
 
-The category example: the anchor takes category 1. The first round takes its children, the second round takes its grandchildren, and so on. `depth` records the level.
+### Rules to remember
 
-The maximum number of rounds is set by `cte_max_recursion_depth` (default 1000). This stops a query from looping forever if you forget to write the stop condition.
+1. **The repeating step must eventually return 0 rows.** In the number example, `WHERE n < 5` stops it. In the category tree, the recursion stops by itself when there are no more children. If you forget, MySQL stops the query after 1000 rounds (set by `cte_max_recursion_depth`) with an error.
+2. **Watch out for data that loops.** With bad data like A being the parent of B and B being the parent of A, the recursion never stops by itself. Add a safety limit, for example `WHERE t.depth < 20` in the repeating step.
+3. **The column size comes from the starting point.** That is why there is `CAST(name AS CHAR(500)) AS path`. Without the cast, the `path` column takes the size of `name` in the starting point, so a longer path is rejected with the error *Data too long for column 'path'*.
+4. **`UNION ALL` or `UNION`.** `UNION ALL` keeps every row and is faster, so it is the usual choice. `UNION` drops exact duplicate rows.
+5. **The order of the result is not guaranteed.** Add `ORDER BY` to the outermost `SELECT`, like `ORDER BY depth, id` above.

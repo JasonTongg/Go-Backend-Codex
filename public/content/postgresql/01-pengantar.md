@@ -261,12 +261,8 @@ SELECT 'a' = 'A';                             -- false: peka huruf besar-kecil
 
 ## Komentar
 
-Ada dua cara menulis komentar di SQL PostgreSQL: satu baris dengan `--`, atau beberapa baris dengan `/* ... */`.
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 1, Pengantar, Database & Tipe Data](#mysql--pengantar), bagian *Komentar*.
 
-```sql
--- satu baris
-/* beberapa
-   baris */
-```
+Yang berbeda di PostgreSQL:
 
-**Jebakan:** di MySQL, `#` bisa dipakai untuk komentar. Di PostgreSQL, `#` **bukan** komentar.
+- `#` **bukan** komentar. Di MySQL `#` boleh dipakai, di PostgreSQL tidak. Pakai `--` atau `/* ... */`.

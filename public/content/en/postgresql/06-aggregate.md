@@ -42,67 +42,26 @@ FROM payments;
 
 ### `COUNT(DISTINCT ...)`: count only the different values
 
-Imagine a guest book at a shop. Today it has 5 signatures, but Budi came 3 times. If someone asks "how many **visits** were there?", the answer is 5. If they ask "how many **people** came?", Budi is counted only once.
-
-`DISTINCT` inside `COUNT` means: **remove the duplicate values first, then count**. So `COUNT(DISTINCT customer_id)` answers "how many different customers are there", not "how many payments are there".
-
-**Data:**
-
-`payments`
-
-| id | customer_id | amount |
-| --- | --- | --- |
-| 1 | 1 | 50000 |
-| 2 | 2 | 30000 |
-| 3 | 1 | 50000 |
-| 4 | 1 | 40000 |
-| 5 | NULL | 10000 |
-
-```sql
-SELECT COUNT(*)                    AS payment_count,
-       COUNT(customer_id)          AS payments_with_customer,
-       COUNT(DISTINCT customer_id) AS customer_count
-FROM payments;
-```
-
-**Result:**
-
-| payment_count | payments_with_customer | customer_count |
-| --- | --- | --- |
-| 5 | 4 | 2 |
-
-- `COUNT(*)` counts every row, so the result is 5.
-- `COUNT(customer_id)` skips the row whose `customer_id` is NULL (id 5), then counts the values 1, 2, 1, 1. Customer 1 is counted three times, so the result is 4.
-- `COUNT(DISTINCT customer_id)` removes the duplicates first, leaving 1 and 2, then counts them. NULL is not counted either. The result is 2.
-
-You can also count per group. For example `SELECT merchant_id, COUNT(DISTINCT customer_id) FROM payments GROUP BY merchant_id` answers "how many customers does each merchant have".
-
-**Be careful with `SUM(DISTINCT ...)`.** `DISTINCT` also works inside `SUM` and `AVG`, but there it is almost always wrong. With the data above, `SUM(amount)` = 180000, while `SUM(DISTINCT amount)` = 130000, because id 1 and id 3 both happen to be 50000 and one of them is dropped. Yet they are two different payments. Use `DISTINCT` only inside `COUNT`, to count "how many different ones there are".
+Same as in MySQL. Read it in [MySQL chapter 6, Aggregates, Group By & Having](#mysql--aggregate), section *`COUNT(DISTINCT ...)`: count only the different values*.
 
 ## `GROUP BY` and `HAVING`
 
-`GROUP BY` groups the rows, then the aggregate functions are computed per group. `HAVING` filters the groups **after** they are computed (while `WHERE` filters rows **before** they are grouped).
+The basics are the same as in MySQL. Read it in [MySQL chapter 6, Aggregates, Group By & Having](#mysql--aggregate), sections *`GROUP BY`* and *`HAVING`: filtering after grouping*.
 
-Example: total successful payments per merchant, only those with a total above 3000.
+What is different in PostgreSQL:
+
+- **The `GROUP BY` rule is always strict.** Every column in `SELECT` must be in `GROUP BY`, or wrapped in an aggregate function. In MySQL, this rule (`ONLY_FULL_GROUP_BY`) can be turned off. In PostgreSQL it cannot.
+- **Primary key exception:** if the table's primary key is in `GROUP BY`, the other columns of that table may be in `SELECT`. So `GROUP BY m.id` is enough, and `m.name` can still be shown.
+- **An alias from `SELECT` cannot be used in `HAVING`.** Write the expression again: `HAVING SUM(p.amount) > 3000`, not `HAVING total > 3000`.
 
 ```sql
--- total successful payments per merchant, only totals above 3000
+-- total payments per merchant, only totals above 3000
 SELECT m.id, m.name, SUM(p.amount) AS total
 FROM merchants m
-JOIN payments p ON p.merchant_id = m.id   -- pair each payment with its merchant
-WHERE p.status = 'success'                -- drop unsuccessful payments first
+JOIN payments p ON p.merchant_id = m.id
 GROUP BY m.id                      -- m.name is allowed because m.id is the primary key
 HAVING SUM(p.amount) > 3000;       -- the alias "total" can NOT be used in HAVING
 ```
-
-Rules to remember:
-
-- **Every column in `SELECT` must be in `GROUP BY`, or wrapped in an aggregate function.**
-  - In MySQL, this rule (`ONLY_FULL_GROUP_BY`) can be turned off.
-  - In PostgreSQL, this rule **always applies** and cannot be turned off.
-- **Exception:** if the table's primary key is in `GROUP BY`, the other columns of that table may be in `SELECT`. In the example, `m.name` is allowed because `m.id` is the primary key. One `id` always has one `name`, so there is no doubt.
-- **`GROUP BY 1, 2`** means group by the 1st and 2nd columns in `SELECT`. Handy for quick queries.
-- **In `HAVING`, write the expression again** (`SUM(p.amount)`). An alias like `total` is not recognised there.
 
 ## `FILTER`: conditional aggregation
 
@@ -223,17 +182,7 @@ SELECT string_agg(name, ', ' ORDER BY name) AS all_products FROM products;
 
 ## `COALESCE` for empty results
 
-Same as MySQL: `SUM` over zero rows gives NULL, not 0. For example a category that has no products at all. Wrap it in `COALESCE(..., 0)` so the result is 0:
-
-```sql
--- product count and total stock per category, 0 if it has no products
-SELECT c.name, COUNT(p.id) AS product_count, COALESCE(SUM(p.stock), 0) AS total_stock
-FROM categories c
-LEFT JOIN products p ON p.category_id = c.id   -- categories with no products still show up
-GROUP BY c.id, c.name;
-```
-
-`COUNT(p.id)` does not need `COALESCE`, because `COUNT` already gives 0 when there is no data.
+Same as in MySQL. Read it in [MySQL chapter 6, Aggregates, Group By & Having](#mysql--aggregate), section *`COALESCE` for empty aggregate results*.
 
 ## `ROLLUP`, `CUBE`, `GROUPING SETS` (advanced, fine to skip for now)
 

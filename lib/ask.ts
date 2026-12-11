@@ -73,7 +73,11 @@ function buildIdx({ lang, pages }: AskCtx): Index {
   const secs: Index['secs'] = [];
   for (const p of pages) {
     if (!p.md) continue;
-    for (const s of sections(p, lang)) secs.push({ p, s, len: s.lo.length + 1 });
+    for (const s of sections(p, lang)) {
+      /* a stub that only points to the same material in another chapter ("Sama dengan MySQL. Baca di ...") is not an answer */
+      if (/^(sama dengan mysql|same as in mysql)\./.test(s.lo)) continue;
+      secs.push({ p, s, len: s.lo.length + 1 });
+    }
   }
   IDX = { lang, pages, n: pages.length, secs, avg: secs.reduce((a, x) => a + x.len, 0) / (secs.length || 1), df: new Map() };
   return IDX;
@@ -150,6 +154,8 @@ export function retrieve(q: string, ctx: AskCtx, here: { c?: string | null; p?: 
     const covW = hitW / totW;
     sc *= covW * covW;
     if (boost.size) sc *= boost.has(p.col) ? 2 : 0.5;
+    /* a cheat sheet only lists syntax; the chapter that explains it is the better answer */
+    if (p.id.includes('cheat-sheet')) sc *= 0.7;
     if (intro) {
       /* "kapan pakai pointer" -> the chapter whose title has those words; otherwise the first chapter */
       const tw = pgTitle(p, lang).toLowerCase().split(/[^a-z0-9]+/),

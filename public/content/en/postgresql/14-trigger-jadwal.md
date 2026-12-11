@@ -285,13 +285,12 @@ See chapter 2 (Creating & Altering Tables): the `set_updated_at()` function + a 
 
 ## Triggers and transactions
 
-Same as MySQL:
+The basics are the same as in MySQL. Read it in [MySQL chapter 14, Triggers & Events](#mysql--trigger-event), section *Triggers and transactions*.
 
-- A trigger runs in **the same transaction** as the statement that fired it.
-- An error in the trigger **cancels** the statement that fired it too.
-- A trigger function must not `COMMIT`.
+What is different in PostgreSQL:
 
-The difference: a PostgreSQL trigger **can** modify the same table that fired it (MySQL forbids this). Watch out for infinite recursion: for example, an `AFTER UPDATE` trigger on `products` that runs `UPDATE products`, which fires the same trigger again, and so on.
+- A trigger **can** modify the same table that fired it. MySQL forbids this.
+- Watch out for infinite recursion. Example: an `AFTER UPDATE` trigger on `products` runs `UPDATE products`. That statement fires the same trigger again, and so on.
 
 ## Managing triggers
 

@@ -253,7 +253,100 @@ Bedanya CTE dengan **view** dibahas di bab 13, bagian *View vs CTE*.
 
 ## `WITH RECURSIVE` (lanjutan)
 
-CTE rekursif adalah CTE yang **memanggil dirinya sendiri**. Dipakai untuk data bertingkat (kategori induk-anak, struktur organisasi) atau untuk membuat deret, misalnya daftar tanggal.
+`WITH RECURSIVE` adalah CTE yang **memanggil dirinya sendiri berulang-ulang**. Gunanya untuk data bertingkat yang kedalamannya tidak diketahui, misalnya pohon kategori (Elektronik → Laptop → Laptop Gaming), struktur atasan-bawahan di kantor, atau balasan komentar. Bisa juga untuk membuat deret, misalnya daftar tanggal.
+
+**Analoginya:** kamu ingin tahu semua keturunan seorang kakek. Kamu mulai dari kakek, lalu tanya "siapa anak-anaknya?". Setelah ketemu, kamu tanya lagi "siapa anak dari anak-anak ini?". Begitu terus per putaran, sampai di satu putaran tidak ada anak baru lagi. Di situ kamu berhenti.
+
+Bentuknya selalu dua bagian yang digabung dengan `UNION ALL`:
+
+```sql
+WITH RECURSIVE nama_cte AS (
+    -- 1. titik awal (anchor): dijalankan SEKALI
+    SELECT ...
+    UNION ALL
+    -- 2. langkah berulang: memakai nama_cte, dijalankan terus sampai tidak ada baris baru
+    SELECT ... FROM ... nama_cte ...
+)
+SELECT * FROM nama_cte;
+```
+
+### Contoh paling sederhana: hitung 1 sampai 5
+
+```sql
+WITH RECURSIVE angka AS (
+    SELECT 1 AS n                         -- titik awal
+    UNION ALL
+    SELECT n + 1 FROM angka WHERE n < 5   -- langkah berulang
+)
+SELECT n FROM angka;
+```
+
+| putaran | `angka` berisi (dari putaran sebelumnya) | baris baru |
+| --- | --- | --- |
+| awal | – | 1 |
+| 1 | 1 | 2 |
+| 2 | 2 | 3 |
+| 3 | 3 | 4 |
+| 4 | 4 | 5 |
+| 5 | 5 | tidak ada, karena `5 < 5` salah, jadi berhenti |
+
+Hasilnya 5 baris: 1, 2, 3, 4, 5. Yang penting dipahami: di langkah berulang, `angka` **hanya berisi baris baru dari putaran sebelumnya**, bukan semua baris yang sudah terkumpul.
+
+### Contoh nyata: pohon kategori
+
+**Data:**
+
+`categories` (kolom `name` bertipe `VARCHAR(100)`)
+
+| id | name | parent_id |
+| --- | --- | --- |
+| 1 | Elektronik | NULL |
+| 2 | Laptop | 1 |
+| 3 | HP | 1 |
+| 4 | Laptop Gaming | 2 |
+| 5 | Aksesoris HP | 3 |
+| 6 | Pakaian | NULL |
+
+```sql
+-- kategori Elektronik beserta semua turunannya, kedalaman, dan jalurnya
+WITH RECURSIVE tree AS (
+    -- titik awal: kategori id 1, kedalaman 0
+    SELECT id, name, parent_id, 0 AS depth, CAST(name AS CHAR(500)) AS path
+    FROM categories
+    WHERE id = 1
+    UNION ALL
+    -- langkah berulang: cari anak dari baris yang ketemu di putaran sebelumnya
+    SELECT c.id, c.name, c.parent_id, t.depth + 1, CONCAT(t.path, ' > ', c.name)
+    FROM categories c
+    JOIN tree t ON c.parent_id = t.id
+)
+SELECT id, name, depth, path FROM tree ORDER BY depth, id;
+```
+
+Putaran demi putaran:
+
+| putaran | `tree` berisi | yang dicari | baris baru |
+| --- | --- | --- | --- |
+| awal | – | kategori id 1 | Elektronik |
+| 1 | Elektronik | anak dari id 1 | Laptop, HP |
+| 2 | Laptop, HP | anak dari id 2 dan 3 | Laptop Gaming, Aksesoris HP |
+| 3 | Laptop Gaming, Aksesoris HP | anak dari id 4 dan 5 | tidak ada, jadi berhenti |
+
+**Hasil:**
+
+| id | name | depth | path |
+| --- | --- | --- | --- |
+| 1 | Elektronik | 0 | Elektronik |
+| 2 | Laptop | 1 | Elektronik > Laptop |
+| 3 | HP | 1 | Elektronik > HP |
+| 4 | Laptop Gaming | 2 | Elektronik > Laptop > Laptop Gaming |
+| 5 | Aksesoris HP | 2 | Elektronik > HP > Aksesoris HP |
+
+Pakaian tidak muncul, karena bukan turunan Elektronik. `depth` bertambah 1 setiap turun satu tingkat, dan `path` menyambung nama dari atas ke bawah, cocok untuk breadcrumb.
+
+**Arah sebaliknya (cari semua induk):** tukar kondisi join menjadi `c.id = t.parent_id` dan mulai dari `WHERE id = 4`. Hasilnya Laptop Gaming, Laptop, lalu Elektronik, yaitu jalan naik dari anak ke akarnya.
+
+### Deret tanggal untuk laporan harian
 
 ```sql
 -- deret tanggal 1–7 Maret (berguna untuk laporan harian yang tidak boleh bolong)
@@ -269,25 +362,9 @@ FROM dates
 LEFT JOIN orders o ON DATE(o.ordered_at) = dates.d AND o.status = 'PAID'
 GROUP BY dates.d
 ORDER BY dates.d;
-
--- semua sub-kategori dari kategori 1
-WITH RECURSIVE tree AS (
-    SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1  -- titik awal
-    UNION ALL
-    -- ambil anak dari kategori yang sudah ditemukan, tingkat + 1
-    SELECT c.id, c.name, c.parent_id, t.depth + 1
-    FROM categories c
-    JOIN tree t ON c.parent_id = t.id  -- induknya ada di hasil sebelumnya
-)
-SELECT * FROM tree;                    -- tampilkan seluruh pohon kategori
 ```
 
-Cara kerjanya dua bagian:
-
-1. Bagian sebelum `UNION ALL` adalah titik awal (*anchor*). Dijalankan sekali.
-2. Bagian setelah `UNION ALL` dijalankan **berulang**, setiap kali memakai baris yang dihasilkan putaran sebelumnya. Pengulangan berhenti saat tidak ada baris baru lagi.
-
-Contoh deret tanggal, baris yang dihasilkan di setiap putaran:
+Baris yang dihasilkan di setiap putaran:
 
 | Putaran | Baris baru | Keterangan |
 | --- | --- | --- |
@@ -300,6 +377,10 @@ Contoh deret tanggal, baris yang dihasilkan di setiap putaran:
 
 Lalu deret tanggal itu di-`LEFT JOIN` ke `orders`, supaya hari tanpa order tetap muncul dengan revenue 0 (laporan tidak bolong).
 
-Contoh kategori: anchor mengambil kategori 1. Putaran pertama mengambil anak-anaknya, putaran kedua mengambil cucu-cucunya, dan seterusnya. `depth` mencatat tingkatnya.
+### Aturan yang perlu diingat
 
-Batas jumlah pengulangan diatur `cte_max_recursion_depth` (default 1000). Ini mencegah query berputar selamanya kalau syarat berhentinya lupa ditulis.
+1. **Langkah berulang harus suatu saat menghasilkan 0 baris.** Di contoh angka, penghentinya `WHERE n < 5`. Di pohon kategori, rekursi berhenti sendiri saat tidak ada anak lagi. Kalau lupa, MySQL menghentikan query setelah 1000 putaran (diatur oleh `cte_max_recursion_depth`) dan memberi error.
+2. **Hati-hati dengan data yang berputar.** Kalau ada data salah seperti A induknya B dan B induknya A, rekursi tidak pernah berhenti sendiri. Pasang pengaman, misalnya `WHERE t.depth < 20` di langkah berulang.
+3. **Ukuran kolom diambil dari titik awal.** Inilah alasan ada `CAST(name AS CHAR(500)) AS path`. Tanpa cast, kolom `path` mengikuti ukuran `name` di titik awal, sehingga jalur yang lebih panjang ditolak dengan error *Data too long for column 'path'*.
+4. **`UNION ALL` atau `UNION`.** `UNION ALL` menyimpan semua baris dan lebih cepat, jadi ini yang biasa dipakai. `UNION` membuang baris yang sama persis.
+5. **Urutan hasil tidak dijamin.** Tambahkan `ORDER BY` di `SELECT` paling luar, seperti `ORDER BY depth, id` di atas.

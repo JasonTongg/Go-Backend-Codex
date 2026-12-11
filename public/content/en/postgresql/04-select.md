@@ -10,15 +10,17 @@ The PostgreSQL-only features related to this chapter, namely `DISTINCT ON`, are 
 
 ## Choosing columns and aliases
 
-An **alias** is another name for a column or table in the query result.
+The basics are the same as in MySQL. Read it in [MySQL chapter 4, Select, Where, Order & Limit](#mysql--select), section *Choosing columns and aliases*.
+
+What is different in PostgreSQL:
+
+- An alias is a name (identifier). In PostgreSQL names use **double** quotes. So if an alias has spaces or capital letters, write `"Harga Jual"`.
+- Single quotes for an alias are an error in PostgreSQL, even though MySQL allows them.
 
 ```sql
--- show columns under other names (aliases) in the result
-SELECT id, name AS product_name, price AS "Selling Price" FROM products;
-SELECT p.id, p.name FROM products p WHERE p.id = 1;  -- p is a short alias for products
+SELECT price AS "Harga Jual" FROM products;  -- correct
+SELECT price AS 'Harga' FROM products;       -- error in PostgreSQL
 ```
-
-**Gotcha:** if an alias has spaces or capital letters, use **double** quotes (`"Harga Jual"`), not single quotes. The reason is that an alias is a name (identifier), and in PostgreSQL names use double quotes. `AS 'Harga'` is an error in PostgreSQL, even though MySQL allows it.
 
 ## `WHERE`
 
@@ -111,9 +113,11 @@ SELECT * FROM products WHERE name SIMILAR TO '(Mie|Nasi)%';  -- starts Mie/Nasi
 
 ## `NULL`
 
-Same as MySQL: use `IS NULL` / `IS NOT NULL`. Do not use `= NULL`, because the result is always NULL (not `true`), so no row matches.
+The basics are the same as in MySQL. Read it in [MySQL chapter 4, Select, Where, Order & Limit](#mysql--select), section *`NULL`*.
 
-To compare two columns that might hold NULL, use `IS [NOT] DISTINCT FROM` (see the table in the `WHERE` section).
+What is different in PostgreSQL:
+
+- To compare two values that might be NULL, use `IS [NOT] DISTINCT FROM`, not `<=>` as in MySQL. See the table in the `WHERE` section.
 
 ## `ORDER BY`
 
@@ -163,16 +167,11 @@ SELECT * FROM payments ORDER BY amount DESC FETCH FIRST 3 ROWS WITH TIES;
 
 ## `DISTINCT`
 
-`DISTINCT` removes rows that are exactly the same, just like in MySQL:
+The basics are the same as in MySQL. Read it in [MySQL chapter 4, Select, Where, Order & Limit](#mysql--select), section *`DISTINCT`*.
 
-```sql
-SELECT DISTINCT category FROM products;  -- list categories without duplicates
-SELECT COUNT(DISTINCT customer_id) FROM payments;  -- number of different customers who paid
-```
+What is different in PostgreSQL:
 
-`COUNT(DISTINCT column)` means "remove the duplicates first, then count". A full example with tables is in the Aggregates, FILTER & Group By chapter.
-
-To take one whole row per group (for example each customer's latest payment), PostgreSQL has `DISTINCT ON`, covered in chapter 16.
+- To take one whole row per group (for example each customer's latest payment), PostgreSQL has `DISTINCT ON`, covered in chapter 16.
 
 ## Integer division
 
@@ -193,15 +192,10 @@ A classic bug: computing a percentage with `COUNT(*) / total * 100`. For example
 
 ## Order of execution
 
-The database does not run a query top to bottom as written. The real order is the same as in MySQL:
+The basics are the same as in MySQL. Read it in [MySQL chapter 4, Select, Where, Order & Limit](#mysql--select), section *Writing order vs execution order*.
 
-```text
-FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT
-```
+What is different in PostgreSQL:
 
-The difference is in using aliases:
-
-- **In MySQL**, an alias from `SELECT` may be used in `HAVING`.
-- **In PostgreSQL**, an alias from `SELECT` **may not** be used in `HAVING` or in `WHERE`. Aliases are only allowed in `ORDER BY` (and in `GROUP BY` as an output column name).
-
-The reason shows in the order above: `WHERE` and `HAVING` run **before** `SELECT`, so the alias does not exist yet.
+- An alias from `SELECT` **may not** be used in `WHERE` or in `HAVING`. MySQL allows an alias in `HAVING`, PostgreSQL does not.
+- Aliases are only allowed in `ORDER BY`, and in `GROUP BY` as an output column name.
+- So in `HAVING`, write the expression again. Example: `HAVING COUNT(*) > 5`, not `HAVING total > 5`.

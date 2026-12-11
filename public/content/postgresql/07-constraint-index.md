@@ -54,7 +54,12 @@ Perbedaan dengan MySQL:
 
 ### Aksi foreign key
 
-Aksi FK menentukan apa yang terjadi pada baris anak kalau baris induknya dihapus. Pilihannya sama dengan MySQL: `NO ACTION` (default), `RESTRICT`, `CASCADE`, `SET NULL`. PostgreSQL menambah satu lagi: `SET DEFAULT`.
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 7, Constraint & Index](#mysql--constraint-index), bagian *Aksi saat data induk dihapus atau diubah*.
+
+Yang berbeda di PostgreSQL:
+
+- **Ada satu aksi tambahan: `SET DEFAULT`.** Kalau baris induk dihapus, kolom FK di baris anak diisi nilai default-nya.
+- **FK boleh ditulis langsung di baris kolom** dengan `REFERENCES`, lengkap dengan aksinya. Tidak perlu `CONSTRAINT ... FOREIGN KEY` terpisah seperti di catatan MySQL.
 
 ```sql
 order_id BIGINT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,   -- order dihapus, detail order-nya ikut terhapus
@@ -62,31 +67,23 @@ order_id BIGINT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,   -- order di
 payment_method_id BIGINT REFERENCES payment_methods (id) ON DELETE SET NULL
 ```
 
-- `ON DELETE CASCADE`: order dihapus, maka detail order-nya ikut terhapus.
-- `ON DELETE SET NULL`: metode pembayaran dihapus, maka kolom `payment_method_id` diisi NULL.
-
 ## Index dasar
 
-Cara membuat dan menghapus index:
+Dasarnya sama dengan MySQL. Baca di [MySQL bab 7, Constraint & Index](#mysql--constraint-index), bagian *Index* dan *Composite index dan aturan leftmost prefix*.
+
+Yang berbeda di PostgreSQL:
+
+- **Index selalu dibuat dengan `CREATE INDEX`.** Cara MySQL `ALTER TABLE ... ADD INDEX` dan `INDEX ...` di dalam `CREATE TABLE` tidak ada di PostgreSQL.
+- **`DROP INDEX` ditulis tanpa `ON nama_tabel`.**
+- **Melihat daftar index:** pakai `\di` di psql, atau query ke `pg_indexes`. Di MySQL caranya `SHOW INDEX FROM`.
+- **Nama index harus unik per schema**, bukan per tabel seperti di MySQL. Jadi dua tabel tidak boleh punya index dengan nama sama. Beri nama yang jelas, misalnya `idx_<tabel>_<kolom>`.
 
 ```sql
-CREATE INDEX idx_orders_status ON orders (status);   -- percepat pencarian order berdasarkan status
--- composite index: cari payment per merchant, status, dan waktu
-CREATE INDEX idx_payments_merchant_status_created ON payments (merchant_id, status, created_at);
-CREATE UNIQUE INDEX uq_categories_name ON categories (name);   -- index yang juga menolak nama kategori kembar
-DROP INDEX idx_orders_status;              -- hapus index (tanpa ON nama_tabel)
-\di                                         -- psql: tampilkan daftar index
+DROP INDEX idx_orders_status;   -- hapus index (tanpa ON nama_tabel)
+\di                             -- psql: tampilkan daftar index
 -- lihat semua index tabel payments beserta definisinya
 SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'payments';
 ```
-
-- Index bisa untuk satu kolom atau beberapa kolom sekaligus (**composite index**).
-- `UNIQUE INDEX` juga menolak nilai kembar.
-- **Beda dengan MySQL:** `DROP INDEX` ditulis tanpa `ON nama_tabel`.
-
-Aturan *leftmost prefix* untuk composite index sama dengan MySQL (lihat bab MySQL 7). Singkatnya, index `(merchant_id, status, created_at)` bisa dipakai untuk mencari berdasarkan `merchant_id` saja, atau `merchant_id` + `status`, tapi tidak untuk `status` saja.
-
-**Jebakan:** nama index di PostgreSQL harus unik per **schema**, bukan per tabel seperti di MySQL. Jadi dua tabel tidak boleh punya index dengan nama sama. Beri nama yang jelas, misalnya `idx_<tabel>_<kolom>`.
 
 ## Fulltext search
 
