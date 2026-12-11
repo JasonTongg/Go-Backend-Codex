@@ -134,27 +134,105 @@ Bedanya CTE dengan **view** dan **materialized view** dibahas di bab 13, bagian 
 
 ## `WITH RECURSIVE`
 
-`WITH RECURSIVE` dipakai untuk data bertingkat seperti pohon kategori (kategori → sub-kategori → sub-sub-kategori). Cara tulisnya sama dengan MySQL:
+`WITH RECURSIVE` adalah CTE yang **memanggil dirinya sendiri berulang-ulang**. Gunanya untuk data bertingkat yang kedalamannya tidak diketahui, misalnya pohon kategori (Elektronik → Laptop → Laptop Gaming), struktur atasan-bawahan di kantor, atau balasan komentar.
+
+**Analoginya:** kamu ingin tahu semua keturunan seorang kakek. Kamu mulai dari kakek, lalu tanya "siapa anak-anaknya?". Setelah ketemu, kamu tanya lagi "siapa anak dari anak-anak ini?". Begitu terus per putaran, sampai di satu putaran tidak ada anak baru lagi. Di situ kamu berhenti.
+
+Bentuknya selalu dua bagian yang digabung dengan `UNION ALL`:
 
 ```sql
--- ambil kategori 1 beserta semua turunannya dan kedalamannya
-WITH RECURSIVE tree AS (
-    -- titik awal: kategori id 1, kedalaman 0
-    SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1
+WITH RECURSIVE nama_cte AS (
+    -- 1. titik awal: dijalankan SEKALI
+    SELECT ...
     UNION ALL
-    SELECT c.id, c.name, c.parent_id, t.depth + 1
-    FROM categories c JOIN tree t ON c.parent_id = t.id   -- cari anak dari baris yang sudah ketemu
+    -- 2. langkah berulang: memakai nama_cte, dijalankan terus sampai tidak ada baris baru
+    SELECT ... FROM ... nama_cte ...
 )
-SELECT * FROM tree;
+SELECT * FROM nama_cte;
 ```
 
-Cara kerjanya:
+### Contoh paling sederhana: hitung 1 sampai 5
 
-1. Bagian pertama (sebelum `UNION ALL`) adalah titik awal: kategori dengan `id = 1`, kedalaman 0.
-2. Bagian kedua mencari anak dari baris yang sudah ditemukan, dan kedalamannya ditambah 1.
-3. Langkah 2 diulang terus sampai tidak ada anak lagi.
+```sql
+WITH RECURSIVE angka AS (
+    SELECT 1 AS n                         -- titik awal
+    UNION ALL
+    SELECT n + 1 FROM angka WHERE n < 5   -- langkah berulang
+)
+SELECT n FROM angka;
+```
 
-PostgreSQL 14+ menambah dua klausa (jarang dipakai):
+| putaran | `angka` berisi (dari putaran sebelumnya) | baris baru |
+| --- | --- | --- |
+| awal | – | 1 |
+| 1 | 1 | 2 |
+| 2 | 2 | 3 |
+| 3 | 3 | 4 |
+| 4 | 4 | 5 |
+| 5 | 5 | tidak ada, karena `5 < 5` salah, jadi berhenti |
 
-- `SEARCH DEPTH FIRST BY ...`: mengatur urutan hasil (telusuri satu cabang sampai habis dulu).
-- `CYCLE ... SET ...`: mendeteksi loop di data graf, misalnya A → B → A, supaya rekursinya tidak berputar terus.
+Hasilnya 5 baris: 1, 2, 3, 4, 5. Yang penting dipahami: di langkah berulang, `angka` **hanya berisi baris baru dari putaran sebelumnya**, bukan semua baris yang sudah terkumpul. (Untuk deret angka seperti ini, PostgreSQL sebenarnya punya `generate_series` yang lebih singkat, lihat bab 16. Contoh ini hanya untuk memahami cara kerjanya.)
+
+### Contoh nyata: pohon kategori
+
+**Data:**
+
+`categories` (kolom `name` bertipe `VARCHAR(100)`)
+
+| id | name | parent_id |
+| --- | --- | --- |
+| 1 | Elektronik | NULL |
+| 2 | Laptop | 1 |
+| 3 | HP | 1 |
+| 4 | Laptop Gaming | 2 |
+| 5 | Aksesoris HP | 3 |
+| 6 | Pakaian | NULL |
+
+```sql
+-- kategori Elektronik beserta semua turunannya, kedalaman, dan jalurnya
+WITH RECURSIVE tree AS (
+    -- titik awal: kategori id 1, kedalaman 0
+    SELECT id, name, parent_id, 0 AS depth, name::text AS path
+    FROM categories
+    WHERE id = 1
+    UNION ALL
+    -- langkah berulang: cari anak dari baris yang ketemu di putaran sebelumnya
+    SELECT c.id, c.name, c.parent_id, t.depth + 1, t.path || ' > ' || c.name
+    FROM categories c
+    JOIN tree t ON c.parent_id = t.id
+)
+SELECT id, name, depth, path FROM tree ORDER BY depth, id;
+```
+
+Putaran demi putaran:
+
+| putaran | `tree` berisi | yang dicari | baris baru |
+| --- | --- | --- | --- |
+| awal | – | kategori id 1 | Elektronik |
+| 1 | Elektronik | anak dari id 1 | Laptop, HP |
+| 2 | Laptop, HP | anak dari id 2 dan 3 | Laptop Gaming, Aksesoris HP |
+| 3 | Laptop Gaming, Aksesoris HP | anak dari id 4 dan 5 | tidak ada, jadi berhenti |
+
+**Hasil:**
+
+| id | name | depth | path |
+| --- | --- | --- | --- |
+| 1 | Elektronik | 0 | Elektronik |
+| 2 | Laptop | 1 | Elektronik > Laptop |
+| 3 | HP | 1 | Elektronik > HP |
+| 4 | Laptop Gaming | 2 | Elektronik > Laptop > Laptop Gaming |
+| 5 | Aksesoris HP | 2 | Elektronik > HP > Aksesoris HP |
+
+Pakaian tidak muncul, karena bukan turunan Elektronik. `depth` bertambah 1 setiap turun satu tingkat, dan `path` menyambung nama dari atas ke bawah, cocok untuk breadcrumb.
+
+**Arah sebaliknya (cari semua induk):** tukar kondisi join menjadi `c.id = t.parent_id` dan mulai dari `WHERE id = 4`. Hasilnya Laptop Gaming, Laptop, lalu Elektronik, yaitu jalan naik dari anak ke akarnya.
+
+### Aturan yang perlu diingat
+
+1. **Langkah berulang harus suatu saat menghasilkan 0 baris.** Kalau tidak, query berputar terus. Di contoh angka, penghentinya `WHERE n < 5`. Di pohon kategori, rekursi berhenti sendiri saat tidak ada anak lagi.
+2. **Hati-hati dengan data yang berputar.** Kalau ada data salah seperti A induknya B dan B induknya A, rekursi tidak pernah berhenti. Pasang pengaman, misalnya `WHERE t.depth < 20` di langkah berulang. PostgreSQL 14+ juga punya klausa `CYCLE id SET is_cycle USING jalur` yang mendeteksi putaran seperti ini.
+3. **Tipe kolom di kedua bagian harus sama.** Inilah alasan ada `name::text AS path`. Tanpa cast, titik awal bertipe `VARCHAR(100)`, sedangkan `t.path || ' > ' || c.name` bertipe `text`, dan PostgreSQL menolak dengan error `recursive query "tree" column 5 has type character varying(100) in non-recursive term but type text overall`.
+4. **`UNION ALL` atau `UNION`.** `UNION ALL` menyimpan semua baris dan lebih cepat, jadi ini yang biasa dipakai. `UNION` membuang baris yang sama persis, sehingga bisa ikut menghentikan putaran di data yang berputar.
+5. **Urutan hasil tidak dijamin.** Tambahkan `ORDER BY` di `SELECT` paling luar, seperti `ORDER BY depth, id` di atas. PostgreSQL 14+ juga punya `SEARCH DEPTH FIRST BY id SET urutan` kalau ingin urutan per cabang (satu cabang ditelusuri sampai habis dulu).
+
+Cara tulis `WITH RECURSIVE` sama dengan MySQL 8. Bedanya ada di aturan 3: MySQL tidak menolak, tapi kolomnya mengikuti ukuran dari titik awal, jadi `path` yang lebih panjang menghasilkan error *Data too long*. Di MySQL, solusinya `CAST(name AS CHAR(500)) AS path`.

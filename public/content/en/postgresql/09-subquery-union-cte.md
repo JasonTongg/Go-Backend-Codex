@@ -134,27 +134,105 @@ How a CTE differs from a **view** and a **materialized view** is covered in chap
 
 ## `WITH RECURSIVE`
 
-`WITH RECURSIVE` is used for nested data like a category tree (category → subcategory → sub-subcategory). It is written the same as in MySQL:
+`WITH RECURSIVE` is a CTE that **calls itself over and over**. It is used for nested data whose depth you don't know in advance, such as a category tree (Electronics → Laptops → Gaming Laptops), a boss-and-staff structure in a company, or comment replies.
+
+**The analogy:** you want to know every descendant of a grandfather. You start with the grandfather and ask "who are his children?". Once you have them, you ask again "who are the children of these children?". You keep going round by round, until one round finds no new children. That is where you stop.
+
+It always has two parts joined with `UNION ALL`:
 
 ```sql
--- get category 1 with all its descendants and their depth
-WITH RECURSIVE tree AS (
-    -- starting point: category id 1, depth 0
-    SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = 1
+WITH RECURSIVE cte_name AS (
+    -- 1. starting point: runs ONCE
+    SELECT ...
     UNION ALL
-    SELECT c.id, c.name, c.parent_id, t.depth + 1
-    FROM categories c JOIN tree t ON c.parent_id = t.id   -- find the children of rows already found
+    -- 2. repeating step: uses cte_name, keeps running until there are no new rows
+    SELECT ... FROM ... cte_name ...
 )
-SELECT * FROM tree;
+SELECT * FROM cte_name;
 ```
 
-How it works:
+### The simplest example: count from 1 to 5
 
-1. The first part (before `UNION ALL`) is the starting point: the category with `id = 1`, depth 0.
-2. The second part finds the children of the rows already found, and adds 1 to the depth.
-3. Step 2 repeats until there are no more children.
+```sql
+WITH RECURSIVE numbers AS (
+    SELECT 1 AS n                           -- starting point
+    UNION ALL
+    SELECT n + 1 FROM numbers WHERE n < 5   -- repeating step
+)
+SELECT n FROM numbers;
+```
 
-PostgreSQL 14+ adds two clauses (rarely used):
+| round | `numbers` holds (from the previous round) | new row |
+| --- | --- | --- |
+| start | – | 1 |
+| 1 | 1 | 2 |
+| 2 | 2 | 3 |
+| 3 | 3 | 4 |
+| 4 | 4 | 5 |
+| 5 | 5 | none, because `5 < 5` is false, so it stops |
 
-- `SEARCH DEPTH FIRST BY ...`: controls the order of the result (follow one branch all the way down first).
-- `CYCLE ... SET ...`: detects loops in graph data, for example A → B → A, so the recursion does not go round forever.
+The result is 5 rows: 1, 2, 3, 4, 5. The key point: in the repeating step, `numbers` **only holds the new rows from the previous round**, not every row collected so far. (For a number series like this, PostgreSQL actually has the shorter `generate_series`, see chapter 16. This example is only for understanding how it works.)
+
+### A real example: a category tree
+
+**Data:**
+
+`categories` (the `name` column is `VARCHAR(100)`)
+
+| id | name | parent_id |
+| --- | --- | --- |
+| 1 | Elektronik | NULL |
+| 2 | Laptop | 1 |
+| 3 | HP | 1 |
+| 4 | Laptop Gaming | 2 |
+| 5 | Aksesoris HP | 3 |
+| 6 | Pakaian | NULL |
+
+```sql
+-- the Elektronik category with all its descendants, their depth, and their path
+WITH RECURSIVE tree AS (
+    -- starting point: category id 1, depth 0
+    SELECT id, name, parent_id, 0 AS depth, name::text AS path
+    FROM categories
+    WHERE id = 1
+    UNION ALL
+    -- repeating step: find the children of the rows found in the previous round
+    SELECT c.id, c.name, c.parent_id, t.depth + 1, t.path || ' > ' || c.name
+    FROM categories c
+    JOIN tree t ON c.parent_id = t.id
+)
+SELECT id, name, depth, path FROM tree ORDER BY depth, id;
+```
+
+Round by round:
+
+| round | `tree` holds | looking for | new rows |
+| --- | --- | --- | --- |
+| start | – | category id 1 | Elektronik |
+| 1 | Elektronik | children of id 1 | Laptop, HP |
+| 2 | Laptop, HP | children of ids 2 and 3 | Laptop Gaming, Aksesoris HP |
+| 3 | Laptop Gaming, Aksesoris HP | children of ids 4 and 5 | none, so it stops |
+
+**Result:**
+
+| id | name | depth | path |
+| --- | --- | --- | --- |
+| 1 | Elektronik | 0 | Elektronik |
+| 2 | Laptop | 1 | Elektronik > Laptop |
+| 3 | HP | 1 | Elektronik > HP |
+| 4 | Laptop Gaming | 2 | Elektronik > Laptop > Laptop Gaming |
+| 5 | Aksesoris HP | 2 | Elektronik > HP > Aksesoris HP |
+
+Pakaian does not appear, because it is not a descendant of Elektronik. `depth` goes up by 1 for each level down, and `path` joins the names from top to bottom, which is handy for breadcrumbs.
+
+**The other direction (find all parents):** swap the join condition to `c.id = t.parent_id` and start from `WHERE id = 4`. The result is Laptop Gaming, Laptop, then Elektronik, walking up from the child to its root.
+
+### Rules to remember
+
+1. **The repeating step must eventually return 0 rows.** Otherwise the query keeps going. In the number example, `WHERE n < 5` stops it. In the category tree, the recursion stops by itself when there are no more children.
+2. **Watch out for data that loops.** With bad data like A being the parent of B and B being the parent of A, the recursion never ends. Add a safety limit, for example `WHERE t.depth < 20` in the repeating step. PostgreSQL 14+ also has a `CYCLE id SET is_cycle USING route` clause that detects loops like this.
+3. **The column types of both parts must match.** That is why there is `name::text AS path`. Without the cast, the starting point is `VARCHAR(100)` while `t.path || ' > ' || c.name` is `text`, and PostgreSQL rejects it with the error `recursive query "tree" column 5 has type character varying(100) in non-recursive term but type text overall`.
+4. **`UNION ALL` or `UNION`.** `UNION ALL` keeps every row and is faster, so it is the usual choice. `UNION` drops exact duplicate rows, which can also stop a loop in data that cycles.
+5. **The order of the result is not guaranteed.** Add `ORDER BY` to the outermost `SELECT`, like `ORDER BY depth, id` above. PostgreSQL 14+ also has `SEARCH DEPTH FIRST BY id SET ordering` if you want the rows grouped by branch (one branch walked to the end first).
+
+`WITH RECURSIVE` is written the same way as in MySQL 8. The difference is rule 3: MySQL does not reject it, but the column takes its size from the starting point, so a longer `path` gives a *Data too long* error. In MySQL, the fix is `CAST(name AS CHAR(500)) AS path`.
