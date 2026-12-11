@@ -168,6 +168,8 @@ SELECT DISTINCT category FROM products;  -- daftar kategori tanpa duplikat
 SELECT COUNT(DISTINCT customer_id) FROM payments;  -- jumlah customer berbeda yang pernah bayar
 ```
 
+`COUNT(DISTINCT kolom)` artinya "buang yang dobel dulu, baru hitung". Contoh lengkap dengan tabel ada di bab Aggregate, FILTER & Group By.
+
 ### `DISTINCT ON`: satu baris per kelompok
 
 Masalah yang sering muncul: "ambil payment **terakhir** dari setiap customer" atau "ambil produk **termahal** di setiap kategori". Jawabannya bukan satu angka (seperti `MAX`), tapi **satu baris utuh** per kelompok. `DISTINCT ON` adalah fitur khas PostgreSQL untuk ini.

@@ -198,6 +198,8 @@ SELECT COUNT(DISTINCT customer_id) FROM payments; -- jumlah customer unik
 
 `SELECT DISTINCT * ...` hampir tidak pernah berguna, karena setiap baris sudah pasti unik berkat primary key.
 
+`COUNT(DISTINCT kolom)` artinya "buang yang dobel dulu, baru hitung". Contoh lengkap dengan tabel ada di bab Aggregate, Group By & Having.
+
 ## Urutan penulisan vs urutan eksekusi
 
 Bagian ini menjelaskan kenapa alias kadang bisa dipakai dan kadang tidak.

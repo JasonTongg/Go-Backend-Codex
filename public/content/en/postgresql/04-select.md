@@ -168,6 +168,8 @@ SELECT DISTINCT category FROM products;  -- list categories without duplicates
 SELECT COUNT(DISTINCT customer_id) FROM payments;  -- number of different customers who paid
 ```
 
+`COUNT(DISTINCT column)` means "remove the duplicates first, then count". A full example with tables is in the Aggregate, FILTER & Group By chapter.
+
 ### `DISTINCT ON`: one row per group
 
 A common problem: "get the **latest** payment of each customer" or "get the **most expensive** product in each category". The answer is not one number (like `MAX`) but **one whole row** per group. `DISTINCT ON` is a PostgreSQL-only feature for this.

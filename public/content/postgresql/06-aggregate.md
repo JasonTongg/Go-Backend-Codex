@@ -40,6 +40,45 @@ FROM payments;
 | `percentile_cont(0.5) WITHIN GROUP (ORDER BY x)` | median (nilai tengah) |
 | `mode() WITHIN GROUP (ORDER BY x)` | nilai yang paling sering muncul |
 
+### `COUNT(DISTINCT ...)`: hitung yang berbeda saja
+
+Bayangkan buku tamu di sebuah toko. Hari ini ada 5 tanda tangan, tapi Budi datang 3 kali. Kalau ditanya "berapa **kali** ada yang datang?", jawabannya 5. Kalau ditanya "berapa **orang** yang datang?", Budi cukup dihitung sekali.
+
+`DISTINCT` di dalam `COUNT` artinya: **buang dulu nilai yang dobel, baru hitung**. Jadi `COUNT(DISTINCT customer_id)` menjawab "ada berapa customer yang berbeda", bukan "ada berapa payment".
+
+**Data:**
+
+`payments`
+
+| id | customer_id | amount |
+| --- | --- | --- |
+| 1 | 1 | 50000 |
+| 2 | 2 | 30000 |
+| 3 | 1 | 50000 |
+| 4 | 1 | 40000 |
+| 5 | NULL | 10000 |
+
+```sql
+SELECT COUNT(*)                    AS jumlah_payment,
+       COUNT(customer_id)          AS payment_dengan_customer,
+       COUNT(DISTINCT customer_id) AS jumlah_customer
+FROM payments;
+```
+
+**Hasil:**
+
+| jumlah_payment | payment_dengan_customer | jumlah_customer |
+| --- | --- | --- |
+| 5 | 4 | 2 |
+
+- `COUNT(*)` menghitung semua baris, jadi hasilnya 5.
+- `COUNT(customer_id)` melewati baris yang `customer_id`-nya NULL (id 5), lalu menghitung nilai 1, 2, 1, 1. Customer 1 terhitung tiga kali, jadi hasilnya 4.
+- `COUNT(DISTINCT customer_id)` membuang yang dobel dulu sehingga tersisa 1 dan 2, lalu menghitungnya. NULL juga tidak ikut dihitung. Hasilnya 2.
+
+Ini bisa juga dihitung per kelompok. Misalnya `SELECT merchant_id, COUNT(DISTINCT customer_id) FROM payments GROUP BY merchant_id` menjawab "setiap merchant punya berapa customer".
+
+**Hati-hati dengan `SUM(DISTINCT ...)`.** `DISTINCT` juga bisa dipakai di `SUM` dan `AVG`, tapi hampir selalu salah. Di data di atas, `SUM(amount)` = 180000, sedangkan `SUM(DISTINCT amount)` = 130000, karena id 1 dan id 3 kebetulan sama-sama 50000 dan salah satunya dibuang. Padahal itu dua payment yang berbeda. Pakai `DISTINCT` hanya di `COUNT`, untuk menghitung "ada berapa yang berbeda".
+
 ## `GROUP BY` dan `HAVING`
 
 `GROUP BY` mengelompokkan baris, lalu fungsi agregat dihitung per kelompok. `HAVING` menyaring kelompoknya **setelah** dihitung (kalau `WHERE` menyaring baris **sebelum** dikelompokkan).

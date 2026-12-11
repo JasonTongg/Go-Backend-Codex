@@ -34,6 +34,45 @@ SELECT GROUP_CONCAT(DISTINCT status ORDER BY status) AS statuses FROM payments;
 
 The difference between `COUNT(*)` and `COUNT(column)` looks trivial, but it really decides the result when using a `LEFT JOIN` (see the conditional aggregation section below, and chapter 16). A quick example: a merchant with no payments still shows up as one row in a `LEFT JOIN`, with `p.id` set to NULL. `COUNT(*)` counts that row (result 1), while `COUNT(p.id)` does not (result 0, the correct one).
 
+### `COUNT(DISTINCT ...)`: count only the different values
+
+Imagine a guest book at a shop. Today it has 5 signatures, but Budi came 3 times. If someone asks "how many **visits** were there?", the answer is 5. If they ask "how many **people** came?", Budi is counted only once.
+
+`DISTINCT` inside `COUNT` means: **remove the duplicate values first, then count**. So `COUNT(DISTINCT customer_id)` answers "how many different customers are there", not "how many payments are there".
+
+**Data:**
+
+`payments`
+
+| id | customer_id | amount |
+| --- | --- | --- |
+| 1 | 1 | 50000 |
+| 2 | 2 | 30000 |
+| 3 | 1 | 50000 |
+| 4 | 1 | 40000 |
+| 5 | NULL | 10000 |
+
+```sql
+SELECT COUNT(*)                    AS payment_count,
+       COUNT(customer_id)          AS payments_with_customer,
+       COUNT(DISTINCT customer_id) AS customer_count
+FROM payments;
+```
+
+**Result:**
+
+| payment_count | payments_with_customer | customer_count |
+| --- | --- | --- |
+| 5 | 4 | 2 |
+
+- `COUNT(*)` counts every row, so the result is 5.
+- `COUNT(customer_id)` skips the row whose `customer_id` is NULL (id 5), then counts the values 1, 2, 1, 1. Customer 1 is counted three times, so the result is 4.
+- `COUNT(DISTINCT customer_id)` removes the duplicates first, leaving 1 and 2, then counts them. NULL is not counted either. The result is 2.
+
+You can also count per group. For example `SELECT merchant_id, COUNT(DISTINCT customer_id) FROM payments GROUP BY merchant_id` answers "how many customers does each merchant have".
+
+**Be careful with `SUM(DISTINCT ...)`.** `DISTINCT` also works inside `SUM` and `AVG`, but there it is almost always wrong. With the data above, `SUM(amount)` = 180000, while `SUM(DISTINCT amount)` = 130000, because id 1 and id 3 both happen to be 50000 and one of them is dropped. Yet they are two different payments. Use `DISTINCT` only inside `COUNT`, to count "how many different ones there are".
+
 ## `GROUP BY`
 
 `GROUP BY` collects rows with the same value into one group, then the aggregate function is calculated for each group. The result is one row per group.
