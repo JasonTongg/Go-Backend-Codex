@@ -73,7 +73,48 @@ type Guestbook struct {
 	ID    int64
 	Email string
 }
+
+// status values used in the examples, so they are not mistyped in many places
+const (
+	PaymentSuccess = "success"
+	OrderPaid      = "PAID"
+)
 ```
+
+### When GORM is automatic, and when you write SQL pieces
+
+GORM can build a query by itself when its shape can be guessed from the struct:
+
+- `db.Find(&merchants)` → `SELECT * FROM merchants`
+- `db.First(&m, id)` → `SELECT * FROM merchants WHERE merchants.id = ? ORDER BY merchants.id LIMIT 1`
+- `db.Where(&Order{UserID: userID, Status: OrderPaid}).Find(&orders)` → `SELECT * FROM orders WHERE orders.user_id = ? AND orders.status = 'PAID'`. Fields with a zero value (`0`, `""`) are not used as conditions.
+- `db.Create(&p)`, `db.Save(&p)`, `db.Delete(&p)` to insert, update, and delete one row.
+- `db.Preload("Payments").Find(&merchants)` → two queries: get the merchants, then get every payment of those merchants.
+
+The tricks in this chapter use `COUNT` after a `LEFT JOIN`, `CASE`, window functions, `EXISTS`, and `ON DUPLICATE KEY UPDATE`. GORM has no method for all of these, so those parts are written as strings in `Select`, `Joins`, `Where`, or `Raw`. GORM still does the rest: it puts the SQL in order, fills in `?` safely, and puts the result into the struct.
+
+The automatic version sometimes looks easier, but it is slower. For example, for trick 1:
+
+```go
+type Merchant struct {
+	ID       int64
+	Name     string
+	Balance  int64
+	Payments []Payment // has many relation: payments.merchant_id → merchants.id
+}
+
+var merchants []Merchant
+err := db.Preload("Payments").Find(&merchants).Error
+for _, m := range merchants {
+	fmt.Println(m.Name, len(m.Payments)) // the payment count is computed in Go
+}
+```
+
+The result is correct, but every payment row is pulled into the application just to be counted. If one merchant has 100,000 payments, all 100,000 rows are read. With `COUNT(p.id)`, the database sends only one number per merchant.
+
+Examples that take input (an id, an amount, a keyword, a page) are written as functions, for example `ChargeMerchant(db, merchantID, amount)`. The values go in through `?`, and GORM fills them in safely. Do not glue values directly into the query string, because that invites SQL injection.
+
+If you want to write columns as Go fields (not strings), there is the `gorm.io/gen` library, which generates query code from your structs. It needs a code generation step, and it is not covered here.
 
 ## 1. "Including zero": `LEFT JOIN` + `COUNT(column)`
 
@@ -218,12 +259,12 @@ var rows []UserPaid
 err := db.Table("users u").
 	Select("u.name, COUNT(o.id) AS paid_orders").
 	// the status filter goes inside the Joins string (the ON part), not in Where
-	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", "PAID").
+	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", OrderPaid).
 	Group("u.id, u.name").
 	Scan(&rows).Error
 ```
 
-Do not move this filter to `.Where("o.status = ?", "PAID")`. GORM puts it in `WHERE`, and users without a PAID order disappear from the result (the reason is explained below the result table).
+Do not move this filter to `.Where("o.status = ?", OrderPaid)`. GORM puts it in `WHERE`, and users without a PAID order disappear from the result (the reason is explained below the result table).
 
 **Result:**
 
@@ -279,7 +320,7 @@ var rows []ProductSold
 err := db.Table("products pr").
 	Select("pr.name, COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN od.quantity END), 0) AS sold").
 	Joins("LEFT JOIN order_details od ON od.product_id = pr.id"). // every product still shows up
-	Joins("LEFT JOIN orders o ON o.id = od.order_id AND o.status = ?", "PAID"). // PAID orders only
+	Joins("LEFT JOIN orders o ON o.id = od.order_id AND o.status = ?", OrderPaid). // PAID orders only
 	Group("pr.id, pr.name").
 	Scan(&rows).Error
 ```
@@ -474,34 +515,47 @@ SELECT MAX(amount) FROM payments WHERE amount < (SELECT MAX(amount) FROM payment
 **With GORM:**
 
 ```go
-// approach 1: distinct values, skip 1, take 1
-var amounts []int64
-err := db.Model(&Payment{}).
-	Distinct("amount").
-	Order("amount DESC").
-	Limit(1).Offset(1).
-	Pluck("amount", &amounts).Error
-// len(amounts) == 0 means there is no second value
-
-// approach 2: DENSE_RANK in a subquery, then take rank 2
 type RankedPayment struct {
 	Payment     // every payments column
 	Rnk     int // extra column from DENSE_RANK
 }
 
-var rows []RankedPayment
-ranked := db.Model(&Payment{}).
-	Select("payments.*, DENSE_RANK() OVER (ORDER BY amount DESC) AS rnk")
-err = db.Table("(?) AS r", ranked). // the subquery is used like a table
-	Where("rnk = ?", 2).
-	Scan(&rows).Error
+// approach 1: just the n-th highest value (n = 2 for the second value)
+func NthHighestAmount(db *gorm.DB, n int) (amount int64, found bool, err error) {
+	var amounts []int64
+	err = db.Model(&Payment{}).
+		Distinct("amount").
+		Order("amount DESC").
+		Limit(1).Offset(n - 1). // skip the top n-1 values
+		Pluck("amount", &amounts).Error
+	if err != nil || len(amounts) == 0 {
+		return 0, false, err // there is no n-th value
+	}
+	return amounts[0], true, nil
+}
 
-// approach 3: without a window function
-var second *int64 // pointer: NULL when there is no second value
-err = db.Model(&Payment{}).
-	Select("MAX(amount)").
-	Where("amount < (?)", db.Model(&Payment{}).Select("MAX(amount)")).
-	Scan(&second).Error
+// approach 2: every payment whose amount is the n-th highest
+func PaymentsWithNthHighest(db *gorm.DB, n int) ([]RankedPayment, error) {
+	var rows []RankedPayment
+	ranked := db.Model(&Payment{}).
+		Select("payments.*, DENSE_RANK() OVER (ORDER BY amount DESC) AS rnk")
+	err := db.Table("(?) AS r", ranked). // the subquery is used like a table
+		Where("rnk = ?", n).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// approach 3: the second value only, without a window function
+func SecondHighestAmount(db *gorm.DB) (*int64, error) {
+	var second *int64 // nil when there is no second value
+	err := db.Model(&Payment{}).
+		Select("MAX(amount)").
+		Where("amount < (?)", db.Model(&Payment{}).Select("MAX(amount)")).
+		Scan(&second).Error
+	return second, err
+}
+
+// example: NthHighestAmount(db, 2) and PaymentsWithNthHighest(db, 2) match the SQL above
 ```
 
 When a `*gorm.DB` is passed as an argument (`Table("(?) AS r", ranked)` or `Where("amount < (?)", ...)`), GORM writes it as a subquery inside the parentheses.
@@ -573,7 +627,7 @@ err := db.Raw(`
 		WHERE p.status = ?
 		GROUP BY m.id, m.name
 	)
-	SELECT * FROM totals WHERE total = (SELECT MAX(total) FROM totals)`, "success").
+	SELECT * FROM totals WHERE total = (SELECT MAX(total) FROM totals)`, PaymentSuccess).
 	Scan(&rows).Error
 ```
 
@@ -634,21 +688,29 @@ type RankedRow struct {
 	Rn int
 }
 
-// the 2 largest payments per merchant
-var top2 []RankedRow
-err := db.Table("(?) AS ranked",
-	db.Model(&Payment{}).
-		Select("payments.*, ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY amount DESC, id) AS rn")).
-	Where("rn <= ?", 2).
-	Scan(&top2).Error
+// the n largest payments per merchant
+func TopPaymentsPerMerchant(db *gorm.DB, n int) ([]RankedRow, error) {
+	var rows []RankedRow
+	err := db.Table("(?) AS ranked",
+		db.Model(&Payment{}).
+			Select("payments.*, ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY amount DESC, id) AS rn")).
+		Where("rn <= ?", n).
+		Scan(&rows).Error
+	return rows, err
+}
 
 // the latest payment of each customer
-var last []RankedRow
-err = db.Table("(?) AS last",
-	db.Model(&Payment{}).
-		Select("payments.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS rn")).
-	Where("rn = ?", 1).
-	Scan(&last).Error
+func LatestPaymentPerCustomer(db *gorm.DB) ([]RankedRow, error) {
+	var rows []RankedRow
+	err := db.Table("(?) AS last",
+		db.Model(&Payment{}).
+			Select("payments.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS rn")).
+		Where("rn = ?", 1).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// example: TopPaymentsPerMerchant(db, 2) matches the SQL above
 ```
 
 GORM writes this subquery as a derived table (`SELECT * FROM (SELECT ...) AS ranked WHERE rn <= 2`). The result is the same as the `WITH` version.
@@ -742,7 +804,7 @@ err := db.Model(&Customer{}).
 	Where("EXISTS (?)",
 		db.Table("payments p").
 			Select("1").
-			Where("p.customer_id = customers.id AND p.status = ?", "success")).
+			Where("p.customer_id = customers.id AND p.status = ?", PaymentSuccess)).
 	Pluck("name", &names).Error
 ```
 
@@ -783,21 +845,39 @@ WHERE name NOT LIKE '%ayam%'
 **With GORM:**
 
 ```go
-var menus []Menu
+// menu names that contain the keyword
+func SearchMenus(db *gorm.DB, keyword string) ([]Menu, error) {
+	var menus []Menu
+	// put the % signs in the argument value, not in the query string
+	err := db.Where("name LIKE ?", "%"+keyword+"%").Find(&menus).Error
+	return menus, err
+}
 
-// put the % signs in the argument value, not in the query string
-keyword := "ayam"
-err := db.Where("name LIKE ?", "%"+keyword+"%").Find(&menus).Error
+// product names that contain any of the words
+func SearchProducts(db *gorm.DB, words []string) ([]Product, error) {
+	if len(words) == 0 {
+		return nil, nil // no words: nothing to search for
+	}
+	cond := db.Where("name LIKE ?", "%"+words[0]+"%")
+	for _, w := range words[1:] {
+		cond = cond.Or("name LIKE ?", "%"+w+"%") // one pattern per word
+	}
+	var products []Product
+	err := db.Where(cond).Find(&products).Error
+	return products, err
+}
 
-// several words
-var products []Product
-err = db.Where("name LIKE ? OR name LIKE ?", "%Wireless%", "%Mechanical%").Find(&products).Error
+// menu names that do not contain the keyword
+func MenusWithout(db *gorm.DB, keyword string) ([]Menu, error) {
+	var menus []Menu
+	err := db.Where("name NOT LIKE ?", "%"+keyword+"%").Find(&menus).Error
+	return menus, err
+}
 
-// does not contain ayam
-err = db.Where("name NOT LIKE ?", "%ayam%").Find(&menus).Error
+// example: SearchProducts(db, []string{"Wireless", "Mechanical"})
 ```
 
-Do not glue user input directly into the query string (`"name LIKE '%" + keyword + "%'"`). Use `?` so the query is safe from SQL injection.
+`SearchProducts` builds one `LIKE` per word and joins them with `OR`. For `[]string{"Wireless", "Mechanical"}`, the SQL is the same as the example above. If another condition is added later, for example `db.Where("stock > ?", 0).Where(cond)`, GORM wraps `cond` in parentheses (`WHERE stock > 0 AND (name LIKE ... OR name LIKE ...)`), so the `OR` does not mess up the other conditions. Do not glue user input directly into the query string (`"name LIKE '%" + keyword + "%'"`). Use `?` so the query is safe from SQL injection.
 
 **Result:**
 
@@ -859,7 +939,7 @@ err := db.Model(&Order{}).
 	Select(`id, user_id, ordered_at, total_amount,
 		SUM(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS running_total,
 		total_amount - LAG(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS diff_prev`).
-	Where("status = ?", "PAID").
+	Where("status = ?", OrderPaid).
 	Scan(&rows).Error
 ```
 
@@ -914,7 +994,7 @@ type MonthTotal struct {
 var rows []MonthTotal
 err := db.Model(&Payment{}).
 	Select("DATE_FORMAT(created_at, '%Y-%m') AS bulan, SUM(amount) AS total").
-	Where("status = ?", "success").
+	Where("status = ?", PaymentSuccess).
 	Group("bulan").
 	Order("bulan").
 	Scan(&rows).Error
@@ -964,18 +1044,23 @@ WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'   -- data for Mar
 **With GORM:**
 
 ```go
-var payments []Payment
+// every payment in one month
+func PaymentsInMonth(db *gorm.DB, year int, month time.Month) ([]Payment, error) {
+	// slow (a function on the column, the created_at index is not used):
+	//   db.Where("YEAR(created_at) = ? AND MONTH(created_at) = ?", year, month)
 
-// slow: a function on the column, the created_at index is not used
-err := db.Where("YEAR(created_at) = ? AND MONTH(created_at) = ?", 2026, 3).Find(&payments).Error
+	// fast: compute the date bounds in Go and leave the column as it is
+	start := time.Date(year, month, 1, 0, 0, 0, 0, time.Local)
+	end := start.AddDate(0, 1, 0) // the 1st of the next month
+	var payments []Payment
+	err := db.Where("created_at >= ? AND created_at < ?", start, end).Find(&payments).Error
+	return payments, err
+}
 
-// fast: compute the date bounds in Go and leave the column as it is
-start := time.Date(2026, 3, 1, 0, 0, 0, 0, time.Local)
-end := start.AddDate(0, 1, 0) // April 1, 2026
-err = db.Where("created_at >= ? AND created_at < ?", start, end).Find(&payments).Error
+// example: PaymentsInMonth(db, 2026, time.March)
 ```
 
-`AddDate(0, 1, 0)` adds one month, so you do not have to think about whether the month has 28, 30, or 31 days.
+`AddDate(0, 1, 0)` adds one month, so you do not have to think about whether the month has 28, 30, or 31 days. December is also fine: `AddDate` from December 1, 2026 gives January 1, 2027.
 
 **Result:** the slow and fast ways return the same rows, ids 3, 4, 5, 6, 7 for March. Only the speed differs. But `created_at BETWEEN '2026-03-01' AND '2026-03-31'` returns only 3, 4, 5, 6: id 7 is **missed** (explained below).
 
@@ -1088,17 +1173,29 @@ type CategoryStock struct {
 	TotalStok int64
 }
 
-var rows []CategoryStock
-err := db.Table("categories c").
-	Select("c.name, COALESCE(SUM(p.stock), 0) AS total_stok").
-	Joins("LEFT JOIN products p ON p.category_id = c.id").
-	Group("c.id, c.name").
-	Scan(&rows).Error
+// total stock of every category, empty categories get 0
+func CategoryStocks(db *gorm.DB) ([]CategoryStock, error) {
+	var rows []CategoryStock
+	err := db.Table("categories c").
+		Select("c.name, COALESCE(SUM(p.stock), 0) AS total_stok").
+		Joins("LEFT JOIN products p ON p.category_id = c.id").
+		Group("c.id, c.name").
+		Scan(&rows).Error
+	return rows, err
+}
 
-// a single SUM value: use a pointer, because the result is NULL when there are no rows
-var total *int64
-err = db.Model(&Product{}).Select("SUM(stock)").Where("category_id = ?", 3).Scan(&total).Error
-// total == nil means category 3 has no products yet
+// total stock of one category
+func CategoryTotalStock(db *gorm.DB, categoryID int64) (int64, error) {
+	var total *int64 // pointer: SUM over zero rows is NULL
+	err := db.Model(&Product{}).
+		Select("SUM(stock)").
+		Where("category_id = ?", categoryID).
+		Scan(&total).Error
+	if err != nil || total == nil {
+		return 0, err // the category has no products yet
+	}
+	return *total, nil
+}
 ```
 
 **Result:**
@@ -1176,18 +1273,26 @@ UPDATE merchants SET balance = balance - 500 WHERE id = 1 AND balance >= 500;
 **With GORM:**
 
 ```go
-res := db.Model(&Merchant{}).
-	Where("id = ? AND balance >= ?", 1, 500).
-	Update("balance", gorm.Expr("balance - ?", 500)) // computed in the database, not in Go
-if res.Error != nil {
-	return res.Error
+var ErrInsufficientBalance = errors.New("insufficient balance")
+
+// take money from a merchant's balance only if it is enough, in one statement
+func ChargeMerchant(db *gorm.DB, merchantID, amount int64) error {
+	res := db.Model(&Merchant{}).
+		Where("id = ? AND balance >= ?", merchantID, amount).
+		Update("balance", gorm.Expr("balance - ?", amount)) // computed in the database, not in Go
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrInsufficientBalance // no row was changed
+	}
+	return nil
 }
-if res.RowsAffected == 0 {
-	return errors.New("insufficient balance")
-}
+
+// example: ChargeMerchant(db, 1, 500) matches the SQL above
 ```
 
-`gorm.Expr` makes GORM write `SET balance = balance - 500`. If you write `Update("balance", m.Balance-500)`, GORM sends the number computed in Go, and the race condition above can happen.
+`gorm.Expr` makes GORM write `SET balance = balance - 500`. If you write `Update("balance", m.Balance-amount)`, GORM sends the number computed in Go, and the race condition above can happen.
 
 **Result:** `1 row affected`, Toko Andi's balance drops from 1200 to 700.
 
@@ -1221,14 +1326,19 @@ ON DUPLICATE KEY UPDATE views = views + 1;   -- already there: just increase vie
 **With GORM:**
 
 ```go
-err := db.Clauses(clause.OnConflict{
-	// already there: just increase views
-	DoUpdates: clause.Assignments(map[string]interface{}{"views": gorm.Expr("views + 1")}),
-}).Create(&ProductView{
-	ProductID: 1,
-	ViewDate:  time.Now(), // DATE column, MySQL keeps only the date
-	Views:     1,
-}).Error
+// add 1 view for today; create the row if it is not there yet
+func AddProductView(db *gorm.DB, productID int64) error {
+	return db.Clauses(clause.OnConflict{
+		// already there: just increase views
+		DoUpdates: clause.Assignments(map[string]interface{}{"views": gorm.Expr("views + 1")}),
+	}).Create(&ProductView{
+		ProductID: productID,
+		ViewDate:  time.Now(), // DATE column, MySQL keeps only the date
+		Views:     1,
+	}).Error
+}
+
+// example: AddProductView(db, 1) matches the SQL above
 ```
 
 On MySQL, GORM writes `clause.OnConflict` as `ON DUPLICATE KEY UPDATE views = views + 1`. You do not need to list the conflict columns (`Columns`), because MySQL itself checks every `PRIMARY KEY`/`UNIQUE`.
@@ -1267,22 +1377,27 @@ LIMIT 20;
 **With GORM:**
 
 ```go
-var page []Payment
+// next page sorted by id: continue from the last id of the previous page
+func PaymentsAfterID(db *gorm.DB, lastID int64, limit int) ([]Payment, error) {
+	var page []Payment
+	err := db.Where("id > ?", lastID).Order("id").Limit(limit).Find(&page).Error
+	return page, err
+}
 
-// keyset: continue from the last id of the previous page
-lastID := 100020
-err := db.Where("id > ?", lastID).Order("id").Limit(20).Find(&page).Error
+// next page sorted by newest created_at: use the (created_at, id) pair
+func PaymentsBefore(db *gorm.DB, lastAt time.Time, lastID int64, limit int) ([]Payment, error) {
+	var page []Payment
+	err := db.Where("created_at < ? OR (created_at = ? AND id < ?)", lastAt, lastAt, lastID).
+		Order("created_at DESC, id DESC").
+		Limit(limit).
+		Find(&page).Error
+	return page, err
+}
 
-// sorting by a non-unique column: use the (created_at, id) pair
-lastAt := time.Date(2026, 3, 1, 10, 0, 0, 0, time.Local)
-lastID = 532
-err = db.Where("created_at < ? OR (created_at = ? AND id < ?)", lastAt, lastAt, lastID).
-	Order("created_at DESC, id DESC").
-	Limit(20).
-	Find(&page).Error
+// example: PaymentsAfterID(db, 100020, 20) matches the SQL above
 ```
 
-`lastID` and `lastAt` come from the last row of the previous page, and are sent to the client as a "cursor" for requesting the next page.
+`lastID` and `lastAt` come from the last row of the previous page. They are usually sent to the client as a "cursor", and the client sends them back to ask for the next page.
 
 **A small example:** `payments` holds ids 1 to 7, with 3 rows per page. Page 1 (`ORDER BY id LIMIT 3`) holds 1, 2, 3. Page 2 (`WHERE id > 3 ...`) holds 4, 5, 6. Page 3 (`WHERE id > 6 ...`) holds 7. The number after `id >` is the last id of the previous page.
 
@@ -1337,11 +1452,15 @@ SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = 5) AS has_order;
 **With GORM:**
 
 ```go
-var hasOrder bool
-err := db.Raw("SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = ?)", 5).Scan(&hasOrder).Error
+// has the user ever placed an order?
+func UserHasOrder(db *gorm.DB, userID int64) (bool, error) {
+	var has bool
+	err := db.Raw("SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = ?)", userID).Scan(&has).Error
+	return has, err
+}
 ```
 
-Avoid `db.Model(&Order{}).Where("user_id = ?", 5).Count(&n)` just to check whether something exists, because `Count` runs `SELECT count(*)`, which reads every matching row.
+Avoid `db.Model(&Order{}).Where("user_id = ?", userID).Count(&n)` just to check whether something exists, because `Count` runs `SELECT count(*)`, which reads every matching row.
 
 **Result** (user 5 has no orders, user 1 has three):
 

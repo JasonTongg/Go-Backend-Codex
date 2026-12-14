@@ -73,7 +73,48 @@ type Guestbook struct {
 	ID    int64
 	Email string
 }
+
+// nilai status yang dipakai di contoh, supaya tidak salah ketik di banyak tempat
+const (
+	PaymentSuccess = "success"
+	OrderPaid      = "PAID"
+)
 ```
+
+### Kapan GORM otomatis, kapan menulis potongan SQL
+
+GORM bisa menyusun query sendiri kalau bentuknya bisa ditebak dari struct:
+
+- `db.Find(&merchants)` → `SELECT * FROM merchants`
+- `db.First(&m, id)` → `SELECT * FROM merchants WHERE merchants.id = ? ORDER BY merchants.id LIMIT 1`
+- `db.Where(&Order{UserID: userID, Status: OrderPaid}).Find(&orders)` → `SELECT * FROM orders WHERE orders.user_id = ? AND orders.status = 'PAID'`. Field yang bernilai nol (`0`, `""`) tidak ikut jadi syarat.
+- `db.Create(&p)`, `db.Save(&p)`, `db.Delete(&p)` untuk insert, update, dan delete satu baris.
+- `db.Preload("Payments").Find(&merchants)` → dua query: ambil merchant, lalu ambil semua payment milik merchant itu.
+
+Trik di bab ini memakai `COUNT` setelah `LEFT JOIN`, `CASE`, window function, `EXISTS`, dan `ON DUPLICATE KEY UPDATE`. GORM tidak punya method untuk semua itu, jadi bagian tersebut ditulis sebagai string di `Select`, `Joins`, `Where`, atau `Raw`. GORM tetap mengerjakan sisanya: menyusun urutan SQL, mengisi `?` dengan aman, dan memasukkan hasilnya ke struct.
+
+Versi yang otomatis kadang terlihat lebih mudah, tapi lebih lambat. Contohnya untuk trik 1:
+
+```go
+type Merchant struct {
+	ID       int64
+	Name     string
+	Balance  int64
+	Payments []Payment // relasi has many: payments.merchant_id → merchants.id
+}
+
+var merchants []Merchant
+err := db.Preload("Payments").Find(&merchants).Error
+for _, m := range merchants {
+	fmt.Println(m.Name, len(m.Payments)) // jumlah payment dihitung di Go
+}
+```
+
+Hasilnya benar, tapi semua baris payment ditarik ke aplikasi hanya untuk dihitung. Kalau satu merchant punya 100.000 payment, 100.000 baris itu ikut dibaca. Dengan `COUNT(p.id)`, database hanya mengirim satu angka per merchant.
+
+Contoh yang menerima input (id, jumlah, kata kunci, halaman) ditulis sebagai fungsi, misalnya `ChargeMerchant(db, merchantID, amount)`. Nilainya masuk lewat `?`, dan GORM yang mengisinya dengan aman. Jangan menyambung nilai langsung ke string query, karena rawan SQL injection.
+
+Kalau ingin menulis kolom sebagai field Go (bukan string), ada library `gorm.io/gen` yang membuat kode query dari struct. Library itu perlu langkah generate kode dulu, dan tidak dibahas di sini.
 
 ## 1. "Termasuk yang nol": `LEFT JOIN` + `COUNT(kolom)`
 
@@ -218,12 +259,12 @@ var rows []UserPaid
 err := db.Table("users u").
 	Select("u.name, COUNT(o.id) AS paid_orders").
 	// filter status ikut di string Joins (bagian ON), bukan di Where
-	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", "PAID").
+	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", OrderPaid).
 	Group("u.id, u.name").
 	Scan(&rows).Error
 ```
 
-Jangan pindahkan filter ini ke `.Where("o.status = ?", "PAID")`. GORM menaruhnya di `WHERE`, dan user tanpa order PAID hilang dari hasil (alasannya dijelaskan di bawah tabel hasil).
+Jangan pindahkan filter ini ke `.Where("o.status = ?", OrderPaid)`. GORM menaruhnya di `WHERE`, dan user tanpa order PAID hilang dari hasil (alasannya dijelaskan di bawah tabel hasil).
 
 **Hasil:**
 
@@ -279,7 +320,7 @@ var rows []ProductSold
 err := db.Table("products pr").
 	Select("pr.name, COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN od.quantity END), 0) AS sold").
 	Joins("LEFT JOIN order_details od ON od.product_id = pr.id"). // semua produk tetap muncul
-	Joins("LEFT JOIN orders o ON o.id = od.order_id AND o.status = ?", "PAID"). // hanya order PAID
+	Joins("LEFT JOIN orders o ON o.id = od.order_id AND o.status = ?", OrderPaid). // hanya order PAID
 	Group("pr.id, pr.name").
 	Scan(&rows).Error
 ```
@@ -474,34 +515,47 @@ SELECT MAX(amount) FROM payments WHERE amount < (SELECT MAX(amount) FROM payment
 **Dengan GORM:**
 
 ```go
-// cara 1: distinct nilai, lewati 1, ambil 1
-var amounts []int64
-err := db.Model(&Payment{}).
-	Distinct("amount").
-	Order("amount DESC").
-	Limit(1).Offset(1).
-	Pluck("amount", &amounts).Error
-// len(amounts) == 0 berarti tidak ada nilai kedua
-
-// cara 2: DENSE_RANK di subquery, lalu ambil peringkat 2
 type RankedPayment struct {
 	Payment     // semua kolom payments
 	Rnk     int // kolom tambahan dari DENSE_RANK
 }
 
-var rows []RankedPayment
-ranked := db.Model(&Payment{}).
-	Select("payments.*, DENSE_RANK() OVER (ORDER BY amount DESC) AS rnk")
-err = db.Table("(?) AS r", ranked). // subquery dipakai seperti tabel
-	Where("rnk = ?", 2).
-	Scan(&rows).Error
+// cara 1: nilai tertinggi ke-n saja (n = 2 untuk nilai kedua)
+func NthHighestAmount(db *gorm.DB, n int) (amount int64, found bool, err error) {
+	var amounts []int64
+	err = db.Model(&Payment{}).
+		Distinct("amount").
+		Order("amount DESC").
+		Limit(1).Offset(n - 1). // lewati n-1 nilai teratas
+		Pluck("amount", &amounts).Error
+	if err != nil || len(amounts) == 0 {
+		return 0, false, err // tidak ada nilai ke-n
+	}
+	return amounts[0], true, nil
+}
 
-// cara 3: tanpa window function
-var second *int64 // pointer: NULL kalau tidak ada nilai kedua
-err = db.Model(&Payment{}).
-	Select("MAX(amount)").
-	Where("amount < (?)", db.Model(&Payment{}).Select("MAX(amount)")).
-	Scan(&second).Error
+// cara 2: semua payment yang nilainya tertinggi ke-n
+func PaymentsWithNthHighest(db *gorm.DB, n int) ([]RankedPayment, error) {
+	var rows []RankedPayment
+	ranked := db.Model(&Payment{}).
+		Select("payments.*, DENSE_RANK() OVER (ORDER BY amount DESC) AS rnk")
+	err := db.Table("(?) AS r", ranked). // subquery dipakai seperti tabel
+		Where("rnk = ?", n).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// cara 3: khusus nilai kedua, tanpa window function
+func SecondHighestAmount(db *gorm.DB) (*int64, error) {
+	var second *int64 // nil kalau tidak ada nilai kedua
+	err := db.Model(&Payment{}).
+		Select("MAX(amount)").
+		Where("amount < (?)", db.Model(&Payment{}).Select("MAX(amount)")).
+		Scan(&second).Error
+	return second, err
+}
+
+// contoh: NthHighestAmount(db, 2) dan PaymentsWithNthHighest(db, 2) sama dengan SQL di atas
 ```
 
 Kalau sebuah `*gorm.DB` dimasukkan sebagai argumen (`Table("(?) AS r", ranked)` atau `Where("amount < (?)", ...)`), GORM menulisnya sebagai subquery di dalam tanda kurung.
@@ -573,7 +627,7 @@ err := db.Raw(`
 		WHERE p.status = ?
 		GROUP BY m.id, m.name
 	)
-	SELECT * FROM totals WHERE total = (SELECT MAX(total) FROM totals)`, "success").
+	SELECT * FROM totals WHERE total = (SELECT MAX(total) FROM totals)`, PaymentSuccess).
 	Scan(&rows).Error
 ```
 
@@ -634,21 +688,29 @@ type RankedRow struct {
 	Rn int
 }
 
-// 2 payment terbesar per merchant
-var top2 []RankedRow
-err := db.Table("(?) AS ranked",
-	db.Model(&Payment{}).
-		Select("payments.*, ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY amount DESC, id) AS rn")).
-	Where("rn <= ?", 2).
-	Scan(&top2).Error
+// n payment terbesar per merchant
+func TopPaymentsPerMerchant(db *gorm.DB, n int) ([]RankedRow, error) {
+	var rows []RankedRow
+	err := db.Table("(?) AS ranked",
+		db.Model(&Payment{}).
+			Select("payments.*, ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY amount DESC, id) AS rn")).
+		Where("rn <= ?", n).
+		Scan(&rows).Error
+	return rows, err
+}
 
 // payment terakhir setiap customer
-var last []RankedRow
-err = db.Table("(?) AS last",
-	db.Model(&Payment{}).
-		Select("payments.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS rn")).
-	Where("rn = ?", 1).
-	Scan(&last).Error
+func LatestPaymentPerCustomer(db *gorm.DB) ([]RankedRow, error) {
+	var rows []RankedRow
+	err := db.Table("(?) AS last",
+		db.Model(&Payment{}).
+			Select("payments.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS rn")).
+		Where("rn = ?", 1).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// contoh: TopPaymentsPerMerchant(db, 2) sama dengan SQL di atas
 ```
 
 GORM menulis subquery ini sebagai derived table (`SELECT * FROM (SELECT ...) AS ranked WHERE rn <= 2`). Hasilnya sama dengan versi `WITH`.
@@ -742,7 +804,7 @@ err := db.Model(&Customer{}).
 	Where("EXISTS (?)",
 		db.Table("payments p").
 			Select("1").
-			Where("p.customer_id = customers.id AND p.status = ?", "success")).
+			Where("p.customer_id = customers.id AND p.status = ?", PaymentSuccess)).
 	Pluck("name", &names).Error
 ```
 
@@ -783,21 +845,39 @@ WHERE name NOT LIKE '%ayam%'
 **Dengan GORM:**
 
 ```go
-var menus []Menu
+// nama menu yang mengandung keyword
+func SearchMenus(db *gorm.DB, keyword string) ([]Menu, error) {
+	var menus []Menu
+	// tanda % ditaruh di nilai argumen, bukan di string query
+	err := db.Where("name LIKE ?", "%"+keyword+"%").Find(&menus).Error
+	return menus, err
+}
 
-// tanda % ditaruh di nilai argumen, bukan di string query
-keyword := "ayam"
-err := db.Where("name LIKE ?", "%"+keyword+"%").Find(&menus).Error
+// nama produk yang mengandung salah satu kata
+func SearchProducts(db *gorm.DB, words []string) ([]Product, error) {
+	if len(words) == 0 {
+		return nil, nil // tanpa kata: tidak ada yang dicari
+	}
+	cond := db.Where("name LIKE ?", "%"+words[0]+"%")
+	for _, w := range words[1:] {
+		cond = cond.Or("name LIKE ?", "%"+w+"%") // satu pola per kata
+	}
+	var products []Product
+	err := db.Where(cond).Find(&products).Error
+	return products, err
+}
 
-// beberapa kata
-var products []Product
-err = db.Where("name LIKE ? OR name LIKE ?", "%Wireless%", "%Mechanical%").Find(&products).Error
+// nama menu yang tidak mengandung keyword
+func MenusWithout(db *gorm.DB, keyword string) ([]Menu, error) {
+	var menus []Menu
+	err := db.Where("name NOT LIKE ?", "%"+keyword+"%").Find(&menus).Error
+	return menus, err
+}
 
-// tidak mengandung ayam
-err = db.Where("name NOT LIKE ?", "%ayam%").Find(&menus).Error
+// contoh: SearchProducts(db, []string{"Wireless", "Mechanical"})
 ```
 
-Jangan menyambung input user langsung ke string query (`"name LIKE '%" + keyword + "%'"`). Pakai `?` supaya aman dari SQL injection.
+`SearchProducts` membuat satu `LIKE` untuk setiap kata dan menyambungnya dengan `OR`. Untuk `[]string{"Wireless", "Mechanical"}`, SQL-nya sama dengan contoh di atas. Kalau nanti ditambah syarat lain, misalnya `db.Where("stock > ?", 0).Where(cond)`, GORM membungkus `cond` dalam tanda kurung (`WHERE stock > 0 AND (name LIKE ... OR name LIKE ...)`), jadi `OR` tidak mengacaukan syarat lainnya. Jangan menyambung input user langsung ke string query (`"name LIKE '%" + keyword + "%'"`). Pakai `?` supaya aman dari SQL injection.
 
 **Hasil:**
 
@@ -859,7 +939,7 @@ err := db.Model(&Order{}).
 	Select(`id, user_id, ordered_at, total_amount,
 		SUM(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS running_total,
 		total_amount - LAG(total_amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS diff_prev`).
-	Where("status = ?", "PAID").
+	Where("status = ?", OrderPaid).
 	Scan(&rows).Error
 ```
 
@@ -914,7 +994,7 @@ type MonthTotal struct {
 var rows []MonthTotal
 err := db.Model(&Payment{}).
 	Select("DATE_FORMAT(created_at, '%Y-%m') AS bulan, SUM(amount) AS total").
-	Where("status = ?", "success").
+	Where("status = ?", PaymentSuccess).
 	Group("bulan").
 	Order("bulan").
 	Scan(&rows).Error
@@ -964,18 +1044,23 @@ WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'   -- data bulan M
 **Dengan GORM:**
 
 ```go
-var payments []Payment
+// semua payment di satu bulan
+func PaymentsInMonth(db *gorm.DB, year int, month time.Month) ([]Payment, error) {
+	// lambat (fungsi di kolom, index created_at tidak terpakai):
+	//   db.Where("YEAR(created_at) = ? AND MONTH(created_at) = ?", year, month)
 
-// lambat: fungsi di kolom, index created_at tidak terpakai
-err := db.Where("YEAR(created_at) = ? AND MONTH(created_at) = ?", 2026, 3).Find(&payments).Error
+	// cepat: hitung batas tanggal di Go, kolomnya dibiarkan apa adanya
+	start := time.Date(year, month, 1, 0, 0, 0, 0, time.Local)
+	end := start.AddDate(0, 1, 0) // tanggal 1 bulan berikutnya
+	var payments []Payment
+	err := db.Where("created_at >= ? AND created_at < ?", start, end).Find(&payments).Error
+	return payments, err
+}
 
-// cepat: hitung batas tanggal di Go, kolomnya dibiarkan apa adanya
-start := time.Date(2026, 3, 1, 0, 0, 0, 0, time.Local)
-end := start.AddDate(0, 1, 0) // 1 April 2026
-err = db.Where("created_at >= ? AND created_at < ?", start, end).Find(&payments).Error
+// contoh: PaymentsInMonth(db, 2026, time.March)
 ```
 
-`AddDate(0, 1, 0)` menambah satu bulan, jadi tidak perlu memikirkan bulan itu punya 28, 30, atau 31 hari.
+`AddDate(0, 1, 0)` menambah satu bulan, jadi tidak perlu memikirkan bulan itu punya 28, 30, atau 31 hari. Desember juga aman: `AddDate` dari 1 Desember 2026 menghasilkan 1 Januari 2027.
 
 **Hasil:** cara lambat dan cara cepat mengambil baris yang sama, yaitu id 3, 4, 5, 6, 7 untuk bulan Maret. Bedanya hanya di kecepatan. Tapi `created_at BETWEEN '2026-03-01' AND '2026-03-31'` hanya mengambil 3, 4, 5, 6: id 7 **terlewat** (penjelasannya di bawah).
 
@@ -1088,17 +1173,29 @@ type CategoryStock struct {
 	TotalStok int64
 }
 
-var rows []CategoryStock
-err := db.Table("categories c").
-	Select("c.name, COALESCE(SUM(p.stock), 0) AS total_stok").
-	Joins("LEFT JOIN products p ON p.category_id = c.id").
-	Group("c.id, c.name").
-	Scan(&rows).Error
+// total stok semua kategori, kategori kosong dapat 0
+func CategoryStocks(db *gorm.DB) ([]CategoryStock, error) {
+	var rows []CategoryStock
+	err := db.Table("categories c").
+		Select("c.name, COALESCE(SUM(p.stock), 0) AS total_stok").
+		Joins("LEFT JOIN products p ON p.category_id = c.id").
+		Group("c.id, c.name").
+		Scan(&rows).Error
+	return rows, err
+}
 
-// SUM satu nilai: pakai pointer, karena hasilnya NULL kalau tidak ada baris
-var total *int64
-err = db.Model(&Product{}).Select("SUM(stock)").Where("category_id = ?", 3).Scan(&total).Error
-// total == nil berarti kategori 3 belum punya produk
+// total stok satu kategori
+func CategoryTotalStock(db *gorm.DB, categoryID int64) (int64, error) {
+	var total *int64 // pointer: SUM dari nol baris hasilnya NULL
+	err := db.Model(&Product{}).
+		Select("SUM(stock)").
+		Where("category_id = ?", categoryID).
+		Scan(&total).Error
+	if err != nil || total == nil {
+		return 0, err // kategori belum punya produk
+	}
+	return *total, nil
+}
 ```
 
 **Hasil:**
@@ -1176,18 +1273,26 @@ UPDATE merchants SET balance = balance - 500 WHERE id = 1 AND balance >= 500;
 **Dengan GORM:**
 
 ```go
-res := db.Model(&Merchant{}).
-	Where("id = ? AND balance >= ?", 1, 500).
-	Update("balance", gorm.Expr("balance - ?", 500)) // dihitung di database, bukan di Go
-if res.Error != nil {
-	return res.Error
+var ErrInsufficientBalance = errors.New("saldo tidak cukup")
+
+// potong saldo merchant hanya jika cukup, dalam satu perintah
+func ChargeMerchant(db *gorm.DB, merchantID, amount int64) error {
+	res := db.Model(&Merchant{}).
+		Where("id = ? AND balance >= ?", merchantID, amount).
+		Update("balance", gorm.Expr("balance - ?", amount)) // dihitung di database, bukan di Go
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrInsufficientBalance // tidak ada baris yang berubah
+	}
+	return nil
 }
-if res.RowsAffected == 0 {
-	return errors.New("saldo tidak cukup")
-}
+
+// contoh: ChargeMerchant(db, 1, 500) sama dengan SQL di atas
 ```
 
-`gorm.Expr` membuat GORM menulis `SET balance = balance - 500`. Kalau ditulis `Update("balance", m.Balance-500)`, GORM mengirim angka hasil hitungan Go, dan race condition di atas bisa terjadi.
+`gorm.Expr` membuat GORM menulis `SET balance = balance - 500`. Kalau ditulis `Update("balance", m.Balance-amount)`, GORM mengirim angka hasil hitungan Go, dan race condition di atas bisa terjadi.
 
 **Hasil:** `1 row affected`, saldo Toko Andi turun dari 1200 menjadi 700.
 
@@ -1221,14 +1326,19 @@ ON DUPLICATE KEY UPDATE views = views + 1;   -- sudah ada: naikkan views saja
 **Dengan GORM:**
 
 ```go
-err := db.Clauses(clause.OnConflict{
-	// sudah ada: naikkan views saja
-	DoUpdates: clause.Assignments(map[string]interface{}{"views": gorm.Expr("views + 1")}),
-}).Create(&ProductView{
-	ProductID: 1,
-	ViewDate:  time.Now(), // kolom DATE, MySQL hanya menyimpan tanggalnya
-	Views:     1,
-}).Error
+// tambah 1 view produk hari ini, buat baris baru kalau belum ada
+func AddProductView(db *gorm.DB, productID int64) error {
+	return db.Clauses(clause.OnConflict{
+		// sudah ada: naikkan views saja
+		DoUpdates: clause.Assignments(map[string]interface{}{"views": gorm.Expr("views + 1")}),
+	}).Create(&ProductView{
+		ProductID: productID,
+		ViewDate:  time.Now(), // kolom DATE, MySQL hanya menyimpan tanggalnya
+		Views:     1,
+	}).Error
+}
+
+// contoh: AddProductView(db, 1) sama dengan SQL di atas
 ```
 
 Di MySQL, GORM menulis `clause.OnConflict` sebagai `ON DUPLICATE KEY UPDATE views = views + 1`. Kolom konflik (`Columns`) tidak perlu ditulis, karena MySQL sendiri memeriksa semua `PRIMARY KEY`/`UNIQUE`.
@@ -1267,22 +1377,27 @@ LIMIT 20;
 **Dengan GORM:**
 
 ```go
-var page []Payment
+// halaman berikutnya, urut id: lanjut dari id terakhir halaman sebelumnya
+func PaymentsAfterID(db *gorm.DB, lastID int64, limit int) ([]Payment, error) {
+	var page []Payment
+	err := db.Where("id > ?", lastID).Order("id").Limit(limit).Find(&page).Error
+	return page, err
+}
 
-// keyset: lanjut dari id terakhir halaman sebelumnya
-lastID := 100020
-err := db.Where("id > ?", lastID).Order("id").Limit(20).Find(&page).Error
+// halaman berikutnya, urut created_at terbaru: pasangan (created_at, id)
+func PaymentsBefore(db *gorm.DB, lastAt time.Time, lastID int64, limit int) ([]Payment, error) {
+	var page []Payment
+	err := db.Where("created_at < ? OR (created_at = ? AND id < ?)", lastAt, lastAt, lastID).
+		Order("created_at DESC, id DESC").
+		Limit(limit).
+		Find(&page).Error
+	return page, err
+}
 
-// urut dengan kolom yang tidak unik: pasangan (created_at, id)
-lastAt := time.Date(2026, 3, 1, 10, 0, 0, 0, time.Local)
-lastID = 532
-err = db.Where("created_at < ? OR (created_at = ? AND id < ?)", lastAt, lastAt, lastID).
-	Order("created_at DESC, id DESC").
-	Limit(20).
-	Find(&page).Error
+// contoh: PaymentsAfterID(db, 100020, 20) sama dengan SQL di atas
 ```
 
-`lastID` dan `lastAt` diambil dari baris terakhir halaman sebelumnya, lalu dikirim ke client sebagai "cursor" untuk meminta halaman berikutnya.
+`lastID` dan `lastAt` diambil dari baris terakhir halaman sebelumnya. Biasanya nilainya dikirim ke client sebagai "cursor", lalu client mengirimkannya kembali untuk meminta halaman berikutnya.
 
 **Contoh kecil:** `payments` berisi id 1 sampai 7, dengan 3 baris per halaman. Halaman 1 (`ORDER BY id LIMIT 3`) berisi 1, 2, 3. Halaman 2 (`WHERE id > 3 ...`) berisi 4, 5, 6. Halaman 3 (`WHERE id > 6 ...`) berisi 7. Angka setelah `id >` adalah id terakhir dari halaman sebelumnya.
 
@@ -1337,11 +1452,15 @@ SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = 5) AS has_order;
 **Dengan GORM:**
 
 ```go
-var hasOrder bool
-err := db.Raw("SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = ?)", 5).Scan(&hasOrder).Error
+// apakah user sudah pernah order?
+func UserHasOrder(db *gorm.DB, userID int64) (bool, error) {
+	var has bool
+	err := db.Raw("SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = ?)", userID).Scan(&has).Error
+	return has, err
+}
 ```
 
-Hindari `db.Model(&Order{}).Where("user_id = ?", 5).Count(&n)` hanya untuk cek ada atau tidak, karena `Count` menjalankan `SELECT count(*)` yang membaca semua baris yang cocok.
+Hindari `db.Model(&Order{}).Where("user_id = ?", userID).Count(&n)` hanya untuk cek ada atau tidak, karena `Count` menjalankan `SELECT count(*)` yang membaca semua baris yang cocok.
 
 **Hasil** (user 5 tidak punya order, user 1 punya tiga):
 
