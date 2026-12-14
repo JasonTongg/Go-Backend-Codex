@@ -79,6 +79,12 @@ err = db.Model(&Payment{}).
 
 When a `*gorm.DB` is passed as an argument (`Table("(?) AS r", ranked)` or `Where("amount < (?)", ...)`), GORM writes it as a subquery inside the parentheses. So GORM writes the CTE `WITH r AS (...)` from the SQL as a subquery in `FROM`. The result is the same.
 
+Why is option 2 written in two steps in GORM (`ranked` first, then the outer query) instead of one query? Because `rnk` does not exist yet when `WHERE` runs. The database works in this order: `FROM` → `WHERE` → window functions (`DENSE_RANK`) → result. So `rnk` is computed only **after** `WHERE` is done.
+
+If merged into one, `db.Model(&Payment{}).Select("payments.*, DENSE_RANK() OVER (ORDER BY amount DESC) AS rnk").Where("rnk = ?", n)`, GORM builds `SELECT payments.*, DENSE_RANK() ... AS rnk FROM "payments" WHERE rnk = $1`. PostgreSQL rejects it with the error `column "rnk" does not exist`. Writing `DENSE_RANK() OVER (...)` directly in `WHERE` is rejected too, with the error `window functions are not allowed in WHERE`. MySQL rejects both as well.
+
+So the rank has to be computed first in an inner query, then filtered in the outer query. The `ranked` variable is only there to make it easier to read. The inner query can be written directly inside `Table("(?) AS r", db.Model(&Payment{}).Select(...))`, and the SQL is exactly the same. If you want the `WITH` form like the SQL above, use `db.Raw("WITH r AS (...) SELECT * FROM r WHERE rnk = ?", n).Scan(&rows)`.
+
 **Result:** option 2
 
 | id | amount | rnk |

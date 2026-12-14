@@ -79,6 +79,12 @@ err = db.Model(&Payment{}).
 
 Kalau sebuah `*gorm.DB` dimasukkan sebagai argumen (`Table("(?) AS r", ranked)` atau `Where("amount < (?)", ...)`), GORM menulisnya sebagai subquery di dalam tanda kurung. Jadi CTE `WITH r AS (...)` di SQL ditulis GORM sebagai subquery di `FROM`. Hasilnya sama.
 
+Kenapa cara 2 di GORM ditulis dua langkah (`ranked` dulu, baru query luar), tidak satu query saja? Karena `rnk` belum ada saat `WHERE` dijalankan. Urutan kerja database: `FROM` → `WHERE` → window function (`DENSE_RANK`) → hasil. Jadi `rnk` baru dihitung **setelah** `WHERE` selesai.
+
+Kalau digabung jadi satu, `db.Model(&Payment{}).Select("payments.*, DENSE_RANK() OVER (ORDER BY amount DESC) AS rnk").Where("rnk = ?", n)`, GORM membuat `SELECT payments.*, DENSE_RANK() ... AS rnk FROM "payments" WHERE rnk = $1`. Query ini ditolak PostgreSQL dengan error `column "rnk" does not exist`. Menulis `DENSE_RANK() OVER (...)` langsung di `WHERE` juga ditolak, dengan error `window functions are not allowed in WHERE`. MySQL menolak keduanya juga.
+
+Jadi peringkat harus dihitung dulu di query dalam, baru difilter di query luar. Variabel `ranked` hanya supaya mudah dibaca. Query dalam boleh ditulis langsung di dalam `Table("(?) AS r", db.Model(&Payment{}).Select(...))`, dan SQL-nya sama persis. Kalau ingin bentuk `WITH` seperti SQL di atas, pakai `db.Raw("WITH r AS (...) SELECT * FROM r WHERE rnk = ?", n).Scan(&rows)`.
+
 **Hasil:** cara 2
 
 | id | amount | rnk |
