@@ -26,6 +26,40 @@ Why do you need casts more often in PostgreSQL?
 - **In MySQL**, data types are often converted automatically. Numbers and text can be mixed freely.
 - **In PostgreSQL**, type rules are much stricter. `WHERE id = '5'` is still accepted, because `'5'` there has no fixed type yet, so PostgreSQL adapts it. But joining a number with text, or comparing two different types, often needs an explicit cast (written by you).
 
+### `::numeric`: what is numeric?
+
+`numeric` is an **exact decimal number** type. The number is stored digit by digit, the way we write it, so `0.1` is really stored as `0.1`. `numeric` is **not** a float and **not** a double. It can also be written as `decimal`, and its MySQL equivalent is `DECIMAL`.
+
+Float (`real`, 4 bytes) and double (`double precision`, 8 bytes) are **approximate** numbers (floating point). The computer stores them in binary, and many decimal numbers such as `0.1` cannot be stored exactly that way, so calculations can be slightly off.
+
+```sql
+SELECT 0.1::double precision + 0.2::double precision AS with_double,
+       0.1::numeric + 0.2::numeric                   AS with_numeric,
+       4 / 6                                         AS integer_division,
+       round(4::numeric / 6 * 100, 2)                AS percent;
+```
+
+**Result:**
+
+| with_double | with_numeric | integer_division | percent |
+| --- | --- | --- | --- |
+| 0.30000000000000004 | 0.3 | 0 | 66.67 |
+
+- With double, `0.1 + 0.2` is not exactly `0.3`. With `numeric`, the result is exactly `0.3`.
+- `4 / 6` gives `0`, because an integer divided by an integer is an integer (the decimals are dropped). Once one side is cast to `numeric`, the division becomes decimal.
+- `round(x, 2)` with two arguments only exists for `numeric`. `round(double_value, 2)` is rejected with the error `function round(double precision, integer) does not exist`. That is why this chapter often puts `::numeric` before `round`.
+
+A number written directly with a decimal point, for example `0.1`, is already `numeric` in PostgreSQL. So `SELECT 0.1 + 0.2` gives exactly `0.3`. The problem above only appears when the value comes from a column or a result of type `real`/`double precision`.
+
+`numeric` can be written with limits:
+
+- `numeric(12,2)`: at most 12 digits, 2 of them after the decimal point. Stored values are rounded to 2 decimals. Good for prices and money.
+- `numeric` without numbers: no digit limit you need to worry about, the value is kept as it is. This is the form used in `::numeric`.
+
+Which one to use: use `numeric` for money and any number that must be exact. Use `double precision` for numbers that are approximate anyway, such as sensor readings, coordinates, or scores. `numeric` is a little slower to compute, but for money even the tiniest difference is a problem.
+
+**In MySQL:** the equivalent is `DECIMAL`, and the cast is written `CAST(x AS DECIMAL(10,2))`. Be careful: `CAST(x AS DECIMAL)` without numbers means `DECIMAL(10,0)` in MySQL, so the number is rounded to a whole number. In MySQL, `4 / 6` already gives a decimal (`0.6667`), so a cast like this is needed less often.
+
 ## String functions
 
 Functions for working with text:

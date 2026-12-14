@@ -26,6 +26,40 @@ Kenapa cast lebih sering dibutuhkan di PostgreSQL?
 - **Di MySQL**, tipe data sering diubah otomatis. Angka dan teks bisa dicampur begitu saja.
 - **Di PostgreSQL**, aturan tipe jauh lebih ketat. `WHERE id = '5'` masih diterima, karena `'5'` di situ belum punya tipe pasti, jadi PostgreSQL menyesuaikan. Tapi menggabungkan angka dengan teks, atau membandingkan dua tipe berbeda, sering harus di-cast secara eksplisit (ditulis sendiri).
 
+### `::numeric`: numeric itu apa?
+
+`numeric` adalah tipe **angka desimal yang pasti**. Angkanya disimpan digit per digit seperti kita menulisnya, jadi `0.1` benar-benar disimpan sebagai `0.1`. `numeric` **bukan** float dan **bukan** double. Namanya juga bisa ditulis `decimal`, dan padanannya di MySQL adalah `DECIMAL`.
+
+Float (`real`, 4 byte) dan double (`double precision`, 8 byte) adalah angka **perkiraan** (floating point). Komputer menyimpannya dalam bentuk biner, dan banyak angka desimal seperti `0.1` tidak bisa disimpan persis dalam bentuk itu, jadi hasil hitungannya bisa sedikit meleset.
+
+```sql
+SELECT 0.1::double precision + 0.2::double precision AS pakai_double,
+       0.1::numeric + 0.2::numeric                   AS pakai_numeric,
+       4 / 6                                         AS bagi_integer,
+       round(4::numeric / 6 * 100, 2)                AS persen;
+```
+
+**Hasil:**
+
+| pakai_double | pakai_numeric | bagi_integer | persen |
+| --- | --- | --- | --- |
+| 0.30000000000000004 | 0.3 | 0 | 66.67 |
+
+- Dengan double, `0.1 + 0.2` tidak tepat `0.3`. Dengan `numeric`, hasilnya tepat `0.3`.
+- `4 / 6` hasilnya `0`, karena integer dibagi integer hasilnya integer (sisa komanya dibuang). Setelah salah satunya di-cast ke `numeric`, pembagiannya jadi desimal.
+- `round(x, 2)` dengan dua argumen hanya ada untuk `numeric`. `round(nilai_double, 2)` ditolak dengan error `function round(double precision, integer) does not exist`. Itu sebabnya di bab ini sering ada `::numeric` sebelum `round`.
+
+Angka yang ditulis langsung dengan koma, misalnya `0.1`, sudah bertipe `numeric` di PostgreSQL. Jadi `SELECT 0.1 + 0.2` hasilnya tepat `0.3`. Masalah di atas baru muncul kalau nilainya berasal dari kolom atau hasil bertipe `real`/`double precision`.
+
+`numeric` bisa ditulis dengan batas:
+
+- `numeric(12,2)`: maksimal 12 digit, 2 di antaranya di belakang koma. Nilai yang disimpan dibulatkan ke 2 desimal. Cocok untuk harga dan uang.
+- `numeric` tanpa angka: tanpa batas jumlah digit yang perlu dipikirkan, dipakai apa adanya. Bentuk inilah yang dipakai di `::numeric`.
+
+Kapan pakai yang mana: pakai `numeric` untuk uang dan semua angka yang harus pasti. Pakai `double precision` untuk angka yang memang perkiraan, misalnya hasil sensor, koordinat, atau skor. `numeric` sedikit lebih lambat dihitung, tapi untuk uang selisih sekecil apa pun tetap masalah.
+
+**Di MySQL:** padanannya `DECIMAL`, dan cast-nya ditulis `CAST(x AS DECIMAL(10,2))`. Hati-hati, `CAST(x AS DECIMAL)` tanpa angka di MySQL berarti `DECIMAL(10,0)`, jadi angkanya dibulatkan ke bilangan bulat. Di MySQL, `4 / 6` sudah menghasilkan desimal (`0.6667`), jadi cast seperti ini lebih jarang dibutuhkan.
+
 ## Fungsi string
 
 Fungsi untuk mengolah teks:
