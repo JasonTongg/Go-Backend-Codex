@@ -206,6 +206,39 @@ Cara yang benar:
 - **`FETCH FIRST 1 ROWS WITH TIES`:** mirip `LIMIT 1`, tapi baris lain yang nilai `ORDER BY`-nya **sama** dengan baris terakhir ikut disertakan. Urutan di antara baris yang seri tidak dijamin, jadi Kopi Sari bisa muncul di atas Toko Budi.
 - **`RANK()`:** cara lain yang jalan di MySQL dan PostgreSQL adalah `RANK() OVER (ORDER BY total DESC)` lalu ambil yang nomornya 1. `RANK` memberi nomor yang sama untuk nilai yang sama, jadi semua merchant yang seri di posisi teratas dapat nomor 1.
 
+**Cara kerja `FETCH FIRST n ROWS WITH TIES`, langkah demi langkah:**
+
+1. Urutkan baris sesuai `ORDER BY`.
+2. Ambil `n` baris pertama, sama seperti `LIMIT n`.
+3. Lihat nilai `ORDER BY` di baris ke-`n`, baris terakhir yang terambil.
+4. Baris berikutnya yang nilai `ORDER BY`-nya **sama** dengan baris ke-`n` ikut diambil. Berhenti di baris pertama yang nilainya berbeda.
+
+Contohnya dengan tabel `payments` di atas (semua status), diurutkan dari `amount` terbesar:
+
+```sql
+SELECT id, amount FROM payments
+ORDER BY amount DESC
+FETCH FIRST 3 ROWS WITH TIES;
+```
+
+Setelah diurutkan, `amount`-nya 50000, 50000, 30000, 30000, 30000, 20000. Tiga baris pertama adalah 50000, 50000, 30000, jadi baris ke-3 bernilai 30000. Dua baris berikutnya juga 30000, jadi ikut diambil. Baris 20000 berbeda, jadi berhenti di situ. Hasilnya 5 baris, bukan 3:
+
+| id | amount |
+| --- | --- |
+| 1 | 50000 |
+| 4 | 50000 |
+| 2 | 30000 |
+| 3 | 30000 |
+| 5 | 30000 |
+
+Dengan `FETCH FIRST 3 ROWS ONLY` (sama dengan `LIMIT 3`), hasilnya tepat 3 baris, dan payment 30000 mana yang terambil tidak pasti. Dengan `FETCH FIRST 1 ROWS WITH TIES`, hasilnya 2 baris (id 1 dan 4), karena keduanya sama-sama 50000.
+
+Hal yang perlu diingat:
+
+- Yang dibandingkan adalah **semua kolom di `ORDER BY`**. Kalau ditulis `ORDER BY amount DESC, id`, tidak ada dua baris yang seri karena `id` selalu unik, jadi `WITH TIES` bekerja persis seperti `LIMIT`.
+- Hasilnya sama dengan memfilter `RANK() OVER (ORDER BY amount DESC) <= n`: semua baris dengan peringkat `n` atau lebih baik.
+- `FIRST`/`NEXT` dan `ROW`/`ROWS` boleh ditukar, artinya sama: `FETCH FIRST 1 ROW WITH TIES` = `FETCH NEXT 1 ROWS WITH TIES`.
+
 **Bedanya MySQL dan PostgreSQL:**
 
 - MySQL tidak punya `FETCH FIRST ... WITH TIES`. Pakai CTE + `MAX` atau `RANK()`.

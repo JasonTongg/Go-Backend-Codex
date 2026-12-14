@@ -206,6 +206,39 @@ The right ways:
 - **`FETCH FIRST 1 ROWS WITH TIES`:** like `LIMIT 1`, but other rows whose `ORDER BY` value is **equal** to the last row are included too. The order among tied rows is not guaranteed, so Kopi Sari may appear above Toko Budi.
 - **`RANK()`:** another way that works in both MySQL and PostgreSQL is `RANK() OVER (ORDER BY total DESC)` and then keeping rank 1. `RANK` gives equal values the same number, so every merchant tied at the top gets 1.
 
+**How `FETCH FIRST n ROWS WITH TIES` works, step by step:**
+
+1. Sort the rows by `ORDER BY`.
+2. Take the first `n` rows, just like `LIMIT n`.
+3. Look at the `ORDER BY` value of row `n`, the last row taken.
+4. The following rows whose `ORDER BY` value is **the same** as row `n` are taken too. Stop at the first row with a different value.
+
+An example with the `payments` table above (all statuses), sorted from the largest `amount`:
+
+```sql
+SELECT id, amount FROM payments
+ORDER BY amount DESC
+FETCH FIRST 3 ROWS WITH TIES;
+```
+
+After sorting, the amounts are 50000, 50000, 30000, 30000, 30000, 20000. The first three rows are 50000, 50000, 30000, so row 3 is 30000. The next two rows are also 30000, so they are taken too. The 20000 row is different, so it stops there. The result has 5 rows, not 3:
+
+| id | amount |
+| --- | --- |
+| 1 | 50000 |
+| 4 | 50000 |
+| 2 | 30000 |
+| 3 | 30000 |
+| 5 | 30000 |
+
+With `FETCH FIRST 3 ROWS ONLY` (the same as `LIMIT 3`), the result is exactly 3 rows, and which 30000 payment is taken is not fixed. With `FETCH FIRST 1 ROWS WITH TIES`, the result is 2 rows (ids 1 and 4), because both are 50000.
+
+Things to remember:
+
+- The comparison uses **every column in `ORDER BY`**. If you write `ORDER BY amount DESC, id`, no two rows tie because `id` is always unique, so `WITH TIES` works exactly like `LIMIT`.
+- The result is the same as filtering `RANK() OVER (ORDER BY amount DESC) <= n`: every row ranked `n` or better.
+- `FIRST`/`NEXT` and `ROW`/`ROWS` are interchangeable and mean the same: `FETCH FIRST 1 ROW WITH TIES` = `FETCH NEXT 1 ROWS WITH TIES`.
+
 **Difference between MySQL and PostgreSQL:**
 
 - MySQL has no `FETCH FIRST ... WITH TIES`. Use CTE + `MAX` or `RANK()`.
