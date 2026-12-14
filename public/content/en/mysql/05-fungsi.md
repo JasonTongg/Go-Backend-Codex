@@ -114,6 +114,41 @@ SELECT LEAST(quantity, 10) FROM products;
 SELECT * FROM products ORDER BY RAND() LIMIT 3;
 ```
 
+### What the second number in `ROUND(x, d)` means
+
+The second number (`d`) is **how many digits after the decimal point** are kept. The digits after that are rounded to the nearest value. So `ROUND(AVG(price), 2)` means "compute the average price, then round it to 2 digits after the decimal point".
+
+**Data:**
+
+`products`
+
+| id | name | price |
+| --- | --- | --- |
+| 1 | Kopi | 10000 |
+| 2 | Teh | 12500 |
+| 3 | Roti | 15037 |
+
+```sql
+SELECT AVG(price)            AS average,      -- 37537 / 3
+       ROUND(AVG(price), 2)  AS two_decimals, -- 2 digits after the decimal point
+       ROUND(AVG(price))     AS no_decimals,  -- same as ROUND(x, 0)
+       ROUND(AVG(price), -3) AS thousands     -- negative number: round to the left of the point
+FROM products;
+```
+
+**Result:**
+
+| average | two_decimals | no_decimals | thousands |
+| --- | --- | --- | --- |
+| 12512.3333 | 12512.33 | 12512 | 13000 |
+
+- `d = 2`: two digits stay after the decimal point. `12512.3333` becomes `12512.33`, because the third digit (`3`) is less than 5, so it rounds down.
+- `d = 0` or left out: no digits after the decimal point, rounded to the nearest whole number.
+- A negative `d` rounds to the **left** of the decimal point: `-1` to tens, `-2` to hundreds, `-3` to thousands. `12512` becomes `13000`, because the hundreds digit (`5`) rounds up.
+- If `d` is larger than the number of decimal digits there are, nothing changes. For example `ROUND(12.5, 3)` is still 12.5.
+
+`TRUNCATE(x, d)` uses `d` the same way, except the remaining digits are dropped instead of rounded: `TRUNCATE(12512.3399, 2)` = `12512.33`.
+
 ## Date and time functions
 
 Date functions are for getting the current time, taking parts of a date (year, month, day), calculating differences, and moving forward or back by some amount of time.

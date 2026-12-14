@@ -114,6 +114,41 @@ SELECT LEAST(quantity, 10) FROM products;
 SELECT * FROM products ORDER BY RAND() LIMIT 3;
 ```
 
+### Arti angka kedua di `ROUND(x, d)`
+
+Angka kedua (`d`) adalah **jumlah angka di belakang koma** yang disimpan. Angka sesudahnya dibulatkan ke yang terdekat. Jadi `ROUND(AVG(price), 2)` artinya "hitung rata-rata harga, lalu bulatkan sampai 2 angka di belakang koma".
+
+**Data:**
+
+`products`
+
+| id | name | price |
+| --- | --- | --- |
+| 1 | Kopi | 10000 |
+| 2 | Teh | 12500 |
+| 3 | Roti | 15037 |
+
+```sql
+SELECT AVG(price)            AS rata_rata,     -- 37537 / 3
+       ROUND(AVG(price), 2)  AS dua_desimal,   -- 2 angka di belakang koma
+       ROUND(AVG(price))     AS tanpa_desimal, -- sama dengan ROUND(x, 0)
+       ROUND(AVG(price), -3) AS ribuan         -- angka negatif: bulatkan ke kiri koma
+FROM products;
+```
+
+**Hasil:**
+
+| rata_rata | dua_desimal | tanpa_desimal | ribuan |
+| --- | --- | --- | --- |
+| 12512.3333 | 12512.33 | 12512 | 13000 |
+
+- `d = 2`: sisa dua angka di belakang koma. `12512.3333` menjadi `12512.33`, karena angka ketiga (`3`) kurang dari 5, jadi dibulatkan ke bawah.
+- `d = 0` atau tidak ditulis: tanpa angka di belakang koma, dibulatkan ke bilangan bulat terdekat.
+- `d` negatif membulatkan ke **kiri** koma: `-1` ke puluhan, `-2` ke ratusan, `-3` ke ribuan. `12512` menjadi `13000`, karena ratusannya (`5`) dibulatkan ke atas.
+- Kalau `d` lebih banyak dari angka desimal yang ada, tidak ada yang berubah. Contohnya `ROUND(12.5, 3)` tetap bernilai 12.5.
+
+`TRUNCATE(x, d)` memakai `d` dengan arti yang sama, bedanya angka sesudahnya dibuang, bukan dibulatkan: `TRUNCATE(12512.3399, 2)` = `12512.33`.
+
 ## Fungsi tanggal dan waktu
 
 Fungsi tanggal dipakai untuk mengambil waktu sekarang, mengambil bagian tanggal (tahun, bulan, hari), menghitung selisih, dan maju-mundur sekian hari.

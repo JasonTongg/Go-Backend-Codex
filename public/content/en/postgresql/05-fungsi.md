@@ -100,7 +100,7 @@ Three differences from MySQL to remember:
 | `greatest`, `least` | `greatest(0, balance - 100)` | largest / smallest value in the list |
 | `random()` | | a random number 0–1 |
 
-**Gotcha:** `round(value, 2)` only works on the `numeric` type. If the value is `double precision` (a normal decimal number), cast it to `numeric` first.
+**Gotcha:** `round(value, 2)` only works on the `numeric` type. If the value is `double precision` (a normal decimal number), cast it to `numeric` first. The `2` in `round(x, 2)` means two digits after the decimal point, the same as in MySQL. The full explanation with examples, including negative numbers, is in the [MySQL Built-in Functions chapter](#mysql--fungsi), section *What the second number in `ROUND(x, d)` means*.
 
 ```sql
 SELECT round(AVG(price), 2) FROM products;                  -- AVG integer → numeric, safe

@@ -100,7 +100,7 @@ Tiga perbedaan dengan MySQL yang perlu diingat:
 | `greatest`, `least` | `greatest(0, balance - 100)` | nilai terbesar / terkecil dari daftar |
 | `random()` | | angka acak 0–1 |
 
-**Jebakan:** `round(nilai, 2)` hanya bisa untuk tipe `numeric`. Kalau nilainya `double precision` (angka desimal biasa), cast dulu ke `numeric`.
+**Jebakan:** `round(nilai, 2)` hanya bisa untuk tipe `numeric`. Kalau nilainya `double precision` (angka desimal biasa), cast dulu ke `numeric`. Angka `2` di `round(x, 2)` artinya dua angka di belakang koma, sama seperti di MySQL. Penjelasan lengkap dengan contoh, termasuk angka negatif, ada di [bab Fungsi Bawaan MySQL](#mysql--fungsi), bagian *Arti angka kedua di `ROUND(x, d)`*.
 
 ```sql
 SELECT round(AVG(price), 2) FROM products;                  -- AVG integer → numeric, aman
