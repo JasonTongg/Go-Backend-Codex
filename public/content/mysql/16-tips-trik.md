@@ -58,6 +58,26 @@ Kenapa dua query pertama salah:
 - **`COUNT(*)`** menghitung **baris**. `LEFT JOIN` tetap membuat satu baris untuk merchant tanpa payment (dengan kolom payment berisi NULL), jadi merchant itu terhitung 1, bukan 0.
 - **`COUNT(p.id)`** hanya menghitung nilai yang **bukan NULL**, jadi merchant tanpa payment mendapat 0.
 
+Supaya kelihatan, ini isi tabel setelah `LEFT JOIN`, **sebelum** dihitung per merchant:
+
+| m.name | p.id | dihitung `COUNT(*)`? | dihitung `COUNT(p.id)`? |
+| --- | --- | --- | --- |
+| Toko Andi | 1 | ✅ | ✅ |
+| Toko Andi | 2 | ✅ | ✅ |
+| Toko Andi | 3 | ✅ | ✅ |
+| Toko Andi | 7 | ✅ | ✅ |
+| Toko Budi | 4 | ✅ | ✅ |
+| Toko Budi | 5 | ✅ | ✅ |
+| Toko Budi | 6 | ✅ | ✅ |
+| Toko Citra | NULL | ✅ | ❌ |
+
+Toko Citra tidak punya payment, tapi `LEFT JOIN` tetap menulis **satu baris** untuknya, supaya Toko Citra muncul di hasil. Karena tidak ada pasangannya, kolom dari `payments` di baris itu diisi NULL.
+
+- `COUNT(*)` bertanya "ada berapa **baris**?". Toko Citra punya satu baris, jadi hasilnya 1, padahal payment-nya 0.
+- `COUNT(p.id)` bertanya "ada berapa **`p.id` yang bukan NULL**?". Di baris Toko Citra, `p.id` NULL, jadi tidak dihitung. Hasilnya 0, dan ini yang benar.
+
+Analoginya seperti daftar belanja per orang. Citra tidak beli apa-apa, tapi namanya tetap ditulis di daftar dengan kolom barang kosong. Menghitung baris berarti menghitung nama, jadi Citra terhitung 1. Menghitung barang yang benar-benar ada membuat Citra terhitung 0.
+
 Trik: tabel yang semua barisnya harus muncul ditaruh di **kiri** `LEFT JOIN`, lalu hitung kolom dari tabel **kanan**.
 
 ## 2. Filter tabel kanan ditaruh di `ON`, bukan `WHERE`

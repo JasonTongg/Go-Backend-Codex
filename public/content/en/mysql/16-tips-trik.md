@@ -58,6 +58,26 @@ Why the first two queries are wrong:
 - **`COUNT(*)`** counts **rows**. `LEFT JOIN` still produces one row for a merchant without payments (with the payment columns set to NULL), so that merchant is counted as 1, not 0.
 - **`COUNT(p.id)`** only counts values that are **not NULL**, so a merchant without payments gets 0.
 
+To make it visible, this is the table after the `LEFT JOIN`, **before** counting per merchant:
+
+| m.name | p.id | counted by `COUNT(*)`? | counted by `COUNT(p.id)`? |
+| --- | --- | --- | --- |
+| Toko Andi | 1 | ✅ | ✅ |
+| Toko Andi | 2 | ✅ | ✅ |
+| Toko Andi | 3 | ✅ | ✅ |
+| Toko Andi | 7 | ✅ | ✅ |
+| Toko Budi | 4 | ✅ | ✅ |
+| Toko Budi | 5 | ✅ | ✅ |
+| Toko Budi | 6 | ✅ | ✅ |
+| Toko Citra | NULL | ✅ | ❌ |
+
+Toko Citra has no payments, but the `LEFT JOIN` still writes **one row** for it, so that Toko Citra shows up in the result. Because there is no matching payment, the `payments` columns in that row are NULL.
+
+- `COUNT(*)` asks "how many **rows** are there?". Toko Citra has one row, so the result is 1, even though it has 0 payments.
+- `COUNT(p.id)` asks "how many **`p.id` values are not NULL**?". In Toko Citra's row, `p.id` is NULL, so it is not counted. The result is 0, which is correct.
+
+Think of a shopping list per person. Citra bought nothing, but her name is still written on the list with an empty item column. Counting rows means counting names, so Citra counts as 1. Counting the items that actually exist gives Citra 0.
+
 The trick: put the table whose rows must all appear on the **left** of the `LEFT JOIN`, then count a column from the **right** table.
 
 ## 2. Put filters on the right table in `ON`, not `WHERE`
