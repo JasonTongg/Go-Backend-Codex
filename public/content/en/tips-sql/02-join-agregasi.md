@@ -619,20 +619,13 @@ Merchants 1 and 2 are two different shops that happen to have the same name.
 SELECT m.id, m.name, COUNT(p.id) AS total_payment
 FROM merchants m
 LEFT JOIN payments p ON p.merchant_id = m.id
-GROUP BY m.id, m.name   -- group by the unique id, not by name
+GROUP BY m.id   -- by the unique id, not by name; id is the primary key, so m.name can be left out
 ORDER BY m.id;
 ```
 
 **PostgreSQL:**
 
-```sql
--- number of payments per merchant
-SELECT m.id, m.name, COUNT(p.id) AS total_payment
-FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
-GROUP BY m.id   -- id is the primary key, so m.name can be left out
-ORDER BY m.id;
-```
+Same as MySQL.
 
 **GORM (PostgreSQL):**
 
@@ -665,6 +658,12 @@ With `GROUP BY m.name` (and `m.id` removed from the `SELECT`), the two Toko Maju
 If you group by name, two different merchants that happen to share a name are **merged** into one. `id` is always unique, so group by `id` and display the name.
 
 Why is `GROUP BY m.id` alone enough, even though `m.name` is also in the `SELECT`? Because `m.id` is the primary key, each `id` has exactly one `name`. The database can work out that `name` "follows" `id`. This relationship is called a **functional dependency**. Writing `GROUP BY m.id, m.name` is not wrong either, and that form runs in any database.
+
+So `m.name` can be written or left out, in MySQL and in PostgreSQL alike. Write `GROUP BY m.id, m.name` when:
+
+- `id` is not a primary key, for example a column from a subquery, view, or CTE. The database cannot work out a functional dependency there, so `GROUP BY m.id` alone is rejected.
+- `id` is only `UNIQUE`, not a `PRIMARY KEY`. MySQL 8 accepts `UNIQUE NOT NULL` as a basis for a functional dependency, but PostgreSQL accepts only a primary key.
+- The same query is also used on other databases, such as SQL Server or Oracle. Both always require every non-aggregated column to be in `GROUP BY`.
 
 **Difference between MySQL and PostgreSQL:**
 

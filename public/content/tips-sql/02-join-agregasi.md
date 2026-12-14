@@ -619,20 +619,13 @@ Merchant 1 dan 2 adalah dua toko berbeda yang kebetulan namanya sama.
 SELECT m.id, m.name, COUNT(p.id) AS total_payment
 FROM merchants m
 LEFT JOIN payments p ON p.merchant_id = m.id
-GROUP BY m.id, m.name   -- kelompokkan per id yang unik, bukan per nama
+GROUP BY m.id   -- per id yang unik, bukan per nama; id primary key, jadi m.name boleh tidak ditulis
 ORDER BY m.id;
 ```
 
 **PostgreSQL:**
 
-```sql
--- jumlah payment per merchant
-SELECT m.id, m.name, COUNT(p.id) AS total_payment
-FROM merchants m
-LEFT JOIN payments p ON p.merchant_id = m.id
-GROUP BY m.id   -- id adalah primary key, jadi m.name boleh tidak ditulis
-ORDER BY m.id;
-```
+Sama dengan MySQL.
 
 **GORM (PostgreSQL):**
 
@@ -665,6 +658,12 @@ Dengan `GROUP BY m.name` (dan `m.id` dihapus dari `SELECT`), dua Toko Maju terga
 Kalau grouping memakai nama, dua merchant berbeda yang kebetulan namanya sama akan **tergabung** menjadi satu. `id` selalu unik, jadi group by `id`, lalu tampilkan namanya.
 
 Kenapa `GROUP BY m.id` saja sudah cukup walaupun `m.name` ikut di-`SELECT`? Karena `m.id` adalah primary key, setiap `id` pasti hanya punya satu `name`. Database bisa menyimpulkan bahwa `name` "ikut" `id`. Hubungan ini disebut **functional dependency** (ketergantungan fungsional). Menulis `GROUP BY m.id, m.name` juga tidak salah, dan bentuk ini jalan di database mana pun.
+
+Jadi `m.name` boleh ditulis atau tidak, di MySQL maupun PostgreSQL. Tulis `GROUP BY m.id, m.name` kalau:
+
+- `id` bukan primary key, misalnya kolom dari subquery, view, atau CTE. Database tidak bisa menyimpulkan functional dependency di sana, jadi `GROUP BY m.id` saja ditolak.
+- `id` hanya `UNIQUE`, bukan `PRIMARY KEY`. MySQL 8 menerima `UNIQUE NOT NULL` sebagai dasar functional dependency, tapi PostgreSQL hanya menerima primary key.
+- Query yang sama juga dipakai di database lain, misalnya SQL Server atau Oracle. Keduanya selalu meminta setiap kolom non-agregat ditulis di `GROUP BY`.
 
 **Bedanya MySQL dan PostgreSQL:**
 
