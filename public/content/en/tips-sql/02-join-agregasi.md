@@ -552,12 +552,30 @@ err := db.Model(&Payment{}).
 
 All statuses together = 7, so `success` = 4 / 7 × 100 = 57.14.
 
-How it works:
+**What is `SUM(COUNT(*)) OVER ()` for?**
 
-- `COUNT(*)` counts the payments per status (4, 2, 1).
-- `SUM(COUNT(*)) OVER ()` adds up all those `COUNT(*)` results into the grand total (7), then attaches the number 7 to every row.
-- `OVER` marks a **window function**: a function that computes over many rows but does not merge them, so every row still appears. An empty `OVER ()` means "over all result rows".
-- Window functions run **after** `GROUP BY`, which is why they can add up the `COUNT(*)` results.
+To get **the total of all payments (7)** on every row, even though the rows are already grouped by status. A percentage needs two numbers: the count for that status (for example 4) and the overall total (7). After `GROUP BY`, each row only knows its own count. The `success` row knows 4, but not that the total is 7. `SUM(COUNT(*)) OVER ()` is what gives it the 7.
+
+Read it from the inside out:
+
+1. `GROUP BY status` and `COUNT(*)` group the payments by status: `success` 4, `failed` 2, `pending` 1. Only 3 rows are left.
+2. `SUM(COUNT(*)) OVER ()` adds up the `COUNT(*)` column of those three rows, 4 + 2 + 1 = 7, then attaches the number 7 to every row.
+3. `100.0 * COUNT(*) / 7` computes each row's percentage.
+
+If step 2 is shown as its own column, `SUM(COUNT(*)) OVER () AS grand_total`, the result looks like this:
+
+| status | total | grand_total |
+| --- | --- | --- |
+| success | 4 | 7 |
+| failed | 2 | 7 |
+| pending | 1 | 7 |
+
+Why can `COUNT` sit inside `SUM`? Because of `OVER`. `OVER` marks a **window function**: a function that computes over many rows but does not merge them, so every row still appears. An empty `OVER ()` means "over all result rows". Window functions run **after** `GROUP BY`, so this `SUM` adds up the finished `COUNT(*)` results (4, 2, 1), not the original `payments` rows.
+
+Two similar forms that are wrong:
+
+- `SUM(COUNT(*))` without `OVER` is rejected, because two plain aggregate functions cannot be nested. MySQL gives the error `Invalid use of group function`, PostgreSQL gives `aggregate function calls cannot be nested`.
+- `COUNT(*) OVER ()` gives 3 on every row, not 7. It counts the rows left after `GROUP BY` (3 statuses), not the payments.
 
 The full explanation is in the [MySQL Window Function chapter](#mysql--window-function) and the [PostgreSQL Window Function chapter](#postgresql--window-function).
 

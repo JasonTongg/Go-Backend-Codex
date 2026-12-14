@@ -552,12 +552,30 @@ err := db.Model(&Payment{}).
 
 Total semua status = 7, jadi `success` = 4 / 7 × 100 = 57.14.
 
-Cara kerjanya:
+**Untuk apa `SUM(COUNT(*)) OVER ()`?**
 
-- `COUNT(*)` menghitung jumlah payment per status (4, 2, 1).
-- `SUM(COUNT(*)) OVER ()` menjumlahkan semua hasil `COUNT(*)` itu menjadi total keseluruhan (7), lalu menempelkan angka 7 ke setiap baris.
-- `OVER` menandai **window function**: fungsi yang menghitung dari banyak baris, tapi tidak menggabungkan barisnya, jadi setiap baris tetap muncul. `OVER ()` yang kosong artinya "dari semua baris hasil".
-- Window function dijalankan **setelah** `GROUP BY`, makanya bisa menjumlahkan hasil `COUNT(*)`.
+Untuk mendapatkan **total semua payment (7)** di setiap baris, padahal barisnya sudah dikelompokkan per status. Persen butuh dua angka: jumlah status itu (misalnya 4) dan total semuanya (7). Setelah `GROUP BY`, setiap baris hanya tahu jumlahnya sendiri. Baris `success` tahu angka 4, tapi tidak tahu bahwa totalnya 7. `SUM(COUNT(*)) OVER ()` yang memberi tahu angka 7 itu.
+
+Bacanya dari dalam ke luar:
+
+1. `GROUP BY status` dan `COUNT(*)` mengelompokkan payment per status: `success` 4, `failed` 2, `pending` 1. Hasilnya tinggal 3 baris.
+2. `SUM(COUNT(*)) OVER ()` menjumlahkan kolom `COUNT(*)` dari ketiga baris itu, 4 + 2 + 1 = 7, lalu menempelkan angka 7 ke setiap baris.
+3. `100.0 * COUNT(*) / 7` menghitung persen tiap baris.
+
+Kalau langkah 2 ditampilkan sebagai kolom sendiri, `SUM(COUNT(*)) OVER () AS grand_total`, hasilnya seperti ini:
+
+| status | total | grand_total |
+| --- | --- | --- |
+| success | 4 | 7 |
+| failed | 2 | 7 |
+| pending | 1 | 7 |
+
+Kenapa `COUNT` boleh ada di dalam `SUM`? Karena ada `OVER`. `OVER` menandai **window function**: fungsi yang menghitung dari banyak baris, tapi tidak menggabungkan barisnya, jadi setiap baris tetap muncul. `OVER ()` yang kosong artinya "dari semua baris hasil". Window function dijalankan **setelah** `GROUP BY`, jadi `SUM` di sini menjumlahkan hasil `COUNT(*)` yang sudah jadi (4, 2, 1), bukan baris asli `payments`.
+
+Dua bentuk yang mirip tapi salah:
+
+- `SUM(COUNT(*))` tanpa `OVER` ditolak, karena dua fungsi agregat biasa tidak boleh bertumpuk. MySQL memberi error `Invalid use of group function`, PostgreSQL memberi error `aggregate function calls cannot be nested`.
+- `COUNT(*) OVER ()` menghasilkan 3 di setiap baris, bukan 7. Yang dihitung adalah jumlah baris setelah `GROUP BY` (3 status), bukan jumlah payment.
 
 Penjelasan lengkapnya ada di [bab Window Function MySQL](#mysql--window-function) dan [bab Window Function PostgreSQL](#postgresql--window-function).
 
