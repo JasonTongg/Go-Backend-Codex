@@ -32,7 +32,7 @@ The examples use the `merchants`, `customers`, `payments`, `users`, `orders`, `o
 
 ## GORM models (PostgreSQL)
 
-All GORM examples use the structs below, and `db` is a `*gorm.DB` already connected to PostgreSQL (how to connect is in the GORM "Connection" chapter). GORM guesses the table name from the struct name, for example `Payment` → `payments`. Examples that use `clause` need the import `gorm.io/gorm/clause`.
+All GORM examples use the structs below, and `db` is a `*gorm.DB` already connected to PostgreSQL (how to connect is in the GORM "Connection" chapter). GORM guesses the table name from the struct name, for example `Payment` → `payments`. Examples that use `clause` need the import `gorm.io/gorm/clause`. Every `clause` keyword used here (`OnConflict`, `Returning`, `Locking`, and others) is explained in the [GORM Clause chapter](#gorm--clause).
 
 ```go
 type Merchant struct {

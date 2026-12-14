@@ -103,7 +103,7 @@
       "id": "gorm",
       "title": "Golang GORM",
       "lang": "go",
-      "summary": "Catatan belajar GORM v1.31 dengan MySQL: urutan method, koneksi, model dan tag, raw SQL, CRUD, transaction, relasi, Preload dan Joins, Association, aggregation, context, scopes, migrator, hooks, kesalahan umum, serta perbedaan implementasi di MySQL dan PostgreSQL.",
+      "summary": "Catatan belajar GORM v1.31 dengan MySQL: urutan method, koneksi, model dan tag, raw SQL, CRUD, transaction, relasi, Preload dan Joins, Association, aggregation, context, scopes, migrator, hooks, kesalahan umum, perbedaan implementasi di MySQL dan PostgreSQL, serta package clause (upsert, RETURNING, locking).",
       "pages": [
         {
           "id": "ringkasan",
@@ -200,12 +200,18 @@
           "title": "MySQL vs PostgreSQL",
           "file": "content/gorm/16-mysql-vs-postgresql.md",
           "file_en": "content/en/gorm/16-mysql-vs-postgresql.md"
+        },
+        {
+          "id": "clause",
+          "title": "Clause",
+          "file": "content/gorm/17-clause.md",
+          "file_en": "content/en/gorm/17-clause.md"
         }
       ],
       "short": "CRUD, relasi, dan query database MySQL/PostgreSQL dengan GORM.",
       "en": {
         "short": "CRUD, relations, and MySQL/PostgreSQL database queries with GORM.",
-        "summary": "Notes on learning GORM v1.31 with MySQL: method order, connection, models and tags, raw SQL, CRUD, transactions, relations, Preload and Joins, Association, aggregation, context, scopes, migrator, hooks, common mistakes, and the differences between MySQL and PostgreSQL.",
+        "summary": "Notes on learning GORM v1.31 with MySQL: method order, connection, models and tags, raw SQL, CRUD, transactions, relations, Preload and Joins, Association, aggregation, context, scopes, migrator, hooks, common mistakes, the differences between MySQL and PostgreSQL, and the clause package (upsert, RETURNING, locking).",
         "titles": {
           "ringkasan": "Quick Summary",
           "urutan-method": "Method Order: Conditions & Actions",
@@ -222,7 +228,8 @@
           "aggregation": "Aggregation",
           "context-scopes-hooks": "Context, Scopes, Migrator & Hooks",
           "kesalahan-umum": "Common Mistakes",
-          "mysql-vs-postgresql": "MySQL vs PostgreSQL"
+          "mysql-vs-postgresql": "MySQL vs PostgreSQL",
+          "clause": "Clause"
         }
       }
     },

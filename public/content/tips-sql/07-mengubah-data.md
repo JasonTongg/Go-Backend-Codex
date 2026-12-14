@@ -173,7 +173,7 @@ err = db.Clauses(clause.Returning{}).
 	Delete(&emails).Error
 ```
 
-`db.Create` di PostgreSQL otomatis menambahkan `RETURNING "id"`, jadi tidak perlu `clause.Returning`. Field `Status` yang kosong diisi `PENDING` dari tag `default`. Bedanya hanya di `ordered_at`: SQL memakai `NOW()` (jam database), sedangkan GORM mengirim `time.Now()` (jam aplikasi). `clause.Returning{}` tanpa kolom berarti `RETURNING *`. Di MySQL, GORM mengabaikan `clause.Returning` (lihat [bab GORM MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
+`db.Create` di PostgreSQL otomatis menambahkan `RETURNING "id"`, jadi tidak perlu `clause.Returning`. Field `Status` yang kosong diisi `PENDING` dari tag `default`. Bedanya hanya di `ordered_at`: SQL memakai `NOW()` (jam database), sedangkan GORM mengirim `time.Now()` (jam aplikasi). `clause.Returning{}` tanpa kolom berarti `RETURNING *`. Di MySQL, GORM mengabaikan `clause.Returning` (lihat [bab GORM MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)). `clause.Locking` dengan `SKIP LOCKED` dijelaskan di [bab GORM Clause](#gorm--clause).
 
 **Hasil:** yang dikembalikan contoh 2 (baris yang dihapus):
 

@@ -1,0 +1,600 @@
+`clause` is the package `gorm.io/gorm/clause`. It holds ready-made pieces of SQL such as `ON CONFLICT`, `RETURNING`, and `FOR UPDATE`, which you can attach to a GORM query.
+
+The regular methods (`Where`, `Order`, `Create`, ...) are enough for almost every query. You need `clause` only for things that have no method of their own:
+
+- **Upsert:** insert, or update if the row already exists.
+- **Getting the result right away** after `UPDATE` or `DELETE` (`RETURNING`).
+- **Locking rows** inside a transaction (`FOR UPDATE`).
+- **Column names that must be quoted**, for example a column named `order`.
+
+```go
+import "gorm.io/gorm/clause"
+```
+
+All SQL in this chapter is real output from GORM v1.31.2 with the drivers `gorm.io/driver/mysql` v1.6.0 and `gorm.io/driver/postgres` v1.6.3. It was produced in **DryRun** mode (GORM only builds the SQL, it does not run it). When MySQL and PostgreSQL differ, both are shown.
+
+## Keyword list
+
+Keywords marked ★ are used in [SQL Tips & Tricks](#tips-sql--pengantar).
+
+| Keyword | What it is for |
+| --- | --- |
+| `db.Clauses(...)` ★ | Attaches a clause to a query |
+| `clause.Column` ★ | A column name that GORM quotes |
+| `clause.PrimaryKey`, `clause.CurrentTable` | The model's primary key and table, without writing them by hand |
+| `clause.OrderByColumn` | `ORDER BY` with a safely quoted column name |
+| `clause.OrderBy` | `ORDER BY` on several columns or with an expression |
+| `clause.OnConflict` ★ | Upsert: `ON CONFLICT` / `ON DUPLICATE KEY UPDATE` |
+| `clause.AssignmentColumns` | Content of `DoUpdates`: use the values from the new row |
+| `clause.Assignments` ★ | Content of `DoUpdates`: your own values or formulas |
+| `clause.Returning` ★ | `RETURNING`: get the changed rows back |
+| `clause.Locking` ★ | `FOR UPDATE`, `FOR SHARE`, `NOWAIT`, `SKIP LOCKED` |
+| `clause.Associations` | "All relations" for `Preload`, `Omit`, `Select` |
+| `gorm.Expr`, `clause.Expr` ★ | A raw SQL piece with `?` |
+| `clause.Eq`, `Neq`, `Gt`, `Gte`, `Lt`, `Lte`, `IN`, `Like` | `WHERE` conditions with a quoted column name |
+| `clause.And`, `clause.Or`, `clause.Not` | Combining conditions |
+| `clause.Insert{Modifier: "IGNORE"}` | `INSERT IGNORE` (MySQL only) |
+
+## Models used
+
+The examples in this chapter use the structs below. `Name` in `Product` and `Category` has a unique index, because upsert needs a unique column. One category has many products (has many), and each product has one category (belongs to).
+
+```go
+type Category struct {
+	ID       uint
+	Name     string `gorm:"size:100;uniqueIndex"`
+	Products []Product
+}
+
+type Product struct {
+	ID         uint
+	Name       string `gorm:"size:100;uniqueIndex"`
+	Stock      int
+	Price      int64
+	CategoryID uint
+	Category   Category
+}
+
+type Job struct {
+	ID     uint
+	Status string
+}
+```
+
+## `db.Clauses`
+
+`db.Clauses(...)` attaches one or more clauses to a query. Clauses is a **condition** (see [Method Order](#gorm--urutan-method)), so it can go anywhere before the action (`Find`, `Create`, `Update`, ...).
+
+```go
+// input: id = product id (1)
+var p Product
+err := db.Clauses(clause.Locking{Strength: "UPDATE"}).First(&p, id).Error
+```
+
+```text
+MySQL:      SELECT * FROM `products` WHERE `products`.`id` = ? ORDER BY `products`.`id` LIMIT ? FOR UPDATE
+PostgreSQL: SELECT * FROM "products" WHERE "products"."id" = $1 ORDER BY "products"."id" LIMIT $2 FOR UPDATE
+```
+
+You can pass several clauses at once: `db.Clauses(a, b)`. That is the same as `db.Clauses(a).Clauses(b)`.
+
+Not every clause goes through `Clauses`. `clause.OrderByColumn` is passed to `Order`, conditions such as `clause.Eq` are passed to `Where`, and `clause.Associations` is passed to `Preload`, `Omit`, or `Select`. Each section below shows where its clause goes.
+
+## `clause.Column`
+
+`clause.Column` is a column name that **GORM quotes for you**: backticks on MySQL, double quotes on PostgreSQL. Its fields:
+
+- `Name`: the column name.
+- `Table`: the table name or alias in front of the column (optional).
+- `Raw: true`: write `Name` as is, without quotes.
+
+```go
+var products []Product
+
+// a column whose name is an SQL keyword
+err := db.Order(clause.OrderByColumn{Column: clause.Column{Name: "order"}, Desc: true}).Find(&products).Error
+
+// a column from an aliased table
+err = db.Table("products AS p").
+	Order(clause.OrderByColumn{Column: clause.Column{Table: "p", Name: "name"}}).
+	Find(&products).Error
+
+// the model table's primary key, without writing "products" and "id"
+err = db.Order(clause.OrderByColumn{
+	Column: clause.Column{Table: clause.CurrentTable, Name: clause.PrimaryKey},
+	Desc:   true,
+}).Find(&products).Error
+
+// an expression, not quoted
+err = db.Order(clause.OrderByColumn{Column: clause.Column{Name: "LENGTH(name)", Raw: true}}).Find(&products).Error
+```
+
+```text
+MySQL:
+SELECT * FROM `products` ORDER BY `order` DESC
+SELECT * FROM products AS p ORDER BY `p`.`name`
+SELECT * FROM `products` ORDER BY `products`.`id` DESC
+SELECT * FROM `products` ORDER BY LENGTH(name)
+
+PostgreSQL:
+SELECT * FROM "products" ORDER BY "order" DESC
+SELECT * FROM products AS p ORDER BY "p"."name"
+SELECT * FROM "products" ORDER BY "products"."id" DESC
+SELECT * FROM "products" ORDER BY LENGTH(name)
+```
+
+`clause.CurrentTable` is replaced with the model's table name, and `clause.PrimaryKey` with its primary key column. Both are handy in code shared by many models, such as a pagination scope.
+
+Why not write the string `"order"` yourself? MySQL reads double quotes as text, not as a column name, so the result is silently unsorted. `clause.Column` makes GORM write the right quotes for each database (see [MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
+
+`clause.Column` is also used inside other clauses: `Columns` in `OnConflict` and `Returning`, and `Column` in `OrderByColumn` and conditions.
+
+## `clause.OrderBy` and `clause.OrderByColumn`
+
+`clause.OrderByColumn` is one column for `ORDER BY`. Its fields:
+
+- `Column`: a `clause.Column`.
+- `Desc: true`: descending order.
+- `Reorder: true`: drop any `Order` added before it.
+
+`clause.OrderBy` holds several columns (`Columns`) or one free-form expression (`Expression`).
+
+```go
+// input: ids = the requested id order ([]uint{3, 1, 2})
+var products []Product
+
+// highest stock first, ties ordered by id
+err := db.Order(clause.OrderBy{Columns: []clause.OrderByColumn{
+	{Column: clause.Column{Name: "stock"}, Desc: true},
+	{Column: clause.Column{Name: "id"}},
+}}).Find(&products).Error
+
+// result order follows ids (MySQL)
+err = db.Where("id IN ?", ids).
+	Clauses(clause.OrderBy{Expression: clause.Expr{SQL: "FIELD(id,?)", Vars: []any{ids}, WithoutParentheses: true}}).
+	Find(&products).Error
+
+// Order("name") is dropped, only id is used
+err = db.Order("name").Order(clause.OrderByColumn{Column: clause.Column{Name: "id"}, Reorder: true}).Find(&products).Error
+```
+
+```text
+MySQL:
+SELECT * FROM `products` ORDER BY `stock` DESC,`id`
+SELECT * FROM `products` WHERE id IN (?,?,?) ORDER BY FIELD(id,?,?,?)
+SELECT * FROM `products` ORDER BY `id`
+```
+
+`FIELD()` exists only on MySQL. GORM still builds the same SQL for PostgreSQL, but PostgreSQL rejects it because the function does not exist. `WithoutParentheses: true` makes `ids` render as `?,?,?` instead of `(?,?,?)`.
+
+`Reorder` is useful in a scope or shared function that already adds an `Order`, when one query needs a different order.
+
+## `clause.OnConflict` (upsert)
+
+`clause.OnConflict` builds an **upsert**: insert, but if a row with the same unique value already exists, do something else. It is always paired with `Create`. Its fields:
+
+| Field | Meaning |
+| --- | --- |
+| `Columns` | The unique columns checked for a conflict. Required on PostgreSQL for `DoUpdates`, ignored on MySQL |
+| `DoUpdates` | The columns updated on conflict, given as `clause.AssignmentColumns` or `clause.Assignments` |
+| `DoNothing: true` | On conflict, do nothing (no error) |
+| `UpdateAll: true` | On conflict, update every column |
+| `Where` | Update only when the condition is true (PostgreSQL only) |
+| `OnConstraint` | Detect the conflict by constraint name (PostgreSQL only) |
+
+Upsert works only if the checked columns have a `PRIMARY KEY` or `UNIQUE`. Without one, the database cannot tell when a row "already exists".
+
+**Data:**
+
+`products`
+
+| id | name | stock | price |
+| --- | --- | --- | --- |
+| 1 | Kopi | 5 | 20000 |
+| 2 | Teh | 8 | 15000 |
+
+### `DoUpdates` with `clause.AssignmentColumns`
+
+`AssignmentColumns([]string{...})` means "set these columns to the values from the row being inserted".
+
+```go
+// input: name, stock, price = the new product ("Kopi", 20, 25000)
+p := Product{Name: name, Stock: stock, Price: price}
+err := db.Clauses(clause.OnConflict{
+	Columns:   []clause.Column{{Name: "name"}},               // if name conflicts...
+	DoUpdates: clause.AssignmentColumns([]string{"stock", "price"}), // ...overwrite stock and price
+}).Create(&p).Error
+```
+
+```text
+MySQL:
+INSERT INTO `products` (`name`,`stock`,`price`,`category_id`) VALUES (?,?,?,?)
+ON DUPLICATE KEY UPDATE `stock`=VALUES(`stock`),`price`=VALUES(`price`)
+
+PostgreSQL:
+INSERT INTO "products" ("name","stock","price","category_id") VALUES ($1,$2,$3,$4)
+ON CONFLICT ("name") DO UPDATE SET "stock"="excluded"."stock","price"="excluded"."price" RETURNING "id"
+```
+
+`VALUES(stock)` on MySQL and `excluded.stock` on PostgreSQL mean the same thing: the value from the row that failed to insert.
+
+**Result:** `products` after the query above:
+
+| id | name | stock | price |
+| --- | --- | --- | --- |
+| 1 | Kopi | 20 | 25000 |
+| 2 | Teh | 8 | 15000 |
+
+`Kopi` already exists, so no new row is added. Its stock and price are overwritten with the new values. With `name` set to `"Susu"`, a new row `(3, Susu, 20, 25000)` would be added.
+
+### `DoUpdates` with `clause.Assignments`
+
+`Assignments(map[string]any{...})` means "set these columns to values or formulas I write myself". It is usually combined with `gorm.Expr` to add to the old value instead of overwriting it.
+
+```go
+// input: name, stock, price = the new product ("Kopi", 20, 25000)
+p := Product{Name: name, Stock: stock, Price: price}
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{{Name: "name"}},
+	DoUpdates: clause.Assignments(map[string]any{
+		"stock": gorm.Expr("products.stock + ?", stock), // old stock + new stock
+	}),
+}).Create(&p).Error
+```
+
+```text
+MySQL:
+INSERT INTO `products` (`name`,`stock`,`price`,`category_id`) VALUES (?,?,?,?)
+ON DUPLICATE KEY UPDATE `stock`=products.stock + ?
+
+PostgreSQL:
+INSERT INTO "products" ("name","stock","price","category_id") VALUES ($1,$2,$3,$4)
+ON CONFLICT ("name") DO UPDATE SET "stock"=products.stock + $5 RETURNING "id"
+```
+
+**Result:** `products` after the query above, run on the starting data:
+
+| id | name | stock | price |
+| --- | --- | --- | --- |
+| 1 | Kopi | 25 | 20000 |
+| 2 | Teh | 8 | 15000 |
+
+`Kopi`'s stock goes from 5 to 25. Its price stays 20000 because `price` is not in `Assignments`.
+
+### `DoNothing`
+
+```go
+// input: name, stock, price = the new product ("Kopi", 20, 25000)
+p := Product{Name: name, Stock: stock, Price: price}
+res := db.Clauses(clause.OnConflict{
+	Columns:   []clause.Column{{Name: "name"}},
+	DoNothing: true,
+}).Create(&p)
+// res.RowsAffected: 1 if a new row was created, 0 if the name already exists
+```
+
+```text
+MySQL:      INSERT INTO `products` (...) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE `id`=`id`
+PostgreSQL: INSERT INTO "products" (...) VALUES ($1,$2,$3,$4) ON CONFLICT ("name") DO NOTHING RETURNING "id"
+```
+
+With the starting data, `Kopi` already exists, so nothing changes, there is no error, and `RowsAffected` is 0. MySQL has no "do nothing", so GORM uses the trick of setting `id` to its own value.
+
+### `UpdateAll`
+
+```go
+// input: name, stock, price = the new product ("Kopi", 20, 25000)
+p := Product{Name: name, Stock: stock, Price: price}
+err := db.Clauses(clause.OnConflict{UpdateAll: true}).Create(&p).Error
+```
+
+```text
+MySQL:
+INSERT INTO `products` (...) VALUES (?,?,?,?)
+ON DUPLICATE KEY UPDATE `name`=VALUES(`name`),`stock`=VALUES(`stock`),`price`=VALUES(`price`),`category_id`=VALUES(`category_id`)
+
+PostgreSQL:
+INSERT INTO "products" (...) VALUES ($1,$2,$3,$4)
+ON CONFLICT ("id") DO UPDATE SET "name"="excluded"."name","stock"="excluded"."stock","price"="excluded"."price","category_id"="excluded"."category_id" RETURNING "id"
+```
+
+Be careful on PostgreSQL. When `Columns` is empty, GORM uses the **primary key** (`ON CONFLICT ("id")`). A conflict on `name` is not caught, so the insert fails with a duplicate key error. For conflicts on another column, set `Columns` yourself: `clause.OnConflict{Columns: []clause.Column{{Name: "name"}}, UpdateAll: true}`. MySQL is not affected, because `ON DUPLICATE KEY` checks every unique key.
+
+### `Where` and `OnConstraint` (PostgreSQL only)
+
+```go
+// input: name, stock, price = the new product ("Kopi", 20, 25000)
+p := Product{Name: name, Stock: stock, Price: price}
+
+// update the price only if the new price is higher
+err := db.Clauses(clause.OnConflict{
+	Columns:   []clause.Column{{Name: "name"}},
+	DoUpdates: clause.AssignmentColumns([]string{"price"}),
+	Where:     clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "products.price < excluded.price"}}},
+}).Create(&p).Error
+
+// detect the conflict by constraint name, not column name
+err = db.Clauses(clause.OnConflict{OnConstraint: "idx_products_name", DoNothing: true}).Create(&p).Error
+```
+
+```text
+PostgreSQL:
+INSERT INTO "products" (...) VALUES ($1,$2,$3,$4)
+ON CONFLICT ("name") DO UPDATE SET "price"="excluded"."price" WHERE products.price < excluded.price RETURNING "id"
+INSERT INTO "products" (...) VALUES ($1,$2,$3,$4) ON CONFLICT ON CONSTRAINT idx_products_name DO NOTHING RETURNING "id"
+
+MySQL:
+INSERT INTO `products` (...) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE `price`=VALUES(`price`)
+INSERT INTO `products` (...) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE `id`=`id`
+```
+
+On MySQL, `Where` and `OnConstraint` are **dropped without an error**. So the price is updated even when it is lower. If you need a condition on MySQL, put it inside the formula, for example `clause.Assignments(map[string]any{"price": gorm.Expr("GREATEST(price, VALUES(price))")})`.
+
+Other things to remember:
+- `DoUpdates` without `Columns` on PostgreSQL produces `ON CONFLICT DO UPDATE SET ...`. PostgreSQL rejects it, because `DO UPDATE` must know which unique key to check.
+- An upsert on two unique columns is in [Tips & Tricks no. 27](#tips-sql--mengubah-data), and the MySQL vs PostgreSQL differences are covered in the [MySQL vs PostgreSQL chapter](#gorm--mysql-vs-postgresql).
+
+## `clause.Returning`
+
+`clause.Returning` adds `RETURNING` to an `UPDATE`, `DELETE`, or `INSERT`. The changed rows come straight back into the struct, with no extra `SELECT`.
+
+- `clause.Returning{}` with no columns means `RETURNING *` (all columns).
+- `clause.Returning{Columns: []clause.Column{{Name: "stock"}}}` returns only the `stock` column.
+
+**Data:**
+
+`products`
+
+| id | name | stock | price |
+| --- | --- | --- | --- |
+| 1 | Kopi | 8 | 20000 |
+| 2 | Teh | 0 | 15000 |
+| 3 | Susu | 0 | 18000 |
+
+```go
+// input: id, n = the product bought and the quantity (1 and 5)
+
+// reduce stock, the remaining stock goes straight into p.Stock
+var p Product
+res := db.Model(&p).
+	Clauses(clause.Returning{Columns: []clause.Column{{Name: "stock"}}}).
+	Where("id = ? AND stock >= ?", id, n).
+	Update("stock", gorm.Expr("stock - ?", n))
+
+// delete products that are out of stock, the deleted rows go into deleted
+var deleted []Product
+err := db.Clauses(clause.Returning{}).Where("stock = ?", 0).Delete(&deleted).Error
+```
+
+```text
+PostgreSQL:
+UPDATE "products" SET "stock"=stock - $1 WHERE id = $2 AND stock >= $3 RETURNING "stock"
+DELETE FROM "products" WHERE stock = $1 RETURNING *
+
+MySQL:
+UPDATE `products` SET `stock`=stock - ? WHERE id = ? AND stock >= ?
+DELETE FROM `products` WHERE stock = ?
+```
+
+**Result:** `deleted` after the second query (PostgreSQL):
+
+| id | name | stock | price |
+| --- | --- | --- | --- |
+| 2 | Teh | 0 | 15000 |
+| 3 | Susu | 0 | 18000 |
+
+The first query sets `p.Stock = 3` (8 - 5).
+
+Things to remember:
+- **MySQL has no `RETURNING`.** GORM drops it without an error, so `p` and `deleted` stay empty. On MySQL, read the data with a `SELECT` before the `DELETE`, or `SELECT` again after the `UPDATE`.
+- **`Create` on PostgreSQL already adds `RETURNING "id"`**, so `p.ID` is filled without `clause.Returning`. `db.Clauses(clause.Returning{}).Create(&p)` replaces it with `RETURNING *`, which helps when the database fills some columns (for example `DEFAULT now()`).
+
+More examples are in [Tips & Tricks no. 25, 26, and 29](#tips-sql--mengubah-data).
+
+## `clause.Locking`
+
+`clause.Locking` adds `FOR UPDATE` or `FOR SHARE` at the end of a `SELECT`. The rows read are locked until the transaction ends. Its fields:
+
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `Strength` | `"UPDATE"` | Lock for changing. Other transactions cannot change or lock this row |
+| | `"SHARE"` | Lock for reading. Other transactions may also read with `SHARE`, but cannot change it |
+| `Options` | `"NOWAIT"` | If the row is already locked, fail right away instead of waiting |
+| | `"SKIP LOCKED"` | Skip rows that are locked and take others |
+| `Table` | `clause.Table{Name: ...}` | Lock only this table when the query has a JOIN (`FOR UPDATE OF`) |
+
+**Locks must be used inside a transaction.** Without one, every query commits on its own (autocommit), so the lock is released as soon as the query ends.
+
+```go
+// input: id = product id (1); n = number of jobs to take (2)
+
+// inside db.Transaction(func(tx *gorm.DB) error { ... })
+var p Product
+err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&p, id).Error
+
+// fail right away if the row is locked
+err = tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "NOWAIT"}).First(&p, id).Error
+
+// queue worker: take n jobs that no other worker has locked
+var jobs []Job
+err = tx.Model(&Job{}).Where("status = ?", "PENDING").Order("id").Limit(n).
+	Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+	Find(&jobs).Error
+
+// JOIN categories, but lock only products
+var products []Product
+err = tx.Model(&Product{}).Joins("Category").
+	Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: clause.CurrentTable}}).
+	Find(&products).Error
+```
+
+```text
+PostgreSQL:
+SELECT * FROM "products" WHERE "products"."id" = $1 ORDER BY "products"."id" LIMIT $2 FOR UPDATE
+SELECT * FROM "products" WHERE "products"."id" = $1 ORDER BY "products"."id" LIMIT $2 FOR UPDATE NOWAIT
+SELECT * FROM "jobs" WHERE status = $1 ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED
+SELECT "products"."id", ... FROM "products" LEFT JOIN "categories" "Category" ON ... FOR UPDATE OF "products"
+```
+
+MySQL produces the same SQL with backticks. `FOR SHARE`, `NOWAIT`, `SKIP LOCKED`, and `OF` need MySQL 8.0 or later.
+
+**Data:**
+
+`jobs`
+
+| id | status |
+| --- | --- |
+| 1 | PENDING |
+| 2 | PENDING |
+| 3 | PENDING |
+| 4 | PENDING |
+| 5 | PENDING |
+
+**Result:** two workers run the `SKIP LOCKED` query above at the same time, with `n = 2`:
+
+| worker | ids it gets |
+| --- | --- |
+| A | 1, 2 |
+| B | 3, 4 |
+
+Worker A locks jobs 1 and 2. Worker B skips them, so it gets jobs 3 and 4, and no job is processed twice. Without `SKIP LOCKED`, worker B waits until A's transaction ends, and then still gets jobs 1 and 2 if their status was not changed.
+
+Transactions are explained in the [Transaction chapter](#gorm--transaction).
+
+## `clause.Associations`
+
+`clause.Associations` means "every relation field of the model". Its value is just a marker (the string `"~~~as~~~"`), not a field name. It is used in three places:
+
+```go
+// input: p = a new product with its Category field filled; c = the category to delete
+
+// load products together with all their relations (here: Category)
+var products []Product
+err := db.Preload(clause.Associations).Find(&products).Error
+
+// save only the product, its category is not saved
+err = db.Omit(clause.Associations).Create(&p).Error
+
+// delete a category together with all its products (has many relation)
+err = db.Select(clause.Associations).Delete(&c).Error
+```
+
+- **`Preload(clause.Associations)`** loads every relation **one level deep**. Relations of relations (for example `Category.Products`) are not loaded. For those, write the name yourself: `Preload("Category.Products")`.
+- **`Omit(clause.Associations)`**: by default, `Create(&p)` also inserts `p.Category` when that field is filled (and skips it if the category already exists). `Omit` prevents that, so only `products` is inserted.
+- **`Select(clause.Associations).Delete(...)`** deletes has one and has many relations, and the rows in many2many join tables. Belongs to relations are not deleted: `db.Select(clause.Associations).Delete(&p)` deletes only the product, and its category stays.
+
+Relations are explained in the [Relations chapter](#gorm--relasi) and [Preload & Joins](#gorm--preload-joins).
+
+## `gorm.Expr` and `clause.Expr`
+
+`gorm.Expr("...", values...)` is a raw SQL piece with `?` placeholders. It returns a `clause.Expr`, so these two are the same:
+
+```go
+// input: id, n = product id and the stock to add (1 and 5)
+err := db.Model(&Product{}).Where("id = ?", id).Update("stock", gorm.Expr("stock + ?", n)).Error
+err = db.Model(&Product{}).Where("id = ?", id).Update("stock", clause.Expr{SQL: "stock + ?", Vars: []any{n}}).Error
+```
+
+```text
+MySQL:      UPDATE `products` SET `stock`=stock + ? WHERE id = ?
+PostgreSQL: UPDATE "products" SET "stock"=stock + $1 WHERE id = $2
+```
+
+Without `gorm.Expr`, `Update("stock", "stock + 5")` stores the **text** `"stock + 5"`, not the computed value. Use `gorm.Expr` when the value must be computed by the database: in `Update`, in `clause.Assignments`, or in `OnConflict`'s `Where`.
+
+Write `clause.Expr` directly when you need an extra field, such as `WithoutParentheses: true` (see the `FIELD` example in the `clause.OrderBy` section). Otherwise `gorm.Expr` is shorter.
+
+## Conditions: `clause.Eq`, `clause.Or`, and more
+
+Besides strings, `Where` also accepts conditions from the `clause` package. GORM quotes their column names.
+
+| Condition | SQL |
+| --- | --- |
+| `clause.Eq{Column: "name", Value: v}` | `` `name` = ? `` (or `IS NULL` when `v` is `nil`) |
+| `clause.Neq{...}` | `` `name` <> ? `` |
+| `clause.Gt`, `Gte`, `Lt`, `Lte` | `>`, `>=`, `<`, `<=` |
+| `clause.IN{Column: "id", Values: []any{...}}` | `` `id` IN (?,?,?) `` |
+| `clause.Like{Column: "name", Value: "%kopi%"}` | `` `name` LIKE ? `` |
+| `clause.And(a, b)`, `clause.Or(a, b)`, `clause.Not(a)` | `a AND b`, `(a OR b)`, the opposite of `a` |
+
+```go
+// input: minStock, maxPrice = stock and price limits (10 and 25000)
+var products []Product
+err := db.Where(clause.Gt{Column: "stock", Value: minStock}).
+	Where(clause.Lte{Column: "price", Value: maxPrice}).
+	Find(&products).Error
+
+// low stock OR price not set
+err = db.Where(clause.Or(
+	clause.Lt{Column: "stock", Value: minStock},
+	clause.Eq{Column: "price", Value: 0},
+)).Find(&products).Error
+
+// products without a category
+err = db.Where(clause.Eq{Column: "category_id", Value: nil}).Find(&products).Error
+```
+
+```text
+MySQL:
+SELECT * FROM `products` WHERE `stock` > ? AND `price` <= ?
+SELECT * FROM `products` WHERE (`stock` < ? OR `price` = ?)
+SELECT * FROM `products` WHERE `category_id` IS NULL
+
+PostgreSQL:
+SELECT * FROM "products" WHERE "stock" > $1 AND "price" <= $2
+SELECT * FROM "products" WHERE ("stock" < $1 OR "price" = $2)
+SELECT * FROM "products" WHERE "category_id" IS NULL
+```
+
+For ordinary queries, `Where("stock > ?", minStock)` is easier to read. `clause` conditions help when **the column name is in a variable**, for example dynamic filters from a query string:
+
+```go
+// input: filters = columns and values to filter on (map[string]any{"category_id": 1, "stock": 0})
+//        allowed = columns that may be filtered ([]string{"category_id", "stock"})
+var products []Product
+var conds []clause.Expression
+for _, col := range allowed {
+	if v, ok := filters[col]; ok {
+		conds = append(conds, clause.Eq{Column: col, Value: v})
+	}
+}
+err := db.Where(clause.And(conds...)).Find(&products).Error
+```
+
+```text
+MySQL:      SELECT * FROM `products` WHERE `category_id` = ? AND `stock` = ?
+PostgreSQL: SELECT * FROM "products" WHERE "category_id" = $1 AND "stock" = $2
+```
+
+Column names must still be checked against the `allowed` list. GORM only quotes the column name. It does not check whether the column may be used. Unchecked column names from user input are still dangerous.
+
+## `clause.Insert` (INSERT IGNORE)
+
+`clause.Insert{Modifier: "IGNORE"}` produces `INSERT IGNORE`. This is **MySQL only**: rows that conflict with a unique key are skipped without an error.
+
+```go
+// input: name, stock, price = the new product ("Kopi", 20, 25000)
+p := Product{Name: name, Stock: stock, Price: price}
+err := db.Clauses(clause.Insert{Modifier: "IGNORE"}).Create(&p).Error
+```
+
+```text
+MySQL:      INSERT IGNORE INTO `products` (`name`,`stock`,`price`,`category_id`) VALUES (?,?,?,?)
+PostgreSQL: INSERT IGNORE INTO "products" (...) VALUES ($1,$2,$3,$4) RETURNING "id"   -- error, not valid
+```
+
+GORM still writes `IGNORE` for PostgreSQL, and PostgreSQL rejects it. `INSERT IGNORE` also turns other errors into warnings, for example text that is too long gets silently truncated. `clause.OnConflict{DoNothing: true}` is safer and works on both databases.
+
+## Clauses that already have a method
+
+The `clause` package also has `clause.Where`, `clause.Limit`, `clause.Select`, `clause.GroupBy`, `clause.From`, and `clause.Join`. These are the building blocks GORM uses behind the regular methods. `db.Clauses(clause.Limit{Limit: &n})` builds the same SQL as `db.Limit(n)`, and `db.Clauses(clause.Where{Exprs: ...})` is the same as `db.Where(...)`. Just use the methods.
+
+## Common mistakes
+
+- **Forgetting the import** `gorm.io/gorm/clause`. The package is named `clause`, it is not part of `gorm`.
+- **`clause.Locking` outside a transaction.** The lock is released when the query ends, so it protects nothing.
+- **`DoUpdates` without `Columns` on PostgreSQL.** PostgreSQL rejects the query.
+- **`UpdateAll` on PostgreSQL** only catches primary key conflicts.
+- **Relying on `Returning`, `OnConflict.Where`, or `OnConstraint` on MySQL.** All three are dropped without an error.
+- **`INSERT IGNORE` or `FIELD()` on PostgreSQL.** Both exist only on MySQL.
+- **Writing `"order"` with double quotes in a string.** Use `clause.Column{Name: "order"}` so the quotes are right on both databases.

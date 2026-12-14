@@ -32,7 +32,7 @@ Contoh memakai tabel `merchants`, `customers`, `payments`, `users`, `orders`, `o
 
 ## Model GORM (PostgreSQL)
 
-Semua contoh GORM memakai struct di bawah ini, dan `db` adalah `*gorm.DB` yang sudah terhubung ke PostgreSQL (cara koneksinya ada di bab GORM "Koneksi"). Nama tabel ditebak GORM dari nama struct, misalnya `Payment` → `payments`. Contoh yang memakai `clause` butuh import `gorm.io/gorm/clause`.
+Semua contoh GORM memakai struct di bawah ini, dan `db` adalah `*gorm.DB` yang sudah terhubung ke PostgreSQL (cara koneksinya ada di bab GORM "Koneksi"). Nama tabel ditebak GORM dari nama struct, misalnya `Payment` → `payments`. Contoh yang memakai `clause` butuh import `gorm.io/gorm/clause`. Semua keyword `clause` yang dipakai di sini (`OnConflict`, `Returning`, `Locking`, dan lainnya) dijelaskan di [bab GORM Clause](#gorm--clause).
 
 ```go
 type Merchant struct {

@@ -173,7 +173,7 @@ err = db.Clauses(clause.Returning{}).
 	Delete(&emails).Error
 ```
 
-On PostgreSQL, `db.Create` adds `RETURNING "id"` by itself, so there is no need for `clause.Returning`. The empty `Status` field is filled with `PENDING` from the `default` tag. The only difference is `ordered_at`: the SQL uses `NOW()` (the database's clock), while GORM sends `time.Now()` (the application's clock). `clause.Returning{}` without columns means `RETURNING *`. On MySQL, GORM ignores `clause.Returning` (see the [GORM MySQL vs PostgreSQL chapter](#gorm--mysql-vs-postgresql)).
+On PostgreSQL, `db.Create` adds `RETURNING "id"` by itself, so there is no need for `clause.Returning`. The empty `Status` field is filled with `PENDING` from the `default` tag. The only difference is `ordered_at`: the SQL uses `NOW()` (the database's clock), while GORM sends `time.Now()` (the application's clock). `clause.Returning{}` without columns means `RETURNING *`. On MySQL, GORM ignores `clause.Returning` (see the [GORM MySQL vs PostgreSQL chapter](#gorm--mysql-vs-postgresql)). `clause.Locking` with `SKIP LOCKED` is explained in the [GORM Clause chapter](#gorm--clause).
 
 **Result:** what example 2 returns (the deleted rows):
 

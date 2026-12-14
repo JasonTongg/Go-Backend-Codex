@@ -618,5 +618,20 @@
 "en",
 "what is gorm pluck for",
 "gorm/query"
+],
+[
+"id",
+"clause onconflict gorm buat apa",
+"gorm/clause"
+],
+[
+"en",
+"what is gorm clause returning",
+"gorm/clause"
+],
+[
+"id",
+"clause locking skip locked di gorm",
+"gorm/clause"
 ]
 ]
