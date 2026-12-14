@@ -61,7 +61,7 @@ func MonthlyTotals(db *gorm.DB, year int) ([]MonthTotal, error) {
 	var rows []MonthTotal
 	err := db.Model(&Payment{}).
 		Select("date_trunc('month', created_at) AS month, SUM(amount) AS total").
-		Where("status = ? AND created_at >= ? AND created_at < ?", PaymentSuccess, start, end).
+		Where("status = ? AND created_at >= ? AND created_at < ?", PaymentSuccess, start, end). // PaymentSuccess = "success"
 		Group("month").
 		Order("month").
 		Scan(&rows).Error
@@ -160,7 +160,7 @@ func DailyRevenue(db *gorm.DB, from, to string) ([]DayRevenue, error) {
 		       ON p.created_at >= d AND p.created_at < d + INTERVAL '1 day'
 		      AND p.status = ?
 		GROUP BY d
-		ORDER BY d`, from, to, PaymentSuccess).Scan(&days).Error
+		ORDER BY d`, from, to, PaymentSuccess).Scan(&days).Error // PaymentSuccess = "success"
 	return days, err
 }
 

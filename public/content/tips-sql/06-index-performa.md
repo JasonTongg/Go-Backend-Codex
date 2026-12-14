@@ -71,7 +71,7 @@ func MerchantPaymentsSince(db *gorm.DB, merchantID int64, status string, since t
 	return payments, err
 }
 
-// contoh: MerchantPaymentsSince(db, 1, PaymentSuccess, time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local))
+// contoh: MerchantPaymentsSince(db, 1, PaymentSuccess, time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local)) (PaymentSuccess = "success")
 ```
 
 `priority` menentukan urutan kolom di index (1 = kolom pertama). Di PostgreSQL, GORM membuat field `string` sebagai kolom `text`, dan kolom `text` bisa langsung dijadikan index, jadi tidak perlu tag `size`.

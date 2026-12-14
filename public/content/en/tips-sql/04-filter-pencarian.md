@@ -67,7 +67,7 @@ err = db.Model(&Customer{}).
 	Where("EXISTS (?)",
 		db.Table("payments p").
 			Select("1").
-			Where("p.customer_id = customers.id AND p.status = ?", PaymentSuccess),
+			Where("p.customer_id = customers.id AND p.status = ?", PaymentSuccess), // PaymentSuccess = "success"
 	).
 	Pluck("name", &names).Error
 ```
@@ -350,7 +350,7 @@ func OrdersByStatus(db *gorm.DB, status string) ([]Order, error) {
 	return orders, err
 }
 
-// example: OrdersByStatus(db, OrderPaid) is the same as the SQL above
+// example: OrdersByStatus(db, OrderPaid) is the same as the SQL above (OrderPaid = "PAID")
 ```
 
 Pass values with `?`, do not write them into the string. GORM sends them as values, separate from the query, so this quote problem cannot happen. Writing `db.Where("status = \"PAID\"")` still fails with `column "PAID" does not exist`. Notice also that GORM itself writes the table name to match the dialect: `FROM "orders"` for PostgreSQL, and `` FROM `orders` `` for MySQL.

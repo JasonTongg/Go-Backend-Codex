@@ -193,7 +193,7 @@ var users []UserPaid
 err := db.Table("users u").
 	Select("u.name, COUNT(o.id) AS paid_orders").
 	// the status filter goes inside the Joins string (the ON part), not in Where
-	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", OrderPaid).
+	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", OrderPaid). // OrderPaid = "PAID"
 	Group("u.id, u.name").
 	Order("u.id").
 	Scan(&users).Error
@@ -208,11 +208,13 @@ err = db.Table("products pr").
 	Select("pr.name, COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN od.quantity END), 0) AS sold").
 	Joins("LEFT JOIN order_details od ON od.product_id = pr.id"). // every product still appears
 	// only pair PAID orders
-	Joins("LEFT JOIN orders o ON o.id = od.order_id AND o.status = ?", OrderPaid).
+	Joins("LEFT JOIN orders o ON o.id = od.order_id AND o.status = ?", OrderPaid). // OrderPaid = "PAID"
 	Group("pr.id, pr.name").
 	Order("pr.id").
 	Scan(&products).Error
 ```
+
+`OrderPaid` is a constant holding the text `"PAID"`, defined in the [Introduction page](#tips-sql--pengantar) so it is not mistyped in many places. So `o.status = ?` with the value `OrderPaid` is the same as `o.status = 'PAID'` in SQL.
 
 Do not move this filter to `.Where("o.status = ?", OrderPaid)`. GORM puts it in `WHERE`, and users without a PAID order disappear from the result (the reason is explained below the result table).
 

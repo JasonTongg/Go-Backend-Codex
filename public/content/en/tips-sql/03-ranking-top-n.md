@@ -201,7 +201,7 @@ err := db.Raw(`SELECT m.id, m.name, SUM(p.amount) AS total
 	WHERE p.status = ?
 	GROUP BY m.id, m.name
 	ORDER BY total DESC
-	FETCH FIRST 1 ROWS WITH TIES`, PaymentSuccess).Scan(&top).Error
+	FETCH FIRST 1 ROWS WITH TIES`, PaymentSuccess).Scan(&top).Error // PaymentSuccess = "success"
 ```
 
 Avoid `.Order("total DESC").Limit(1)` or `First` here. Both produce `LIMIT 1`, so tied merchants get cut off.
@@ -455,7 +455,7 @@ err := db.Raw(`SELECT id, user_id, ordered_at, total_amount,
 	FROM orders
 	WHERE status = ?
 	WINDOW w AS (PARTITION BY user_id ORDER BY ordered_at, id)
-	ORDER BY user_id, ordered_at, id`, OrderPaid).Scan(&rows).Error
+	ORDER BY user_id, ordered_at, id`, OrderPaid).Scan(&rows).Error // OrderPaid = "PAID"
 ```
 
 **Result:** (order 3 is left out because it is still `PENDING`; the `ordered_at` column is not shown)

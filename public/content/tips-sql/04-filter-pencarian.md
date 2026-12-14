@@ -67,7 +67,7 @@ err = db.Model(&Customer{}).
 	Where("EXISTS (?)",
 		db.Table("payments p").
 			Select("1").
-			Where("p.customer_id = customers.id AND p.status = ?", PaymentSuccess),
+			Where("p.customer_id = customers.id AND p.status = ?", PaymentSuccess), // PaymentSuccess = "success"
 	).
 	Pluck("name", &names).Error
 ```
@@ -350,7 +350,7 @@ func OrdersByStatus(db *gorm.DB, status string) ([]Order, error) {
 	return orders, err
 }
 
-// contoh: OrdersByStatus(db, OrderPaid) sama dengan SQL di atas
+// contoh: OrdersByStatus(db, OrderPaid) sama dengan SQL di atas (OrderPaid = "PAID")
 ```
 
 Kirim nilai lewat `?`, jangan ditulis langsung di string. GORM mengirimnya sebagai nilai, terpisah dari query, jadi masalah tanda kutip ini tidak terjadi. Menulis `db.Where("status = \"PAID\"")` tetap error `column "PAID" does not exist`. Perhatikan juga bahwa GORM sendiri menulis nama tabel sesuai dialek: `FROM "orders"` untuk PostgreSQL, dan `` FROM `orders` `` untuk MySQL.

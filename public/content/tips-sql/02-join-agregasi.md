@@ -193,7 +193,7 @@ var users []UserPaid
 err := db.Table("users u").
 	Select("u.name, COUNT(o.id) AS paid_orders").
 	// filter status ikut di string Joins (bagian ON), bukan di Where
-	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", OrderPaid).
+	Joins("LEFT JOIN orders o ON o.user_id = u.id AND o.status = ?", OrderPaid). // OrderPaid = "PAID"
 	Group("u.id, u.name").
 	Order("u.id").
 	Scan(&users).Error
@@ -208,11 +208,13 @@ err = db.Table("products pr").
 	Select("pr.name, COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN od.quantity END), 0) AS sold").
 	Joins("LEFT JOIN order_details od ON od.product_id = pr.id"). // semua produk tetap muncul
 	// hanya pasangkan order PAID
-	Joins("LEFT JOIN orders o ON o.id = od.order_id AND o.status = ?", OrderPaid).
+	Joins("LEFT JOIN orders o ON o.id = od.order_id AND o.status = ?", OrderPaid). // OrderPaid = "PAID"
 	Group("pr.id, pr.name").
 	Order("pr.id").
 	Scan(&products).Error
 ```
+
+`OrderPaid` adalah konstanta berisi teks `"PAID"`, dibuat di [bab Pengantar](#tips-sql--pengantar) supaya tidak salah ketik di banyak tempat. Jadi `o.status = ?` dengan nilai `OrderPaid` sama dengan `o.status = 'PAID'` di SQL.
 
 Jangan pindahkan filter ini ke `.Where("o.status = ?", OrderPaid)`. GORM menaruhnya di `WHERE`, dan user tanpa order PAID hilang dari hasil (alasannya dijelaskan di bawah tabel hasil).
 
