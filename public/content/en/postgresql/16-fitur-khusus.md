@@ -263,7 +263,7 @@ ORDER BY category, price DESC;  -- most expensive first, so that one is kept
 - **If ties are possible**, add a tie-breaker, for example `ORDER BY customer_id, created_at DESC, id DESC`, so the result is always the same.
 - **Only one row per group.** For "the last 3 payments per customer", use `ROW_NUMBER()` (the Window Functions chapter) or `LATERAL ... LIMIT 3` (the `LATERAL` section of this chapter).
 
-MySQL has no `DISTINCT ON`. There, this case is written with `ROW_NUMBER()` + a subquery, so it is much longer. The GORM version is in the Query Tips & Tricks chapter, trick 5.
+MySQL has no `DISTINCT ON`. There, this case is written with `ROW_NUMBER()` + a subquery, so it is much longer. A full example with MySQL, PostgreSQL, and GORM solutions is in [SQL Tips & Tricks](#tips-sql--ranking-top-n), trick 11.
 
 ## `date_trunc` from zero
 
@@ -342,10 +342,10 @@ If you change `'month'` to `'day'`, every date becomes its own group. Change it 
 
 1. **Group with `date_trunc`, not `to_char`.** The `date_trunc` result is a time, so it always sorts correctly. `to_char(created_at, 'Mon YYYY')` gives text, which sorts like a dictionary, so `Apr 2026` comes before `Mar 2026`.
 2. **Don't use `date_trunc` in `WHERE` to filter.** `WHERE date_trunc('month', created_at) = '2026-03-01'` stops the index on `created_at` from being used. Write the range directly: `WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'`.
-3. **Months with no data will not show up.** If empty months must still appear with 0, combine it with `generate_series` (see the Query Tips & Tricks chapter, trick 13).
+3. **Months with no data will not show up.** If empty months must still appear with 0, combine it with `generate_series` (see [SQL Tips & Tricks](#tips-sql--laporan-tanggal), trick 19).
 4. **A `timestamptz` column is cut using the session time zone.** "Start of day" in Jakarta is not the same as "start of day" in UTC. If you need a specific zone, pass it as the third argument: `date_trunc('day', created_at, 'Asia/Jakarta')`.
 
-MySQL has no `date_trunc`. The equivalent is `DATE_FORMAT(created_at, '%Y-%m-01')` for the start of the month, or `DATE(created_at)` for the start of the day. The GORM version of the monthly total example is in the Query Tips & Tricks chapter, trick 14.
+MySQL has no `date_trunc`. The equivalent is `DATE_FORMAT(created_at, '%Y-%m-01')` for the start of the month, or `DATE(created_at)` for the start of the day. The monthly total example with MySQL, PostgreSQL, and GORM solutions is in [SQL Tips & Tricks](#tips-sql--laporan-tanggal), trick 18.
 
 ## Adding a constraint to a big table without a long lock (advanced)
 

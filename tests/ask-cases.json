@@ -563,5 +563,40 @@
 "en",
 "partial index",
 "postgresql/fitur-khusus"
+],
+[
+"id",
+"left join count nol",
+"tips-sql/join-agregasi"
+],
+[
+"id",
+"keyset pagination",
+"tips-sql/index-performa"
+],
+[
+"id",
+"hapus data duplikat sisakan satu",
+"tips-sql/mengubah-data"
+],
+[
+"id",
+"nilai tertinggi kedua",
+"tips-sql/ranking-top-n"
+],
+[
+"en",
+"left join count zero",
+"tips-sql/join-agregasi"
+],
+[
+"en",
+"delete duplicate rows keep one",
+"tips-sql/mengubah-data"
+],
+[
+"en",
+"second highest value",
+"tips-sql/ranking-top-n"
 ]
 ]

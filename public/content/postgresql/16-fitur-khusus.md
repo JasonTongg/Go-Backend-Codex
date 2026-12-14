@@ -263,7 +263,7 @@ ORDER BY category, price DESC;  -- termahal di atas, jadi itu yang diambil
 - **Kalau bisa seri**, tambahkan kolom penentu, misalnya `ORDER BY customer_id, created_at DESC, id DESC`, supaya hasilnya selalu sama.
 - **Hanya satu baris per kelompok.** Untuk "3 payment terakhir per customer", pakai `ROW_NUMBER()` (bab Window Function) atau `LATERAL ... LIMIT 3` (bagian `LATERAL` di bab ini).
 
-Di MySQL, `DISTINCT ON` tidak ada. Kasus ini ditulis dengan `ROW_NUMBER()` + subquery, jadi jauh lebih panjang. Versi GORM-nya ada di bab Tips & Trik Query, trik 5.
+Di MySQL, `DISTINCT ON` tidak ada. Kasus ini ditulis dengan `ROW_NUMBER()` + subquery, jadi jauh lebih panjang. Contoh lengkap dengan solusi MySQL, PostgreSQL, dan GORM ada di [Tips & Trik SQL](#tips-sql--ranking-top-n), trik 11.
 
 ## `date_trunc` dari nol
 
@@ -342,10 +342,10 @@ Kalau `'month'` diganti `'day'`, setiap tanggal jadi kelompok sendiri. Kalau dig
 
 1. **Kelompokkan pakai `date_trunc`, bukan `to_char`.** Hasil `date_trunc` adalah waktu, jadi urutannya pasti benar. Hasil `to_char(created_at, 'Mon YYYY')` adalah teks, jadi diurutkan seperti kamus dan `Apr 2026` muncul sebelum `Mar 2026`.
 2. **Jangan pakai `date_trunc` di `WHERE` untuk memfilter.** `WHERE date_trunc('month', created_at) = '2026-03-01'` membuat index di `created_at` tidak terpakai. Tulis rentangnya langsung: `WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'`.
-3. **Bulan yang tidak punya data tidak akan muncul.** Kalau bulan kosong tetap harus tampil dengan 0, gabungkan dengan `generate_series` (lihat bab Tips & Trik Query, trik 13).
+3. **Bulan yang tidak punya data tidak akan muncul.** Kalau bulan kosong tetap harus tampil dengan 0, gabungkan dengan `generate_series` (lihat [Tips & Trik SQL](#tips-sql--laporan-tanggal), trik 19).
 4. **Kolom `timestamptz` dipotong sesuai zona waktu sesi.** "Awal hari" di Jakarta berbeda dengan "awal hari" di UTC. Kalau perlu zona tertentu, tulis zonanya sebagai argumen ketiga: `date_trunc('day', created_at, 'Asia/Jakarta')`.
 
-MySQL tidak punya `date_trunc`. Padanannya `DATE_FORMAT(created_at, '%Y-%m-01')` untuk awal bulan, atau `DATE(created_at)` untuk awal hari. Versi GORM dari contoh total per bulan ada di bab Tips & Trik Query, trik 14.
+MySQL tidak punya `date_trunc`. Padanannya `DATE_FORMAT(created_at, '%Y-%m-01')` untuk awal bulan, atau `DATE(created_at)` untuk awal hari. Contoh total per bulan dengan solusi MySQL, PostgreSQL, dan GORM ada di [Tips & Trik SQL](#tips-sql--laporan-tanggal), trik 18.
 
 ## Menambah constraint di tabel besar tanpa mengunci lama (lanjutan)
 

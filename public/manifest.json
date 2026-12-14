@@ -814,8 +814,8 @@
       "lang": "database",
       "color": "#c6e77b",
       "colorInk": "#5a7a10",
-      "summary": "Panduan umum MySQL 8: database dan tipe data, DDL, CRUD, select dan fungsi bawaan, aggregate, constraint dan index, relasi dan join, subquery, CTE, window function, JSON, transaksi dan locking, view, stored procedure dan function, trigger dan event, user dan EXPLAIN, tips dan trik query dari latihan soal, serta cheat sheet.",
-      "short": "SQL lengkap dengan MySQL 8, dari CRUD sampai window function, transaksi, dan trik query.",
+      "summary": "Panduan umum MySQL 8: database dan tipe data, DDL, CRUD, select dan fungsi bawaan, aggregate, constraint dan index, relasi dan join, subquery, CTE, window function, JSON, transaksi dan locking, view, stored procedure dan function, trigger dan event, user dan EXPLAIN, serta cheat sheet.",
+      "short": "SQL lengkap dengan MySQL 8, dari CRUD sampai window function dan transaksi.",
       "pages": [
         {
           "id": "pengantar",
@@ -908,21 +908,15 @@
           "file_en": "content/en/mysql/15-user-explain.md"
         },
         {
-          "id": "tips-trik",
-          "title": "Tips & Trik Query",
-          "file": "content/mysql/16-tips-trik.md",
-          "file_en": "content/en/mysql/16-tips-trik.md"
-        },
-        {
           "id": "cheat-sheet",
           "title": "Cheat Sheet",
-          "file": "content/mysql/17-cheat-sheet.md",
-          "file_en": "content/en/mysql/17-cheat-sheet.md"
+          "file": "content/mysql/16-cheat-sheet.md",
+          "file_en": "content/en/mysql/16-cheat-sheet.md"
         }
       ],
       "en": {
-        "short": "Complete SQL with MySQL 8, from CRUD to window functions, transactions, and query tricks.",
-        "summary": "A general guide to MySQL 8: databases and data types, DDL, CRUD, select and built-in functions, aggregates, constraints and indexes, relations and joins, subqueries, CTEs, window functions, JSON, transactions and locking, views, stored procedures and functions, triggers and events, users and EXPLAIN, query tips and tricks from practice exercises, and a cheat sheet.",
+        "short": "Complete SQL with MySQL 8, from CRUD to window functions and transactions.",
+        "summary": "A general guide to MySQL 8: databases and data types, DDL, CRUD, select and built-in functions, aggregates, constraints and indexes, relations and joins, subqueries, CTEs, window functions, JSON, transactions and locking, views, stored procedures and functions, triggers and events, users and EXPLAIN, and a cheat sheet.",
         "titles": {
           "pengantar": "Introduction, Databases & Data Types",
           "tabel": "Creating & Altering Tables",
@@ -939,7 +933,6 @@
           "view-procedure-function": "Views, Stored Procedures & Functions",
           "trigger-event": "Triggers & Events",
           "user-explain": "Users, Privileges & EXPLAIN",
-          "tips-trik": "Query Tips & Tricks",
           "cheat-sheet": "Cheat Sheet"
         }
       }
@@ -950,7 +943,7 @@
       "lang": "database",
       "color": "#b8c2d6",
       "colorInk": "#475a7d",
-      "summary": "Panduan umum PostgreSQL 16–18 dengan susunan yang sama seperti catatan MySQL, plus perbedaannya: schema dan psql, identity dan sequence, RETURNING dan ON CONFLICT, ILIKE dan DISTINCT ON, FILTER, index GIN/partial/expression dan fulltext, LATERAL dan array, generate_series dan writable CTE, JSONB, MVCC dan locking, PL/pgSQL, trigger dan pg_cron, role dan pg_hba.conf, EXPLAIN, bab khusus fitur yang hanya ada di PostgreSQL, tips dan trik, serta tabel perbandingan MySQL vs PostgreSQL.",
+      "summary": "Panduan umum PostgreSQL 16–18 dengan susunan yang sama seperti catatan MySQL, plus perbedaannya: schema dan psql, identity dan sequence, RETURNING dan ON CONFLICT, ILIKE dan DISTINCT ON, FILTER, index GIN/partial/expression dan fulltext, LATERAL dan array, generate_series dan writable CTE, JSONB, MVCC dan locking, PL/pgSQL, trigger dan pg_cron, role dan pg_hba.conf, EXPLAIN, bab khusus fitur yang hanya ada di PostgreSQL, serta tabel perbandingan MySQL vs PostgreSQL.",
       "short": "SQL dengan PostgreSQL: materi yang sama dengan MySQL, plus semua perbedaan syntax dan fiturnya.",
       "pages": [
         {
@@ -1050,21 +1043,15 @@
           "file_en": "content/en/postgresql/16-fitur-khusus.md"
         },
         {
-          "id": "tips-trik",
-          "title": "Tips & Trik Query",
-          "file": "content/postgresql/17-tips-trik.md",
-          "file_en": "content/en/postgresql/17-tips-trik.md"
-        },
-        {
           "id": "mysql-vs-cheat-sheet",
           "title": "MySQL vs PostgreSQL & Cheat Sheet",
-          "file": "content/postgresql/18-mysql-vs-cheat-sheet.md",
-          "file_en": "content/en/postgresql/18-mysql-vs-cheat-sheet.md"
+          "file": "content/postgresql/17-mysql-vs-cheat-sheet.md",
+          "file_en": "content/en/postgresql/17-mysql-vs-cheat-sheet.md"
         }
       ],
       "en": {
         "short": "SQL with PostgreSQL: the same topics as MySQL, plus every syntax and feature difference.",
-        "summary": "A general guide to PostgreSQL 16–18 laid out like the MySQL notes, plus the differences: schemas and psql, identity and sequences, RETURNING and ON CONFLICT, ILIKE and DISTINCT ON, FILTER, GIN/partial/expression indexes and full-text search, LATERAL and arrays, generate_series and writable CTEs, JSONB, MVCC and locking, PL/pgSQL, triggers and pg_cron, roles and pg_hba.conf, EXPLAIN, a chapter of PostgreSQL-only features, tips and tricks, and a MySQL vs PostgreSQL comparison table.",
+        "summary": "A general guide to PostgreSQL 16–18 laid out like the MySQL notes, plus the differences: schemas and psql, identity and sequences, RETURNING and ON CONFLICT, ILIKE and DISTINCT ON, FILTER, GIN/partial/expression indexes and full-text search, LATERAL and arrays, generate_series and writable CTEs, JSONB, MVCC and locking, PL/pgSQL, triggers and pg_cron, roles and pg_hba.conf, EXPLAIN, a chapter of PostgreSQL-only features, and a MySQL vs PostgreSQL comparison table.",
         "titles": {
           "pengantar": "Introduction, Schemas & Data Types",
           "tabel": "Creating & Altering Tables",
@@ -1082,10 +1069,83 @@
           "trigger-jadwal": "Triggers & Scheduled Jobs",
           "role-explain": "Roles, pg_hba.conf & EXPLAIN",
           "fitur-khusus": "PostgreSQL-Only Features",
-          "tips-trik": "Query Tips & Tricks",
           "mysql-vs-cheat-sheet": "MySQL vs PostgreSQL & Cheat Sheet"
         }
       }
+    },
+    {
+      "id": "tips-sql",
+      "title": "Tips & Trik SQL",
+      "lang": "database",
+      "color": "#ffb3a7",
+      "colorInk": "#b8432f",
+      "summary": "Kumpulan trik dan jebakan query dari latihan soal, masing-masing dengan solusi MySQL 8, PostgreSQL, dan GORM (PostgreSQL): LEFT JOIN dan COUNT, filter di ON, hitungan bersyarat, pembagian integer, persentase, nilai tertinggi ke-N dan data yang seri, top-N dan satu baris per kelompok, running total, NOT EXISTS, LIKE dan huruf besar-kecil, posisi NULL saat mengurutkan, laporan per bulan tanpa tanggal bolong, filter tanggal yang memakai index, composite index dan index foreign key, keyset pagination, atomic update, RETURNING, upsert, hapus duplikat, cek hasil sebelum commit, serta kebiasaan kecil.",
+      "short": "Trik dan jebakan query, masing-masing dengan solusi MySQL, PostgreSQL, dan GORM.",
+      "en": {
+        "title": "SQL Tips & Tricks",
+        "short": "Query tricks and traps, each with a MySQL, PostgreSQL, and GORM solution.",
+        "summary": "A collection of query tricks and traps from practice exercises, each with a MySQL 8, PostgreSQL, and GORM (PostgreSQL) solution: LEFT JOIN and COUNT, filtering in ON, conditional counts, integer division, percentages, the N-th highest value and ties, top-N and one row per group, running totals, NOT EXISTS, LIKE and letter case, where NULL goes when sorting, monthly reports without date gaps, date filters that use an index, composite and foreign key indexes, keyset pagination, atomic updates, RETURNING, upserts, deleting duplicates, checking the result before committing, and small habits.",
+        "titles": {
+          "pengantar": "Introduction & GORM Models",
+          "join-agregasi": "Joins & Aggregates",
+          "ranking-top-n": "Ranking & Top-N",
+          "filter-pencarian": "Filtering & Searching",
+          "laporan-tanggal": "Date-Based Reports",
+          "index-performa": "Indexes & Performance",
+          "mengubah-data": "Changing Data Safely",
+          "kebiasaan": "Small Habits"
+        }
+      },
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Pengantar & Model GORM",
+          "file": "content/tips-sql/01-pengantar.md",
+          "file_en": "content/en/tips-sql/01-pengantar.md"
+        },
+        {
+          "id": "join-agregasi",
+          "title": "Join & Agregasi",
+          "file": "content/tips-sql/02-join-agregasi.md",
+          "file_en": "content/en/tips-sql/02-join-agregasi.md"
+        },
+        {
+          "id": "ranking-top-n",
+          "title": "Ranking & Top-N",
+          "file": "content/tips-sql/03-ranking-top-n.md",
+          "file_en": "content/en/tips-sql/03-ranking-top-n.md"
+        },
+        {
+          "id": "filter-pencarian",
+          "title": "Filter & Pencarian",
+          "file": "content/tips-sql/04-filter-pencarian.md",
+          "file_en": "content/en/tips-sql/04-filter-pencarian.md"
+        },
+        {
+          "id": "laporan-tanggal",
+          "title": "Laporan per Tanggal",
+          "file": "content/tips-sql/05-laporan-tanggal.md",
+          "file_en": "content/en/tips-sql/05-laporan-tanggal.md"
+        },
+        {
+          "id": "index-performa",
+          "title": "Index & Performa",
+          "file": "content/tips-sql/06-index-performa.md",
+          "file_en": "content/en/tips-sql/06-index-performa.md"
+        },
+        {
+          "id": "mengubah-data",
+          "title": "Mengubah Data dengan Aman",
+          "file": "content/tips-sql/07-mengubah-data.md",
+          "file_en": "content/en/tips-sql/07-mengubah-data.md"
+        },
+        {
+          "id": "kebiasaan",
+          "title": "Kebiasaan Kecil",
+          "file": "content/tips-sql/08-kebiasaan.md",
+          "file_en": "content/en/tips-sql/08-kebiasaan.md"
+        }
+      ]
     }
   ]
 }
