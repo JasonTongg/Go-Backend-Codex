@@ -1,20 +1,70 @@
 'use client';
-/* The whole docs app. Routing is on the URL hash (#caching--pengantar) so it works on any static host. */
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+/* The whole docs app. Routing is on the URL hash (#caching--pengantar) so it works on any static host.
+   Split view puts two pages side by side: the hash then holds both, left|right (#redis--pengantar|mysql--join). */
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { A, T, type Lang } from '@/lib/i18n';
 import {
-  buildDocs, colTitle, groups, href, loadManifest, loadTexts, pageText, parseHash, pgTitle, store,
-  type Col, type Page,
+  buildDocs, colTitle, groups, href, joinHash, loadManifest, loadTexts, pageText, parseHash, pgTitle, setNavigate, splitHash,
+  store, type Col, type Page,
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
 import AskPanel from './AskPanel';
-import { DocPage, Home, MSG, Overview, Retry } from './Views';
-import { House, Menu, MessageCircleQuestionMark, Moon, Sun } from 'lucide-react';
+import { DocPage, Home, MSG, Overview, PaneCtx, Retry } from './Views';
+import { ArrowLeftRight, Columns2, House, Menu, MessageCircleQuestionMark, Moon, Sun, X } from 'lucide-react';
 import { Logo } from './Logo';
 import Credit from './Credit';
 import { cx } from './cx';
 
 type Docs = { cols: Col[]; pages: Page[] };
+type Side = 'L' | 'R';
+type Route = { c: string | null; p: string | null };
+
+const PANE_BTN =
+  'grid h-8 w-8 flex-none cursor-pointer place-items-center rounded-[7px] border border-line bg-bg text-mute hover:border-brand hover:text-brand';
+
+/* One panel of the split view. It scrolls on its own; clicking or typing in it makes it the active panel,
+   the one the sidebar, the top search and Tanya open pages in. On a tablet or phone the two panels stack. */
+function Pane({
+  side, active, label, onActive, bar, children,
+}: {
+  side: Side; active: boolean; label: string; onActive: () => void; bar: ReactNode; children: ReactNode;
+}) {
+  const box = useRef<HTMLElement>(null);
+  const toTop = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    /* stacked panels scroll with the window: bring this panel's top back into view if it went above */
+    if (el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().top < 0) el.scrollIntoView();
+  }, []);
+  const ctx = useMemo(() => ({ split: true, toTop }), [toTop]);
+  return (
+    <section
+      ref={box}
+      data-pane={side}
+      aria-label={label}
+      onPointerDown={onActive}
+      onFocusCapture={onActive}
+      className={cx(
+        'h-[calc(100vh_-_104px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))] min-w-0 scroll-mt-[60px] overflow-auto',
+        'max-tablet:h-auto max-tablet:overflow-visible',
+        side === 'L' && 'border-r border-line max-tablet:border-r-0 max-tablet:border-b',
+      )}
+    >
+      <div
+        className={cx(
+          'sticky top-0 z-10 flex items-center gap-2 border-b-2 bg-bg/85 px-3 py-2 backdrop-blur-md max-tablet:top-[calc(60px_+_env(safe-area-inset-top,0px))]',
+          active ? 'border-brand' : 'border-line',
+        )}
+      >
+        {bar}
+      </div>
+      <div className="px-[max(3vw,16px)] pt-6 pb-10">
+        <PaneCtx.Provider value={ctx}>{children}</PaneCtx.Provider>
+      </div>
+    </section>
+  );
+}
 
 const isDark = () =>
   document.documentElement.dataset.theme
@@ -38,8 +88,12 @@ export default function Codex() {
   const [drawer, setDrawer] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [openCols, setOpenCols] = useState<Set<string>>(new Set());
-  const [jumpTick, setJumpTick] = useState(0);
-  const pendingH = useRef<string | null>(null);
+  const [jumpTick, setJumpTick] = useState({ L: 0, R: 0 });
+  const [active, setActive] = useState<Side>('L');
+  const activeRef = useRef<Side>('L');
+  /* a heading to scroll to once a chapter opens, one per panel */
+  const pendL = useRef<string | null>(null);
+  const pendR = useRef<string | null>(null);
   const topSearch = useRef<HTMLInputElement>(null);
   const homeSearch = useRef<HTMLInputElement>(null);
   const t = T[lang],
@@ -66,7 +120,7 @@ export default function Codex() {
       /* ignore */
     }
     /* fetch the chapter in the URL before the rest, so it is not queued behind them */
-    const { c, p } = parseHash(location.hash);
+    const { c, p } = parseHash('#' + splitHash(location.hash).l);
     const open = d.pages.find((x) => x.col.id === c && x.id === p);
     if (open) await pageText(open, l).catch(() => {});
     if (await loadTexts(d.pages, l)) setReady(true);
@@ -132,9 +186,70 @@ export default function Codex() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  const route = parseHash(hash);
-  const col = docs?.cols.find((x) => x.id === route.c) || null;
-  const pg = (col && route.p && docs?.pages.find((x) => x.col === col && x.id === route.p)) || null;
+  const { l: hashL, r: hashR } = splitHash(hash);
+  const split = hashR !== null;
+  const act: Side = split ? active : 'L';
+  const find = (rt: Route) => {
+    const c = docs?.cols.find((x) => x.id === rt.c) || null;
+    const p = (c && rt.p && docs?.pages.find((x) => x.col === c && x.id === rt.p)) || null;
+    return { c, p };
+  };
+  const routeL = parseHash('#' + hashL);
+  const routeR = split ? parseHash('#' + hashR) : routeL;
+  /* the active panel drives the sidebar highlight, the site colour, the tab title and Tanya's "this page" */
+  const route = act === 'R' ? routeR : routeL;
+  const { c: col, p: pg } = find(route);
+
+  const pick = useCallback((p: Side) => {
+    activeRef.current = p;
+    setActive(p);
+  }, []);
+
+  /* Opens a page. In split view it replaces only one panel (the active one unless told) and keeps the other. */
+  const go = useCallback(
+    (target: string, pane?: Side) => {
+      const { l, r } = splitHash(location.hash);
+      if (r === null) {
+        location.hash = target;
+        return;
+      }
+      const side = pane || activeRef.current;
+      const t = splitHash(target).l;
+      pick(side);
+      location.hash = joinHash(side === 'L' ? t : l, side === 'R' ? t : r);
+    },
+    [pick],
+  );
+  useEffect(() => setNavigate(go), [go]);
+
+  /* In split view every in-app link opens in the panel it sits in; links outside the panels (sidebar,
+     logo, top search) open in the active panel. Links that handle themselves are marked and skipped. */
+  useEffect(() => {
+    if (!split) return;
+    const onClick = (e: globalThis.MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = (e.target as Element | null)?.closest?.('a[href^="#"]') as HTMLAnchorElement | null;
+      if (!link || link.target || link.hasAttribute('data-local') || link.closest('[data-own-nav]')) return;
+      e.preventDefault();
+      const box = link.closest('[data-pane]') as HTMLElement | null;
+      go(link.getAttribute('href')!, (box?.dataset.pane as Side | undefined) || undefined);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [split, go]);
+
+  const toggleSplit = () => {
+    const { l, r } = splitHash(location.hash);
+    if (r === null) {
+      /* open the same page on the right; pick something else there from its menu */
+      pick('R');
+      location.hash = joinHash(l, l);
+    } else {
+      const keep = activeRef.current === 'R' ? r : l;
+      pick('L');
+      location.hash = '#' + keep;
+    }
+  };
 
   /* The site colour follows the open collection: logo, switches, buttons, links and the main background
      glow all read --theme / --theme-ink (see globals.css). On the home page it goes back to the default sky. */
@@ -195,19 +310,87 @@ export default function Codex() {
     setAskOpen(true);
   };
 
-  const goFromAsk = useCallback((target: string, heading: string | null) => {
-    pendingH.current = heading;
-    if (location.hash === target) setJumpTick((n) => n + 1);
-    else location.hash = target;
-    if (matchMedia('(max-width:900px)').matches) setAskOpen(false);
-  }, []);
+  const goFromAsk = useCallback(
+    (target: string, heading: string | null) => {
+      const side: Side = splitHash(location.hash).r === null ? 'L' : activeRef.current;
+      (side === 'L' ? pendL : pendR).current = heading;
+      const before = location.hash;
+      go(target, side);
+      /* same page already open: scroll to the heading without a navigation */
+      if (location.hash === before) setJumpTick((j) => ({ ...j, [side]: j[side] + 1 }));
+      if (matchMedia('(max-width:900px)').matches) setAskOpen(false);
+    },
+    [go],
+  );
 
-  let main;
-  if (failed) main = <Retry text={t.err} label={t.retry} onRetry={() => start(lang)} />;
-  else if (!docs) main = <p className={MSG}>{t.loading}</p>;
-  else if (pg) main = <DocPage lang={lang} pg={pg} pages={docs.pages} pendingH={pendingH} jumpTick={jumpTick} />;
-  else if (col) main = <Overview lang={lang} col={col} pages={docs.pages} />;
-  else main = <Home lang={lang} cols={docs.cols} pages={docs.pages} ready={ready} onAsk={openAsk} searchRef={homeSearch} />;
+  const view = (rt: Route, pend: RefObject<string | null>, tick: number, side: Side) => {
+    const { c, p } = find(rt);
+    if (failed) return <Retry text={t.err} label={t.retry} onRetry={() => start(lang)} />;
+    if (!docs) return <p className={MSG}>{t.loading}</p>;
+    if (p) return <DocPage lang={lang} pg={p} pages={docs.pages} pendingH={pend} jumpTick={tick} />;
+    if (c) return <Overview lang={lang} col={c} pages={docs.pages} />;
+    return (
+      <Home lang={lang} cols={docs.cols} pages={docs.pages} ready={ready} onAsk={openAsk} searchRef={side === 'L' ? homeSearch : undefined} />
+    );
+  };
+
+  /* the bar on top of a panel: which side, a page menu, swap sides, close */
+  const paneBar = (side: Side, part: string) => (
+    <>
+      <b className={cx('font-sans text-[12px] font-semibold tracking-[.06em] uppercase', side === act ? 'text-brand' : 'text-mute')}>
+        {side === 'L' ? t.paneL : t.paneR}
+      </b>
+      <select
+        className="h-8 min-w-0 flex-1 cursor-pointer rounded-[7px] border border-line bg-bg px-2 font-sans text-[13px] text-ink hover:border-brand focus-visible:outline-2 focus-visible:outline-brand"
+        aria-label={t.pick}
+        title={t.pick}
+        value={part}
+        onChange={(e) => go('#' + e.target.value, side)}
+      >
+        <option value="">{t.home}</option>
+        {docs?.cols.map((c) => (
+          <optgroup key={c.id} label={colTitle(c, lang)}>
+            <option value={c.id}>{t.chList}</option>
+            {docs.pages.filter((x) => x.col === c).map((x) => (
+              <option key={x.id} value={c.id + '--' + x.id}>
+                {String(x.n).padStart(2, '0') + '. ' + pgTitle(x, lang)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      <button
+        className={PANE_BTN}
+        type="button"
+        title={t.swap}
+        aria-label={t.swap}
+        onClick={() => {
+          pick(act === 'L' ? 'R' : 'L');
+          location.hash = joinHash(hashR || '', hashL);
+        }}
+      >
+        <ArrowLeftRight className="h-4 w-4" aria-hidden />
+      </button>
+      <button
+        className={PANE_BTN}
+        type="button"
+        title={t.closePane}
+        aria-label={t.closePane}
+        onClick={() => {
+          pick('L');
+          location.hash = '#' + (side === 'L' ? hashR : hashL);
+        }}
+      >
+        <X className="h-4 w-4" aria-hidden />
+      </button>
+    </>
+  );
+
+  /* a known page in the hash, or the closest menu entry for it */
+  const menuValue = (rt: Route) => {
+    const { c, p } = find(rt);
+    return p ? p.col.id + '--' + p.id : c ? c.id : '';
+  };
 
   return (
     <>
@@ -231,6 +414,20 @@ export default function Codex() {
         >
           <MessageCircleQuestionMark className="h-[18px] w-[18px]" aria-hidden />
           <span className="max-phone:hidden">{a.btn}</span>
+        </button>
+        <button
+          className={cx(
+            'inline-flex h-10 flex-none cursor-pointer items-center gap-[6px] rounded-[9px] border px-3 font-sans text-[14px] leading-[normal] font-semibold hover:border-brand hover:text-brand max-tablet:hidden',
+            split ? 'border-brand bg-brand-bg text-brand' : 'border-line bg-bg text-ink',
+          )}
+          type="button"
+          aria-pressed={split}
+          title={split ? t.unsplit : t.splitTitle}
+          aria-label={split ? t.unsplit : t.splitTitle}
+          onClick={toggleSplit}
+        >
+          <Columns2 className="h-[18px] w-[18px]" aria-hidden />
+          <span className="max-wide:hidden">{t.split}</span>
         </button>
         <button
           className={cx(SWITCH, 'w-20', lang === 'en' ? 'bg-brand-bg' : 'bg-hover')}
@@ -331,9 +528,20 @@ export default function Codex() {
           className={drawer ? 'hidden max-tablet:fixed max-tablet:inset-0 max-tablet:z-24 max-tablet:block max-tablet:bg-black/35' : 'hidden'}
           onClick={() => setDrawer(false)}
         />
-        <main className="pt-8 pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pb-[calc(40px_+_44px_+_env(safe-area-inset-bottom,0px))] pl-[max(5vw,16px)]">
-          {main}
-        </main>
+        {split ? (
+          <main className="grid min-w-0 grid-cols-2 pr-[env(safe-area-inset-right,0px)] pb-[calc(44px_+_env(safe-area-inset-bottom,0px))] max-tablet:grid-cols-1">
+            <Pane side="L" active={act === 'L'} label={t.paneL} onActive={() => pick('L')} bar={paneBar('L', menuValue(routeL))}>
+              {view(routeL, pendL, jumpTick.L, 'L')}
+            </Pane>
+            <Pane side="R" active={act === 'R'} label={t.paneR} onActive={() => pick('R')} bar={paneBar('R', menuValue(routeR))}>
+              {view(routeR, pendR, jumpTick.R, 'R')}
+            </Pane>
+          </main>
+        ) : (
+          <main className="pt-8 pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pb-[calc(40px_+_44px_+_env(safe-area-inset-bottom,0px))] pl-[max(5vw,16px)]">
+            {view(routeL, pendL, jumpTick.L, 'L')}
+          </main>
+        )}
       </div>
       <Credit lang={lang} />
       {docs && (

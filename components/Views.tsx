@@ -1,6 +1,6 @@
 'use client';
 /* The three main views: home (all collections), a collection's chapter list, and a chapter. */
-import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { A, T, type Lang } from '@/lib/i18n';
 import { colShort, colTitle, groups, href, initial, norm, pageText, pgTitle, type Col, type Page } from '@/lib/docs';
 import { renderDoc } from '@/lib/markdown';
@@ -9,6 +9,11 @@ import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMar
 import { cx } from './cx';
 
 const num = (n: number) => String(n).padStart(2, '0');
+
+/* Where a view is shown: the whole window, or one panel of the split view. A panel scrolls on its own,
+   so "go to the top" scrolls that panel, and a chapter drops its side table of contents to save room. */
+export type PaneInfo = { split: boolean; toTop: () => void };
+export const PaneCtx = createContext<PaneInfo>({ split: false, toTop: () => window.scrollTo(0, 0) });
 
 /* shared class lists */
 export const MSG = 'mx-auto my-[60px] max-w-[760px] text-mute';
@@ -31,16 +36,18 @@ export function Retry({ text, label, onRetry }: { text: string; label: string; o
 
 const H1 = 'mt-0 mb-6 font-display text-[clamp(30px,4vw,42px)] leading-[1.08] font-semibold tracking-[-0.02em]';
 const DOC = 'mx-auto grid max-w-[1040px] grid-cols-[minmax(0,760px)_220px] gap-14 max-wide:grid-cols-[minmax(0,760px)]';
+const DOC_PANE = 'mx-auto grid max-w-[760px] grid-cols-[minmax(0,1fr)]';
 const CRUMB = 'mb-2 flex items-center gap-2 text-[14px] text-mute';
 const GROUP = 'mx-auto mb-[14px] max-w-[1040px] font-sans text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase';
 
 export function Home({
   lang, cols, pages, ready, onAsk, searchRef,
 }: {
-  lang: Lang; cols: Col[]; pages: Page[]; ready: boolean; onAsk: () => void; searchRef: RefObject<HTMLInputElement | null>;
+  lang: Lang; cols: Col[]; pages: Page[]; ready: boolean; onAsk: () => void; searchRef?: RefObject<HTMLInputElement | null>;
 }) {
   const t = T[lang];
-  useEffect(() => window.scrollTo(0, 0), []);
+  const { toTop } = useContext(PaneCtx);
+  useEffect(() => toTop(), [toTop]);
   return (
     <>
       <section className="mx-auto mt-6 mb-12 max-w-[1040px]">
@@ -90,9 +97,10 @@ export function Home({
 
 export function Overview({ lang, col, pages }: { lang: Lang; col: Col; pages: Page[] }) {
   const t = T[lang];
-  useEffect(() => window.scrollTo(0, 0), [col.id]);
+  const { split, toTop } = useContext(PaneCtx);
+  useEffect(() => toTop(), [col.id, toTop]);
   return (
-    <div className={DOC} style={col.style}>
+    <div className={split ? DOC_PANE : DOC} style={col.style}>
       <article>
         <div className={CRUMB}>
           <a className="font-semibold text-acc-ink no-underline" href="#">
@@ -129,6 +137,7 @@ export function DocPage({
   lang: Lang; pg: Page; pages: Page[]; pendingH: RefObject<string | null>; jumpTick: number;
 }) {
   const t = T[lang];
+  const { split, toTop } = useContext(PaneCtx);
   const col = pg.col,
     list = pages.filter((x) => x.col === col),
     i = list.indexOf(pg),
@@ -167,8 +176,8 @@ export function DocPage({
         return;
       }
     }
-    window.scrollTo(0, 0);
-  }, [pg, doc, jumpTick, pendingH]);
+    toTop();
+  }, [pg, doc, jumpTick, pendingH, toTop]);
 
   const onCopy = async (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest('button.copy');
@@ -190,13 +199,14 @@ export function DocPage({
 
   const toTarget = (e: MouseEvent, id: string) => {
     e.preventDefault();
-    document.getElementById(id)?.scrollIntoView({
+    /* look inside this chapter only: in split view the same chapter can be open in both panels */
+    body.current?.querySelector('#' + CSS.escape(id))?.scrollIntoView({
       behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
     });
   };
 
   return (
-    <div className={DOC} style={col.style}>
+    <div className={split ? DOC_PANE : DOC} style={col.style}>
       <article>
         <div className={CRUMB}>
           <a
@@ -241,7 +251,7 @@ export function DocPage({
           )}
         </nav>
       </article>
-      <aside className="sticky top-[92px] self-start text-[13px] max-wide:hidden">
+      <aside className={cx('sticky top-[92px] self-start text-[13px] max-wide:hidden', split && 'hidden')}>
         {doc && doc.toc.length > 1 && (
           <>
             <b className="mb-2 flex items-center gap-[6px] text-[13px]">
@@ -252,6 +262,7 @@ export function DocPage({
               <a
                 key={h.id}
                 href="#"
+                data-local
                 className={cx(
                   'block border-l-2 border-line py-1 leading-[1.4] text-mute no-underline hover:border-acc hover:text-acc-ink',
                   h.sub ? 'pl-6' : 'pl-3',

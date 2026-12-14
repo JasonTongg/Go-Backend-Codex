@@ -82,6 +82,23 @@ export function parseHash(hash: string): { c: string | null; p: string | null } 
   return i < 0 ? { c: h || null, p: null } : { c: h.slice(0, i), p: h.slice(i + 2) };
 }
 
+/* Split view keeps two routes in the hash, left and right: #mysql--select|postgresql--select.
+   Either side may be empty (= home). r is null when the view is not split. */
+export function splitHash(hash: string): { l: string; r: string | null } {
+  const h = decodeURIComponent(hash.replace(/^#/, ''));
+  const i = h.indexOf('|');
+  return i < 0 ? { l: h, r: null } : { l: h.slice(0, i), r: h.slice(i + 1) };
+}
+export const joinHash = (l: string, r: string | null) => '#' + l + (r === null ? '' : '|' + r);
+
+/* Opens a route. Codex replaces this so that, in split view, it opens in the active panel. */
+export let navigate = (target: string) => {
+  location.hash = target;
+};
+export const setNavigate = (fn: (target: string) => void) => {
+  navigate = fn;
+};
+
 const LANGS: Record<string, string | { id: string; en: string }> = {
   go: 'Go', golang: 'Go', js: 'JavaScript', javascript: 'JavaScript', ts: 'TypeScript', typescript: 'TypeScript',
   node: 'Node.js', nodejs: 'Node.js', py: 'Python', python: 'Python', java: 'Java', kotlin: 'Kotlin', rust: 'Rust',

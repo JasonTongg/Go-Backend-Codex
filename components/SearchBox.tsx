@@ -3,7 +3,7 @@
    In the top bar on phones (≤640px) it is a search icon; tapping it opens a full-width bar over the top bar. */
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { T, type Lang } from '@/lib/i18n';
-import { colTitle, href, pgTitle, type Page } from '@/lib/docs';
+import { colTitle, href, navigate, pgTitle, type Page } from '@/lib/docs';
 import { search, snippetHtml, terms } from '@/lib/search';
 import { Search, X } from 'lucide-react';
 import { cx } from './cx';
@@ -118,7 +118,7 @@ export default function SearchBox({ lang, pages, ready, placeholder, where, inpu
           if (e.key === 'Enter') {
             e.preventDefault();
             const h = hits[sel] || hits[0];
-            location.hash = href(h.p.col.id, h.p.id);
+            navigate(href(h.p.col.id, h.p.id));
             close();
           }
         }}
