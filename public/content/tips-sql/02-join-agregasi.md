@@ -451,6 +451,27 @@ Penyebabnya: di PostgreSQL, **bilangan bulat dibagi bilangan bulat hasilnya bila
 
 Solusinya: kalikan dengan `100.0` **di depan** (supaya angkanya jadi desimal sebelum dibagi), atau ubah ke `numeric` dengan `::numeric`. Urutannya penting. `4 / 7 * 100.0` tetap 0, karena `4 / 7` sudah dihitung duluan.
 
+**Kenapa `::numeric` aman, dan kenapa letaknya penting?**
+
+Aturannya: **tipe hasil pembagian ditentukan oleh tipe angka yang dibagi.**
+
+- `integer / integer` hasilnya `integer`. Angka di belakang koma **dibuang**, bukan dibulatkan. Jadi `4 / 7` = `0`, dan `6 / 7` juga `0`.
+- `numeric / integer` hasilnya `numeric`. PostgreSQL ikut mengubah angka integer-nya menjadi `numeric` dulu, jadi angka di belakang koma tetap ada.
+
+Jadi cukup **salah satu** angka yang bertipe `numeric`, asalkan cast-nya terjadi **sebelum** pembagian. `::` dikerjakan lebih dulu daripada `/`, sehingga `COUNT(*) FILTER (...)::numeric / COUNT(*)` artinya "ubah hasil COUNT ke `numeric`, baru dibagi". Langkah demi langkah dengan data di atas:
+
+| Langkah | Yang dihitung | Tipe | Hasil |
+| --- | --- | --- | --- |
+| 1 | `COUNT(*) FILTER (WHERE status = 'success')` | integer | 4 |
+| 2 | `4::numeric` | numeric | 4 |
+| 3 | `4 / 7` (`COUNT(*)` = 7) | numeric | 0.571428… |
+| 4 | `× 100` | numeric | 57.142857… |
+| 5 | `round(..., 2)` | numeric | 57.14 |
+
+Cast ini aman karena mengubah integer ke `numeric` tidak mengubah nilainya sama sekali: `4` tetap tepat `4`, karena `numeric` bisa menyimpan bilangan bulat apa pun dengan pasti. Beda dengan cast ke `double precision`, yang hasilnya angka perkiraan, dan `round(x, 2)` juga tidak menerima double.
+
+Kalau cast-nya diletakkan **setelah** pembagian, misalnya `(COUNT(*) FILTER (...) / COUNT(*))::numeric`, hasilnya tetap `0`. Pembagian integer sudah terjadi duluan dan angka di belakang koma sudah terbuang, jadi yang diubah ke `numeric` adalah angka `0`.
+
 Di MySQL jebakan ini tidak ada. Operator `/` selalu menghasilkan desimal, misalnya `SELECT 4 / 7` menghasilkan `0.5714`. Kalau memang ingin pembagian bilangan bulat, MySQL memakai operator `DIV`: `SELECT 4 DIV 7` menghasilkan `0`.
 
 **Bedanya MySQL dan PostgreSQL:**

@@ -451,6 +451,27 @@ The cause: in PostgreSQL, **a whole number divided by a whole number gives a who
 
 The fix: multiply by `100.0` **first** (so the number becomes a decimal before dividing), or convert to `numeric` with `::numeric`. The order matters. `4 / 7 * 100.0` is still 0, because `4 / 7` is calculated first.
 
+**Why is `::numeric` safe, and why does its position matter?**
+
+The rule: **the type of a division result is decided by the types of the numbers being divided.**
+
+- `integer / integer` gives an `integer`. The digits after the decimal point are **dropped**, not rounded. So `4 / 7` = `0`, and `6 / 7` is also `0`.
+- `numeric / integer` gives a `numeric`. PostgreSQL first turns the integer into a `numeric` too, so the digits after the decimal point stay.
+
+So it is enough for **one** of the numbers to be `numeric`, as long as the cast happens **before** the division. `::` is applied before `/`, so `COUNT(*) FILTER (...)::numeric / COUNT(*)` means "turn the COUNT result into `numeric`, then divide". Step by step with the data above:
+
+| Step | What is computed | Type | Result |
+| --- | --- | --- | --- |
+| 1 | `COUNT(*) FILTER (WHERE status = 'success')` | integer | 4 |
+| 2 | `4::numeric` | numeric | 4 |
+| 3 | `4 / 7` (`COUNT(*)` = 7) | numeric | 0.571428… |
+| 4 | `× 100` | numeric | 57.142857… |
+| 5 | `round(..., 2)` | numeric | 57.14 |
+
+The cast is safe because turning an integer into `numeric` does not change its value at all: `4` stays exactly `4`, because `numeric` can store any whole number exactly. That is different from casting to `double precision`, which gives an approximate number, and `round(x, 2)` does not accept a double either.
+
+If the cast is placed **after** the division, for example `(COUNT(*) FILTER (...) / COUNT(*))::numeric`, the result is still `0`. The integer division already happened and the decimals are already gone, so what gets turned into `numeric` is the number `0`.
+
 MySQL does not have this trap. The `/` operator always gives a decimal, for example `SELECT 4 / 7` gives `0.5714`. If you really want whole-number division, MySQL uses the `DIV` operator: `SELECT 4 DIV 7` gives `0`.
 
 **Difference between MySQL and PostgreSQL:**
