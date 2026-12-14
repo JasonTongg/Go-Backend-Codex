@@ -432,6 +432,18 @@ err := db.Model(&Payment{}).
 	Scan(&pct).Error // pct = 57.14
 ```
 
+**Kenapa pakai `db.Model(&Payment{})`, padahal yang diambil cuma satu angka?**
+
+`Model` di sini **bukan** untuk menampung hasil, tetapi untuk memberi tahu GORM **tabel mana** yang dibaca. GORM mengambil nama tabelnya dari struct `Payment`, yaitu `payments`, lalu menulisnya sebagai `FROM "payments"`. `COUNT(*)` di dalam `Select` butuh tabel ini, karena yang dihitung adalah baris di `payments`. Hasilnya sendiri ditampung oleh `Scan(&pct)`.
+
+| Cara menulis | SQL yang dibuat GORM |
+| --- | --- |
+| `db.Model(&Payment{}).Select(...).Scan(&pct)` | `SELECT ... FROM "payments"` |
+| `db.Table("payments").Select(...).Scan(&pct)` | `SELECT ... FROM "payments"` |
+| `db.Select(...).Scan(&pct)` | `SELECT ... FROM` (tidak ada nama tabel, gagal dengan error `unsupported data type`) |
+
+`Model(&Payment{})` dan `Table("payments")` menghasilkan SQL yang sama, jadi boleh pilih salah satu. `Model` lebih aman kalau nama tabel suatu saat diganti lewat `TableName()`, karena nama tabelnya ikut berubah sendiri. Tanpa keduanya, GORM tidak tahu tabelnya: `pct` cuma `float64` biasa, bukan struct model, jadi GORM tidak bisa menebak nama tabel dari situ.
+
 Jebakan yang sama ada di Go: kalau hasilnya ditampung ke `int64`, komanya hilang. Menghitung `success / total * 100` dengan dua `int64` di Go juga menghasilkan 0.
 
 **Hasil:**
