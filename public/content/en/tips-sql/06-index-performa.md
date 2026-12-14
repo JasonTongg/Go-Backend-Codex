@@ -64,14 +64,10 @@ err := db.Migrator().CreateIndex(&Payment{}, "idx_payments_merchant_status_creat
 // CREATE INDEX IF NOT EXISTS "idx_payments_merchant_status_created" ON "payments" ("merchant_id","status","created_at")
 
 // the query that the index above helps
-func MerchantPaymentsSince(db *gorm.DB, merchantID int64, status string, since time.Time) ([]Payment, error) {
-	var payments []Payment
-	err := db.Where("merchant_id = ? AND status = ? AND created_at >= ?", merchantID, status, since).
-		Find(&payments).Error
-	return payments, err
-}
-
-// example: MerchantPaymentsSince(db, 1, PaymentSuccess, time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local)) (PaymentSuccess = "success")
+// input: merchantID, status, since (1, PaymentSuccess, and January 1, 2026 for the SQL above; PaymentSuccess = "success")
+var payments []Payment
+err = db.Where("merchant_id = ? AND status = ? AND created_at >= ?", merchantID, status, since).
+	Find(&payments).Error
 ```
 
 `priority` sets the column order in the index (1 = first column). In PostgreSQL, GORM creates a `string` field as a `text` column, and a `text` column can be indexed directly, so no `size` tag is needed.
@@ -248,28 +244,21 @@ LIMIT 3;   -- 3 rows per page, to match the sample data
 **GORM (PostgreSQL):**
 
 ```go
+// input: lastID, lastAt = id and created_at of the last row of the previous page, limit = rows per page
+
 // next page sorted by id: continue from the last id of the previous page
-func PaymentsAfterID(db *gorm.DB, lastID int64, limit int) ([]Payment, error) {
-	var page []Payment
-	err := db.Where("id > ?", lastID).Order("id").Limit(limit).Find(&page).Error
-	return page, err
-}
+var pageByID []Payment
+err := db.Where("id > ?", lastID).Order("id").Limit(limit).Find(&pageByID).Error
 
 // next page sorted by newest created_at: use the (created_at, id) pair
-func PaymentsBefore(db *gorm.DB, lastAt time.Time, lastID int64, limit int) ([]Payment, error) {
-	var page []Payment
-	err := db.Where("(created_at, id) < (?, ?)", lastAt, lastID).
-		Order("created_at DESC, id DESC").
-		Limit(limit).
-		Find(&page).Error
-	return page, err
-}
-
-// example: PaymentsAfterID(db, 100020, 20) and
-// PaymentsBefore(db, time.Date(2026, 3, 1, 10, 0, 0, 0, time.Local), 532, 3) match the SQL above
+var pageByTime []Payment
+err = db.Where("(created_at, id) < (?, ?)", lastAt, lastID).
+	Order("created_at DESC, id DESC").
+	Limit(limit).
+	Find(&pageByTime).Error
 ```
 
-`lastID` and `lastAt` come from the last row of the previous page (`page[len(page)-1]`). They are usually sent to the client as a "cursor", and the client sends them back to ask for the next page.
+`lastID` and `lastAt` come from the last row of the previous page, for example `pageByTime[len(pageByTime)-1]`. They are usually sent to the client as a "cursor", and the client sends them back to ask for the next page.
 
 **Result** (page 2, the last query):
 
@@ -354,17 +343,14 @@ SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = 'payments'::regcl
 **GORM (PostgreSQL):**
 
 ```go
-// has the user ever placed an order?
-func UserHasOrder(db *gorm.DB, userID int64) (bool, error) {
-	var has bool
-	err := db.Raw("SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = ?)", userID).Scan(&has).Error
-	return has, err
-}
+// input: userID = the user to check (5 for the EXISTS SQL above)
 
-// example: UserHasOrder(db, 5) matches the EXISTS SQL above
+// has the user ever placed an order?
+var has bool
+err := db.Raw("SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = ?)", userID).Scan(&has).Error
 
 var total int64 // exact count: SELECT count(*), slow on a big table
-err := db.Model(&Payment{}).Count(&total).Error
+err = db.Model(&Payment{}).Count(&total).Error
 
 var estimate int64 // estimate from the statistics, instant
 err = db.Raw("SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = 'payments'::regclass").Scan(&estimate).Error

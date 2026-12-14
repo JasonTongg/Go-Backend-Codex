@@ -121,7 +121,96 @@ const (
 
 Query yang memakai `JOIN`, `GROUP BY`, atau window function ditulis dengan `Table(...)`, `Select(...)`, `Joins(...)`, lalu hasilnya diambil dengan `Scan` ke struct kecil yang field-nya cocok dengan nama kolom hasil (`total_payment` → `TotalPayment`). Query yang terlalu panjang untuk query builder ditulis dengan `db.Raw`.
 
-Contoh yang menerima input (id, jumlah, kata kunci, halaman) ditulis sebagai fungsi, misalnya `ChargeMerchant(db, merchantID, amount)`. Nilainya masuk lewat `?`. Untuk PostgreSQL, GORM mengubah setiap `?` menjadi `$1`, `$2`, dan seterusnya, lalu mengirim nilainya terpisah dari query, jadi aman dari SQL injection. Jangan menyambung nilai langsung ke string query.
+## Struct hasil query
+
+Contoh GORM di setiap trik hanya berisi query-nya. Struct kecil penampung hasil query dikumpulkan di sini, ditandai nomor triknya:
+
+```go
+// Join & Agregasi
+type MerchantCount struct { // trik 1
+	Name         string
+	TotalPayment int64
+}
+
+type UserPaid struct { // trik 2
+	Name       string
+	PaidOrders int64
+}
+
+type ProductSold struct { // trik 2
+	Name string
+	Sold int64
+}
+
+type MerchantSummary struct { // trik 3
+	ID             int64
+	Name           string
+	Total          int64
+	SuccessCount   int64
+	FailedCount    int64
+	SuccessAmount  int64
+	SuccessRatePct *float64 // pointer: NULL kalau merchant belum punya payment
+}
+
+type StatusShare struct { // trik 5
+	Status     string
+	Total      int64
+	Percentage float64
+}
+
+type MerchantPaymentCount struct { // trik 6
+	ID           int64
+	Name         string
+	TotalPayment int64
+}
+
+type CategoryStock struct { // trik 7
+	Name       string
+	TotalStock int64
+}
+
+// Ranking & Top-N
+type RankedPayment struct { // trik 8
+	Payment     // semua kolom payments
+	Rnk     int // kolom tambahan dari DENSE_RANK
+}
+
+type MerchantTotal struct { // trik 9
+	ID    int64
+	Name  string
+	Total int64
+}
+
+type RankedRow struct { // trik 10
+	Payment     // semua kolom payments
+	Rn      int // nomor urut dari ROW_NUMBER
+}
+
+type OrderRunning struct { // trik 12
+	ID           int64
+	UserID       int64
+	OrderedAt    time.Time
+	TotalAmount  int64
+	RunningTotal int64
+	DiffPrev     *int64   // pointer: order pertama tiap user tidak punya order sebelumnya (NULL)
+	GrowthPct    *float64 // pointer: NULL juga di order pertama
+}
+
+// Laporan per Tanggal
+type MonthTotal struct { // trik 18
+	Month time.Time
+	Total int64
+}
+
+type DayRevenue struct { // trik 19
+	Day     time.Time
+	Revenue int64
+}
+```
+
+## Input di contoh GORM
+
+Contoh yang menerima input (id, jumlah, kata kunci, halaman) memakai variabel biasa, misalnya `merchantID` atau `n`. Variabel input ditulis di komentar paling atas, misalnya `// input: n = peringkat yang dicari`. Nilainya masuk lewat `?`. Untuk PostgreSQL, GORM mengubah setiap `?` menjadi `$1`, `$2`, dan seterusnya, lalu mengirim nilainya terpisah dari query, jadi aman dari SQL injection. Jangan menyambung nilai langsung ke string query.
 
 ## Kapan GORM otomatis, kapan menulis potongan SQL
 

@@ -58,12 +58,6 @@ Same as MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-// result holder: field names match the result columns (total_payment → TotalPayment)
-type MerchantCount struct {
-	Name         string
-	TotalPayment int64
-}
-
 var rows []MerchantCount
 err := db.Table("merchants m").
 	// COUNT(p.id), not COUNT(*)
@@ -184,11 +178,6 @@ Same as MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type UserPaid struct {
-	Name       string
-	PaidOrders int64
-}
-
 var users []UserPaid
 err := db.Table("users u").
 	Select("u.name, COUNT(o.id) AS paid_orders").
@@ -197,11 +186,6 @@ err := db.Table("users u").
 	Group("u.id, u.name").
 	Order("u.id").
 	Scan(&users).Error
-
-type ProductSold struct {
-	Name string
-	Sold int64
-}
 
 var products []ProductSold
 err = db.Table("products pr").
@@ -318,16 +302,6 @@ ORDER BY m.id;
 **GORM (PostgreSQL):**
 
 ```go
-type MerchantSummary struct {
-	ID             int64
-	Name           string
-	Total          int64
-	SuccessCount   int64
-	FailedCount    int64
-	SuccessAmount  int64
-	SuccessRatePct *float64 // pointer: NULL when the merchant has no payments yet
-}
-
 var rows []MerchantSummary
 err := db.Table("merchants m").
 	Select(`m.id, m.name,
@@ -342,7 +316,7 @@ err := db.Table("merchants m").
 	Scan(&rows).Error
 ```
 
-GORM has no method for `FILTER`, so the expressions are written straight into `Select`. A backtick string (`` ` ``) can span several lines. `SuccessRatePct` is a pointer so that NULL (Toko Citra) reads as `nil`, not 0.
+GORM has no method for `FILTER`, so the expressions are written straight into `Select`. A backtick string (`` ` ``) can span several lines. The `SuccessRatePct` field in `MerchantSummary` is a pointer so that NULL (Toko Citra) reads as `nil`, not 0.
 
 **Result:**
 
@@ -528,12 +502,6 @@ Same as MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type StatusShare struct {
-	Status     string
-	Total      int64
-	Percentage float64
-}
-
 var rows []StatusShare
 err := db.Model(&Payment{}).
 	Select("status, COUNT(*) AS total, ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentage").
@@ -630,12 +598,6 @@ Same as MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type MerchantPaymentCount struct {
-	ID           int64
-	Name         string
-	TotalPayment int64
-}
-
 var rows []MerchantPaymentCount
 err := db.Table("merchants m").
 	Select("m.id, m.name, COUNT(p.id) AS total_payment").
@@ -716,11 +678,7 @@ Same as MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type CategoryStock struct {
-	Name       string
-	TotalStock int64
-}
-
+// input: categoryID = category id for the second query (3 matches the second SQL above)
 var rows []CategoryStock
 err := db.Table("categories c").
 	Select("c.name, COALESCE(SUM(p.stock), 0) AS total_stock").
@@ -730,22 +688,14 @@ err := db.Table("categories c").
 	Scan(&rows).Error
 
 // total stock of one category
-func CategoryTotalStock(db *gorm.DB, categoryID int64) (int64, error) {
-	var total *int64 // pointer: SUM over zero rows is NULL
-	err := db.Model(&Product{}).
-		Select("SUM(stock)").
-		Where("category_id = ?", categoryID).
-		Scan(&total).Error
-	if err != nil || total == nil {
-		return 0, err // the category has no products yet
-	}
-	return *total, nil
-}
-
-// example: CategoryTotalStock(db, 3) is the same as the second SQL above
+var total *int64 // pointer: SUM over zero rows is NULL
+err = db.Model(&Product{}).
+	Select("SUM(stock)").
+	Where("category_id = ?", categoryID).
+	Scan(&total).Error // nil when the category has no products yet
 ```
 
-`total` is a pointer so that NULL from the database reads as `nil`. The function then turns `nil` into 0, so the caller does not have to think about NULL.
+`total` is a pointer so that NULL from the database reads as `nil`. If the category has no products yet, `total` is `nil`, which means the stock is 0.
 
 **Result:**
 
@@ -755,7 +705,7 @@ func CategoryTotalStock(db *gorm.DB, categoryID int64) (int64, error) {
 | Makanan | 5 |
 | Snack | **0** |
 
-Without `COALESCE`, Snack shows NULL. The second query (`category_id = 3`) gives NULL, and `CategoryTotalStock(db, 3)` returns 0.
+Without `COALESCE`, Snack shows NULL. The second query (`category_id = 3`) gives NULL, so `total` in GORM is `nil`.
 
 `SUM` over zero rows gives NULL, not 0. `COALESCE(x, 0)` means "use x, but if it is NULL, use 0". The same happens in the application: a `SELECT SUM(...)` that finds no rows returns NULL, so the code must be ready for NULL.
 

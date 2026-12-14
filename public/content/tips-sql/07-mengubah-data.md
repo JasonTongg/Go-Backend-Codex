@@ -51,48 +51,26 @@ UPDATE products SET stock = stock - 2 WHERE id = 1 AND stock >= 2 RETURNING stoc
 **GORM (PostgreSQL):**
 
 ```go
-var ErrInsufficientBalance = errors.New("saldo tidak cukup")
+// input: merchantID, amount (1 dan 500 untuk SQL di atas); productID, qty (1 dan 2)
 
 // potong saldo merchant hanya jika cukup, dalam satu perintah
-func ChargeMerchant(db *gorm.DB, merchantID, amount int64) error {
-	res := db.Model(&Merchant{}).
-		Where("id = ? AND balance >= ?", merchantID, amount).
-		Update("balance", gorm.Expr("balance - ?", amount)) // dihitung di database, bukan di Go
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return ErrInsufficientBalance // tidak ada baris yang berubah
-	}
-	return nil
-}
+res := db.Model(&Merchant{}).
+	Where("id = ? AND balance >= ?", merchantID, amount).
+	Update("balance", gorm.Expr("balance - ?", amount)) // dihitung di database, bukan di Go
+// res.RowsAffected == 0 artinya saldo tidak cukup (tidak ada baris yang berubah)
 
-// contoh: ChargeMerchant(db, 1, 500) sama dengan SQL di atas
-
-var ErrInsufficientStock = errors.New("stok tidak cukup")
-
-// potong stok hanya jika cukup, lalu kembalikan sisanya
-func ReduceStock(db *gorm.DB, productID int64, qty int) (int, error) {
-	var p Product
-	res := db.Model(&p).
-		Clauses(clause.Returning{Columns: []clause.Column{{Name: "stock"}}}). // sisa stok masuk ke p.Stock
-		Where("id = ? AND stock >= ?", productID, qty).
-		Update("stock", gorm.Expr("stock - ?", qty))
-	if res.Error != nil {
-		return 0, res.Error
-	}
-	if res.RowsAffected == 0 {
-		return 0, ErrInsufficientStock
-	}
-	return p.Stock, nil
-}
-
-// contoh: ReduceStock(db, 1, 2) sama dengan SQL di atas
+// potong stok hanya jika cukup, sekaligus ambil sisanya
+var p Product
+res = db.Model(&p).
+	Clauses(clause.Returning{Columns: []clause.Column{{Name: "stock"}}}). // sisa stok masuk ke p.Stock
+	Where("id = ? AND stock >= ?", productID, qty).
+	Update("stock", gorm.Expr("stock - ?", qty))
+// res.RowsAffected == 0 artinya stok tidak cukup
 ```
 
 `gorm.Expr` membuat GORM menulis `SET balance = balance - 500`. Kalau ditulis `Update("balance", m.Balance-amount)`, GORM mengirim angka hasil hitungan Go, dan race condition di bawah bisa terjadi.
 
-**Hasil:** isi `merchants` setelah `ChargeMerchant(db, 1, 500)` (`1 row affected`):
+**Hasil:** isi `merchants` setelah saldo merchant 1 dipotong 500 (`1 row affected`):
 
 | id | name | balance |
 | --- | --- | --- |
@@ -100,7 +78,7 @@ func ReduceStock(db *gorm.DB, productID int64, qty int) (int, error) {
 | 2 | Toko Budi | 300 |
 | 3 | Toko Citra | 0 |
 
-Kalau perintah yang sama dijalankan untuk Toko Budi (`WHERE id = 2 AND balance >= 500`), hasilnya `0 rows affected` karena saldonya hanya 300. Saldonya tetap 300, tidak menjadi minus, dan `ChargeMerchant` mengembalikan `ErrInsufficientBalance`.
+Kalau perintah yang sama dijalankan untuk Toko Budi (`WHERE id = 2 AND balance >= 500`), hasilnya `0 rows affected` karena saldonya hanya 300. Saldonya tetap 300, tidak menjadi minus, dan di GORM `res.RowsAffected` bernilai 0.
 
 Potong stok Keripik sebanyak 2, dijalankan tiga kali berturut-turut: yang pertama mengembalikan sisa 3, yang kedua mengembalikan sisa 1, dan yang ketiga tidak mengubah apa-apa (tidak ada baris yang kembali) karena stok tinggal 1, tidak cukup untuk 2.
 
@@ -179,30 +157,20 @@ DELETE FROM email_queue WHERE id IN (
 **GORM (PostgreSQL):**
 
 ```go
-// buat order baru dan kembalikan id-nya
-func CreateOrder(db *gorm.DB, userID, totalAmount int64) (int64, error) {
-	order := Order{UserID: userID, TotalAmount: totalAmount, OrderedAt: time.Now()}
-	if err := db.Create(&order).Error; err != nil {
-		return 0, err
-	}
-	return order.ID, nil // diisi GORM dari RETURNING "id"
-}
+// input: userID, totalAmount (2 dan 300000 untuk SQL di atas); n = jumlah email maksimal (100)
 
-// contoh: CreateOrder(db, 2, 300000) sama dengan SQL di atas
+// buat order baru, id-nya langsung didapat
+order := Order{UserID: userID, TotalAmount: totalAmount, OrderedAt: time.Now()}
+err := db.Create(&order).Error // order.ID diisi GORM dari RETURNING "id"
 
 // ambil sampai n email dari antrian, sekaligus menghapusnya
-func TakeEmails(db *gorm.DB, n int) ([]EmailQueue, error) {
-	var emails []EmailQueue
-	sub := db.Model(&EmailQueue{}).Select("id").Order("id").Limit(n).
-		Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}) // FOR UPDATE SKIP LOCKED
-	// RETURNING *: baris yang dihapus masuk ke emails
-	err := db.Clauses(clause.Returning{}).
-		Where("id IN (?)", sub).
-		Delete(&emails).Error
-	return emails, err
-}
-
-// contoh: TakeEmails(db, 100) sama dengan SQL di atas
+var emails []EmailQueue
+sub := db.Model(&EmailQueue{}).Select("id").Order("id").Limit(n).
+	Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}) // FOR UPDATE SKIP LOCKED
+// RETURNING *: baris yang dihapus masuk ke emails
+err = db.Clauses(clause.Returning{}).
+	Where("id IN (?)", sub).
+	Delete(&emails).Error
 ```
 
 `db.Create` di PostgreSQL otomatis menambahkan `RETURNING "id"`, jadi tidak perlu `clause.Returning`. Field `Status` yang kosong diisi `PENDING` dari tag `default`. Bedanya hanya di `ordered_at`: SQL memakai `NOW()` (jam database), sedangkan GORM mengirim `time.Now()` (jam aplikasi). `clause.Returning{}` tanpa kolom berarti `RETURNING *`. Di MySQL, GORM mengabaikan `clause.Returning` (lihat [bab GORM MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
@@ -274,37 +242,31 @@ INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT (name) DO NOTHING;
 **GORM (PostgreSQL):**
 
 ```go
+// input: productID (1 untuk SQL di atas); name = nama kategori ("Makanan")
+
 // tambah 1 view produk hari ini, buat baris baru kalau belum ada
-func AddProductView(db *gorm.DB, productID int64) error {
-	return db.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "product_id"}, {Name: "view_date"}}, // kalau bentrok di sini...
-		DoUpdates: clause.Assignments(map[string]any{
-			"views": gorm.Expr("product_views.views + 1"), // ...tambah 1 ke nilai yang sudah ada
-		}),
-	}).Create(&ProductView{
-		ProductID: productID,
-		ViewDate:  time.Now(), // kolom DATE: jamnya dibuang
-		Views:     1,
-	}).Error
-}
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{{Name: "product_id"}, {Name: "view_date"}}, // kalau bentrok di sini...
+	DoUpdates: clause.Assignments(map[string]any{
+		"views": gorm.Expr("product_views.views + 1"), // ...tambah 1 ke nilai yang sudah ada
+	}),
+}).Create(&ProductView{
+	ProductID: productID,
+	ViewDate:  time.Now(), // kolom DATE: jamnya dibuang
+	Views:     1,
+}).Error
 
-// contoh: AddProductView(db, 1) sama dengan SQL di atas
-
-// tambah kategori hanya kalau belum ada; true kalau baris baru dibuat
-func AddCategory(db *gorm.DB, name string) (bool, error) {
-	res := db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "name"}},
-		DoNothing: true,
-	}).Create(&Category{Name: name})
-	return res.RowsAffected == 1, res.Error // 0 artinya kategori sudah ada
-}
-
-// contoh: AddCategory(db, "Makanan") sama dengan SQL di atas
+// tambah kategori hanya kalau belum ada
+res := db.Clauses(clause.OnConflict{
+	Columns:   []clause.Column{{Name: "name"}},
+	DoNothing: true,
+}).Create(&Category{Name: name})
+// res.RowsAffected: 1 kalau baris baru dibuat, 0 kalau kategori sudah ada
 ```
 
 Di PostgreSQL, `Columns` wajib diisi untuk `DoUpdates`, karena `ON CONFLICT ... DO UPDATE` harus tahu unique key mana yang dicek. GORM juga menambahkan `RETURNING "id"` di akhir `INSERT` kategori. `time.Now()` memakai tanggal dari jam aplikasi, sedangkan `CURRENT_DATE` memakai jam database. Hasilnya sama selama zona waktunya sama.
 
-**Hasil:** isi `product_views` setelah `AddProductView(db, 1)` lalu `AddProductView(db, 2)`:
+**Hasil:** isi `product_views` setelah query view dijalankan dengan `productID = 1`, lalu dengan `productID = 2`:
 
 | product_id | view_date | views |
 | --- | --- | --- |
@@ -375,7 +337,7 @@ WHERE a.email = b.email AND a.ctid > b.ctid;
 res := db.Exec(`DELETE FROM guestbooks g
 	USING guestbooks g2
 	WHERE g.email = g2.email AND g.id > g2.id`)
-fmt.Println(res.RowsAffected) // 3
+// res.RowsAffected = 3 (jumlah baris yang dihapus)
 ```
 
 GORM tidak punya method untuk `DELETE ... USING`, jadi pakai `Exec`. `RowsAffected` berisi jumlah baris yang dihapus.
@@ -446,26 +408,19 @@ ROLLBACK;   -- batalkan semua (atau COMMIT untuk menyimpan)
 **GORM (PostgreSQL):**
 
 ```go
-// naikkan harga 10% di satu kategori, kembalikan baris yang berubah, lalu batalkan
-func PreviewPriceRise(db *gorm.DB, categoryID int64) ([]Product, error) {
-	tx := db.Begin() // BEGIN
-	if tx.Error != nil {
-		return nil, tx.Error
-	}
-	defer tx.Rollback() // batalkan semua di akhir fungsi (pakai tx.Commit() untuk menyimpan)
+// input: categoryID = kategori yang harganya dinaikkan (1 untuk SQL di atas)
 
-	var changed []Product
-	err := tx.Model(&changed).
-		Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}, {Name: "name"}, {Name: "price"}}}).
-		Where("category_id = ?", categoryID).
-		Update("price", gorm.Expr("price * ?", 1.1)).Error // baris yang berubah masuk ke changed
-	return changed, err
-}
-
-// contoh: PreviewPriceRise(db, 1) sama dengan SQL di atas
+// naikkan harga 10% di satu kategori, ambil baris yang berubah, lalu batalkan
+tx := db.Begin() // BEGIN
+var changed []Product
+err := tx.Model(&changed).
+	Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}, {Name: "name"}, {Name: "price"}}}).
+	Where("category_id = ?", categoryID).
+	Update("price", gorm.Expr("price * ?", 1.1)).Error // baris yang berubah masuk ke changed
+tx.Rollback() // ROLLBACK: batalkan semua (pakai tx.Commit() untuk menyimpan)
 ```
 
-Semua perintah di dalam fungsi harus memakai `tx`, bukan `db`. Perintah yang memakai `db` berjalan di luar transaksi, jadi tidak ikut dibatalkan.
+Semua perintah di antara `db.Begin()` dan `tx.Rollback()` harus memakai `tx`, bukan `db`. Perintah yang memakai `db` berjalan di luar transaksi, jadi tidak ikut dibatalkan.
 
 **Hasil:** baris yang ditampilkan (`RETURNING` di PostgreSQL, `SELECT` di MySQL):
 

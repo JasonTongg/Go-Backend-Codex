@@ -49,26 +49,18 @@ ORDER BY month;
 **GORM (PostgreSQL):**
 
 ```go
-type MonthTotal struct {
-	Month time.Time
-	Total int64
-}
+// input: year = tahun laporan (2026 untuk SQL di atas)
+start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
+end := start.AddDate(1, 0, 0) // 1 Januari tahun berikutnya
 
 // total payment sukses per bulan dalam satu tahun
-func MonthlyTotals(db *gorm.DB, year int) ([]MonthTotal, error) {
-	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
-	end := start.AddDate(1, 0, 0) // 1 Januari tahun berikutnya
-	var rows []MonthTotal
-	err := db.Model(&Payment{}).
-		Select("date_trunc('month', created_at) AS month, SUM(amount) AS total").
-		Where("status = ? AND created_at >= ? AND created_at < ?", PaymentSuccess, start, end). // PaymentSuccess = "success"
-		Group("month").
-		Order("month").
-		Scan(&rows).Error
-	return rows, err
-}
-
-// contoh: MonthlyTotals(db, 2026) sama dengan SQL di atas
+var rows []MonthTotal
+err := db.Model(&Payment{}).
+	Select("date_trunc('month', created_at) AS month, SUM(amount) AS total").
+	Where("status = ? AND created_at >= ? AND created_at < ?", PaymentSuccess, start, end). // PaymentSuccess = "success"
+	Group("month").
+	Order("month").
+	Scan(&rows).Error
 ```
 
 **Hasil:**
@@ -146,25 +138,17 @@ ORDER BY d;
 **GORM (PostgreSQL):**
 
 ```go
-type DayRevenue struct {
-	Day     time.Time
-	Revenue int64
-}
+// input: from, to = tanggal awal dan akhir, format "2006-01-02" ("2026-03-01" dan "2026-03-31" untuk SQL di atas)
 
-// revenue harian dari tanggal from sampai to (format "2006-01-02"), tanggal tanpa payment tetap muncul
-func DailyRevenue(db *gorm.DB, from, to string) ([]DayRevenue, error) {
-	var days []DayRevenue
-	err := db.Raw(`SELECT d::date AS day, COALESCE(SUM(p.amount), 0) AS revenue
-		FROM generate_series(?::date, ?::date, INTERVAL '1 day') d
-		LEFT JOIN payments p
-		       ON p.created_at >= d AND p.created_at < d + INTERVAL '1 day'
-		      AND p.status = ?
-		GROUP BY d
-		ORDER BY d`, from, to, PaymentSuccess).Scan(&days).Error // PaymentSuccess = "success"
-	return days, err
-}
-
-// contoh: DailyRevenue(db, "2026-03-01", "2026-03-31") sama dengan SQL di atas
+// revenue harian dari from sampai to, tanggal tanpa payment tetap muncul
+var days []DayRevenue
+err := db.Raw(`SELECT d::date AS day, COALESCE(SUM(p.amount), 0) AS revenue
+	FROM generate_series(?::date, ?::date, INTERVAL '1 day') d
+	LEFT JOIN payments p
+	       ON p.created_at >= d AND p.created_at < d + INTERVAL '1 day'
+	      AND p.status = ?
+	GROUP BY d
+	ORDER BY d`, from, to, PaymentSuccess).Scan(&days).Error // PaymentSuccess = "success"
 ```
 
 GORM tidak punya method untuk `generate_series`, jadi query-nya ditulis dengan `Raw`. Tanggal awal, tanggal akhir, dan status tetap dikirim lewat `?`.
@@ -257,20 +241,17 @@ SELECT * FROM payments WHERE created_at BETWEEN '2026-03-01' AND '2026-03-31';
 **GORM (PostgreSQL):**
 
 ```go
+// input: year, month = bulan yang dicari (2026 dan time.March untuk SQL "bulan Maret" yang cepat di atas)
+
 // semua payment di satu bulan
-func PaymentsInMonth(db *gorm.DB, year int, month time.Month) ([]Payment, error) {
-	// lambat (fungsi di kolom, index created_at tidak terpakai):
-	//   db.Where("EXTRACT(YEAR FROM created_at) = ? AND EXTRACT(MONTH FROM created_at) = ?", year, int(month))
+// lambat (fungsi di kolom, index created_at tidak terpakai):
+//   db.Where("EXTRACT(YEAR FROM created_at) = ? AND EXTRACT(MONTH FROM created_at) = ?", year, int(month))
 
-	// cepat: hitung batas tanggal di Go, kolomnya dibiarkan apa adanya
-	start := time.Date(year, month, 1, 0, 0, 0, 0, time.Local)
-	end := start.AddDate(0, 1, 0) // tanggal 1 bulan berikutnya
-	var payments []Payment
-	err := db.Where("created_at >= ? AND created_at < ?", start, end).Find(&payments).Error
-	return payments, err
-}
-
-// contoh: PaymentsInMonth(db, 2026, time.March) sama dengan SQL "bulan Maret" yang cepat di atas
+// cepat: hitung batas tanggal di Go, kolomnya dibiarkan apa adanya
+start := time.Date(year, month, 1, 0, 0, 0, 0, time.Local)
+end := start.AddDate(0, 1, 0) // tanggal 1 bulan berikutnya
+var payments []Payment
+err := db.Where("created_at >= ? AND created_at < ?", start, end).Find(&payments).Error
 ```
 
 `AddDate(0, 1, 0)` menambah satu bulan, jadi tidak perlu memikirkan bulan itu punya 28, 30, atau 31 hari. Desember juga aman: `AddDate` dari 1 Desember 2026 menghasilkan 1 Januari 2027.

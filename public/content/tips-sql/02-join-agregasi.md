@@ -58,12 +58,6 @@ Sama dengan MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-// wadah hasil: nama field cocok dengan nama kolom hasil (total_payment → TotalPayment)
-type MerchantCount struct {
-	Name         string
-	TotalPayment int64
-}
-
 var rows []MerchantCount
 err := db.Table("merchants m").
 	// COUNT(p.id), bukan COUNT(*)
@@ -184,11 +178,6 @@ Sama dengan MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type UserPaid struct {
-	Name       string
-	PaidOrders int64
-}
-
 var users []UserPaid
 err := db.Table("users u").
 	Select("u.name, COUNT(o.id) AS paid_orders").
@@ -197,11 +186,6 @@ err := db.Table("users u").
 	Group("u.id, u.name").
 	Order("u.id").
 	Scan(&users).Error
-
-type ProductSold struct {
-	Name string
-	Sold int64
-}
 
 var products []ProductSold
 err = db.Table("products pr").
@@ -318,16 +302,6 @@ ORDER BY m.id;
 **GORM (PostgreSQL):**
 
 ```go
-type MerchantSummary struct {
-	ID             int64
-	Name           string
-	Total          int64
-	SuccessCount   int64
-	FailedCount    int64
-	SuccessAmount  int64
-	SuccessRatePct *float64 // pointer: NULL kalau merchant belum punya payment
-}
-
 var rows []MerchantSummary
 err := db.Table("merchants m").
 	Select(`m.id, m.name,
@@ -342,7 +316,7 @@ err := db.Table("merchants m").
 	Scan(&rows).Error
 ```
 
-GORM tidak punya method khusus untuk `FILTER`, jadi ekspresinya ditulis langsung di `Select`. String dengan backtick (`` ` ``) boleh lebih dari satu baris. `SuccessRatePct` memakai pointer supaya NULL (Toko Citra) terbaca sebagai `nil`, bukan 0.
+GORM tidak punya method khusus untuk `FILTER`, jadi ekspresinya ditulis langsung di `Select`. String dengan backtick (`` ` ``) boleh lebih dari satu baris. Field `SuccessRatePct` di `MerchantSummary` memakai pointer supaya NULL (Toko Citra) terbaca sebagai `nil`, bukan 0.
 
 **Hasil:**
 
@@ -528,12 +502,6 @@ Sama dengan MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type StatusShare struct {
-	Status     string
-	Total      int64
-	Percentage float64
-}
-
 var rows []StatusShare
 err := db.Model(&Payment{}).
 	Select("status, COUNT(*) AS total, ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentage").
@@ -630,12 +598,6 @@ Sama dengan MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type MerchantPaymentCount struct {
-	ID           int64
-	Name         string
-	TotalPayment int64
-}
-
 var rows []MerchantPaymentCount
 err := db.Table("merchants m").
 	Select("m.id, m.name, COUNT(p.id) AS total_payment").
@@ -716,11 +678,7 @@ Sama dengan MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type CategoryStock struct {
-	Name       string
-	TotalStock int64
-}
-
+// input: categoryID = id kategori untuk query kedua (3 sama dengan SQL kedua di atas)
 var rows []CategoryStock
 err := db.Table("categories c").
 	Select("c.name, COALESCE(SUM(p.stock), 0) AS total_stock").
@@ -730,22 +688,14 @@ err := db.Table("categories c").
 	Scan(&rows).Error
 
 // total stok satu kategori
-func CategoryTotalStock(db *gorm.DB, categoryID int64) (int64, error) {
-	var total *int64 // pointer: SUM dari nol baris hasilnya NULL
-	err := db.Model(&Product{}).
-		Select("SUM(stock)").
-		Where("category_id = ?", categoryID).
-		Scan(&total).Error
-	if err != nil || total == nil {
-		return 0, err // kategori belum punya produk
-	}
-	return *total, nil
-}
-
-// contoh: CategoryTotalStock(db, 3) sama dengan SQL kedua di atas
+var total *int64 // pointer: SUM dari nol baris hasilnya NULL
+err = db.Model(&Product{}).
+	Select("SUM(stock)").
+	Where("category_id = ?", categoryID).
+	Scan(&total).Error // nil kalau kategori belum punya produk
 ```
 
-`total` memakai pointer supaya NULL dari database terbaca sebagai `nil`. Fungsi ini lalu mengubah `nil` menjadi 0, jadi pemanggilnya tidak perlu memikirkan NULL.
+`total` memakai pointer supaya NULL dari database terbaca sebagai `nil`. Kalau kategori belum punya produk, `total` bernilai `nil`, artinya stoknya 0.
 
 **Hasil:**
 
@@ -755,7 +705,7 @@ func CategoryTotalStock(db *gorm.DB, categoryID int64) (int64, error) {
 | Makanan | 5 |
 | Snack | **0** |
 
-Tanpa `COALESCE`, Snack tertulis NULL. Query kedua (`category_id = 3`) menghasilkan NULL, dan `CategoryTotalStock(db, 3)` mengembalikan 0.
+Tanpa `COALESCE`, Snack tertulis NULL. Query kedua (`category_id = 3`) menghasilkan NULL, jadi `total` di GORM bernilai `nil`.
 
 `SUM` dari nol baris hasilnya NULL, bukan 0. `COALESCE(x, 0)` artinya "pakai x, tapi kalau NULL, pakai 0". Hal yang sama terjadi di aplikasi: `SELECT SUM(...)` yang tidak menemukan baris akan mengembalikan NULL, jadi kode harus siap menerima NULL.
 

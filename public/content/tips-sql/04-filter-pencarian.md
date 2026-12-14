@@ -143,40 +143,27 @@ Sama dengan MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-// nama menu yang mengandung keyword
-func SearchMenus(db *gorm.DB, keyword string) ([]Menu, error) {
-	var menus []Menu
-	// tanda % ditaruh di nilai argumen, bukan di string query
-	err := db.Where("name LIKE ?", "%"+keyword+"%").Find(&menus).Error
-	return menus, err
-}
+// input: keyword (misalnya "ayam"), words = daftar kata, minimal satu (misalnya "Wireless", "Mechanical")
 
-// nama produk yang mengandung salah satu kata
-func SearchProducts(db *gorm.DB, words []string) ([]Product, error) {
-	if len(words) == 0 {
-		return nil, nil // tanpa kata: tidak ada yang dicari
-	}
-	cond := db.Where("name LIKE ?", "%"+words[0]+"%")
-	for _, w := range words[1:] {
-		cond = cond.Or("name LIKE ?", "%"+w+"%") // satu pola per kata
-	}
-	var products []Product
-	err := db.Where(cond).Find(&products).Error
-	return products, err
-}
+// 1. nama menu yang mengandung keyword
+var menus []Menu
+// tanda % ditaruh di nilai argumen, bukan di string query
+err := db.Where("name LIKE ?", "%"+keyword+"%").Find(&menus).Error
 
-// nama menu yang tidak mengandung keyword
-func MenusWithout(db *gorm.DB, keyword string) ([]Menu, error) {
-	var menus []Menu
-	err := db.Where("name NOT LIKE ?", "%"+keyword+"%").Find(&menus).Error
-	return menus, err
+// 2. nama produk yang mengandung salah satu kata
+cond := db.Where("name LIKE ?", "%"+words[0]+"%")
+for _, w := range words[1:] {
+	cond = cond.Or("name LIKE ?", "%"+w+"%") // satu pola per kata
 }
+var products []Product
+err = db.Where(cond).Find(&products).Error
 
-// contoh: SearchMenus(db, "ayam"), SearchProducts(db, []string{"Wireless", "Mechanical"}),
-// dan MenusWithout(db, "ayam") sama dengan query 1, 2, dan 3 (versi benar) di atas
+// 3. nama menu yang tidak mengandung keyword
+var menusWithout []Menu
+err = db.Where("name NOT LIKE ?", "%"+keyword+"%").Find(&menusWithout).Error
 ```
 
-`SearchProducts` membuat satu `LIKE` untuk setiap kata dan menyambungnya dengan `OR`. Kalau `cond` adalah satu-satunya syarat, GORM menulisnya apa adanya, sama dengan query 2. Kalau ada syarat lain, misalnya `db.Where("stock > ?", 0).Where(cond)`, GORM membungkus `cond` dalam tanda kurung: `WHERE stock > 0 AND (name LIKE '%Wireless%' OR name LIKE '%Mechanical%')`. Jadi `OR` tidak mengacaukan syarat lainnya. Jangan menyambung input user langsung ke string query (`"name LIKE '%" + keyword + "%'"`). Pakai `?` supaya aman dari SQL injection.
+Query 2 di GORM membuat satu `LIKE` untuk setiap kata di `words` dan menyambungnya dengan `OR`. Kalau `cond` adalah satu-satunya syarat, GORM menulisnya apa adanya, sama dengan query 2 di SQL. Kalau ada syarat lain, misalnya `db.Where("stock > ?", 0).Where(cond)`, GORM membungkus `cond` dalam tanda kurung: `WHERE stock > 0 AND (name LIKE '%Wireless%' OR name LIKE '%Mechanical%')`. Jadi `OR` tidak mengacaukan syarat lainnya. Jangan menyambung input user langsung ke string query (`"name LIKE '%" + keyword + "%'"`). Pakai `?` supaya aman dari SQL injection.
 
 **Hasil:** (query 1)
 
@@ -251,25 +238,18 @@ SELECT * FROM users WHERE email = 'jason@mail.com';
 **GORM (PostgreSQL):**
 
 ```go
+// input: keyword (misalnya "mouse"), email (misalnya "jason@mail.com")
+
 // produk yang namanya mengandung keyword, huruf besar-kecil diabaikan
-func SearchProductsIgnoreCase(db *gorm.DB, keyword string) ([]Product, error) {
-	var products []Product
-	err := db.Where("name ILIKE ?", "%"+keyword+"%").Find(&products).Error
-	return products, err
-}
+var products []Product
+err := db.Where("name ILIKE ?", "%"+keyword+"%").Find(&products).Error
 
 // cari user saat login, huruf besar-kecil email diabaikan
-func FindUserByEmail(db *gorm.DB, email string) (User, error) {
-	var user User
-	err := db.Where("lower(email) = lower(?)", email).Take(&user).Error
-	return user, err
-}
-
-// contoh: SearchProductsIgnoreCase(db, "mouse") dan FindUserByEmail(db, "jason@mail.com")
-// sama dengan SQL PostgreSQL di atas
+var user User
+err = db.Where("lower(email) = lower(?)", email).Take(&user).Error
 ```
 
-`Take` menambah `LIMIT 1` karena kita hanya butuh satu user. Kalau tidak ada yang cocok, `Take` mengembalikan error `gorm.ErrRecordNotFound`.
+`Take` menambah `LIMIT 1` karena kita hanya butuh satu user. Kalau tidak ada yang cocok, `err` berisi `gorm.ErrRecordNotFound`.
 
 **Hasil:** (pencarian produk)
 
@@ -342,15 +322,12 @@ SELECT "id", "status" FROM "orders" WHERE "status" = 'PAID';
 **GORM (PostgreSQL):**
 
 ```go
-// order dengan status tertentu
-func OrdersByStatus(db *gorm.DB, status string) ([]Order, error) {
-	var orders []Order
-	// nilai lewat ?, jadi tidak perlu memikirkan tanda kutip
-	err := db.Where("status = ?", status).Find(&orders).Error
-	return orders, err
-}
+// input: status (misalnya OrderPaid = "PAID")
 
-// contoh: OrdersByStatus(db, OrderPaid) sama dengan SQL di atas (OrderPaid = "PAID")
+// order dengan status tertentu
+var orders []Order
+// nilai lewat ?, jadi tidak perlu memikirkan tanda kutip
+err := db.Where("status = ?", status).Find(&orders).Error
 ```
 
 Kirim nilai lewat `?`, jangan ditulis langsung di string. GORM mengirimnya sebagai nilai, terpisah dari query, jadi masalah tanda kutip ini tidak terjadi. Menulis `db.Where("status = \"PAID\"")` tetap error `column "PAID" does not exist`. Perhatikan juga bahwa GORM sendiri menulis nama tabel sesuai dialek: `FROM "orders"` untuk PostgreSQL, dan `` FROM `orders` `` untuk MySQL.

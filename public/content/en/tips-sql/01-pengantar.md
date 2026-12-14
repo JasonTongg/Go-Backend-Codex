@@ -121,7 +121,96 @@ const (
 
 Queries that use `JOIN`, `GROUP BY`, or window functions are written with `Table(...)`, `Select(...)`, `Joins(...)`, and the result is read with `Scan` into a small struct whose fields match the result column names (`total_payment` → `TotalPayment`). Queries that are too long for the query builder are written with `db.Raw`.
 
-Examples that take input (an id, an amount, a keyword, a page) are written as functions, for example `ChargeMerchant(db, merchantID, amount)`. The values go in through `?`. For PostgreSQL, GORM turns each `?` into `$1`, `$2`, and so on, and sends the values separately from the query, so it is safe from SQL injection. Do not glue values directly into the query string.
+## Query result structs
+
+The GORM example in each trick contains only the query. The small structs that hold the query results are collected here, marked with their trick number:
+
+```go
+// Joins & Aggregates
+type MerchantCount struct { // trick 1
+	Name         string
+	TotalPayment int64
+}
+
+type UserPaid struct { // trick 2
+	Name       string
+	PaidOrders int64
+}
+
+type ProductSold struct { // trick 2
+	Name string
+	Sold int64
+}
+
+type MerchantSummary struct { // trick 3
+	ID             int64
+	Name           string
+	Total          int64
+	SuccessCount   int64
+	FailedCount    int64
+	SuccessAmount  int64
+	SuccessRatePct *float64 // pointer: NULL when the merchant has no payments yet
+}
+
+type StatusShare struct { // trick 5
+	Status     string
+	Total      int64
+	Percentage float64
+}
+
+type MerchantPaymentCount struct { // trick 6
+	ID           int64
+	Name         string
+	TotalPayment int64
+}
+
+type CategoryStock struct { // trick 7
+	Name       string
+	TotalStock int64
+}
+
+// Ranking & Top-N
+type RankedPayment struct { // trick 8
+	Payment     // every payments column
+	Rnk     int // extra column from DENSE_RANK
+}
+
+type MerchantTotal struct { // trick 9
+	ID    int64
+	Name  string
+	Total int64
+}
+
+type RankedRow struct { // trick 10
+	Payment     // every payments column
+	Rn      int // row number from ROW_NUMBER
+}
+
+type OrderRunning struct { // trick 12
+	ID           int64
+	UserID       int64
+	OrderedAt    time.Time
+	TotalAmount  int64
+	RunningTotal int64
+	DiffPrev     *int64   // pointer: each user's first order has no previous order (NULL)
+	GrowthPct    *float64 // pointer: also NULL on the first order
+}
+
+// Date-Based Reports
+type MonthTotal struct { // trick 18
+	Month time.Time
+	Total int64
+}
+
+type DayRevenue struct { // trick 19
+	Day     time.Time
+	Revenue int64
+}
+```
+
+## Inputs in the GORM examples
+
+Examples that take input (an id, an amount, a keyword, a page) use plain variables, for example `merchantID` or `n`. The input variables are listed in a comment at the top, for example `// input: n = the rank to find`. The values go in through `?`. For PostgreSQL, GORM turns each `?` into `$1`, `$2`, and so on, and sends the values separately from the query, so it is safe from SQL injection. Do not glue values directly into the query string.
 
 ## When GORM is automatic, and when you write SQL pieces
 

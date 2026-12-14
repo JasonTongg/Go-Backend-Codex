@@ -64,14 +64,10 @@ err := db.Migrator().CreateIndex(&Payment{}, "idx_payments_merchant_status_creat
 // CREATE INDEX IF NOT EXISTS "idx_payments_merchant_status_created" ON "payments" ("merchant_id","status","created_at")
 
 // query yang dibantu index di atas
-func MerchantPaymentsSince(db *gorm.DB, merchantID int64, status string, since time.Time) ([]Payment, error) {
-	var payments []Payment
-	err := db.Where("merchant_id = ? AND status = ? AND created_at >= ?", merchantID, status, since).
-		Find(&payments).Error
-	return payments, err
-}
-
-// contoh: MerchantPaymentsSince(db, 1, PaymentSuccess, time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local)) (PaymentSuccess = "success")
+// input: merchantID, status, since (1, PaymentSuccess, dan 1 Januari 2026 untuk SQL di atas; PaymentSuccess = "success")
+var payments []Payment
+err = db.Where("merchant_id = ? AND status = ? AND created_at >= ?", merchantID, status, since).
+	Find(&payments).Error
 ```
 
 `priority` menentukan urutan kolom di index (1 = kolom pertama). Di PostgreSQL, GORM membuat field `string` sebagai kolom `text`, dan kolom `text` bisa langsung dijadikan index, jadi tidak perlu tag `size`.
@@ -248,28 +244,21 @@ LIMIT 3;   -- 3 baris per halaman, sesuai data contoh
 **GORM (PostgreSQL):**
 
 ```go
+// input: lastID, lastAt = id dan created_at baris terakhir halaman sebelumnya, limit = jumlah baris per halaman
+
 // halaman berikutnya, urut id: lanjut dari id terakhir halaman sebelumnya
-func PaymentsAfterID(db *gorm.DB, lastID int64, limit int) ([]Payment, error) {
-	var page []Payment
-	err := db.Where("id > ?", lastID).Order("id").Limit(limit).Find(&page).Error
-	return page, err
-}
+var pageByID []Payment
+err := db.Where("id > ?", lastID).Order("id").Limit(limit).Find(&pageByID).Error
 
 // halaman berikutnya, urut created_at terbaru: pasangan (created_at, id)
-func PaymentsBefore(db *gorm.DB, lastAt time.Time, lastID int64, limit int) ([]Payment, error) {
-	var page []Payment
-	err := db.Where("(created_at, id) < (?, ?)", lastAt, lastID).
-		Order("created_at DESC, id DESC").
-		Limit(limit).
-		Find(&page).Error
-	return page, err
-}
-
-// contoh: PaymentsAfterID(db, 100020, 20) dan
-// PaymentsBefore(db, time.Date(2026, 3, 1, 10, 0, 0, 0, time.Local), 532, 3) sama dengan SQL di atas
+var pageByTime []Payment
+err = db.Where("(created_at, id) < (?, ?)", lastAt, lastID).
+	Order("created_at DESC, id DESC").
+	Limit(limit).
+	Find(&pageByTime).Error
 ```
 
-`lastID` dan `lastAt` diambil dari baris terakhir halaman sebelumnya (`page[len(page)-1]`). Biasanya nilainya dikirim ke client sebagai "cursor", lalu client mengirimkannya kembali untuk meminta halaman berikutnya.
+`lastID` dan `lastAt` diambil dari baris terakhir halaman sebelumnya, misalnya `pageByTime[len(pageByTime)-1]`. Biasanya nilainya dikirim ke client sebagai "cursor", lalu client mengirimkannya kembali untuk meminta halaman berikutnya.
 
 **Hasil** (halaman 2, query terakhir):
 
@@ -354,17 +343,14 @@ SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = 'payments'::regcl
 **GORM (PostgreSQL):**
 
 ```go
-// apakah user sudah pernah order?
-func UserHasOrder(db *gorm.DB, userID int64) (bool, error) {
-	var has bool
-	err := db.Raw("SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = ?)", userID).Scan(&has).Error
-	return has, err
-}
+// input: userID = user yang dicek (5 untuk SQL EXISTS di atas)
 
-// contoh: UserHasOrder(db, 5) sama dengan SQL EXISTS di atas
+// apakah user sudah pernah order?
+var has bool
+err := db.Raw("SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = ?)", userID).Scan(&has).Error
 
 var total int64 // jumlah tepat: SELECT count(*), lambat di tabel besar
-err := db.Model(&Payment{}).Count(&total).Error
+err = db.Model(&Payment{}).Count(&total).Error
 
 var estimate int64 // perkiraan dari statistik, instan
 err = db.Raw("SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = 'payments'::regclass").Scan(&estimate).Error

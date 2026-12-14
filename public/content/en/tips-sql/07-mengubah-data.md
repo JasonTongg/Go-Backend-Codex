@@ -51,48 +51,26 @@ UPDATE products SET stock = stock - 2 WHERE id = 1 AND stock >= 2 RETURNING stoc
 **GORM (PostgreSQL):**
 
 ```go
-var ErrInsufficientBalance = errors.New("insufficient balance")
+// input: merchantID, amount (1 and 500 for the SQL above); productID, qty (1 and 2)
 
 // take money from a merchant's balance only if it is enough, in one statement
-func ChargeMerchant(db *gorm.DB, merchantID, amount int64) error {
-	res := db.Model(&Merchant{}).
-		Where("id = ? AND balance >= ?", merchantID, amount).
-		Update("balance", gorm.Expr("balance - ?", amount)) // computed in the database, not in Go
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return ErrInsufficientBalance // no row was changed
-	}
-	return nil
-}
+res := db.Model(&Merchant{}).
+	Where("id = ? AND balance >= ?", merchantID, amount).
+	Update("balance", gorm.Expr("balance - ?", amount)) // computed in the database, not in Go
+// res.RowsAffected == 0 means the balance is not enough (no row was changed)
 
-// example: ChargeMerchant(db, 1, 500) matches the SQL above
-
-var ErrInsufficientStock = errors.New("insufficient stock")
-
-// take from the stock only if it is enough, then return what is left
-func ReduceStock(db *gorm.DB, productID int64, qty int) (int, error) {
-	var p Product
-	res := db.Model(&p).
-		Clauses(clause.Returning{Columns: []clause.Column{{Name: "stock"}}}). // the remaining stock goes into p.Stock
-		Where("id = ? AND stock >= ?", productID, qty).
-		Update("stock", gorm.Expr("stock - ?", qty))
-	if res.Error != nil {
-		return 0, res.Error
-	}
-	if res.RowsAffected == 0 {
-		return 0, ErrInsufficientStock
-	}
-	return p.Stock, nil
-}
-
-// example: ReduceStock(db, 1, 2) matches the SQL above
+// take from the stock only if it is enough, and get what is left
+var p Product
+res = db.Model(&p).
+	Clauses(clause.Returning{Columns: []clause.Column{{Name: "stock"}}}). // the remaining stock goes into p.Stock
+	Where("id = ? AND stock >= ?", productID, qty).
+	Update("stock", gorm.Expr("stock - ?", qty))
+// res.RowsAffected == 0 means there is not enough stock
 ```
 
 `gorm.Expr` makes GORM write `SET balance = balance - 500`. If you write `Update("balance", m.Balance-amount)`, GORM sends the number computed in Go, and the race condition below can happen.
 
-**Result:** `merchants` after `ChargeMerchant(db, 1, 500)` (`1 row affected`):
+**Result:** `merchants` after taking 500 from merchant 1 (`1 row affected`):
 
 | id | name | balance |
 | --- | --- | --- |
@@ -100,7 +78,7 @@ func ReduceStock(db *gorm.DB, productID int64, qty int) (int, error) {
 | 2 | Toko Budi | 300 |
 | 3 | Toko Citra | 0 |
 
-If the same statement runs for Toko Budi (`WHERE id = 2 AND balance >= 500`), the result is `0 rows affected` because the balance is only 300. It stays 300, never goes negative, and `ChargeMerchant` returns `ErrInsufficientBalance`.
+If the same statement runs for Toko Budi (`WHERE id = 2 AND balance >= 500`), the result is `0 rows affected` because the balance is only 300. It stays 300, never goes negative, and in GORM `res.RowsAffected` is 0.
 
 Taking 2 Keripik from the stock, run three times in a row: the first run returns 3 left, the second returns 1 left, and the third changes nothing (no row comes back) because only 1 is left, which is not enough for 2.
 
@@ -179,30 +157,20 @@ DELETE FROM email_queue WHERE id IN (
 **GORM (PostgreSQL):**
 
 ```go
-// create a new order and return its id
-func CreateOrder(db *gorm.DB, userID, totalAmount int64) (int64, error) {
-	order := Order{UserID: userID, TotalAmount: totalAmount, OrderedAt: time.Now()}
-	if err := db.Create(&order).Error; err != nil {
-		return 0, err
-	}
-	return order.ID, nil // filled in by GORM from RETURNING "id"
-}
+// input: userID, totalAmount (2 and 300000 for the SQL above); n = the most emails to take (100)
 
-// example: CreateOrder(db, 2, 300000) matches the SQL above
+// create a new order and get its id right away
+order := Order{UserID: userID, TotalAmount: totalAmount, OrderedAt: time.Now()}
+err := db.Create(&order).Error // order.ID is filled in by GORM from RETURNING "id"
 
 // take up to n emails from the queue and delete them at the same time
-func TakeEmails(db *gorm.DB, n int) ([]EmailQueue, error) {
-	var emails []EmailQueue
-	sub := db.Model(&EmailQueue{}).Select("id").Order("id").Limit(n).
-		Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}) // FOR UPDATE SKIP LOCKED
-	// RETURNING *: the deleted rows go into emails
-	err := db.Clauses(clause.Returning{}).
-		Where("id IN (?)", sub).
-		Delete(&emails).Error
-	return emails, err
-}
-
-// example: TakeEmails(db, 100) matches the SQL above
+var emails []EmailQueue
+sub := db.Model(&EmailQueue{}).Select("id").Order("id").Limit(n).
+	Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}) // FOR UPDATE SKIP LOCKED
+// RETURNING *: the deleted rows go into emails
+err = db.Clauses(clause.Returning{}).
+	Where("id IN (?)", sub).
+	Delete(&emails).Error
 ```
 
 On PostgreSQL, `db.Create` adds `RETURNING "id"` by itself, so there is no need for `clause.Returning`. The empty `Status` field is filled with `PENDING` from the `default` tag. The only difference is `ordered_at`: the SQL uses `NOW()` (the database's clock), while GORM sends `time.Now()` (the application's clock). `clause.Returning{}` without columns means `RETURNING *`. On MySQL, GORM ignores `clause.Returning` (see the [GORM MySQL vs PostgreSQL chapter](#gorm--mysql-vs-postgresql)).
@@ -274,37 +242,31 @@ INSERT INTO categories (name) VALUES ('Makanan') ON CONFLICT (name) DO NOTHING;
 **GORM (PostgreSQL):**
 
 ```go
+// input: productID (1 for the SQL above); name = the category name ("Makanan")
+
 // add 1 view for today; create the row if it is not there yet
-func AddProductView(db *gorm.DB, productID int64) error {
-	return db.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "product_id"}, {Name: "view_date"}}, // if these clash...
-		DoUpdates: clause.Assignments(map[string]any{
-			"views": gorm.Expr("product_views.views + 1"), // ...add 1 to the existing value
-		}),
-	}).Create(&ProductView{
-		ProductID: productID,
-		ViewDate:  time.Now(), // DATE column: the time part is dropped
-		Views:     1,
-	}).Error
-}
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{{Name: "product_id"}, {Name: "view_date"}}, // if these clash...
+	DoUpdates: clause.Assignments(map[string]any{
+		"views": gorm.Expr("product_views.views + 1"), // ...add 1 to the existing value
+	}),
+}).Create(&ProductView{
+	ProductID: productID,
+	ViewDate:  time.Now(), // DATE column: the time part is dropped
+	Views:     1,
+}).Error
 
-// example: AddProductView(db, 1) matches the SQL above
-
-// add a category only if it does not exist; true if a new row was created
-func AddCategory(db *gorm.DB, name string) (bool, error) {
-	res := db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "name"}},
-		DoNothing: true,
-	}).Create(&Category{Name: name})
-	return res.RowsAffected == 1, res.Error // 0 means the category already exists
-}
-
-// example: AddCategory(db, "Makanan") matches the SQL above
+// add a category only if it does not exist
+res := db.Clauses(clause.OnConflict{
+	Columns:   []clause.Column{{Name: "name"}},
+	DoNothing: true,
+}).Create(&Category{Name: name})
+// res.RowsAffected: 1 if a new row was created, 0 if the category already exists
 ```
 
 On PostgreSQL, `Columns` is required for `DoUpdates`, because `ON CONFLICT ... DO UPDATE` must know which unique key to check. GORM also adds `RETURNING "id"` at the end of the category `INSERT`. `time.Now()` uses the date from the application's clock, while `CURRENT_DATE` uses the database's clock. The result is the same as long as the time zones match.
 
-**Result:** `product_views` after `AddProductView(db, 1)` and then `AddProductView(db, 2)`:
+**Result:** `product_views` after the view query runs with `productID = 1`, then with `productID = 2`:
 
 | product_id | view_date | views |
 | --- | --- | --- |
@@ -375,7 +337,7 @@ WHERE a.email = b.email AND a.ctid > b.ctid;
 res := db.Exec(`DELETE FROM guestbooks g
 	USING guestbooks g2
 	WHERE g.email = g2.email AND g.id > g2.id`)
-fmt.Println(res.RowsAffected) // 3
+// res.RowsAffected = 3 (the number of deleted rows)
 ```
 
 GORM has no method for `DELETE ... USING`, so use `Exec`. `RowsAffected` holds the number of deleted rows.
@@ -446,26 +408,19 @@ ROLLBACK;   -- undo everything (or COMMIT to keep it)
 **GORM (PostgreSQL):**
 
 ```go
-// raise prices by 10% in one category, return the changed rows, then undo
-func PreviewPriceRise(db *gorm.DB, categoryID int64) ([]Product, error) {
-	tx := db.Begin() // BEGIN
-	if tx.Error != nil {
-		return nil, tx.Error
-	}
-	defer tx.Rollback() // undo everything when the function ends (use tx.Commit() to save)
+// input: categoryID = the category whose prices go up (1 for the SQL above)
 
-	var changed []Product
-	err := tx.Model(&changed).
-		Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}, {Name: "name"}, {Name: "price"}}}).
-		Where("category_id = ?", categoryID).
-		Update("price", gorm.Expr("price * ?", 1.1)).Error // the changed rows go into changed
-	return changed, err
-}
-
-// example: PreviewPriceRise(db, 1) matches the SQL above
+// raise prices by 10% in one category, get the changed rows, then undo
+tx := db.Begin() // BEGIN
+var changed []Product
+err := tx.Model(&changed).
+	Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}, {Name: "name"}, {Name: "price"}}}).
+	Where("category_id = ?", categoryID).
+	Update("price", gorm.Expr("price * ?", 1.1)).Error // the changed rows go into changed
+tx.Rollback() // ROLLBACK: undo everything (use tx.Commit() to save)
 ```
 
-Every statement inside the function must use `tx`, not `db`. A statement that uses `db` runs outside the transaction, so it is not undone.
+Every statement between `db.Begin()` and `tx.Rollback()` must use `tx`, not `db`. A statement that uses `db` runs outside the transaction, so it is not undone.
 
 **Result:** the rows shown (`RETURNING` in PostgreSQL, `SELECT` in MySQL):
 

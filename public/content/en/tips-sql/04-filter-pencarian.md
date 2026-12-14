@@ -143,40 +143,27 @@ Same as MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-// menu names that contain the keyword
-func SearchMenus(db *gorm.DB, keyword string) ([]Menu, error) {
-	var menus []Menu
-	// put the % signs in the argument value, not in the query string
-	err := db.Where("name LIKE ?", "%"+keyword+"%").Find(&menus).Error
-	return menus, err
-}
+// input: keyword (e.g. "ayam"), words = list of words, at least one (e.g. "Wireless", "Mechanical")
 
-// product names that contain any of the words
-func SearchProducts(db *gorm.DB, words []string) ([]Product, error) {
-	if len(words) == 0 {
-		return nil, nil // no words: nothing to search for
-	}
-	cond := db.Where("name LIKE ?", "%"+words[0]+"%")
-	for _, w := range words[1:] {
-		cond = cond.Or("name LIKE ?", "%"+w+"%") // one pattern per word
-	}
-	var products []Product
-	err := db.Where(cond).Find(&products).Error
-	return products, err
-}
+// 1. menu names that contain the keyword
+var menus []Menu
+// put the % signs in the argument value, not in the query string
+err := db.Where("name LIKE ?", "%"+keyword+"%").Find(&menus).Error
 
-// menu names that do not contain the keyword
-func MenusWithout(db *gorm.DB, keyword string) ([]Menu, error) {
-	var menus []Menu
-	err := db.Where("name NOT LIKE ?", "%"+keyword+"%").Find(&menus).Error
-	return menus, err
+// 2. product names that contain any of the words
+cond := db.Where("name LIKE ?", "%"+words[0]+"%")
+for _, w := range words[1:] {
+	cond = cond.Or("name LIKE ?", "%"+w+"%") // one pattern per word
 }
+var products []Product
+err = db.Where(cond).Find(&products).Error
 
-// example: SearchMenus(db, "ayam"), SearchProducts(db, []string{"Wireless", "Mechanical"}),
-// and MenusWithout(db, "ayam") are the same as queries 1, 2, and 3 (correct version) above
+// 3. menu names that do not contain the keyword
+var menusWithout []Menu
+err = db.Where("name NOT LIKE ?", "%"+keyword+"%").Find(&menusWithout).Error
 ```
 
-`SearchProducts` builds one `LIKE` per word and joins them with `OR`. If `cond` is the only condition, GORM writes it as it is, the same as query 2. If there is another condition, for example `db.Where("stock > ?", 0).Where(cond)`, GORM wraps `cond` in parentheses: `WHERE stock > 0 AND (name LIKE '%Wireless%' OR name LIKE '%Mechanical%')`. So the `OR` does not mess up the other conditions. Do not glue user input directly into the query string (`"name LIKE '%" + keyword + "%'"`). Use `?` so the query is safe from SQL injection.
+GORM query 2 builds one `LIKE` per word in `words` and joins them with `OR`. If `cond` is the only condition, GORM writes it as it is, the same as SQL query 2. If there is another condition, for example `db.Where("stock > ?", 0).Where(cond)`, GORM wraps `cond` in parentheses: `WHERE stock > 0 AND (name LIKE '%Wireless%' OR name LIKE '%Mechanical%')`. So the `OR` does not mess up the other conditions. Do not glue user input directly into the query string (`"name LIKE '%" + keyword + "%'"`). Use `?` so the query is safe from SQL injection.
 
 **Result:** (query 1)
 
@@ -251,25 +238,18 @@ SELECT * FROM users WHERE email = 'jason@mail.com';
 **GORM (PostgreSQL):**
 
 ```go
+// input: keyword (e.g. "mouse"), email (e.g. "jason@mail.com")
+
 // products whose name contains the keyword, ignoring upper/lower case
-func SearchProductsIgnoreCase(db *gorm.DB, keyword string) ([]Product, error) {
-	var products []Product
-	err := db.Where("name ILIKE ?", "%"+keyword+"%").Find(&products).Error
-	return products, err
-}
+var products []Product
+err := db.Where("name ILIKE ?", "%"+keyword+"%").Find(&products).Error
 
 // find the user at login, ignoring the case of the email
-func FindUserByEmail(db *gorm.DB, email string) (User, error) {
-	var user User
-	err := db.Where("lower(email) = lower(?)", email).Take(&user).Error
-	return user, err
-}
-
-// example: SearchProductsIgnoreCase(db, "mouse") and FindUserByEmail(db, "jason@mail.com")
-// are the same as the PostgreSQL SQL above
+var user User
+err = db.Where("lower(email) = lower(?)", email).Take(&user).Error
 ```
 
-`Take` adds `LIMIT 1` because we only need one user. If nothing matches, `Take` returns the error `gorm.ErrRecordNotFound`.
+`Take` adds `LIMIT 1` because we only need one user. If nothing matches, `err` is `gorm.ErrRecordNotFound`.
 
 **Result:** (product search)
 
@@ -342,15 +322,12 @@ SELECT "id", "status" FROM "orders" WHERE "status" = 'PAID';
 **GORM (PostgreSQL):**
 
 ```go
-// orders with a given status
-func OrdersByStatus(db *gorm.DB, status string) ([]Order, error) {
-	var orders []Order
-	// the value goes through ?, so you never have to think about quotes
-	err := db.Where("status = ?", status).Find(&orders).Error
-	return orders, err
-}
+// input: status (e.g. OrderPaid = "PAID")
 
-// example: OrdersByStatus(db, OrderPaid) is the same as the SQL above (OrderPaid = "PAID")
+// orders with a given status
+var orders []Order
+// the value goes through ?, so you never have to think about quotes
+err := db.Where("status = ?", status).Find(&orders).Error
 ```
 
 Pass values with `?`, do not write them into the string. GORM sends them as values, separate from the query, so this quote problem cannot happen. Writing `db.Where("status = \"PAID\"")` still fails with `column "PAID" does not exist`. Notice also that GORM itself writes the table name to match the dialect: `FROM "orders"` for PostgreSQL, and `` FROM `orders` `` for MySQL.

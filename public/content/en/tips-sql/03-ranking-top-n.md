@@ -49,50 +49,33 @@ Same as MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type RankedPayment struct {
-	Payment     // every payments column
-	Rnk     int // extra column from DENSE_RANK
-}
+// input: n = the rank to find (2 for the second highest)
 
-// option 1: just the n-th highest value (n = 2 for the second value)
-func NthHighestAmount(db *gorm.DB, n int) (amount int64, found bool, err error) {
-	var amounts []int64
-	err = db.Model(&Payment{}).
-		Distinct("amount").
-		Order("amount DESC").
-		Limit(1).Offset(n - 1). // skip the top n-1 values
-		Pluck("amount", &amounts).Error
-	if err != nil || len(amounts) == 0 {
-		return 0, false, err // there is no n-th value
-	}
-	return amounts[0], true, nil
-}
+// option 1: just the n-th highest value
+var amounts []int64
+err := db.Model(&Payment{}).
+	Distinct("amount").
+	Order("amount DESC").
+	Limit(1).Offset(n - 1). // skip the top n-1 values
+	Pluck("amount", &amounts).Error
 
 // option 2: every payment whose amount is the n-th highest
-func PaymentsWithNthHighest(db *gorm.DB, n int) ([]RankedPayment, error) {
-	var rows []RankedPayment
-	ranked := db.Model(&Payment{}).
-		Select("payments.*, DENSE_RANK() OVER (ORDER BY amount DESC) AS rnk")
-	err := db.Table("(?) AS r", ranked). // the subquery is used like a table
-		Where("rnk = ?", n).
-		Scan(&rows).Error
-	return rows, err
-}
+var rows []RankedPayment
+ranked := db.Model(&Payment{}).
+	Select("payments.*, DENSE_RANK() OVER (ORDER BY amount DESC) AS rnk")
+err = db.Table("(?) AS r", ranked). // the subquery is used like a table
+	Where("rnk = ?", n).
+	Scan(&rows).Error
 
 // option 3: the second value only, without a window function
-func SecondHighestAmount(db *gorm.DB) (*int64, error) {
-	var second *int64 // nil when there is no second value
-	err := db.Model(&Payment{}).
-		Select("MAX(amount)").
-		Where("amount < (?)", db.Model(&Payment{}).Select("MAX(amount)")).
-		Scan(&second).Error
-	return second, err
-}
-
-// example: NthHighestAmount(db, 2) and PaymentsWithNthHighest(db, 2) match the SQL above
+var second *int64 // nil when there is no second value
+err = db.Model(&Payment{}).
+	Select("MAX(amount)").
+	Where("amount < (?)", db.Model(&Payment{}).Select("MAX(amount)")).
+	Scan(&second).Error
 ```
 
-`Pluck("amount", &amounts)` reads one column only, `amount`, straight into the `[]int64` slice without a struct. The SQL: `SELECT DISTINCT "amount" FROM "payments" ORDER BY amount DESC LIMIT 1 OFFSET 1` (for `n = 2`). `Pluck` is explained in [GORM: Query](#gorm--query). `Pluck` fills a slice, so when there is no n-th value the slice is empty and the function returns `found = false`. `SecondHighestAmount` uses `*int64` because `MAX` over no rows gives `NULL`.
+`Pluck("amount", &amounts)` reads one column only, `amount`, straight into the `[]int64` slice without a struct. The SQL: `SELECT DISTINCT "amount" FROM "payments" ORDER BY amount DESC LIMIT 1 OFFSET 1` (for `n = 2`). `Pluck` is explained in [GORM: Query](#gorm--query). `Pluck` fills a slice, so when there is no n-th value, `amounts` is empty. Option 3 uses `*int64` because `MAX` over no rows gives `NULL`, so `second` stays `nil`.
 
 When a `*gorm.DB` is passed as an argument (`Table("(?) AS r", ranked)` or `Where("amount < (?)", ...)`), GORM writes it as a subquery inside the parentheses. So GORM writes the CTE `WITH r AS (...)` from the SQL as a subquery in `FROM`. The result is the same.
 
@@ -188,12 +171,6 @@ The MySQL CTE query also works in PostgreSQL.
 **GORM (PostgreSQL):**
 
 ```go
-type MerchantTotal struct {
-	ID    int64
-	Name  string
-	Total int64
-}
-
 // GORM has no method for FETCH ... WITH TIES, so use Raw
 var top []MerchantTotal
 err := db.Raw(`SELECT m.id, m.name, SUM(p.amount) AS total
@@ -267,24 +244,16 @@ Same as MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type RankedRow struct {
-	Payment     // every payments column
-	Rn      int // row number from ROW_NUMBER
-}
+// input: n = how many top payments per merchant (2 in this example)
 
 // the n largest payments per merchant
-func TopPaymentsPerMerchant(db *gorm.DB, n int) ([]RankedRow, error) {
-	var rows []RankedRow
-	ranked := db.Model(&Payment{}).
-		Select("payments.*, ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY amount DESC, id) AS rn")
-	err := db.Table("(?) AS ranked", ranked). // the subquery is used like a table
-		Where("rn <= ?", n).
-		Order("merchant_id, rn").
-		Scan(&rows).Error
-	return rows, err
-}
-
-// example: TopPaymentsPerMerchant(db, 2) matches the SQL above
+var rows []RankedRow
+ranked := db.Model(&Payment{}).
+	Select("payments.*, ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY amount DESC, id) AS rn")
+err := db.Table("(?) AS ranked", ranked). // the subquery is used like a table
+	Where("rn <= ?", n).
+	Order("merchant_id, rn").
+	Scan(&rows).Error
 ```
 
 As in trick 8, GORM writes the `ranked` CTE as a subquery in `FROM`. The result is the same.
@@ -435,16 +404,6 @@ Same as MySQL.
 **GORM (PostgreSQL):**
 
 ```go
-type OrderRunning struct {
-	ID           int64
-	UserID       int64
-	OrderedAt    time.Time
-	TotalAmount  int64
-	RunningTotal int64
-	DiffPrev     *int64   // pointer: each user's first order has no previous order (NULL)
-	GrowthPct    *float64 // pointer: also NULL on the first order
-}
-
 // GORM's query builder has no place for the WINDOW clause, so use Raw
 var rows []OrderRunning
 err := db.Raw(`SELECT id, user_id, ordered_at, total_amount,
