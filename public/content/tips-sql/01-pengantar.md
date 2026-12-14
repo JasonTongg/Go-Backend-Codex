@@ -156,3 +156,7 @@ for _, m := range merchants {
 Hasilnya benar, tapi semua baris payment ditarik ke aplikasi hanya untuk dihitung. Kalau satu merchant punya 100.000 payment, 100.000 baris itu ikut dibaca. Dengan `COUNT(p.id)`, database hanya mengirim satu angka per merchant.
 
 Kalau ingin menulis kolom sebagai field Go (bukan string), ada library `gorm.io/gen` yang membuat kode query dari struct. Library itu perlu langkah generate kode dulu, dan tidak dibahas di sini.
+
+## `Model` vs `Table`
+
+Contoh GORM di koleksi ini memakai `db.Model(&Payment{})` untuk memilih tabel. `db.Table("payments")` menghasilkan SQL yang sama, karena model di koleksi ini tidak punya soft delete (`DeletedAt`) dan hook. Di tabel yang punya soft delete, keduanya berbeda: `Model` otomatis menambahkan `deleted_at IS NULL`, mengisi `updated_at` saat update, dan menjalankan hook, sedangkan `Table` tidak. Penjelasan lengkap dan contohnya ada di [GORM: Model & Tag](#gorm--model-tag).

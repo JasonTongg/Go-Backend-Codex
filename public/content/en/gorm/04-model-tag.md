@@ -148,3 +148,55 @@ The type must be `gorm.DeletedAt`, not `time.Time`. This type is how GORM knows 
 `First`, `Take`, `Count`, and `Update` also add `deleted_at IS NULL` automatically. To view or change rows that have been deleted, always use `Unscoped()`.
 
 Related database column settings: `default current_timestamp` sets the time on INSERT, and `on update current_timestamp` updates the time automatically on every UPDATE that actually changes a value.
+
+## `Model` vs `Table`
+
+`db.Model(&Todo{})` and `db.Table("todos")` both choose the table. The difference: `Model` gives GORM a **struct**, while `Table` gives it only a **table name** as a string. From a struct, GORM knows which columns exist (`deleted_at`, `updated_at`, the primary key) and which hooks are set, so it can add a few things by itself. From a string, GORM knows only the name, so the query is sent as written.
+
+The examples below use the `Todo` from the soft delete section (Option A, embedding `gorm.Model`), so `Todo` has `UpdatedAt` and `DeletedAt`.
+
+**1. Soft delete.** `Model` hides deleted rows automatically, `Table` does not.
+
+```go
+db.Model(&Todo{}).Count(&count)
+// SELECT count(*) FROM `todos` WHERE `todos`.`deleted_at` IS NULL
+
+db.Table("todos").Count(&count)
+// SELECT count(*) FROM `todos`   ← deleted rows are counted too
+```
+
+`Table` only replaces the table name. If the result goes into a model struct, for example `db.Table("todos").Find(&todos)`, GORM still reads the `Todo` struct and adds `deleted_at IS NULL`. That condition is gone when the result goes into a `map` or into a struct without `DeletedAt`.
+
+**2. Update.** Through `Model`, GORM fills `updated_at`, takes the id from the struct, and runs hooks such as `BeforeUpdate` (see [Context, Scopes, Migrator & Hooks](#gorm--context-scopes-hooks)). Through `Table`, only the columns you write are changed.
+
+```go
+todo := Todo{Model: gorm.Model{ID: 1}}
+db.Model(&todo).Update("title", "Learn GORM")
+// UPDATE `todos` SET `title`=?,`updated_at`=?
+//   WHERE `todos`.`deleted_at` IS NULL AND `id` = ?
+
+db.Table("todos").Where("id = ?", 1).Update("title", "Learn GORM")
+// UPDATE `todos` SET `title`=? WHERE id = ?   ← updated_at unchanged, no hook
+```
+
+Both refuse an `Update` without `WHERE`, with the error `WHERE conditions required`. The soft delete condition `deleted_at IS NULL` does not count as a `WHERE`.
+
+**3. Delete.** A delete through a struct only fills `deleted_at`. A delete through `Table` really removes the row.
+
+```go
+db.Delete(&todo)
+// UPDATE `todos` SET `deleted_at`=?
+//   WHERE `todos`.`id` = ? AND `todos`.`deleted_at` IS NULL
+
+db.Table("todos").Where("id = ?", 1).Delete(map[string]any{})
+// DELETE FROM `todos` WHERE id = ?   ← the row is gone from the table
+```
+
+**When to use `Table`:** for things that do not fit one struct.
+
+- Table aliases: `db.Table("todos AS t").Select("t.title").Where("t.user_id = ?", "1")` builds ``SELECT t.title FROM todos AS t WHERE t.user_id = ?``.
+- Table names that change, for example one log table per month: `db.Table("logs_2026_12")` builds ``FROM `logs_2026_12` ``.
+- Tables without a struct, such as a many-to-many join table. For example `db.Table("user_like_product").Create(...)` in [Create](#gorm--create).
+- The same struct for another table: `db.Model(&Todo{}).Table("todos_archive")` reads `todos_archive`, but the soft delete from the `Todo` struct still applies.
+
+In short: use `Model` when the table has a struct, so soft delete, `updated_at` and hooks keep working. Use `Table` for aliases, dynamic table names, or tables without a struct. If you use `Model` but also want to see deleted rows, add `Unscoped()`: `db.Model(&Todo{}).Unscoped().Count(&count)` builds ``SELECT count(*) FROM `todos` ``.

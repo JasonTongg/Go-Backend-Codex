@@ -598,5 +598,15 @@
 "en",
 "second highest value",
 "tips-sql/ranking-top-n"
+],
+[
+"id",
+"bedanya db.Model dan db.Table di gorm apa",
+"gorm/model-tag"
+],
+[
+"en",
+"difference between gorm Model and Table",
+"gorm/model-tag"
 ]
 ]

@@ -148,3 +148,55 @@ Tipenya harus `gorm.DeletedAt`, bukan `time.Time`. Dari tipe inilah GORM tahu mo
 `First`, `Take`, `Count`, `Update` juga otomatis menambahkan `deleted_at IS NULL`. Untuk melihat atau mengubah baris yang sudah terhapus, selalu pakai `Unscoped()`.
 
 Kolom database yang berkaitan: `default current_timestamp` mengisi waktu saat INSERT, `on update current_timestamp` mengganti waktu otomatis setiap UPDATE yang benar-benar mengubah nilai.
+
+## `Model` vs `Table`
+
+`db.Model(&Todo{})` dan `db.Table("todos")` sama-sama memilih tabel. Bedanya, `Model` memberi GORM sebuah **struct**, sedangkan `Table` hanya memberi **nama tabel** berupa string. Dari struct, GORM tahu kolom apa saja yang ada (`deleted_at`, `updated_at`, primary key) dan hook apa yang dipasang, jadi ia bisa menambahkan beberapa hal sendiri. Dari string, GORM hanya tahu namanya, jadi query dikirim apa adanya.
+
+Contoh di bawah memakai `Todo` dari bagian soft delete (Cara A, embed `gorm.Model`), jadi `Todo` punya `UpdatedAt` dan `DeletedAt`.
+
+**1. Soft delete.** `Model` otomatis menyembunyikan baris yang sudah dihapus, `Table` tidak.
+
+```go
+db.Model(&Todo{}).Count(&count)
+// SELECT count(*) FROM `todos` WHERE `todos`.`deleted_at` IS NULL
+
+db.Table("todos").Count(&count)
+// SELECT count(*) FROM `todos`   ← baris yang sudah dihapus ikut terhitung
+```
+
+`Table` hanya mengganti nama tabel. Kalau hasilnya ditampung ke struct model, misalnya `db.Table("todos").Find(&todos)`, GORM tetap membaca struct `Todo` dan menambahkan `deleted_at IS NULL`. Syarat itu hilang kalau hasilnya ditampung ke `map` atau ke struct tanpa `DeletedAt`.
+
+**2. Update.** Lewat `Model`, GORM mengisi `updated_at`, mengambil id dari struct, dan menjalankan hook seperti `BeforeUpdate` (lihat [Context, Scopes, Migrator & Hooks](#gorm--context-scopes-hooks)). Lewat `Table`, yang diubah hanya kolom yang kamu tulis.
+
+```go
+todo := Todo{Model: gorm.Model{ID: 1}}
+db.Model(&todo).Update("title", "Belajar GORM")
+// UPDATE `todos` SET `title`=?,`updated_at`=?
+//   WHERE `todos`.`deleted_at` IS NULL AND `id` = ?
+
+db.Table("todos").Where("id = ?", 1).Update("title", "Belajar GORM")
+// UPDATE `todos` SET `title`=? WHERE id = ?   ← updated_at tidak berubah, hook tidak jalan
+```
+
+Keduanya sama-sama menolak `Update` tanpa `WHERE` dengan error `WHERE conditions required`. Syarat `deleted_at IS NULL` dari soft delete tidak dihitung sebagai `WHERE`.
+
+**3. Delete.** Delete lewat struct hanya mengisi `deleted_at`. Delete lewat `Table` benar-benar menghapus barisnya.
+
+```go
+db.Delete(&todo)
+// UPDATE `todos` SET `deleted_at`=?
+//   WHERE `todos`.`id` = ? AND `todos`.`deleted_at` IS NULL
+
+db.Table("todos").Where("id = ?", 1).Delete(map[string]any{})
+// DELETE FROM `todos` WHERE id = ?   ← baris hilang dari tabel
+```
+
+**Kapan memakai `Table`:** untuk hal yang tidak cocok dengan satu struct.
+
+- Alias tabel: `db.Table("todos AS t").Select("t.title").Where("t.user_id = ?", "1")` menghasilkan ``SELECT t.title FROM todos AS t WHERE t.user_id = ?``.
+- Nama tabel yang berubah-ubah, misalnya tabel log per bulan: `db.Table("logs_2026_12")` menghasilkan ``FROM `logs_2026_12` ``.
+- Tabel yang tidak punya struct, misalnya tabel penghubung many-to-many. Contohnya `db.Table("user_like_product").Create(...)` di [Create](#gorm--create).
+- Struct yang sama untuk tabel lain: `db.Model(&Todo{}).Table("todos_archive")` membaca tabel `todos_archive`, tapi soft delete dari struct `Todo` tetap berlaku.
+
+Ringkasnya: pakai `Model` kalau tabelnya punya struct, supaya soft delete, `updated_at`, dan hook tetap jalan. Pakai `Table` untuk alias, nama tabel dinamis, atau tabel tanpa struct. Kalau memakai `Model` tetapi ingin ikut melihat baris yang sudah dihapus, tambahkan `Unscoped()`: `db.Model(&Todo{}).Unscoped().Count(&count)` menghasilkan ``SELECT count(*) FROM `todos` ``.

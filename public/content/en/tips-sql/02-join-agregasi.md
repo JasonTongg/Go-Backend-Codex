@@ -436,13 +436,10 @@ err := db.Model(&Payment{}).
 
 `Model` here is **not** where the result goes. It tells GORM **which table** to read. GORM takes the table name from the `Payment` struct, `payments`, and writes it as `FROM "payments"`. The `COUNT(*)` inside `Select` needs that table, because it counts rows of `payments`. The result itself goes into `Scan(&pct)`.
 
-| How it is written | SQL GORM builds |
-| --- | --- |
-| `db.Model(&Payment{}).Select(...).Scan(&pct)` | `SELECT ... FROM "payments"` |
-| `db.Table("payments").Select(...).Scan(&pct)` | `SELECT ... FROM "payments"` |
-| `db.Select(...).Scan(&pct)` | `SELECT ... FROM` (no table name, fails with an `unsupported data type` error) |
+- `db.Model(&Payment{}).Select(...).Scan(&pct)` and `db.Table("payments").Select(...).Scan(&pct)` both build `SELECT ... FROM "payments"`.
+- `db.Select(...).Scan(&pct)` builds `SELECT ... FROM` with no table name, and fails with an `unsupported data type` error. `pct` is a plain `float64`, not a model struct, so GORM cannot work out a table name from it.
 
-`Model(&Payment{})` and `Table("payments")` build the same SQL, so either is fine. `Model` is safer if the table name is ever changed through `TableName()`, because the query follows it automatically. Without either one, GORM does not know the table: `pct` is a plain `float64`, not a model struct, so GORM cannot work out a table name from it.
+For this query `Model` and `Table` are the same, because `Payment` has no soft delete. The difference shows in updates, deletes, and tables with `DeletedAt`. See [`Model` vs `Table`](#gorm--model-tag) in the GORM Model & Tags chapter.
 
 The same trap exists in Go: if the result goes into an `int64`, the decimals are lost. Computing `success / total * 100` with two `int64` values in Go also gives 0.
 

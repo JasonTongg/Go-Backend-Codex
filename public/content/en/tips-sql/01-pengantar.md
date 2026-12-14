@@ -156,3 +156,7 @@ for _, m := range merchants {
 The result is correct, but every payment row is pulled into the application just to be counted. If one merchant has 100,000 payments, all 100,000 rows are read. With `COUNT(p.id)`, the database sends only one number per merchant.
 
 If you want to write columns as Go fields (not strings), there is the `gorm.io/gen` library, which generates query code from your structs. It needs a code generation step, and it is not covered here.
+
+## `Model` vs `Table`
+
+The GORM examples in this collection use `db.Model(&Payment{})` to choose the table. `db.Table("payments")` builds the same SQL, because the models here have no soft delete (`DeletedAt`) and no hooks. On a table with soft delete they differ: `Model` adds `deleted_at IS NULL` by itself, fills `updated_at` on update, and runs hooks, while `Table` does none of that. The full explanation and examples are in [GORM: Model & Tags](#gorm--model-tag).
