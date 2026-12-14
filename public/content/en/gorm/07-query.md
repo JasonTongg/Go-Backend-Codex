@@ -76,3 +76,19 @@ var count int64
 db.Model(&User{}).Joins("Wallet").Where("Wallet.balance > ?", 500000).Count(&count)
 assert.Equal(t, int64(4), count) // int64(4), not 4
 ```
+
+**Pluck**: get **one column** only, straight into a plain slice such as `[]string` or `[]int64`, without making a struct.
+
+```go
+var firstNames []string
+db.Model(&User{}).Where("id > ?", "5").Pluck("first_name", &firstNames)
+// SELECT `first_name` FROM `users` WHERE id > ?
+// firstNames holds the first_name of every matching row
+
+db.Model(&User{}).Distinct("first_name").Order("first_name").Pluck("first_name", &firstNames)
+// SELECT DISTINCT `first_name` FROM `users` ORDER BY first_name   ← no duplicate names
+```
+
+The first argument is the column name, the second is the slice to fill. `Model` is required, because `[]string` has no table. Without `Model`, GORM returns the error `Table not set`.
+
+Without `Pluck`, you would use `Find(&users)`, which reads every column (`SELECT *`), and then take the names one by one in a loop. Another way is `Select("first_name").Scan(&firstNames)`, which builds the same SQL as `Pluck`. `Pluck` is for one column only. If you need two or more columns, use `Select` and then `Scan` or `Find` into a struct.

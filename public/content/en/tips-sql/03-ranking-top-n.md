@@ -92,7 +92,7 @@ func SecondHighestAmount(db *gorm.DB) (*int64, error) {
 // example: NthHighestAmount(db, 2) and PaymentsWithNthHighest(db, 2) match the SQL above
 ```
 
-`Pluck` fills a slice, so when there is no n-th value the slice is empty and the function returns `found = false`. `SecondHighestAmount` uses `*int64` because `MAX` over no rows gives `NULL`.
+`Pluck("amount", &amounts)` reads one column only, `amount`, straight into the `[]int64` slice without a struct. The SQL: `SELECT DISTINCT "amount" FROM "payments" ORDER BY amount DESC LIMIT 1 OFFSET 1` (for `n = 2`). `Pluck` is explained in [GORM: Query](#gorm--query). `Pluck` fills a slice, so when there is no n-th value the slice is empty and the function returns `found = false`. `SecondHighestAmount` uses `*int64` because `MAX` over no rows gives `NULL`.
 
 When a `*gorm.DB` is passed as an argument (`Table("(?) AS r", ranked)` or `Where("amount < (?)", ...)`), GORM writes it as a subquery inside the parentheses. So GORM writes the CTE `WITH r AS (...)` from the SQL as a subquery in `FROM`. The result is the same.
 

@@ -92,7 +92,7 @@ func SecondHighestAmount(db *gorm.DB) (*int64, error) {
 // contoh: NthHighestAmount(db, 2) dan PaymentsWithNthHighest(db, 2) sama dengan SQL di atas
 ```
 
-`Pluck` mengisi slice, jadi kalau nilai ke-n tidak ada, slice-nya kosong dan fungsi mengembalikan `found = false`. `SecondHighestAmount` memakai `*int64` karena `MAX` dari data kosong menghasilkan `NULL`.
+`Pluck("amount", &amounts)` mengambil satu kolom saja, `amount`, langsung ke slice `[]int64` tanpa struct. SQL-nya: `SELECT DISTINCT "amount" FROM "payments" ORDER BY amount DESC LIMIT 1 OFFSET 1` (untuk `n = 2`). Penjelasan `Pluck` ada di [GORM: Query](#gorm--query). `Pluck` mengisi slice, jadi kalau nilai ke-n tidak ada, slice-nya kosong dan fungsi mengembalikan `found = false`. `SecondHighestAmount` memakai `*int64` karena `MAX` dari data kosong menghasilkan `NULL`.
 
 Kalau sebuah `*gorm.DB` dimasukkan sebagai argumen (`Table("(?) AS r", ranked)` atau `Where("amount < (?)", ...)`), GORM menulisnya sebagai subquery di dalam tanda kurung. Jadi CTE `WITH r AS (...)` di SQL ditulis GORM sebagai subquery di `FROM`. Hasilnya sama.
 

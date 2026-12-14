@@ -608,5 +608,15 @@
 "en",
 "difference between gorm Model and Table",
 "gorm/model-tag"
+],
+[
+"id",
+"pluck di gorm buat apa",
+"gorm/query"
+],
+[
+"en",
+"what is gorm pluck for",
+"gorm/query"
 ]
 ]

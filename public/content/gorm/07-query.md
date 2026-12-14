@@ -76,3 +76,19 @@ var count int64
 db.Model(&User{}).Joins("Wallet").Where("Wallet.balance > ?", 500000).Count(&count)
 assert.Equal(t, int64(4), count) // int64(4), bukan 4
 ```
+
+**Pluck**: ambil **satu kolom** saja, langsung ke slice biasa seperti `[]string` atau `[]int64`, tanpa membuat struct.
+
+```go
+var firstNames []string
+db.Model(&User{}).Where("id > ?", "5").Pluck("first_name", &firstNames)
+// SELECT `first_name` FROM `users` WHERE id > ?
+// firstNames berisi first_name dari setiap baris yang cocok
+
+db.Model(&User{}).Distinct("first_name").Order("first_name").Pluck("first_name", &firstNames)
+// SELECT DISTINCT `first_name` FROM `users` ORDER BY first_name   ← tanpa nama yang dobel
+```
+
+Argumen pertama adalah nama kolom, argumen kedua adalah slice penampungnya. `Model` wajib, karena `[]string` tidak punya tabel. Tanpa `Model`, GORM mengembalikan error `Table not set`.
+
+Tanpa `Pluck`, kamu harus memakai `Find(&users)`, yang mengambil semua kolom (`SELECT *`) lalu nama diambil satu per satu dengan loop. Cara lainnya `Select("first_name").Scan(&firstNames)`, yang menghasilkan SQL sama dengan `Pluck`. `Pluck` hanya untuk satu kolom. Kalau butuh dua kolom atau lebih, pakai `Select` lalu `Scan` atau `Find` ke struct.
