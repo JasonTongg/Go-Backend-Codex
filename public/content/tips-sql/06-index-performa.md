@@ -188,6 +188,57 @@ Bedanya MySQL dan PostgreSQL:
 
 **Masalahnya:** kita ingin menampilkan payment terbaru per halaman. **Pagination** adalah membagi hasil menjadi halaman-halaman, misalnya 20 baris per halaman. Cara biasa dengan `LIMIT ... OFFSET ...` makin lambat di halaman belakang.
 
+**Pahami dulu dengan contoh kecil.** Tabel `payments` berisi 7 baris. Kita tampilkan yang terbaru dulu (`ORDER BY id DESC`), 3 baris per halaman.
+
+`payments`
+
+| id |
+| --- |
+| 1 |
+| 2 |
+| 3 |
+| 4 |
+| 5 |
+| 6 |
+| 7 |
+
+**Cara biasa, `OFFSET`:** halaman ke-n artinya "lewati (n - 1) × 3 baris, lalu ambil 3".
+
+```sql
+SELECT * FROM payments ORDER BY id DESC LIMIT 3 OFFSET 0;  -- halaman 1
+SELECT * FROM payments ORDER BY id DESC LIMIT 3 OFFSET 3;  -- halaman 2
+SELECT * FROM payments ORDER BY id DESC LIMIT 3 OFFSET 6;  -- halaman 3
+```
+
+**Keyset:** ingat id terakhir yang sudah tampil, lalu minta baris setelahnya.
+
+```sql
+SELECT * FROM payments ORDER BY id DESC LIMIT 3;               -- halaman 1
+SELECT * FROM payments WHERE id < 5 ORDER BY id DESC LIMIT 3;  -- halaman 2: 5 = id terakhir di halaman 1
+SELECT * FROM payments WHERE id < 2 ORDER BY id DESC LIMIT 3;  -- halaman 3: 2 = id terakhir di halaman 2
+```
+
+**Hasil** (sama untuk kedua cara):
+
+| halaman | id |
+| --- | --- |
+| 1 | 7, 6, 5 |
+| 2 | 4, 3, 2 |
+| 3 | 1 |
+
+Isinya sama. Bedanya ada di cara database mencarinya:
+
+1. **`OFFSET 6`**: database membaca 7, 6, 5, 4, 3, 2, membuang keenamnya, baru mengambil 1. Makin belakang halamannya, makin banyak baris yang dibaca lalu dibuang. Untuk halaman ke-5.001 dengan 20 baris per halaman, yang dibuang 100.000 baris.
+2. **`WHERE id < 2`**: database memakai index (di sini primary key `id`) untuk langsung loncat ke posisi id 2, lalu mengambil baris sesudahnya. Kecepatannya sama, di halaman 1 maupun halaman 5.001.
+
+Mirip membaca buku. `OFFSET` seperti menghitung lembar dari halaman pertama setiap kali mau lanjut membaca. Keyset seperti memakai pembatas buku.
+
+`OFFSET` juga punya masalah kedua: **datanya bisa bergeser**. Misalnya user sedang melihat halaman 1 (7, 6, 5), lalu payment baru dengan id 8 masuk. Saat user membuka halaman 2, `OFFSET 3` melewati 8, 7, 6, jadi hasilnya 5, 4, 3, dan payment 5 tampil dua kali. Sebaliknya, kalau payment 6 dihapus, halaman 2 menjadi 3, 2, 1, dan payment 4 tidak pernah tampil. Keyset `WHERE id < 5` tetap menghasilkan 4, 3, 2, karena patokannya id terakhir, bukan nomor urut baris.
+
+Nilai yang diingat (di sini id terakhir) disebut **cursor**. Server mengirim cursor bersama isi halaman, lalu client mengirimkannya kembali saat meminta halaman berikutnya, misalnya `GET /payments?cursor=5`. Karena itu keyset juga disebut *cursor pagination*. Kalau urutannya naik (`ORDER BY id`), tandanya dibalik menjadi `WHERE id > id_terakhir`, seperti query `id > 100020` di bawah.
+
+Contoh utama di bawah memakai urutan `created_at` terbaru. Beberapa payment bisa punya `created_at` yang sama persis, jadi posisi terakhir diingat sebagai **pasangan** `(created_at, id)`.
+
 **Data:**
 
 `payments`
@@ -271,11 +322,7 @@ err = db.Where("(created_at, id) < (?, ?)", lastAt, lastID).
 
 Kalau hanya memakai `created_at < '2026-03-01 10:00:00'`, baris 531 akan **terlewat**, karena waktunya sama dengan baris terakhir halaman 1.
 
-**Contoh yang lebih sederhana (urut id):** `payments` berisi id 1 sampai 7, dengan 3 baris per halaman. Halaman 1 (`ORDER BY id LIMIT 3`) berisi 1, 2, 3. Halaman 2 (`WHERE id > 3 ...`) berisi 4, 5, 6. Halaman 3 (`WHERE id > 6 ...`) berisi 7. Angka setelah `id >` adalah id terakhir dari halaman sebelumnya.
-
-- **`OFFSET`** lambat kalau angkanya besar. Untuk halaman ke-5.001 (20 baris per halaman), database tetap membaca 100.000 baris pertama lalu membuangnya.
-- **Keyset** mengingat posisi terakhir ("id terakhir yang ditampilkan adalah 100020"), lalu langsung lanjut dari situ lewat index.
-- Kalau urutannya berdasarkan kolom yang tidak unik (misalnya `created_at`), pakai pasangan (kolom, id) supaya tidak ada baris yang terlewat atau dobel. `id` menjadi penentu kalau ada beberapa payment dengan waktu yang sama.
+Kalau urutannya berdasarkan kolom yang tidak unik (misalnya `created_at`), pakai pasangan (kolom, id) supaya tidak ada baris yang terlewat atau dobel. `id` menjadi penentu kalau ada beberapa payment dengan waktu yang sama.
 
 `(created_at, id) < ('2026-03-01 10:00:00', 532)` adalah perbandingan dua kolom sekaligus. Artinya: `created_at` lebih kecil, **atau** `created_at` sama tapi `id` lebih kecil. Maknanya sama persis dengan bentuk `OR` di versi MySQL.
 

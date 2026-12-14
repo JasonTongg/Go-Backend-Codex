@@ -188,6 +188,57 @@ Difference between MySQL and PostgreSQL:
 
 **The problem:** we want to show the newest payments page by page. **Pagination** means splitting results into pages, for example 20 rows per page. The usual `LIMIT ... OFFSET ...` gets slower on later pages.
 
+**Start with a small example.** The `payments` table has 7 rows. We show the newest first (`ORDER BY id DESC`), 3 rows per page.
+
+`payments`
+
+| id |
+| --- |
+| 1 |
+| 2 |
+| 3 |
+| 4 |
+| 5 |
+| 6 |
+| 7 |
+
+**The usual way, `OFFSET`:** page n means "skip (n - 1) × 3 rows, then take 3".
+
+```sql
+SELECT * FROM payments ORDER BY id DESC LIMIT 3 OFFSET 0;  -- page 1
+SELECT * FROM payments ORDER BY id DESC LIMIT 3 OFFSET 3;  -- page 2
+SELECT * FROM payments ORDER BY id DESC LIMIT 3 OFFSET 6;  -- page 3
+```
+
+**Keyset:** remember the last id already shown, then ask for the rows after it.
+
+```sql
+SELECT * FROM payments ORDER BY id DESC LIMIT 3;               -- page 1
+SELECT * FROM payments WHERE id < 5 ORDER BY id DESC LIMIT 3;  -- page 2: 5 = last id on page 1
+SELECT * FROM payments WHERE id < 2 ORDER BY id DESC LIMIT 3;  -- page 3: 2 = last id on page 2
+```
+
+**Result** (the same for both ways):
+
+| page | id |
+| --- | --- |
+| 1 | 7, 6, 5 |
+| 2 | 4, 3, 2 |
+| 3 | 1 |
+
+The pages are the same. The difference is how the database finds them:
+
+1. **`OFFSET 6`**: the database reads 7, 6, 5, 4, 3, 2, throws all six away, and only then takes 1. The later the page, the more rows are read and thrown away. For page 5,001 with 20 rows per page, 100,000 rows are thrown away.
+2. **`WHERE id < 2`**: the database uses an index (here the primary key `id`) to jump straight to id 2, then takes the rows after it. It is just as fast on page 1 as on page 5,001.
+
+It is like reading a book. `OFFSET` is counting pages from the first page every time you want to continue. Keyset is using a bookmark.
+
+`OFFSET` has a second problem: **the data can shift**. Say a user is looking at page 1 (7, 6, 5), and a new payment with id 8 arrives. When the user opens page 2, `OFFSET 3` skips 8, 7, 6, so the result is 5, 4, 3, and payment 5 is shown twice. The other way around, if payment 6 is deleted, page 2 becomes 3, 2, 1, and payment 4 is never shown. Keyset `WHERE id < 5` still returns 4, 3, 2, because it goes by the last id, not by the row's position.
+
+The remembered value (here the last id) is called the **cursor**. The server sends the cursor together with the page, and the client sends it back when asking for the next page, for example `GET /payments?cursor=5`. That is why keyset is also called *cursor pagination*. If the order is ascending (`ORDER BY id`), the sign flips to `WHERE id > last_id`, like the `id > 100020` query below.
+
+The main example below sorts by newest `created_at`. Several payments can have exactly the same `created_at`, so the last position is remembered as a **pair** `(created_at, id)`.
+
 **Data:**
 
 `payments`
@@ -271,11 +322,7 @@ err = db.Where("(created_at, id) < (?, ?)", lastAt, lastID).
 
 With only `created_at < '2026-03-01 10:00:00'`, row 531 would be **skipped**, because its time is the same as the last row of page 1.
 
-**A simpler example (sorted by id):** `payments` holds ids 1 to 7, with 3 rows per page. Page 1 (`ORDER BY id LIMIT 3`) holds 1, 2, 3. Page 2 (`WHERE id > 3 ...`) holds 4, 5, 6. Page 3 (`WHERE id > 6 ...`) holds 7. The number after `id >` is the last id of the previous page.
-
-- **`OFFSET`** is slow when the number is large. For page 5,001 (20 rows per page), the database still reads the first 100,000 rows and then throws them away.
-- **Keyset** remembers the last position ("the last id shown was 100020"), then continues straight from there using the index.
-- If the order is by a non-unique column (for example `created_at`), use the pair (column, id) so no row is skipped or repeated. `id` is the tiebreaker when several payments have the same time.
+If the order is by a non-unique column (for example `created_at`), use the pair (column, id) so no row is skipped or repeated. `id` is the tiebreaker when several payments have the same time.
 
 `(created_at, id) < ('2026-03-01 10:00:00', 532)` compares two columns at once. It means: `created_at` is smaller, **or** `created_at` is equal but `id` is smaller. It means exactly the same as the `OR` form in the MySQL version.
 
