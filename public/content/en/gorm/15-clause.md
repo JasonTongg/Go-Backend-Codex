@@ -125,6 +125,55 @@ SELECT * FROM "products" ORDER BY LENGTH(name)
 
 `clause.CurrentTable` is replaced with the model's table name, and `clause.PrimaryKey` with its primary key column. Both are handy in code shared by many models, such as a pagination scope.
 
+### How does GORM know the primary key?
+
+Two things in the `clause.PrimaryKey` example above often cause confusion.
+
+**`Name:` here is not `Product`'s `Name` field.** `Name` is a field of `clause.Column`, meaning "column name". So `clause.Column{Name: clause.PrimaryKey}` means "the column whose name is the primary key". It has nothing to do with `Product.Name`.
+
+**`clause.PrimaryKey` is only a marker.** Its value is the string `"~~~py~~~"`, just as `clause.CurrentTable` is `"~~~ct~~~"`. When building the SQL, GORM looks at the model struct, finds its primary key, and replaces the marker with that column's name.
+
+`Product` has no `primaryKey` tag, but it still has a primary key. **A field named `ID` is treated as the primary key by GORM automatically**, without any tag. You only need the `primaryKey` tag when the primary key is not the `ID` field.
+
+```go
+type Product struct { // no tag: the ID field is the primary key automatically
+	ID    uint
+	Name  string
+	Stock int
+}
+
+type Voucher struct { // primary key is not ID: the tag is required
+	Code string `gorm:"primaryKey"`
+	Name string
+}
+
+type OrderItem struct { // two-column primary key
+	OrderID   uint `gorm:"primaryKey"`
+	ProductID uint `gorm:"primaryKey"`
+	Qty       int
+}
+
+type Note struct { // no ID and no primaryKey tag
+	Name  string
+	Stock int
+}
+```
+
+The same query, `Order(clause.OrderByColumn{Column: clause.Column{Table: clause.CurrentTable, Name: clause.PrimaryKey}, Desc: true})`, produces this SQL for each struct:
+
+```text
+Product:            SELECT * FROM `products` ORDER BY `products`.`id` DESC
+Voucher:            SELECT * FROM `vouchers` ORDER BY `vouchers`.`code` DESC
+OrderItem:          SELECT * FROM `order_items` ORDER BY `order_items`.`order_id` DESC
+Note:               SELECT * FROM `notes` ORDER BY `notes`.`name` DESC
+Table("products"):  error "model value required"
+```
+
+- **`Voucher`** uses the column tagged `primaryKey`.
+- **`OrderItem`** has two primary keys, but only the first one (`order_id`) is used.
+- **`Note`** has no primary key at all. GORM silently uses the **first column** (`name`), with no error. The order is not what you expect, so make sure every model has an `ID` or a `primaryKey` tag.
+- **`Table("products")`** gives only a table name, not a struct, so GORM cannot look up the primary key and the query fails. `clause.PrimaryKey` and `clause.CurrentTable` need `Model(...)` or a struct variable in the action, such as `Find(&products)` (see [`Model` vs `Table`](#gorm--model-tag)).
+
 When a plain string is enough and when you need `clause.Column` is explained in the next section, using `Order` as the example.
 
 `clause.Column` is also used inside other clauses: `Columns` in `OnConflict` and `Returning`, and `Column` in `OrderByColumn` and conditions.

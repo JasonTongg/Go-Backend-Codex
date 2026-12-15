@@ -125,6 +125,55 @@ SELECT * FROM "products" ORDER BY LENGTH(name)
 
 `clause.CurrentTable` diganti dengan nama tabel model, dan `clause.PrimaryKey` diganti dengan nama kolom primary key-nya. Keduanya berguna di kode yang dipakai untuk banyak model, misalnya scope pagination.
 
+### Dari mana GORM tahu primary key-nya?
+
+Ada dua hal yang sering membingungkan di contoh `clause.PrimaryKey` di atas.
+
+**`Name:` di sini bukan field `Name` milik `Product`.** `Name` adalah field milik `clause.Column`, artinya "nama kolom". Jadi `clause.Column{Name: clause.PrimaryKey}` berarti "kolom yang namanya adalah primary key". Isinya tidak ada hubungannya dengan `Product.Name`.
+
+**`clause.PrimaryKey` hanya penanda.** Nilainya string `"~~~py~~~"`, sama seperti `clause.CurrentTable` yang bernilai `"~~~ct~~~"`. Saat menyusun SQL, GORM melihat struct model, mencari primary key-nya, lalu mengganti penanda itu dengan nama kolomnya.
+
+`Product` tidak punya tag `primaryKey`, tapi tetap punya primary key. **Field bernama `ID` otomatis dianggap primary key oleh GORM**, walaupun tidak diberi tag. Tag `primaryKey` baru perlu kalau primary key-nya bukan field `ID`.
+
+```go
+type Product struct { // tanpa tag: field ID otomatis jadi primary key
+	ID    uint
+	Name  string
+	Stock int
+}
+
+type Voucher struct { // primary key bukan ID: wajib pakai tag
+	Code string `gorm:"primaryKey"`
+	Name string
+}
+
+type OrderItem struct { // primary key dua kolom
+	OrderID   uint `gorm:"primaryKey"`
+	ProductID uint `gorm:"primaryKey"`
+	Qty       int
+}
+
+type Note struct { // tidak ada ID dan tidak ada tag primaryKey
+	Name  string
+	Stock int
+}
+```
+
+Query yang sama, `Order(clause.OrderByColumn{Column: clause.Column{Table: clause.CurrentTable, Name: clause.PrimaryKey}, Desc: true})`, menghasilkan SQL berikut untuk setiap struct:
+
+```text
+Product:            SELECT * FROM `products` ORDER BY `products`.`id` DESC
+Voucher:            SELECT * FROM `vouchers` ORDER BY `vouchers`.`code` DESC
+OrderItem:          SELECT * FROM `order_items` ORDER BY `order_items`.`order_id` DESC
+Note:               SELECT * FROM `notes` ORDER BY `notes`.`name` DESC
+Table("products"):  error "model value required"
+```
+
+- **`Voucher`** memakai kolom yang diberi tag `primaryKey`.
+- **`OrderItem`** punya dua primary key, tapi yang dipakai hanya yang pertama (`order_id`).
+- **`Note`** tidak punya primary key sama sekali. GORM diam-diam memakai **kolom pertama** (`name`), tanpa error. Urutannya tidak sesuai harapan, jadi pastikan setiap model punya `ID` atau tag `primaryKey`.
+- **`Table("products")`** hanya memberi nama tabel, bukan struct, jadi GORM tidak bisa mencari primary key-nya dan query gagal. `clause.PrimaryKey` dan `clause.CurrentTable` butuh `Model(...)` atau variabel struct di aksi seperti `Find(&products)` (lihat [`Model` vs `Table`](#gorm--model-tag)).
+
 Kapan cukup menulis string biasa dan kapan perlu `clause.Column` dijelaskan di bagian berikutnya, dengan `Order` sebagai contoh.
 
 `clause.Column` juga dipakai di dalam clause lain: `Columns` di `OnConflict` dan `Returning`, serta `Column` di `OrderByColumn` dan kondisi.
