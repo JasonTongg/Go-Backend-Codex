@@ -198,7 +198,15 @@ Kapan cukup menulis string biasa dan kapan perlu `clause.Column` dijelaskan di b
 - **Fitur sort di API** (`?sort=price&desc=true`), di mana kolom dan arah urutannya dipilih user.
 - Mengurutkan berdasarkan kolom yang namanya **kata kunci SQL**.
 - Menampilkan hasil **sesuai urutan id tertentu**, misalnya urutan rekomendasi dari service lain (`FIELD` di MySQL).
-- **Mengganti urutan bawaan** yang sudah dipasang scope (`Reorder`).
+- **Mengganti urutan default** yang sudah dipasang lebih dulu di query yang sama (`Reorder`).
+
+`clause.OrderByColumn` adalah satu kolom untuk `ORDER BY`. Isinya:
+
+- `Column`: sebuah `clause.Column` (nama kolom).
+- `Desc: true`: urutan menurun.
+- `Reorder: true`: buang `Order` yang dipasang sebelumnya di query yang sama.
+
+`clause.OrderBy` berisi beberapa kolom (`Columns`) atau satu potongan SQL bebas (`Expression`).
 
 **Tidak wajib.** Untuk kebanyakan query, tulis langsung `Order("stock DESC, id")`. String itu sebenarnya sudah diubah GORM menjadi `clause.OrderByColumn`, hanya dengan `Raw: true` (ditempel apa adanya, tanpa kutip):
 
@@ -208,81 +216,69 @@ sama dengan
 Order(clause.OrderByColumn{Column: clause.Column{Name: "stock DESC, id", Raw: true}})
 ```
 
-Jadi saat menulis string, kamu sudah memakai `OrderByColumn` lewat jalan pintas. Menulis `clause` sendiri baru perlu untuk hal yang **tidak bisa** dilakukan string:
+Jadi saat menulis string, kamu sudah memakai `OrderByColumn` lewat jalan pintas. Menulis `clause` sendiri baru perlu untuk empat hal yang **tidak bisa** dilakukan string. Contoh masing-masing ada di bawah.
 
-- **Kolom biasa yang kamu tulis sendiri** (`stock DESC, id`): string cukup. Ini yang paling sering.
-- **Nama kolom yang juga kata kunci SQL** (`order`): perlu `OrderByColumn`, supaya GORM yang memberi tanda kutip yang benar untuk MySQL atau PostgreSQL.
-- **Nama kolom dari input user** (`?sort=price`): perlu `OrderByColumn`, supaya input dikutip dan tidak bisa menyisipkan SQL.
-- **Urutan yang memakai nilai dari variabel**, misalnya `FIELD(id, ...)` dengan isi `ids`: perlu `clause.OrderBy{Expression: ...}`. `Order` hanya menerima satu string tanpa `?`, dan `Order(gorm.Expr(...))` **dibuang tanpa error**: SQL-nya keluar tanpa `ORDER BY` sama sekali.
-- **Mengganti urutan yang sudah dipasang sebelumnya** (misalnya oleh scope): perlu `Reorder: true`. String selalu **menambah**: `Order("name").Order("id")` menghasilkan `ORDER BY name,id`.
+1. **Nama kolom yang juga kata kunci SQL**, misalnya `order`.
+2. **Nama kolom dari input user**, misalnya `?sort=price`.
+3. **Urutan yang memakai nilai dari variabel**, misalnya mengikuti daftar id.
+4. **Mengganti urutan yang sudah dipasang sebelumnya** (`Reorder`).
 
-Penjelasan dua poin pertama ada di "Kenapa tidak langsung `Order("...")`?" di bawah.
+### 1. Nama kolom yang juga kata kunci SQL
 
-`clause.OrderByColumn` adalah satu kolom untuk `ORDER BY`. Isinya:
+Kata seperti `order`, `group`, `user`, dan `key` adalah kata kunci SQL. Kalau dipakai sebagai nama kolom, namanya harus diberi tanda kutip, dan tanda kutipnya berbeda di setiap database.
 
-- `Column`: sebuah `clause.Column`.
-- `Desc: true`: urutan menurun.
-- `Reorder: true`: buang `Order` yang dipasang sebelumnya.
-
-`clause.OrderBy` berisi beberapa kolom (`Columns`) atau satu ekspresi bebas (`Expression`).
+Misalnya tabel menu website punya kolom `order` untuk posisi tampil:
 
 ```go
-// input: ids = urutan id yang diminta ([]uint{3, 1, 2})
-var products []Product
+type Menu struct {
+	ID    uint
+	Name  string
+	Order int // posisi menu: 1 tampil paling atas
+}
+```
 
-// stok terbanyak dulu, kalau sama urut id (sama saja dengan Order("stock DESC, id"))
-err := db.Order(clause.OrderBy{Columns: []clause.OrderByColumn{
-	{Column: clause.Column{Name: "stock"}, Desc: true},
-	{Column: clause.Column{Name: "id"}},
-}}).Find(&products).Error
+**Data:**
 
-// urutan hasil mengikuti isi ids (MySQL)
-err = db.Where("id IN ?", ids).
-	Clauses(clause.OrderBy{Expression: clause.Expr{SQL: "FIELD(id,?)", Vars: []any{ids}, WithoutParentheses: true}}).
-	Find(&products).Error
+`menus`
 
-// Order("name") dibuang, yang dipakai hanya id
-err = db.Order("name").Order(clause.OrderByColumn{Column: clause.Column{Name: "id"}, Reorder: true}).Find(&products).Error
+| id | name | order |
+| --- | --- | --- |
+| 1 | Produk | 2 |
+| 2 | Beranda | 1 |
+| 3 | Kontak | 3 |
+
+```go
+var menus []Menu
+
+// string: ditempel apa adanya, jadi error
+err := db.Order("order").Find(&menus).Error
+
+// clause: GORM memberi tanda kutip yang sesuai database
+err = db.Order(clause.OrderByColumn{Column: clause.Column{Name: "order"}}).Find(&menus).Error
 ```
 
 ```text
-MySQL:
-SELECT * FROM `products` ORDER BY `stock` DESC,`id`
-SELECT * FROM `products` WHERE id IN (?,?,?) ORDER BY FIELD(id,?,?,?)
-SELECT * FROM `products` ORDER BY `id`
+String:
+SELECT * FROM `menus` ORDER BY order      -- error: order dibaca sebagai kata kunci, bukan nama kolom
+
+Clause:
+MySQL:       SELECT * FROM `menus` ORDER BY `order`
+PostgreSQL:  SELECT * FROM "menus" ORDER BY "order"
 ```
 
-`FIELD()` hanya ada di MySQL. GORM tetap membuat SQL yang sama untuk PostgreSQL, tapi PostgreSQL menolaknya karena fungsi itu tidak ada. `WithoutParentheses: true` membuat isi `ids` ditulis `?,?,?`, bukan `(?,?,?)`.
+**Hasil** (query clause):
 
-`Reorder` berguna di scope atau fungsi bersama yang sudah memasang `Order`, kalau satu query perlu urutan lain.
+| id | name | order |
+| --- | --- | --- |
+| 2 | Beranda | 1 |
+| 1 | Produk | 2 |
+| 3 | Kontak | 3 |
 
-### Kenapa tidak langsung `Order("...")`?
+Kutipnya juga bisa ditulis sendiri di string, tapi hanya benar untuk satu database. `` Order("`order`") `` jalan di MySQL dan error di PostgreSQL. `` Order(`"order"`) `` jalan di PostgreSQL, sedangkan MySQL membacanya sebagai teks biasa, sehingga hasilnya tidak terurut tanpa ada error. Dengan `clause.Column`, kodenya benar di kedua database (lihat [MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
 
-Untuk kolom biasa yang kamu tulis sendiri di kode, **langsung pakai string saja**. `Order("stock DESC, id")` adalah cara yang paling umum, dan `clause.OrderByColumn` tidak membuat query lebih cepat.
+### 2. Nama kolom dari input user
 
-Yang perlu dipahami: `Order("...")` **menempelkan string apa adanya** ke SQL. GORM tidak mengutip nama kolomnya dan tidak memeriksa isinya.
-
-```text
-Order("stock DESC, id")  →  ORDER BY stock DESC, id
-```
-
-Ada dua keadaan di mana menempel apa adanya ini jadi masalah.
-
-**1. Nama kolomnya kata kunci SQL**, misalnya `order`, `group`, `user`, atau `key`. Kata seperti ini harus dikutip, dan tanda kutipnya berbeda di setiap database:
-
-```text
-Order("order DESC")    →  ORDER BY order DESC     -- error di MySQL dan PostgreSQL
-Order("`order` DESC")  →  ORDER BY `order` DESC   -- benar di MySQL, error di PostgreSQL
-Order(`"order" DESC`)  →  ORDER BY "order" DESC   -- benar di PostgreSQL; di MySQL dibaca sebagai teks, hasilnya tidak terurut tanpa error
-
-Order(clause.OrderByColumn{Column: clause.Column{Name: "order"}, Desc: true})
-MySQL:       ORDER BY `order` DESC
-PostgreSQL:  ORDER BY "order" DESC
-```
-
-Dengan `clause.Column`, GORM memilih tanda kutip yang benar untuk database yang sedang dipakai, jadi kodenya tetap jalan kalau suatu saat pindah database (lihat [MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
-
-**2. Nama kolomnya datang dari input user**, misalnya `GET /products?sort=price`. Kalau isi `sort` langsung dimasukkan ke `Order`, user bisa menyisipkan SQL apa saja:
+Misalnya API punya `GET /products?sort=price`. Kalau isi `sort` langsung dimasukkan ke `Order`, user bisa menyisipkan SQL apa saja:
 
 ```text
 sort = "id; DROP TABLE products; --"
@@ -314,7 +310,105 @@ MySQL:       SELECT * FROM `products` ORDER BY `price` DESC
 PostgreSQL:  SELECT * FROM "products" ORDER BY "price" DESC
 ```
 
-Ringkasnya: kalau nama kolomnya biasa dan ditulis sendiri di kode, pakai string. Kalau nama kolomnya kata kunci SQL, atau isinya diambil dari variabel, pakai `clause.OrderByColumn`. Aturan yang sama berlaku untuk `Where`: `Where("stock > ?", n)` untuk kolom yang ditulis sendiri, dan `clause.Gt{Column: col, ...}` kalau nama kolomnya ada di variabel (lihat bagian kondisi di bawah).
+### 3. Urutan mengikuti daftar id: `FIELD` dan `clause.Expr`
+
+**Kasusnya:** service rekomendasi (atau mesin pencari) mengembalikan id produk yang sudah diurutkan dari yang paling cocok, misalnya `ids = [3, 1, 2]`. Kita ambil data produknya dari database, dan hasilnya harus tetap urut 3, 1, 2. `WHERE id IN (3, 1, 2)` saja tidak cukup, karena database bebas mengembalikan baris dalam urutan apa pun, misalnya 1, 2, 3.
+
+**`FIELD(id, 3, 1, 2)`** adalah fungsi MySQL yang mengembalikan **posisi** `id` di dalam daftar: id 3 di posisi 1, id 1 di posisi 2, id 2 di posisi 3. `ORDER BY FIELD(...)` mengurutkan berdasarkan angka posisi itu, jadi hasilnya mengikuti urutan daftar.
+
+**Data:**
+
+`products`
+
+| id | name |
+| --- | --- |
+| 1 | Kopi |
+| 2 | Susu |
+| 3 | Teh |
+
+```go
+// input: ids = id produk dari service rekomendasi, sudah urut ([]uint{3, 1, 2})
+var products []Product
+err := db.Where("id IN ?", ids).
+	Clauses(clause.OrderBy{Expression: clause.Expr{SQL: "FIELD(id,?)", Vars: []any{ids}, WithoutParentheses: true}}).
+	Find(&products).Error
+```
+
+```text
+MySQL:  SELECT * FROM `products` WHERE id IN (?,?,?) ORDER BY FIELD(id,?,?,?)
+        nilai: 3, 1, 2, 3, 1, 2
+```
+
+**Hasil:**
+
+| id | name |
+| --- | --- |
+| 3 | Teh |
+| 1 | Kopi |
+| 2 | Susu |
+
+**Kenapa tidak bisa lewat string?** Isi `ids` berbeda di setiap request, jadi angkanya tidak bisa ditulis langsung di string. Untuk memasukkan nilai variabel ke SQL dengan aman, GORM butuh dua bagian terpisah: potongan SQL dengan tanda `?`, dan nilai untuk `?` itu. Contohnya `Where("id IN ?", ids)`. `Order` hanya punya satu parameter, yaitu string, jadi tidak ada tempat untuk nilainya. Menyusun string sendiri, misalnya dengan `fmt.Sprintf`, bisa disisipi SQL kalau `ids` berasal dari input.
+
+**`clause.Expr` adalah pasangan dua bagian itu:**
+
+- `SQL`: potongan SQL dengan tanda `?`, di sini `"FIELD(id,?)"`.
+- `Vars`: nilai untuk setiap `?`, di sini `ids`.
+- `WithoutParentheses: true`: slice ditulis `?,?,?`. Tanpa ini, GORM menulis `FIELD(id,(?,?,?))`, dan itu salah karena `FIELD` butuh daftar biasa, bukan satu nilai dalam kurung.
+
+`clause.OrderBy{Expression: ...}` artinya "pakai potongan SQL ini sebagai isi `ORDER BY`", dan dimasukkan lewat `Clauses`.
+
+Bagaimana dengan `gorm.Expr("FIELD(id,?)", ids)`? Hasilnya juga `clause.Expr`, tapi `Order` hanya menerima string, `clause.OrderByColumn`, dan `clause.OrderBy`. `Order(gorm.Expr(...))` **dibuang tanpa error**, dan SQL-nya keluar tanpa `ORDER BY` sama sekali. Penjelasan lengkap `gorm.Expr` dan `clause.Expr` ada di bagian `gorm.Expr` dan `clause.Expr` di bawah.
+
+Hal yang perlu diingat:
+- `FIELD()` hanya ada di MySQL. GORM tetap membuat SQL yang sama untuk PostgreSQL, tapi PostgreSQL menolaknya karena fungsi itu tidak ada.
+- Id yang tidak ada di daftar mendapat posisi 0, jadi muncul paling atas. Di contoh ini tidak terjadi, karena `WHERE id IN ?` sudah menyaring hanya id yang ada di daftar.
+
+### 4. `Reorder`: mengganti urutan sebelumnya
+
+**Kasusnya:** endpoint daftar produk punya urutan default berdasarkan nama. Kalau user memilih sort sendiri (`?sort=price&desc=true`), urutan itu harus **menggantikan** urutan default, bukan ditambahkan di belakangnya.
+
+Memanggil `Order` dua kali selalu **menambah**. Kolom pertama yang paling menentukan, dan kolom kedua hanya dipakai kalau nilai kolom pertama sama.
+
+**Data:**
+
+`products`
+
+| id | name | price |
+| --- | --- | --- |
+| 1 | Kopi | 25000 |
+| 2 | Susu | 18000 |
+| 3 | Teh | 30000 |
+| 4 | Air | 5000 |
+
+```go
+// input: sortBy, desc = kolom dan arah urutan pilihan user ("price", true), sudah dicek ke daftar kolom yang boleh
+var products []Product
+q := db.Model(&Product{}).Order("name") // urutan default
+if sortBy != "" {
+	q = q.Order(clause.OrderByColumn{Column: clause.Column{Name: sortBy}, Desc: desc, Reorder: true})
+}
+err := q.Find(&products).Error
+```
+
+```text
+Tanpa Reorder:  SELECT * FROM `products` ORDER BY name,`price` DESC
+Dengan Reorder: SELECT * FROM `products` ORDER BY `price` DESC
+```
+
+**Hasil** (dengan `Reorder`):
+
+| id | name | price |
+| --- | --- | --- |
+| 3 | Teh | 30000 |
+| 1 | Kopi | 25000 |
+| 2 | Susu | 18000 |
+| 4 | Air | 5000 |
+
+Tanpa `Reorder`, hasilnya Air, Kopi, Susu, Teh: tetap urut nama. Karena semua nama berbeda, `price DESC` di posisi kedua tidak pernah dipakai, jadi pilihan sort user seolah-olah diabaikan, tanpa ada error.
+
+**`Reorder` tidak menghapus `Order` dari `Scopes`.** Scope dijalankan paling akhir, saat query dieksekusi, jadi `Order` miliknya ditambahkan **setelah** `Reorder`. Kalau urutan default dipasang lewat scope `byName` yang berisi `Order("name")`, maka `db.Scopes(byName).Order(clause.OrderByColumn{..., Reorder: true})` menghasilkan `ORDER BY price DESC, name`. Untuk urutan default yang perlu bisa diganti, pasang `Order`-nya langsung di query seperti contoh di atas, bukan di scope (lihat [Scopes](#gorm--context-scopes-hooks)).
+
+**Ringkasnya:** kalau nama kolomnya biasa dan ditulis sendiri di kode, pakai string. Pakai `clause` hanya untuk empat keadaan di atas. Aturan yang sama berlaku untuk `Where`: `Where("stock > ?", n)` untuk kolom yang ditulis sendiri, dan `clause.Gt{Column: col, ...}` kalau nama kolomnya ada di variabel (lihat bagian kondisi di bawah).
 
 ## `clause.OnConflict` (upsert)
 

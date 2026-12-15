@@ -198,7 +198,15 @@ When a plain string is enough and when you need `clause.Column` is explained in 
 - **Sorting in an API** (`?sort=price&desc=true`), where the user picks the column and direction.
 - Sorting by a column whose name is an **SQL keyword**.
 - Returning results **in a given id order**, for example a recommendation order from another service (`FIELD` on MySQL).
-- **Replacing the default order** added by a scope (`Reorder`).
+- **Replacing a default order** added earlier in the same query (`Reorder`).
+
+`clause.OrderByColumn` is one column for `ORDER BY`. Its fields:
+
+- `Column`: a `clause.Column` (the column name).
+- `Desc: true`: descending order.
+- `Reorder: true`: drop any `Order` added earlier in the same query.
+
+`clause.OrderBy` holds several columns (`Columns`) or one free-form piece of SQL (`Expression`).
 
 **It is not required.** For most queries, just write `Order("stock DESC, id")`. GORM already turns that string into a `clause.OrderByColumn`, only with `Raw: true` (pasted as is, without quotes):
 
@@ -208,81 +216,69 @@ is the same as
 Order(clause.OrderByColumn{Column: clause.Column{Name: "stock DESC, id", Raw: true}})
 ```
 
-So when you write a string, you are already using `OrderByColumn` through a shortcut. Writing the `clause` yourself is only needed for things a string **cannot** do:
+So when you write a string, you are already using `OrderByColumn` through a shortcut. Writing the `clause` yourself is only needed for four things a string **cannot** do. Each one has an example below.
 
-- **Ordinary columns you write yourself** (`stock DESC, id`): a string is enough. This is the most common case.
-- **A column name that is also an SQL keyword** (`order`): needs `OrderByColumn`, so GORM adds the right quotes for MySQL or PostgreSQL.
-- **A column name from user input** (`?sort=price`): needs `OrderByColumn`, so the input is quoted and cannot inject SQL.
-- **An order that uses values from a variable**, for example `FIELD(id, ...)` with the contents of `ids`: needs `clause.OrderBy{Expression: ...}`. `Order` takes only one string without `?`, and `Order(gorm.Expr(...))` is **dropped without an error**: the SQL comes out with no `ORDER BY` at all.
-- **Replacing an order added earlier** (for example by a scope): needs `Reorder: true`. A string always **adds**: `Order("name").Order("id")` produces `ORDER BY name,id`.
+1. **A column name that is also an SQL keyword**, for example `order`.
+2. **A column name from user input**, for example `?sort=price`.
+3. **An order that uses values from a variable**, for example following a list of ids.
+4. **Replacing an order added earlier** (`Reorder`).
 
-The first two points are explained in "Why not just `Order("...")`?" below.
+### 1. A column name that is also an SQL keyword
 
-`clause.OrderByColumn` is one column for `ORDER BY`. Its fields:
+Words like `order`, `group`, `user`, and `key` are SQL keywords. When one is used as a column name, it must be quoted, and the quote character differs per database.
 
-- `Column`: a `clause.Column`.
-- `Desc: true`: descending order.
-- `Reorder: true`: drop any `Order` added before it.
-
-`clause.OrderBy` holds several columns (`Columns`) or one free-form expression (`Expression`).
+For example, a website's menu table has an `order` column for the display position:
 
 ```go
-// input: ids = the requested id order ([]uint{3, 1, 2})
-var products []Product
+type Menu struct {
+	ID    uint
+	Name  string
+	Order int // menu position: 1 is shown first
+}
+```
 
-// highest stock first, ties ordered by id (same as Order("stock DESC, id"))
-err := db.Order(clause.OrderBy{Columns: []clause.OrderByColumn{
-	{Column: clause.Column{Name: "stock"}, Desc: true},
-	{Column: clause.Column{Name: "id"}},
-}}).Find(&products).Error
+**Data:**
 
-// result order follows ids (MySQL)
-err = db.Where("id IN ?", ids).
-	Clauses(clause.OrderBy{Expression: clause.Expr{SQL: "FIELD(id,?)", Vars: []any{ids}, WithoutParentheses: true}}).
-	Find(&products).Error
+`menus`
 
-// Order("name") is dropped, only id is used
-err = db.Order("name").Order(clause.OrderByColumn{Column: clause.Column{Name: "id"}, Reorder: true}).Find(&products).Error
+| id | name | order |
+| --- | --- | --- |
+| 1 | Produk | 2 |
+| 2 | Beranda | 1 |
+| 3 | Kontak | 3 |
+
+```go
+var menus []Menu
+
+// string: pasted as is, so it fails
+err := db.Order("order").Find(&menus).Error
+
+// clause: GORM adds the quotes that match the database
+err = db.Order(clause.OrderByColumn{Column: clause.Column{Name: "order"}}).Find(&menus).Error
 ```
 
 ```text
-MySQL:
-SELECT * FROM `products` ORDER BY `stock` DESC,`id`
-SELECT * FROM `products` WHERE id IN (?,?,?) ORDER BY FIELD(id,?,?,?)
-SELECT * FROM `products` ORDER BY `id`
+String:
+SELECT * FROM `menus` ORDER BY order      -- error: order is read as a keyword, not a column name
+
+Clause:
+MySQL:       SELECT * FROM `menus` ORDER BY `order`
+PostgreSQL:  SELECT * FROM "menus" ORDER BY "order"
 ```
 
-`FIELD()` exists only on MySQL. GORM still builds the same SQL for PostgreSQL, but PostgreSQL rejects it because the function does not exist. `WithoutParentheses: true` makes `ids` render as `?,?,?` instead of `(?,?,?)`.
+**Result** (the clause query):
 
-`Reorder` is useful in a scope or shared function that already adds an `Order`, when one query needs a different order.
+| id | name | order |
+| --- | --- | --- |
+| 2 | Beranda | 1 |
+| 1 | Produk | 2 |
+| 3 | Kontak | 3 |
 
-### Why not just `Order("...")`?
+You can write the quotes yourself in the string, but then it is only right for one database. `` Order("`order`") `` works on MySQL and fails on PostgreSQL. `` Order(`"order"`) `` works on PostgreSQL, while MySQL reads it as plain text, so the result is silently unsorted. With `clause.Column`, the code is right on both databases (see [MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
 
-For ordinary columns that you write yourself in the code, **just use a string**. `Order("stock DESC, id")` is the most common way, and `clause.OrderByColumn` does not make the query any faster.
+### 2. A column name from user input
 
-The thing to understand: `Order("...")` **pastes the string as is** into the SQL. GORM does not quote the column name and does not check what is inside.
-
-```text
-Order("stock DESC, id")  →  ORDER BY stock DESC, id
-```
-
-Pasting as is becomes a problem in two situations.
-
-**1. The column name is an SQL keyword**, such as `order`, `group`, `user`, or `key`. Such words must be quoted, and the quote character differs per database:
-
-```text
-Order("order DESC")    →  ORDER BY order DESC     -- error on MySQL and PostgreSQL
-Order("`order` DESC")  →  ORDER BY `order` DESC   -- right on MySQL, error on PostgreSQL
-Order(`"order" DESC`)  →  ORDER BY "order" DESC   -- right on PostgreSQL; MySQL reads it as text, so the result is silently unsorted
-
-Order(clause.OrderByColumn{Column: clause.Column{Name: "order"}, Desc: true})
-MySQL:       ORDER BY `order` DESC
-PostgreSQL:  ORDER BY "order" DESC
-```
-
-With `clause.Column`, GORM picks the right quotes for the database in use, so the code keeps working if you ever switch databases (see [MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
-
-**2. The column name comes from user input**, for example `GET /products?sort=price`. If `sort` goes straight into `Order`, the user can inject any SQL:
+Say an API has `GET /products?sort=price`. If `sort` goes straight into `Order`, the user can inject any SQL:
 
 ```text
 sort = "id; DROP TABLE products; --"
@@ -314,7 +310,105 @@ MySQL:       SELECT * FROM `products` ORDER BY `price` DESC
 PostgreSQL:  SELECT * FROM "products" ORDER BY "price" DESC
 ```
 
-In short: if the column name is ordinary and written by you in the code, use a string. If the column name is an SQL keyword, or comes from a variable, use `clause.OrderByColumn`. The same rule applies to `Where`: `Where("stock > ?", n)` for columns you write yourself, and `clause.Gt{Column: col, ...}` when the column name is in a variable (see the conditions section below).
+### 3. Following a list of ids: `FIELD` and `clause.Expr`
+
+**The case:** a recommendation service (or a search engine) returns product ids already sorted from best match, for example `ids = [3, 1, 2]`. We load the products from the database, and the result must stay in the order 3, 1, 2. `WHERE id IN (3, 1, 2)` alone is not enough, because the database may return the rows in any order, for example 1, 2, 3.
+
+**`FIELD(id, 3, 1, 2)`** is a MySQL function that returns the **position** of `id` in the list: id 3 is at position 1, id 1 at position 2, id 2 at position 3. `ORDER BY FIELD(...)` sorts by that position, so the result follows the list.
+
+**Data:**
+
+`products`
+
+| id | name |
+| --- | --- |
+| 1 | Kopi |
+| 2 | Susu |
+| 3 | Teh |
+
+```go
+// input: ids = product ids from the recommendation service, already sorted ([]uint{3, 1, 2})
+var products []Product
+err := db.Where("id IN ?", ids).
+	Clauses(clause.OrderBy{Expression: clause.Expr{SQL: "FIELD(id,?)", Vars: []any{ids}, WithoutParentheses: true}}).
+	Find(&products).Error
+```
+
+```text
+MySQL:  SELECT * FROM `products` WHERE id IN (?,?,?) ORDER BY FIELD(id,?,?,?)
+        values: 3, 1, 2, 3, 1, 2
+```
+
+**Result:**
+
+| id | name |
+| --- | --- |
+| 3 | Teh |
+| 1 | Kopi |
+| 2 | Susu |
+
+**Why not a string?** `ids` is different on every request, so the numbers cannot be written straight into the string. To put a variable's values into SQL safely, GORM needs two separate parts: a piece of SQL with `?` placeholders, and the values for those `?`. For example `Where("id IN ?", ids)`. `Order` has only one parameter, a string, so there is nowhere to put the values. Building the string yourself, for example with `fmt.Sprintf`, can be injected if `ids` comes from input.
+
+**`clause.Expr` is exactly that pair of parts:**
+
+- `SQL`: the piece of SQL with `?`, here `"FIELD(id,?)"`.
+- `Vars`: the values for each `?`, here `ids`.
+- `WithoutParentheses: true`: the slice is written `?,?,?`. Without it, GORM writes `FIELD(id,(?,?,?))`, which is wrong because `FIELD` needs a plain list, not one value in parentheses.
+
+`clause.OrderBy{Expression: ...}` means "use this piece of SQL as the content of `ORDER BY`", and it goes in through `Clauses`.
+
+What about `gorm.Expr("FIELD(id,?)", ids)`? It also produces a `clause.Expr`, but `Order` accepts only a string, `clause.OrderByColumn`, and `clause.OrderBy`. `Order(gorm.Expr(...))` is **dropped without an error**, and the SQL comes out with no `ORDER BY` at all. `gorm.Expr` and `clause.Expr` are explained fully in the `gorm.Expr` and `clause.Expr` section below.
+
+Things to remember:
+- `FIELD()` exists only on MySQL. GORM still builds the same SQL for PostgreSQL, but PostgreSQL rejects it because the function does not exist.
+- An id that is not in the list gets position 0, so it comes first. That does not happen here, because `WHERE id IN ?` already keeps only the ids in the list.
+
+### 4. `Reorder`: replacing an earlier order
+
+**The case:** a product list endpoint has a default order by name. If the user picks their own sort (`?sort=price&desc=true`), that order must **replace** the default, not be added after it.
+
+Calling `Order` twice always **adds**. The first column decides the order, and the second one is only used when the first column's values are equal.
+
+**Data:**
+
+`products`
+
+| id | name | price |
+| --- | --- | --- |
+| 1 | Kopi | 25000 |
+| 2 | Susu | 18000 |
+| 3 | Teh | 30000 |
+| 4 | Air | 5000 |
+
+```go
+// input: sortBy, desc = the user's sort column and direction ("price", true), already checked against the allowed columns
+var products []Product
+q := db.Model(&Product{}).Order("name") // default order
+if sortBy != "" {
+	q = q.Order(clause.OrderByColumn{Column: clause.Column{Name: sortBy}, Desc: desc, Reorder: true})
+}
+err := q.Find(&products).Error
+```
+
+```text
+Without Reorder:  SELECT * FROM `products` ORDER BY name,`price` DESC
+With Reorder:     SELECT * FROM `products` ORDER BY `price` DESC
+```
+
+**Result** (with `Reorder`):
+
+| id | name | price |
+| --- | --- | --- |
+| 3 | Teh | 30000 |
+| 1 | Kopi | 25000 |
+| 2 | Susu | 18000 |
+| 4 | Air | 5000 |
+
+Without `Reorder`, the result is Air, Kopi, Susu, Teh: still sorted by name. Because every name is different, `price DESC` in second place is never used, so the user's sort seems to be ignored, with no error.
+
+**`Reorder` does not remove an `Order` from `Scopes`.** Scopes run last, when the query is executed, so their `Order` is added **after** the `Reorder`. If the default order comes from a scope `byName` containing `Order("name")`, then `db.Scopes(byName).Order(clause.OrderByColumn{..., Reorder: true})` produces `ORDER BY price DESC, name`. For a default order that must be replaceable, put the `Order` directly in the query as above, not in a scope (see [Scopes](#gorm--context-scopes-hooks)).
+
+**In short:** if the column name is ordinary and written by you in the code, use a string. Use `clause` only for the four situations above. The same rule applies to `Where`: `Where("stock > ?", n)` for columns you write yourself, and `clause.Gt{Column: col, ...}` when the column name is in a variable (see the conditions section below).
 
 ## `clause.OnConflict` (upsert)
 
