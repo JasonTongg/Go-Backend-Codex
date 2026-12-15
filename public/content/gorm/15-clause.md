@@ -447,7 +447,7 @@ Hal lain yang perlu diingat:
 
 - **Unique key gabungan:** tulis semua kolomnya, misalnya `[]clause.Column{{Name: "name"}, {Name: "category_id"}}`, yang menjadi `ON CONFLICT ("name","category_id")`. Di PostgreSQL, daftar ini harus sama dengan kolom di unique index-nya. Urutannya boleh berbeda, tapi tidak boleh ada yang kurang atau lebih.
 - **MySQL mengabaikan `Columns` sama sekali.** Bentrok di unique key mana pun, termasuk primary key, memicu update.
-- **Unique index yang hanya berlaku untuk sebagian baris** (khusus PostgreSQL), misalnya nama unik hanya untuk data yang belum di-soft delete (`WHERE deleted_at IS NULL`): tambahkan syaratnya di `TargetWhere`. `TargetWhere: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "deleted_at IS NULL"}}}` menghasilkan `ON CONFLICT ("name") WHERE deleted_at IS NULL`.
+- **Unique index yang hanya berlaku untuk sebagian baris** (khusus PostgreSQL), misalnya nama unik hanya untuk data yang belum di-soft delete (`WHERE deleted_at IS NULL`): tambahkan syaratnya di `TargetWhere`. `TargetWhere: clause.Where{Exprs: []clause.Expression{gorm.Expr("deleted_at IS NULL")}}` menghasilkan `ON CONFLICT ("name") WHERE deleted_at IS NULL`.
 
 ### `DoUpdates` dengan `clause.AssignmentColumns`
 
@@ -655,7 +655,7 @@ p := Product{Name: name, Stock: stock, Price: price}
 err := db.Clauses(clause.OnConflict{
 	Columns:   []clause.Column{{Name: "name"}},
 	DoUpdates: clause.AssignmentColumns([]string{"price"}),
-	Where:     clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "products.price < excluded.price"}}},
+	Where:     clause.Where{Exprs: []clause.Expression{gorm.Expr("products.price < excluded.price")}},
 }).Create(&p).Error
 
 // cek bentrok lewat nama constraint, bukan nama kolom
@@ -674,6 +674,45 @@ INSERT INTO `products` (...) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE `id`=`id`
 ```
 
 Di MySQL, `Where` dan `OnConstraint` **dibuang tanpa error**. Akibatnya harga tetap di-update walaupun lebih rendah. Kalau butuh syarat di MySQL, tulis syaratnya di dalam rumus, misalnya `clause.Assignments(map[string]any{"price": gorm.Expr("GREATEST(price, VALUES(price))")})`.
+
+**Kenapa `Where` ditulis bertingkat begitu?** Field `Where` di `OnConflict` bertipe `clause.Where`. Tidak seperti `db.Where("...")`, field ini tidak menerima string langsung, jadi kita yang menyusun wadahnya. Lapisannya dari luar ke dalam:
+
+- **`clause.Where{...}`**: wadah syarat.
+- **`Exprs: []clause.Expression{...}`**: daftar syarat. Kalau isinya lebih dari satu, semuanya digabung dengan `AND`.
+- **Isi daftarnya:** `clause.Expression` adalah *interface*, artinya "apa saja yang bisa ditulis menjadi SQL". Jadi isinya **tidak harus** `clause.Expr{SQL: ...}`.
+
+Pilihan isi `Exprs`:
+
+```go
+// input: maxPrice = harga tertinggi yang boleh disimpan (100000)
+
+// 1. gorm.Expr: paling ringkas, hasilnya sama dengan clause.Expr{SQL: ...}
+Where: clause.Where{Exprs: []clause.Expression{gorm.Expr("products.price < excluded.price")}},
+
+// 2. clause.Expr: bentuk panjangnya, SQL dan nilai untuk ? ditulis di field terpisah
+Where: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "products.price < excluded.price"}}},
+
+// 3. kondisi clause (clause.Lt, clause.Eq, ...): nama kolom dikutip oleh GORM
+Where: clause.Where{Exprs: []clause.Expression{
+	clause.Lt{Column: clause.Column{Table: "products", Name: "price"}, Value: clause.Column{Table: "excluded", Name: "price"}},
+}},
+
+// dua syarat: digabung dengan AND, nilai variabel lewat ?
+Where: clause.Where{Exprs: []clause.Expression{
+	gorm.Expr("products.price < excluded.price"),
+	gorm.Expr("excluded.price <= ?", maxPrice),
+}},
+```
+
+```text
+PostgreSQL (bagian WHERE saja):
+1. WHERE products.price < excluded.price
+2. WHERE products.price < excluded.price
+3. WHERE "products"."price" < "excluded"."price"
+4. WHERE products.price < excluded.price AND excluded.price <= $5
+```
+
+Pakai `gorm.Expr` untuk kebanyakan kasus. Kondisi seperti `clause.Lt` baru berguna kalau nama kolomnya perlu dikutip atau diambil dari variabel (lihat bagian kondisi di bawah). `TargetWhere` bertipe sama, jadi ditulis dengan cara yang sama.
 
 Hal lain yang perlu diingat:
 - `DoUpdates` tanpa `Columns` di PostgreSQL menghasilkan `ON CONFLICT DO UPDATE SET ...`. PostgreSQL menolaknya, karena `DO UPDATE` harus tahu unique key mana yang dicek.

@@ -447,7 +447,7 @@ Other things to remember:
 
 - **Composite unique key:** list all its columns, for example `[]clause.Column{{Name: "name"}, {Name: "category_id"}}`, which becomes `ON CONFLICT ("name","category_id")`. On PostgreSQL, this list must match the columns of the unique index. The order may differ, but no column may be missing or extra.
 - **MySQL ignores `Columns` entirely.** A conflict on any unique key, including the primary key, triggers the update.
-- **A unique index that covers only some rows** (PostgreSQL only), for example names unique only among rows that are not soft-deleted (`WHERE deleted_at IS NULL`): add the condition in `TargetWhere`. `TargetWhere: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "deleted_at IS NULL"}}}` produces `ON CONFLICT ("name") WHERE deleted_at IS NULL`.
+- **A unique index that covers only some rows** (PostgreSQL only), for example names unique only among rows that are not soft-deleted (`WHERE deleted_at IS NULL`): add the condition in `TargetWhere`. `TargetWhere: clause.Where{Exprs: []clause.Expression{gorm.Expr("deleted_at IS NULL")}}` produces `ON CONFLICT ("name") WHERE deleted_at IS NULL`.
 
 ### `DoUpdates` with `clause.AssignmentColumns`
 
@@ -655,7 +655,7 @@ p := Product{Name: name, Stock: stock, Price: price}
 err := db.Clauses(clause.OnConflict{
 	Columns:   []clause.Column{{Name: "name"}},
 	DoUpdates: clause.AssignmentColumns([]string{"price"}),
-	Where:     clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "products.price < excluded.price"}}},
+	Where:     clause.Where{Exprs: []clause.Expression{gorm.Expr("products.price < excluded.price")}},
 }).Create(&p).Error
 
 // detect the conflict by constraint name, not column name
@@ -674,6 +674,45 @@ INSERT INTO `products` (...) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE `id`=`id`
 ```
 
 On MySQL, `Where` and `OnConstraint` are **dropped without an error**. So the price is updated even when it is lower. If you need a condition on MySQL, put it inside the formula, for example `clause.Assignments(map[string]any{"price": gorm.Expr("GREATEST(price, VALUES(price))")})`.
+
+**Why is `Where` nested like that?** The `Where` field of `OnConflict` has the type `clause.Where`. Unlike `db.Where("...")`, it does not take a string directly, so we build the container ourselves. The layers, from outside in:
+
+- **`clause.Where{...}`**: the container for conditions.
+- **`Exprs: []clause.Expression{...}`**: the list of conditions. With more than one, they are joined with `AND`.
+- **The list items:** `clause.Expression` is an *interface*, meaning "anything that can be written as SQL". So the items do **not have to** be `clause.Expr{SQL: ...}`.
+
+Options for the items in `Exprs`:
+
+```go
+// input: maxPrice = the highest price allowed (100000)
+
+// 1. gorm.Expr: shortest, same result as clause.Expr{SQL: ...}
+Where: clause.Where{Exprs: []clause.Expression{gorm.Expr("products.price < excluded.price")}},
+
+// 2. clause.Expr: the long form, with the SQL and the values for ? in separate fields
+Where: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "products.price < excluded.price"}}},
+
+// 3. clause conditions (clause.Lt, clause.Eq, ...): GORM quotes the column names
+Where: clause.Where{Exprs: []clause.Expression{
+	clause.Lt{Column: clause.Column{Table: "products", Name: "price"}, Value: clause.Column{Table: "excluded", Name: "price"}},
+}},
+
+// two conditions: joined with AND, variable values through ?
+Where: clause.Where{Exprs: []clause.Expression{
+	gorm.Expr("products.price < excluded.price"),
+	gorm.Expr("excluded.price <= ?", maxPrice),
+}},
+```
+
+```text
+PostgreSQL (WHERE part only):
+1. WHERE products.price < excluded.price
+2. WHERE products.price < excluded.price
+3. WHERE "products"."price" < "excluded"."price"
+4. WHERE products.price < excluded.price AND excluded.price <= $5
+```
+
+Use `gorm.Expr` for most cases. Conditions like `clause.Lt` only help when the column name needs quoting or comes from a variable (see the conditions section below). `TargetWhere` has the same type, so it is written the same way.
 
 Other things to remember:
 - `DoUpdates` without `Columns` on PostgreSQL produces `ON CONFLICT DO UPDATE SET ...`. PostgreSQL rejects it, because `DO UPDATE` must know which unique key to check.
