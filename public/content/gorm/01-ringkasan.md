@@ -18,3 +18,5 @@ Catatan ini memakai GORM v1.31 dan MySQL. Tabel di bawah untuk mencari syntax de
 | SQL manual | `db.Raw(sql, args...).Scan(&hasil)` / `db.Exec(sql, args...)` | [Raw SQL](#/gorm/raw-sql) |
 
 Aturan paling penting: **selalu kirim pointer** (`&user`, `&users`) ke `Create`, `Save`, `First`, `Find`, `Scan`, dan method lain yang mengisi atau mengubah struct.
+
+Versi lebih lengkap, dengan beberapa cara menulis setiap operasi dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#gorm--cheat-sheet).

@@ -18,3 +18,5 @@ These notes use GORM v1.31 and MySQL. The table below is for looking up syntax q
 | Manual SQL | `db.Raw(sql, args...).Scan(&hasil)` / `db.Exec(sql, args...)` | [Raw SQL](#/gorm/raw-sql) |
 
 The most important rule: **always pass a pointer** (`&user`, `&users`) to `Create`, `Save`, `First`, `Find`, `Scan`, and any other method that fills or changes a struct.
+
+A fuller version, with several ways to write each operation and a recommendation of which to use, is in the [Cheat Sheet](#gorm--cheat-sheet).

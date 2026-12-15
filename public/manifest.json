@@ -103,7 +103,7 @@
       "id": "gorm",
       "title": "Golang GORM",
       "lang": "go",
-      "summary": "Catatan belajar GORM v1.31 dengan MySQL: urutan method, koneksi, model dan tag, raw SQL, CRUD, transaction, relasi, Preload dan Joins, Association, aggregation, context, scopes, migrator, hooks, package clause (upsert, RETURNING, locking), perbedaan implementasi di MySQL dan PostgreSQL, serta kesalahan umum.",
+      "summary": "Catatan belajar GORM v1.31 dengan MySQL: urutan method, koneksi, model dan tag, raw SQL, CRUD, transaction, relasi, Preload dan Joins, Association, aggregation, context, scopes, migrator, hooks, package clause (upsert, RETURNING, locking), perbedaan implementasi di MySQL dan PostgreSQL, kesalahan umum, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "pages": [
         {
           "id": "ringkasan",
@@ -206,12 +206,18 @@
           "title": "Kesalahan Umum",
           "file": "content/gorm/17-kesalahan-umum.md",
           "file_en": "content/en/gorm/17-kesalahan-umum.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/gorm/18-cheat-sheet.md",
+          "file_en": "content/en/gorm/18-cheat-sheet.md"
         }
       ],
       "short": "CRUD, relasi, dan query database MySQL/PostgreSQL dengan GORM.",
       "en": {
         "short": "CRUD, relations, and MySQL/PostgreSQL database queries with GORM.",
-        "summary": "Notes on learning GORM v1.31 with MySQL: method order, connection, models and tags, raw SQL, CRUD, transactions, relations, Preload and Joins, Association, aggregation, context, scopes, migrator, hooks, the clause package (upsert, RETURNING, locking), the differences between MySQL and PostgreSQL, and common mistakes.",
+        "summary": "Notes on learning GORM v1.31 with MySQL: method order, connection, models and tags, raw SQL, CRUD, transactions, relations, Preload and Joins, Association, aggregation, context, scopes, migrator, hooks, the clause package (upsert, RETURNING, locking), the differences between MySQL and PostgreSQL, common mistakes, and a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "ringkasan": "Quick Summary",
           "urutan-method": "Method Order: Conditions & Actions",
@@ -229,7 +235,8 @@
           "context-scopes-hooks": "Context, Scopes, Migrator & Hooks",
           "clause": "Clause",
           "mysql-vs-postgresql": "MySQL vs PostgreSQL",
-          "kesalahan-umum": "Common Mistakes"
+          "kesalahan-umum": "Common Mistakes",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },
