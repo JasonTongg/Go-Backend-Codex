@@ -200,6 +200,24 @@ Kapan cukup menulis string biasa dan kapan perlu `clause.Column` dijelaskan di b
 - Menampilkan hasil **sesuai urutan id tertentu**, misalnya urutan rekomendasi dari service lain (`FIELD` di MySQL).
 - **Mengganti urutan bawaan** yang sudah dipasang scope (`Reorder`).
 
+**Tidak wajib.** Untuk kebanyakan query, tulis langsung `Order("stock DESC, id")`. String itu sebenarnya sudah diubah GORM menjadi `clause.OrderByColumn`, hanya dengan `Raw: true` (ditempel apa adanya, tanpa kutip):
+
+```text
+Order("stock DESC, id")
+sama dengan
+Order(clause.OrderByColumn{Column: clause.Column{Name: "stock DESC, id", Raw: true}})
+```
+
+Jadi saat menulis string, kamu sudah memakai `OrderByColumn` lewat jalan pintas. Menulis `clause` sendiri baru perlu untuk hal yang **tidak bisa** dilakukan string:
+
+- **Kolom biasa yang kamu tulis sendiri** (`stock DESC, id`): string cukup. Ini yang paling sering.
+- **Nama kolom yang juga kata kunci SQL** (`order`): perlu `OrderByColumn`, supaya GORM yang memberi tanda kutip yang benar untuk MySQL atau PostgreSQL.
+- **Nama kolom dari input user** (`?sort=price`): perlu `OrderByColumn`, supaya input dikutip dan tidak bisa menyisipkan SQL.
+- **Urutan yang memakai nilai dari variabel**, misalnya `FIELD(id, ...)` dengan isi `ids`: perlu `clause.OrderBy{Expression: ...}`. `Order` hanya menerima satu string tanpa `?`, dan `Order(gorm.Expr(...))` **dibuang tanpa error**: SQL-nya keluar tanpa `ORDER BY` sama sekali.
+- **Mengganti urutan yang sudah dipasang sebelumnya** (misalnya oleh scope): perlu `Reorder: true`. String selalu **menambah**: `Order("name").Order("id")` menghasilkan `ORDER BY name,id`.
+
+Penjelasan dua poin pertama ada di "Kenapa tidak langsung `Order("...")`?" di bawah.
+
 `clause.OrderByColumn` adalah satu kolom untuk `ORDER BY`. Isinya:
 
 - `Column`: sebuah `clause.Column`.
@@ -212,7 +230,7 @@ Kapan cukup menulis string biasa dan kapan perlu `clause.Column` dijelaskan di b
 // input: ids = urutan id yang diminta ([]uint{3, 1, 2})
 var products []Product
 
-// stok terbanyak dulu, kalau sama urut id
+// stok terbanyak dulu, kalau sama urut id (sama saja dengan Order("stock DESC, id"))
 err := db.Order(clause.OrderBy{Columns: []clause.OrderByColumn{
 	{Column: clause.Column{Name: "stock"}, Desc: true},
 	{Column: clause.Column{Name: "id"}},
@@ -774,6 +792,7 @@ Package `clause` juga berisi `clause.Where`, `clause.Limit`, `clause.Select`, `c
 ## Kesalahan umum
 
 - **Lupa import** `gorm.io/gorm/clause`. Nama package-nya `clause`, bukan bagian dari `gorm`.
+- **`Order(gorm.Expr(...))`.** `Order` hanya menerima string, `clause.OrderByColumn`, atau `clause.OrderBy`. Tipe lain dibuang tanpa error, jadi hasilnya tidak terurut. Pakai `Clauses(clause.OrderBy{Expression: ...})`.
 - **`clause.Locking` di luar transaksi.** Lock langsung lepas setelah query selesai, jadi tidak melindungi apa-apa.
 - **`DoUpdates` tanpa `Columns` di PostgreSQL.** PostgreSQL menolak query-nya.
 - **`UpdateAll` di PostgreSQL** hanya menangkap bentrok di primary key.

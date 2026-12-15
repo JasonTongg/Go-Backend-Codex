@@ -200,6 +200,24 @@ When a plain string is enough and when you need `clause.Column` is explained in 
 - Returning results **in a given id order**, for example a recommendation order from another service (`FIELD` on MySQL).
 - **Replacing the default order** added by a scope (`Reorder`).
 
+**It is not required.** For most queries, just write `Order("stock DESC, id")`. GORM already turns that string into a `clause.OrderByColumn`, only with `Raw: true` (pasted as is, without quotes):
+
+```text
+Order("stock DESC, id")
+is the same as
+Order(clause.OrderByColumn{Column: clause.Column{Name: "stock DESC, id", Raw: true}})
+```
+
+So when you write a string, you are already using `OrderByColumn` through a shortcut. Writing the `clause` yourself is only needed for things a string **cannot** do:
+
+- **Ordinary columns you write yourself** (`stock DESC, id`): a string is enough. This is the most common case.
+- **A column name that is also an SQL keyword** (`order`): needs `OrderByColumn`, so GORM adds the right quotes for MySQL or PostgreSQL.
+- **A column name from user input** (`?sort=price`): needs `OrderByColumn`, so the input is quoted and cannot inject SQL.
+- **An order that uses values from a variable**, for example `FIELD(id, ...)` with the contents of `ids`: needs `clause.OrderBy{Expression: ...}`. `Order` takes only one string without `?`, and `Order(gorm.Expr(...))` is **dropped without an error**: the SQL comes out with no `ORDER BY` at all.
+- **Replacing an order added earlier** (for example by a scope): needs `Reorder: true`. A string always **adds**: `Order("name").Order("id")` produces `ORDER BY name,id`.
+
+The first two points are explained in "Why not just `Order("...")`?" below.
+
 `clause.OrderByColumn` is one column for `ORDER BY`. Its fields:
 
 - `Column`: a `clause.Column`.
@@ -212,7 +230,7 @@ When a plain string is enough and when you need `clause.Column` is explained in 
 // input: ids = the requested id order ([]uint{3, 1, 2})
 var products []Product
 
-// highest stock first, ties ordered by id
+// highest stock first, ties ordered by id (same as Order("stock DESC, id"))
 err := db.Order(clause.OrderBy{Columns: []clause.OrderByColumn{
 	{Column: clause.Column{Name: "stock"}, Desc: true},
 	{Column: clause.Column{Name: "id"}},
@@ -774,6 +792,7 @@ The `clause` package also has `clause.Where`, `clause.Limit`, `clause.Select`, `
 ## Common mistakes
 
 - **Forgetting the import** `gorm.io/gorm/clause`. The package is named `clause`, it is not part of `gorm`.
+- **`Order(gorm.Expr(...))`.** `Order` accepts only a string, `clause.OrderByColumn`, or `clause.OrderBy`. Anything else is dropped without an error, so the result is unsorted. Use `Clauses(clause.OrderBy{Expression: ...})`.
 - **`clause.Locking` outside a transaction.** The lock is released when the query ends, so it protects nothing.
 - **`DoUpdates` without `Columns` on PostgreSQL.** PostgreSQL rejects the query.
 - **`UpdateAll` on PostgreSQL** only catches primary key conflicts.
