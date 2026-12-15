@@ -125,7 +125,7 @@ SELECT * FROM "products" ORDER BY LENGTH(name)
 
 `clause.CurrentTable` diganti dengan nama tabel model, dan `clause.PrimaryKey` diganti dengan nama kolom primary key-nya. Keduanya berguna di kode yang dipakai untuk banyak model, misalnya scope pagination.
 
-Kenapa tidak menulis string `"order"` sendiri? Tanda kutip ganda di MySQL dibaca sebagai teks, bukan nama kolom, sehingga hasilnya tidak terurut tanpa ada error. `clause.Column` membuat GORM menulis kutip yang benar untuk setiap database (lihat [MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
+Kapan cukup menulis string biasa dan kapan perlu `clause.Column` dijelaskan di bagian berikutnya, dengan `Order` sebagai contoh.
 
 `clause.Column` juga dipakai di dalam clause lain: `Columns` di `OnConflict` dan `Returning`, serta `Column` di `OrderByColumn` dan kondisi.
 
@@ -168,6 +168,66 @@ SELECT * FROM `products` ORDER BY `id`
 `FIELD()` hanya ada di MySQL. GORM tetap membuat SQL yang sama untuk PostgreSQL, tapi PostgreSQL menolaknya karena fungsi itu tidak ada. `WithoutParentheses: true` membuat isi `ids` ditulis `?,?,?`, bukan `(?,?,?)`.
 
 `Reorder` berguna di scope atau fungsi bersama yang sudah memasang `Order`, kalau satu query perlu urutan lain.
+
+### Kenapa tidak langsung `Order("...")`?
+
+Untuk kolom biasa yang kamu tulis sendiri di kode, **langsung pakai string saja**. `Order("stock DESC, id")` adalah cara yang paling umum, dan `clause.OrderByColumn` tidak membuat query lebih cepat.
+
+Yang perlu dipahami: `Order("...")` **menempelkan string apa adanya** ke SQL. GORM tidak mengutip nama kolomnya dan tidak memeriksa isinya.
+
+```text
+Order("stock DESC, id")  →  ORDER BY stock DESC, id
+```
+
+Ada dua keadaan di mana menempel apa adanya ini jadi masalah.
+
+**1. Nama kolomnya kata kunci SQL**, misalnya `order`, `group`, `user`, atau `key`. Kata seperti ini harus dikutip, dan tanda kutipnya berbeda di setiap database:
+
+```text
+Order("order DESC")    →  ORDER BY order DESC     -- error di MySQL dan PostgreSQL
+Order("`order` DESC")  →  ORDER BY `order` DESC   -- benar di MySQL, error di PostgreSQL
+Order(`"order" DESC`)  →  ORDER BY "order" DESC   -- benar di PostgreSQL; di MySQL dibaca sebagai teks, hasilnya tidak terurut tanpa error
+
+Order(clause.OrderByColumn{Column: clause.Column{Name: "order"}, Desc: true})
+MySQL:       ORDER BY `order` DESC
+PostgreSQL:  ORDER BY "order" DESC
+```
+
+Dengan `clause.Column`, GORM memilih tanda kutip yang benar untuk database yang sedang dipakai, jadi kodenya tetap jalan kalau suatu saat pindah database (lihat [MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
+
+**2. Nama kolomnya datang dari input user**, misalnya `GET /products?sort=price`. Kalau isi `sort` langsung dimasukkan ke `Order`, user bisa menyisipkan SQL apa saja:
+
+```text
+sort = "id; DROP TABLE products; --"
+
+Order(sort)
+→  ORDER BY id; DROP TABLE products; --
+
+Order(clause.OrderByColumn{Column: clause.Column{Name: sort}})
+MySQL:       ORDER BY `id; DROP TABLE products; --`
+PostgreSQL:  ORDER BY "id; DROP TABLE products; --"
+```
+
+`clause.Column` mengutip seluruh input menjadi **satu nama kolom**. Kalau di dalam input ada tanda kutip, GORM menggandakannya supaya kutipnya tidak bisa "ditutup" dari dalam. Hasil terburuknya hanya error "kolom tidak ditemukan", bukan SQL yang ikut dijalankan.
+
+Walaupun begitu, tetap cocokkan input dengan daftar kolom yang boleh dipakai. Tanpa daftar itu, user bisa mengurutkan berdasarkan kolom yang seharusnya tidak terlihat (misalnya `password`), atau memicu error yang membocorkan struktur tabel.
+
+```go
+// input: sortBy, desc = kolom dan arah urutan dari query string ("price", true)
+//        allowed = kolom yang boleh dipakai untuk urut (map[string]bool{"name": true, "price": true, "stock": true})
+if !allowed[sortBy] {
+	sortBy = "id" // input tidak dikenal: pakai urutan default
+}
+var products []Product
+err := db.Order(clause.OrderByColumn{Column: clause.Column{Name: sortBy}, Desc: desc}).Find(&products).Error
+```
+
+```text
+MySQL:       SELECT * FROM `products` ORDER BY `price` DESC
+PostgreSQL:  SELECT * FROM "products" ORDER BY "price" DESC
+```
+
+Ringkasnya: kalau nama kolomnya biasa dan ditulis sendiri di kode, pakai string. Kalau nama kolomnya kata kunci SQL, atau isinya diambil dari variabel, pakai `clause.OrderByColumn`. Aturan yang sama berlaku untuk `Where`: `Where("stock > ?", n)` untuk kolom yang ditulis sendiri, dan `clause.Gt{Column: col, ...}` kalau nama kolomnya ada di variabel (lihat bagian kondisi di bawah).
 
 ## `clause.OnConflict` (upsert)
 

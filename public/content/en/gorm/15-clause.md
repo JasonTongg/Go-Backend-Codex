@@ -125,7 +125,7 @@ SELECT * FROM "products" ORDER BY LENGTH(name)
 
 `clause.CurrentTable` is replaced with the model's table name, and `clause.PrimaryKey` with its primary key column. Both are handy in code shared by many models, such as a pagination scope.
 
-Why not write the string `"order"` yourself? MySQL reads double quotes as text, not as a column name, so the result is silently unsorted. `clause.Column` makes GORM write the right quotes for each database (see [MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
+When a plain string is enough and when you need `clause.Column` is explained in the next section, using `Order` as the example.
 
 `clause.Column` is also used inside other clauses: `Columns` in `OnConflict` and `Returning`, and `Column` in `OrderByColumn` and conditions.
 
@@ -168,6 +168,66 @@ SELECT * FROM `products` ORDER BY `id`
 `FIELD()` exists only on MySQL. GORM still builds the same SQL for PostgreSQL, but PostgreSQL rejects it because the function does not exist. `WithoutParentheses: true` makes `ids` render as `?,?,?` instead of `(?,?,?)`.
 
 `Reorder` is useful in a scope or shared function that already adds an `Order`, when one query needs a different order.
+
+### Why not just `Order("...")`?
+
+For ordinary columns that you write yourself in the code, **just use a string**. `Order("stock DESC, id")` is the most common way, and `clause.OrderByColumn` does not make the query any faster.
+
+The thing to understand: `Order("...")` **pastes the string as is** into the SQL. GORM does not quote the column name and does not check what is inside.
+
+```text
+Order("stock DESC, id")  →  ORDER BY stock DESC, id
+```
+
+Pasting as is becomes a problem in two situations.
+
+**1. The column name is an SQL keyword**, such as `order`, `group`, `user`, or `key`. Such words must be quoted, and the quote character differs per database:
+
+```text
+Order("order DESC")    →  ORDER BY order DESC     -- error on MySQL and PostgreSQL
+Order("`order` DESC")  →  ORDER BY `order` DESC   -- right on MySQL, error on PostgreSQL
+Order(`"order" DESC`)  →  ORDER BY "order" DESC   -- right on PostgreSQL; MySQL reads it as text, so the result is silently unsorted
+
+Order(clause.OrderByColumn{Column: clause.Column{Name: "order"}, Desc: true})
+MySQL:       ORDER BY `order` DESC
+PostgreSQL:  ORDER BY "order" DESC
+```
+
+With `clause.Column`, GORM picks the right quotes for the database in use, so the code keeps working if you ever switch databases (see [MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql)).
+
+**2. The column name comes from user input**, for example `GET /products?sort=price`. If `sort` goes straight into `Order`, the user can inject any SQL:
+
+```text
+sort = "id; DROP TABLE products; --"
+
+Order(sort)
+→  ORDER BY id; DROP TABLE products; --
+
+Order(clause.OrderByColumn{Column: clause.Column{Name: sort}})
+MySQL:       ORDER BY `id; DROP TABLE products; --`
+PostgreSQL:  ORDER BY "id; DROP TABLE products; --"
+```
+
+`clause.Column` quotes the whole input as **one column name**. If the input contains a quote character, GORM doubles it so the quote cannot be "closed" from inside. The worst result is a "column not found" error, not extra SQL being run.
+
+Even so, still check the input against a list of allowed columns. Without that list, a user can sort by a column that should stay hidden (for example `password`), or trigger errors that leak the table structure.
+
+```go
+// input: sortBy, desc = sort column and direction from the query string ("price", true)
+//        allowed = columns that may be used for sorting (map[string]bool{"name": true, "price": true, "stock": true})
+if !allowed[sortBy] {
+	sortBy = "id" // unknown input: use the default order
+}
+var products []Product
+err := db.Order(clause.OrderByColumn{Column: clause.Column{Name: sortBy}, Desc: desc}).Find(&products).Error
+```
+
+```text
+MySQL:       SELECT * FROM `products` ORDER BY `price` DESC
+PostgreSQL:  SELECT * FROM "products" ORDER BY "price" DESC
+```
+
+In short: if the column name is ordinary and written by you in the code, use a string. If the column name is an SQL keyword, or comes from a variable, use `clause.OrderByColumn`. The same rule applies to `Where`: `Where("stock > ?", n)` for columns you write yourself, and `clause.Gt{Column: col, ...}` when the column name is in a variable (see the conditions section below).
 
 ## `clause.OnConflict` (upsert)
 
