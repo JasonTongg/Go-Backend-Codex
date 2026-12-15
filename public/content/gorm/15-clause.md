@@ -63,6 +63,12 @@ type Job struct {
 
 ## `db.Clauses`
 
+**Kegunaan:** pintu masuk untuk clause yang tidak punya method sendiri. Dipakai setiap kali butuh:
+
+- **Upsert** (`OnConflict`), saat menyimpan data yang mungkin sudah ada.
+- **Hasil langsung setelah `UPDATE` atau `DELETE`** (`Returning`), misalnya sisa saldo.
+- **Mengunci baris** di dalam transaksi (`Locking`), misalnya saat memotong stok.
+
 `db.Clauses(...)` menempelkan satu atau beberapa clause ke query. Clauses termasuk **syarat** (lihat [Urutan Method](#gorm--urutan-method)), jadi boleh ditaruh di mana saja sebelum aksi (`Find`, `Create`, `Update`, ...).
 
 ```go
@@ -81,6 +87,13 @@ Beberapa clause bisa dikirim sekaligus: `db.Clauses(a, b)`. Hasilnya sama dengan
 Tidak semua clause masuk lewat `Clauses`. `clause.OrderByColumn` dikirim ke `Order`, kondisi seperti `clause.Eq` dikirim ke `Where`, dan `clause.Associations` dikirim ke `Preload`, `Omit`, atau `Select`. Aturannya ada di bagian masing-masing.
 
 ## `clause.Column`
+
+**Kegunaan:**
+
+- Menulis nama kolom yang juga **kata kunci SQL** (`order`, `group`, `user`) supaya benar di MySQL dan PostgreSQL.
+- Memakai **nama kolom dari variabel** (misalnya kolom sort dari query string) dengan aman, karena GORM mengutipnya.
+- Menunjuk kolom milik **tabel tertentu** saat ada alias atau JOIN (`p.name`).
+- Lewat `clause.PrimaryKey` dan `clause.CurrentTable`: menulis **kode yang dipakai banyak model**, tanpa perlu tahu nama tabel dan primary key masing-masing.
 
 `clause.Column` adalah nama kolom yang **dikutip oleh GORM**: pakai backtick di MySQL dan tanda kutip ganda di PostgreSQL. Isinya:
 
@@ -179,6 +192,13 @@ Kapan cukup menulis string biasa dan kapan perlu `clause.Column` dijelaskan di b
 `clause.Column` juga dipakai di dalam clause lain: `Columns` di `OnConflict` dan `Returning`, serta `Column` di `OrderByColumn` dan kondisi.
 
 ## `clause.OrderBy` dan `clause.OrderByColumn`
+
+**Kegunaan:**
+
+- **Fitur sort di API** (`?sort=price&desc=true`), di mana kolom dan arah urutannya dipilih user.
+- Mengurutkan berdasarkan kolom yang namanya **kata kunci SQL**.
+- Menampilkan hasil **sesuai urutan id tertentu**, misalnya urutan rekomendasi dari service lain (`FIELD` di MySQL).
+- **Mengganti urutan bawaan** yang sudah dipasang scope (`Reorder`).
 
 `clause.OrderByColumn` adalah satu kolom untuk `ORDER BY`. Isinya:
 
@@ -280,6 +300,14 @@ Ringkasnya: kalau nama kolomnya biasa dan ditulis sendiri di kode, pakai string.
 
 ## `clause.OnConflict` (upsert)
 
+**Kegunaan:** menyimpan data yang mungkin sudah ada, dalam **satu query** dan tanpa error duplicate. Contoh di project:
+
+- **Sinkronisasi data** dari sistem lain (import produk, stok dari gudang): buat kalau belum ada, update kalau sudah ada.
+- **Counter harian**, misalnya jumlah view produk per hari: baris baru di view pertama, tambah 1 di view berikutnya.
+- **Data yang cukup disimpan sekali**, misalnya tag, kategori, atau token device: abaikan kalau sudah ada.
+
+Tanpa upsert, kita harus `SELECT` dulu, lalu memilih `INSERT` atau `UPDATE`. Selain butuh dua query, cara itu bisa gagal kalau dua request datang bersamaan: keduanya melihat "belum ada", lalu sama-sama insert, dan salah satunya kena error duplicate.
+
 `clause.OnConflict` membuat **upsert**: insert, tapi kalau baris dengan nilai unik yang sama sudah ada, lakukan hal lain. Pasangannya selalu `Create`. Isinya:
 
 | Field | Artinya |
@@ -303,6 +331,8 @@ Upsert hanya bekerja kalau kolom yang dicek punya `PRIMARY KEY` atau `UNIQUE`. T
 | 2 | Teh | 8 | 15000 |
 
 ### `DoUpdates` dengan `clause.AssignmentColumns`
+
+**Kegunaan:** menimpa data lama dengan data baru, misalnya harga dan stok terbaru dari hasil import.
 
 `AssignmentColumns([]string{...})` artinya "isi kolom ini dengan nilai dari data yang mau di-insert".
 
@@ -338,6 +368,8 @@ ON CONFLICT ("name") DO UPDATE SET "stock"="excluded"."stock","price"="excluded"
 
 ### `DoUpdates` dengan `clause.Assignments`
 
+**Kegunaan:** mengubah nilai lama dengan rumus, misalnya menambah stok atau counter. Bisa juga untuk mengisi kolom dengan nilai tetap, misalnya `"status": "ACTIVE"`.
+
 `Assignments(map[string]any{...})` artinya "isi kolom ini dengan nilai atau rumus yang saya tulis sendiri". Biasanya dipakai bersama `gorm.Expr` untuk menambah nilai lama, bukan menimpanya.
 
 ```go
@@ -372,6 +404,8 @@ Stok `Kopi` bertambah dari 5 menjadi 25. Harganya tetap 20000 karena `price` tid
 
 ### `DoNothing`
 
+**Kegunaan:** "simpan kalau belum ada", misalnya mendaftarkan email ke newsletter atau menyimpan tag, tanpa error kalau datanya sudah ada.
+
 ```go
 // input: name, stock, price = data produk baru ("Kopi", 20, 25000)
 p := Product{Name: name, Stock: stock, Price: price}
@@ -390,6 +424,8 @@ PostgreSQL: INSERT INTO "products" (...) VALUES ($1,$2,$3,$4) ON CONFLICT ("name
 Dengan data awal, `Kopi` sudah ada, jadi tidak ada yang berubah, tidak ada error, dan `RowsAffected` bernilai 0. MySQL tidak punya "do nothing", jadi GORM memakai trik mengisi `id` dengan nilainya sendiri.
 
 ### `UpdateAll`
+
+**Kegunaan:** menyimpan ulang seluruh isi struct kalau datanya sudah ada, misalnya hasil sinkronisasi lengkap dari API lain.
 
 ```go
 // input: name, stock, price = data produk baru ("Kopi", 20, 25000)
@@ -410,6 +446,8 @@ ON CONFLICT ("id") DO UPDATE SET "name"="excluded"."name","stock"="excluded"."st
 Hati-hati di PostgreSQL. Kalau `Columns` tidak diisi, GORM memakai **primary key** (`ON CONFLICT ("id")`). Bentrok di `name` tidak tertangkap, jadi insert gagal dengan error duplicate key. Untuk bentrok di kolom lain, tulis `Columns` sendiri: `clause.OnConflict{Columns: []clause.Column{{Name: "name"}}, UpdateAll: true}`. MySQL tidak terpengaruh, karena `ON DUPLICATE KEY` mengecek semua unique key.
 
 ### `Where` dan `OnConstraint` (khusus PostgreSQL)
+
+**Kegunaan:** `Where` untuk **update bersyarat**, misalnya hanya menerima harga yang lebih tinggi, atau hanya data dengan versi yang lebih baru supaya data lama tidak menimpa data baru. `OnConstraint` untuk menunjuk unique constraint **lewat namanya**, bukan lewat daftar kolomnya.
 
 ```go
 // input: name, stock, price = data produk baru ("Kopi", 20, 25000)
@@ -444,6 +482,14 @@ Hal lain yang perlu diingat:
 - Contoh upsert dengan dua kolom unik ada di [Tips & Trik no. 27](#tips-sql--mengubah-data), dan perbedaan MySQL vs PostgreSQL dibahas di [bab MySQL vs PostgreSQL](#gorm--mysql-vs-postgresql).
 
 ## `clause.Returning`
+
+**Kegunaan:** mendapat data terbaru langsung dari query yang mengubahnya, tanpa `SELECT` tambahan:
+
+- **Sisa stok atau saldo** setelah dipotong, untuk dikirim di response.
+- **Data yang dihapus**, untuk dicatat di log atau dikirim ke antrian.
+- **Kolom yang diisi database** (nilai default, trigger) setelah insert.
+
+Karena cukup satu query, tidak ada celah waktu di mana request lain mengubah data di antara `UPDATE` dan `SELECT`.
 
 `clause.Returning` menambahkan `RETURNING` ke `UPDATE`, `DELETE`, atau `INSERT`. Baris yang diubah langsung dikembalikan ke struct, tanpa query `SELECT` tambahan.
 
@@ -501,6 +547,13 @@ Hal yang perlu diingat:
 Contoh lain ada di [Tips & Trik no. 25, 26, dan 29](#tips-sql--mengubah-data).
 
 ## `clause.Locking`
+
+**Kegunaan:** mencegah dua proses mengubah data yang sama pada waktu bersamaan.
+
+- **Memotong saldo atau stok:** baca, cek cukup atau tidak, lalu kurangi, tanpa didahului request lain (`FOR UPDATE`).
+- **Worker antrian:** beberapa worker mengambil job yang berbeda, dan tidak ada job yang diproses dua kali (`SKIP LOCKED`).
+- **Request yang tidak boleh menunggu:** langsung gagal kalau data sedang dipakai, lalu minta user mencoba lagi (`NOWAIT`).
+- **Menjaga data yang dirujuk** supaya tidak diubah selama transaksi, tanpa menghalangi pembaca lain (`FOR SHARE`).
 
 `clause.Locking` menambahkan `FOR UPDATE` atau `FOR SHARE` di akhir `SELECT`. Baris yang terbaca dikunci sampai transaksi selesai. Isinya:
 
@@ -572,6 +625,12 @@ Penjelasan transaksi ada di [bab Transaction](#gorm--transaction).
 
 ## `clause.Associations`
 
+**Kegunaan:** menyebut "semua relasi" tanpa menulis nama relasinya satu per satu:
+
+- **Mengambil data lengkap** untuk halaman detail (`Preload`).
+- **Menyimpan data utama saja**, supaya relasi yang kebetulan terisi di struct (misalnya dari request JSON) tidak ikut ter-insert (`Omit`).
+- **Menghapus data beserta data turunannya** (`Select(...).Delete`).
+
 `clause.Associations` artinya "semua field relasi milik model". Nilainya hanya sebuah penanda (string `"~~~as~~~"`), bukan nama field. Dipakai di tiga tempat:
 
 ```go
@@ -596,6 +655,12 @@ Penjelasan relasi ada di [bab Relasi](#gorm--relasi) dan [Preload & Joins](#gorm
 
 ## `gorm.Expr` dan `clause.Expr`
 
+**Kegunaan:** menulis nilai yang harus **dihitung oleh database**, bukan oleh Go:
+
+- **Menambah atau mengurangi angka secara atomic:** `stock - ?`, `balance + ?`, `views + 1`.
+- **Memakai fungsi database:** `NOW()`, `GREATEST(...)`, `COALESCE(...)`.
+- **Menyusun potongan SQL** yang tidak bisa ditulis lewat method biasa, misalnya urutan `FIELD(...)`.
+
 `gorm.Expr("...", nilai...)` adalah potongan SQL mentah dengan tanda `?`. Hasilnya bertipe `clause.Expr`, jadi keduanya sama:
 
 ```go
@@ -614,6 +679,12 @@ Tanpa `gorm.Expr`, `Update("stock", "stock + 5")` menyimpan **teks** `"stock + 5
 `clause.Expr` ditulis langsung kalau butuh field tambahan, misalnya `WithoutParentheses: true` (lihat contoh `FIELD` di bagian `clause.OrderBy`). Untuk yang lain, `gorm.Expr` lebih ringkas.
 
 ## Kondisi: `clause.Eq`, `clause.Or`, dan lainnya
+
+**Kegunaan:** menyusun `WHERE` dari kode Go, bukan dari string:
+
+- **Filter dinamis di API**, di mana kolom yang difilter bergantung pada input (`?category_id=1&stock=0`).
+- Kolom yang namanya **kata kunci SQL**.
+- **Mengecek `NULL` dengan benar:** `clause.Eq` dengan nilai `nil` otomatis menjadi `IS NULL`.
 
 Selain string, `Where` juga menerima kondisi dari package `clause`. Nama kolomnya dikutip oleh GORM.
 
@@ -678,6 +749,8 @@ PostgreSQL: SELECT * FROM "products" WHERE "category_id" = $1 AND "stock" = $2
 Nama kolom tetap harus dicocokkan dengan daftar `allowed`. GORM hanya mengutip nama kolom, bukan memeriksa apakah kolomnya boleh dipakai. Kolom dari input user yang tidak dicek tetap berbahaya.
 
 ## `clause.Insert` (INSERT IGNORE)
+
+**Kegunaan:** di MySQL, memasukkan banyak baris sekaligus sambil melewati baris yang sudah ada, misalnya import data yang sebagian sudah pernah di-import.
 
 `clause.Insert{Modifier: "IGNORE"}` membuat `INSERT IGNORE`. Ini **khusus MySQL**: baris yang bentrok dengan unique key dilewati tanpa error.
 

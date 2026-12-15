@@ -63,6 +63,12 @@ type Job struct {
 
 ## `db.Clauses`
 
+**What it is for:** the entry point for clauses that have no method of their own. You use it whenever you need:
+
+- **Upsert** (`OnConflict`), when saving data that may already exist.
+- **The result right after an `UPDATE` or `DELETE`** (`Returning`), for example the remaining balance.
+- **Row locks** inside a transaction (`Locking`), for example when reducing stock.
+
 `db.Clauses(...)` attaches one or more clauses to a query. Clauses is a **condition** (see [Method Order](#gorm--urutan-method)), so it can go anywhere before the action (`Find`, `Create`, `Update`, ...).
 
 ```go
@@ -81,6 +87,13 @@ You can pass several clauses at once: `db.Clauses(a, b)`. That is the same as `d
 Not every clause goes through `Clauses`. `clause.OrderByColumn` is passed to `Order`, conditions such as `clause.Eq` are passed to `Where`, and `clause.Associations` is passed to `Preload`, `Omit`, or `Select`. Each section below shows where its clause goes.
 
 ## `clause.Column`
+
+**What it is for:**
+
+- Writing a column name that is also an **SQL keyword** (`order`, `group`, `user`) so it works on both MySQL and PostgreSQL.
+- Using a **column name from a variable** (for example a sort column from the query string) safely, because GORM quotes it.
+- Pointing to a column of a **specific table** when there is an alias or a JOIN (`p.name`).
+- Through `clause.PrimaryKey` and `clause.CurrentTable`: writing **code shared by many models**, without knowing each model's table name and primary key.
 
 `clause.Column` is a column name that **GORM quotes for you**: backticks on MySQL, double quotes on PostgreSQL. Its fields:
 
@@ -179,6 +192,13 @@ When a plain string is enough and when you need `clause.Column` is explained in 
 `clause.Column` is also used inside other clauses: `Columns` in `OnConflict` and `Returning`, and `Column` in `OrderByColumn` and conditions.
 
 ## `clause.OrderBy` and `clause.OrderByColumn`
+
+**What it is for:**
+
+- **Sorting in an API** (`?sort=price&desc=true`), where the user picks the column and direction.
+- Sorting by a column whose name is an **SQL keyword**.
+- Returning results **in a given id order**, for example a recommendation order from another service (`FIELD` on MySQL).
+- **Replacing the default order** added by a scope (`Reorder`).
 
 `clause.OrderByColumn` is one column for `ORDER BY`. Its fields:
 
@@ -280,6 +300,14 @@ In short: if the column name is ordinary and written by you in the code, use a s
 
 ## `clause.OnConflict` (upsert)
 
+**What it is for:** saving data that may already exist, in **one query** and without a duplicate error. Examples in a project:
+
+- **Syncing data** from another system (product imports, stock from a warehouse): create it if missing, update it if present.
+- **Daily counters**, for example product views per day: a new row on the first view, +1 on later views.
+- **Data that only needs saving once**, for example tags, categories, or device tokens: skip it if it already exists.
+
+Without upsert, you would `SELECT` first and then choose `INSERT` or `UPDATE`. Besides taking two queries, that can fail when two requests arrive at the same time: both see "not there yet", both insert, and one of them gets a duplicate error.
+
 `clause.OnConflict` builds an **upsert**: insert, but if a row with the same unique value already exists, do something else. It is always paired with `Create`. Its fields:
 
 | Field | Meaning |
@@ -303,6 +331,8 @@ Upsert works only if the checked columns have a `PRIMARY KEY` or `UNIQUE`. Witho
 | 2 | Teh | 8 | 15000 |
 
 ### `DoUpdates` with `clause.AssignmentColumns`
+
+**What it is for:** overwriting old data with new data, for example the latest price and stock from an import.
 
 `AssignmentColumns([]string{...})` means "set these columns to the values from the row being inserted".
 
@@ -338,6 +368,8 @@ ON CONFLICT ("name") DO UPDATE SET "stock"="excluded"."stock","price"="excluded"
 
 ### `DoUpdates` with `clause.Assignments`
 
+**What it is for:** changing the old value with a formula, for example adding to stock or a counter. It can also set a column to a fixed value, for example `"status": "ACTIVE"`.
+
 `Assignments(map[string]any{...})` means "set these columns to values or formulas I write myself". It is usually combined with `gorm.Expr` to add to the old value instead of overwriting it.
 
 ```go
@@ -372,6 +404,8 @@ ON CONFLICT ("name") DO UPDATE SET "stock"=products.stock + $5 RETURNING "id"
 
 ### `DoNothing`
 
+**What it is for:** "save it if it is not there yet", for example signing an email up for a newsletter or saving a tag, with no error if it already exists.
+
 ```go
 // input: name, stock, price = the new product ("Kopi", 20, 25000)
 p := Product{Name: name, Stock: stock, Price: price}
@@ -390,6 +424,8 @@ PostgreSQL: INSERT INTO "products" (...) VALUES ($1,$2,$3,$4) ON CONFLICT ("name
 With the starting data, `Kopi` already exists, so nothing changes, there is no error, and `RowsAffected` is 0. MySQL has no "do nothing", so GORM uses the trick of setting `id` to its own value.
 
 ### `UpdateAll`
+
+**What it is for:** saving the whole struct again when the row already exists, for example a full sync from another API.
 
 ```go
 // input: name, stock, price = the new product ("Kopi", 20, 25000)
@@ -410,6 +446,8 @@ ON CONFLICT ("id") DO UPDATE SET "name"="excluded"."name","stock"="excluded"."st
 Be careful on PostgreSQL. When `Columns` is empty, GORM uses the **primary key** (`ON CONFLICT ("id")`). A conflict on `name` is not caught, so the insert fails with a duplicate key error. For conflicts on another column, set `Columns` yourself: `clause.OnConflict{Columns: []clause.Column{{Name: "name"}}, UpdateAll: true}`. MySQL is not affected, because `ON DUPLICATE KEY` checks every unique key.
 
 ### `Where` and `OnConstraint` (PostgreSQL only)
+
+**What it is for:** `Where` makes a **conditional update**, for example accepting only a higher price, or only data with a newer version so old data never overwrites new data. `OnConstraint` points to a unique constraint **by its name** instead of by its columns.
 
 ```go
 // input: name, stock, price = the new product ("Kopi", 20, 25000)
@@ -444,6 +482,14 @@ Other things to remember:
 - An upsert on two unique columns is in [Tips & Tricks no. 27](#tips-sql--mengubah-data), and the MySQL vs PostgreSQL differences are covered in the [MySQL vs PostgreSQL chapter](#gorm--mysql-vs-postgresql).
 
 ## `clause.Returning`
+
+**What it is for:** getting the latest data straight from the query that changed it, with no extra `SELECT`:
+
+- **The remaining stock or balance** after a deduction, to send in the response.
+- **The deleted rows**, to write to a log or send to a queue.
+- **Columns filled by the database** (default values, triggers) after an insert.
+
+Because it is one query, there is no gap in which another request changes the data between the `UPDATE` and the `SELECT`.
 
 `clause.Returning` adds `RETURNING` to an `UPDATE`, `DELETE`, or `INSERT`. The changed rows come straight back into the struct, with no extra `SELECT`.
 
@@ -501,6 +547,13 @@ Things to remember:
 More examples are in [Tips & Tricks no. 25, 26, and 29](#tips-sql--mengubah-data).
 
 ## `clause.Locking`
+
+**What it is for:** stopping two processes from changing the same data at the same time.
+
+- **Deducting balance or stock:** read, check that it is enough, then reduce it, without another request getting in first (`FOR UPDATE`).
+- **Queue workers:** several workers take different jobs, and no job is processed twice (`SKIP LOCKED`).
+- **Requests that must not wait:** fail right away if the data is in use, and ask the user to try again (`NOWAIT`).
+- **Protecting referenced data** from changes during a transaction, without blocking other readers (`FOR SHARE`).
 
 `clause.Locking` adds `FOR UPDATE` or `FOR SHARE` at the end of a `SELECT`. The rows read are locked until the transaction ends. Its fields:
 
@@ -572,6 +625,12 @@ Transactions are explained in the [Transaction chapter](#gorm--transaction).
 
 ## `clause.Associations`
 
+**What it is for:** saying "all relations" without listing each relation name:
+
+- **Loading the full data** for a detail page (`Preload`).
+- **Saving only the main row**, so relations that happen to be filled in the struct (for example from a JSON request) are not inserted (`Omit`).
+- **Deleting a row together with its child rows** (`Select(...).Delete`).
+
 `clause.Associations` means "every relation field of the model". Its value is just a marker (the string `"~~~as~~~"`), not a field name. It is used in three places:
 
 ```go
@@ -596,6 +655,12 @@ Relations are explained in the [Relations chapter](#gorm--relasi) and [Preload &
 
 ## `gorm.Expr` and `clause.Expr`
 
+**What it is for:** writing a value that must be **computed by the database**, not by Go:
+
+- **Adding to or subtracting from a number atomically:** `stock - ?`, `balance + ?`, `views + 1`.
+- **Calling database functions:** `NOW()`, `GREATEST(...)`, `COALESCE(...)`.
+- **Building SQL pieces** that regular methods cannot express, for example a `FIELD(...)` order.
+
 `gorm.Expr("...", values...)` is a raw SQL piece with `?` placeholders. It returns a `clause.Expr`, so these two are the same:
 
 ```go
@@ -614,6 +679,12 @@ Without `gorm.Expr`, `Update("stock", "stock + 5")` stores the **text** `"stock 
 Write `clause.Expr` directly when you need an extra field, such as `WithoutParentheses: true` (see the `FIELD` example in the `clause.OrderBy` section). Otherwise `gorm.Expr` is shorter.
 
 ## Conditions: `clause.Eq`, `clause.Or`, and more
+
+**What it is for:** building a `WHERE` from Go code instead of a string:
+
+- **Dynamic filters in an API**, where the filtered columns depend on the input (`?category_id=1&stock=0`).
+- Columns whose names are **SQL keywords**.
+- **Checking `NULL` correctly:** `clause.Eq` with a `nil` value becomes `IS NULL` automatically.
 
 Besides strings, `Where` also accepts conditions from the `clause` package. GORM quotes their column names.
 
@@ -678,6 +749,8 @@ PostgreSQL: SELECT * FROM "products" WHERE "category_id" = $1 AND "stock" = $2
 Column names must still be checked against the `allowed` list. GORM only quotes the column name. It does not check whether the column may be used. Unchecked column names from user input are still dangerous.
 
 ## `clause.Insert` (INSERT IGNORE)
+
+**What it is for:** on MySQL, inserting many rows at once while skipping rows that already exist, for example an import where part of the data was imported before.
 
 `clause.Insert{Modifier: "IGNORE"}` produces `INSERT IGNORE`. This is **MySQL only**: rows that conflict with a unique key are skipped without an error.
 
