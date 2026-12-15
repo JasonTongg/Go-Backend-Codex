@@ -131,6 +131,7 @@ export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').r
 export function plain(md: string) {
   return md
     .replace(/```[a-z]*\n?/g, '')
+    .replace(/^<\/?div[^>]*>$/gm, '')
     .replace(/[#*_`>|]/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/-{3,}/g, ' ')

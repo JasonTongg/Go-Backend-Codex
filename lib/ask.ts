@@ -46,6 +46,8 @@ export function sections(p: Page, lang: Lang): Section[] {
   let fence = false;
   for (const line of (p.md || '').split('\n')) {
     if (/^\s*```/.test(line)) fence = !fence;
+    /* the <div class="versions"> wrapper of cheat-sheet cards is layout, not text */
+    if (!fence && /^<\/?div[^>]*>$/.test(line)) continue;
     const m = !fence && /^(#{2,3})\s+(.+)$/.exec(line);
     if (m) {
       if (cur.lines.join('').trim()) out.push(cur);

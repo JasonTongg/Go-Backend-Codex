@@ -13,6 +13,49 @@ const svg = (cls: string, body: string) =>
 const COPY_ICONS =
   svg('i-copy', '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>') +
   svg('i-done', '<path d="M20 6 9 17l-5-5"/>');
+/* Lucide "info": marks a version card whose explanation shows on hover or tap */
+const INFO_ICON = svg('i-info', '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>');
+
+/* A <div class="versions"> in markdown holds "#### title, explanation, code block" groups.
+   Each group becomes a card: the title and the code stay visible, the explanation is a tooltip
+   shown on hover or keyboard/tap focus. A title with ★ marks the recommended version. */
+function versionGrid(g: HTMLElement) {
+  const doc = g.ownerDocument;
+  const cards: HTMLElement[] = [];
+  let card: HTMLElement | null = null,
+    tip: HTMLElement | null = null,
+    code: HTMLElement | null = null;
+  const close = () => {
+    if (!card || !tip) return;
+    if (code) card.append(code);
+    if (tip.childNodes.length) card.append(tip);
+  };
+  for (const el of [...g.children] as HTMLElement[]) {
+    if (el.tagName === 'H4') {
+      close();
+      card = doc.createElement('div');
+      card.className = 'vcard' + ((el.textContent || '').includes('★') ? ' rec' : '');
+      card.tabIndex = 0;
+      const head = doc.createElement('div');
+      head.className = 'vhead';
+      head.innerHTML = `<span>${el.innerHTML}</span>${INFO_ICON}`;
+      card.append(head);
+      tip = doc.createElement('div');
+      tip.className = 'vtip';
+      tip.setAttribute('role', 'tooltip');
+      code = null;
+      cards.push(card);
+    } else if (!card || !tip) {
+      cards.push(el);
+    } else if (el.classList.contains('pre') && !code) {
+      code = el;
+    } else {
+      tip.append(el);
+    }
+  }
+  close();
+  g.replaceChildren(...cards);
+}
 
 function parse(md: string) {
   const html = DOMPurify.sanitize(marked.parse(md, { gfm: true, async: false }) as string);
@@ -63,6 +106,7 @@ export function renderDoc(md: string, copyLabel: string): { html: string; toc: T
     b.append(label);
     w.append(b);
   });
+  root.querySelectorAll<HTMLElement>('div.versions').forEach(versionGrid);
   const used: Record<string, number> = {},
     toc: TocItem[] = [];
   root.querySelectorAll('h2,h3').forEach((h) => {

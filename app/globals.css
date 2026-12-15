@@ -247,6 +247,54 @@ body::after,
     @apply block text-acc-ink;
   }
 
+  /* version cards (cheat sheets): lib/markdown.ts turns <div class="versions"> into
+     .vcard > .vhead + .pre + .vtip. The explanation (.vtip) shows on hover or focus (tap). */
+  .md .versions {
+    @apply my-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3;
+  }
+  .md .vcard {
+    @apply relative flex min-w-0 flex-col rounded-[10px] border border-line bg-bg outline-none hover:border-acc focus-visible:border-acc;
+  }
+  .md .vcard.rec {
+    @apply border-acc bg-[color:color-mix(in_srgb,var(--acc)_10%,var(--bg))];
+  }
+  .md .vhead {
+    @apply flex items-start justify-between gap-2 px-3 pt-[10px] pb-2 font-display text-[14px] leading-[1.35] font-semibold;
+  }
+  .md .vhead svg {
+    @apply mt-px h-[15px] w-[15px] flex-none text-mute;
+  }
+  .md .vcard:hover .vhead svg,
+  .md .vcard:focus-within .vhead svg {
+    @apply text-acc-ink;
+  }
+  .md .vcard .pre {
+    @apply m-0 flex-1;
+  }
+  .md .vcard .pre pre {
+    @apply h-full rounded-t-none rounded-b-[10px] border-x-0 border-b-0 border-t border-t-line px-3 py-[10px] pr-10 text-[12.5px] leading-[1.55] whitespace-pre-wrap wrap-break-word;
+  }
+  .md .vcard .lang-tag,
+  .md .vcard .copy span {
+    @apply hidden;
+  }
+  .md .vcard .copy {
+    @apply top-[6px] right-[6px] h-6 px-[6px];
+  }
+  .md .vtip {
+    @apply pointer-events-none invisible absolute top-[calc(100%+6px)] right-0 left-0 z-20 rounded-[10px] border border-acc bg-bg px-[14px] py-[10px] text-[14px] leading-[1.5] opacity-0 shadow-[0_10px_28px_rgb(0_0_0/0.18)] transition-opacity duration-150;
+  }
+  .md .vtip > * {
+    @apply my-0 max-w-none;
+  }
+  .md .vtip > * + * {
+    @apply mt-[6px];
+  }
+  .md .vcard:hover .vtip,
+  .md .vcard:focus-within .vtip {
+    @apply visible opacity-100;
+  }
+
   .md .tbl {
     @apply my-4 overflow-x-auto rounded-[10px] border border-line;
   }
