@@ -425,13 +425,33 @@ Tanpa upsert, kita harus `SELECT` dulu, lalu memilih `INSERT` atau `UPDATE`. Sel
 | Field | Artinya |
 | --- | --- |
 | `Columns` | Kolom unik yang dicek bentrok. Wajib di PostgreSQL untuk `DoUpdates`, diabaikan di MySQL |
-| `DoUpdates` | Kolom yang di-update kalau bentrok, isinya `clause.AssignmentColumns` atau `clause.Assignments` |
+| `DoUpdates` | Kolom yang di-update kalau bentrok. Tipenya `clause.Set`, biasanya dibuat dengan `clause.AssignmentColumns` atau `clause.Assignments` |
 | `DoNothing: true` | Kalau bentrok, jangan lakukan apa-apa (tanpa error) |
 | `UpdateAll: true` | Kalau bentrok, update semua kolom |
 | `Where` | Update hanya kalau kondisinya benar (khusus PostgreSQL) |
 | `OnConstraint` | Cek bentrok berdasarkan nama constraint (khusus PostgreSQL) |
+| `TargetWhere` | Syarat untuk unique index yang hanya berlaku sebagian baris (khusus PostgreSQL) |
 
-Upsert hanya bekerja kalau kolom yang dicek punya `PRIMARY KEY` atau `UNIQUE`. Tanpa itu, database tidak tahu kapan sebuah baris dianggap "sudah ada".
+### `Columns`: kolom mana yang dicek
+
+**Tipenya selalu `[]clause.Column`**, walaupun hanya satu kolom. `[]clause.Column{{Name: "name"}}` adalah bentuk singkat dari `[]clause.Column{clause.Column{Name: "name"}}`: sebuah slice yang berisi satu `clause.Column`. Mengisi `[]string{"name"}` membuat kode tidak bisa di-compile.
+
+**Kolomnya harus punya `PRIMARY KEY` atau `UNIQUE` di database.** Dari situlah database tahu kapan sebuah baris dianggap "sudah ada". Di contoh bab ini, `name` punya tag `uniqueIndex` di struct `Product`. Tapi tag hanya menjadi index sungguhan kalau tabelnya dibuat lewat `AutoMigrate`. Kalau tabel dibuat dengan file migration sendiri, pastikan `CREATE UNIQUE INDEX` untuk kolom itu ada.
+
+Kalau kolomnya **tidak** unik:
+
+- **PostgreSQL menolak query-nya** dengan error `there is no unique or exclusion constraint matching the ON CONFLICT specification`.
+- **MySQL tidak memberi error.** Karena tidak pernah ada yang bentrok, setiap `Create` menambah baris baru, dan datanya dobel tanpa ketahuan.
+
+Hal lain yang perlu diingat:
+
+- **Unique key gabungan:** tulis semua kolomnya, misalnya `[]clause.Column{{Name: "name"}, {Name: "category_id"}}`, yang menjadi `ON CONFLICT ("name","category_id")`. Di PostgreSQL, daftar ini harus sama dengan kolom di unique index-nya. Urutannya boleh berbeda, tapi tidak boleh ada yang kurang atau lebih.
+- **MySQL mengabaikan `Columns` sama sekali.** Bentrok di unique key mana pun, termasuk primary key, memicu update.
+- **Unique index yang hanya berlaku untuk sebagian baris** (khusus PostgreSQL), misalnya nama unik hanya untuk data yang belum di-soft delete (`WHERE deleted_at IS NULL`): tambahkan syaratnya di `TargetWhere`. `TargetWhere: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "deleted_at IS NULL"}}}` menghasilkan `ON CONFLICT ("name") WHERE deleted_at IS NULL`.
+
+### `DoUpdates` dengan `clause.AssignmentColumns`
+
+**Kegunaan:** menimpa data lama dengan data baru, misalnya harga dan stok terbaru dari hasil import.
 
 **Data:**
 
@@ -441,10 +461,6 @@ Upsert hanya bekerja kalau kolom yang dicek punya `PRIMARY KEY` atau `UNIQUE`. T
 | --- | --- | --- | --- |
 | 1 | Kopi | 5 | 20000 |
 | 2 | Teh | 8 | 15000 |
-
-### `DoUpdates` dengan `clause.AssignmentColumns`
-
-**Kegunaan:** menimpa data lama dengan data baru, misalnya harga dan stok terbaru dari hasil import.
 
 `AssignmentColumns([]string{...})` artinya "isi kolom ini dengan nilai dari data yang mau di-insert".
 
@@ -513,6 +529,76 @@ ON CONFLICT ("name") DO UPDATE SET "stock"=products.stock + $5 RETURNING "id"
 | 2 | Teh | 8 | 15000 |
 
 Stok `Kopi` bertambah dari 5 menjadi 25. Harganya tetap 20000 karena `price` tidak ada di `Assignments`.
+
+### Isi `DoUpdates`: `clause.Set`
+
+**Kegunaan:** memakai dua cara sekaligus dalam satu upsert, misalnya harga ditimpa dengan nilai baru tapi stok ditambahkan ke stok lama.
+
+`DoUpdates` bertipe `clause.Set`, yaitu slice berisi `clause.Assignment`. Setiap `Assignment` adalah satu pasangan "kolom = nilai":
+
+- `Column`: kolom yang diubah.
+- `Value`: nilai barunya. Bisa nilai biasa, `gorm.Expr(...)`, atau kolom lain.
+
+`AssignmentColumns` dan `Assignments` **bukan satu-satunya pilihan**. Keduanya hanya fungsi pembantu yang membuat `clause.Set` supaya kita tidak menulisnya panjang-panjang:
+
+```text
+clause.AssignmentColumns([]string{"price"})
+sama dengan
+clause.Set{{Column: clause.Column{Name: "price"}, Value: clause.Column{Table: "excluded", Name: "price"}}}
+
+clause.Assignments(map[string]any{"stock": 0})
+sama dengan
+clause.Set{{Column: clause.Column{Name: "stock"}, Value: 0}}
+```
+
+Karena itu:
+
+- **`AssignmentColumns` selalu menerima `[]string`**, karena memang begitu parameter fungsinya. Setiap kolom diisi nilai dari data baru (`excluded.price`). Di MySQL, GORM otomatis menulisnya menjadi `VALUES(price)`.
+- **`Assignments` selalu menerima `map[string]any`**. Kuncinya nama kolom, nilainya bebas: angka, teks, atau `gorm.Expr`. Isi map di Go tidak punya urutan, jadi GORM mengurutkan nama kolomnya sesuai abjad supaya SQL-nya selalu sama. `Assignments(map[string]any{"stock": 0, "price": 1000, "category_id": 2})` menjadi `` SET `category_id`=?,`price`=?,`stock`=? ``.
+
+Kalau butuh dua jenis sekaligus, gabungkan dengan `append`, atau tulis `clause.Set`-nya sendiri. Kedua cara menghasilkan SQL yang sama. Contoh ini memakai data `products` di contoh `AssignmentColumns`.
+
+```go
+// input: name, stock, price = data produk baru ("Kopi", 20, 25000)
+p := Product{Name: name, Stock: stock, Price: price}
+
+// cara 1: gabungkan dua fungsi pembantu
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{{Name: "name"}},
+	DoUpdates: append(
+		clause.AssignmentColumns([]string{"price"}),                                    // harga: timpa dengan nilai baru
+		clause.Assignments(map[string]any{"stock": gorm.Expr("products.stock + ?", stock)})..., // stok: tambahkan
+	),
+}).Create(&p).Error
+
+// cara 2: tulis clause.Set sendiri
+err = db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{{Name: "name"}},
+	DoUpdates: clause.Set{
+		{Column: clause.Column{Name: "price"}, Value: clause.Column{Table: "excluded", Name: "price"}},
+		{Column: clause.Column{Name: "stock"}, Value: gorm.Expr("products.stock + ?", stock)},
+	},
+}).Create(&p).Error
+```
+
+```text
+MySQL:
+INSERT INTO `products` (`name`,`stock`,`price`,`category_id`) VALUES (?,?,?,?)
+ON DUPLICATE KEY UPDATE `price`=VALUES(`price`),`stock`=products.stock + ?
+
+PostgreSQL:
+INSERT INTO "products" ("name","stock","price","category_id") VALUES ($1,$2,$3,$4)
+ON CONFLICT ("name") DO UPDATE SET "price"="excluded"."price","stock"=products.stock + $5 RETURNING "id"
+```
+
+**Hasil:** isi `products` setelah salah satu query di atas, dijalankan pada data awal:
+
+| id | name | stock | price |
+| --- | --- | --- | --- |
+| 1 | Kopi | 25 | 25000 |
+| 2 | Teh | 8 | 15000 |
+
+Harga `Kopi` ditimpa menjadi 25000, dan stoknya bertambah dari 5 menjadi 25.
 
 ### `DoNothing`
 
@@ -889,6 +975,7 @@ Package `clause` juga berisi `clause.Where`, `clause.Limit`, `clause.Select`, `c
 - **`Order(gorm.Expr(...))`.** `Order` hanya menerima string, `clause.OrderByColumn`, atau `clause.OrderBy`. Tipe lain dibuang tanpa error, jadi hasilnya tidak terurut. Pakai `Clauses(clause.OrderBy{Expression: ...})`.
 - **`clause.Locking` di luar transaksi.** Lock langsung lepas setelah query selesai, jadi tidak melindungi apa-apa.
 - **`DoUpdates` tanpa `Columns` di PostgreSQL.** PostgreSQL menolak query-nya.
+- **Upsert pada kolom tanpa `UNIQUE`.** PostgreSQL menolak query-nya, sedangkan MySQL diam-diam menambah baris baru setiap kali, jadi datanya dobel.
 - **`UpdateAll` di PostgreSQL** hanya menangkap bentrok di primary key.
 - **Mengandalkan `Returning`, `OnConflict.Where`, atau `OnConstraint` di MySQL.** Ketiganya dibuang tanpa error.
 - **`INSERT IGNORE` atau `FIELD()` di PostgreSQL.** Keduanya hanya ada di MySQL.

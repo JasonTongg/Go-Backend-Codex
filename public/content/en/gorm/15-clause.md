@@ -425,13 +425,33 @@ Without upsert, you would `SELECT` first and then choose `INSERT` or `UPDATE`. B
 | Field | Meaning |
 | --- | --- |
 | `Columns` | The unique columns checked for a conflict. Required on PostgreSQL for `DoUpdates`, ignored on MySQL |
-| `DoUpdates` | The columns updated on conflict, given as `clause.AssignmentColumns` or `clause.Assignments` |
+| `DoUpdates` | The columns updated on conflict. Its type is `clause.Set`, usually built with `clause.AssignmentColumns` or `clause.Assignments` |
 | `DoNothing: true` | On conflict, do nothing (no error) |
 | `UpdateAll: true` | On conflict, update every column |
 | `Where` | Update only when the condition is true (PostgreSQL only) |
 | `OnConstraint` | Detect the conflict by constraint name (PostgreSQL only) |
+| `TargetWhere` | The condition of a unique index that covers only some rows (PostgreSQL only) |
 
-Upsert works only if the checked columns have a `PRIMARY KEY` or `UNIQUE`. Without one, the database cannot tell when a row "already exists".
+### `Columns`: which columns are checked
+
+**Its type is always `[]clause.Column`**, even for one column. `[]clause.Column{{Name: "name"}}` is short for `[]clause.Column{clause.Column{Name: "name"}}`: a slice holding one `clause.Column`. Passing `[]string{"name"}` does not compile.
+
+**The columns must have a `PRIMARY KEY` or `UNIQUE` in the database.** That is how the database knows when a row "already exists". In this chapter, `name` has the `uniqueIndex` tag in the `Product` struct. But a tag only becomes a real index if the table is created with `AutoMigrate`. If you create tables with your own migration files, make sure a `CREATE UNIQUE INDEX` for that column exists.
+
+If the column is **not** unique:
+
+- **PostgreSQL rejects the query** with the error `there is no unique or exclusion constraint matching the ON CONFLICT specification`.
+- **MySQL gives no error.** Since nothing ever conflicts, every `Create` adds a new row, and the data is silently duplicated.
+
+Other things to remember:
+
+- **Composite unique key:** list all its columns, for example `[]clause.Column{{Name: "name"}, {Name: "category_id"}}`, which becomes `ON CONFLICT ("name","category_id")`. On PostgreSQL, this list must match the columns of the unique index. The order may differ, but no column may be missing or extra.
+- **MySQL ignores `Columns` entirely.** A conflict on any unique key, including the primary key, triggers the update.
+- **A unique index that covers only some rows** (PostgreSQL only), for example names unique only among rows that are not soft-deleted (`WHERE deleted_at IS NULL`): add the condition in `TargetWhere`. `TargetWhere: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "deleted_at IS NULL"}}}` produces `ON CONFLICT ("name") WHERE deleted_at IS NULL`.
+
+### `DoUpdates` with `clause.AssignmentColumns`
+
+**What it is for:** overwriting old data with new data, for example the latest price and stock from an import.
 
 **Data:**
 
@@ -441,10 +461,6 @@ Upsert works only if the checked columns have a `PRIMARY KEY` or `UNIQUE`. Witho
 | --- | --- | --- | --- |
 | 1 | Kopi | 5 | 20000 |
 | 2 | Teh | 8 | 15000 |
-
-### `DoUpdates` with `clause.AssignmentColumns`
-
-**What it is for:** overwriting old data with new data, for example the latest price and stock from an import.
 
 `AssignmentColumns([]string{...})` means "set these columns to the values from the row being inserted".
 
@@ -513,6 +529,76 @@ ON CONFLICT ("name") DO UPDATE SET "stock"=products.stock + $5 RETURNING "id"
 | 2 | Teh | 8 | 15000 |
 
 `Kopi`'s stock goes from 5 to 25. Its price stays 20000 because `price` is not in `Assignments`.
+
+### The content of `DoUpdates`: `clause.Set`
+
+**What it is for:** using both styles in one upsert, for example overwriting the price with the new value while adding to the old stock.
+
+`DoUpdates` has the type `clause.Set`, a slice of `clause.Assignment`. Each `Assignment` is one "column = value" pair:
+
+- `Column`: the column being changed.
+- `Value`: its new value. It can be a plain value, `gorm.Expr(...)`, or another column.
+
+`AssignmentColumns` and `Assignments` are **not the only options**. They are just helper functions that build a `clause.Set` so you don't have to write it out:
+
+```text
+clause.AssignmentColumns([]string{"price"})
+is the same as
+clause.Set{{Column: clause.Column{Name: "price"}, Value: clause.Column{Table: "excluded", Name: "price"}}}
+
+clause.Assignments(map[string]any{"stock": 0})
+is the same as
+clause.Set{{Column: clause.Column{Name: "stock"}, Value: 0}}
+```
+
+That is why:
+
+- **`AssignmentColumns` always takes `[]string`**, because that is the function's parameter. Each column gets the value from the new row (`excluded.price`). On MySQL, GORM writes it as `VALUES(price)` automatically.
+- **`Assignments` always takes `map[string]any`**. The keys are column names, and the values can be anything: numbers, text, or `gorm.Expr`. A Go map has no order, so GORM sorts the column names alphabetically to keep the SQL stable. `Assignments(map[string]any{"stock": 0, "price": 1000, "category_id": 2})` becomes `` SET `category_id`=?,`price`=?,`stock`=? ``.
+
+If you need both styles at once, combine them with `append`, or write the `clause.Set` yourself. Both build the same SQL. This example uses the `products` data from the `AssignmentColumns` example.
+
+```go
+// input: name, stock, price = the new product ("Kopi", 20, 25000)
+p := Product{Name: name, Stock: stock, Price: price}
+
+// way 1: combine the two helper functions
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{{Name: "name"}},
+	DoUpdates: append(
+		clause.AssignmentColumns([]string{"price"}),                                    // price: overwrite with the new value
+		clause.Assignments(map[string]any{"stock": gorm.Expr("products.stock + ?", stock)})..., // stock: add to it
+	),
+}).Create(&p).Error
+
+// way 2: write the clause.Set yourself
+err = db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{{Name: "name"}},
+	DoUpdates: clause.Set{
+		{Column: clause.Column{Name: "price"}, Value: clause.Column{Table: "excluded", Name: "price"}},
+		{Column: clause.Column{Name: "stock"}, Value: gorm.Expr("products.stock + ?", stock)},
+	},
+}).Create(&p).Error
+```
+
+```text
+MySQL:
+INSERT INTO `products` (`name`,`stock`,`price`,`category_id`) VALUES (?,?,?,?)
+ON DUPLICATE KEY UPDATE `price`=VALUES(`price`),`stock`=products.stock + ?
+
+PostgreSQL:
+INSERT INTO "products" ("name","stock","price","category_id") VALUES ($1,$2,$3,$4)
+ON CONFLICT ("name") DO UPDATE SET "price"="excluded"."price","stock"=products.stock + $5 RETURNING "id"
+```
+
+**Result:** `products` after either query above, run on the starting data:
+
+| id | name | stock | price |
+| --- | --- | --- | --- |
+| 1 | Kopi | 25 | 25000 |
+| 2 | Teh | 8 | 15000 |
+
+`Kopi`'s price is overwritten to 25000, and its stock goes from 5 to 25.
 
 ### `DoNothing`
 
@@ -889,6 +975,7 @@ The `clause` package also has `clause.Where`, `clause.Limit`, `clause.Select`, `
 - **`Order(gorm.Expr(...))`.** `Order` accepts only a string, `clause.OrderByColumn`, or `clause.OrderBy`. Anything else is dropped without an error, so the result is unsorted. Use `Clauses(clause.OrderBy{Expression: ...})`.
 - **`clause.Locking` outside a transaction.** The lock is released when the query ends, so it protects nothing.
 - **`DoUpdates` without `Columns` on PostgreSQL.** PostgreSQL rejects the query.
+- **Upsert on a column without `UNIQUE`.** PostgreSQL rejects the query, while MySQL silently adds a new row every time, so the data is duplicated.
 - **`UpdateAll` on PostgreSQL** only catches primary key conflicts.
 - **Relying on `Returning`, `OnConflict.Where`, or `OnConstraint` on MySQL.** All three are dropped without an error.
 - **`INSERT IGNORE` or `FIELD()` on PostgreSQL.** Both exist only on MySQL.
