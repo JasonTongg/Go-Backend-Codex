@@ -1,4 +1,4 @@
-This chapter sums up all the earlier chapters in three forms: a checklist, a list of common mistakes, and a cheat sheet (a quick reference of functions). Use the checklist before your app goes to production, and open the cheat sheet when you forget a function name.
+This chapter sums up all the earlier chapters in three forms: a checklist, a list of common mistakes, and a function summary. Use the checklist before your app goes to production, and open the function summary when you forget a function name.
 
 ## Secure JWT checklist
 
@@ -52,7 +52,7 @@ The mistakes that happen most often, what they cause, and how to fix them:
 | A password or personal data in the payload | anyone can read it | only the ID and role |
 | An old library (`jwt` v3, `dgrijalva/jwt-go`) | no security fixes | `golang-jwt/jwt/v5` |
 
-## Cheat sheet
+## Function summary
 
 Functions from the `golang-jwt/jwt/v5` library used in the earlier chapters:
 

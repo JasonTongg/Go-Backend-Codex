@@ -156,8 +156,8 @@ export function retrieve(q: string, ctx: AskCtx, here: { c?: string | null; p?: 
     const covW = hitW / totW;
     sc *= covW * covW;
     if (boost.size) sc *= boost.has(p.col) ? 2 : 0.5;
-    /* a cheat sheet only lists syntax; the chapter that explains it is the better answer */
-    if (p.id.includes('cheat-sheet')) sc *= 0.7;
+    /* cheat sheets and syntax summaries only list syntax; the chapter that explains it is the better answer */
+    if (/cheat-sheet|^ringkasan-|-ringkasan$/.test(p.id)) sc *= 0.7;
     /* tips pages pack MySQL + PostgreSQL + GORM into one section, so they match many words; the concept chapter wins ties */
     if (p.col.id === 'tips-sql') sc *= 0.85;
     if (intro) {

@@ -72,14 +72,26 @@ const pgFile = (p: Page, lang: Lang) => (lang === 'en' && p.file_en ? p.file_en 
 
 /* Routes live in the hash as plain names: #caching, #caching--pengantar */
 export const href = (c: string, p?: string) => '#' + c + (p ? '--' + p : '');
+/* Pages that were renamed: old links and bookmarks still open the new page */
+const RENAMED: Record<string, string> = {
+  'redis--cheat-sheet': 'ringkasan-perintah',
+  'validation--cheat-sheet': 'ringkasan-kesalahan',
+  'mysql--cheat-sheet': 'ringkasan-syntax',
+  'postgresql--mysql-vs-cheat-sheet': 'mysql-vs-ringkasan',
+};
 export function parseHash(hash: string): { c: string | null; p: string | null } {
   const h = decodeURIComponent(hash.replace(/^#/, ''));
+  let c: string | null, p: string | null;
   if (h.startsWith('/')) {
-    const [c, p] = h.slice(1).split('/');
-    return { c: c || null, p: p || null };
+    const [a, b] = h.slice(1).split('/');
+    c = a || null;
+    p = b || null;
+  } else {
+    const i = h.indexOf('--');
+    c = i < 0 ? h || null : h.slice(0, i);
+    p = i < 0 ? null : h.slice(i + 2);
   }
-  const i = h.indexOf('--');
-  return i < 0 ? { c: h || null, p: null } : { c: h.slice(0, i), p: h.slice(i + 2) };
+  return { c, p: (c && p && RENAMED[c + '--' + p]) || p };
 }
 
 /* Split view keeps two routes in the hash, left and right: #mysql--select|postgresql--select.

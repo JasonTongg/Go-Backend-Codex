@@ -4,7 +4,7 @@ This last chapter covers the problems that come up most often with Wire:
 2. how to read Wire's error messages,
 3. variadic providers and forgetting to regenerate,
 4. testing,
-5. a checklist and a cheat sheet.
+5. a checklist and a syntax summary.
 
 ## Two dependencies of the same type
 
@@ -164,7 +164,7 @@ Here the binding points to `*FakeUserRepository`, not to the real repository.
 - [ ] `wire_gen.go` is committed and checked in CI with `wire diff` or `wire check`.
 - [ ] Unit tests call constructors directly, without Wire.
 
-## Cheat sheet
+## Syntax summary
 
 | Need | Syntax |
 | --- | --- |

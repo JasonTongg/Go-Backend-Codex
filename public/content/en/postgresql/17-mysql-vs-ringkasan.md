@@ -1,7 +1,7 @@
 This page is a quick reference. It has two parts:
 
 1. **A MySQL vs PostgreSQL difference table.** Find the MySQL syntax you already know in the left column, then use the PostgreSQL version in the right column. Useful when moving queries from one database to the other.
-2. **A PostgreSQL cheat sheet.** The syntax you use most, grouped by task.
+2. **A PostgreSQL syntax summary.** The syntax you use most, grouped by task.
 
 The full explanation of each row is in the earlier chapters.
 
@@ -298,7 +298,7 @@ ALTER SYSTEM SET log_min_duration_statement = '500ms';
 SELECT pg_reload_conf();                       -- apply without a restart
 ```
 
-## PostgreSQL cheat sheet
+## PostgreSQL syntax summary
 
 ### psql
 

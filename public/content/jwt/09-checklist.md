@@ -1,4 +1,4 @@
-Bab ini merangkum semua bab sebelumnya dalam tiga bentuk: checklist, daftar kesalahan umum, dan cheat sheet (contekan fungsi). Pakai checklist sebelum aplikasi naik ke production, dan buka cheat sheet saat lupa nama fungsi.
+Bab ini merangkum semua bab sebelumnya dalam tiga bentuk: checklist, daftar kesalahan umum, dan ringkasan fungsi. Pakai checklist sebelum aplikasi naik ke production, dan buka ringkasan fungsi saat lupa nama fungsi.
 
 ## Checklist JWT yang aman
 
@@ -52,7 +52,7 @@ Kesalahan yang paling sering terjadi, apa akibatnya, dan cara memperbaikinya:
 | Password atau data pribadi di payload | terbaca siapa pun | hanya ID dan role |
 | Library lama (`jwt` v3, `dgrijalva/jwt-go`) | tidak ada perbaikan keamanan | `golang-jwt/jwt/v5` |
 
-## Cheat sheet
+## Ringkasan fungsi
 
 Fungsi-fungsi dari library `golang-jwt/jwt/v5` yang dipakai di bab-bab sebelumnya:
 

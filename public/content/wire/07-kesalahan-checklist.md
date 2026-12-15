@@ -4,7 +4,7 @@ Bab terakhir ini membahas masalah yang paling sering muncul saat memakai Wire:
 2. cara membaca pesan error Wire,
 3. provider variadic dan lupa generate ulang,
 4. testing,
-5. checklist dan cheat sheet.
+5. checklist dan ringkasan syntax.
 
 ## Dua dependency dengan tipe yang sama
 
@@ -164,7 +164,7 @@ Di sini binding-nya diarahkan ke `*FakeUserRepository`, bukan ke repository sung
 - [ ] `wire_gen.go` di-commit dan dicek di CI dengan `wire diff` atau `wire check`.
 - [ ] Unit test memanggil constructor langsung, tanpa Wire.
 
-## Cheat sheet
+## Ringkasan syntax
 
 | Kebutuhan | Syntax |
 | --- | --- |

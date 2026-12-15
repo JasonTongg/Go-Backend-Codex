@@ -226,7 +226,7 @@ FROM students;
 
 An example from an app: "are today's sales up or down compared with yesterday?" is written `sales - LAG(sales) OVER (ORDER BY day)`.
 
-### Cheat sheet
+### Syntax summary
 
 | What you set | Calculations (`SUM`, `AVG`, ...) | Rankings (`ROW_NUMBER`, `RANK`, ...) | `LAG` / `LEAD` |
 | --- | --- | --- | --- |

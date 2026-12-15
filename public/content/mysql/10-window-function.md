@@ -226,7 +226,7 @@ FROM siswa;
 
 Contoh pemakaian di aplikasi: "penjualan hari ini naik atau turun dibanding kemarin?" ditulis `penjualan - LAG(penjualan) OVER (ORDER BY tanggal)`.
 
-### Contekan
+### Ringkasan syntax
 
 | Yang dipasang | Fungsi hitung (`SUM`, `AVG`, ...) | Ranking (`ROW_NUMBER`, `RANK`, ...) | `LAG` / `LEAD` |
 | --- | --- | --- | --- |

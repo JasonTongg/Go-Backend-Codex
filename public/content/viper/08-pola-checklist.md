@@ -2,7 +2,7 @@ Bab terakhir ini merangkum tiga hal:
 
 1. cara menyusun config di aplikasi sungguhan,
 2. kesalahan yang sering terjadi dan cara memperbaikinya,
-3. cheat sheet (contekan singkat) semua method penting.
+3. ringkasan semua method penting.
 
 ## Pola yang disarankan: Viper hanya di satu package
 
@@ -125,7 +125,7 @@ Baca kolom "Gejala" dulu, cari yang mirip dengan masalah kamu.
 | `zip: 0123` jadi `83` | angka dengan nol di depan dibaca sebagai oktal | tulis sebagai string `"0123"` |
 | file HCL/INI tidak bisa dibaca setelah upgrade | dikeluarkan dari Viper inti di v1.20 | daftarkan codec dari `go-viper/encoding` |
 
-## Cheat sheet
+## Ringkasan method
 
 | Kebutuhan | Syntax |
 | --- | --- |

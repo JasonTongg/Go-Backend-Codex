@@ -2,7 +2,7 @@ This last chapter sums up three things:
 
 1. how to structure config in a real application,
 2. common mistakes and how to fix them,
-3. a cheat sheet (a quick reference) of all the important methods.
+3. a summary of all the important methods.
 
 ## Recommended pattern: Viper in only one package
 
@@ -125,7 +125,7 @@ Read the "Symptom" column first, and look for one that matches your problem.
 | `zip: 0123` becomes `83` | numbers with a leading zero are read as octal | write it as the string `"0123"` |
 | HCL/INI files cannot be read after upgrading | removed from core Viper in v1.20 | register the codec from `go-viper/encoding` |
 
-## Cheat sheet
+## Method summary
 
 | Need | Syntax |
 | --- | --- |

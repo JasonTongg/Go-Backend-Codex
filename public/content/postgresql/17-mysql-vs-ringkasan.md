@@ -1,7 +1,7 @@
-Halaman ini adalah contekan cepat. Isinya dua bagian:
+Halaman ini untuk mencari cepat. Isinya dua bagian:
 
 1. **Tabel perbedaan MySQL vs PostgreSQL.** Cari syntax MySQL yang sudah dikenal di kolom kiri, lalu pakai versi PostgreSQL di kolom kanan. Berguna saat memindahkan query dari satu database ke yang lain.
-2. **Cheat sheet PostgreSQL.** Syntax yang paling sering dipakai, dikelompokkan per kebutuhan.
+2. **Ringkasan syntax PostgreSQL.** Syntax yang paling sering dipakai, dikelompokkan per kebutuhan.
 
 Penjelasan lengkap setiap baris ada di bab-bab sebelumnya.
 
@@ -298,7 +298,7 @@ ALTER SYSTEM SET log_min_duration_statement = '500ms';
 SELECT pg_reload_conf();                       -- terapkan tanpa restart
 ```
 
-## Cheat sheet PostgreSQL
+## Ringkasan syntax PostgreSQL
 
 ### psql
 

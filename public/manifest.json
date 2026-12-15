@@ -4,7 +4,7 @@
       "id": "redis",
       "title": "Golang Redis",
       "lang": "go",
-      "summary": "Catatan belajar Redis dengan Go (go-redis v9): setup client, tipe data String, List, Set, Sorted Set, Hash, Geo, dan HyperLogLog, pipeline dan transaction, Stream dengan consumer group, Pub/Sub, serta cheat sheet perintah.",
+      "summary": "Catatan belajar Redis dengan Go (go-redis v9): setup client, tipe data String, List, Set, Sorted Set, Hash, Geo, dan HyperLogLog, pipeline dan transaction, Stream dengan consumer group, Pub/Sub, serta ringkasan perintah.",
       "pages": [
         {
           "id": "setup",
@@ -73,16 +73,16 @@
           "file_en": "content/en/redis/11-pubsub.md"
         },
         {
-          "id": "cheat-sheet",
-          "title": "Cheat Sheet",
-          "file": "content/redis/12-cheat-sheet.md",
-          "file_en": "content/en/redis/12-cheat-sheet.md"
+          "id": "ringkasan-perintah",
+          "title": "Ringkasan Perintah",
+          "file": "content/redis/12-ringkasan-perintah.md",
+          "file_en": "content/en/redis/12-ringkasan-perintah.md"
         }
       ],
       "short": "Tipe data, pipeline, stream, dan pub/sub dengan go-redis.",
       "en": {
         "short": "Data types, pipeline, stream, and pub/sub with go-redis.",
-        "summary": "Notes on learning Redis with Go (go-redis v9): client setup, the String, List, Set, Sorted Set, Hash, Geo, and HyperLogLog data types, pipeline and transaction, Stream with consumer groups, Pub/Sub, and a command cheat sheet.",
+        "summary": "Notes on learning Redis with Go (go-redis v9): client setup, the String, List, Set, Sorted Set, Hash, Geo, and HyperLogLog data types, pipeline and transaction, Stream with consumer groups, Pub/Sub, and a command summary.",
         "titles": {
           "setup": "Introduction & Setup",
           "string": "String & TTL",
@@ -95,7 +95,7 @@
           "pipeline-transaction": "Pipeline & Transaction",
           "stream": "Stream",
           "pubsub": "Pub/Sub",
-          "cheat-sheet": "Cheat Sheet"
+          "ringkasan-perintah": "Command Summary"
         }
       }
     },
@@ -246,7 +246,7 @@
       "lang": "go",
       "color": "#ff9ccf",
       "colorInk": "#c2397f",
-      "summary": "Panduan umum validasi data di Go dengan go-playground/validator v10: syntax tag, Var dan Struct, daftar tag bawaan, slice/map/nested struct dengan dive, error handling untuk respons API, alias dan custom validation, validasi level struct dan custom type, pesan error dan terjemahan, integrasi dengan net/http, Gin, Echo, dan Fiber, cheat sheet dan kesalahan umum, serta template siap pakai untuk API: versi simpel dan versi lengkap.",
+      "summary": "Panduan umum validasi data di Go dengan go-playground/validator v10: syntax tag, Var dan Struct, daftar tag bawaan, slice/map/nested struct dengan dive, error handling untuk respons API, alias dan custom validation, validasi level struct dan custom type, pesan error dan terjemahan, integrasi dengan net/http, Gin, Echo, dan Fiber, ringkasan dan kesalahan umum, serta template siap pakai untuk API: versi simpel dan versi lengkap.",
       "short": "Memvalidasi input dengan go-playground/validator: tag, custom rule, pesan error, dan integrasi framework.",
       "pages": [
         {
@@ -310,10 +310,10 @@
           "file_en": "content/en/validation/10-integrasi.md"
         },
         {
-          "id": "cheat-sheet",
-          "title": "Cheat Sheet & Kesalahan Umum",
-          "file": "content/validation/11-cheat-sheet.md",
-          "file_en": "content/en/validation/11-cheat-sheet.md"
+          "id": "ringkasan-kesalahan",
+          "title": "Ringkasan & Kesalahan Umum",
+          "file": "content/validation/11-ringkasan-kesalahan.md",
+          "file_en": "content/en/validation/11-ringkasan-kesalahan.md"
         },
         {
           "id": "template-simple",
@@ -330,7 +330,7 @@
       ],
       "en": {
         "short": "Validating input with go-playground/validator: tags, custom rules, error messages, and framework integration.",
-        "summary": "A general guide to validating data in Go with go-playground/validator v10: tag syntax, Var and Struct, the built-in tags, slices/maps/nested structs with dive, error handling for API responses, aliases and custom validation, struct-level validation and custom types, error messages and translation, integration with net/http, Gin, Echo, and Fiber, a cheat sheet of common mistakes, and ready-to-use API templates: a simple one and a full one.",
+        "summary": "A general guide to validating data in Go with go-playground/validator v10: tag syntax, Var and Struct, the built-in tags, slices/maps/nested structs with dive, error handling for API responses, aliases and custom validation, struct-level validation and custom types, error messages and translation, integration with net/http, Gin, Echo, and Fiber, a summary with common mistakes, and ready-to-use API templates: a simple one and a full one.",
         "titles": {
           "pengantar": "Introduction & Setup",
           "syntax-tag": "Tag Syntax",
@@ -342,9 +342,9 @@
           "struct-level": "Struct-Level Validation & Custom Types",
           "terjemahan": "Error Messages & Translation",
           "integrasi": "Integrating with net/http, Gin, Echo & Fiber",
-          "cheat-sheet": "Cheat Sheet & Common Mistakes",
           "template": "Full Template: Two Languages & Custom Rules",
-          "template-simple": "Simple Template"
+          "template-simple": "Simple Template",
+          "ringkasan-kesalahan": "Summary & Common Mistakes"
         }
       }
     },
@@ -354,7 +354,7 @@
       "lang": "go",
       "color": "#ffd966",
       "colorInk": "#a07800",
-      "summary": "Panduan umum konfigurasi aplikasi Go dengan Viper v1.21: membaca file YAML/JSON/TOML/.env, mengambil nilai per tipe, default dan urutan prioritas, environment variable, unmarshal ke struct, flag pflag/Cobra, menulis dan memantau config, pola pemakaian, kesalahan umum, cheat sheet, serta template siap pakai: versi simpel (YAML + .env) dan versi gabungan (YAML, TOML, JSON, dan .env).",
+      "summary": "Panduan umum konfigurasi aplikasi Go dengan Viper v1.21: membaca file YAML/JSON/TOML/.env, mengambil nilai per tipe, default dan urutan prioritas, environment variable, unmarshal ke struct, flag pflag/Cobra, menulis dan memantau config, pola pemakaian, kesalahan umum, ringkasan method, serta template siap pakai: versi simpel (YAML + .env) dan versi gabungan (YAML, TOML, JSON, dan .env).",
       "short": "Membaca config dari file, env var, dan flag, lalu memuatnya ke struct.",
       "pages": [
         {
@@ -401,7 +401,7 @@
         },
         {
           "id": "pola-checklist",
-          "title": "Pola Pemakaian, Kesalahan Umum & Cheat Sheet",
+          "title": "Pola Pemakaian, Kesalahan Umum & Ringkasan Method",
           "file": "content/viper/08-pola-checklist.md",
           "file_en": "content/en/viper/08-pola-checklist.md"
         },
@@ -420,7 +420,7 @@
       ],
       "en": {
         "short": "Reading config from files, env vars, and flags, then loading it into a struct.",
-        "summary": "A general guide to configuring Go apps with Viper v1.21: reading YAML/JSON/TOML/.env files, typed getters, defaults and precedence, environment variables, unmarshalling into structs, pflag/Cobra flags, writing and watching config, usage patterns, common mistakes, a cheat sheet, and ready-to-use templates: a simple one (YAML + .env) and a combined one (YAML, TOML, JSON, and .env).",
+        "summary": "A general guide to configuring Go apps with Viper v1.21: reading YAML/JSON/TOML/.env files, typed getters, defaults and precedence, environment variables, unmarshalling into structs, pflag/Cobra flags, writing and watching config, usage patterns, common mistakes, a method summary, and ready-to-use templates: a simple one (YAML + .env) and a combined one (YAML, TOML, JSON, and .env).",
         "titles": {
           "pengantar": "What Is Viper & Setup",
           "membaca-file": "Reading Config Files",
@@ -429,7 +429,7 @@
           "env": "Environment Variables",
           "unmarshal": "Unmarshalling into Structs",
           "flag-watch": "Flags, Writing & Watching Config",
-          "pola-checklist": "Usage Patterns, Common Mistakes & Cheat Sheet",
+          "pola-checklist": "Usage Patterns, Common Mistakes & Method Summary",
           "template-gabungan": "Template: Combining YAML, TOML, JSON & .env",
           "template-simple": "Simple Template: YAML + .env"
         }
@@ -441,7 +441,7 @@
       "lang": "go",
       "color": "#7fd3ee",
       "colorInk": "#0b7f9e",
-      "summary": "Panduan umum dependency injection di Go dengan Google Wire v0.7: konsep provider dan injector, generate wire_gen.go, provider set, wire.Bind untuk interface, wire.Struct, wire.Value, wire.FieldsOf, provider dengan error dan cleanup, tipe kembar, pesan error, testing, cheat sheet, serta template simple cara merakit Viper, GORM, Redis, validator, repository, service, dan controller.",
+      "summary": "Panduan umum dependency injection di Go dengan Google Wire v0.7: konsep provider dan injector, generate wire_gen.go, provider set, wire.Bind untuk interface, wire.Struct, wire.Value, wire.FieldsOf, provider dengan error dan cleanup, tipe kembar, pesan error, testing, ringkasan syntax, serta template simple cara merakit Viper, GORM, Redis, validator, repository, service, dan controller.",
       "short": "Merakit dependency aplikasi secara otomatis dengan code generation.",
       "pages": [
         {
@@ -482,7 +482,7 @@
         },
         {
           "id": "kesalahan-checklist",
-          "title": "Tipe Kembar, Pesan Error & Cheat Sheet",
+          "title": "Tipe Kembar, Pesan Error & Ringkasan Syntax",
           "file": "content/wire/07-kesalahan-checklist.md",
           "file_en": "content/en/wire/07-kesalahan-checklist.md"
         },
@@ -495,7 +495,7 @@
       ],
       "en": {
         "short": "Wiring up application dependencies automatically with code generation.",
-        "summary": "A general guide to dependency injection in Go with Google Wire v0.7: providers and injectors, generating wire_gen.go, provider sets, wire.Bind for interfaces, wire.Struct, wire.Value, wire.FieldsOf, providers with errors and cleanup, duplicate types, error messages, testing, a cheat sheet, plus a simple template showing how to wire up Viper, GORM, Redis, the validator, repository, service, and controller.",
+        "summary": "A general guide to dependency injection in Go with Google Wire v0.7: providers and injectors, generating wire_gen.go, provider sets, wire.Bind for interfaces, wire.Struct, wire.Value, wire.FieldsOf, providers with errors and cleanup, duplicate types, error messages, testing, a syntax summary, plus a simple template showing how to wire up Viper, GORM, Redis, the validator, repository, service, and controller.",
         "titles": {
           "pengantar": "What Is Wire & Dependency Injection",
           "provider-injector": "Providers & Injectors",
@@ -503,7 +503,7 @@
           "binding-interface": "Binding Interfaces",
           "struct-value": "Struct Providers, Values & FieldsOf",
           "error-cleanup": "Errors, Cleanup & Injector Parameters",
-          "kesalahan-checklist": "Duplicate Types, Error Messages & Cheat Sheet",
+          "kesalahan-checklist": "Duplicate Types, Error Messages & Syntax Summary",
           "template-simple": "Simple Template"
         }
       }
@@ -794,7 +794,7 @@
         },
         {
           "id": "checklist",
-          "title": "Checklist & Cheat Sheet",
+          "title": "Checklist & Ringkasan Fungsi",
           "file": "content/jwt/09-checklist.md",
           "file_en": "content/en/jwt/09-checklist.md"
         },
@@ -817,7 +817,7 @@
           "logout-revoke": "Logout & Revoking Tokens",
           "algoritma-kunci": "Algorithms & Keys",
           "penyimpanan-client": "Storing Tokens on the Client",
-          "checklist": "Checklist & Cheat Sheet",
+          "checklist": "Checklist & Function Summary",
           "template": "JWT Template"
         }
       }
@@ -828,7 +828,7 @@
       "lang": "database",
       "color": "#c6e77b",
       "colorInk": "#5a7a10",
-      "summary": "Panduan umum MySQL 8: database dan tipe data, DDL, CRUD, select dan fungsi bawaan, aggregate, constraint dan index, relasi dan join, subquery, CTE, window function, JSON, transaksi dan locking, view, stored procedure dan function, trigger dan event, user dan EXPLAIN, serta cheat sheet.",
+      "summary": "Panduan umum MySQL 8: database dan tipe data, DDL, CRUD, select dan fungsi bawaan, aggregate, constraint dan index, relasi dan join, subquery, CTE, window function, JSON, transaksi dan locking, view, stored procedure dan function, trigger dan event, user dan EXPLAIN, serta ringkasan syntax.",
       "short": "SQL lengkap dengan MySQL 8, dari CRUD sampai window function dan transaksi.",
       "pages": [
         {
@@ -922,15 +922,15 @@
           "file_en": "content/en/mysql/15-user-explain.md"
         },
         {
-          "id": "cheat-sheet",
-          "title": "Cheat Sheet",
-          "file": "content/mysql/16-cheat-sheet.md",
-          "file_en": "content/en/mysql/16-cheat-sheet.md"
+          "id": "ringkasan-syntax",
+          "title": "Ringkasan Syntax",
+          "file": "content/mysql/16-ringkasan-syntax.md",
+          "file_en": "content/en/mysql/16-ringkasan-syntax.md"
         }
       ],
       "en": {
         "short": "Complete SQL with MySQL 8, from CRUD to window functions and transactions.",
-        "summary": "A general guide to MySQL 8: databases and data types, DDL, CRUD, select and built-in functions, aggregates, constraints and indexes, relations and joins, subqueries, CTEs, window functions, JSON, transactions and locking, views, stored procedures and functions, triggers and events, users and EXPLAIN, and a cheat sheet.",
+        "summary": "A general guide to MySQL 8: databases and data types, DDL, CRUD, select and built-in functions, aggregates, constraints and indexes, relations and joins, subqueries, CTEs, window functions, JSON, transactions and locking, views, stored procedures and functions, triggers and events, users and EXPLAIN, and a syntax summary.",
         "titles": {
           "pengantar": "Introduction, Databases & Data Types",
           "tabel": "Creating & Altering Tables",
@@ -947,7 +947,7 @@
           "view-procedure-function": "Views, Stored Procedures & Functions",
           "trigger-event": "Triggers & Events",
           "user-explain": "Users, Privileges & EXPLAIN",
-          "cheat-sheet": "Cheat Sheet"
+          "ringkasan-syntax": "Syntax Summary"
         }
       }
     },
@@ -1057,10 +1057,10 @@
           "file_en": "content/en/postgresql/16-fitur-khusus.md"
         },
         {
-          "id": "mysql-vs-cheat-sheet",
-          "title": "MySQL vs PostgreSQL & Cheat Sheet",
-          "file": "content/postgresql/17-mysql-vs-cheat-sheet.md",
-          "file_en": "content/en/postgresql/17-mysql-vs-cheat-sheet.md"
+          "id": "mysql-vs-ringkasan",
+          "title": "MySQL vs PostgreSQL & Ringkasan Syntax",
+          "file": "content/postgresql/17-mysql-vs-ringkasan.md",
+          "file_en": "content/en/postgresql/17-mysql-vs-ringkasan.md"
         }
       ],
       "en": {
@@ -1083,7 +1083,7 @@
           "trigger-jadwal": "Triggers & Scheduled Jobs",
           "role-explain": "Roles, pg_hba.conf & EXPLAIN",
           "fitur-khusus": "PostgreSQL-Only Features",
-          "mysql-vs-cheat-sheet": "MySQL vs PostgreSQL & Cheat Sheet"
+          "mysql-vs-ringkasan": "MySQL vs PostgreSQL & Syntax Summary"
         }
       }
     },

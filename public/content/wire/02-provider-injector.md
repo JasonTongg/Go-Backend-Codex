@@ -177,7 +177,7 @@ Artinya: setiap provider yang butuh `*config.Config` akan menerima `cfg`, dan ya
 
 Karena Wire memilih berdasarkan tipe, dalam satu injector setiap tipe hanya boleh punya **satu** sumber. Sumber itu bisa berupa provider, parameter injector, `wire.Value`, atau binding.
 
-Kalau ada dua sumber untuk tipe yang sama, Wire tidak bisa memilih dan menolak dengan error `multiple bindings for …`. Contoh: dua provider sama-sama mengembalikan `*sql.DB` (satu untuk database utama, satu untuk replica). Cara mengatasinya ada di bab Tipe Kembar, Pesan Error & Cheat Sheet.
+Kalau ada dua sumber untuk tipe yang sama, Wire tidak bisa memilih dan menolak dengan error `multiple bindings for …`. Contoh: dua provider sama-sama mengembalikan `*sql.DB` (satu untuk database utama, satu untuk replica). Cara mengatasinya ada di bab Tipe Kembar, Pesan Error & Ringkasan Syntax.
 
 ## Wire hanya memanggil yang dibutuhkan
 
