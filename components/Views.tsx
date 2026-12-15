@@ -251,27 +251,35 @@ export function DocPage({
           )}
         </nav>
       </article>
-      <aside className={cx('sticky top-[92px] self-start text-[13px] max-wide:hidden', split && 'hidden')}>
+      {/* capped at the viewport height: the title stays put and a long list scrolls on its own */}
+      <aside
+        className={cx(
+          'sticky top-[92px] flex max-h-[calc(100vh_-_116px)] flex-col self-start text-[13px] max-wide:hidden',
+          split && 'hidden',
+        )}
+      >
         {doc && doc.toc.length > 1 && (
           <>
-            <b className="mb-2 flex items-center gap-[6px] text-[13px]">
+            <b className="mb-2 flex shrink-0 items-center gap-[6px] text-[13px]">
               <ListTree className="h-[14px] w-[14px] text-mute" aria-hidden />
               {t.toc}
             </b>
-            {doc.toc.map((h) => (
-              <a
-                key={h.id}
-                href="#"
-                data-local
-                className={cx(
-                  'block border-l-2 border-line py-1 leading-[1.4] text-mute no-underline hover:border-acc hover:text-acc-ink',
-                  h.sub ? 'pl-6' : 'pl-3',
-                )}
-                onClick={(e) => toTarget(e, h.id)}
-              >
-                {h.text}
-              </a>
-            ))}
+            <div className="min-h-0 overflow-y-auto overscroll-contain pr-1">
+              {doc.toc.map((h) => (
+                <a
+                  key={h.id}
+                  href="#"
+                  data-local
+                  className={cx(
+                    'block border-l-2 border-line py-1 leading-[1.4] text-mute no-underline hover:border-acc hover:text-acc-ink',
+                    h.sub ? 'pl-6' : 'pl-3',
+                  )}
+                  onClick={(e) => toTarget(e, h.id)}
+                >
+                  {h.text}
+                </a>
+              ))}
+            </div>
           </>
         )}
       </aside>
