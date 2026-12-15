@@ -54,7 +54,14 @@ Because `User` has `DeletedAt`, GORM automatically adds `AND users.deleted_at IS
 
 #### One row ★
 
-Saves one row. Almost every case uses this. After Create, `user.ID`, `user.CreatedAt`, and `user.UpdatedAt` are filled in.
+`Create` builds one INSERT from every struct field. Zero-value fields (such as `Age` 0) are still sent as 0, not as the database DEFAULT.
+
+- Pass a **pointer** (`&user`) so GORM can write back `user.ID` (auto increment), `CreatedAt`, and `UpdatedAt`.
+- `BeforeCreate`/`AfterCreate` hooks on the model run too.
+
+**Use it when:** saving one row from a form or API request. This is the standard way.
+
+**Watch out:** if the email already exists (UNIQUE), you get a `Duplicate entry` error. Check `err`; do not assume it worked.
 
 ```go
 err := db.Create(&user).Error
@@ -64,7 +71,11 @@ err := db.Create(&user).Error
 
 #### Many rows at once ★
 
-Saves tens to hundreds of rows in a single query. Much faster than `Create` inside a loop.
+The slice is sent in **one** INSERT with many `VALUES`. Afterwards every element's `ID` is filled in, and hooks run for every element.
+
+**Use it when:** saving tens to hundreds of rows at once, such as order items. Much faster than `Create` inside a loop (one query instead of N).
+
+**Watch out:** an empty slice returns the error `empty slice found`, so check `len(users) > 0` first. If one row fails (a duplicate email, say), the whole INSERT fails.
 
 ```go
 err := db.Create(&users).Error
@@ -74,7 +85,12 @@ err := db.Create(&users).Error
 
 #### Split into batches
 
-For thousands of rows (imports). A single query that is too large can be rejected by MySQL because of the `max_allowed_packet` limit, so the data is sent `n` rows at a time.
+Like "Many rows at once", but the slice is cut every `n` rows and each piece is sent as one INSERT.
+
+- All batches run inside **one transaction**. If batch 2 fails, batch 1 is rolled back too, so no half-imported data is left.
+- Common values for `n`: 100 to 1000.
+
+**Use it when:** importing thousands of rows (CSV, sync). One giant query can be rejected by MySQL because of `max_allowed_packet`, or exceed the driver's limit on `?` placeholders.
 
 ```go
 err := db.CreateInBatches(&users, n).Error
@@ -85,7 +101,11 @@ err := db.CreateInBatches(&users, n).Error
 
 #### Only some columns
 
-Fills only the listed columns. The other columns use the database DEFAULT.
+`Select` limits the columns in the INSERT. Names can be Go field names (`"Name"`) or column names (`"name"`). `created_at`/`updated_at` are still filled automatically by GORM.
+
+**Use it when:** the other columns must use the database DEFAULT, such as `status DEFAULT 'pending'` or `active DEFAULT 1`. Without `Select`, GORM sends the zero value (`""`, `false`) and the DEFAULT is never used.
+
+**Watch out:** a NOT NULL column without a DEFAULT that you leave out makes the INSERT fail.
 
 ```go
 err := db.Select("Name", "Email").Create(&user).Error
@@ -96,7 +116,12 @@ err := db.Select("Name", "Email").Create(&user).Error
 
 #### All except some columns
 
-The opposite of `Select`: every column is filled except the listed ones. Also used to stop a relation from being saved, such as `Omit("Company")`.
+`Omit` is the opposite of `Select`: every field is sent except the listed ones.
+
+- `Omit("Company")` stops the relation from being saved.
+- `Omit(clause.Associations)` stops **all** relations from being saved.
+
+**Use it when:** only one or two columns must use their DEFAULT, or you set `CompanyID` yourself and do not want GORM to INSERT into `companies` as well.
 
 ```go
 err := db.Omit("Age").Create(&user).Error
@@ -107,7 +132,14 @@ err := db.Omit("Age").Create(&user).Error
 
 #### From a map
 
-For tables without a struct, such as many-to-many join tables. `created_at`/`updated_at` are not filled automatically, the ID is not written back, and hooks do not run.
+The data comes from a `map[string]any`. The keys are **column names**. `Model(&User{})` tells GORM the table name (`users`).
+
+Differences from a struct:
+
+- `created_at` and `updated_at` are **not** filled automatically. Add them to the map yourself if needed.
+- The ID is not written back and hooks do not run.
+
+**Use it when:** the table has no struct, such as a many-to-many join table, or the columns are only known at run time.
 
 ```go
 err := db.Model(&User{}).Create(map[string]any{
@@ -119,20 +151,61 @@ err := db.Model(&User{}).Create(map[string]any{
 
 #### Get or create
 
-For "get it if it exists, create it if not" data such as tags or categories. It runs as two queries, so it can create duplicates when called at the same time.
+Looks the row up first, and creates it only if it is not found.
+
+- `Where(User{Email: email})`: the search condition. Its values are **also** saved when a new row is created (the email is filled in automatically).
+- `Attrs(User{Name: name})`: extra values used **only when creating** a new row. They are not part of the WHERE.
+- If the row **is found**, `Attrs` is ignored: `user` holds the database data as it is, and there is no UPDATE.
+
+Example: `andi@mail.com` does not exist yet → INSERT with that email and the name from `Attrs`. It already exists → `user` holds the old name from the database.
+
+**Use it when:** "get it if it exists, create it if not", such as tags, categories, or users from a Google login.
+
+**Watch out:** these are two separate queries. Two concurrent requests can both miss and both INSERT. A UNIQUE column rejects the second one (an error), so still check `err`.
 
 ```go
 err := db.Where(User{Email: email}).
 	Attrs(User{Name: name}).
 	FirstOrCreate(&user).Error
-// SELECT * FROM users WHERE users.email = ?
-//   ORDER BY users.id LIMIT 1
-// if not found: INSERT INTO users ...
+// 1. SELECT * FROM users WHERE users.email = ?
+//    ORDER BY users.id LIMIT 1
+// 2. not found: INSERT INTO users
+//    (name,email,...) VALUES (name from Attrs, email from Where, ...)
+// found: done, Attrs is ignored
+```
+
+#### Get and update, or create
+
+Like "Get or create", but with `Assign` instead of `Attrs`.
+
+- `Assign(User{Name: name})` is **always** applied. If the row is found, GORM runs an UPDATE for those columns. If not, the values go into the INSERT.
+- In short: `Attrs` = starting values for new rows, `Assign` = values that must hold for both old and new rows.
+
+**Use it when:** data must be refreshed on every login or sync, such as a name and profile photo from Google that can change.
+
+**Watch out:** like `Attrs`, this is not one atomic query. For bulk sync, use upsert.
+
+```go
+err := db.Where(User{Email: email}).
+	Assign(User{Name: name}).
+	FirstOrCreate(&user).Error
+// 1. SELECT * FROM users WHERE users.email = ?
+//    ORDER BY users.id LIMIT 1
+// 2. found: UPDATE users SET name=?,updated_at=?
+//    WHERE users.email = ? AND id = ?
+//    not found: INSERT INTO users (name,email,...)
 ```
 
 #### Upsert
 
-For data sync: insert, or update when the email already exists. One query, so it is safe under concurrent calls. The column must be UNIQUE. Details in [Clause](#gorm--clause).
+One INSERT with `ON DUPLICATE KEY UPDATE` added. The database itself decides whether to insert or update.
+
+- `Columns`: the UNIQUE column checked for a clash (MySQL does not put it in the SQL, but PostgreSQL uses it for `ON CONFLICT (email)`).
+- `DoUpdates`: the columns updated on a clash. `AssignmentColumns` takes their values from the data you just sent.
+
+**Use it when:** syncing or re-importing data that may already exist. Safe under concurrent calls because it is a single query.
+
+**Watch out:** the column must really be UNIQUE/PRIMARY KEY in the database. Without that, MySQL silently inserts duplicates. Details in the Clause chapter.
 
 ```go
 err := db.Clauses(clause.OnConflict{
@@ -159,7 +232,14 @@ If the struct has a filled relation (for example `user.Company.Name`), `Create` 
 
 #### By id ★
 
-The shortest way to look up by primary key.
+`First(&user, id)` looks up by primary key. A number as the second argument becomes `WHERE users.id = ?` automatically.
+
+- `First` always adds `ORDER BY` primary key and `LIMIT 1`.
+- If nothing is found, `err` holds `gorm.ErrRecordNotFound`.
+
+**Use it when:** a detail page or a `GET /users/:id` endpoint.
+
+**Watch out:** when there is no row, `user` still holds zero values. Always check `err` before using `user`.
 
 ```go
 err := db.First(&user, id).Error
@@ -169,7 +249,12 @@ err := db.First(&user, id).Error
 
 #### With a condition ★
 
-Look up by another column. The `Where` form reads better when there is more than one condition.
+`Where` writes the condition, then `First` takes the first matching row (ordered by id).
+
+- Values go through `?`, so it is safe from SQL injection.
+- Several `Where` calls can be chained; they are joined with AND.
+
+**Use it when:** looking up by a column other than id, such as login by email, or an order that belongs to a given user (`Where("id = ? AND user_id = ?", ...)`).
 
 ```go
 err := db.Where("email = ?", email).First(&user).Error
@@ -179,7 +264,11 @@ err := db.Where("email = ?", email).First(&user).Error
 
 #### Condition inside First
 
-Exactly the same as the `Where` version, just shorter. Good for a single condition.
+The condition is written directly as an argument to `First`. The SQL is exactly the same as the `Where(...).First(...)` version.
+
+**Use it when:** there is a single condition and you want shorter code.
+
+**Watch out:** with more than one condition, the `Where` version is easier to read and can be built step by step.
 
 ```go
 err := db.First(&user, "email = ?", email).Error
@@ -189,7 +278,11 @@ err := db.First(&user, "email = ?", email).Error
 
 #### Without ORDER BY
 
-For UNIQUE columns (such as email): there is only one match, so order does not matter and ORDER BY is not needed.
+`Take` is like `First`, but without `ORDER BY`. The database returns whichever matching row it finds.
+
+**Use it when:** the column is UNIQUE (email, username, voucher code), so there is only one match. Without ORDER BY the query is slightly lighter.
+
+**Watch out:** do not use `Take` for conditions that can match many rows. The row you get can differ from run to run.
 
 ```go
 err := db.Where("email = ?", email).Take(&user).Error
@@ -198,7 +291,11 @@ err := db.Where("email = ?", email).Take(&user).Error
 
 #### The last row
 
-The row with the largest id, such as the latest order.
+`Last` orders the primary key from largest to smallest (`ORDER BY id DESC`) and takes one row.
+
+**Use it when:** you need the most recently created row, such as a user's latest order (`Where("user_id = ?", id).Last(&order)`).
+
+**Watch out:** "last" here means the largest id. If you mean the newest time in another column, use `Order("created_at DESC").First(...)`.
 
 ```go
 err := db.Last(&user).Error
@@ -222,7 +319,14 @@ Be careful when reusing a variable: if `user.ID` already holds 3, `db.First(&use
 
 #### String with ? ★
 
-Works for any condition (`>`, `<`, `BETWEEN`, SQL functions). The clearest and most flexible. Values always go through `?`; never join them in with `+` (SQL injection).
+The condition is written like normal SQL. Each `?` is replaced by the next argument, in order.
+
+- The driver sends the values separately from the SQL, so user input cannot change the query.
+- Any operator works: `>`, `<`, `BETWEEN ? AND ?`, `DATE(created_at) = ?`.
+
+**Use it when:** almost any condition. The clearest, because the SQL is visible as it is.
+
+**Watch out:** never join input in with `+` (`"name = '" + name + "'"`). That opens an SQL injection hole.
 
 ```go
 err := db.Where("age >= ? AND active = ?", minAge, true).
@@ -233,7 +337,14 @@ err := db.Where("age >= ? AND active = ?", minAge, true).
 
 #### Struct
 
-For `=` matches. Zero-value fields (`0`, `""`, `false`) are **ignored**, so do not use it to filter on `false` or `0`.
+GORM turns every filled field into `column = ?`, joined with AND.
+
+- Zero-value fields (`0`, `""`, `false`, `nil`) are **ignored**, because GORM cannot tell "deliberately 0" from "not set".
+- In this example `Age: 0` disappears, so the query matches every age.
+
+**Use it when:** matching values that are never zero, such as a name or email.
+
+**Watch out:** filters like `Active: false` or `Age: 0` do nothing. Use a map or a string for those values.
 
 ```go
 err := db.Where(&User{Name: name, Age: 0}).Find(&users).Error
@@ -243,7 +354,12 @@ err := db.Where(&User{Name: name, Age: 0}).Find(&users).Error
 
 #### Map
 
-For `=` matches whose values can be zero. Every key is used.
+Every key becomes `column = ?`, joined with AND. Unlike a struct, **every** key is used, zero values included.
+
+- Keys are column names (`"age"`), not Go field names.
+- The conditions appear in the SQL in alphabetical key order.
+
+**Use it when:** `=` matches whose values can be 0/false, or conditions built dynamically from input (`filters["active"] = false`).
 
 ```go
 err := db.Where(map[string]any{"name": name, "age": 0}).
@@ -254,7 +370,11 @@ err := db.Where(map[string]any{"name": name, "age": 0}).
 
 #### IN
 
-For a list of ids from input or from another query. GORM turns the slice into `(?,?,?)`.
+A slice in the `?` position is turned into a `(?,?,?)` list of the right length.
+
+**Use it when:** fetching many rows by a list of ids, such as ids from `?ids=1,2,3` or from another query.
+
+**Watch out:** an empty slice becomes `IN (NULL)` and always returns nothing (no error). If an empty slice means "no filter", skip the `Where`.
 
 ```go
 err := db.Where("id IN ?", ids).Find(&users).Error
@@ -263,7 +383,11 @@ err := db.Where("id IN ?", ids).Find(&users).Error
 
 #### List of primary keys
 
-A short form of IN, for the primary key only.
+The id slice is passed straight as `Find`'s second argument. GORM knows it is the primary key and builds `users.id IN (...)`.
+
+**Use it when:** you only filter by id, with no other condition. Shorter than `Where("id IN ?", ids)`.
+
+**Watch out:** primary key only. For other columns, use the `Where("column IN ?", ...)` version.
 
 ```go
 err := db.Find(&users, ids).Error
@@ -272,7 +396,14 @@ err := db.Find(&users, ids).Error
 
 #### LIKE
 
-For text search. The `%` goes in the value, not in the SQL string.
+`LIKE` matches text containing a pattern. `%` means "any text", so `"%an%"` matches Andi, Dani, and Hanna.
+
+- The `%` goes in the **value** (`"%"+kw+"%"`), not in the SQL string. The value still goes through `?`, so it is safe.
+- `kw+"%"` (prefix only) can still use an index. `"%"+kw+"%"` always reads the whole table.
+
+**Use it when:** a search box for names or titles.
+
+**Watch out:** if the user types `%` or `_`, those characters act as wildcards too.
 
 ```go
 err := db.Where("name LIKE ?", "%"+kw+"%").Find(&users).Error
@@ -281,7 +412,11 @@ err := db.Where("name LIKE ?", "%"+kw+"%").Find(&users).Error
 
 #### OR
 
-Either condition matches. GORM wraps the conditions in parentheses.
+`Or` joins conditions with OR. GORM wraps all the WHERE conditions in one pair of parentheses.
+
+**Use it when:** either condition is enough, such as "inactive users or users under age".
+
+**Watch out:** in SQL, AND binds tighter than OR. `Where(a).Where(b).Or(c)` becomes `(a AND b OR c)`, which means `(a AND b) OR c`. If you mean `a AND (b OR c)`, use the "Parentheses" version.
 
 ```go
 err := db.Where("active = ?", false).
@@ -292,7 +427,13 @@ err := db.Where("active = ?", false).
 
 #### NOT
 
-The opposite of a condition.
+`Not` inverts a condition: you get the rows that do **not** match.
+
+- It also takes a struct or map: `Not(map[string]any{"name": names})` becomes `NOT IN`.
+
+**Use it when:** excluding data, such as every user except active ones, or every product except one category.
+
+**Watch out:** rows where the column is NULL are not returned, because `NOT (NULL = x)` is NULL, not true.
 
 ```go
 err := db.Not("active = ?", true).Find(&users).Error
@@ -301,7 +442,14 @@ err := db.Not("active = ?", true).Find(&users).Error
 
 #### Parentheses: AND (... OR ...)
 
-Combined conditions. A `Where` that holds `db.Where(...)` becomes one pair of parentheses, so the OR does not mix with the AND outside it.
+A `db.Where(...).Or(...)` placed inside another `Where` becomes one group in parentheses.
+
+- The group in parentheses is evaluated first, then joined with AND to the outer conditions.
+- Result: `active = ? AND (age < ? OR name LIKE ?)`.
+
+**Use it when:** there is a required condition plus several optional ones, such as "must be active, and (name matches or email matches)".
+
+**Watch out:** the inner group must start with `db.Where(...)`, not be chained onto the outer query.
 
 ```go
 err := db.Where("active = ?", true).
@@ -314,7 +462,12 @@ err := db.Where("active = ?", true).
 
 #### Optional filters ★
 
-For list endpoints with user filters: a `Where` is added only when its input is set.
+The query is built step by step in the variable `q`. Each `Where` is added only when its input is set, and all conditions are joined with AND when `Find` runs.
+
+- Write `q = q.Where(...)`, saving each method's result back into `q`, so every condition is surely chained.
+- The same `q` can be used for `q.Count(&total)` and then `q.Limit(size).Find(&users)`, so the total and the page use the same conditions.
+
+**Use it when:** list endpoints with optional query-string filters (`?name=&min_age=`).
 
 ```go
 q := db.Model(&User{})
@@ -339,7 +492,11 @@ err := q.Where("age >= ?", minAge).Find(&users).Error
 
 #### List the columns
 
-Only occasionally. The result is still a full `User` with the other fields holding zero values, so it is easy to mistake for real data.
+`Select` replaces `SELECT *` with only the listed columns. The result is still scanned into `[]User`.
+
+**Use it when:** you occasionally need a few columns and do not want a new struct.
+
+**Watch out:** fields you did not SELECT still exist on `User`, holding zero values (`Email` = `""`). If this struct is sent as JSON or saved with `Save`, those empty values can be mistaken for real data.
 
 ```go
 err := db.Select("id", "name").Find(&users).Error
@@ -348,7 +505,12 @@ err := db.Select("id", "name").Find(&users).Error
 
 #### Small struct ★
 
-For API responses. GORM picks the columns automatically from the `UserView` fields, so the columns fetched are clear from the type.
+GORM looks at the fields of `UserView` (`ID`, `Name`) and automatically fetches only those columns.
+
+- `Model(&User{})` is **required**: the table comes from the model. Without `Model`, GORM looks for a `user_views` table and fails.
+- `Where`, `Order`, and `Limit` chain as usual.
+
+**Use it when:** API responses. The columns sent out are clear from the type, and sensitive columns (passwords) can never be fetched by accident.
 
 ```go
 err := db.Model(&User{}).Find(&views).Error
@@ -357,7 +519,11 @@ err := db.Model(&User{}).Find(&views).Error
 
 #### One column into a slice ★
 
-When you need only one column, the result is directly a `[]string` or `[]uint`.
+`Pluck` fetches **one** column and fills it straight into a plain slice.
+
+**Use it when:** you only need a list of values, such as every email to notify, or ids for the next query.
+
+**Watch out:** one column only. For two or more columns, use a small struct. If the column can be NULL (such as `company_id`), the scan fails with `converting NULL to uint is unsupported`. Add `Where("company_id IS NOT NULL")` first.
 
 ```go
 err := db.Model(&User{}).Pluck("email", &emails).Error
@@ -366,7 +532,12 @@ err := db.Model(&User{}).Pluck("email", &emails).Error
 
 #### Without duplicates
 
-A list of unique values, such as a list of cities for a filter.
+`Distinct()` adds `DISTINCT`, so the same value appears only once.
+
+- You can also write `Distinct("name")` to name the column directly.
+- `Distinct("company_id").Count(&n)` becomes `COUNT(DISTINCT(company_id))`, useful for counting unique values.
+
+**Use it when:** filling filter choices, such as the list of cities that actually appear in the data.
 
 ```go
 err := db.Model(&User{}).Distinct().
@@ -388,7 +559,13 @@ err := db.Model(&User{}).Distinct().
 
 #### OFFSET ★
 
-For admin tables with page numbers. Easy, but slower the further the page, because the database still reads every skipped row.
+- `Order` is called twice, so the parts are joined with a comma (`created_at DESC, id DESC`).
+- `Limit(size)` = rows per page.
+- `Offset((page-1)*size)` = rows skipped. Page 1 skips 0 rows, page 2 skips `size` rows, and so on.
+
+**Use it when:** admin tables with page numbers and a page count. Get the total with `Count` using the same conditions.
+
+**Watch out:** on far pages (OFFSET 100000) the database still reads every skipped row, so it gets slower. GORM ignores a negative offset, so make sure `page >= 1`.
 
 ```go
 err := db.Order("created_at DESC").Order("id DESC").
@@ -401,7 +578,14 @@ err := db.Order("created_at DESC").Order("id DESC").
 
 #### Keyset (cursor)
 
-For infinite scroll and large data. Fast on any page, but cannot jump to a specific page. Explained in trick 23 of [SQL Tips & Tricks: Indexes & Performance](#tips-sql--index-performa).
+Instead of skipping N rows, it continues from the last id already seen: `WHERE id < lastID`. With an index, the database jumps straight to that spot.
+
+- First page: no `Where`. Next pages: send the last id of the previous page as `lastID` (the cursor).
+- It is equally fast on any page.
+
+**Use it when:** infinite scroll, feeds, "load more" APIs, or tables with millions of rows.
+
+**Watch out:** you cannot jump straight to page 50. When sorting by another column (such as `created_at`), the cursor must be the pair `(created_at, id)`. See trick 23 in SQL Tips & Tricks.
 
 ```go
 err := db.Where("id < ?", lastID).Order("id DESC").
@@ -424,7 +608,14 @@ err := db.Where("id < ?", lastID).Order("id DESC").
 
 #### Count rows ★
 
-The number of rows that match a condition, such as the total for pagination.
+`Count` runs `SELECT count(*)` with the same conditions and stores the result in an `int64` variable.
+
+- `Model(&User{})` sets the table.
+- The `deleted_at IS NULL` condition still applies, so soft-deleted rows are not counted.
+
+**Use it when:** the total for pagination ("page 2 of 10"), or checking whether any row exists (`total > 0`).
+
+**Watch out:** the variable must be `int64`. Do not run `Count` and then `Find` just to check existence; that is two queries.
 
 ```go
 err := db.Model(&User{}).Where("age >= ?", minAge).
@@ -434,7 +625,14 @@ err := db.Model(&User{}).Where("age >= ?", minAge).
 
 #### GROUP BY into a struct ★
 
-For SUM, AVG, COUNT per group. The struct field names must match the aliases (`total` → `Total`). Details in [Aggregation](#gorm--aggregation).
+- `Select` writes the columns and aggregate functions with their aliases (`COUNT(*) AS total`).
+- `Group` groups the rows, one result per `company_id`.
+- `Having` filters the **group results** (after counting). `Where` filters rows **before** counting.
+- `Scan` fills the results into `[]CompanyTotal`. The alias `total` goes into the field `Total`, `company_id` into `CompanyID`.
+
+**Use it when:** reports such as users per company, revenue per month, or the average score per class.
+
+**Watch out:** if an alias does not match a field name, that field silently stays 0 (no error).
 
 ```go
 err := db.Model(&User{}).
@@ -460,7 +658,13 @@ err := db.Model(&User{}).
 
 #### Preload ★
 
-For has-many (`Orders`) and many-to-many relations. GORM runs one extra query per relation, not per row.
+`Preload("Company")` runs two queries: first it fetches users, then it fetches every company needed in one go with `IN (...)` and attaches them to `user.Company`.
+
+- The name in `Preload` is the struct **field name** (`"Company"`, `"Orders"`), not the table name.
+- Nested relations: `Preload("Orders.Items")`. All relations: `Preload(clause.Associations)`.
+- If the first query returns nothing, the second query does not run.
+
+**Use it when:** has-many (`Orders`) and many-to-many relations. It avoids the N+1 problem (one query per user).
 
 ```go
 err := db.Preload("Company").Find(&users).Error
@@ -471,7 +675,13 @@ err := db.Preload("Company").Find(&users).Error
 
 #### Preload with a condition
 
-Fetches only part of the relation. All users are still returned.
+The extra arguments to `Preload` become a condition on the **relation** query only (`orders`), not on users.
+
+- To order or limit the relation, pass a function: `Preload("Orders", func(db *gorm.DB) *gorm.DB { return db.Order("total DESC") })`.
+
+**Use it when:** you need only part of the relation, such as active orders or orders above a certain amount.
+
+**Watch out:** users without a matching order are **still** returned, with an empty `Orders`. To filter users by their orders, use `Joins` or a subquery.
 
 ```go
 err := db.Preload("Orders", "total > ?", minTotal).
@@ -483,7 +693,14 @@ err := db.Preload("Orders", "total > ?", minTotal).
 
 #### Joins ★
 
-For belongs-to/has-one relations, especially when you filter or sort by a relation column. One query with LEFT JOIN, and `user.Company` is filled too.
+`Joins("Company")` builds one query with a `LEFT JOIN`. The company columns come back with aliases `Company__id`, `Company__name`, and GORM fills them into `user.Company`.
+
+- The table alias is the field name (`Company`), so in `Where` you write `Company.name`, not `companies.name`.
+- LEFT JOIN: users without a company are still returned, with an empty `Company`.
+
+**Use it when:** belongs-to or has-one relations, especially when you filter or sort by a relation column (`Order("Company.name")`).
+
+**Watch out:** do not use it for has-many (`Joins("Orders")`). In GORM v1.31 that makes the program panic while filling the result. Use `Preload` for many relations.
 
 ```go
 err := db.Joins("Company").
@@ -497,7 +714,11 @@ err := db.Joins("Company").
 
 #### InnerJoins
 
-Like `Joins`, but users without a company are dropped.
+Same as `Joins("Company")`, but with `INNER JOIN`: only rows that have a match in the relation table are returned.
+
+**Use it when:** rows without the relation must not appear, such as only users already linked to a company.
+
+**Watch out:** if `company_id` is NULL or the company was deleted, that user silently disappears from the result.
 
 ```go
 err := db.InnerJoins("Company").Find(&users).Error
@@ -507,7 +728,11 @@ err := db.InnerJoins("Company").Find(&users).Error
 
 #### Manual JOIN
 
-Filters by another table without needing its data. `user.Company` is not filled.
+`Joins` with a full SQL string adds the JOIN as it is. GORM still fetches only the `users` columns and does **not** fill `user.Company`.
+
+**Use it when:** you only need to filter by another table, or join something that is not defined as a relation in the struct.
+
+**Watch out:** joining a has-many table (such as `orders`) can return the same user several times. Add `Distinct()` or use `WHERE EXISTS`.
 
 ```go
 err := db.Joins("JOIN companies ON companies.id = users.company_id").
@@ -532,7 +757,14 @@ err := db.Joins("JOIN companies ON companies.id = users.company_id").
 
 #### Save: all columns
 
-Saves **every** column, including the ones you did not change. Empty columns are overwritten with zero values, so it is only safe when the struct was just loaded from the database. If `user.ID = 0`, `Save` becomes an INSERT.
+`Save` sends **every** struct field as an UPDATE, including zero values and `created_at`.
+
+- If `user.ID` = 0, `Save` becomes an INSERT.
+- If the id is set but the row does not exist, the UPDATE hits 0 rows and GORM then runs an INSERT automatically (upsert).
+
+**Use it when:** the struct was just loaded from the database (`First`), a few fields were changed, and it is saved again.
+
+**Watch out:** do not fill a struct straight from a request and `Save` it. Fields the client did not send become empty, and `created_at` is overwritten with `0000-00-00`.
 
 ```go
 user.Age = age
@@ -544,7 +776,13 @@ err := db.Save(&user).Error
 
 #### One column ★
 
-Changes one column. `updated_at` is refreshed too.
+- `Model(&user)` sets the table and the row to change, from `user.ID`.
+- `Update("name", name)` changes one column. Zero values are still saved.
+- `updated_at` is refreshed automatically, and `BeforeUpdate`/`AfterUpdate` hooks run.
+
+**Use it when:** changing one thing, such as an order status or a password reset.
+
+**Watch out:** if `user.ID` = 0 and there is no `Where`, GORM refuses with `WHERE conditions required`, so the whole table is not changed.
 
 ```go
 err := db.Model(&user).Update("name", name).Error
@@ -553,7 +791,11 @@ err := db.Model(&user).Update("name", name).Error
 
 #### Several columns from a struct
 
-For patches from input. Zero-value fields (`0`, `""`, `false`) are **ignored**, so you cannot set a column to zero this way.
+`Updates` with a struct changes only **non-zero** fields. Zero fields are treated as "not set" and skipped.
+
+**Use it when:** patches from input (PATCH /users/:id) where no field needs to become `0`, `""`, or `false`.
+
+**Watch out:** `Updates(User{Active: false})` changes nothing, because `false` is a zero value. This is a very common bug. Use a map or `Select`.
 
 ```go
 err := db.Model(&user).
@@ -564,7 +806,15 @@ err := db.Model(&user).
 
 #### Several columns from a map ★
 
-For patches whose values can be zero (`active: false`). Every key is saved.
+`Updates` with a map changes **every** key in the map, zero values included.
+
+- Keys are column names.
+- The columns appear in the SQL in alphabetical key order.
+- `updated_at` is still refreshed automatically.
+
+**Use it when:** patches whose values can be `false`/`0`, such as deactivating an account, or when the changed fields come from input.
+
+**Watch out:** do not pass a map straight from the JSON request. A client could send any column (such as `role`). Build the map yourself from the allowed fields.
 
 ```go
 err := db.Model(&user).
@@ -575,7 +825,11 @@ err := db.Model(&user).
 
 #### Struct + Select
 
-Keeps the struct, but only the listed columns are saved, zero values included.
+`Select` chooses which columns are taken from the struct. The listed columns are **always** saved, zero values included. Other columns are ignored.
+
+- `Select("*")` means every column, zero values included.
+
+**Use it when:** you already have a struct from input (such as a JSON bind) and know exactly which columns may change. It also protects the other columns from changing.
 
 ```go
 err := db.Model(&user).Select("name", "age").
@@ -586,7 +840,14 @@ err := db.Model(&user).Select("name", "age").
 
 #### By condition ★
 
-Updates many rows, or updates by id without a SELECT first.
+`Model(&User{})` only names the table. The rows changed are chosen by `Where`.
+
+- It can change many rows at once, such as `Where("active = ?", false).Update("active", true)`.
+- `res.RowsAffected` holds the number of rows changed.
+
+**Use it when:** updating by the id from the URL without a SELECT first (one query fewer), or bulk updates.
+
+**Watch out:** `RowsAffected` = 0 means no row matched (a wrong id, say). It is not an error, so check it yourself if you need to answer with a 404.
 
 ```go
 err := db.Model(&User{}).Where("id = ?", id).
@@ -596,7 +857,14 @@ err := db.Model(&User{}).Where("id = ?", id).
 
 #### Compute in the database ★
 
-For counters, balances, and stock. Safe from race conditions because the database does the math, not Go.
+`gorm.Expr("age + ?", 1)` writes an SQL expression, not a value. So the database computes `age = age + 1` from its latest value.
+
+- When two requests run at the same time, both are counted (neither overwrites the other).
+- You can add a guard so it never goes negative: `Where("stock >= ?", qty).Update("stock", gorm.Expr("stock - ?", qty))`. If `RowsAffected` = 0, there was not enough stock.
+
+**Use it when:** counters, balances, stock, points.
+
+**Watch out:** do not read the value into Go, add to it, and save it back. Two concurrent requests will overwrite each other (lost update).
 
 ```go
 err := db.Model(&user).
@@ -607,7 +875,11 @@ err := db.Model(&user).
 
 #### Without updated_at
 
-Internal updates that must not change `updated_at`, such as a view count. Hooks do not run either.
+`UpdateColumn` changes a column **without** refreshing `updated_at` and **without** running hooks. For several columns: `UpdateColumns(map...)`.
+
+**Use it when:** technical updates that are not user changes, such as a view count, last login time, or a data fix from a script.
+
+**Watch out:** hooks such as validation or audit logging in `BeforeUpdate` are skipped too.
 
 ```go
 err := db.Model(&user).UpdateColumn("age", age).Error
@@ -628,7 +900,14 @@ err := db.Model(&user).UpdateColumn("age", age).Error
 
 #### Delete a loaded row ★
 
-Because the model has `DeletedAt`, this is a soft delete: the row stays, only `deleted_at` is filled.
+Because the model has `DeletedAt`, `Delete` does not remove the row. GORM only sets `deleted_at` to the current time (soft delete).
+
+- After that, the row no longer shows up in `Find`/`First` (`deleted_at IS NULL`).
+- `user.ID` must be set.
+
+**Use it when:** deleting a row you loaded earlier, such as after checking it belongs to the logged-in user.
+
+**Watch out:** soft-deleted rows still occupy UNIQUE indexes. A user who signs up again with the same email gets a `Duplicate entry` error.
 
 ```go
 err := db.Delete(&user).Error
@@ -638,7 +917,11 @@ err := db.Delete(&user).Error
 
 #### By id ★
 
-Deletes by the id from the URL without a SELECT first. Also works with a list of ids.
+`&User{}` only names the model/table. The second argument is the id (or a slice of ids for `IN`).
+
+**Use it when:** a `DELETE /users/:id` endpoint. It deletes straight away without a SELECT.
+
+**Watch out:** check `RowsAffected` to know whether the id existed. If ownership must be checked, add `Where("user_id = ?", currentUserID)`.
 
 ```go
 err := db.Delete(&User{}, id).Error
@@ -649,7 +932,11 @@ err = db.Delete(&User{}, ids).Error
 
 #### By condition
 
-Deletes many rows at once.
+`Where` picks the rows to delete and `&User{}` names the table. Every matching row is soft-deleted at once.
+
+**Use it when:** cleaning up many rows, such as every inactive account or every cart item of one user.
+
+**Watch out:** `Delete(&User{})` without a condition is refused with `WHERE conditions required`. This protects you from wiping the whole table.
 
 ```go
 err := db.Where("active = ?", false).Delete(&User{}).Error
@@ -658,7 +945,12 @@ err := db.Where("active = ?", false).Delete(&User{}).Error
 
 #### Include deleted rows
 
-For a "trash" or audit page. `Unscoped` removes `deleted_at IS NULL`.
+`Unscoped()` turns off the automatic `deleted_at IS NULL` filter, so soft-deleted rows come back too.
+
+- **Only** deleted rows: `Unscoped().Where("deleted_at IS NOT NULL")`.
+- Restore a row: `Unscoped().Model(&user).Update("deleted_at", nil)`.
+
+**Use it when:** a "trash" page, a restore feature, or an audit report.
 
 ```go
 err := db.Unscoped().Find(&users).Error
@@ -667,7 +959,11 @@ err := db.Unscoped().Find(&users).Error
 
 #### Permanent delete
 
-Really removes the row, such as for personal-data removal requests or a cleanup cron.
+`Unscoped().Delete` runs a real `DELETE FROM`. The row is gone and cannot be restored.
+
+**Use it when:** personal-data removal requests, a cron that cleans up old soft-deleted rows, or tables that do not need history.
+
+**Watch out:** if other tables have a foreign key to it (such as `orders.user_id`), the DELETE can fail or also delete the children (`ON DELETE CASCADE`), depending on the table definition.
 
 ```go
 err := db.Unscoped().Delete(&User{}, id).Error
@@ -688,7 +984,14 @@ err := db.Unscoped().Delete(&User{}, id).Error
 
 #### SELECT into a struct ★
 
-Any SELECT query, scanned into a struct.
+`Raw` runs the SQL as it is, then `Scan` fills the result into a struct. Columns are matched by name (`name` → `Name`).
+
+- Values still go through `?`, so it is safe. A slice in a `?` also becomes `IN (...)`.
+- You can scan into one struct, a slice of structs, or `map[string]any`.
+
+**Use it when:** queries that are hard to write with GORM methods: CTEs (`WITH`), window functions, UNION, or tuned SQL.
+
+**Watch out:** the soft-delete filter is not added automatically. Write `AND deleted_at IS NULL` yourself.
 
 ```go
 err := db.Raw("SELECT id, name FROM users WHERE age > ?",
@@ -697,7 +1000,11 @@ err := db.Raw("SELECT id, name FROM users WHERE age > ?",
 
 #### Named parameters
 
-For long queries where a value is used more than once. Easier to read than many `?`.
+Placeholders are written as `@name`, and values are passed with `sql.Named("name", value)`. A single `map[string]any{"name": name}` works too.
+
+- The same value can be used several times in the SQL without repeating the argument.
+
+**Use it when:** long queries with many parameters. Easier to read, and no risk of getting the order wrong as with a row of `?`.
 
 ```go
 err := db.Raw("SELECT id, name FROM users WHERE name = @name OR email = @email",
@@ -707,7 +1014,14 @@ err := db.Raw("SELECT id, name FROM users WHERE name = @name OR email = @email",
 
 #### INSERT / UPDATE / DELETE ★
 
-For commands that change data. `res.RowsAffected` holds the number of rows changed.
+`Exec` runs a command that returns no rows.
+
+- `res.Error` holds the error.
+- `res.RowsAffected` holds the number of rows changed.
+
+**Use it when:** bulk UPDATE/DELETE with special SQL, DDL commands, or SQL that GORM methods cannot build.
+
+**Watch out:** `Exec` does not run hooks or fill `updated_at`. Everything must be written in the SQL yourself.
 
 ```go
 res := db.Exec("UPDATE users SET active = ? WHERE age < ?",
@@ -728,7 +1042,15 @@ res := db.Exec("UPDATE users SET active = ? WHERE age < ?",
 
 #### Callback ★
 
-Commits automatically when the function returns `nil`, rolls back when it returns an error or panics. You cannot forget Commit or Rollback. Inside it, always use `tx`, not `db`.
+GORM opens a transaction, runs your function with `tx`, and then:
+
+- `return nil` → COMMIT.
+- `return err` or a panic → ROLLBACK, and that error is returned in `err`.
+- A transaction inside a transaction uses a SAVEPOINT: if the inner one fails, only the inner part is undone.
+
+**Use it when:** several queries that must all succeed or all be undone, such as checkout or a balance transfer.
+
+**Watch out:** every query inside must go through `tx`. Queries through `db` run outside the transaction and are not rolled back.
 
 ```go
 err := db.Transaction(func(tx *gorm.DB) error {
@@ -742,7 +1064,11 @@ err := db.Transaction(func(tx *gorm.DB) error {
 
 #### Manual
 
-You write Commit and Rollback yourself. Only needed when the transaction is opened and closed in different functions. Easy to forget the Rollback.
+`Begin` opens a transaction and returns `tx`. After that you decide yourself whether to `Commit` (save) or `Rollback` (undo).
+
+**Use it when:** the transaction is opened and closed in different places, such as opened in middleware and committed after the handler finishes.
+
+**Watch out:** if a `return` path forgets to call `Rollback`, the connection stays held and can exhaust the connection pool. Many people add `defer tx.Rollback()` right after `Begin`; calling it after `Commit` has no effect.
 
 ```go
 tx := db.Begin()

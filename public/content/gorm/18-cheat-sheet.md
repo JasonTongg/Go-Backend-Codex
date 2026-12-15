@@ -54,7 +54,14 @@ Karena `User` punya `DeletedAt`, GORM otomatis menambahkan `AND users.deleted_at
 
 #### Satu data ★
 
-Menyimpan satu data. Hampir semua kasus memakai ini. Setelah Create, `user.ID`, `user.CreatedAt`, dan `user.UpdatedAt` langsung terisi.
+`Create` membuat satu INSERT dari semua field struct. Field yang bernilai nol (misalnya `Age` 0) tetap dikirim sebagai 0, bukan memakai DEFAULT database.
+
+- Kirim **pointer** (`&user`) supaya GORM bisa mengisi balik `user.ID` (auto increment), `CreatedAt`, dan `UpdatedAt`.
+- Hook `BeforeCreate`/`AfterCreate` di model ikut berjalan.
+
+**Pakai kalau:** menyimpan satu data dari form atau request API. Ini cara standar.
+
+**Hati-hati:** kalau email sudah ada (UNIQUE), hasilnya error `Duplicate entry`. Cek `err`, jangan dianggap pasti berhasil.
 
 ```go
 err := db.Create(&user).Error
@@ -64,7 +71,11 @@ err := db.Create(&user).Error
 
 #### Banyak data sekaligus ★
 
-Menyimpan puluhan sampai ratusan data dalam satu query. Jauh lebih cepat daripada `Create` di dalam loop.
+Isi slice dikirim dalam **satu** INSERT dengan banyak `VALUES`. Setelah selesai, `ID` setiap elemen slice ikut terisi, dan hook berjalan untuk setiap elemen.
+
+**Pakai kalau:** menyimpan puluhan sampai ratusan data sekaligus, misalnya item-item pesanan. Jauh lebih cepat daripada `Create` di dalam loop (satu query, bukan N query).
+
+**Hati-hati:** slice kosong menghasilkan error `empty slice found`, jadi cek `len(users) > 0` dulu. Kalau satu baris gagal (misalnya email dobel), seluruh INSERT gagal.
 
 ```go
 err := db.Create(&users).Error
@@ -74,7 +85,12 @@ err := db.Create(&users).Error
 
 #### Dipecah per batch
 
-Untuk ribuan data (import). Satu query yang terlalu besar bisa ditolak MySQL karena batas `max_allowed_packet`, jadi datanya dikirim per `n` baris.
+Sama seperti "Banyak data sekaligus", tapi slice dipotong per `n` baris dan setiap potongan dikirim sebagai satu INSERT.
+
+- Semua batch dijalankan di dalam **satu transaksi**. Kalau batch ke-2 gagal, batch ke-1 ikut dibatalkan, jadi tidak ada data setengah masuk.
+- `n` yang umum: 100 sampai 1000.
+
+**Pakai kalau:** import ribuan baris (CSV, sinkronisasi). Satu query raksasa bisa ditolak MySQL karena batas `max_allowed_packet`, atau jumlah placeholder `?` melebihi batas driver.
 
 ```go
 err := db.CreateInBatches(&users, n).Error
@@ -85,7 +101,11 @@ err := db.CreateInBatches(&users, n).Error
 
 #### Hanya kolom tertentu
 
-Hanya mengisi kolom yang disebut. Kolom lain memakai DEFAULT dari database.
+`Select` membatasi kolom yang ikut di INSERT. Nama boleh nama field Go (`"Name"`) atau nama kolom (`"name"`). `created_at`/`updated_at` tetap diisi otomatis oleh GORM.
+
+**Pakai kalau:** kolom lain harus memakai nilai DEFAULT dari database, misalnya `status DEFAULT 'pending'` atau `active DEFAULT 1`. Tanpa `Select`, GORM mengirim nilai nol (`""`, `false`) dan DEFAULT-nya tidak terpakai.
+
+**Hati-hati:** kolom NOT NULL tanpa DEFAULT yang tidak disebut akan membuat INSERT gagal.
 
 ```go
 err := db.Select("Name", "Email").Create(&user).Error
@@ -96,7 +116,12 @@ err := db.Select("Name", "Email").Create(&user).Error
 
 #### Semua kecuali kolom tertentu
 
-Kebalikan dari `Select`: semua kolom diisi kecuali yang disebut. Juga dipakai untuk mencegah relasi ikut disimpan, misalnya `Omit("Company")`.
+`Omit` adalah kebalikan `Select`: semua field dikirim kecuali yang disebut.
+
+- `Omit("Company")` mencegah relasi ikut disimpan.
+- `Omit(clause.Associations)` mencegah **semua** relasi ikut disimpan.
+
+**Pakai kalau:** hanya satu atau dua kolom yang harus memakai DEFAULT, atau kamu mengisi `CompanyID` sendiri dan tidak mau GORM ikut INSERT ke tabel `companies`.
 
 ```go
 err := db.Omit("Age").Create(&user).Error
@@ -107,7 +132,14 @@ err := db.Omit("Age").Create(&user).Error
 
 #### Dari map
 
-Untuk tabel tanpa struct, misalnya tabel penghubung many-to-many. `created_at`/`updated_at` tidak terisi otomatis, ID tidak diisi balik, dan hook tidak berjalan.
+Data diambil dari `map[string]any`. Key-nya adalah **nama kolom**. `Model(&User{})` memberi tahu GORM nama tabelnya (`users`).
+
+Bedanya dengan struct:
+
+- `created_at` dan `updated_at` **tidak** terisi otomatis. Tambahkan sendiri ke map kalau perlu.
+- ID tidak diisi balik dan hook tidak berjalan.
+
+**Pakai kalau:** tabel tidak punya struct, misalnya tabel penghubung many-to-many, atau kolomnya ditentukan saat program berjalan.
 
 ```go
 err := db.Model(&User{}).Create(map[string]any{
@@ -119,20 +151,61 @@ err := db.Model(&User{}).Create(map[string]any{
 
 #### Ambil atau buat
 
-Untuk data "ambil kalau ada, buat kalau belum", seperti tag atau kategori. Berjalan dalam dua query, jadi bisa membuat data ganda kalau dipanggil bersamaan.
+Mencari data dulu. Kalau tidak ketemu, baru dibuat.
+
+- `Where(User{Email: email})`: kondisi pencarian. Nilainya **juga** ikut disimpan kalau data baru dibuat (email terisi otomatis).
+- `Attrs(User{Name: name})`: nilai tambahan yang **hanya dipakai saat membuat** data baru. Tidak masuk WHERE.
+- Kalau data **ketemu**, `Attrs` diabaikan: `user` berisi data dari database apa adanya, tidak ada UPDATE.
+
+Contoh: email `andi@mail.com` belum ada → INSERT dengan email itu dan nama dari `Attrs`. Sudah ada → `user` berisi nama lama dari database.
+
+**Pakai kalau:** "ambil kalau ada, buat kalau belum", seperti tag, kategori, atau user dari login Google.
+
+**Hati-hati:** ini dua query terpisah. Dua request bersamaan bisa sama-sama tidak ketemu lalu sama-sama INSERT. Kolom UNIQUE akan menolak yang kedua (error), jadi tetap cek `err`.
 
 ```go
 err := db.Where(User{Email: email}).
 	Attrs(User{Name: name}).
 	FirstOrCreate(&user).Error
-// SELECT * FROM users WHERE users.email = ?
-//   ORDER BY users.id LIMIT 1
-// kalau tidak ketemu: INSERT INTO users ...
+// 1. SELECT * FROM users WHERE users.email = ?
+//    ORDER BY users.id LIMIT 1
+// 2. tidak ketemu: INSERT INTO users
+//    (name,email,...) VALUES (name dari Attrs, email dari Where, ...)
+// ketemu: selesai, Attrs diabaikan
+```
+
+#### Ambil dan perbarui, atau buat
+
+Mirip "Ambil atau buat", tapi memakai `Assign`, bukan `Attrs`.
+
+- `Assign(User{Name: name})` **selalu** dipakai. Kalau data ketemu, GORM menjalankan UPDATE untuk kolom itu. Kalau tidak ketemu, nilainya ikut di INSERT.
+- Ringkasnya: `Attrs` = nilai awal untuk data baru, `Assign` = nilai yang wajib berlaku, baik data lama maupun baru.
+
+**Pakai kalau:** data yang harus selalu diperbarui saat login atau sinkronisasi, misalnya nama dan foto profil dari Google yang bisa berubah.
+
+**Hati-hati:** sama seperti `Attrs`, ini bukan satu query atomik. Untuk sinkronisasi massal, pakai upsert.
+
+```go
+err := db.Where(User{Email: email}).
+	Assign(User{Name: name}).
+	FirstOrCreate(&user).Error
+// 1. SELECT * FROM users WHERE users.email = ?
+//    ORDER BY users.id LIMIT 1
+// 2. ketemu: UPDATE users SET name=?,updated_at=?
+//    WHERE users.email = ? AND id = ?
+//    tidak ketemu: INSERT INTO users (name,email,...)
 ```
 
 #### Upsert
 
-Untuk sinkronisasi data: insert, atau update kalau email sudah ada. Satu query, jadi aman dipanggil bersamaan. Kolomnya harus UNIQUE. Detail di [Clause](#gorm--clause).
+Satu INSERT dengan tambahan `ON DUPLICATE KEY UPDATE`. Database sendiri yang memutuskan insert atau update.
+
+- `Columns`: kolom UNIQUE yang dicek bentrok (di MySQL bagian ini tidak ikut di SQL, tapi PostgreSQL memakainya untuk `ON CONFLICT (email)`).
+- `DoUpdates`: kolom yang diperbarui kalau bentrok. `AssignmentColumns` mengambil nilainya dari data yang baru dikirim.
+
+**Pakai kalau:** sinkronisasi atau import ulang data yang mungkin sudah ada. Aman dipanggil bersamaan karena hanya satu query.
+
+**Hati-hati:** kolomnya harus benar-benar UNIQUE/PRIMARY KEY di database. Tanpa itu, MySQL diam-diam memasukkan data ganda. Detail di bab Clause.
 
 ```go
 err := db.Clauses(clause.OnConflict{
@@ -159,7 +232,14 @@ Kalau struct punya relasi yang terisi (misalnya `user.Company.Name`), `Create` i
 
 #### Berdasarkan id ★
 
-Cara paling singkat untuk mencari berdasarkan primary key.
+`First(&user, id)` mencari berdasarkan primary key. Angka di argumen kedua otomatis menjadi `WHERE users.id = ?`.
+
+- `First` selalu menambahkan `ORDER BY` primary key dan `LIMIT 1`.
+- Kalau tidak ketemu, `err` berisi `gorm.ErrRecordNotFound`.
+
+**Pakai kalau:** halaman detail atau endpoint `GET /users/:id`.
+
+**Hati-hati:** kalau tidak ada data, `user` tetap berisi nilai nol. Selalu cek `err` dulu sebelum memakai `user`.
 
 ```go
 err := db.First(&user, id).Error
@@ -169,7 +249,12 @@ err := db.First(&user, id).Error
 
 #### Dengan kondisi ★
 
-Cari berdasarkan kolom lain. Bentuk `Where` lebih mudah dibaca saat kondisinya lebih dari satu.
+`Where` menulis kondisi, lalu `First` mengambil baris pertama yang cocok (diurutkan berdasarkan id).
+
+- Nilai dikirim lewat `?`, jadi aman dari SQL injection.
+- Bisa disambung beberapa `Where`: semuanya digabung dengan AND.
+
+**Pakai kalau:** mencari berdasarkan kolom selain id, misalnya login dengan email, atau mencari pesanan milik user tertentu (`Where("id = ? AND user_id = ?", ...)`).
 
 ```go
 err := db.Where("email = ?", email).First(&user).Error
@@ -179,7 +264,11 @@ err := db.Where("email = ?", email).First(&user).Error
 
 #### Kondisi langsung di First
 
-Sama persis dengan versi `Where`, hanya lebih pendek. Cocok untuk satu kondisi saja.
+Kondisi ditulis langsung sebagai argumen `First`. SQL yang dihasilkan sama persis dengan versi `Where(...).First(...)`.
+
+**Pakai kalau:** kondisinya cuma satu dan kamu mau kode lebih pendek.
+
+**Hati-hati:** untuk kondisi lebih dari satu, versi `Where` lebih mudah dibaca dan bisa disusun bertahap.
 
 ```go
 err := db.First(&user, "email = ?", email).Error
@@ -189,7 +278,11 @@ err := db.First(&user, "email = ?", email).Error
 
 #### Tanpa ORDER BY
 
-Untuk kolom UNIQUE (misalnya email): hasilnya pasti satu, jadi urutan tidak penting dan ORDER BY tidak perlu.
+`Take` sama seperti `First`, tapi tanpa `ORDER BY`. Database mengembalikan baris mana saja yang cocok.
+
+**Pakai kalau:** kolomnya UNIQUE (email, username, kode voucher), jadi hasilnya pasti satu. Tanpa ORDER BY, query sedikit lebih ringan.
+
+**Hati-hati:** jangan pakai `Take` untuk kondisi yang bisa cocok dengan banyak baris. Baris yang terambil bisa berbeda-beda setiap kali query dijalankan.
 
 ```go
 err := db.Where("email = ?", email).Take(&user).Error
@@ -198,7 +291,11 @@ err := db.Where("email = ?", email).Take(&user).Error
 
 #### Data terakhir
 
-Data dengan id terbesar, misalnya pesanan terakhir.
+`Last` mengurutkan primary key dari besar ke kecil (`ORDER BY id DESC`), lalu mengambil satu baris.
+
+**Pakai kalau:** butuh data yang paling baru dibuat, misalnya pesanan terakhir user (`Where("user_id = ?", id).Last(&order)`).
+
+**Hati-hati:** "terakhir" di sini berarti id terbesar. Kalau yang dimaksud waktu terbaru di kolom lain, pakai `Order("created_at DESC").First(...)`.
 
 ```go
 err := db.Last(&user).Error
@@ -222,7 +319,14 @@ Hati-hati memakai ulang variabel: kalau `user.ID` sudah berisi 3, `db.First(&use
 
 #### String dengan ? ★
 
-Bisa untuk kondisi apa pun (`>`, `<`, `BETWEEN`, fungsi SQL). Paling jelas dan paling fleksibel. Nilai selalu lewat `?`, jangan disambung dengan `+` (SQL injection).
+Kondisi ditulis seperti SQL biasa. Setiap `?` diganti dengan argumen setelahnya, sesuai urutan.
+
+- Driver yang mengirim nilainya secara terpisah dari SQL, jadi input user tidak bisa mengubah query.
+- Bisa memakai operator apa pun: `>`, `<`, `BETWEEN ? AND ?`, `DATE(created_at) = ?`.
+
+**Pakai kalau:** hampir semua kondisi. Paling jelas karena SQL-nya terlihat apa adanya.
+
+**Hati-hati:** jangan menyambung input dengan `+` (`"name = '" + name + "'"`). Itu membuka celah SQL injection.
 
 ```go
 err := db.Where("age >= ? AND active = ?", minAge, true).
@@ -233,7 +337,14 @@ err := db.Where("age >= ? AND active = ?", minAge, true).
 
 #### Struct
 
-Untuk pencocokan `=`. Field bernilai nol (`0`, `""`, `false`) **diabaikan**, jadi jangan dipakai untuk filter `false` atau `0`.
+GORM mengubah setiap field yang terisi menjadi `kolom = ?`, digabung dengan AND.
+
+- Field bernilai nol (`0`, `""`, `false`, `nil`) **diabaikan**, karena GORM tidak bisa membedakan "sengaja 0" dengan "tidak diisi".
+- Pada contoh ini `Age: 0` hilang, jadi query mencari semua umur.
+
+**Pakai kalau:** mencocokkan dengan nilai yang pasti tidak nol, misalnya nama atau email.
+
+**Hati-hati:** filter `Active: false` atau `Age: 0` tidak akan berjalan. Pakai map atau string untuk nilai seperti itu.
 
 ```go
 err := db.Where(&User{Name: name, Age: 0}).Find(&users).Error
@@ -243,7 +354,12 @@ err := db.Where(&User{Name: name, Age: 0}).Find(&users).Error
 
 #### Map
 
-Untuk pencocokan `=` yang nilainya bisa nol. Semua key dipakai.
+Setiap key menjadi `kolom = ?`, digabung dengan AND. Berbeda dengan struct, **semua** key dipakai, termasuk nilai nol.
+
+- Key adalah nama kolom (`"age"`), bukan nama field Go.
+- Urutan kondisi di SQL mengikuti urutan abjad key.
+
+**Pakai kalau:** pencocokan `=` yang nilainya bisa 0/false, atau kondisinya dibangun dinamis dari input (`filters["active"] = false`).
 
 ```go
 err := db.Where(map[string]any{"name": name, "age": 0}).
@@ -254,7 +370,11 @@ err := db.Where(map[string]any{"name": name, "age": 0}).
 
 #### IN
 
-Untuk daftar id dari input atau dari query lain. GORM mengubah slice menjadi `(?,?,?)`.
+Slice di posisi `?` otomatis diubah menjadi daftar `(?,?,?)` sesuai panjangnya.
+
+**Pakai kalau:** mengambil banyak data berdasarkan daftar id, misalnya id dari request `?ids=1,2,3` atau dari hasil query lain.
+
+**Hati-hati:** slice kosong menjadi `IN (NULL)` dan hasilnya selalu kosong (tidak error). Kalau slice kosong artinya "tanpa filter", lewati `Where`-nya.
 
 ```go
 err := db.Where("id IN ?", ids).Find(&users).Error
@@ -263,7 +383,11 @@ err := db.Where("id IN ?", ids).Find(&users).Error
 
 #### Daftar primary key
 
-Versi pendek dari IN, khusus untuk primary key.
+Slice id dikirim langsung sebagai argumen kedua `Find`. GORM tahu itu primary key dan membuat `users.id IN (...)`.
+
+**Pakai kalau:** cukup memfilter berdasarkan id, tanpa kondisi lain. Lebih pendek daripada `Where("id IN ?", ids)`.
+
+**Hati-hati:** hanya untuk primary key. Untuk kolom lain, pakai versi `Where("kolom IN ?", ...)`.
 
 ```go
 err := db.Find(&users, ids).Error
@@ -272,7 +396,14 @@ err := db.Find(&users, ids).Error
 
 #### LIKE
 
-Untuk pencarian teks. Tanda `%` ditaruh di nilai, bukan di string SQL.
+`LIKE` mencari teks yang mengandung pola. `%` berarti "teks apa saja", jadi `"%an%"` cocok dengan Andi, Dani, dan Hanna.
+
+- `%` ditaruh di **nilai** (`"%"+kw+"%"`), bukan di string SQL. Nilainya tetap lewat `?`, jadi aman.
+- `kw+"%"` (awalan saja) masih bisa memakai index. `"%"+kw+"%"` selalu membaca seluruh tabel.
+
+**Pakai kalau:** kotak pencarian nama atau judul.
+
+**Hati-hati:** kalau user mengetik `%` atau `_`, karakter itu ikut berlaku sebagai wildcard.
 
 ```go
 err := db.Where("name LIKE ?", "%"+kw+"%").Find(&users).Error
@@ -281,7 +412,11 @@ err := db.Where("name LIKE ?", "%"+kw+"%").Find(&users).Error
 
 #### OR
 
-Salah satu kondisi terpenuhi. GORM membungkus kondisinya dengan kurung.
+`Or` menyambung kondisi dengan OR. GORM membungkus semua kondisi di WHERE dengan satu kurung.
+
+**Pakai kalau:** salah satu kondisi cukup, misalnya "user nonaktif atau masih di bawah umur".
+
+**Hati-hati:** di SQL, AND lebih kuat daripada OR. `Where(a).Where(b).Or(c)` menjadi `(a AND b OR c)`, artinya `(a AND b) OR c`. Kalau maksudmu `a AND (b OR c)`, pakai versi "Kurung".
 
 ```go
 err := db.Where("active = ?", false).
@@ -292,7 +427,13 @@ err := db.Where("active = ?", false).
 
 #### NOT
 
-Kebalikan dari kondisi.
+`Not` membalik kondisi: hasilnya adalah baris yang **tidak** cocok.
+
+- Bisa juga dengan struct atau map: `Not(map[string]any{"name": names})` menjadi `NOT IN`.
+
+**Pakai kalau:** mengecualikan data, misalnya semua user kecuali yang aktif, atau semua produk kecuali kategori tertentu.
+
+**Hati-hati:** baris dengan nilai NULL di kolom itu tidak ikut terambil, karena `NOT (NULL = x)` hasilnya NULL, bukan true.
 
 ```go
 err := db.Not("active = ?", true).Find(&users).Error
@@ -301,7 +442,14 @@ err := db.Not("active = ?", true).Find(&users).Error
 
 #### Kurung: AND (... OR ...)
 
-Kondisi gabungan. `Where` berisi `db.Where(...)` menjadi satu kurung, jadi OR tidak bercampur dengan AND di luarnya.
+`db.Where(...).Or(...)` yang dimasukkan ke dalam `Where` lain menjadi satu grup dalam kurung.
+
+- Grup dalam kurung dihitung lebih dulu, lalu digabung dengan AND ke kondisi luar.
+- Hasilnya: `active = ? AND (age < ? OR name LIKE ?)`.
+
+**Pakai kalau:** ada kondisi wajib dan beberapa kondisi pilihan, misalnya "harus aktif, dan (cocok nama atau cocok email)".
+
+**Hati-hati:** grup di dalam harus diawali `db.Where(...)`, bukan disambung ke query luar.
 
 ```go
 err := db.Where("active = ?", true).
@@ -314,7 +462,12 @@ err := db.Where("active = ?", true).
 
 #### Filter opsional ★
 
-Untuk endpoint list dengan filter dari user: `Where` hanya ditambahkan kalau inputnya diisi.
+Query dibangun bertahap di variabel `q`. Setiap `Where` hanya ditambahkan kalau inputnya diisi, lalu semua kondisi digabung dengan AND saat `Find` dijalankan.
+
+- Tulis `q = q.Where(...)`, yaitu simpan kembali hasil setiap method ke `q`, supaya semua kondisi pasti tersambung.
+- `q` yang sama bisa dipakai untuk `q.Count(&total)` lalu `q.Limit(size).Find(&users)`, sehingga kondisi total dan halaman sama.
+
+**Pakai kalau:** endpoint list dengan filter opsional dari query string (`?name=&min_age=`).
 
 ```go
 q := db.Model(&User{})
@@ -339,7 +492,11 @@ err := q.Where("age >= ?", minAge).Find(&users).Error
 
 #### Sebutkan kolomnya
 
-Untuk sesekali saja. Hasilnya tetap `User` penuh dengan field lain berisi nilai nol, jadi mudah tertukar dengan data asli.
+`Select` mengganti `SELECT *` dengan kolom yang disebut saja. Hasilnya tetap di-scan ke `[]User`.
+
+**Pakai kalau:** sesekali butuh beberapa kolom dan tidak mau membuat struct baru.
+
+**Hati-hati:** field yang tidak di-SELECT tetap ada di `User`, tapi berisi nilai nol (`Email` = `""`). Kalau struct ini dikirim sebagai JSON atau disimpan dengan `Save`, nilai kosong itu bisa dikira data asli.
 
 ```go
 err := db.Select("id", "name").Find(&users).Error
@@ -348,7 +505,12 @@ err := db.Select("id", "name").Find(&users).Error
 
 #### Struct kecil ★
 
-Untuk response API. GORM memilih kolom otomatis dari field `UserView`, jadi kolom yang diambil jelas dari tipe datanya.
+GORM melihat field di `UserView` (`ID`, `Name`) dan otomatis hanya mengambil kolom itu.
+
+- `Model(&User{})` **wajib**: tabelnya diambil dari model. Tanpa `Model`, GORM mencari tabel `user_views` dan error.
+- Bisa disambung dengan `Where`, `Order`, `Limit` seperti biasa.
+
+**Pakai kalau:** response API. Kolom yang dikirim keluar jelas dari tipe datanya, dan kolom sensitif (password) tidak mungkin ikut terambil.
 
 ```go
 err := db.Model(&User{}).Find(&views).Error
@@ -357,7 +519,11 @@ err := db.Model(&User{}).Find(&views).Error
 
 #### Satu kolom ke slice ★
 
-Kalau hanya butuh satu kolom, hasilnya langsung `[]string` atau `[]uint`.
+`Pluck` mengambil **satu** kolom dan langsung mengisinya ke slice biasa.
+
+**Pakai kalau:** butuh daftar nilai saja, misalnya semua email untuk dikirimi notifikasi, atau id untuk query berikutnya.
+
+**Hati-hati:** hanya untuk satu kolom. Untuk dua kolom atau lebih, pakai struct kecil. Kalau kolomnya bisa NULL (misalnya `company_id`), scan gagal dengan error `converting NULL to uint is unsupported`. Tambahkan `Where("company_id IS NOT NULL")` dulu.
 
 ```go
 err := db.Model(&User{}).Pluck("email", &emails).Error
@@ -366,7 +532,12 @@ err := db.Model(&User{}).Pluck("email", &emails).Error
 
 #### Tanpa duplikat
 
-Daftar nilai unik, misalnya daftar kota untuk filter.
+`Distinct()` menambahkan `DISTINCT`, jadi nilai yang sama hanya muncul sekali.
+
+- Bisa juga `Distinct("name")` untuk menyebut kolomnya langsung.
+- `Distinct("company_id").Count(&n)` menjadi `COUNT(DISTINCT(company_id))`, berguna untuk menghitung jumlah nilai unik.
+
+**Pakai kalau:** mengisi pilihan filter, misalnya daftar kota yang benar-benar ada di data.
 
 ```go
 err := db.Model(&User{}).Distinct().
@@ -388,7 +559,13 @@ err := db.Model(&User{}).Distinct().
 
 #### OFFSET ★
 
-Untuk tabel admin dengan nomor halaman. Mudah, tapi makin lambat di halaman yang jauh karena database tetap membaca semua baris yang dilewati.
+- `Order` dipanggil dua kali, jadi hasilnya digabung dengan koma (`created_at DESC, id DESC`).
+- `Limit(size)` = jumlah baris per halaman.
+- `Offset((page-1)*size)` = jumlah baris yang dilewati. Halaman 1 melewati 0 baris, halaman 2 melewati `size` baris, dan seterusnya.
+
+**Pakai kalau:** tabel admin dengan nomor halaman dan total halaman. Hitung total dengan `Count` memakai kondisi yang sama.
+
+**Hati-hati:** di halaman jauh (OFFSET 100000), database tetap membaca semua baris yang dilewati, jadi makin lambat. Offset negatif diabaikan GORM, jadi pastikan `page >= 1`.
 
 ```go
 err := db.Order("created_at DESC").Order("id DESC").
@@ -401,7 +578,14 @@ err := db.Order("created_at DESC").Order("id DESC").
 
 #### Keyset (cursor)
 
-Untuk infinite scroll dan data besar. Cepat di halaman mana pun, tapi tidak bisa lompat ke halaman tertentu. Penjelasan di trik 23 [Tips & Trik SQL: Index & Performa](#tips-sql--index-performa).
+Bukan melewati N baris, tapi melanjutkan dari id terakhir yang sudah dilihat: `WHERE id < lastID`. Dengan index, database langsung melompat ke posisi itu.
+
+- Halaman pertama: tanpa `Where`. Halaman berikutnya: kirim id terakhir dari halaman sebelumnya sebagai `lastID` (cursor).
+- Kecepatannya sama di halaman mana pun.
+
+**Pakai kalau:** infinite scroll, feed, API dengan "load more", atau tabel jutaan baris.
+
+**Hati-hati:** tidak bisa langsung lompat ke halaman 50. Kalau diurutkan berdasarkan kolom lain (misalnya `created_at`), cursor-nya harus pasangan `(created_at, id)`. Lihat trik 23 di Tips & Trik SQL.
 
 ```go
 err := db.Where("id < ?", lastID).Order("id DESC").
@@ -424,7 +608,14 @@ err := db.Where("id < ?", lastID).Order("id DESC").
 
 #### Hitung baris ★
 
-Jumlah baris yang cocok dengan kondisi, misalnya total untuk pagination.
+`Count` menjalankan `SELECT count(*)` dengan kondisi yang sama, lalu menyimpan hasilnya ke variabel `int64`.
+
+- `Model(&User{})` menentukan tabelnya.
+- Kondisi `deleted_at IS NULL` tetap ikut, jadi data yang sudah di-soft delete tidak dihitung.
+
+**Pakai kalau:** total data untuk pagination ("halaman 2 dari 10"), atau cek ada/tidaknya data (`total > 0`).
+
+**Hati-hati:** variabelnya harus `int64`. Jangan pakai `Count` lalu `Find` hanya untuk cek ada atau tidak, karena itu dua query.
 
 ```go
 err := db.Model(&User{}).Where("age >= ?", minAge).
@@ -434,7 +625,14 @@ err := db.Model(&User{}).Where("age >= ?", minAge).
 
 #### GROUP BY ke struct ★
 
-Untuk SUM, AVG, COUNT per kelompok. Nama field struct harus sama dengan alias (`total` → `Total`). Detail di [Aggregation](#gorm--aggregation).
+- `Select` menulis kolom dan fungsi agregat beserta aliasnya (`COUNT(*) AS total`).
+- `Group` mengelompokkan baris, satu hasil per `company_id`.
+- `Having` memfilter **hasil kelompok** (setelah dihitung). `Where` memfilter baris **sebelum** dihitung.
+- `Scan` mengisi hasil ke `[]CompanyTotal`. Alias `total` masuk ke field `Total`, `company_id` masuk ke `CompanyID`.
+
+**Pakai kalau:** laporan seperti jumlah user per perusahaan, omzet per bulan, atau rata-rata nilai per kelas.
+
+**Hati-hati:** kalau alias tidak cocok dengan nama field, field itu diam-diam tetap 0 (tidak error).
 
 ```go
 err := db.Model(&User{}).
@@ -460,7 +658,13 @@ err := db.Model(&User{}).
 
 #### Preload ★
 
-Untuk relasi has-many (`Orders`) dan many-to-many. GORM menjalankan satu query tambahan per relasi, bukan per baris.
+`Preload("Company")` menjalankan dua query: pertama mengambil users, lalu mengambil semua company yang dibutuhkan sekaligus dengan `IN (...)`, dan memasangkannya ke `user.Company`.
+
+- Nama di `Preload` adalah **nama field** struct (`"Company"`, `"Orders"`), bukan nama tabel.
+- Relasi bertingkat: `Preload("Orders.Items")`. Semua relasi: `Preload(clause.Associations)`.
+- Kalau query pertama kosong, query kedua tidak dijalankan.
+
+**Pakai kalau:** relasi has-many (`Orders`) dan many-to-many. Mencegah masalah N+1 (satu query per user).
 
 ```go
 err := db.Preload("Company").Find(&users).Error
@@ -471,7 +675,13 @@ err := db.Preload("Company").Find(&users).Error
 
 #### Preload dengan kondisi
 
-Hanya mengambil sebagian relasi. Usernya tetap diambil semua.
+Argumen tambahan di `Preload` menjadi kondisi untuk query **relasinya** saja (`orders`), bukan untuk users.
+
+- Untuk urutan atau limit relasi, pakai fungsi: `Preload("Orders", func(db *gorm.DB) *gorm.DB { return db.Order("total DESC") })`.
+
+**Pakai kalau:** hanya butuh sebagian relasi, misalnya pesanan yang masih aktif atau di atas nominal tertentu.
+
+**Hati-hati:** user yang tidak punya pesanan cocok **tetap** ikut, dengan `Orders` kosong. Untuk memfilter user berdasarkan pesanannya, pakai `Joins` atau subquery.
 
 ```go
 err := db.Preload("Orders", "total > ?", minTotal).
@@ -483,7 +693,14 @@ err := db.Preload("Orders", "total > ?", minTotal).
 
 #### Joins ★
 
-Untuk relasi belongs-to/has-one, terutama kalau perlu filter atau sort berdasarkan kolom relasi. Satu query dengan LEFT JOIN, dan `user.Company` ikut terisi.
+`Joins("Company")` membuat satu query dengan `LEFT JOIN`. Kolom company diambil dengan alias `Company__id`, `Company__name`, lalu GORM mengisinya ke `user.Company`.
+
+- Alias tabelnya adalah nama field (`Company`), jadi di `Where` ditulis `Company.name`, bukan `companies.name`.
+- LEFT JOIN: user tanpa perusahaan tetap ikut, dengan `Company` kosong.
+
+**Pakai kalau:** relasi belongs-to atau has-one, terutama kalau perlu filter atau sort berdasarkan kolom relasi (`Order("Company.name")`).
+
+**Hati-hati:** jangan dipakai untuk has-many (`Joins("Orders")`). Di GORM v1.31 itu membuat program panic saat mengisi hasil. Pakai `Preload` untuk relasi banyak.
 
 ```go
 err := db.Joins("Company").
@@ -497,7 +714,11 @@ err := db.Joins("Company").
 
 #### InnerJoins
 
-Seperti `Joins`, tapi user yang tidak punya perusahaan dibuang.
+Sama seperti `Joins("Company")`, tapi memakai `INNER JOIN`: hanya baris yang punya pasangan di tabel relasi yang diambil.
+
+**Pakai kalau:** data tanpa relasi memang tidak boleh muncul, misalnya hanya user yang sudah terhubung ke perusahaan.
+
+**Hati-hati:** kalau `company_id` NULL atau perusahaannya sudah dihapus, user itu hilang dari hasil tanpa error.
 
 ```go
 err := db.InnerJoins("Company").Find(&users).Error
@@ -507,7 +728,11 @@ err := db.InnerJoins("Company").Find(&users).Error
 
 #### JOIN manual
 
-Filter berdasarkan tabel lain tanpa butuh datanya. `user.Company` tidak diisi.
+`Joins` dengan string SQL lengkap menambahkan JOIN apa adanya. GORM tetap hanya mengambil kolom `users` dan **tidak** mengisi `user.Company`.
+
+**Pakai kalau:** hanya perlu memfilter berdasarkan tabel lain, atau join yang tidak didefinisikan sebagai relasi di struct.
+
+**Hati-hati:** kalau join ke relasi has-many (misalnya `orders`), satu user bisa muncul berkali-kali. Tambahkan `Distinct()` atau pakai `WHERE EXISTS`.
 
 ```go
 err := db.Joins("JOIN companies ON companies.id = users.company_id").
@@ -532,7 +757,14 @@ err := db.Joins("JOIN companies ON companies.id = users.company_id").
 
 #### Save: semua kolom
 
-Menyimpan **semua** kolom, termasuk yang tidak diubah. Kolom yang kosong ikut tertimpa nilai nol, jadi hanya aman kalau struct baru saja diambil dari database. Kalau `user.ID = 0`, `Save` menjadi INSERT.
+`Save` mengirim **semua** field struct sebagai UPDATE, termasuk yang bernilai nol dan `created_at`.
+
+- Kalau `user.ID` = 0, `Save` menjadi INSERT.
+- Kalau id terisi tapi barisnya tidak ada, UPDATE mengenai 0 baris, lalu GORM otomatis menjalankan INSERT (upsert).
+
+**Pakai kalau:** struct baru saja diambil dari database (`First`), lalu beberapa field diubah, lalu disimpan lagi.
+
+**Hati-hati:** jangan isi struct langsung dari request lalu `Save`. Field yang tidak dikirim client menjadi kosong, dan `created_at` tertimpa `0000-00-00`.
 
 ```go
 user.Age = age
@@ -544,7 +776,13 @@ err := db.Save(&user).Error
 
 #### Satu kolom ★
 
-Mengubah satu kolom. `updated_at` ikut diperbarui.
+- `Model(&user)` menentukan tabel dan baris yang diubah, dari `user.ID`.
+- `Update("name", name)` mengubah satu kolom. Nilai nol tetap disimpan.
+- `updated_at` diperbarui otomatis, dan hook `BeforeUpdate`/`AfterUpdate` berjalan.
+
+**Pakai kalau:** mengubah satu hal, misalnya ganti status pesanan atau reset password.
+
+**Hati-hati:** kalau `user.ID` = 0 dan tidak ada `Where`, GORM menolak dengan `WHERE conditions required`, supaya tidak mengubah seluruh tabel.
 
 ```go
 err := db.Model(&user).Update("name", name).Error
@@ -553,7 +791,11 @@ err := db.Model(&user).Update("name", name).Error
 
 #### Beberapa kolom dari struct
 
-Untuk patch dari input. Field bernilai nol (`0`, `""`, `false`) **diabaikan**, jadi tidak bisa mengubah kolom menjadi nol.
+`Updates` dengan struct hanya mengubah field yang **tidak nol**. Field nol dianggap "tidak diisi" dan dilewati.
+
+**Pakai kalau:** patch dari input (PATCH /users/:id) dan tidak ada field yang perlu diubah menjadi `0`, `""`, atau `false`.
+
+**Hati-hati:** `Updates(User{Active: false})` tidak mengubah apa pun, karena `false` adalah nilai nol. Ini bug yang sering terjadi. Pakai map atau `Select`.
 
 ```go
 err := db.Model(&user).
@@ -564,7 +806,15 @@ err := db.Model(&user).
 
 #### Beberapa kolom dari map ★
 
-Untuk patch yang nilainya bisa nol (`active: false`). Semua key disimpan.
+`Updates` dengan map mengubah **semua** key yang ada di map, termasuk nilai nol.
+
+- Key adalah nama kolom.
+- Urutan kolom di SQL mengikuti urutan abjad key.
+- `updated_at` tetap diperbarui otomatis.
+
+**Pakai kalau:** patch yang nilainya bisa `false`/`0`, misalnya menonaktifkan akun, atau field yang diubah ditentukan dari input.
+
+**Hati-hati:** jangan langsung memakai map dari JSON request. Client bisa mengirim kolom apa pun (misalnya `role`). Susun map-nya sendiri dari field yang diizinkan.
 
 ```go
 err := db.Model(&user).
@@ -575,7 +825,11 @@ err := db.Model(&user).
 
 #### Struct + Select
 
-Tetap memakai struct, tapi hanya kolom yang disebut yang disimpan, termasuk yang bernilai nol.
+`Select` menentukan kolom mana yang diambil dari struct. Kolom yang disebut **selalu** disimpan, termasuk yang bernilai nol. Kolom lain diabaikan.
+
+- `Select("*")` berarti semua kolom, termasuk yang nol.
+
+**Pakai kalau:** kamu sudah punya struct dari input (misalnya hasil bind JSON) dan tahu persis kolom mana yang boleh diubah. Ini juga melindungi kolom lain dari ikut berubah.
 
 ```go
 err := db.Model(&user).Select("name", "age").
@@ -586,7 +840,14 @@ err := db.Model(&user).Select("name", "age").
 
 #### Berdasarkan kondisi ★
 
-Update banyak baris, atau update by id tanpa SELECT dulu.
+`Model(&User{})` hanya memberi tahu nama tabel. Baris yang diubah ditentukan oleh `Where`.
+
+- Bisa mengubah banyak baris sekaligus, misalnya `Where("active = ?", false).Update("active", true)`.
+- `res.RowsAffected` berisi jumlah baris yang berubah.
+
+**Pakai kalau:** update by id dari URL tanpa SELECT dulu (lebih hemat satu query), atau update massal.
+
+**Hati-hati:** kalau `RowsAffected` = 0, berarti tidak ada baris yang cocok (misalnya id salah). Ini bukan error, jadi cek sendiri kalau perlu membalas 404.
 
 ```go
 err := db.Model(&User{}).Where("id = ?", id).
@@ -596,7 +857,14 @@ err := db.Model(&User{}).Where("id = ?", id).
 
 #### Hitung di database ★
 
-Untuk counter, saldo, dan stok. Aman dari race condition karena nilainya dihitung oleh database, bukan di Go.
+`gorm.Expr("age + ?", 1)` menulis ekspresi SQL, bukan nilai. Jadi database yang menghitung `age = age + 1` dari nilai terbarunya.
+
+- Kalau dua request berjalan bersamaan, keduanya tetap terhitung (tidak saling menimpa).
+- Bisa ditambah syarat supaya tidak minus: `Where("stock >= ?", qty).Update("stock", gorm.Expr("stock - ?", qty))`. Kalau `RowsAffected` = 0, stok tidak cukup.
+
+**Pakai kalau:** counter, saldo, stok, poin.
+
+**Hati-hati:** jangan baca nilai ke Go, tambah, lalu simpan lagi. Dua request bersamaan akan saling menimpa (lost update).
 
 ```go
 err := db.Model(&user).
@@ -607,7 +875,11 @@ err := db.Model(&user).
 
 #### Tanpa updated_at
 
-Update internal yang tidak boleh mengubah `updated_at`, misalnya hitungan view. Hook juga tidak berjalan.
+`UpdateColumn` mengubah kolom **tanpa** memperbarui `updated_at` dan **tanpa** menjalankan hook. Untuk banyak kolom: `UpdateColumns(map...)`.
+
+**Pakai kalau:** update teknis yang bukan perubahan oleh user, misalnya jumlah view, waktu login terakhir, atau perbaikan data lewat script.
+
+**Hati-hati:** hook seperti validasi atau audit log di `BeforeUpdate` ikut terlewati.
 
 ```go
 err := db.Model(&user).UpdateColumn("age", age).Error
@@ -628,7 +900,14 @@ err := db.Model(&user).UpdateColumn("age", age).Error
 
 #### Hapus data yang sudah diambil ★
 
-Karena model punya `DeletedAt`, ini soft delete: baris tidak hilang, hanya `deleted_at` yang diisi.
+Karena model punya `DeletedAt`, `Delete` tidak menghapus baris. GORM hanya mengisi `deleted_at` dengan waktu sekarang (soft delete).
+
+- Setelah itu, data ini otomatis tidak muncul di `Find`/`First` (`deleted_at IS NULL`).
+- `user.ID` harus terisi.
+
+**Pakai kalau:** menghapus data yang sudah diambil sebelumnya, misalnya setelah mengecek data itu milik user yang login.
+
+**Hati-hati:** baris yang di-soft delete tetap menempati index UNIQUE. User yang mendaftar ulang dengan email yang sama akan mendapat error `Duplicate entry`.
 
 ```go
 err := db.Delete(&user).Error
@@ -638,7 +917,11 @@ err := db.Delete(&user).Error
 
 #### Berdasarkan id ★
 
-Menghapus berdasarkan id dari URL tanpa SELECT dulu. Bisa juga dengan daftar id.
+`&User{}` hanya memberi tahu model/tabelnya. Argumen kedua adalah id (atau slice id untuk `IN`).
+
+**Pakai kalau:** endpoint `DELETE /users/:id`. Langsung hapus tanpa SELECT dulu.
+
+**Hati-hati:** cek `RowsAffected` untuk tahu apakah id-nya ada. Kalau data harus dicek kepemilikannya, tambahkan `Where("user_id = ?", currentUserID)`.
 
 ```go
 err := db.Delete(&User{}, id).Error
@@ -649,7 +932,11 @@ err = db.Delete(&User{}, ids).Error
 
 #### Berdasarkan kondisi
 
-Menghapus banyak baris sekaligus.
+`Where` menentukan baris yang dihapus, dan `&User{}` menentukan tabelnya. Semua baris yang cocok di-soft delete sekaligus.
+
+**Pakai kalau:** membersihkan banyak data, misalnya semua akun nonaktif atau semua item keranjang milik satu user.
+
+**Hati-hati:** `Delete(&User{})` tanpa kondisi ditolak dengan `WHERE conditions required`. Ini perlindungan supaya tidak menghapus seluruh tabel.
 
 ```go
 err := db.Where("active = ?", false).Delete(&User{}).Error
@@ -658,7 +945,12 @@ err := db.Where("active = ?", false).Delete(&User{}).Error
 
 #### Ikut ambil yang sudah dihapus
 
-Untuk halaman "sampah" atau audit. `Unscoped` menghilangkan `deleted_at IS NULL`.
+`Unscoped()` mematikan filter otomatis `deleted_at IS NULL`, jadi data yang sudah di-soft delete ikut terambil.
+
+- Ambil **hanya** yang terhapus: `Unscoped().Where("deleted_at IS NOT NULL")`.
+- Mengembalikan data: `Unscoped().Model(&user).Update("deleted_at", nil)`.
+
+**Pakai kalau:** halaman "sampah", fitur restore, atau laporan audit.
 
 ```go
 err := db.Unscoped().Find(&users).Error
@@ -667,7 +959,11 @@ err := db.Unscoped().Find(&users).Error
 
 #### Hapus permanen
 
-Benar-benar menghapus baris, misalnya permintaan hapus data pribadi atau cron pembersih.
+`Unscoped().Delete` menjalankan `DELETE FROM` sungguhan. Baris hilang dan tidak bisa dikembalikan.
+
+**Pakai kalau:** permintaan hapus data pribadi, cron yang membersihkan data soft delete yang sudah lama, atau tabel yang memang tidak butuh riwayat.
+
+**Hati-hati:** kalau ada foreign key dari tabel lain (misalnya `orders.user_id`), DELETE bisa gagal atau ikut menghapus anaknya (`ON DELETE CASCADE`), tergantung definisi tabelnya.
 
 ```go
 err := db.Unscoped().Delete(&User{}, id).Error
@@ -688,7 +984,14 @@ err := db.Unscoped().Delete(&User{}, id).Error
 
 #### SELECT ke struct ★
 
-Query SELECT bebas, hasilnya di-scan ke struct.
+`Raw` menjalankan SQL apa adanya, lalu `Scan` mengisi hasilnya ke struct. Kolom dicocokkan berdasarkan nama (`name` → `Name`).
+
+- Nilai tetap lewat `?`, jadi aman. Slice di `?` juga menjadi `IN (...)`.
+- Bisa scan ke satu struct, slice struct, atau `map[string]any`.
+
+**Pakai kalau:** query yang sulit ditulis dengan method GORM: CTE (`WITH`), window function, UNION, atau SQL yang sudah di-tuning.
+
+**Hati-hati:** filter soft delete tidak ditambahkan otomatis. Tulis sendiri `AND deleted_at IS NULL`.
 
 ```go
 err := db.Raw("SELECT id, name FROM users WHERE age > ?",
@@ -697,7 +1000,11 @@ err := db.Raw("SELECT id, name FROM users WHERE age > ?",
 
 #### Parameter bernama
 
-Untuk query panjang dengan nilai yang dipakai lebih dari sekali. Lebih mudah dibaca daripada banyak `?`.
+Placeholder ditulis sebagai `@nama`, lalu nilainya dikirim dengan `sql.Named("nama", nilai)`. Bisa juga dengan satu `map[string]any{"name": name}`.
+
+- Nilai yang sama bisa dipakai berkali-kali di SQL tanpa mengulang argumen.
+
+**Pakai kalau:** query panjang dengan banyak parameter. Lebih mudah dibaca dan tidak salah urutan dibanding deretan `?`.
 
 ```go
 err := db.Raw("SELECT id, name FROM users WHERE name = @name OR email = @email",
@@ -707,7 +1014,14 @@ err := db.Raw("SELECT id, name FROM users WHERE name = @name OR email = @email",
 
 #### INSERT / UPDATE / DELETE ★
 
-Untuk perintah yang mengubah data. `res.RowsAffected` berisi jumlah baris yang berubah.
+`Exec` menjalankan perintah yang tidak mengembalikan baris.
+
+- `res.Error` berisi error.
+- `res.RowsAffected` berisi jumlah baris yang berubah.
+
+**Pakai kalau:** UPDATE/DELETE massal dengan SQL khusus, perintah DDL, atau SQL yang tidak bisa dibuat dengan method GORM.
+
+**Hati-hati:** `Exec` tidak menjalankan hook dan tidak mengisi `updated_at`. Semua harus ditulis sendiri di SQL.
 
 ```go
 res := db.Exec("UPDATE users SET active = ? WHERE age < ?",
@@ -728,7 +1042,15 @@ res := db.Exec("UPDATE users SET active = ? WHERE age < ?",
 
 #### Callback ★
 
-Commit otomatis kalau fungsi mengembalikan `nil`, rollback kalau mengembalikan error atau panic. Tidak mungkin lupa Commit atau Rollback. Di dalamnya selalu pakai `tx`, bukan `db`.
+GORM membuka transaksi, menjalankan fungsimu dengan `tx`, lalu:
+
+- `return nil` → COMMIT.
+- `return err` atau panic → ROLLBACK, dan error itu dikembalikan ke `err`.
+- Transaksi di dalam transaksi memakai SAVEPOINT: kalau yang dalam gagal, hanya bagian dalam yang dibatalkan.
+
+**Pakai kalau:** beberapa query yang harus berhasil semua atau batal semua, misalnya checkout atau transfer saldo.
+
+**Hati-hati:** semua query di dalam harus lewat `tx`. Query lewat `db` berjalan di luar transaksi dan tidak ikut di-rollback.
 
 ```go
 err := db.Transaction(func(tx *gorm.DB) error {
@@ -742,7 +1064,11 @@ err := db.Transaction(func(tx *gorm.DB) error {
 
 #### Manual
 
-Commit dan Rollback ditulis sendiri. Hanya perlu kalau transaksi dibuka dan ditutup di fungsi yang berbeda. Rawan lupa Rollback.
+`Begin` membuka transaksi dan mengembalikan `tx`. Setelah itu kamu sendiri yang memutuskan `Commit` (simpan) atau `Rollback` (batalkan).
+
+**Pakai kalau:** transaksi dibuka dan ditutup di tempat berbeda, misalnya dibuka di middleware lalu di-commit setelah handler selesai.
+
+**Hati-hati:** kalau ada jalur `return` yang lupa memanggil `Rollback`, koneksi tertahan dan bisa membuat pool koneksi habis. Banyak orang menambahkan `defer tx.Rollback()` tepat setelah `Begin`. Memanggilnya setelah `Commit` tidak berpengaruh.
 
 ```go
 tx := db.Begin()

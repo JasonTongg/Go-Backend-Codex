@@ -282,7 +282,7 @@ body::after,
     @apply top-[6px] right-[6px] h-6 px-[6px];
   }
   .md .vtip {
-    @apply pointer-events-none invisible absolute top-[calc(100%+6px)] right-0 left-0 z-20 rounded-[10px] border border-acc bg-bg px-[14px] py-[10px] text-[14px] leading-[1.5] opacity-0 shadow-[0_10px_28px_rgb(0_0_0/0.18)] transition-opacity duration-150;
+    @apply pointer-events-none absolute top-[calc(100%+6px)] right-0 left-0 z-20 hidden rounded-[10px] border border-acc bg-bg px-[14px] py-[10px] text-[14px] leading-[1.5] shadow-[0_10px_28px_rgb(0_0_0/0.18)];
   }
   .md .vtip > * {
     @apply my-0 max-w-none;
@@ -290,9 +290,15 @@ body::after,
   .md .vtip > * + * {
     @apply mt-[6px];
   }
+  .md .vtip ul {
+    @apply pl-[18px];
+  }
+  .md .vtip li + li {
+    @apply mt-[3px];
+  }
   .md .vcard:hover .vtip,
   .md .vcard:focus-within .vtip {
-    @apply visible opacity-100;
+    @apply block;
   }
 
   .md .tbl {
