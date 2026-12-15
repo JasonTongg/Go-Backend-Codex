@@ -1006,7 +1006,41 @@ GORM still writes `IGNORE` for PostgreSQL, and PostgreSQL rejects it. `INSERT IG
 
 ## Clauses that already have a method
 
-The `clause` package also has `clause.Where`, `clause.Limit`, `clause.Select`, `clause.GroupBy`, `clause.From`, and `clause.Join`. These are the building blocks GORM uses behind the regular methods. `db.Clauses(clause.Limit{Limit: &n})` builds the same SQL as `db.Limit(n)`, and `db.Clauses(clause.Where{Exprs: ...})` is the same as `db.Where(...)`. Just use the methods.
+The `clause` package also has `clause.Where`, `clause.Limit`, `clause.Select`, `clause.GroupBy`, `clause.From`, and `clause.Join`. These are **the building blocks GORM uses behind the regular methods**: `db.Where(...)` builds a `clause.Where`, `db.Limit(n)` builds a `clause.Limit`, and so on. The result is exactly the same, so just use the methods:
+
+```text
+db.Where("price > ?", minPrice)                                                       →  WHERE price > ?
+db.Clauses(clause.Where{Exprs: []clause.Expression{gorm.Expr("price > ?", minPrice)}})  →  WHERE price > ?
+
+db.Limit(n)                          →  LIMIT ?
+db.Clauses(clause.Limit{Limit: &n})  →  LIMIT ?
+```
+
+**These structs are not for dynamic values.** Values from variables (user input, computed results) are already safe with the regular methods and `?`. GORM sends the SQL text and the values to the database **separately**. A value never becomes part of the SQL text, so its content cannot change the query. What causes SQL injection is **concatenating strings yourself** with `+` or `fmt.Sprintf`:
+
+```text
+name = "x' OR '1'='1"
+
+db.Where("name = ?", name)
+→  WHERE name = ?                    value: x' OR '1'='1   ← safe, searched as plain text
+
+db.Where("name = '" + name + "'")
+→  WHERE name = 'x' OR '1'='1'                            ← OR '1'='1' becomes SQL: every row matches
+```
+
+**What cannot go through `?` is a column name.** `?` is only for values. `db.Where("? > ?", col, minPrice)` with `col = "price"` produces `WHERE ? > ?`, and `price` is sent as **text**. The database compares the text `'price'` with a number, not the `price` column, so the result is wrong. For column names from a variable, use `clause.Column`, conditions such as `clause.Gt`, or `clause.OrderByColumn`, and check them against a list of allowed columns first:
+
+```text
+db.Where(clause.Gt{Column: col, Value: minPrice})
+MySQL:       WHERE `price` > ?
+PostgreSQL:  WHERE "price" > $1
+```
+
+In short:
+
+- **Values from variables** (`minPrice`, `n`, `name`): regular methods with `?`. Already safe.
+- **Column names from variables** (`col`, `sortBy`): `clause.Column` and friends, plus a list of allowed columns.
+- **`clause.Where`, `clause.Limit`, `clause.Select`, `clause.GroupBy`, `clause.From`, `clause.Join`:** no need to use them directly.
 
 ## Common mistakes
 

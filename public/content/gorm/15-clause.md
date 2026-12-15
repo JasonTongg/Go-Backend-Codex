@@ -1006,7 +1006,41 @@ GORM tetap menulis `IGNORE` untuk PostgreSQL, dan PostgreSQL menolaknya. `INSERT
 
 ## Clause yang sudah punya method
 
-Package `clause` juga berisi `clause.Where`, `clause.Limit`, `clause.Select`, `clause.GroupBy`, `clause.From`, dan `clause.Join`. Ini adalah bahan yang dipakai GORM di balik method biasa. `db.Clauses(clause.Limit{Limit: &n})` menghasilkan SQL yang sama dengan `db.Limit(n)`, dan `db.Clauses(clause.Where{Exprs: ...})` sama dengan `db.Where(...)`. Pakai method-nya saja.
+Package `clause` juga berisi `clause.Where`, `clause.Limit`, `clause.Select`, `clause.GroupBy`, `clause.From`, dan `clause.Join`. Ini adalah **bahan yang dipakai GORM di balik method biasa**: `db.Where(...)` membuat `clause.Where`, `db.Limit(n)` membuat `clause.Limit`, dan seterusnya. Hasilnya sama persis, jadi pakai method-nya saja:
+
+```text
+db.Where("price > ?", minPrice)                                                       →  WHERE price > ?
+db.Clauses(clause.Where{Exprs: []clause.Expression{gorm.Expr("price > ?", minPrice)}})  →  WHERE price > ?
+
+db.Limit(n)                          →  LIMIT ?
+db.Clauses(clause.Limit{Limit: &n})  →  LIMIT ?
+```
+
+**Struct ini bukan untuk nilai yang dinamis.** Nilai dari variabel (input user, hasil hitungan) sudah aman lewat method biasa dengan tanda `?`. GORM mengirim teks SQL dan nilainya **terpisah** ke database. Nilai tidak pernah menjadi bagian dari teks SQL, jadi isinya tidak bisa mengubah query. Yang menyebabkan SQL injection adalah **menyambung string sendiri** dengan `+` atau `fmt.Sprintf`:
+
+```text
+name = "x' OR '1'='1"
+
+db.Where("name = ?", name)
+→  WHERE name = ?                    nilai: x' OR '1'='1   ← aman, dicari sebagai teks biasa
+
+db.Where("name = '" + name + "'")
+→  WHERE name = 'x' OR '1'='1'                            ← OR '1'='1' ikut jadi SQL: semua baris cocok
+```
+
+**Yang tidak bisa lewat `?` adalah nama kolom.** Tanda `?` hanya untuk nilai. `db.Where("? > ?", col, minPrice)` dengan `col = "price"` menghasilkan `WHERE ? > ?`, dan `price` dikirim sebagai **teks**. Database membandingkan teks `'price'` dengan angka, bukan kolom `price`, jadi hasilnya salah. Untuk nama kolom dari variabel, pakai `clause.Column`, kondisi seperti `clause.Gt`, atau `clause.OrderByColumn`, dan cocokkan dulu dengan daftar kolom yang boleh:
+
+```text
+db.Where(clause.Gt{Column: col, Value: minPrice})
+MySQL:       WHERE `price` > ?
+PostgreSQL:  WHERE "price" > $1
+```
+
+Ringkasnya:
+
+- **Nilai dari variabel** (`minPrice`, `n`, `name`): method biasa dengan `?`. Sudah aman.
+- **Nama kolom dari variabel** (`col`, `sortBy`): `clause.Column` dan kawan-kawannya, ditambah daftar kolom yang boleh.
+- **`clause.Where`, `clause.Limit`, `clause.Select`, `clause.GroupBy`, `clause.From`, `clause.Join`:** tidak perlu dipakai langsung.
 
 ## Kesalahan umum
 
