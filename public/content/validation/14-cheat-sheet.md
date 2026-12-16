@@ -822,7 +822,17 @@ err := validate.StructFiltered(u, func(
 
 **Kegunaan:** menentukan field mana yang wajib diisi dan mana yang boleh kosong, termasuk untuk endpoint PATCH.
 
-**Input:** `nick`, `bio` = string, `tags` = `[]string`, `stock` = int, `active` = bool.
+**Input:** `nick` = string, `tags` = `[]string`. Dua kartu pointer membaca `body` (`[]byte`), yaitu body JSON dari request, dan mengubah `user` / `product`, yaitu data lama yang sudah diambil dari database.
+
+**Kenapa pointer?** `json.Unmarshal` mengisi field yang tidak ada di JSON dengan zero value. Pada `string` biasa, "tidak dikirim" dan "dikirim kosong" sama-sama menjadi `""`, jadi tidak bisa dibedakan. Pada `*string`, field yang tidak dikirim tetap `nil`:
+
+| body JSON | `Bio string` | `Bio *string` |
+|---|---|---|
+| `{}` | `""` | `nil` |
+| `{"bio": ""}` | `""` | pointer ke `""` |
+| `{"bio": "Suka kopi"}` | `"Suka kopi"` | pointer ke `"Suka kopi"` |
+
+Hal yang sama berlaku untuk `int` (`0`) dan `bool` (`false`). Tag `json` tidak ditulis di kartu supaya barisnya pendek. `encoding/json` mencocokkan nama key tanpa melihat huruf besar-kecil, jadi `bio` masuk ke `Bio` dan `isActive` masuk ke `IsActive`.
 
 <div class="versions">
 
@@ -869,8 +879,9 @@ err := validate.Struct(Req{Nickname: nick})
 
 `omitnil` hanya melewati nilai `nil`. Pointer ke `""` tetap dicek.
 
-- Field yang **tidak dikirim** di JSON menjadi `nil` → dilewati.
-- Field yang dikirim `""` menjadi pointer ke `""` → tetap dicek, jadi bisa ditolak.
+- Field yang **tidak dikirim** (`{}`) tetap `nil` → dilewati. Artinya: bio jangan diubah.
+- Field yang dikirim `""` menjadi pointer ke `""` → tetap dicek, jadi ditolak oleh `min=3`.
+- Setelah lolos, ubah data **hanya kalau pointernya tidak `nil`**, dan baca isinya dengan `*req.Bio`.
 
 **Pakai kalau:** endpoint PATCH, di mana "tidak dikirim" berarti jangan diubah, tapi "dikirim kosong" harus ditolak.
 
@@ -880,12 +891,19 @@ err := validate.Struct(Req{Nickname: nick})
 type UpdateProfile struct {
 	Bio *string `validate:"omitnil,min=3"`
 }
-err := validate.Struct(UpdateProfile{
-	Bio: bio,
-})
-// bio = nil → <nil> (tidak dikirim)
-// bio = pointer ke ""
+var req UpdateProfile
+err := json.Unmarshal(body, &req)
+// (cek err), lalu:
+err = validate.Struct(req)
+// {}            → <nil> (Bio nil, dilewati)
+// {"bio": ""}
 //   → UpdateProfile.Bio gagal di 'min'
+// {"bio": "Suka kopi"} → <nil>
+
+// sesudah lolos: ubah hanya yang dikirim
+if req.Bio != nil {
+	user.Bio = *req.Bio
+}
 ```
 
 #### Kosong dalam bentuk apa pun: omitzero
@@ -907,27 +925,36 @@ err := validate.Struct(Filter{Tags: tags})
 
 #### 0 dan false boleh: pointer + required
 
-Dengan pointer, "tidak dikirim" (`nil`) bisa dibedakan dari "dikirim 0/false".
+Dengan pointer, "tidak dikirim" (`nil`) bisa dibedakan dari "dikirim 0/false". Pada `int` dan `bool` biasa, `required` menolak `0` dan `false`, jadi stok 0 tidak bisa disimpan.
 
-- `nil` → gagal `required`.
-- pointer ke `0` atau `false` → lolos `required`.
+- Field tidak ada di JSON → `nil` → gagal `required`.
+- Dikirim `0` atau `false` → pointer ke `0`/`false` → lolos `required`.
+- Setelah lolos, pointer pasti tidak `nil`, jadi aman dibaca dengan `*req.Stock`.
 
 **Pakai kalau:** stok yang boleh 0, flag aktif yang boleh `false`, harga diskon 0.
 
-**Hati-hati:** di kode, nilainya dibaca dengan `*req.Stock`. Pastikan sudah lolos validasi sebelum di-dereference supaya tidak panic.
+**Hati-hati:** jangan membaca `*req.Stock` sebelum validasi. Kalau field tidak dikirim, pointernya `nil` dan program panic dengan `invalid memory address or nil pointer dereference`.
 
 ```go
 type UpdateProduct struct {
-	Stock *int `validate:"required,gte=0"`
+	Stock    *int  `validate:"required,gte=0"`
 	IsActive *bool `validate:"required"`
 }
-err := validate.Struct(UpdateProduct{
-	Stock:    &stock,
-	IsActive: &active,
-})
-// stock = 0, active = false → <nil>
-// Stock dan IsActive nil
-//   → gagal di 'required' (keduanya)
+var req UpdateProduct
+err := json.Unmarshal(body, &req)
+// (cek err), lalu:
+err = validate.Struct(req)
+// {"stock": 0, "isActive": false}
+//   → <nil> (0 dan false sah)
+// {"stock": 5}
+//   → UpdateProduct.IsActive gagal di
+//   'required'
+// {"stock": -1, "isActive": true}
+//   → UpdateProduct.Stock gagal di 'gte'
+
+// sesudah lolos: pointer pasti tidak nil
+product.Stock = *req.Stock
+product.IsActive = *req.IsActive
 ```
 
 </div>

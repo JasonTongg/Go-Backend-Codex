@@ -823,7 +823,17 @@ err := validate.StructFiltered(u, func(
 
 **What it is for:** deciding which fields must be filled in and which may stay empty, including for PATCH endpoints.
 
-**Input:** `nick`, `bio` = strings, `tags` = `[]string`, `stock` = int, `active` = bool.
+**Input:** `nick` = string, `tags` = `[]string`. The two pointer cards read `body` (`[]byte`), the JSON body of the request, and change `user` / `product`, the existing data already loaded from the database.
+
+**Why a pointer?** `json.Unmarshal` fills a field that is missing from the JSON with its zero value. With a plain `string`, "not sent" and "sent empty" both become `""`, so you can't tell them apart. With `*string`, a field that was not sent stays `nil`:
+
+| JSON body | `Bio string` | `Bio *string` |
+|---|---|---|
+| `{}` | `""` | `nil` |
+| `{"bio": ""}` | `""` | pointer to `""` |
+| `{"bio": "Loves coffee"}` | `"Loves coffee"` | pointer to `"Loves coffee"` |
+
+The same goes for `int` (`0`) and `bool` (`false`). The cards leave out the `json` tag to keep lines short. `encoding/json` matches key names without caring about upper or lower case, so `bio` goes into `Bio` and `isActive` into `IsActive`.
 
 <div class="versions">
 
@@ -870,8 +880,9 @@ err := validate.Struct(Req{Nickname: nick})
 
 `omitnil` only skips `nil`. A pointer to `""` is still checked.
 
-- A field that is **not sent** in the JSON becomes `nil` → skipped.
-- A field sent as `""` becomes a pointer to `""` → still checked, so it can be rejected.
+- A field that is **not sent** (`{}`) stays `nil` → skipped. Meaning: leave the bio unchanged.
+- A field sent as `""` becomes a pointer to `""` → still checked, so `min=3` rejects it.
+- After it passes, change the data **only when the pointer is not `nil`**, and read the value with `*req.Bio`.
 
 **Use it when:** a PATCH endpoint, where "not sent" means leave it unchanged, but "sent empty" must be rejected.
 
@@ -881,12 +892,19 @@ err := validate.Struct(Req{Nickname: nick})
 type UpdateProfile struct {
 	Bio *string `validate:"omitnil,min=3"`
 }
-err := validate.Struct(UpdateProfile{
-	Bio: bio,
-})
-// bio = nil            → <nil> (not sent)
-// bio = pointer to ""
+var req UpdateProfile
+err := json.Unmarshal(body, &req)
+// (check err), then:
+err = validate.Struct(req)
+// {}       → <nil> (Bio is nil, skipped)
+// {"bio": ""}
 //   → UpdateProfile.Bio fails on 'min'
+// {"bio": "Loves coffee"} → <nil>
+
+// after it passes: change only what was sent
+if req.Bio != nil {
+	user.Bio = *req.Bio
+}
 ```
 
 #### Empty in any form: omitzero
@@ -908,27 +926,36 @@ err := validate.Struct(Filter{Tags: tags})
 
 #### 0 and false allowed: pointer + required
 
-With a pointer, "not sent" (`nil`) can be told apart from "sent as 0/false".
+With a pointer, "not sent" (`nil`) can be told apart from "sent as 0/false". On a plain `int` or `bool`, `required` rejects `0` and `false`, so a stock of 0 could not be saved.
 
-- `nil` → fails `required`.
-- a pointer to `0` or `false` → passes `required`.
+- Field missing from the JSON → `nil` → fails `required`.
+- Sent as `0` or `false` → a pointer to `0`/`false` → passes `required`.
+- After it passes, the pointer is never `nil`, so `*req.Stock` is safe to read.
 
 **Use it when:** stock that may be 0, an active flag that may be `false`, a discount price of 0.
 
-**Watch out:** in code you read the value with `*req.Stock`. Make sure validation passed before dereferencing, or it panics.
+**Watch out:** don't read `*req.Stock` before validating. If the field was not sent, the pointer is `nil` and the program panics with `invalid memory address or nil pointer dereference`.
 
 ```go
 type UpdateProduct struct {
-	Stock *int `validate:"required,gte=0"`
+	Stock    *int  `validate:"required,gte=0"`
 	IsActive *bool `validate:"required"`
 }
-err := validate.Struct(UpdateProduct{
-	Stock:    &stock,
-	IsActive: &active,
-})
-// stock = 0, active = false → <nil>
-// Stock and IsActive nil
-//   → fail on 'required' (both)
+var req UpdateProduct
+err := json.Unmarshal(body, &req)
+// (check err), then:
+err = validate.Struct(req)
+// {"stock": 0, "isActive": false}
+//   → <nil> (0 and false are valid)
+// {"stock": 5}
+//   → UpdateProduct.IsActive fails on
+//   'required'
+// {"stock": -1, "isActive": true}
+//   → UpdateProduct.Stock fails on 'gte'
+
+// after it passes: the pointers are not nil
+product.Stock = *req.Stock
+product.IsActive = *req.IsActive
 ```
 
 </div>
