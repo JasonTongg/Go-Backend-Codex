@@ -99,38 +99,25 @@ export type GuideText = {
   found: string;
   again: string;
   step: string;
-  pick: string;
   open: string;
+  openSub: string;
   close: string;
-  styleLabel: string;
-  styles: Record<GuideStyle, string>;
 };
 
-/* Look of the guide. Several are offered for now so the reader can try them on the real page and pick one;
-   the choice is kept in localStorage and applies to every guide on screen. */
-export const GUIDE_STYLES = ['cards', 'chips', 'menu', 'dropdown', 'float'] as const;
-export type GuideStyle = (typeof GUIDE_STYLES)[number];
-const STYLE_KEY = 'guideStyle';
-const getStyle = (): GuideStyle => {
-  try {
-    const v = localStorage.getItem(STYLE_KEY) as GuideStyle | null;
-    return v && GUIDE_STYLES.includes(v) ? v : 'cards';
-  } catch {
-    return 'cards';
-  }
-};
-const setStyle = (v: GuideStyle) => {
-  try {
-    localStorage.setItem(STYLE_KEY, v);
-  } catch {
-    /* ignore */
-  }
-  dispatchEvent(new Event('guide-style'));
-};
+/* Lucide icons, drawn the same way lucide-react does (this UI is built as plain DOM) */
+const icon = (body: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const I_COMPASS = icon(
+  '<path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/><circle cx="12" cy="12" r="10"/>',
+);
+const I_X = icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>');
+const I_NEXT = icon('<path d="m9 18 6-6-6-6"/>');
+const I_JUMP = icon('<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>');
 
-/* Builds the guide inside `box` (a div.guide with the JSON in data-guide). Picking an answer scrolls to
-   its card(s) inside `page` and highlights them (.vcard.hit, keyed by data-key from lib/markdown.ts).
-   Returns a cleanup function. */
+/* Builds the guide from `box` (a div.guide with the JSON in data-guide): the guide in the page (answer
+   cards) and a floating "find code" button with the same guide in a panel, sharing one state. Picking an
+   answer scrolls to its card(s) inside `page` and highlights them (.vcard.hit, keyed by data-key from
+   lib/markdown.ts). The floating button hides while the guide in the page is on screen. Returns a cleanup. */
 export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText): () => void {
   let tree: Guide;
   try {
@@ -142,12 +129,17 @@ export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText): (
   const doc = box.ownerDocument;
   const path: GuideOpt[] = [];
   let answer: GuideOpt | null = null;
-  let open = false; /* the floating panel */
+  let open = false;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) => {
     const e = doc.createElement(tag);
     e.className = cls;
     if (text != null) e.textContent = text;
     return e;
+  };
+  const ico = (svg: string, cls: string) => {
+    const s = el('span', cls);
+    s.innerHTML = svg;
+    return s;
   };
   const btn = (cls: string, text: string, on: () => void) => {
     const b = el('button', cls, text);
@@ -175,57 +167,38 @@ export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText): (
     });
     found[0]?.focus({ preventScroll: true });
   };
-  const reset = () => {
-    answer = null;
-    path.length = 0;
-    page.querySelectorAll('.vcard.hit').forEach((c) => c.classList.remove('hit'));
-    draw();
-  };
-  const choose = (o: GuideOpt) => {
+  const titles = (o: GuideOpt) => targets(o).map((c) => c.querySelector('.vhead span')?.textContent || '');
+
+  /* the floating button and its panel live at the end of the page, outside the guide box */
+  const float = el('div', 'g-float');
+  if (box.closest('[data-pane="L"]')) float.classList.add('in-left');
+  box.after(float);
+
+  const choose = (o: GuideOpt, from: HTMLElement) => {
     if (o.cards) {
       answer = o;
-      if (getStyle() === 'float') open = false;
+      open = false;
       draw();
       show(o);
     } else {
       path.push(o);
       draw();
-      box.querySelector<HTMLElement>('.g-opt, select:last-of-type')?.focus({ preventScroll: true });
+      /* keyboard users continue from the first answer of the new question */
+      from.querySelector<HTMLElement>('.g-opt')?.focus({ preventScroll: true });
     }
   };
-  const node = (): Guide | GuideOpt => (path.length ? path[path.length - 1] : tree);
-  const titles = (o: GuideOpt) => targets(o).map((c) => c.querySelector('.vhead span')?.textContent || '');
 
-  /* the trial row: which look to use */
-  const switcher = () => {
-    const row = el('div', 'g-switch');
-    row.append(el('span', 'g-switch-label', t.styleLabel));
-    const cur = getStyle();
-    GUIDE_STYLES.forEach((v) => {
-      const b = btn('g-switch-btn' + (v === cur ? ' on' : ''), t.styles[v], () => setStyle(v));
-      b.setAttribute('aria-pressed', String(v === cur));
-      row.append(b);
-    });
-    return row;
-  };
-
-  /* question, trail, options or the answer, and the buttons: cards / chips / menu / float */
-  const steps = (wrap: HTMLElement, style: GuideStyle) => {
-    const cur = node();
-    const list = style === 'menu' || style === 'float';
-    if (list && path.length && !answer) {
-      wrap.append(
-        btn('g-up', '‹ ' + path[path.length - 1].label, () => {
-          path.pop();
-          draw();
-        }),
-      );
-    }
+  /* one copy of the guide: question, trail, answers (or the found cards), buttons */
+  const steps = (wrap: HTMLElement, list: boolean) => {
+    const cur: Guide | GuideOpt = path.length ? path[path.length - 1] : tree;
     const head = el('div', 'g-head');
-    if (!answer && !list) head.append(el('span', 'g-step', t.step + ' ' + (path.length + 1)));
-    head.append(el('span', 'g-q', answer ? t.found : cur.q || ''));
+    head.append(ico(I_COMPASS, 'g-icon'));
+    const ht = el('div', 'g-htext');
+    ht.append(el('span', 'g-step', answer ? '✓' : t.step + ' ' + (path.length + 1)));
+    ht.append(el('span', 'g-q', answer ? t.found : cur.q || ''));
+    head.append(ht);
     wrap.append(head);
-    if ((path.length || answer) && !list) {
+    if (path.length || answer) {
       const crumbs = el('div', 'g-path');
       [...path, ...(answer ? [answer] : [])].forEach((o, i) => {
         if (i) crumbs.append(el('span', 'g-sep', '›'));
@@ -244,110 +217,83 @@ export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText): (
       titles(answer).forEach((x) => res.append(el('span', 'g-card', x)));
       wrap.append(res);
     } else {
-      const opts = el('div', 'g-opts');
-      (cur.options || []).forEach((o) => {
-        const b = btn('g-opt', '', () => choose(o));
+      const opts = el('div', 'g-opts' + (list ? ' g-list' : ''));
+      (cur.options || []).forEach((o, i) => {
+        const b = btn('g-opt' + (o.cards ? ' leaf' : ''), '', () => choose(o, wrap));
+        b.append(el('span', 'g-num', String(i + 1)));
         const txt = el('span', 'g-txt');
         txt.append(el('span', 'g-label', o.label));
         if (o.hint) txt.append(el('span', 'g-hint', o.hint));
         b.append(txt);
-        if (o.hint) b.title = o.hint;
-        if (list) b.append(el('span', 'g-arrow', o.cards ? '↓' : '›'));
+        b.append(ico(o.cards ? I_JUMP : I_NEXT, 'g-arrow'));
         opts.append(b);
       });
       wrap.append(opts);
-      if (list) {
-        const dots = el('div', 'g-dots');
-        for (let i = 0; i <= path.length; i++) dots.append(el('span', i === path.length ? 'on' : ''));
-        wrap.append(dots);
-      }
     }
     if (path.length || answer) {
       const foot = el('div', 'g-foot');
-      if (answer) foot.append(btn('g-btn', t.again, () => answer && show(answer)));
-      if (answer || !list)
-        foot.append(
-          btn('g-btn', t.back, () => {
-            if (answer) answer = null;
-            else path.pop();
-            draw();
-          }),
-        );
-      foot.append(btn('g-btn', t.reset, reset));
+      if (answer) foot.append(btn('g-btn primary', t.again, () => answer && show(answer)));
+      foot.append(
+        btn('g-btn', t.back, () => {
+          if (answer) answer = null;
+          else path.pop();
+          draw();
+        }),
+      );
+      foot.append(
+        btn('g-btn', t.reset, () => {
+          answer = null;
+          path.length = 0;
+          page.querySelectorAll('.vcard.hit').forEach((c) => c.classList.remove('hit'));
+          draw();
+        }),
+      );
       wrap.append(foot);
     }
   };
 
-  /* one <select> per question; each choice opens the next */
-  const selects = (wrap: HTMLElement) => {
-    wrap.append(el('div', 'g-q', tree.q));
-    const row = el('div', 'g-selects');
-    const chain: (Guide | GuideOpt)[] = [tree, ...path];
-    chain.forEach((n, level) => {
-      if (level) row.append(el('span', 'g-sep', '›'));
-      const sel = el('select', 'g-select');
-      sel.setAttribute('aria-label', n.q || '');
-      const first = el('option', '', level ? n.q || t.pick : t.pick);
-      first.value = '';
-      sel.append(first);
-      (n.options || []).forEach((o, i) => {
-        const op = el('option', '', o.label);
-        op.value = String(i);
-        sel.append(op);
-      });
-      const chosen = level < path.length ? path[level] : answer && level === path.length ? answer : null;
-      sel.value = chosen ? String((n.options || []).indexOf(chosen)) : '';
-      sel.addEventListener('change', () => {
-        const o = (n.options || [])[Number(sel.value)];
-        path.length = level;
-        answer = null;
-        if (!o) return draw();
-        choose(o);
-      });
-      row.append(sel);
-    });
-    wrap.append(row);
-    if (answer) {
-      const res = el('div', 'g-result');
-      res.append(el('span', 'g-found', t.found));
-      titles(answer).forEach((x) => res.append(el('span', 'g-card', x)));
-      res.append(btn('g-btn', t.again, () => answer && show(answer)));
-      res.append(btn('g-btn', t.reset, reset));
-      wrap.append(res);
-    }
-  };
-
   const draw = () => {
-    const style = getStyle();
-    box.dataset.v = style;
-    box.replaceChildren(switcher());
-    if (style === 'dropdown') {
-      const wrap = el('div', 'g-body');
-      selects(wrap);
-      box.append(wrap);
-      return;
-    }
-    if (style === 'float') {
-      /* a button that stays in the corner; the panel opens above it. In split view the left panel's
-         button sits in the left half. */
-      box.classList.toggle('in-left', !!box.closest('[data-pane="L"]'));
-      const fab = btn('g-fab', open ? t.close : t.open, () => {
-        open = !open;
-        draw();
-      });
-      fab.setAttribute('aria-expanded', String(open));
-      box.append(fab);
-      if (!open) return;
+    const inPage = el('div', 'g-body');
+    steps(inPage, false);
+    box.replaceChildren(inPage);
+
+    float.replaceChildren();
+    float.classList.toggle('open', open);
+    if (open) {
       const panel = el('div', 'g-panel');
-      steps(panel, style);
-      box.append(panel);
-      return;
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-label', t.open);
+      steps(panel, true);
+      float.append(panel);
     }
-    const wrap = el('div', 'g-body');
-    steps(wrap, style);
-    box.append(wrap);
+    const fab = btn('g-fab', '', () => {
+      open = !open;
+      draw();
+      if (open) float.querySelector<HTMLElement>('.g-opt, .g-btn')?.focus({ preventScroll: true });
+    });
+    fab.setAttribute('aria-expanded', String(open));
+    fab.append(ico(open ? I_X : I_COMPASS, 'g-fab-icon'));
+    const ft = el('span', 'g-fab-text');
+    ft.append(el('span', 'g-fab-title', open ? t.close : t.open));
+    ft.append(el('span', 'g-fab-sub', answer ? '✓ ' + answer.label : path.length ? t.step + ' ' + (path.length + 1) : t.openSub));
+    fab.append(ft);
+    float.append(fab);
   };
   draw();
-  addEventListener('guide-style', draw);
-  return () => removeEventListener('guide-style', draw);
+
+  /* hide the floating button while the guide in the page is visible (unless its panel is open) */
+  const io = new IntersectionObserver(([e]) => float.classList.toggle('away', e.isIntersecting));
+  io.observe(box);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && open) {
+      open = false;
+      draw();
+    }
+  };
+  addEventListener('keydown', onKey);
+  return () => {
+    io.disconnect();
+    removeEventListener('keydown', onKey);
+    float.remove();
+  };
 }

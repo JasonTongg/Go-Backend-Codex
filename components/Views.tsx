@@ -245,11 +245,9 @@ export function DocPage({
       found: t.gFound,
       again: t.gAgain,
       step: t.gStep,
-      pick: t.gPick,
       open: t.gOpen,
+      openSub: t.gOpenSub,
       close: t.gClose,
-      styleLabel: t.gStyleLabel,
-      styles: t.gStyles,
     };
     const stops = [...page.querySelectorAll<HTMLElement>('.guide')].map((g) => mountGuide(g, page, text));
     return () => stops.forEach((s) => s());
