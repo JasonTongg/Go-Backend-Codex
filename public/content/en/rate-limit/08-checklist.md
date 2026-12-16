@@ -111,3 +111,5 @@ Tick everything before going to production.
 1. 429s and limiter errors are visible on a dashboard.
 2. There is a way to unblock one user by hand (`Del` the key, or `limiter.Reset`).
 3. The Redis server's system clock is synced correctly.
+
+A card version, with several ways to write each pattern and a recommendation of which to use, is in the [Cheat Sheet](#rate-limit--cheat-sheet).

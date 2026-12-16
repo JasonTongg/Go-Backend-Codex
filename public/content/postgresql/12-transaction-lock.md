@@ -172,7 +172,7 @@ Worker A dan Worker B menjalankan query di atas **di saat yang sama**:
 
 Worker B menerima job 2. Job 3 tetap `pending` dan menunggu worker berikutnya. Kalau tidak ada job lagi, query mengembalikan 0 baris, artinya worker boleh istirahat sebentar lalu mencoba lagi.
 
-**Kalau `SKIP LOCKED` tidak ditulis:** Worker B melihat id 1 sedang dikunci, lalu **menunggu** sampai Worker A selesai. Worker jadi antre satu per satu, padahal job 2 dan 3 menganggur. Setelah menunggu pun, Worker B bisa pulang tanpa job, karena id 1 ternyata sudah bukan `pending` lagi.
+**Kalau `SKIP LOCKED` tidak ditulis:** Worker B melihat id 1 sedang dikunci, lalu **menunggu** sampai Worker A selesai. Worker jadi antre satu per satu, padahal job 2 dan 3 menganggur. Setelah Worker A commit, PostgreSQL memeriksa ulang id 1. Karena id 1 sudah bukan `pending`, baris itu dilewati dan Worker B tetap mendapat job 2. Jadi hasilnya benar, tapi Worker B membuang waktu menunggu. Dalam percobaan dengan Worker A yang commit setelah 2 detik, Worker B tertahan sekitar 1,5 detik sebelum mendapat job 2.
 
 **Kalau `RETURNING` tidak ditulis:** `UPDATE` hanya melaporkan "1 baris berubah". Worker tidak tahu **job mana** yang dia dapat, karena id-nya dipilih di dalam subquery. Dia harus menebak dengan `SELECT` lagi, dan di antara dua query itu worker lain bisa ikut mengubah data.
 

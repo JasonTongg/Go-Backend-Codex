@@ -111,3 +111,5 @@ Centang semua sebelum dipakai di produksi.
 1. Jumlah 429 dan error limiter terlihat di dashboard.
 2. Ada cara membuka blokir satu user secara manual (`Del` key, atau `limiter.Reset`).
 3. Jam sistem server Redis tersinkron dengan benar.
+
+Versi kartu, dengan beberapa cara menulis setiap pola dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#rate-limit--cheat-sheet).

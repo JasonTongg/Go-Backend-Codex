@@ -1,6 +1,6 @@
-A quick-lookup summary of GORM syntax. Each section shows several syntax versions for the same job as cards, so they are easy to compare. **Hover over a card (or tap it on a phone) to see what it is for.** Cards marked ★ with a coloured border are the recommended version. The full explanation is in each chapter.
+A quick-lookup summary of GORM syntax. Each section shows several syntax versions for the same job as cards, so they are easy to compare. **Click a card to open its code and explanation in a large view.** With a mouse, hover over a card to peek at the explanation. Cards marked ★ with a coloured border are the recommended version. The full explanation is in each chapter.
 
-All SQL on this page comes from GORM v1.31 DryRun with the MySQL driver.
+All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/driver/postgres`), recorded while the queries ran on PostgreSQL 16. GORM turns every `?` you write into a PostgreSQL placeholder `$1`, `$2`, and so on. `LIMIT` and `OFFSET` numbers are sent as placeholders too.
 
 ## Models used
 
@@ -42,7 +42,7 @@ type CompanyTotal struct {
 }
 ```
 
-Because `User` has `DeletedAt`, GORM automatically adds `AND users.deleted_at IS NULL` to every SELECT, UPDATE, and DELETE. To keep things short, that part is left out of the SQL comments below. Quote characters around table and column names are also left out.
+Because `User` has `DeletedAt`, GORM automatically adds `AND users.deleted_at IS NULL` to every SELECT, UPDATE, and DELETE. To keep things short, that part is left out of the SQL comments below. The double quotes around table and column names (GORM writes `"users"."id"`) are also left out, except in the Joins part, where they matter.
 
 ## Create (INSERT)
 
@@ -72,12 +72,12 @@ Because `User` has `DeletedAt`, GORM automatically adds `AND users.deleted_at IS
 
 `Create` builds one INSERT from every struct field. Zero-value fields (such as `Age` 0) are still sent as 0, not as the database DEFAULT.
 
-- Pass a **pointer** (`&user`) so GORM can write back `user.ID` (auto increment), `CreatedAt`, and `UpdatedAt`.
+- Pass a **pointer** (`&user`) so GORM can write back `user.ID` (from `RETURNING id`), `CreatedAt`, and `UpdatedAt`.
 - `BeforeCreate`/`AfterCreate` hooks on the model run too.
 
 **Use it when:** saving one row from a form or API request. This is the standard way.
 
-**Watch out:** if the email already exists (UNIQUE), you get a `Duplicate entry` error. Check `err`; do not assume it worked.
+**Watch out:** if the email already exists (UNIQUE), you get the error `duplicate key value violates unique constraint "idx_users_email" (SQLSTATE 23505)`. Check `err`; do not assume it worked.
 
 ```go
 user := User{Name: name, Email: email, Age: age}
@@ -86,7 +86,8 @@ err := db.Create(&user).Error
 //   created_at,updated_at,deleted_at)
 // VALUES ('Andi','andi@mail.com',25,false,NULL,
 //   '2026-12-16 10:00:00','2026-12-16 10:00:00',NULL)
-// afterwards user.ID is filled in, here 1
+// RETURNING id
+// user.ID is filled from RETURNING id, here 1
 ```
 
 #### Many rows at once ★
@@ -104,6 +105,7 @@ err := db.Create(&users).Error
 //   ('Budi','budi@mail.com',30,...),
 //   ('Cici','cici@mail.com',22,...),
 //   ('Dodi','dodi@mail.com',28,...)
+// RETURNING id
 // afterwards the IDs are filled in: users[0].ID = 2,
 // users[1].ID = 3, users[2].ID = 4
 ```
@@ -115,15 +117,15 @@ Like "Many rows at once", but the slice is cut every `n` rows and each piece is 
 - All batches run inside **one transaction**. If batch 2 fails, batch 1 is rolled back too, so no half-imported data is left.
 - Common values for `n`: 100 to 1000.
 
-**Use it when:** importing thousands of rows (CSV, sync). One giant query can be rejected by MySQL because of `max_allowed_packet`, or exceed the driver's limit on `?` placeholders.
+**Use it when:** importing thousands of rows (CSV, sync). One INSERT in PostgreSQL can have at most 65535 placeholders. With 8 columns per row, 9000 rows (72000 placeholders) in one INSERT are rejected with `extended protocol limited to 65535 parameters`.
 
 ```go
 // n = 2, users = 3 rows (Budi, Cici, Dodi)
 err := db.CreateInBatches(&users, n).Error
 // INSERT INTO users (...) VALUES
-//   ('Budi',...),('Cici',...)
+//   ('Budi',...),('Cici',...) RETURNING id
 // INSERT INTO users (...) VALUES
-//   ('Dodi',...)
+//   ('Dodi',...) RETURNING id
 ```
 
 #### Only some columns
@@ -140,8 +142,9 @@ err := db.Select("Name", "Email").Create(&user).Error
 // INSERT INTO users (name,email,created_at,updated_at)
 // VALUES ('Andi','andi@mail.com',
 //   '2026-12-16 10:00:00','2026-12-16 10:00:00')
+// RETURNING id
 // age (25) is not sent: the age column
-// uses the database DEFAULT
+// uses the database DEFAULT (no DEFAULT: NULL)
 ```
 
 #### All except some columns
@@ -160,6 +163,7 @@ err := db.Omit("Age").Create(&user).Error
 //   created_at,updated_at,deleted_at)
 // VALUES ('Andi','andi@mail.com',false,NULL,
 //   '2026-12-16 10:00:00','2026-12-16 10:00:00',NULL)
+// RETURNING id
 ```
 
 #### From a map
@@ -169,7 +173,7 @@ The data comes from a `map[string]any`. The keys are **column names**. `Model(&U
 Differences from a struct:
 
 - `created_at` and `updated_at` are **not** filled automatically. Add them to the map yourself if needed.
-- The ID is not written back and hooks do not run.
+- Hooks do not run. The new ID from `RETURNING id` is put into the map under the key `"id"`, so keep the map in a variable if you need that ID.
 
 **Use it when:** the table has no struct, such as a many-to-many join table, or the columns are only known at run time.
 
@@ -179,7 +183,7 @@ err := db.Model(&User{}).Create(map[string]any{
 	"email": email,
 }).Error
 // INSERT INTO users (email,name)
-// VALUES ('andi@mail.com','Andi')
+// VALUES ('andi@mail.com','Andi') RETURNING id
 // created_at and updated_at are not filled in
 ```
 
@@ -195,7 +199,7 @@ Example: `andi@mail.com` does not exist yet → INSERT with that email and the n
 
 **Use it when:** "get it if it exists, create it if not", such as tags, categories, or users from a Google login.
 
-**Watch out:** these are two separate queries. Two concurrent requests can both miss and both INSERT. A UNIQUE column rejects the second one (an error), so still check `err`.
+**Watch out:** these are two separate queries. Two concurrent requests can both miss and both INSERT. A UNIQUE column rejects the second one with `duplicate key value violates unique constraint`, so still check `err`.
 
 ```go
 var user User
@@ -207,6 +211,7 @@ err := db.Where(User{Email: email}).
 //    ORDER BY users.id LIMIT 1
 // 2a. not found: INSERT INTO users (name,email,age,...)
 //     VALUES ('Andi','andi@mail.com',0,...)
+//     RETURNING id
 //     name from Attrs, email from Where
 // 2b. found: no more queries,
 //     user holds the existing row from the database
@@ -236,18 +241,20 @@ err := db.Where(User{Email: email}).
 //     WHERE users.email = 'andi@mail.com' AND id = 1
 // 2b. not found: INSERT INTO users (name,email,...)
 //     VALUES ('Andi','andi@mail.com',...)
+//     RETURNING id
 ```
 
 #### Upsert
 
-One INSERT with `ON DUPLICATE KEY UPDATE` added. The database itself decides whether to insert or update.
+One INSERT with `ON CONFLICT (email) DO UPDATE` added. The database itself decides whether to insert or update.
 
-- `Columns`: the UNIQUE column checked for a clash (MySQL does not put it in the SQL, but PostgreSQL uses it for `ON CONFLICT (email)`).
-- `DoUpdates`: the columns updated on a clash. `AssignmentColumns` takes their values from the data you just sent.
+- `Columns`: the UNIQUE column checked for a clash, which becomes `ON CONFLICT (email)`. In PostgreSQL this part is **required**: without `Columns` the query is rejected with `ON CONFLICT DO UPDATE requires inference specification or constraint name`.
+- `DoUpdates`: the columns updated on a clash. `AssignmentColumns` takes their values from the data you just sent (`excluded.name`, `excluded.age`).
+- `RETURNING id` fills `user.ID`, both for a new row and for an existing row that was updated.
 
 **Use it when:** syncing or re-importing data that may already exist. Safe under concurrent calls because it is a single query.
 
-**Watch out:** the column must really be UNIQUE/PRIMARY KEY in the database. Without that, MySQL silently inserts duplicates. Details in the Clause chapter.
+**Watch out:** the columns in `Columns` must have a UNIQUE or PRIMARY KEY index. Otherwise PostgreSQL rejects the query with `there is no unique or exclusion constraint matching the ON CONFLICT specification`. An upsert that ends as an UPDATE still uses up one number from the id sequence, so the next new row's id can skip ahead. Details in the Clause chapter.
 
 ```go
 user := User{Name: name, Email: email, Age: age}
@@ -257,8 +264,9 @@ err := db.Clauses(clause.OnConflict{
 }).Create(&user).Error
 // INSERT INTO users (name,email,age,...)
 // VALUES ('Andi','andi@mail.com',25,...)
-// ON DUPLICATE KEY UPDATE
-//   name=VALUES(name),age=VALUES(age)
+// ON CONFLICT (email) DO UPDATE SET
+//   name=excluded.name,age=excluded.age
+// RETURNING id
 // andi@mail.com does not exist yet: a new row is created
 // it already exists: that row is updated,
 // name becomes Andi and age becomes 25
@@ -270,16 +278,16 @@ err := db.Clauses(clause.OnConflict{
 
 | id | name | email | age | active | created_at |
 |---|---|---|---|---|---|
-| 1 | Andi | andi@mail.com | 25 | false | 2026-12-16 10:00:00 |
-| 2 | Budi | budi@mail.com | 30 | false | 2026-12-16 10:00:00 |
-| 3 | Cici | cici@mail.com | 22 | false | 2026-12-16 10:00:00 |
-| 4 | Dodi | dodi@mail.com | 28 | false | 2026-12-16 10:00:00 |
+| 1 | Andi | andi@mail.com | 25 | false | 2026-12-16 10:00:00+00 |
+| 2 | Budi | budi@mail.com | 30 | false | 2026-12-16 10:00:00+00 |
+| 3 | Cici | cici@mail.com | 22 | false | 2026-12-16 10:00:00+00 |
+| 4 | Dodi | dodi@mail.com | 28 | false | 2026-12-16 10:00:00+00 |
 
-`id` comes from auto increment. `updated_at` equals `created_at`, and `company_id` and `deleted_at` are NULL. `active` is false because the struct did not set it (the zero value of `bool`).
+`id` comes from the PostgreSQL sequence (`users_id_seq`). `updated_at` equals `created_at`, and `company_id` and `deleted_at` are NULL. `active` is false because the struct did not set it (the zero value of `bool`).
 
 **Recommendation:** use "One row" or "Many rows at once". For "create if missing" that can be called concurrently, use upsert instead of `FirstOrCreate`.
 
-If the struct has a filled relation (for example `user.Company.Name`), `Create` saves the relation first: `INSERT INTO companies (name) VALUES (...) ON DUPLICATE KEY UPDATE id=id`, then fills `company_id` on the user. Use `Omit("Company")` if you do not want that.
+If the struct has a filled relation (for example `user.Company.Name`), `Create` saves the relation first: `INSERT INTO companies (name) VALUES (...) ON CONFLICT DO NOTHING RETURNING id`, then fills `company_id` on the user with that id. Watch out: if a company with that name already exists, `DO NOTHING` returns no id, so `company_id` becomes 0 and the user INSERT fails with `violates foreign key constraint "fk_users_company"`. For an existing company, set `CompanyID` yourself and use `Omit("Company")`.
 
 ## Get one row
 
@@ -291,7 +299,7 @@ If the struct has a filled relation (for example `user.Company.Name`), `Create` 
 
 #### By id ★
 
-`First(&user, id)` looks up by primary key. A number as the second argument becomes `WHERE users.id = ?` automatically.
+`First(&user, id)` looks up by primary key. A number as the second argument becomes `WHERE users.id = $1` automatically.
 
 - `First` always adds `ORDER BY` primary key and `LIMIT 1`.
 - If nothing is found, `err` holds `gorm.ErrRecordNotFound`.
@@ -302,8 +310,8 @@ If the struct has a filled relation (for example `user.Company.Name`), `Create` 
 
 ```go
 err := db.First(&user, id).Error
-// SELECT * FROM users WHERE users.id = ?
-//   ORDER BY users.id LIMIT 1
+// SELECT * FROM users WHERE users.id = $1
+//   ORDER BY users.id LIMIT $2
 ```
 
 #### With a condition ★
@@ -317,8 +325,8 @@ err := db.First(&user, id).Error
 
 ```go
 err := db.Where("email = ?", email).First(&user).Error
-// SELECT * FROM users WHERE email = ?
-//   ORDER BY users.id LIMIT 1
+// SELECT * FROM users WHERE email = $1
+//   ORDER BY users.id LIMIT $2
 ```
 
 #### Condition inside First
@@ -331,8 +339,8 @@ The condition is written directly as an argument to `First`. The SQL is exactly 
 
 ```go
 err := db.First(&user, "email = ?", email).Error
-// SELECT * FROM users WHERE email = ?
-//   ORDER BY users.id LIMIT 1
+// SELECT * FROM users WHERE email = $1
+//   ORDER BY users.id LIMIT $2
 ```
 
 #### Without ORDER BY
@@ -345,7 +353,7 @@ err := db.First(&user, "email = ?", email).Error
 
 ```go
 err := db.Where("email = ?", email).Take(&user).Error
-// SELECT * FROM users WHERE email = ? LIMIT 1
+// SELECT * FROM users WHERE email = $1 LIMIT $2
 ```
 
 #### The last row
@@ -359,7 +367,7 @@ err := db.Where("email = ?", email).Take(&user).Error
 ```go
 err := db.Last(&user).Error
 // SELECT * FROM users
-//   ORDER BY users.id DESC LIMIT 1
+//   ORDER BY users.id DESC LIMIT $1
 ```
 
 </div>
@@ -391,7 +399,7 @@ The condition is written like normal SQL. Each `?` is replaced by the next argum
 err := db.Where("age >= ? AND active = ?", minAge, true).
 	Find(&users).Error
 // SELECT * FROM users
-//   WHERE (age >= ? AND active = ?)
+//   WHERE (age >= $1 AND active = $2)
 ```
 
 #### Struct
@@ -407,7 +415,7 @@ GORM turns every filled field into `column = ?`, joined with AND.
 
 ```go
 err := db.Where(&User{Name: name, Age: 0}).Find(&users).Error
-// SELECT * FROM users WHERE users.name = ?
+// SELECT * FROM users WHERE users.name = $1
 // age = 0 is gone from the WHERE
 ```
 
@@ -424,12 +432,12 @@ Every key becomes `column = ?`, joined with AND. Unlike a struct, **every** key 
 err := db.Where(map[string]any{"name": name, "age": 0}).
 	Find(&users).Error
 // SELECT * FROM users
-//   WHERE (users.age = ? AND users.name = ?)
+//   WHERE (users.age = $1 AND users.name = $2)
 ```
 
 #### IN
 
-A slice in the `?` position is turned into a `(?,?,?)` list of the right length.
+A slice in the `?` position is turned into a `($1,$2,$3)` list of the right length.
 
 **Use it when:** fetching many rows by a list of ids, such as ids from `?ids=1,2,3` or from another query.
 
@@ -437,7 +445,7 @@ A slice in the `?` position is turned into a `(?,?,?)` list of the right length.
 
 ```go
 err := db.Where("id IN ?", ids).Find(&users).Error
-// SELECT * FROM users WHERE id IN (?,?,?)
+// SELECT * FROM users WHERE id IN ($1,$2,$3)
 ```
 
 #### List of primary keys
@@ -450,23 +458,26 @@ The id slice is passed straight as `Find`'s second argument. GORM knows it is th
 
 ```go
 err := db.Find(&users, ids).Error
-// SELECT * FROM users WHERE users.id IN (?,?,?)
+// SELECT * FROM users WHERE users.id IN ($1,$2,$3)
 ```
 
-#### LIKE
+#### ILIKE / LIKE
 
-`LIKE` matches text containing a pattern. `%` means "any text", so `"%an%"` matches Andi, Dani, and Hanna.
+Matches text against a pattern. `%` means "any text".
 
+- In PostgreSQL `LIKE` is case-sensitive: `"%an%"` matches Dani and Hanna but **not** Andi. `ILIKE` ignores case, so Andi is included.
 - The `%` goes in the **value** (`"%"+kw+"%"`), not in the SQL string. The value still goes through `?`, so it is safe.
-- `kw+"%"` (prefix only) can still use an index. `"%"+kw+"%"` always reads the whole table.
+- `"%"+kw+"%"` always reads the whole table. A prefix search (`kw+"%"`) can only use an index if the index is built with `varchar_pattern_ops` (or the database uses the `C` collation).
 
-**Use it when:** a search box for names or titles.
+**Use it when:** a search box for names or titles. Usually with `ILIKE`, because users do not care about upper or lower case.
 
 **Watch out:** if the user types `%` or `_`, those characters act as wildcards too.
 
 ```go
-err := db.Where("name LIKE ?", "%"+kw+"%").Find(&users).Error
-// SELECT * FROM users WHERE name LIKE ?
+err := db.Where("name ILIKE ?", "%"+kw+"%").Find(&users).Error
+// SELECT * FROM users WHERE name ILIKE $1
+// kw = "an": Andi, Dani, Hanna
+// with LIKE: Dani, Hanna (not Andi)
 ```
 
 #### OR
@@ -481,7 +492,7 @@ err := db.Where("name LIKE ?", "%"+kw+"%").Find(&users).Error
 err := db.Where("active = ?", false).
 	Or("age < ?", minAge).Find(&users).Error
 // SELECT * FROM users
-//   WHERE (active = ? OR age < ?)
+//   WHERE (active = $1 OR age < $2)
 ```
 
 #### NOT
@@ -496,7 +507,7 @@ err := db.Where("active = ?", false).
 
 ```go
 err := db.Not("active = ?", true).Find(&users).Error
-// SELECT * FROM users WHERE NOT active = ?
+// SELECT * FROM users WHERE NOT active = $1
 ```
 
 #### Parentheses: AND (... OR ...)
@@ -504,7 +515,7 @@ err := db.Not("active = ?", true).Find(&users).Error
 A `db.Where(...).Or(...)` placed inside another `Where` becomes one group in parentheses.
 
 - The group in parentheses is evaluated first, then joined with AND to the outer conditions.
-- Result: `active = ? AND (age < ? OR name LIKE ?)`.
+- Result: `active = $1 AND (age < $2 OR name LIKE $3)`.
 
 **Use it when:** there is a required condition plus several optional ones, such as "must be active, and (name matches or email matches)".
 
@@ -515,8 +526,8 @@ err := db.Where("active = ?", true).
 	Where(db.Where("age < ?", minAge).
 		Or("name LIKE ?", "%"+kw+"%")).
 	Find(&users).Error
-// SELECT * FROM users WHERE active = ?
-//   AND (age < ? OR name LIKE ?)
+// SELECT * FROM users WHERE active = $1
+//   AND (age < $2 OR name LIKE $3)
 ```
 
 #### Optional filters ★
@@ -534,7 +545,7 @@ if name != "" {
 	q = q.Where("name = ?", name)
 }
 err := q.Where("age >= ?", minAge).Find(&users).Error
-// SELECT * FROM users WHERE name = ? AND age >= ?
+// SELECT * FROM users WHERE name = $1 AND age >= $2
 ```
 
 </div>
@@ -566,7 +577,7 @@ err := db.Select("id", "name").Find(&users).Error
 
 GORM looks at the fields of `UserView` (`ID`, `Name`) and automatically fetches only those columns.
 
-- `Model(&User{})` is **required**: the table comes from the model. Without `Model`, GORM looks for a `user_views` table and fails.
+- `Model(&User{})` is **required**: the table comes from the model. Without `Model`, GORM looks for a `user_views` table and fails with `relation "user_views" does not exist`.
 - `Where`, `Order`, and `Limit` chain as usual.
 
 **Use it when:** API responses. The columns sent out are clear from the type, and sensitive columns (passwords) can never be fetched by accident.
@@ -632,7 +643,7 @@ err := db.Order("created_at DESC").Order("id DESC").
 	Find(&users).Error
 // page 2, size 3:
 // SELECT * FROM users ORDER BY created_at DESC,id DESC
-//   LIMIT 3 OFFSET 3
+//   LIMIT $1 OFFSET $2 ($1 = 3, $2 = 3)
 ```
 
 #### Keyset (cursor)
@@ -649,8 +660,8 @@ Instead of skipping N rows, it continues from the last id already seen: `WHERE i
 ```go
 err := db.Where("id < ?", lastID).Order("id DESC").
 	Limit(size).Find(&users).Error
-// SELECT * FROM users WHERE id < ?
-//   ORDER BY id DESC LIMIT 3
+// SELECT * FROM users WHERE id < $1
+//   ORDER BY id DESC LIMIT $2
 ```
 
 </div>
@@ -679,7 +690,7 @@ err := db.Where("id < ?", lastID).Order("id DESC").
 ```go
 err := db.Model(&User{}).Where("age >= ?", minAge).
 	Count(&total).Error
-// SELECT count(*) FROM users WHERE age >= ?
+// SELECT count(*) FROM users WHERE age >= $1
 ```
 
 #### GROUP BY into a struct ★
@@ -691,7 +702,7 @@ err := db.Model(&User{}).Where("age >= ?", minAge).
 
 **Use it when:** reports such as users per company, revenue per month, or the average score per class.
 
-**Watch out:** if an alias does not match a field name, that field silently stays 0 (no error).
+**Watch out:** if an alias does not match a field name, that field silently stays 0 (no error). PostgreSQL also rejects a `Select` column that is neither in `Group` nor an aggregate: `column "users.name" must appear in the GROUP BY clause or be used in an aggregate function`. Users without a company (`company_id` NULL) form their own group, with `CompanyID` 0.
 
 ```go
 err := db.Model(&User{}).
@@ -700,7 +711,7 @@ err := db.Model(&User{}).
 	Having("COUNT(*) > ?", 0).
 	Scan(&totals).Error
 // SELECT company_id, COUNT(*) AS total FROM users
-//   GROUP BY company_id HAVING COUNT(*) > ?
+//   GROUP BY company_id HAVING COUNT(*) > $1
 ```
 
 </div>
@@ -747,28 +758,30 @@ err := db.Preload("Orders", "total > ?", minTotal).
 	Find(&users).Error
 // SELECT * FROM users
 // SELECT * FROM orders
-//   WHERE orders.user_id IN (...) AND total > ?
+//   WHERE orders.user_id IN ($1,...)
+//   AND total > $6
+// (5 users: $1-$5 = user ids, $6 = minTotal)
 ```
 
 #### Joins ★
 
-`Joins("Company")` builds one query with a `LEFT JOIN`. The company columns come back with aliases `Company__id`, `Company__name`, and GORM fills them into `user.Company`.
+`Joins("Company")` builds one query with a `LEFT JOIN`. The company columns come back with aliases `"Company__id"`, `"Company__name"`, and GORM fills them into `user.Company`.
 
-- The table alias is the field name (`Company`), so in `Where` you write `Company.name`, not `companies.name`.
+- The table alias is the field name, and GORM writes it in quotes: `"Company"`. In PostgreSQL a quoted name is case-sensitive, so in `Where` write `"Company".name` (use a Go backtick string). Unquoted, `Company.name` is read as `company.name` and fails with `missing FROM-clause entry for table "company"`.
 - LEFT JOIN: users without a company are still returned, with an empty `Company`.
 
-**Use it when:** belongs-to or has-one relations, especially when you filter or sort by a relation column (`Order("Company.name")`).
+**Use it when:** belongs-to or has-one relations, especially when you filter or sort by a relation column (for example sorting by `"Company".name`).
 
 **Watch out:** do not use it for has-many (`Joins("Orders")`). In GORM v1.31 that makes the program panic while filling the result. Use `Preload` for many relations.
 
 ```go
 err := db.Joins("Company").
-	Where("Company.name = ?", companyName).
+	Where(`"Company".name = ?`, companyName).
 	Find(&users).Error
-// SELECT users.id,..., Company.id AS Company__id, ...
-// FROM users LEFT JOIN companies Company
-//   ON users.company_id = Company.id
-// WHERE Company.name = ?
+// SELECT users.id,..., "Company".id AS "Company__id", ...
+// FROM users LEFT JOIN companies "Company"
+//   ON users.company_id = "Company".id
+// WHERE "Company".name = $1
 ```
 
 #### InnerJoins
@@ -781,8 +794,8 @@ Same as `Joins("Company")`, but with `INNER JOIN`: only rows that have a match i
 
 ```go
 err := db.InnerJoins("Company").Find(&users).Error
-// ... FROM users INNER JOIN companies Company
-//   ON users.company_id = Company.id
+// ... FROM users INNER JOIN companies "Company"
+//   ON users.company_id = "Company".id
 ```
 
 #### Manual JOIN
@@ -799,7 +812,7 @@ err := db.Joins("JOIN companies ON companies.id = users.company_id").
 	Find(&users).Error
 // SELECT users.id,... FROM users
 //   JOIN companies ON companies.id = users.company_id
-//   WHERE companies.name = ?
+//   WHERE companies.name = $1
 ```
 
 </div>
@@ -819,18 +832,18 @@ err := db.Joins("JOIN companies ON companies.id = users.company_id").
 `Save` sends **every** struct field as an UPDATE, including zero values and `created_at`.
 
 - If `user.ID` = 0, `Save` becomes an INSERT.
-- If the id is set but the row does not exist, the UPDATE hits 0 rows and GORM then runs an INSERT automatically (upsert).
+- If the id is set but the row does not exist, the UPDATE hits 0 rows and GORM then runs `INSERT ... ON CONFLICT (id) DO UPDATE` automatically (upsert).
 
 **Use it when:** the struct was just loaded from the database (`First`), a few fields were changed, and it is saved again.
 
-**Watch out:** do not fill a struct straight from a request and `Save` it. Fields the client did not send become empty, and `created_at` is overwritten with `0000-00-00`.
+**Watch out:** do not fill a struct straight from a request and `Save` it. Fields the client did not send become empty, and `created_at` is overwritten with `0001-01-01 00:00:00+00` (the zero `time.Time`).
 
 ```go
 user.Age = age
 err := db.Save(&user).Error
-// UPDATE users SET name=?,email=?,age=?,active=?,
-// company_id=?,created_at=?,updated_at=?,
-// deleted_at=? WHERE id = ?
+// UPDATE users SET name=$1,email=$2,age=$3,active=$4,
+// company_id=$5,created_at=$6,updated_at=$7,
+// deleted_at=$8 WHERE id = $9
 ```
 
 #### One column ★
@@ -845,7 +858,7 @@ err := db.Save(&user).Error
 
 ```go
 err := db.Model(&user).Update("name", name).Error
-// UPDATE users SET name=?,updated_at=? WHERE id = ?
+// UPDATE users SET name=$1,updated_at=$2 WHERE id = $3
 ```
 
 #### Several columns from a struct
@@ -859,7 +872,7 @@ err := db.Model(&user).Update("name", name).Error
 ```go
 err := db.Model(&user).
 	Updates(User{Name: name, Age: 0}).Error
-// UPDATE users SET name=?,updated_at=? WHERE id = ?
+// UPDATE users SET name=$1,updated_at=$2 WHERE id = $3
 // age is not changed
 ```
 
@@ -878,8 +891,8 @@ err := db.Model(&user).
 ```go
 err := db.Model(&user).
 	Updates(map[string]any{"name": name, "age": 0}).Error
-// UPDATE users SET age=?,name=?,updated_at=?
-//   WHERE id = ?
+// UPDATE users SET age=$1,name=$2,updated_at=$3
+//   WHERE id = $4
 ```
 
 #### Struct + Select
@@ -893,8 +906,8 @@ err := db.Model(&user).
 ```go
 err := db.Model(&user).Select("name", "age").
 	Updates(User{Name: name, Age: 0}).Error
-// UPDATE users SET name=?,age=?,updated_at=?
-//   WHERE id = ?
+// UPDATE users SET name=$1,age=$2,updated_at=$3
+//   WHERE id = $4
 ```
 
 #### By condition ★
@@ -911,7 +924,7 @@ err := db.Model(&user).Select("name", "age").
 ```go
 err := db.Model(&User{}).Where("id = ?", id).
 	Update("name", name).Error
-// UPDATE users SET name=?,updated_at=? WHERE id = ?
+// UPDATE users SET name=$1,updated_at=$2 WHERE id = $3
 ```
 
 #### Compute in the database ★
@@ -928,8 +941,8 @@ err := db.Model(&User{}).Where("id = ?", id).
 ```go
 err := db.Model(&user).
 	Update("age", gorm.Expr("age + ?", 1)).Error
-// UPDATE users SET age=age + 1,updated_at=?
-//   WHERE id = ?
+// UPDATE users SET age=age + $1,updated_at=$2
+//   WHERE id = $3
 ```
 
 #### Without updated_at
@@ -942,7 +955,7 @@ err := db.Model(&user).
 
 ```go
 err := db.Model(&user).UpdateColumn("age", age).Error
-// UPDATE users SET age=? WHERE id = ?
+// UPDATE users SET age=$1 WHERE id = $2
 ```
 
 </div>
@@ -966,12 +979,12 @@ Because the model has `DeletedAt`, `Delete` does not remove the row. GORM only s
 
 **Use it when:** deleting a row you loaded earlier, such as after checking it belongs to the logged-in user.
 
-**Watch out:** soft-deleted rows still occupy UNIQUE indexes. A user who signs up again with the same email gets a `Duplicate entry` error.
+**Watch out:** soft-deleted rows still occupy UNIQUE indexes. A user who signs up again with the same email gets the error `duplicate key value violates unique constraint "idx_users_email"`. In PostgreSQL a partial index fixes this: the tag `uniqueIndex:idx_users_email,where:deleted_at IS NULL` only locks emails that are not deleted.
 
 ```go
 err := db.Delete(&user).Error
-// UPDATE users SET deleted_at=?
-//   WHERE users.id = ? AND users.deleted_at IS NULL
+// UPDATE users SET deleted_at=$1
+//   WHERE users.id = $2 AND users.deleted_at IS NULL
 ```
 
 #### By id ★
@@ -984,9 +997,9 @@ err := db.Delete(&user).Error
 
 ```go
 err := db.Delete(&User{}, id).Error
-// UPDATE users SET deleted_at=? WHERE users.id = ?
+// UPDATE users SET deleted_at=$1 WHERE users.id = $2
 err = db.Delete(&User{}, ids).Error
-// ... WHERE users.id IN (?,?)
+// ... WHERE users.id IN ($2,$3)
 ```
 
 #### By condition
@@ -999,7 +1012,7 @@ err = db.Delete(&User{}, ids).Error
 
 ```go
 err := db.Where("active = ?", false).Delete(&User{}).Error
-// UPDATE users SET deleted_at=? WHERE active = ?
+// UPDATE users SET deleted_at=$1 WHERE active = $2
 ```
 
 #### Include deleted rows
@@ -1022,11 +1035,11 @@ err := db.Unscoped().Find(&users).Error
 
 **Use it when:** personal-data removal requests, a cron that cleans up old soft-deleted rows, or tables that do not need history.
 
-**Watch out:** if other tables have a foreign key to it (such as `orders.user_id`), the DELETE can fail or also delete the children (`ON DELETE CASCADE`), depending on the table definition.
+**Watch out:** if other tables have a foreign key to it (such as `orders.user_id`), the DELETE fails with `violates foreign key constraint "fk_users_orders" on table "orders"`, or also deletes the children if the FK is `ON DELETE CASCADE`.
 
 ```go
 err := db.Unscoped().Delete(&User{}, id).Error
-// DELETE FROM users WHERE users.id = ?
+// DELETE FROM users WHERE users.id = $1
 ```
 
 </div>
@@ -1045,7 +1058,7 @@ err := db.Unscoped().Delete(&User{}, id).Error
 
 `Raw` runs the SQL as it is, then `Scan` fills the result into a struct. Columns are matched by name (`name` → `Name`).
 
-- Values still go through `?`, so it is safe. A slice in a `?` also becomes `IN (...)`.
+- Values still go through `?`, so it is safe. GORM turns each `?` into `$1`, `$2`, and so on for PostgreSQL. A slice in a `?` also becomes `IN ($1,$2,...)`.
 - You can scan into one struct, a slice of structs, or `map[string]any`.
 
 **Use it when:** queries that are hard to write with GORM methods: CTEs (`WITH`), window functions, UNION, or tuned SQL.
@@ -1055,6 +1068,7 @@ err := db.Unscoped().Delete(&User{}, id).Error
 ```go
 err := db.Raw("SELECT id, name FROM users WHERE age > ?",
 	minAge).Scan(&views).Error
+// SELECT id, name FROM users WHERE age > $1
 ```
 
 #### Named parameters
@@ -1069,6 +1083,8 @@ Placeholders are written as `@name`, and values are passed with `sql.Named("name
 err := db.Raw("SELECT id, name FROM users WHERE name = @name OR email = @email",
 	sql.Named("name", name), sql.Named("email", email)).
 	Scan(&views).Error
+// SELECT id, name FROM users
+//   WHERE name = $1 OR email = $2
 ```
 
 #### INSERT / UPDATE / DELETE ★
@@ -1085,6 +1101,7 @@ err := db.Raw("SELECT id, name FROM users WHERE name = @name OR email = @email",
 ```go
 res := db.Exec("UPDATE users SET active = ? WHERE age < ?",
 	false, minAge)
+// UPDATE users SET active = $1 WHERE age < $2
 ```
 
 </div>
@@ -1109,7 +1126,7 @@ GORM opens a transaction, runs your function with `tx`, and then:
 
 **Use it when:** several queries that must all succeed or all be undone, such as checkout or a balance transfer.
 
-**Watch out:** every query inside must go through `tx`. Queries through `db` run outside the transaction and are not rolled back.
+**Watch out:** every query inside must go through `tx`. Queries through `db` run outside the transaction and are not rolled back. In PostgreSQL, once one query in `tx` fails, every later query is rejected with `current transaction is aborted, commands ignored until end of transaction block` until ROLLBACK, so `return err` right away.
 
 ```go
 err := db.Transaction(func(tx *gorm.DB) error {
@@ -1127,7 +1144,7 @@ err := db.Transaction(func(tx *gorm.DB) error {
 
 **Use it when:** the transaction is opened and closed in different places, such as opened in middleware and committed after the handler finishes.
 
-**Watch out:** if a `return` path forgets to call `Rollback`, the connection stays held and can exhaust the connection pool. Many people add `defer tx.Rollback()` right after `Begin`; calling it after `Commit` has no effect.
+**Watch out:** if a `return` path forgets to call `Rollback`, the connection stays held and can exhaust the connection pool. Many people add `defer tx.Rollback()` right after `Begin`; calling it after `Commit` undoes nothing; it only returns the error `transaction has already been committed or rolled back`, which you can ignore.
 
 ```go
 tx := db.Begin()

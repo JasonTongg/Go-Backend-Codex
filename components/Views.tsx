@@ -13,8 +13,43 @@ const num = (n: number) => String(n).padStart(2, '0');
 
 /* Where a view is shown: the whole window, or one panel of the split view. A panel scrolls on its own,
    so "go to the top" scrolls that panel, and a chapter drops its side table of contents to save room. */
-export type PaneInfo = { split: boolean; toTop: () => void };
-export const PaneCtx = createContext<PaneInfo>({ split: false, toTop: () => window.scrollTo(0, 0) });
+export type PaneInfo = { split: boolean; toTop: () => void; side: 'L' | 'R' };
+export const PaneCtx = createContext<PaneInfo>({ split: false, toTop: () => window.scrollTo(0, 0), side: 'L' });
+
+/* The reading position carried across a layout switch (split view on or off), so the chapter you were
+   reading reopens where you were instead of at the top: the block at the top of the screen and how far
+   it had scrolled past. Saved just before the switch, used once by the chapter that opens in that panel. */
+type Spot = { key: string; side: 'L' | 'R'; i: number; dy: number };
+let spot: Spot | null = null;
+/* The top edge of the visible text and how to scroll: a panel that scrolls on its own (below its bar),
+   otherwise the window (below the sticky site header) */
+function viewTop(md: HTMLElement) {
+  const pane = md.closest<HTMLElement>('[data-pane]');
+  if (pane && pane.scrollHeight > pane.clientHeight) {
+    const bar = pane.firstElementChild as HTMLElement | null;
+    return { top: (bar ?? pane).getBoundingClientRect().bottom, by: (d: number) => (pane.scrollTop += d) };
+  }
+  const h = document.querySelector('header');
+  return { top: Math.max(0, h?.getBoundingClientRect().bottom ?? 0), by: (d: number) => scrollBy(0, d) };
+}
+export function saveSpot(md: Element | null, key: string, side: 'L' | 'R') {
+  spot = null;
+  if (!(md instanceof HTMLElement)) return;
+  const { top } = viewTop(md);
+  const kids = [...md.children];
+  const i = kids.findIndex((k) => k.getBoundingClientRect().bottom > top + 1);
+  if (i > 0 || (i === 0 && kids[0].getBoundingClientRect().top < top)) spot = { key, side, i, dy: kids[i].getBoundingClientRect().top - top };
+}
+function takeSpot(md: HTMLElement, key: string, side: 'L' | 'R') {
+  const s = spot;
+  if (!s || s.key !== key || s.side !== side) return false;
+  spot = null;
+  const el = md.children[s.i];
+  if (!el) return false;
+  const v = viewTop(md);
+  v.by(el.getBoundingClientRect().top - v.top - s.dy);
+  return true;
+}
 
 /* shared class lists */
 export const MSG = 'mx-auto my-[60px] max-w-[760px] text-mute';
@@ -138,7 +173,7 @@ export function DocPage({
   lang: Lang; pg: Page; pages: Page[]; pendingH: RefObject<string | null>; jumpTick: number;
 }) {
   const t = T[lang];
-  const { split, toTop } = useContext(PaneCtx);
+  const { split, toTop, side } = useContext(PaneCtx);
   const col = pg.col,
     list = pages.filter((x) => x.col === col),
     i = list.indexOf(pg),
@@ -181,8 +216,10 @@ export function DocPage({
         return;
       }
     }
+    /* back where the reader was before the split view was turned on or off */
+    if (doc && body.current && takeSpot(body.current, col.id + '--' + pg.id, side)) return;
     toTop();
-  }, [pg, doc, jumpTick, pendingH, toTop]);
+  }, [pg, doc, jumpTick, pendingH, toTop, col.id, side]);
 
   const openCard = (card: HTMLElement) => {
     zoomFrom.current = card;

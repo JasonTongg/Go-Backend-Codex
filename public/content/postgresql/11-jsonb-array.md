@@ -154,6 +154,8 @@ Hal yang perlu diperhatikan:
 
 - `||` menggabungkan dua JSON. Kalau key-nya sudah ada, nilainya ditimpa. Kalau belum ada, ditambahkan.
 - Nilai baru di `jsonb_set` harus berupa **jsonb**, bukan teks biasa. Jadi string ditulis `'"SAVE20"'` (ada tanda kutip ganda di dalam tanda kutip tunggal) atau `to_jsonb('SAVE20'::text)`.
+- `jsonb_set` dengan path bertingkat seperti `'{customer,city}'` hanya bekerja kalau key induknya (`customer`) **sudah ada**. Kalau belum ada, tidak ada error, tapi JSON-nya **tidak berubah sama sekali**: `jsonb_set('{"a":1}', '{customer,city}', '"Bandung"')` tetap `{"a": 1}`. Buat induknya dulu: `jsonb_set(jsonb_set(metadata, '{customer}', COALESCE(metadata->'customer', '{}')), '{customer,city}', '"Bandung"')` menghasilkan `{"a": 1, "customer": {"city": "Bandung"}}`, dan isi `customer` yang sudah ada tetap dipertahankan.
+- Kalau nilai baru di `jsonb_set` adalah `NULL` (misalnya dari parameter yang kosong), **seluruh hasilnya jadi `NULL`**, jadi satu `UPDATE` bisa menghapus seluruh isi kolom. Pakai `jsonb_set_lax`, yang secara default menyimpan `null` JSON di key itu: hasilnya `{"a": 1, "x": null}`.
 - Kolom yang bisa `NULL` perlu `COALESCE(metadata, '{}')`, karena `NULL || ...` hasilnya tetap `NULL`.
 - Seperti di MySQL, lebih baik ubah satu key langsung di database daripada membaca seluruh JSON ke aplikasi, mengubahnya, lalu menyimpan ulang semuanya.
 

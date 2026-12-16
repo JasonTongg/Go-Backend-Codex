@@ -696,7 +696,7 @@
       "lang": "konsep",
       "color": "#ffb877",
       "colorInk": "#c06a10",
-      "summary": "Panduan umum rate limiting dengan Go dan Redis: kenapa dan apa yang dibatasi, desain key, fixed window, sliding window log dan counter, token bucket dan leaky bucket, library redis_rate (GCRA), middleware HTTP dan respons 429, fail open atau fail closed, kesalahan umum, serta testing dan checklist.",
+      "summary": "Panduan umum rate limiting dengan Go dan Redis: kenapa dan apa yang dibatasi, desain key, fixed window, sliding window log dan counter, token bucket dan leaky bucket, library redis_rate (GCRA), middleware HTTP dan respons 429, fail open atau fail closed, kesalahan umum, testing dan checklist, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Membatasi request per user, IP, atau API key dengan Redis: algoritma, middleware, dan jebakannya.",
       "pages": [
         {
@@ -746,11 +746,17 @@
           "title": "Memilih Algoritma, Testing & Checklist",
           "file": "content/rate-limit/08-checklist.md",
           "file_en": "content/en/rate-limit/08-checklist.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/rate-limit/09-cheat-sheet.md",
+          "file_en": "content/en/rate-limit/09-cheat-sheet.md"
         }
       ],
       "en": {
         "short": "Limiting requests per user, IP, or API key with Redis: algorithms, middleware, and the pitfalls.",
-        "summary": "A general guide to rate limiting with Go and Redis: why and what to limit, key design, fixed window, sliding window log and counter, token bucket and leaky bucket, the redis_rate library (GCRA), HTTP middleware and 429 responses, fail open or fail closed, common mistakes, and testing and a checklist.",
+        "summary": "A general guide to rate limiting with Go and Redis: why and what to limit, key design, fixed window, sliding window log and counter, token bucket and leaky bucket, the redis_rate library (GCRA), HTTP middleware and 429 responses, fail open or fail closed, common mistakes, testing and a checklist, and a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "What Is Rate Limiting",
           "fixed-window": "Fixed Window Counter",
@@ -759,7 +765,8 @@
           "library": "Library: redis_rate",
           "middleware": "HTTP Middleware & 429 Responses",
           "kesalahan-umum": "Common Mistakes",
-          "checklist": "Choosing an Algorithm, Testing & Checklist"
+          "checklist": "Choosing an Algorithm, Testing & Checklist",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },

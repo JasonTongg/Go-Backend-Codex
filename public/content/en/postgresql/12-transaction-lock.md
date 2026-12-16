@@ -172,7 +172,7 @@ Worker A and Worker B run the query above **at the same moment**:
 
 Worker B receives job 2. Job 3 stays `pending` and waits for the next worker. When there are no jobs left, the query returns 0 rows, which means the worker can rest for a moment and try again.
 
-**Without `SKIP LOCKED`:** Worker B sees that id 1 is locked, then **waits** until Worker A is done. The workers end up queuing one by one, while jobs 2 and 3 sit idle. Even after waiting, Worker B may come back with no job, because id 1 is no longer `pending`.
+**Without `SKIP LOCKED`:** Worker B sees that id 1 is locked, then **waits** until Worker A is done. The workers end up queuing one by one, while jobs 2 and 3 sit idle. Once Worker A commits, PostgreSQL re-checks id 1. Since id 1 is no longer `pending`, that row is skipped and Worker B still gets job 2. So the result is correct, but Worker B wastes time waiting. In a test where Worker A committed after 2 seconds, Worker B was held for about 1.5 seconds before getting job 2.
 
 **Without `RETURNING`:** the `UPDATE` only reports "1 row changed". The worker doesn't know **which job** it got, because the id was picked inside the subquery. It would have to guess with another `SELECT`, and between those two queries another worker could change the data.
 

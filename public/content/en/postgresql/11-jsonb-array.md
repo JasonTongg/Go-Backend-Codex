@@ -154,6 +154,8 @@ Things to watch:
 
 - `||` merges two JSON values. If a key already exists, its value is overwritten. If not, it is added.
 - The new value in `jsonb_set` must be **jsonb**, not plain text. So a string is written as `'"SAVE20"'` (double quotes inside single quotes) or `to_jsonb('SAVE20'::text)`.
+- `jsonb_set` with a nested path such as `'{customer,city}'` only works when the parent key (`customer`) **already exists**. If it does not, there is no error, but the JSON is **left completely unchanged**: `jsonb_set('{"a":1}', '{customer,city}', '"Bandung"')` stays `{"a": 1}`. Create the parent first: `jsonb_set(jsonb_set(metadata, '{customer}', COALESCE(metadata->'customer', '{}')), '{customer,city}', '"Bandung"')` gives `{"a": 1, "customer": {"city": "Bandung"}}`, and any existing content of `customer` is kept.
+- If the new value in `jsonb_set` is `NULL` (for example from an empty parameter), **the whole result becomes `NULL`**, so one `UPDATE` can wipe the entire column. Use `jsonb_set_lax`, which by default stores a JSON `null` at that key instead: the result is `{"a": 1, "x": null}`.
 - A column that can be `NULL` needs `COALESCE(metadata, '{}')`, because `NULL || ...` is still `NULL`.
 - As in MySQL, it is better to change one key directly in the database than to read the whole JSON into the application, change it, and save all of it back.
 

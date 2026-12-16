@@ -9,7 +9,7 @@ import {
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
 import AskPanel from './AskPanel';
-import { DocPage, Home, MSG, Overview, PaneCtx, Retry } from './Views';
+import { DocPage, Home, MSG, Overview, PaneCtx, Retry, saveSpot } from './Views';
 import { ArrowLeftRight, Columns2, House, Menu, MessageCircleQuestionMark, Moon, Sun, X } from 'lucide-react';
 import { Logo } from './Logo';
 import Credit from './Credit';
@@ -37,7 +37,7 @@ function Pane({
     /* stacked panels scroll with the window: bring this panel's top back into view if it went above */
     if (el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().top < 0) el.scrollIntoView();
   }, []);
-  const ctx = useMemo(() => ({ split: true, toTop }), [toTop]);
+  const ctx = useMemo(() => ({ split: true, toTop, side }), [toTop, side]);
   return (
     <section
       ref={box}
@@ -238,14 +238,21 @@ export default function Codex() {
     return () => document.removeEventListener('click', onClick, true);
   }, [split, go]);
 
+  /* The chapter that stays on screen keeps its reading position (see saveSpot in Views.tsx) */
+  const keepSpot = (from: string, box: string) => {
+    const { c, p } = parseHash('#' + from);
+    if (c && p) saveSpot(document.querySelector(box + ' .md'), c + '--' + p, 'L');
+  };
   const toggleSplit = () => {
     const { l, r } = splitHash(location.hash);
     if (r === null) {
       /* open the same page on the right; pick something else there from its menu */
+      keepSpot(l, 'main');
       pick('R');
       location.hash = joinHash(l, l);
     } else {
       const keep = activeRef.current === 'R' ? r : l;
+      keepSpot(keep, `[data-pane="${activeRef.current}"]`);
       pick('L');
       location.hash = '#' + keep;
     }
