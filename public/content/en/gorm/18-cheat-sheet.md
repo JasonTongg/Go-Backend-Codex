@@ -42,13 +42,29 @@ type CompanyTotal struct {
 }
 ```
 
-Because `User` has `DeletedAt`, GORM automatically adds `AND users.deleted_at IS NULL` to every SELECT, UPDATE, and DELETE. To keep things short, that part is left out of the SQL comments below. Quote characters are also left out of the SQL comments.
+Because `User` has `DeletedAt`, GORM automatically adds `AND users.deleted_at IS NULL` to every SELECT, UPDATE, and DELETE. To keep things short, that part is left out of the SQL comments below. Quote characters around table and column names are also left out.
 
 ## Create (INSERT)
 
 **What it is for:** saving new data, such as user sign-up, creating an order, or importing data from a CSV file.
 
-**Input:** `user` = one `User`, `users` = `[]User`, `n` = batch size, `name`, `email` = strings.
+**Input:** the data to save usually comes from a form or an API request body. In these examples it is:
+
+`name`, `email`, `age` (used to build `user`)
+
+| name | email | age |
+|---|---|---|
+| Andi | andi@mail.com | 25 |
+
+`users` (`[]User`, for example read from a CSV file)
+
+| Name | Email | Age |
+|---|---|---|
+| Budi | budi@mail.com | 30 |
+| Cici | cici@mail.com | 22 |
+| Dodi | dodi@mail.com | 28 |
+
+`n` = 2 (batch size).
 
 <div class="versions">
 
@@ -64,9 +80,13 @@ Because `User` has `DeletedAt`, GORM automatically adds `AND users.deleted_at IS
 **Watch out:** if the email already exists (UNIQUE), you get a `Duplicate entry` error. Check `err`; do not assume it worked.
 
 ```go
+user := User{Name: name, Email: email, Age: age}
 err := db.Create(&user).Error
-// INSERT INTO users (name,email,age,active,...)
-// VALUES (...)
+// INSERT INTO users (name,email,age,active,company_id,
+//   created_at,updated_at,deleted_at)
+// VALUES ('Andi','andi@mail.com',25,false,NULL,
+//   '2026-12-16 10:00:00','2026-12-16 10:00:00',NULL)
+// afterwards user.ID is filled in, here 1
 ```
 
 #### Many rows at once ★
@@ -78,9 +98,14 @@ The slice is sent in **one** INSERT with many `VALUES`. Afterwards every element
 **Watch out:** an empty slice returns the error `empty slice found`, so check `len(users) > 0` first. If one row fails (a duplicate email, say), the whole INSERT fails.
 
 ```go
+// users = the 3 rows in the Input table (Budi, Cici, Dodi)
 err := db.Create(&users).Error
-// INSERT INTO users (...)
-// VALUES (...),(...),(...)
+// INSERT INTO users (name,email,age,...) VALUES
+//   ('Budi','budi@mail.com',30,...),
+//   ('Cici','cici@mail.com',22,...),
+//   ('Dodi','dodi@mail.com',28,...)
+// afterwards the IDs are filled in: users[0].ID = 2,
+// users[1].ID = 3, users[2].ID = 4
 ```
 
 #### Split into batches
@@ -93,10 +118,12 @@ Like "Many rows at once", but the slice is cut every `n` rows and each piece is 
 **Use it when:** importing thousands of rows (CSV, sync). One giant query can be rejected by MySQL because of `max_allowed_packet`, or exceed the driver's limit on `?` placeholders.
 
 ```go
+// n = 2, users = 3 rows (Budi, Cici, Dodi)
 err := db.CreateInBatches(&users, n).Error
-// n = 2, 3 rows:
-// INSERT ... VALUES (...),(...)
-// INSERT ... VALUES (...)
+// INSERT INTO users (...) VALUES
+//   ('Budi',...),('Cici',...)
+// INSERT INTO users (...) VALUES
+//   ('Dodi',...)
 ```
 
 #### Only some columns
@@ -108,10 +135,13 @@ err := db.CreateInBatches(&users, n).Error
 **Watch out:** a NOT NULL column without a DEFAULT that you leave out makes the INSERT fail.
 
 ```go
+user := User{Name: name, Email: email, Age: age}
 err := db.Select("Name", "Email").Create(&user).Error
-// INSERT INTO users
-// (name,email,created_at,updated_at)
-// VALUES (...)
+// INSERT INTO users (name,email,created_at,updated_at)
+// VALUES ('Andi','andi@mail.com',
+//   '2026-12-16 10:00:00','2026-12-16 10:00:00')
+// age (25) is not sent: the age column
+// uses the database DEFAULT
 ```
 
 #### All except some columns
@@ -124,10 +154,12 @@ err := db.Select("Name", "Email").Create(&user).Error
 **Use it when:** only one or two columns must use their DEFAULT, or you set `CompanyID` yourself and do not want GORM to INSERT into `companies` as well.
 
 ```go
+user := User{Name: name, Email: email, Age: age}
 err := db.Omit("Age").Create(&user).Error
-// INSERT INTO users (name,email,active,
-// company_id,created_at,updated_at,deleted_at)
-// VALUES (...)
+// INSERT INTO users (name,email,active,company_id,
+//   created_at,updated_at,deleted_at)
+// VALUES ('Andi','andi@mail.com',false,NULL,
+//   '2026-12-16 10:00:00','2026-12-16 10:00:00',NULL)
 ```
 
 #### From a map
@@ -146,7 +178,9 @@ err := db.Model(&User{}).Create(map[string]any{
 	"name":  name,
 	"email": email,
 }).Error
-// INSERT INTO users (email,name) VALUES (...)
+// INSERT INTO users (email,name)
+// VALUES ('andi@mail.com','Andi')
+// created_at and updated_at are not filled in
 ```
 
 #### Get or create
@@ -164,14 +198,18 @@ Example: `andi@mail.com` does not exist yet → INSERT with that email and the n
 **Watch out:** these are two separate queries. Two concurrent requests can both miss and both INSERT. A UNIQUE column rejects the second one (an error), so still check `err`.
 
 ```go
+var user User
 err := db.Where(User{Email: email}).
 	Attrs(User{Name: name}).
 	FirstOrCreate(&user).Error
-// 1. SELECT * FROM users WHERE users.email = ?
+// 1. SELECT * FROM users
+//    WHERE users.email = 'andi@mail.com'
 //    ORDER BY users.id LIMIT 1
-// 2. not found: INSERT INTO users
-//    (name,email,...) VALUES (name from Attrs, email from Where, ...)
-// found: done, Attrs is ignored
+// 2a. not found: INSERT INTO users (name,email,age,...)
+//     VALUES ('Andi','andi@mail.com',0,...)
+//     name from Attrs, email from Where
+// 2b. found: no more queries,
+//     user holds the existing row from the database
 ```
 
 #### Get and update, or create
@@ -186,14 +224,18 @@ Like "Get or create", but with `Assign` instead of `Attrs`.
 **Watch out:** like `Attrs`, this is not one atomic query. For bulk sync, use upsert.
 
 ```go
+var user User
 err := db.Where(User{Email: email}).
 	Assign(User{Name: name}).
 	FirstOrCreate(&user).Error
-// 1. SELECT * FROM users WHERE users.email = ?
+// 1. SELECT * FROM users
+//    WHERE users.email = 'andi@mail.com'
 //    ORDER BY users.id LIMIT 1
-// 2. found: UPDATE users SET name=?,updated_at=?
-//    WHERE users.email = ? AND id = ?
-//    not found: INSERT INTO users (name,email,...)
+// 2a. found (id 1): UPDATE users
+//     SET name='Andi',updated_at='2026-12-16 10:00:00'
+//     WHERE users.email = 'andi@mail.com' AND id = 1
+// 2b. not found: INSERT INTO users (name,email,...)
+//     VALUES ('Andi','andi@mail.com',...)
 ```
 
 #### Upsert
@@ -208,15 +250,32 @@ One INSERT with `ON DUPLICATE KEY UPDATE` added. The database itself decides whe
 **Watch out:** the column must really be UNIQUE/PRIMARY KEY in the database. Without that, MySQL silently inserts duplicates. Details in the Clause chapter.
 
 ```go
+user := User{Name: name, Email: email, Age: age}
 err := db.Clauses(clause.OnConflict{
 	Columns:   []clause.Column{{Name: "email"}},
 	DoUpdates: clause.AssignmentColumns([]string{"name", "age"}),
 }).Create(&user).Error
-// INSERT ... ON DUPLICATE KEY UPDATE
-// name=VALUES(name),age=VALUES(age)
+// INSERT INTO users (name,email,age,...)
+// VALUES ('Andi','andi@mail.com',25,...)
+// ON DUPLICATE KEY UPDATE
+//   name=VALUES(name),age=VALUES(age)
+// andi@mail.com does not exist yet: a new row is created
+// it already exists: that row is updated,
+// name becomes Andi and age becomes 25
 ```
 
 </div>
+
+**Result:** the `users` table after running the "One row" card and then the "Many rows at once" card:
+
+| id | name | email | age | active | created_at |
+|---|---|---|---|---|---|
+| 1 | Andi | andi@mail.com | 25 | false | 2026-12-16 10:00:00 |
+| 2 | Budi | budi@mail.com | 30 | false | 2026-12-16 10:00:00 |
+| 3 | Cici | cici@mail.com | 22 | false | 2026-12-16 10:00:00 |
+| 4 | Dodi | dodi@mail.com | 28 | false | 2026-12-16 10:00:00 |
+
+`id` comes from auto increment. `updated_at` equals `created_at`, and `company_id` and `deleted_at` are NULL. `active` is false because the struct did not set it (the zero value of `bool`).
 
 **Recommendation:** use "One row" or "Many rows at once". For "create if missing" that can be called concurrently, use upsert instead of `FirstOrCreate`.
 

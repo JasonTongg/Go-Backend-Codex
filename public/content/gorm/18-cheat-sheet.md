@@ -42,13 +42,29 @@ type CompanyTotal struct {
 }
 ```
 
-Karena `User` punya `DeletedAt`, GORM otomatis menambahkan `AND users.deleted_at IS NULL` ke setiap SELECT, UPDATE, dan DELETE. Supaya pendek, bagian itu tidak ditulis di komentar SQL di bawah. Tanda kutip di komentar SQL juga dihilangkan.
+Karena `User` punya `DeletedAt`, GORM otomatis menambahkan `AND users.deleted_at IS NULL` ke setiap SELECT, UPDATE, dan DELETE. Supaya pendek, bagian itu tidak ditulis di komentar SQL di bawah. Tanda kutip di nama tabel dan kolom juga dihilangkan.
 
 ## Create (INSERT)
 
 **Kegunaan:** menyimpan data baru, misalnya registrasi user, membuat pesanan, atau import data dari file CSV.
 
-**Input:** `user` = satu `User`, `users` = `[]User`, `n` = ukuran batch, `name`, `email` = string.
+**Input:** data yang disimpan biasanya datang dari form atau body request API. Di contoh ini isinya:
+
+`name`, `email`, `age` (dipakai untuk membuat `user`)
+
+| name | email | age |
+|---|---|---|
+| Andi | andi@mail.com | 25 |
+
+`users` (`[]User`, misalnya hasil baca file CSV)
+
+| Name | Email | Age |
+|---|---|---|
+| Budi | budi@mail.com | 30 |
+| Cici | cici@mail.com | 22 |
+| Dodi | dodi@mail.com | 28 |
+
+`n` = 2 (ukuran batch).
 
 <div class="versions">
 
@@ -64,9 +80,13 @@ Karena `User` punya `DeletedAt`, GORM otomatis menambahkan `AND users.deleted_at
 **Hati-hati:** kalau email sudah ada (UNIQUE), hasilnya error `Duplicate entry`. Cek `err`, jangan dianggap pasti berhasil.
 
 ```go
+user := User{Name: name, Email: email, Age: age}
 err := db.Create(&user).Error
-// INSERT INTO users (name,email,age,active,...)
-// VALUES (...)
+// INSERT INTO users (name,email,age,active,company_id,
+//   created_at,updated_at,deleted_at)
+// VALUES ('Andi','andi@mail.com',25,false,NULL,
+//   '2026-12-16 10:00:00','2026-12-16 10:00:00',NULL)
+// sesudahnya user.ID terisi otomatis, di sini 1
 ```
 
 #### Banyak data sekaligus ★
@@ -78,9 +98,14 @@ Isi slice dikirim dalam **satu** INSERT dengan banyak `VALUES`. Setelah selesai,
 **Hati-hati:** slice kosong menghasilkan error `empty slice found`, jadi cek `len(users) > 0` dulu. Kalau satu baris gagal (misalnya email dobel), seluruh INSERT gagal.
 
 ```go
+// users = 3 data di tabel Input (Budi, Cici, Dodi)
 err := db.Create(&users).Error
-// INSERT INTO users (...)
-// VALUES (...),(...),(...)
+// INSERT INTO users (name,email,age,...) VALUES
+//   ('Budi','budi@mail.com',30,...),
+//   ('Cici','cici@mail.com',22,...),
+//   ('Dodi','dodi@mail.com',28,...)
+// sesudahnya ID terisi: users[0].ID = 2,
+// users[1].ID = 3, users[2].ID = 4
 ```
 
 #### Dipecah per batch
@@ -93,10 +118,12 @@ Sama seperti "Banyak data sekaligus", tapi slice dipotong per `n` baris dan seti
 **Pakai kalau:** import ribuan baris (CSV, sinkronisasi). Satu query raksasa bisa ditolak MySQL karena batas `max_allowed_packet`, atau jumlah placeholder `?` melebihi batas driver.
 
 ```go
+// n = 2, users = 3 data (Budi, Cici, Dodi)
 err := db.CreateInBatches(&users, n).Error
-// n = 2, 3 data:
-// INSERT ... VALUES (...),(...)
-// INSERT ... VALUES (...)
+// INSERT INTO users (...) VALUES
+//   ('Budi',...),('Cici',...)
+// INSERT INTO users (...) VALUES
+//   ('Dodi',...)
 ```
 
 #### Hanya kolom tertentu
@@ -108,10 +135,13 @@ err := db.CreateInBatches(&users, n).Error
 **Hati-hati:** kolom NOT NULL tanpa DEFAULT yang tidak disebut akan membuat INSERT gagal.
 
 ```go
+user := User{Name: name, Email: email, Age: age}
 err := db.Select("Name", "Email").Create(&user).Error
-// INSERT INTO users
-// (name,email,created_at,updated_at)
-// VALUES (...)
+// INSERT INTO users (name,email,created_at,updated_at)
+// VALUES ('Andi','andi@mail.com',
+//   '2026-12-16 10:00:00','2026-12-16 10:00:00')
+// age (25) tidak dikirim: kolom age
+// memakai DEFAULT database
 ```
 
 #### Semua kecuali kolom tertentu
@@ -124,10 +154,12 @@ err := db.Select("Name", "Email").Create(&user).Error
 **Pakai kalau:** hanya satu atau dua kolom yang harus memakai DEFAULT, atau kamu mengisi `CompanyID` sendiri dan tidak mau GORM ikut INSERT ke tabel `companies`.
 
 ```go
+user := User{Name: name, Email: email, Age: age}
 err := db.Omit("Age").Create(&user).Error
-// INSERT INTO users (name,email,active,
-// company_id,created_at,updated_at,deleted_at)
-// VALUES (...)
+// INSERT INTO users (name,email,active,company_id,
+//   created_at,updated_at,deleted_at)
+// VALUES ('Andi','andi@mail.com',false,NULL,
+//   '2026-12-16 10:00:00','2026-12-16 10:00:00',NULL)
 ```
 
 #### Dari map
@@ -146,7 +178,9 @@ err := db.Model(&User{}).Create(map[string]any{
 	"name":  name,
 	"email": email,
 }).Error
-// INSERT INTO users (email,name) VALUES (...)
+// INSERT INTO users (email,name)
+// VALUES ('andi@mail.com','Andi')
+// created_at dan updated_at tidak ikut diisi
 ```
 
 #### Ambil atau buat
@@ -164,14 +198,18 @@ Contoh: email `andi@mail.com` belum ada → INSERT dengan email itu dan nama dar
 **Hati-hati:** ini dua query terpisah. Dua request bersamaan bisa sama-sama tidak ketemu lalu sama-sama INSERT. Kolom UNIQUE akan menolak yang kedua (error), jadi tetap cek `err`.
 
 ```go
+var user User
 err := db.Where(User{Email: email}).
 	Attrs(User{Name: name}).
 	FirstOrCreate(&user).Error
-// 1. SELECT * FROM users WHERE users.email = ?
+// 1. SELECT * FROM users
+//    WHERE users.email = 'andi@mail.com'
 //    ORDER BY users.id LIMIT 1
-// 2. tidak ketemu: INSERT INTO users
-//    (name,email,...) VALUES (name dari Attrs, email dari Where, ...)
-// ketemu: selesai, Attrs diabaikan
+// 2a. tidak ketemu: INSERT INTO users (name,email,age,...)
+//     VALUES ('Andi','andi@mail.com',0,...)
+//     name dari Attrs, email dari Where
+// 2b. ketemu: tidak ada query lagi,
+//     user berisi data lama dari database
 ```
 
 #### Ambil dan perbarui, atau buat
@@ -186,14 +224,18 @@ Mirip "Ambil atau buat", tapi memakai `Assign`, bukan `Attrs`.
 **Hati-hati:** sama seperti `Attrs`, ini bukan satu query atomik. Untuk sinkronisasi massal, pakai upsert.
 
 ```go
+var user User
 err := db.Where(User{Email: email}).
 	Assign(User{Name: name}).
 	FirstOrCreate(&user).Error
-// 1. SELECT * FROM users WHERE users.email = ?
+// 1. SELECT * FROM users
+//    WHERE users.email = 'andi@mail.com'
 //    ORDER BY users.id LIMIT 1
-// 2. ketemu: UPDATE users SET name=?,updated_at=?
-//    WHERE users.email = ? AND id = ?
-//    tidak ketemu: INSERT INTO users (name,email,...)
+// 2a. ketemu (id 1): UPDATE users
+//     SET name='Andi',updated_at='2026-12-16 10:00:00'
+//     WHERE users.email = 'andi@mail.com' AND id = 1
+// 2b. tidak ketemu: INSERT INTO users (name,email,...)
+//     VALUES ('Andi','andi@mail.com',...)
 ```
 
 #### Upsert
@@ -208,15 +250,32 @@ Satu INSERT dengan tambahan `ON DUPLICATE KEY UPDATE`. Database sendiri yang mem
 **Hati-hati:** kolomnya harus benar-benar UNIQUE/PRIMARY KEY di database. Tanpa itu, MySQL diam-diam memasukkan data ganda. Detail di bab Clause.
 
 ```go
+user := User{Name: name, Email: email, Age: age}
 err := db.Clauses(clause.OnConflict{
 	Columns:   []clause.Column{{Name: "email"}},
 	DoUpdates: clause.AssignmentColumns([]string{"name", "age"}),
 }).Create(&user).Error
-// INSERT ... ON DUPLICATE KEY UPDATE
-// name=VALUES(name),age=VALUES(age)
+// INSERT INTO users (name,email,age,...)
+// VALUES ('Andi','andi@mail.com',25,...)
+// ON DUPLICATE KEY UPDATE
+//   name=VALUES(name),age=VALUES(age)
+// andi@mail.com belum ada: baris baru dibuat
+// sudah ada: baris itu diperbarui,
+// name jadi Andi dan age jadi 25
 ```
 
 </div>
+
+**Hasil:** isi tabel `users` setelah kartu "Satu data" lalu "Banyak data sekaligus" dijalankan:
+
+| id | name | email | age | active | created_at |
+|---|---|---|---|---|---|
+| 1 | Andi | andi@mail.com | 25 | false | 2026-12-16 10:00:00 |
+| 2 | Budi | budi@mail.com | 30 | false | 2026-12-16 10:00:00 |
+| 3 | Cici | cici@mail.com | 22 | false | 2026-12-16 10:00:00 |
+| 4 | Dodi | dodi@mail.com | 28 | false | 2026-12-16 10:00:00 |
+
+`id` diisi oleh auto increment. `updated_at` sama dengan `created_at`, sedangkan `company_id` dan `deleted_at` bernilai NULL. `active` bernilai false karena field itu tidak diisi di struct (nilai nol untuk `bool`).
 
 **Rekomendasi:** pakai "Satu data" atau "Banyak data sekaligus". Untuk "buat kalau belum ada" yang bisa dipanggil bersamaan, pakai upsert daripada `FirstOrCreate`.
 
