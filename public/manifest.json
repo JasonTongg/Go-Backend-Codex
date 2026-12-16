@@ -4,7 +4,7 @@
       "id": "redis",
       "title": "Golang Redis",
       "lang": "go",
-      "summary": "Catatan belajar Redis dengan Go (go-redis v9): setup client, tipe data String, List, Set, Sorted Set, Hash, Geo, dan HyperLogLog, pipeline dan transaction, Stream dengan consumer group, Pub/Sub, serta ringkasan perintah.",
+      "summary": "Catatan belajar Redis dengan Go (go-redis v9): setup client, tipe data String, List, Set, Sorted Set, Hash, Geo, dan HyperLogLog, pipeline dan transaction, Stream dengan consumer group, Pub/Sub, ringkasan perintah, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "pages": [
         {
           "id": "setup",
@@ -77,12 +77,18 @@
           "title": "Ringkasan Perintah",
           "file": "content/redis/12-ringkasan-perintah.md",
           "file_en": "content/en/redis/12-ringkasan-perintah.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/redis/13-cheat-sheet.md",
+          "file_en": "content/en/redis/13-cheat-sheet.md"
         }
       ],
       "short": "Tipe data, pipeline, stream, dan pub/sub dengan go-redis.",
       "en": {
         "short": "Data types, pipeline, stream, and pub/sub with go-redis.",
-        "summary": "Notes on learning Redis with Go (go-redis v9): client setup, the String, List, Set, Sorted Set, Hash, Geo, and HyperLogLog data types, pipeline and transaction, Stream with consumer groups, Pub/Sub, and a command summary.",
+        "summary": "Notes on learning Redis with Go (go-redis v9): client setup, the String, List, Set, Sorted Set, Hash, Geo, and HyperLogLog data types, pipeline and transaction, Stream with consumer groups, Pub/Sub, a command summary, and a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "setup": "Introduction & Setup",
           "string": "String & TTL",
@@ -95,7 +101,8 @@
           "pipeline-transaction": "Pipeline & Transaction",
           "stream": "Stream",
           "pubsub": "Pub/Sub",
-          "ringkasan-perintah": "Command Summary"
+          "ringkasan-perintah": "Command Summary",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },
@@ -246,7 +253,7 @@
       "lang": "go",
       "color": "#ff9ccf",
       "colorInk": "#c2397f",
-      "summary": "Panduan umum validasi data di Go dengan go-playground/validator v10: syntax tag, Var dan Struct, daftar tag bawaan, slice/map/nested struct dengan dive, error handling untuk respons API, alias dan custom validation, validasi level struct dan custom type, pesan error dan terjemahan, integrasi dengan net/http, Gin, Echo, dan Fiber, ringkasan dan kesalahan umum, serta template siap pakai untuk API: versi simpel dan versi lengkap.",
+      "summary": "Panduan umum validasi data di Go dengan go-playground/validator v10: syntax tag, Var dan Struct, daftar tag bawaan, slice/map/nested struct dengan dive, error handling untuk respons API, alias dan custom validation, validasi level struct dan custom type, pesan error dan terjemahan, integrasi dengan net/http, Gin, Echo, dan Fiber, ringkasan dan kesalahan umum, serta template siap pakai untuk API: versi simpel dan versi lengkap, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Memvalidasi input dengan go-playground/validator: tag, custom rule, pesan error, dan integrasi framework.",
       "pages": [
         {
@@ -326,11 +333,17 @@
           "title": "Template Lengkap: Dua Bahasa & Aturan Sendiri",
           "file": "content/validation/13-template-lengkap.md",
           "file_en": "content/en/validation/13-template-lengkap.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/validation/14-cheat-sheet.md",
+          "file_en": "content/en/validation/14-cheat-sheet.md"
         }
       ],
       "en": {
         "short": "Validating input with go-playground/validator: tags, custom rules, error messages, and framework integration.",
-        "summary": "A general guide to validating data in Go with go-playground/validator v10: tag syntax, Var and Struct, the built-in tags, slices/maps/nested structs with dive, error handling for API responses, aliases and custom validation, struct-level validation and custom types, error messages and translation, integration with net/http, Gin, Echo, and Fiber, a summary with common mistakes, and ready-to-use API templates: a simple one and a full one.",
+        "summary": "A general guide to validating data in Go with go-playground/validator v10: tag syntax, Var and Struct, the built-in tags, slices/maps/nested structs with dive, error handling for API responses, aliases and custom validation, struct-level validation and custom types, error messages and translation, integration with net/http, Gin, Echo, and Fiber, a summary with common mistakes, and ready-to-use API templates: a simple one and a full one, plus a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "Introduction & Setup",
           "syntax-tag": "Tag Syntax",
@@ -344,7 +357,8 @@
           "integrasi": "Integrating with net/http, Gin, Echo & Fiber",
           "template": "Full Template: Two Languages & Custom Rules",
           "template-simple": "Simple Template",
-          "ringkasan-kesalahan": "Summary & Common Mistakes"
+          "ringkasan-kesalahan": "Summary & Common Mistakes",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },
@@ -354,7 +368,7 @@
       "lang": "go",
       "color": "#ffd966",
       "colorInk": "#a07800",
-      "summary": "Panduan umum konfigurasi aplikasi Go dengan Viper v1.21: membaca file YAML/JSON/TOML/.env, mengambil nilai per tipe, default dan urutan prioritas, environment variable, unmarshal ke struct, flag pflag/Cobra, menulis dan memantau config, pola pemakaian, kesalahan umum, ringkasan method, serta template siap pakai: versi simpel (YAML + .env) dan versi gabungan (YAML, TOML, JSON, dan .env).",
+      "summary": "Panduan umum konfigurasi aplikasi Go dengan Viper v1.21: membaca file YAML/JSON/TOML/.env, mengambil nilai per tipe, default dan urutan prioritas, environment variable, unmarshal ke struct, flag pflag/Cobra, menulis dan memantau config, pola pemakaian, kesalahan umum, ringkasan method, serta template siap pakai: versi simpel (YAML + .env) dan versi gabungan (YAML, TOML, JSON, dan .env), serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Membaca config dari file, env var, dan flag, lalu memuatnya ke struct.",
       "pages": [
         {
@@ -416,11 +430,17 @@
           "title": "Template: Gabung YAML, TOML, JSON & .env",
           "file": "content/viper/10-template-gabungan.md",
           "file_en": "content/en/viper/10-template-gabungan.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/viper/11-cheat-sheet.md",
+          "file_en": "content/en/viper/11-cheat-sheet.md"
         }
       ],
       "en": {
         "short": "Reading config from files, env vars, and flags, then loading it into a struct.",
-        "summary": "A general guide to configuring Go apps with Viper v1.21: reading YAML/JSON/TOML/.env files, typed getters, defaults and precedence, environment variables, unmarshalling into structs, pflag/Cobra flags, writing and watching config, usage patterns, common mistakes, a method summary, and ready-to-use templates: a simple one (YAML + .env) and a combined one (YAML, TOML, JSON, and .env).",
+        "summary": "A general guide to configuring Go apps with Viper v1.21: reading YAML/JSON/TOML/.env files, typed getters, defaults and precedence, environment variables, unmarshalling into structs, pflag/Cobra flags, writing and watching config, usage patterns, common mistakes, a method summary, and ready-to-use templates: a simple one (YAML + .env) and a combined one (YAML, TOML, JSON, and .env), plus a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "What Is Viper & Setup",
           "membaca-file": "Reading Config Files",
@@ -431,7 +451,8 @@
           "flag-watch": "Flags, Writing & Watching Config",
           "pola-checklist": "Usage Patterns, Common Mistakes & Method Summary",
           "template-gabungan": "Template: Combining YAML, TOML, JSON & .env",
-          "template-simple": "Simple Template: YAML + .env"
+          "template-simple": "Simple Template: YAML + .env",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },

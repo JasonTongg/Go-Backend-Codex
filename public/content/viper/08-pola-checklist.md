@@ -149,3 +149,5 @@ Baca kolom "Gejala" dulu, cari yang mirip dengan masalah kamu.
 | tulis | `v.WriteConfig()`, `v.SafeWriteConfigAs("x.yaml")` |
 | pantau file | `v.OnConfigChange(fn)` + `v.WatchConfig()` |
 | debug | `v.AllKeys()`, `v.AllSettings()`, `v.Debug()` |
+
+Versi kartu, dengan beberapa cara menulis setiap langkah dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#viper--cheat-sheet).

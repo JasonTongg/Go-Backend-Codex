@@ -17,3 +17,5 @@ All the commands covered, in one table. Examples for each method are on its own 
 | Pub/Sub | `Subscribe`, `PSubscribe`, `Channel()`, `ReceiveMessage`, `Publish`, `Unsubscribe`, `PubSubNumSub` | `*redis.PubSub`, `*redis.Message`, `int64` (Publish) | real-time notifications |
 
 Most used on the job: String + TTL (cache), Hash, `Incr` for rate limiting, and `SetNX` for distributed locks.
+
+A card version, with several ways to write each command and a recommendation of which to use, is in the [Cheat Sheet](#redis--cheat-sheet).

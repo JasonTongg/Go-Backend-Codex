@@ -181,3 +181,5 @@ func TestCreateUserRequest(t *testing.T) {
 ```
 
 The key trick: **start from a valid struct, then change only one field in each case.** That way each case produces only one error. The test also cannot pass for the wrong reason, for example by failing on a different field that is not being tested.
+
+A card version, with several ways to write each rule and a recommendation of which to use, is in the [Cheat Sheet](#validation--cheat-sheet).

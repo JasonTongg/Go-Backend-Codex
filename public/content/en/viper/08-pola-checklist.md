@@ -149,3 +149,5 @@ Read the "Symptom" column first, and look for one that matches your problem.
 | write | `v.WriteConfig()`, `v.SafeWriteConfigAs("x.yaml")` |
 | watch the file | `v.OnConfigChange(fn)` + `v.WatchConfig()` |
 | debug | `v.AllKeys()`, `v.AllSettings()`, `v.Debug()` |
+
+A card version, with several ways to write each step and a recommendation of which to use, is in the [Cheat Sheet](#viper--cheat-sheet).

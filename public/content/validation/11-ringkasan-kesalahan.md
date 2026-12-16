@@ -181,3 +181,5 @@ func TestCreateUserRequest(t *testing.T) {
 ```
 
 Trik pentingnya: **mulai dari struct yang valid, lalu ubah satu field saja di setiap kasus.** Dengan begitu setiap kasus hanya menghasilkan satu error. Test juga tidak bisa lolos karena alasan yang salah, misalnya gagal di field lain yang tidak sedang diuji.
+
+Versi kartu, dengan beberapa cara menulis setiap aturan dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#validation--cheat-sheet).

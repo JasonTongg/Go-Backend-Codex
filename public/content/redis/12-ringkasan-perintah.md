@@ -17,3 +17,5 @@ Semua perintah yang dipelajari, dalam satu tabel. Contoh tiap method ada di tab 
 | Pub/Sub | `Subscribe`, `PSubscribe`, `Channel()`, `ReceiveMessage`, `Publish`, `Unsubscribe`, `PubSubNumSub` | `*redis.PubSub`, `*redis.Message`, `int64` (Publish) | notifikasi real-time |
 
 Yang paling sering dipakai di pekerjaan: String + TTL (cache), Hash, `Incr` untuk rate limiting, dan `SetNX` untuk distributed lock.
+
+Versi kartu, dengan beberapa cara menulis setiap perintah dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#redis--cheat-sheet).
