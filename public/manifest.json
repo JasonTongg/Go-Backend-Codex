@@ -462,7 +462,7 @@
       "lang": "go",
       "color": "#7fd3ee",
       "colorInk": "#0b7f9e",
-      "summary": "Panduan umum dependency injection di Go dengan Google Wire v0.7: konsep provider dan injector, generate wire_gen.go, provider set, wire.Bind untuk interface, wire.Struct, wire.Value, wire.FieldsOf, provider dengan error dan cleanup, tipe kembar, pesan error, testing, ringkasan syntax, serta template simple cara merakit Viper, GORM, Redis, validator, repository, service, dan controller.",
+      "summary": "Panduan umum dependency injection di Go dengan Google Wire v0.7: konsep provider dan injector, generate wire_gen.go, provider set, wire.Bind untuk interface, wire.Struct, wire.Value, wire.FieldsOf, provider dengan error dan cleanup, tipe kembar, pesan error, testing, ringkasan syntax, serta template simple cara merakit Viper, GORM, Redis, validator, repository, service, dan controller, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Merakit dependency aplikasi secara otomatis dengan code generation.",
       "pages": [
         {
@@ -512,11 +512,17 @@
           "title": "Template Simple",
           "file": "content/wire/08-template-simple.md",
           "file_en": "content/en/wire/08-template-simple.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/wire/09-cheat-sheet.md",
+          "file_en": "content/en/wire/09-cheat-sheet.md"
         }
       ],
       "en": {
         "short": "Wiring up application dependencies automatically with code generation.",
-        "summary": "A general guide to dependency injection in Go with Google Wire v0.7: providers and injectors, generating wire_gen.go, provider sets, wire.Bind for interfaces, wire.Struct, wire.Value, wire.FieldsOf, providers with errors and cleanup, duplicate types, error messages, testing, a syntax summary, plus a simple template showing how to wire up Viper, GORM, Redis, the validator, repository, service, and controller.",
+        "summary": "A general guide to dependency injection in Go with Google Wire v0.7: providers and injectors, generating wire_gen.go, provider sets, wire.Bind for interfaces, wire.Struct, wire.Value, wire.FieldsOf, providers with errors and cleanup, duplicate types, error messages, testing, a syntax summary, plus a simple template showing how to wire up Viper, GORM, Redis, the validator, repository, service, and controller, plus a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "What Is Wire & Dependency Injection",
           "provider-injector": "Providers & Injectors",
@@ -525,7 +531,8 @@
           "struct-value": "Struct Providers, Values & FieldsOf",
           "error-cleanup": "Errors, Cleanup & Injector Parameters",
           "kesalahan-checklist": "Duplicate Types, Error Messages & Syntax Summary",
-          "template-simple": "Simple Template"
+          "template-simple": "Simple Template",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },

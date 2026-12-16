@@ -186,3 +186,5 @@ Di sini binding-nya diarahkan ke `*FakeUserRepository`, bukan ke repository sung
 | field jadi provider | `wire.FieldsOf(new(*Config), "Database", "Server")` |
 | provider yang bisa gagal | `func NewX(...) (X, error)` |
 | provider dengan cleanup | `func NewX(...) (X, func(), error)` |
+
+Versi kartu, dengan beberapa cara menulis setiap bagian dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#wire--cheat-sheet).

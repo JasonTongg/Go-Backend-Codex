@@ -186,3 +186,5 @@ Here the binding points to `*FakeUserRepository`, not to the real repository.
 | field as a provider | `wire.FieldsOf(new(*Config), "Database", "Server")` |
 | provider that can fail | `func NewX(...) (X, error)` |
 | provider with cleanup | `func NewX(...) (X, func(), error)` |
+
+A card version, with several ways to write each part and a recommendation of which to use, is in the [Cheat Sheet](#wire--cheat-sheet).
