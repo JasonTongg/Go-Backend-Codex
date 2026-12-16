@@ -300,10 +300,20 @@ export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText): (
       draw();
     }
   };
+  /* a press anywhere outside the floating panel and its button closes the panel; the press still
+     reaches what was pressed (a link, a card, the page) */
+  const onDown = (e: PointerEvent) => {
+    if (open && !e.composedPath().includes(float)) {
+      open = false;
+      draw();
+    }
+  };
   addEventListener('keydown', onKey);
+  doc.addEventListener('pointerdown', onDown, true);
   return () => {
     io.disconnect();
     removeEventListener('keydown', onKey);
+    doc.removeEventListener('pointerdown', onDown, true);
     float.remove();
   };
 }
