@@ -224,7 +224,10 @@ export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText): (
       titles(answer).forEach((x) => res.append(el('span', 'g-card', x)));
       wrap.append(res);
     } else {
-      const opts = el('div', 'g-opts' + (list ? ' g-list' : ''));
+      /* In the page, short answers fit three to a row on one line each. A long label or hint would wrap
+         into a tall box at that width, so those questions get two wider answers per row. */
+      const long = (cur.options || []).some((o) => o.label.length > 20 || (o.hint || '').length > 20);
+      const opts = el('div', 'g-opts' + (list ? ' g-list' : long ? ' g-two' : ''));
       (cur.options || []).forEach((o, i) => {
         const b = btn('g-opt' + (o.cards ? ' leaf' : ''), '', () => choose(o, wrap));
         b.append(el('span', 'g-num', String(i + 1)));

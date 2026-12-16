@@ -345,27 +345,32 @@ body::after,
   .md .g-sep {
     @apply text-mute;
   }
+  /* Answers stay low: short ones three per row, long ones (.g-two, set in lib/guide.ts) two per row,
+     one per row on a phone. */
   .md .g-opts {
-    @apply mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))] gap-[10px];
+    @apply mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-2;
+  }
+  .md .g-opts.g-two {
+    @apply grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))];
   }
   .md .g-opt {
-    @apply relative flex cursor-pointer items-center gap-3 rounded-[12px] border border-[color:color-mix(in_srgb,var(--acc)_35%,var(--line))] bg-[color:color-mix(in_srgb,var(--acc)_9%,var(--bg))] px-3 py-[11px] text-left font-sans text-ink transition-[transform,box-shadow,border-color,background-color] duration-150 hover:-translate-y-[2px] hover:border-acc hover:bg-[color:color-mix(in_srgb,var(--acc)_20%,var(--bg))] hover:shadow-[0_8px_20px_color-mix(in_srgb,var(--acc)_25%,transparent)] focus-visible:border-acc motion-reduce:transition-none motion-reduce:hover:translate-y-0;
+    @apply relative flex cursor-pointer items-center gap-[10px] rounded-[12px] border border-[color:color-mix(in_srgb,var(--acc)_35%,var(--line))] bg-[color:color-mix(in_srgb,var(--acc)_9%,var(--bg))] px-3 py-2 text-left font-sans text-ink transition-[transform,box-shadow,border-color,background-color] duration-150 hover:-translate-y-[2px] hover:border-acc hover:bg-[color:color-mix(in_srgb,var(--acc)_20%,var(--bg))] hover:shadow-[0_8px_20px_color-mix(in_srgb,var(--acc)_25%,transparent)] focus-visible:border-acc motion-reduce:transition-none motion-reduce:hover:translate-y-0;
   }
   .md .g-num {
-    @apply grid h-7 w-7 flex-none place-items-center rounded-full bg-[color:color-mix(in_srgb,var(--acc)_35%,var(--bg))] text-[13px] font-bold text-acc-ink;
+    @apply grid h-6 w-6 flex-none place-items-center rounded-full bg-[color:color-mix(in_srgb,var(--acc)_35%,var(--bg))] text-[12px] font-bold text-acc-ink;
   }
   .md .g-opt:hover .g-num {
     @apply bg-acc text-[#111];
   }
   .md .g-txt {
-    @apply flex min-w-0 flex-1 flex-col gap-[2px];
+    @apply flex min-w-0 flex-1 flex-col gap-[1px];
   }
   .md .g-label {
-    @apply text-[14.5px] leading-[1.35] font-semibold;
+    @apply text-[14px] leading-[1.3] font-semibold;
   }
   /* the syntax keywords of an answer, in code type */
   .md .g-hint {
-    @apply font-mono text-[12px] leading-[1.45] font-medium text-acc-ink;
+    @apply font-mono text-[11.5px] leading-[1.35] font-medium text-acc-ink;
   }
   .md .g-arrow {
     @apply grid flex-none place-items-center text-acc-ink opacity-60;
