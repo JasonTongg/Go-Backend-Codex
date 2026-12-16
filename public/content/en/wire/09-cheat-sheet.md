@@ -1,4 +1,4 @@
-A quick-lookup summary of Google Wire syntax. Each section shows several syntax versions for the same job as cards, so they are easy to compare. **Hover over a card (or tap it on a phone) to see what it is for.** Cards marked ★ with a coloured border are the recommended version. The full explanation is in each chapter.
+A quick-lookup summary of Google Wire syntax. Each section shows several syntax versions for the same job as cards, so they are easy to compare. **Click a card to open its code and explanation in a large view.** With a mouse, hover over a card to peek at the explanation. Cards marked ★ with a coloured border are the recommended version. The full explanation is in each chapter.
 
 Every `wire_gen.go` snippet and error message on this page is real output from `wire` v0.7.0 with Go 1.26. Unimportant code is shortened to `...`, and the package name in error messages is replaced with `app`.
 

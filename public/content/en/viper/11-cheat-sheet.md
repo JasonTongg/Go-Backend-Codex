@@ -1,4 +1,4 @@
-A quick-lookup summary of Viper syntax. Each section shows several versions of the syntax for the same job as cards, so they are easy to compare. **Hover over a card (or tap it on mobile) to see what it is for.** Cards marked ★ with a colored border are the recommended version. The full explanation is in each chapter.
+A quick-lookup summary of Viper syntax. Each section shows several versions of the syntax for the same job as cards, so they are easy to compare. **Click a card to open its code and explanation in a large view.** With a mouse, hover over a card to peek at the explanation. Cards marked ★ with a colored border are the recommended version. The full explanation is in each chapter.
 
 Every result shown in the code comments comes from actually running the code with Viper v1.21.
 

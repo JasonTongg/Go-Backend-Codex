@@ -76,7 +76,6 @@ export const href = (c: string, p?: string) => '#' + c + (p ? '--' + p : '');
    Remove an entry as soon as a real page takes the old id again (tests/split.test.ts checks this),
    otherwise the alias hides that page. */
 export const RENAMED: Record<string, string> = {
-  'mysql--cheat-sheet': 'ringkasan-syntax',
   'postgresql--mysql-vs-cheat-sheet': 'mysql-vs-ringkasan',
 };
 export function parseHash(hash: string): { c: string | null; p: string | null } {

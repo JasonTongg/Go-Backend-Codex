@@ -856,7 +856,7 @@
       "lang": "database",
       "color": "#c6e77b",
       "colorInk": "#5a7a10",
-      "summary": "Panduan umum MySQL 8: database dan tipe data, DDL, CRUD, select dan fungsi bawaan, aggregate, constraint dan index, relasi dan join, subquery, CTE, window function, JSON, transaksi dan locking, view, stored procedure dan function, trigger dan event, user dan EXPLAIN, serta ringkasan syntax.",
+      "summary": "Panduan umum MySQL 8: database dan tipe data, DDL, CRUD, select dan fungsi bawaan, aggregate, constraint dan index, relasi dan join, subquery, CTE, window function, JSON, transaksi dan locking, view, stored procedure dan function, trigger dan event, user dan EXPLAIN, ringkasan syntax, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "SQL lengkap dengan MySQL 8, dari CRUD sampai window function dan transaksi.",
       "pages": [
         {
@@ -954,11 +954,17 @@
           "title": "Ringkasan Syntax",
           "file": "content/mysql/16-ringkasan-syntax.md",
           "file_en": "content/en/mysql/16-ringkasan-syntax.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/mysql/17-cheat-sheet.md",
+          "file_en": "content/en/mysql/17-cheat-sheet.md"
         }
       ],
       "en": {
         "short": "Complete SQL with MySQL 8, from CRUD to window functions and transactions.",
-        "summary": "A general guide to MySQL 8: databases and data types, DDL, CRUD, select and built-in functions, aggregates, constraints and indexes, relations and joins, subqueries, CTEs, window functions, JSON, transactions and locking, views, stored procedures and functions, triggers and events, users and EXPLAIN, and a syntax summary.",
+        "summary": "A general guide to MySQL 8: databases and data types, DDL, CRUD, select and built-in functions, aggregates, constraints and indexes, relations and joins, subqueries, CTEs, window functions, JSON, transactions and locking, views, stored procedures and functions, triggers and events, users and EXPLAIN, a syntax summary, and a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "Introduction, Databases & Data Types",
           "tabel": "Creating & Altering Tables",
@@ -975,7 +981,8 @@
           "view-procedure-function": "Views, Stored Procedures & Functions",
           "trigger-event": "Triggers & Events",
           "user-explain": "Users, Privileges & EXPLAIN",
-          "ringkasan-syntax": "Syntax Summary"
+          "ringkasan-syntax": "Syntax Summary",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },
@@ -985,7 +992,7 @@
       "lang": "database",
       "color": "#b8c2d6",
       "colorInk": "#475a7d",
-      "summary": "Panduan umum PostgreSQL 16–18 dengan susunan yang sama seperti catatan MySQL, plus perbedaannya: schema dan psql, identity dan sequence, RETURNING dan ON CONFLICT, ILIKE dan DISTINCT ON, FILTER, index GIN/partial/expression dan fulltext, LATERAL dan array, generate_series dan writable CTE, JSONB, MVCC dan locking, PL/pgSQL, trigger dan pg_cron, role dan pg_hba.conf, EXPLAIN, bab khusus fitur yang hanya ada di PostgreSQL, serta tabel perbandingan MySQL vs PostgreSQL.",
+      "summary": "Panduan umum PostgreSQL 16–18 dengan susunan yang sama seperti catatan MySQL, plus perbedaannya: schema dan psql, identity dan sequence, RETURNING dan ON CONFLICT, ILIKE dan DISTINCT ON, FILTER, index GIN/partial/expression dan fulltext, LATERAL dan array, generate_series dan writable CTE, JSONB, MVCC dan locking, PL/pgSQL, trigger dan pg_cron, role dan pg_hba.conf, EXPLAIN, bab khusus fitur yang hanya ada di PostgreSQL, tabel perbandingan MySQL vs PostgreSQL, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "SQL dengan PostgreSQL: materi yang sama dengan MySQL, plus semua perbedaan syntax dan fiturnya.",
       "pages": [
         {
@@ -1089,11 +1096,17 @@
           "title": "MySQL vs PostgreSQL & Ringkasan Syntax",
           "file": "content/postgresql/17-mysql-vs-ringkasan.md",
           "file_en": "content/en/postgresql/17-mysql-vs-ringkasan.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/postgresql/18-cheat-sheet.md",
+          "file_en": "content/en/postgresql/18-cheat-sheet.md"
         }
       ],
       "en": {
         "short": "SQL with PostgreSQL: the same topics as MySQL, plus every syntax and feature difference.",
-        "summary": "A general guide to PostgreSQL 16–18 laid out like the MySQL notes, plus the differences: schemas and psql, identity and sequences, RETURNING and ON CONFLICT, ILIKE and DISTINCT ON, FILTER, GIN/partial/expression indexes and full-text search, LATERAL and arrays, generate_series and writable CTEs, JSONB, MVCC and locking, PL/pgSQL, triggers and pg_cron, roles and pg_hba.conf, EXPLAIN, a chapter of PostgreSQL-only features, and a MySQL vs PostgreSQL comparison table.",
+        "summary": "A general guide to PostgreSQL 16–18 laid out like the MySQL notes, plus the differences: schemas and psql, identity and sequences, RETURNING and ON CONFLICT, ILIKE and DISTINCT ON, FILTER, GIN/partial/expression indexes and full-text search, LATERAL and arrays, generate_series and writable CTEs, JSONB, MVCC and locking, PL/pgSQL, triggers and pg_cron, roles and pg_hba.conf, EXPLAIN, a chapter of PostgreSQL-only features, a MySQL vs PostgreSQL comparison table, and a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "Introduction, Schemas & Data Types",
           "tabel": "Creating & Altering Tables",
@@ -1111,7 +1124,8 @@
           "trigger-jadwal": "Triggers & Scheduled Jobs",
           "role-explain": "Roles, pg_hba.conf & EXPLAIN",
           "fitur-khusus": "PostgreSQL-Only Features",
-          "mysql-vs-ringkasan": "MySQL vs PostgreSQL & Syntax Summary"
+          "mysql-vs-ringkasan": "MySQL vs PostgreSQL & Syntax Summary",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },

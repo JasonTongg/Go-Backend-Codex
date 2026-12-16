@@ -253,7 +253,7 @@ body::after,
     @apply my-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3;
   }
   .md .vcard {
-    @apply relative flex min-w-0 flex-col rounded-[10px] border border-line bg-bg outline-none hover:border-acc focus-visible:border-acc;
+    @apply relative flex min-w-0 cursor-pointer flex-col rounded-[10px] border border-line bg-bg outline-none hover:border-acc focus-visible:border-acc;
   }
   .md .vcard.rec {
     @apply border-acc bg-[color:color-mix(in_srgb,var(--acc)_10%,var(--bg))];
@@ -265,7 +265,7 @@ body::after,
     @apply mt-px h-[15px] w-[15px] flex-none text-mute;
   }
   .md .vcard:hover .vhead svg,
-  .md .vcard:focus-within .vhead svg {
+  .md .vcard:focus-visible .vhead svg {
     @apply text-acc-ink;
   }
   .md .vcard .pre {
@@ -296,9 +296,46 @@ body::after,
   .md .vtip li + li {
     @apply mt-[3px];
   }
-  .md .vcard:hover .vtip,
-  .md .vcard:focus-within .vtip {
-    @apply block;
+  /* Hover shows the explanation as a quick peek (mouse only); a click or tap opens the card large */
+  @media (hover: hover) {
+    .md .vcard:hover .vtip {
+      @apply block;
+    }
+  }
+
+  /* The opened card (components/Views.tsx): a dialog over the page, code and explanation side by side */
+  .vmodal {
+    @apply fixed inset-0 z-[100] flex items-center justify-center bg-[rgb(0_0_0/0.55)] p-6 max-phone:p-2;
+  }
+  .vbox {
+    @apply flex max-h-full w-full max-w-[1200px] flex-col overflow-hidden rounded-[14px] border border-acc bg-bg shadow-[0_20px_60px_rgb(0_0_0/0.35)];
+  }
+  .vbox-head {
+    @apply flex flex-none items-center justify-between gap-3 border-b border-line px-5 py-3 font-display text-[19px] leading-[1.35] font-semibold max-phone:px-4 max-phone:text-[16px];
+  }
+  .vclose {
+    @apply inline-flex h-9 w-9 flex-none cursor-pointer items-center justify-center rounded-[9px] border border-line bg-bg text-ink hover:border-acc hover:text-acc-ink;
+  }
+  .vbox-body {
+    @apply grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] overflow-hidden max-tablet:grid-cols-[minmax(0,1fr)] max-tablet:overflow-y-auto;
+  }
+  .vbox-code {
+    @apply min-h-0 overflow-y-auto p-5 max-tablet:overflow-visible max-phone:p-3;
+  }
+  .vbox-code .pre {
+    @apply my-0;
+  }
+  .vbox-code .pre pre {
+    @apply text-[16px] leading-[1.65] max-phone:text-[13.5px];
+  }
+  .vbox-tip {
+    @apply min-h-0 overflow-y-auto border-l border-line px-5 py-4 text-[16px] leading-[1.6] max-tablet:overflow-visible max-tablet:border-t max-tablet:border-l-0 max-phone:px-4 max-phone:text-[15px];
+  }
+  .vbox-tip > :first-child {
+    @apply mt-0;
+  }
+  .vbox-tip ul {
+    @apply pl-[20px];
   }
 
   .md .tbl {

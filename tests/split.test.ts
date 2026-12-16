@@ -18,7 +18,7 @@ test('split hash: one page, two pages, empty sides', () => {
 });
 
 test('renamed pages: old links open the new page', () => {
-  assert.deepEqual(parseHash('#mysql--cheat-sheet'), { c: 'mysql', p: 'ringkasan-syntax' });
+  assert.deepEqual(parseHash('#mysql--cheat-sheet'), { c: 'mysql', p: 'cheat-sheet' });
   assert.deepEqual(parseHash('#/postgresql/mysql-vs-cheat-sheet'), { c: 'postgresql', p: 'mysql-vs-ringkasan' });
   assert.deepEqual(parseHash('#gorm--cheat-sheet'), { c: 'gorm', p: 'cheat-sheet' });
   assert.deepEqual(parseHash('#redis--cheat-sheet'), { c: 'redis', p: 'cheat-sheet' });

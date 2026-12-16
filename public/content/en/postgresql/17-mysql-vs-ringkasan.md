@@ -464,3 +464,5 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY mv;   -- update its contents without bloc
 | plan | `EXPLAIN (ANALYZE, BUFFERS) SELECT ...;` |
 | statistics | `ANALYZE t;` · `VACUUM (ANALYZE) t;` |
 | heavy queries | `pg_stat_statements` · `pg_stat_activity` |
+
+A card version, with several ways to write each query and a recommendation of which to use, is in the [Cheat Sheet](#postgresql--cheat-sheet).

@@ -170,3 +170,5 @@ deleted_at TIMESTAMP NULL  -- soft delete: NULL = not deleted yet
 | drop a user | `DROP USER 'app'@'%';` |
 | query plan | `EXPLAIN SELECT ...;` · `EXPLAIN ANALYZE SELECT ...;` |
 | EXPLAIN `type` (left = best, `ALL` = reads every row) | `const` > `eq_ref` > `ref` > `range` > `index` > `ALL` |
+
+A card version, with several ways to write each query and a recommendation of which to use, is in the [Cheat Sheet](#mysql--cheat-sheet).

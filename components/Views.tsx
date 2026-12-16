@@ -1,11 +1,12 @@
 'use client';
 /* The three main views: home (all collections), a collection's chapter list, and a chapter. */
-import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { A, T, type Lang } from '@/lib/i18n';
 import { colShort, colTitle, groups, href, initial, norm, pageText, pgTitle, type Col, type Page } from '@/lib/docs';
 import { renderDoc } from '@/lib/markdown';
 import SearchBox from './SearchBox';
-import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark, RotateCw, X } from 'lucide-react';
 import { cx } from './cx';
 
 const num = (n: number) => String(n).padStart(2, '0');
@@ -164,6 +165,10 @@ export function DocPage({
   const md = cur?.md ?? null;
   const doc = useMemo(() => (md == null ? null : renderDoc(md, t.copy)), [md, t.copy]);
   const body = useRef<HTMLDivElement>(null);
+  /* A cheat sheet card opened large: its title, code and explanation, copied from the rendered card */
+  const [zoom, setZoom] = useState<{ head: string; code: string; tip: string } | null>(null);
+  const zoomFrom = useRef<HTMLElement | null>(null);
+  const closeBtn = useRef<HTMLButtonElement>(null);
 
   /* Open at the top, or at the heading an ask answer pointed to */
   useEffect(() => {
@@ -178,6 +183,51 @@ export function DocPage({
     }
     toTop();
   }, [pg, doc, jumpTick, pendingH, toTop]);
+
+  const openCard = (card: HTMLElement) => {
+    zoomFrom.current = card;
+    setZoom({
+      head: card.querySelector('.vhead span')?.innerHTML ?? '',
+      code: card.querySelector('.pre')?.outerHTML ?? '',
+      tip: card.querySelector('.vtip')?.innerHTML ?? '',
+    });
+  };
+  const closeCard = () => {
+    setZoom(null);
+    zoomFrom.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => setZoom(null), [pg]);
+  /* While a card is open: Esc closes it, the page behind does not scroll, focus starts on Close */
+  useEffect(() => {
+    if (!zoom) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') closeCard();
+    };
+    const root = document.documentElement,
+      was = root.style.overflow;
+    root.style.overflow = 'hidden';
+    addEventListener('keydown', onKey);
+    closeBtn.current?.focus({ preventScroll: true });
+    return () => {
+      root.style.overflow = was;
+      removeEventListener('keydown', onKey);
+    };
+  }, [zoom]);
+
+  /* A click on Copy copies; a click anywhere else on a card opens it large (not while selecting text) */
+  const onBody = (e: MouseEvent) => {
+    const el = e.target as HTMLElement;
+    if (el.closest('button.copy')) return void onCopy(e);
+    const card = el.closest<HTMLElement>('.vcard');
+    if (card && !getSelection()?.toString()) openCard(card);
+  };
+  const onBodyKey = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement;
+    if ((e.key === 'Enter' || e.key === ' ') && el.classList.contains('vcard')) {
+      e.preventDefault();
+      openCard(el);
+    }
+  };
 
   const onCopy = async (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest('button.copy');
@@ -220,7 +270,7 @@ export function DocPage({
         <h1 className={H1}>{pgTitle(pg, lang)}</h1>
         {doc && cur?.fallback && <p className="mb-5 rounded-lg bg-brand-bg px-[14px] py-[10px] text-[14px] text-ink">{t.fallback}</p>}
         {doc ? (
-          <div className="md" ref={body} onClick={onCopy} dangerouslySetInnerHTML={{ __html: doc.html }} />
+          <div className="md" ref={body} onClick={onBody} onKeyDown={onBodyKey} dangerouslySetInnerHTML={{ __html: doc.html }} />
         ) : (
           <div className="md">
             {failed === pg ? (
@@ -251,6 +301,31 @@ export function DocPage({
           )}
         </nav>
       </article>
+      {zoom &&
+        createPortal(
+          <div
+            className="vmodal"
+            style={col.style}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vmodal-title"
+            onClick={(e) => e.target === e.currentTarget && closeCard()}
+          >
+            <div className="vbox md" onClick={onCopy}>
+              <div className="vbox-head">
+                <div id="vmodal-title" dangerouslySetInnerHTML={{ __html: zoom.head }} />
+                <button type="button" ref={closeBtn} className="vclose" onClick={closeCard} aria-label={t.closeCard} title={t.closeCard}>
+                  <X className="h-5 w-5" aria-hidden />
+                </button>
+              </div>
+              <div className="vbox-body">
+                <div className="vbox-code" dangerouslySetInnerHTML={{ __html: zoom.code }} />
+                {zoom.tip && <div className="vbox-tip" dangerouslySetInnerHTML={{ __html: zoom.tip }} />}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
       {/* capped at the viewport height: the title stays put and a long list scrolls on its own */}
       <aside
         className={cx(

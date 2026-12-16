@@ -464,3 +464,5 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY mv;   -- perbarui isinya tanpa memblokir 
 | rencana | `EXPLAIN (ANALYZE, BUFFERS) SELECT ...;` |
 | statistik | `ANALYZE t;` · `VACUUM (ANALYZE) t;` |
 | query berat | `pg_stat_statements` · `pg_stat_activity` |
+
+Versi kartu, dengan beberapa cara menulis setiap query dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#postgresql--cheat-sheet).

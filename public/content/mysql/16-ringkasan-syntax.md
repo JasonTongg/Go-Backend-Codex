@@ -170,3 +170,5 @@ deleted_at TIMESTAMP NULL  -- soft delete: NULL = belum dihapus
 | hapus user | `DROP USER 'app'@'%';` |
 | rencana query | `EXPLAIN SELECT ...;` · `EXPLAIN ANALYZE SELECT ...;` |
 | `type` EXPLAIN (kiri = terbaik, `ALL` = baca semua baris) | `const` > `eq_ref` > `ref` > `range` > `index` > `ALL` |
+
+Versi kartu, dengan beberapa cara menulis setiap query dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#mysql--cheat-sheet).
