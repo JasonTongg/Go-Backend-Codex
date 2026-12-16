@@ -73,10 +73,52 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
               ]
             },
             {
-              "label": "Timpa dengan data baru",
-              "hint": "clause.OnConflict + Create",
+              "label": "Lewati saja, tanpa error",
+              "hint": "OnConflict + DoNothing",
               "cards": [
-                "Create (INSERT) / Upsert"
+                "Upsert lanjutan / Lewati kalau sudah ada ★"
+              ]
+            },
+            {
+              "label": "Timpa dengan data baru",
+              "hint": "OnConflict · UpdateAll · Where · OnConstraint",
+              "q": "Kolom mana yang ditimpa?",
+              "options": [
+                {
+                  "label": "Kolom tertentu saja",
+                  "hint": "OnConflict + AssignmentColumns",
+                  "cards": [
+                    "Create (INSERT) / Upsert"
+                  ]
+                },
+                {
+                  "label": "Semua kolom dari struct",
+                  "hint": "OnConflict + UpdateAll",
+                  "cards": [
+                    "Upsert lanjutan / Timpa semua kolom"
+                  ]
+                },
+                {
+                  "label": "Kolom tertentu, hanya kalau syaratnya terpenuhi",
+                  "hint": "OnConflict + DoUpdates + Where",
+                  "cards": [
+                    "Upsert lanjutan / Update dengan syarat"
+                  ]
+                },
+                {
+                  "label": "Bentrok dicek lewat nama constraint",
+                  "hint": "OnConflict + OnConstraint",
+                  "cards": [
+                    "Upsert lanjutan / Lewat nama constraint"
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Tambah ke nilai lama, misalnya counter",
+              "hint": "OnConflict + Assignments + gorm.Expr",
+              "cards": [
+                "Upsert lanjutan / Counter: tambah ke nilai lama ★"
               ]
             }
           ]
@@ -121,7 +163,7 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "Mencari banyak data dengan kondisi",
-      "hint": "Where · Find · Or · Not · In",
+      "hint": "Where · Find · Or · Not · In · clause.Eq",
       "q": "Kondisinya seperti apa?",
       "options": [
         {
@@ -181,12 +223,33 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
           "cards": [
             "Ambil banyak data dengan kondisi / Filter opsional ★"
           ]
+        },
+        {
+          "label": "Kondisi disusun dari kode, nama kolom dari variabel",
+          "hint": "clause.Eq · clause.Or · clause.Not · IN",
+          "q": "Mau menyusun kondisi apa?",
+          "options": [
+            {
+              "label": "Filter dari input, kolomnya berubah-ubah",
+              "hint": "clause.Eq + clause.And",
+              "cards": [
+                "Kondisi dengan clause / Filter dinamis ★"
+              ]
+            },
+            {
+              "label": "Gabungan OR, NOT, dan IN",
+              "hint": "clause.Or · clause.Not · clause.IN",
+              "cards": [
+                "Kondisi dengan clause / OR, NOT, IN"
+              ]
+            }
+          ]
         }
       ]
     },
     {
-      "label": "Memilih kolom dan membagi halaman",
-      "hint": "Select · Pluck · Limit · Offset",
+      "label": "Memilih kolom, mengurutkan, dan membagi halaman",
+      "hint": "Select · Pluck · Order · Limit · Offset",
       "q": "Mau yang mana?",
       "options": [
         {
@@ -241,6 +304,34 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
               "hint": "Where(\"id < ?\") + Order + Limit",
               "cards": [
                 "Urutan dan pagination / Keyset (cursor)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Mengurutkan dengan cara khusus",
+          "hint": "OrderByColumn · OrderBy + Expr",
+          "q": "Urut berdasarkan apa?",
+          "options": [
+            {
+              "label": "Kolom yang namanya kata kunci SQL, misalnya order",
+              "hint": "OrderByColumn + Column",
+              "cards": [
+                "Urutan dengan clause / Kolom bernama kata kunci"
+              ]
+            },
+            {
+              "label": "Kolom pilihan user dari query string",
+              "hint": "allowed + OrderByColumn",
+              "cards": [
+                "Urutan dengan clause / Kolom sort dari input user ★"
+              ]
+            },
+            {
+              "label": "Mengikuti urutan daftar id",
+              "hint": "OrderBy + Expr + array_position",
+              "cards": [
+                "Urutan dengan clause / Urut sesuai daftar id"
               ]
             }
           ]
@@ -326,7 +417,7 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "Mengubah data",
-      "hint": "Save · Update · Updates · gorm.Expr",
+      "hint": "Save · Update · Updates · gorm.Expr · Returning",
       "q": "Apa yang mau diubah?",
       "options": [
         {
@@ -372,12 +463,20 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
           "cards": [
             "Update / Tanpa updated_at"
           ]
+        },
+        {
+          "label": "Ubah lalu langsung ambil nilai barunya",
+          "hint": "Returning + Update",
+          "cards": [
+            "Ambil hasil langsung (RETURNING) / UPDATE + nilai baru ★",
+            "Ambil hasil langsung (RETURNING) / Banyak baris, kolom tertentu"
+          ]
         }
       ]
     },
     {
       "label": "Menghapus data",
-      "hint": "Delete · Unscoped",
+      "hint": "Delete · Unscoped · Returning",
       "q": "Menghapus yang mana?",
       "options": [
         {
@@ -414,12 +513,19 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
           "cards": [
             "Delete / Hapus permanen"
           ]
+        },
+        {
+          "label": "Hapus lalu ambil baris yang dihapus",
+          "hint": "Returning + Delete",
+          "cards": [
+            "Ambil hasil langsung (RETURNING) / DELETE + baris yang dihapus"
+          ]
         }
       ]
     },
     {
-      "label": "SQL sendiri dan transaksi",
-      "hint": "Raw · Exec · Transaction",
+      "label": "SQL sendiri, transaksi, dan kunci baris",
+      "hint": "Raw · Exec · Transaction · Locking",
       "q": "Mau apa?",
       "options": [
         {
@@ -455,6 +561,41 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
           "hint": "Begin · Commit · Rollback",
           "cards": [
             "Transaction / Manual"
+          ]
+        },
+        {
+          "label": "Mengunci baris supaya tidak diubah transaksi lain",
+          "hint": "Locking · FOR UPDATE · SKIP LOCKED",
+          "q": "Kalau baris sedang dikunci transaksi lain?",
+          "options": [
+            {
+              "label": "Tunggu, lalu ubah barisnya",
+              "hint": "Transaction + FOR UPDATE",
+              "cards": [
+                "Kunci baris (Locking) / FOR UPDATE ★"
+              ]
+            },
+            {
+              "label": "Tunggu; saya hanya membaca dan baris tidak boleh berubah",
+              "hint": "Locking + FOR SHARE",
+              "cards": [
+                "Kunci baris (Locking) / FOR SHARE"
+              ]
+            },
+            {
+              "label": "Jangan tunggu, langsung error",
+              "hint": "FOR UPDATE NOWAIT",
+              "cards": [
+                "Kunci baris (Locking) / NOWAIT"
+              ]
+            },
+            {
+              "label": "Lewati, ambil baris lain (antrian job)",
+              "hint": "FOR UPDATE SKIP LOCKED",
+              "cards": [
+                "Kunci baris (Locking) / SKIP LOCKED: antrian job ★"
+              ]
+            }
           ]
         }
       ]
@@ -500,6 +641,34 @@ type UserView struct {
 type CompanyTotal struct {
 	CompanyID uint
 	Total     int64
+}
+
+// model tambahan untuk bagian clause
+type Product struct {
+	ID    uint
+	Name  string `gorm:"size:100"`
+	Stock int
+}
+
+// primary key gabungan (path, day), nama
+// constraint-nya page_views_pkey.
+// Day = tanggal, jamnya selalu 00:00.
+type PageView struct {
+	Path  string    `gorm:"primaryKey"`
+	Day   time.Time `gorm:"primaryKey"`
+	Count int
+}
+
+type Job struct {
+	ID     uint
+	Status string // pending, running, done
+}
+
+// order adalah kata kunci SQL
+type Menu struct {
+	ID    uint
+	Name  string
+	Order int // posisi tampil
 }
 ```
 
@@ -1756,3 +1925,700 @@ if err != nil {
 </div>
 
 **Rekomendasi:** `db.Transaction`. Query lewat `db` (bukan `tx`) berjalan di luar transaksi dan tidak ikut di-rollback. Detail di [Transaction](#gorm--transaction).
+
+## Upsert lanjutan
+
+**Kegunaan:** counter harian (jumlah view halaman per hari), menyimpan tag atau kategori cukup sekali tanpa error, sinkronisasi data dari sistem lain yang tidak boleh menghidupkan lagi data yang sudah dihapus. Upsert dasar (`AssignmentColumns`) ada di kartu "Upsert" di bagian Create.
+
+**Input:** isi tabel sebelum query:
+
+`companies` (`name` UNIQUE)
+
+| id | name |
+|---|---|
+| 1 | Acme |
+| 2 | Globex |
+
+`users` (`email` UNIQUE)
+
+| id | name | email | age | deleted_at |
+|---|---|---|---|---|
+| 1 | Andi | andi@mail.com | 25 | NULL |
+| 2 | Budi | budi@mail.com | 30 | 2026-12-01 09:00:00+00 |
+
+`page_views` (primary key `path, day`, nama constraint-nya `page_views_pkey`)
+
+| path | day | count |
+|---|---|---|
+| /promo | 2026-12-16 00:00:00+00 | 41 |
+
+Nilai yang dikirim:
+
+| companyName | name | email | age | path | day |
+|---|---|---|---|---|---|
+| Acme | Andi Wijaya | andi@mail.com | 26 | /promo | 2026-12-16 00:00 |
+
+<div class="versions">
+
+#### Lewati kalau sudah ada ★
+
+`DoNothing: true` membuat `ON CONFLICT ... DO NOTHING`: kalau nama perusahaan sudah ada, baris baru dilewati tanpa error.
+
+- `Columns`: kolom UNIQUE yang dicek. Di sini boleh dikosongkan: `ON CONFLICT DO NOTHING` melewati bentrok di unique index mana pun.
+- `res.RowsAffected`: 1 kalau baris baru dibuat, 0 kalau sudah ada.
+- Ini pengganti `INSERT IGNORE` milik MySQL, yang tidak ada di PostgreSQL.
+
+**Pakai kalau:** data yang cukup disimpan sekali, misalnya tag, kategori, token device, atau email newsletter.
+
+**Hati-hati:** kalau datanya sudah ada, `RETURNING id` tidak mengembalikan baris apa pun, jadi `company.ID` tetap 0. Kalau butuh id-nya, ambil dengan `Where("name = ?", companyName).First(...)`. Kelebihannya di dalam transaksi: INSERT biasa yang kena duplikat membuat transaksi PostgreSQL batal (`current transaction is aborted`), sedangkan `DO NOTHING` tidak error sama sekali.
+
+```go
+company := Company{Name: companyName}
+res := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{
+		{Name: "name"},
+	},
+	DoNothing: true,
+}).Create(&company)
+// INSERT INTO companies (name)
+// VALUES ('Acme')
+// ON CONFLICT (name) DO NOTHING
+// RETURNING id
+// Acme sudah ada: res.RowsAffected = 0,
+// company.ID tetap 0, res.Error nil
+```
+
+#### Timpa semua kolom
+
+`UpdateAll: true` mengisi **semua** kolom baris lama dengan nilai dari data baru (`excluded.kolom`), kecuali primary key dan `created_at`. `updated_at` diisi waktu sekarang.
+
+- `Columns` wajib ditulis. Tanpa `Columns`, GORM memakai primary key (`ON CONFLICT (id)`), sehingga bentrok di email tidak tertangkap dan hasilnya error `duplicate key value violates unique constraint "idx_users_email"`.
+
+**Pakai kalau:** sinkronisasi data lengkap, di mana struct dari sistem lain selalu berisi semua kolom.
+
+**Hati-hati:** field yang tidak diisi ikut menimpa. Di contoh ini `active` menjadi false dan `company_id` menjadi NULL. `deleted_at=excluded.deleted_at` juga mengisi NULL, jadi user yang sudah di-soft delete (misalnya Budi) **hidup lagi**. Kalau tidak semua kolom terisi, pakai kartu "Upsert" (`AssignmentColumns`) dengan daftar kolom sendiri.
+
+```go
+user := User{
+	Name:  name,
+	Email: email,
+	Age:   age,
+}
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{
+		{Name: "email"},
+	},
+	UpdateAll: true,
+}).Create(&user).Error
+// INSERT INTO users (name,email,age,...)
+// VALUES ('Andi Wijaya','andi@mail.com',
+//   26,...)
+// ON CONFLICT (email) DO UPDATE SET
+//   updated_at='2026-12-16 10:00:00',
+//   name=excluded.name,
+//   email=excluded.email,
+//   age=excluded.age,
+//   active=excluded.active,
+//   company_id=excluded.company_id,
+//   deleted_at=excluded.deleted_at
+// RETURNING id
+// baris lama diperbarui, user.ID = 1
+```
+
+#### Counter: tambah ke nilai lama ★
+
+`clause.Assignments` menulis rumus sendiri untuk kolom yang diperbarui. Dengan `gorm.Expr`, database yang menghitung dari nilai lama.
+
+- `Columns` berisi dua kolom karena primary key-nya gabungan `(path, day)`.
+- Baris belum ada: INSERT dengan `count` 1. Sudah ada: `count` lama ditambah 1.
+- `page_views.count` = nilai lama di tabel, `excluded.count` = nilai yang baru dikirim. Untuk menambah sejumlah nilai yang dikirim, tulis `page_views.count + excluded.count`.
+
+**Pakai kalau:** counter per hari (view, klik, download), atau stok masuk yang ditambahkan ke stok lama.
+
+**Hati-hati:** tulis nama tabel di depan kolom. `count + 1` saja ditolak dengan `column reference "count" is ambiguous`. `PageView` tidak punya id otomatis, jadi tidak ada `RETURNING` dan `view.Count` di Go tetap 1. Tambahkan `clause.Returning{}` ke `Clauses` kalau butuh nilai terbarunya.
+
+```go
+view := PageView{
+	Path:  path,
+	Day:   day,
+	Count: 1,
+}
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{
+		{Name: "path"},
+		{Name: "day"},
+	},
+	DoUpdates: clause.Assignments(
+		map[string]any{
+			"count": gorm.Expr(
+				"page_views.count + 1",
+			),
+		},
+	),
+}).Create(&view).Error
+// INSERT INTO page_views (path,day,count)
+// VALUES ('/promo','2026-12-16 00:00:00',1)
+// ON CONFLICT (path,day) DO UPDATE SET
+//   count=page_views.count + 1
+// /promo sudah ada: count 41 → 42
+// path baru: baris baru dengan count 1
+```
+
+#### Update dengan syarat
+
+`Where` di dalam `OnConflict` menjadi `DO UPDATE ... WHERE`. Baris lama hanya diperbarui kalau syaratnya benar. Kalau salah, tidak ada yang berubah dan tidak ada error.
+
+- `clause.Where{Exprs: ...}` adalah wadah syarat, dan setiap `gorm.Expr` di dalamnya adalah satu syarat (lebih dari satu digabung dengan AND).
+- Di syarat, `users.kolom` = nilai lama, `excluded.kolom` = nilai baru. Contoh lain: `users.age < excluded.age`.
+
+**Pakai kalau:** sinkronisasi yang tidak boleh mengubah data tertentu, misalnya user yang sudah dihapus, atau data yang versinya lebih baru dari data kiriman.
+
+**Hati-hati:** kalau syaratnya salah, `RETURNING id` tidak mengembalikan apa pun: `res.RowsAffected` = 0 dan `user.ID` tetap 0. Cek `RowsAffected` kalau perlu tahu datanya diperbarui atau tidak.
+
+```go
+user := User{
+	Name:  name,
+	Email: email,
+	Age:   age,
+}
+res := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{
+		{Name: "email"},
+	},
+	DoUpdates: clause.AssignmentColumns(
+		[]string{"name", "age"},
+	),
+	Where: clause.Where{
+		Exprs: []clause.Expression{
+			gorm.Expr(
+				"users.deleted_at IS NULL",
+			),
+		},
+	},
+}).Create(&user)
+// INSERT INTO users (name,email,age,...)
+// VALUES ('Andi Wijaya','andi@mail.com',
+//   26,...)
+// ON CONFLICT (email) DO UPDATE SET
+//   name=excluded.name,age=excluded.age
+//   WHERE users.deleted_at IS NULL
+// RETURNING id
+// andi: diperbarui, RowsAffected 1
+// budi@mail.com (sudah dihapus): tidak
+// berubah, RowsAffected 0, user.ID 0
+```
+
+#### Lewat nama constraint
+
+`OnConstraint` menunjuk unique key lewat **nama constraint**-nya, bukan daftar kolom: `ON CONFLICT ON CONSTRAINT page_views_pkey`. Hasilnya sama dengan kartu "Counter".
+
+- Nama constraint primary key di PostgreSQL defaultnya `<tabel>_pkey`.
+
+**Pakai kalau:** unique key-nya terdiri dari banyak kolom, atau nama constraint-nya sudah ditentukan di file migration.
+
+**Hati-hati:** harus constraint sungguhan: PRIMARY KEY atau `UNIQUE` yang dibuat sebagai constraint (`ALTER TABLE ... ADD CONSTRAINT ... UNIQUE`). Tag `uniqueIndex` hanya membuat index, bukan constraint. `OnConstraint: "idx_companies_name"` ditolak dengan `constraint "idx_companies_name" for table "companies" does not exist`. Untuk index seperti itu, pakai `Columns`.
+
+```go
+view := PageView{
+	Path:  path,
+	Day:   day,
+	Count: 1,
+}
+err := db.Clauses(clause.OnConflict{
+	OnConstraint: "page_views_pkey",
+	DoUpdates: clause.Assignments(
+		map[string]any{
+			"count": gorm.Expr(
+				"page_views.count + 1",
+			),
+		},
+	),
+}).Create(&view).Error
+// INSERT INTO page_views (path,day,count)
+// VALUES ('/promo','2026-12-16 00:00:00',1)
+// ON CONFLICT ON CONSTRAINT
+//   page_views_pkey
+// DO UPDATE SET count=page_views.count + 1
+```
+
+</div>
+
+**Hasil:** isi `page_views` setelah kartu "Counter" dijalankan untuk `/promo`, lalu untuk path baru `/about`:
+
+| path | day | count |
+|---|---|---|
+| /promo | 2026-12-16 00:00:00+00 | 42 |
+| /about | 2026-12-16 00:00:00+00 | 1 |
+
+**Rekomendasi:** `DoNothing` untuk "simpan kalau belum ada", `Assignments` + `gorm.Expr` untuk counter. Untuk sinkronisasi, sebut kolomnya sendiri (kartu "Upsert") daripada `UpdateAll`. Penjelasan lengkap di [Clause](#gorm--clause).
+
+## Ambil hasil langsung (RETURNING)
+
+**Kegunaan:** sisa stok atau saldo setelah dipotong untuk dikirim di response, job yang dihapus untuk dicatat di log, daftar user yang baru dinonaktifkan untuk dikirimi email. Semuanya tanpa SELECT tambahan.
+
+**Input:** isi tabel sebelum query:
+
+`products`
+
+| id | name | stock |
+|---|---|---|
+| 1 | Kopi | 8 |
+| 2 | Teh | 0 |
+
+`jobs`
+
+| id | status |
+|---|---|
+| 1 | pending |
+| 2 | done |
+| 3 | done |
+
+`users`
+
+| id | email | age | active |
+|---|---|---|---|
+| 1 | andi@mail.com | 25 | true |
+| 2 | budi@mail.com | 30 | true |
+| 3 | cici@mail.com | 17 | true |
+
+Nilai yang dikirim: `id` = 1, `qty` = 3, `minAge` = 18.
+
+<div class="versions">
+
+#### UPDATE + nilai baru ★
+
+`clause.Returning` menambahkan `RETURNING` ke UPDATE. Nilai yang dikembalikan database langsung diisi ke `p`.
+
+- `Columns: {{Name: "stock"}}` hanya mengembalikan `stock`. `clause.Returning{}` tanpa kolom menjadi `RETURNING *` dan mengisi semua field.
+- Syarat `stock >= ?` dan pengurangan terjadi dalam satu perintah, jadi stok tidak bisa minus walaupun ada request bersamaan.
+
+**Pakai kalau:** potong stok, saldo, atau kuota, lalu kirim sisanya di response.
+
+**Hati-hati:** kalau stok kurang, tidak ada baris yang berubah: `res.RowsAffected` = 0 dan `p.Stock` tetap 0 (nilai nol, bukan stok sebenarnya). Cek `RowsAffected` dulu. `Create` tidak butuh clause ini, karena GORM sudah menambahkan `RETURNING id` sendiri.
+
+```go
+var p Product
+res := db.Model(&p).
+	Clauses(clause.Returning{
+		Columns: []clause.Column{
+			{Name: "stock"},
+		},
+	}).
+	Where("id = ? AND stock >= ?", id, qty).
+	Update(
+		"stock",
+		gorm.Expr("stock - ?", qty),
+	)
+// UPDATE products
+//   SET stock=stock - $1
+//   WHERE id = $2 AND stock >= $3
+//   RETURNING stock
+// stok 8, qty 3: p.Stock = 5
+// stok kurang: RowsAffected 0, p.Stock 0
+```
+
+#### DELETE + baris yang dihapus
+
+`clause.Returning{}` pada DELETE mengembalikan semua kolom baris yang dihapus, lalu GORM mengisinya ke `jobs`.
+
+- `Job` tidak punya `DeletedAt`, jadi ini `DELETE FROM` sungguhan.
+- Model dengan soft delete (`User`) juga bisa: SQL-nya menjadi `UPDATE users SET deleted_at=$1 ... RETURNING ...`.
+
+**Pakai kalau:** membersihkan data sambil mencatat apa yang dihapus (log, audit), atau memindahkan baris ke tabel lain.
+
+**Hati-hati:** kalau tidak ada yang cocok, `jobs` kosong dan `err` tetap nil.
+
+```go
+var jobs []Job
+err := db.Clauses(clause.Returning{}).
+	Where("status = ?", "done").
+	Delete(&jobs).Error
+// DELETE FROM jobs WHERE status = $1
+//   RETURNING *
+// jobs berisi job 2 dan 3
+```
+
+#### Banyak baris, kolom tertentu
+
+UPDATE yang mengenai banyak baris juga bisa memakai `RETURNING`. Setiap baris yang berubah menjadi satu elemen di `users`.
+
+- `Model(&users)` menentukan tabel sekaligus tempat hasilnya.
+- Hanya `id` dan `email` yang dikembalikan. Field lain (misalnya `Name`) kosong.
+
+**Pakai kalau:** update massal lalu memproses baris yang kena, misalnya mengirim email ke user yang baru dinonaktifkan.
+
+**Hati-hati:** `users` harus slice kosong. Kalau sudah berisi data dengan ID, GORM menambahkan `AND id = ...` (atau `id IN (...)`) ke WHERE, sehingga hanya baris itu yang diubah.
+
+```go
+var users []User
+err := db.Model(&users).
+	Clauses(clause.Returning{
+		Columns: []clause.Column{
+			{Name: "id"},
+			{Name: "email"},
+		},
+	}).
+	Where("age < ?", minAge).
+	Update("active", false).Error
+// UPDATE users
+//   SET active=$1,updated_at=$2
+//   WHERE age < $3
+//   RETURNING id,email
+// users = [{ID: 3, Email: cici@mail.com}]
+```
+
+</div>
+
+**Rekomendasi:** `Returning` dengan kolom yang dibutuhkan saja, ditambah cek `RowsAffected`. Penjelasan lengkap di [Clause](#gorm--clause).
+
+## Kunci baris (Locking)
+
+**Kegunaan:** memotong stok atau saldo dengan beberapa langkah cek di Go, worker antrian yang tidak boleh mengambil job yang sama, request yang lebih baik langsung gagal daripada menunggu, menjaga data rujukan supaya tidak berubah selama transaksi.
+
+**Input:** isi tabel sebelum query:
+
+`products`
+
+| id | name | stock |
+|---|---|---|
+| 1 | Kopi | 8 |
+
+`companies`
+
+| id | name |
+|---|---|
+| 1 | Acme |
+
+`jobs`
+
+| id | status |
+|---|---|
+| 1 | pending |
+| 2 | pending |
+| 3 | pending |
+| 4 | pending |
+
+Nilai yang dipakai: `id` = 1, `qty` = 2, `companyID` = 1, `n` = 2, `errStok` = `errors.New("stok tidak cukup")`. Di kartu tanpa `db.Transaction`, `tx` adalah transaksi dari `db.Transaction(func(tx *gorm.DB) error {...})`.
+
+<div class="versions">
+
+#### FOR UPDATE ★
+
+`clause.Locking{Strength: "UPDATE"}` menambahkan `FOR UPDATE` ke SELECT. Baris yang terbaca dikunci sampai transaksi COMMIT atau ROLLBACK.
+
+- Transaksi lain yang menjalankan `FOR UPDATE`, `FOR SHARE`, UPDATE, atau DELETE pada baris itu **menunggu**. Setelah transaksi ini selesai, mereka membaca nilai terbaru (stok 6, bukan 8).
+- SELECT biasa tanpa lock tidak ikut menunggu.
+
+**Pakai kalau:** ada beberapa langkah di Go antara membaca dan mengubah (cek stok, hitung diskon, catat riwayat), dan tidak boleh disela request lain.
+
+**Hati-hati:** lock hanya berguna di dalam transaksi. Di luar transaksi, query tetap berhasil tapi lock-nya langsung lepas. Secara default PostgreSQL menunggu tanpa batas (`lock_timeout` = 0), jadi buat transaksinya singkat: jangan memanggil API luar di dalamnya. Kalau cukup satu UPDATE, kartu "Hitung di database" di bagian Update lebih ringan.
+
+```go
+err := db.Transaction(func(
+	tx *gorm.DB,
+) error {
+	var p Product
+	if err := tx.Clauses(clause.Locking{
+		Strength: "UPDATE",
+	}).First(&p, id).Error; err != nil {
+		return err
+	}
+	if p.Stock < qty {
+		return errStok
+	}
+	return tx.Model(&p).
+		Update("stock", p.Stock-qty).Error
+})
+// SELECT * FROM products
+//   WHERE products.id = $1
+//   ORDER BY products.id LIMIT $2
+//   FOR UPDATE
+// UPDATE products SET stock=$1
+//   WHERE id = $2
+// stok 8, qty 2: stok menjadi 6
+```
+
+#### FOR SHARE
+
+`Strength: "SHARE"` adalah kunci untuk **dibaca**. Transaksi lain boleh ikut membaca, juga dengan `FOR SHARE`, tapi tidak boleh mengubah baris itu sampai transaksi ini selesai.
+
+- UPDATE, DELETE, dan `FOR UPDATE` pada perusahaan 1 menunggu.
+- INSERT user dengan `company_id` = 1 tidak menunggu.
+
+**Pakai kalau:** membuat data yang merujuk ke baris lain, dan isi baris itu (misalnya status atau kuota perusahaan) tidak boleh berubah sampai transaksi selesai.
+
+**Hati-hati:** jangan dipakai untuk "baca lalu ubah". Kalau dua transaksi sama-sama `FOR SHARE` lalu sama-sama UPDATE baris itu, salah satunya gagal dengan `deadlock detected (SQLSTATE 40P01)`. Untuk itu pakai `FOR UPDATE`.
+
+```go
+var company Company
+err := tx.Clauses(clause.Locking{
+	Strength: "SHARE",
+}).First(&company, companyID).Error
+// SELECT * FROM companies
+//   WHERE companies.id = $1
+//   ORDER BY companies.id LIMIT $2
+//   FOR SHARE
+```
+
+#### NOWAIT
+
+`Options: "NOWAIT"`: kalau baris sedang dikunci transaksi lain, query **langsung error**, tidak menunggu.
+
+- Error-nya `could not obtain lock on row in relation "products" (SQLSTATE 55P03)`. Kode 55P03 bisa dicek untuk membalas "sedang diproses, coba lagi" (misalnya HTTP 409).
+
+**Pakai kalau:** request yang tidak boleh menggantung, misalnya tombol bayar yang diklik dua kali, atau job yang lebih baik dicoba lagi nanti.
+
+**Hati-hati:** di PostgreSQL error ini membatalkan transaksi. Query berikutnya di `tx` ditolak, jadi langsung `return err`.
+
+```go
+var p Product
+err := tx.Clauses(clause.Locking{
+	Strength: "UPDATE",
+	Options:  "NOWAIT",
+}).First(&p, id).Error
+// SELECT * FROM products
+//   WHERE products.id = $1
+//   ORDER BY products.id LIMIT $2
+//   FOR UPDATE NOWAIT
+```
+
+#### SKIP LOCKED: antrian job ★
+
+`Options: "SKIP LOCKED"` melewati baris yang sedang dikunci transaksi lain, lalu mengambil baris berikutnya. Tidak menunggu dan tidak error.
+
+- Worker A mengunci job 1 dan 2. Worker B yang berjalan bersamaan mendapat job 3 dan 4. Worker C mendapat slice kosong.
+- `Update("status", "running")` menandai job yang didapat. Setelah COMMIT, worker lain tidak mengambilnya lagi karena statusnya bukan `pending`.
+
+**Pakai kalau:** beberapa worker mengambil job dari tabel yang sama (kirim email, proses pembayaran), dan satu job tidak boleh dikerjakan dua kali.
+
+**Hati-hati:** cek `len(jobs) == 0`. `Model(&jobs).Update` dengan slice kosong tidak punya WHERE, dan GORM menolaknya dengan `WHERE conditions required`. Tanpa `SKIP LOCKED`, worker B menunggu worker A selesai. Kalau dipakai dengan `First`, semua baris yang terkunci menghasilkan `record not found`.
+
+```go
+var jobs []Job
+err := db.Transaction(func(
+	tx *gorm.DB,
+) error {
+	if err := tx.
+		Where("status = ?", "pending").
+		Order("id").
+		Limit(n).
+		Clauses(clause.Locking{
+			Strength: "UPDATE",
+			Options:  "SKIP LOCKED",
+		}).
+		Find(&jobs).Error; err != nil {
+		return err
+	}
+	if len(jobs) == 0 {
+		return nil
+	}
+	return tx.Model(&jobs).
+		Update("status", "running").Error
+})
+// SELECT * FROM jobs WHERE status = $1
+//   ORDER BY id LIMIT $2
+//   FOR UPDATE SKIP LOCKED
+// UPDATE jobs SET status=$1
+//   WHERE id IN ($2,$3)
+```
+
+</div>
+
+**Hasil:** isi `jobs` setelah worker A dan B menjalankan kartu "SKIP LOCKED" bersamaan:
+
+| id | status |
+|---|---|
+| 1 | running |
+| 2 | running |
+| 3 | running |
+| 4 | running |
+
+**Rekomendasi:** `FOR UPDATE` di dalam `db.Transaction` untuk baca-cek-ubah, `SKIP LOCKED` untuk antrian. Penjelasan lengkap di [Clause](#gorm--clause) dan [Transaction](#gorm--transaction).
+
+## Urutan dengan clause
+
+**Kegunaan:** fitur sort di API (`?sort=age&desc=true`), kolom yang namanya kata kunci SQL (`order`), hasil yang harus mengikuti urutan id dari service rekomendasi atau mesin pencari.
+
+**Input:** isi tabel sebelum query:
+
+`menus`
+
+| id | name | order |
+|---|---|---|
+| 1 | Produk | 2 |
+| 2 | Beranda | 1 |
+| 3 | Kontak | 3 |
+
+`users`
+
+| id | name | age |
+|---|---|---|
+| 1 | Andi | 25 |
+| 2 | Budi | 30 |
+| 3 | Cici | 17 |
+
+Nilai yang dikirim: `sortBy` = `"age"`, `desc` = true, `allowed` = `map[string]bool{"name": true, "age": true}`, `ids` = `[]uint{3, 1, 2}`. **Hasil:** `var menus []Menu`, `var users []User`.
+
+<div class="versions">
+
+#### Kolom bernama kata kunci
+
+`clause.Column{Name: "order"}` membuat GORM menulis nama kolom dalam tanda kutip ganda (`"order"`), sehingga PostgreSQL membacanya sebagai nama kolom, bukan kata kunci.
+
+- `OrderByColumn` = satu kolom untuk ORDER BY. Tambahkan `Desc: true` untuk urutan menurun.
+- Di WHERE caranya sama: `clause.Gt{Column: "order", Value: 1}` menjadi `"order" > $1`.
+
+**Pakai kalau:** kolom bernama `order`, `group`, `user`, atau `key`.
+
+**Hati-hati:** `Order("order")` ditempel apa adanya dan ditolak dengan `syntax error at or near "order"`.
+
+```go
+err := db.Order(clause.OrderByColumn{
+	Column: clause.Column{Name: "order"},
+}).Find(&menus).Error
+// SELECT * FROM menus ORDER BY "order"
+// hasil: Beranda, Produk, Kontak
+```
+
+#### Kolom sort dari input user ★
+
+Nama kolom dari query string dicocokkan dulu dengan `allowed`. Yang tidak dikenal diganti `id`. Setelah itu `clause.Column` mengutip namanya.
+
+- `Desc: desc` mengatur arah urutan dari input.
+- `?` hanya untuk nilai, bukan nama kolom, jadi `Order` tidak bisa memakai `?`.
+
+**Pakai kalau:** endpoint list dengan `?sort=` dan `?desc=`.
+
+**Hati-hati:** kutip saja tidak cukup. Input `x; DROP TABLE users` memang hanya menjadi satu nama kolom yang tidak ada (error, bukan SQL yang dijalankan), tapi tanpa `allowed` user bisa mengurutkan berdasarkan kolom rahasia. Nama dalam kutip juga membedakan huruf besar: `"Age"` gagal dengan `column "Age" does not exist`.
+
+```go
+if !allowed[sortBy] {
+	sortBy = "id"
+}
+err := db.Order(clause.OrderByColumn{
+	Column: clause.Column{Name: sortBy},
+	Desc:   desc,
+}).Find(&users).Error
+// SELECT * FROM users ORDER BY "age" DESC
+// sortBy tidak dikenal:
+//   ORDER BY "id" DESC
+```
+
+#### Urut sesuai daftar id
+
+`array_position(ARRAY[...], id)` mengembalikan posisi `id` di dalam daftar (id 3 = 1, id 1 = 2, id 2 = 3), lalu ORDER BY mengurutkan berdasarkan posisi itu.
+
+- `clause.Expr`: potongan SQL dengan `?` (`SQL`) dan nilainya (`Vars`).
+- `WithoutParentheses: true` menulis slice sebagai `$4,$5,$6`. Tanpa ini, GORM menulis `ARRAY[($4,$5,$6)]` dan PostgreSQL menolak dengan `cannot cast type record to bigint`.
+- `::bigint[]` wajib. Tanpa itu, nilainya dianggap teks: `function array_position(text[], bigint) does not exist`.
+
+**Pakai kalau:** id sudah diurutkan service lain (rekomendasi, hasil pencarian) dan datanya diambil dari database.
+
+**Hati-hati:** `FIELD(id, ...)` milik MySQL tidak ada di PostgreSQL. Jangan tambahkan `.Order(...)` setelahnya, karena ORDER BY ini akan diganti tanpa error.
+
+```go
+err := db.Where("id IN ?", ids).
+	Clauses(clause.OrderBy{
+		Expression: clause.Expr{
+			SQL: "array_position(" +
+				"ARRAY[?]::bigint[], id)",
+			Vars:               []any{ids},
+			WithoutParentheses: true,
+		},
+	}).
+	Find(&users).Error
+// SELECT * FROM users
+//   WHERE id IN ($1,$2,$3)
+//   ORDER BY array_position(
+//   ARRAY[$4,$5,$6]::bigint[], id)
+// hasil: Cici, Andi, Budi
+```
+
+</div>
+
+**Rekomendasi:** untuk kolom yang ditulis sendiri di kode, `Order("age DESC")` sudah cukup. Pakai `clause` untuk kolom dari input user (selalu dengan daftar `allowed`), kolom bernama kata kunci, dan urutan yang butuh nilai dari variabel.
+
+## Kondisi dengan clause
+
+**Kegunaan:** filter dinamis di API, di mana kolom yang difilter bergantung pada query string (`?company_id=null&active=true`), cek NULL yang benar, dan gabungan OR/NOT yang disusun dari kode.
+
+**Input:** isi tabel sebelum query:
+
+`users`
+
+| id | name | age | active | company_id |
+|---|---|---|---|---|
+| 1 | Andi | 25 | true | 1 |
+| 2 | Budi | 30 | true | 1 |
+| 3 | Cici | 17 | false | 2 |
+| 4 | Dani | 22 | true | NULL |
+
+Nilai yang dikirim: `filters` = `map[string]any{"company_id": nil, "active": true}`, `allowed` = `[]string{"company_id", "active", "age"}`, `minAge` = 18, `skipIDs` = `[]any{1, 2}`. **Hasil:** `var users []User`.
+
+<div class="versions">
+
+#### Filter dinamis ★
+
+Setiap filter yang ada di `allowed` diubah menjadi `clause.Eq`, lalu semuanya digabung dengan `clause.And`.
+
+- `clause.Eq` mengutip nama kolom, jadi nama kolom dari variabel aman ditulis.
+- `Value: nil` otomatis menjadi `IS NULL` (`= NULL` tidak pernah benar). `clause.Neq` dengan nil menjadi `IS NOT NULL`, dan `Value` berupa slice menjadi `IN (...)`.
+- Loop berjalan di `allowed`, bukan di `filters`, jadi key lain dari user (misalnya `password`) diabaikan.
+
+**Pakai kalau:** endpoint list yang kolom filternya ditentukan dari input.
+
+**Hati-hati:** kalau tidak ada filter, `conds` kosong dan query berjalan **tanpa WHERE** (semua user). Kalau itu tidak boleh, cek `len(conds)` dulu.
+
+```go
+var conds []clause.Expression
+for _, col := range allowed {
+	if v, ok := filters[col]; ok {
+		conds = append(conds, clause.Eq{
+			Column: col,
+			Value:  v,
+		})
+	}
+}
+err := db.Where(clause.And(conds...)).
+	Find(&users).Error
+// SELECT * FROM users
+//   WHERE (company_id IS NULL
+//   AND active = $1)
+// hasil: Dani
+```
+
+#### OR, NOT, IN
+
+- `clause.Or(a, b)` menjadi `(a OR b)`, selalu dalam kurung.
+- `clause.Not(...)` membalik kondisi. `Not` + `clause.IN` menjadi `NOT IN`.
+- Beberapa `Where` tetap digabung dengan AND.
+
+**Pakai kalau:** kondisi OR atau NOT yang disusun dari kode, misalnya daftar kondisi yang jumlahnya berubah. Untuk kondisi tetap, `Where("active = ? OR age < ?", ...)` lebih mudah dibaca.
+
+**Hati-hati:** `clause.IN` menerima `Values []any`. Slice `[]uint` yang dibungkus (`[]any{ids}`) menjadi `id = ($1,$2)` dan ditolak dengan `operator does not exist: bigint = record`. Untuk `[]uint`, pakai `clause.Eq{Column: "id", Value: ids}`, yang menjadi `id IN (...)`.
+
+```go
+err := db.Where(clause.Or(
+	clause.Eq{
+		Column: "active",
+		Value:  false,
+	},
+	clause.Lt{
+		Column: "age",
+		Value:  minAge,
+	},
+)).
+	Where(clause.Not(clause.IN{
+		Column: "id",
+		Values: skipIDs,
+	})).
+	Find(&users).Error
+// SELECT * FROM users
+//   WHERE (active = $1 OR age < $2)
+//   AND id NOT IN ($3,$4)
+// hasil: Cici
+```
+
+</div>
+
+**Rekomendasi:** pakai string dengan `?` untuk kondisi yang ditulis sendiri. Pakai kondisi `clause` kalau nama kolom datang dari variabel, selalu bersama daftar `allowed`. Penjelasan lengkap di [Clause](#gorm--clause).

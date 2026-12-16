@@ -73,10 +73,52 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
               ]
             },
             {
-              "label": "Overwrite with the new data",
-              "hint": "clause.OnConflict + Create",
+              "label": "Just skip it, no error",
+              "hint": "OnConflict + DoNothing",
               "cards": [
-                "Create (INSERT) / Upsert"
+                "More upserts / Skip if it exists ★"
+              ]
+            },
+            {
+              "label": "Overwrite with the new data",
+              "hint": "OnConflict · UpdateAll · Where · OnConstraint",
+              "q": "Which columns get overwritten?",
+              "options": [
+                {
+                  "label": "Only the columns I choose",
+                  "hint": "OnConflict + AssignmentColumns",
+                  "cards": [
+                    "Create (INSERT) / Upsert"
+                  ]
+                },
+                {
+                  "label": "Every column from the struct",
+                  "hint": "OnConflict + UpdateAll",
+                  "cards": [
+                    "More upserts / Overwrite every column"
+                  ]
+                },
+                {
+                  "label": "Chosen columns, only when a condition holds",
+                  "hint": "OnConflict + DoUpdates + Where",
+                  "cards": [
+                    "More upserts / Update with a condition"
+                  ]
+                },
+                {
+                  "label": "Conflict checked by constraint name",
+                  "hint": "OnConflict + OnConstraint",
+                  "cards": [
+                    "More upserts / By constraint name"
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Add to the old value, such as a counter",
+              "hint": "OnConflict + Assignments + gorm.Expr",
+              "cards": [
+                "More upserts / Counter: add to the old value ★"
               ]
             }
           ]
@@ -121,7 +163,7 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Finding many rows with conditions",
-      "hint": "Where · Find · Or · Not · In",
+      "hint": "Where · Find · Or · Not · In · clause.Eq",
       "q": "What kind of condition?",
       "options": [
         {
@@ -181,12 +223,33 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
           "cards": [
             "Get many rows with conditions / Optional filters ★"
           ]
+        },
+        {
+          "label": "Conditions built in code, column names from variables",
+          "hint": "clause.Eq · clause.Or · clause.Not · IN",
+          "q": "What do you want to build?",
+          "options": [
+            {
+              "label": "Filters from input, the columns vary",
+              "hint": "clause.Eq + clause.And",
+              "cards": [
+                "Conditions with clause / Dynamic filter ★"
+              ]
+            },
+            {
+              "label": "A mix of OR, NOT and IN",
+              "hint": "clause.Or · clause.Not · clause.IN",
+              "cards": [
+                "Conditions with clause / OR, NOT, IN"
+              ]
+            }
+          ]
         }
       ]
     },
     {
-      "label": "Choosing columns and paging",
-      "hint": "Select · Pluck · Limit · Offset",
+      "label": "Choosing columns, sorting and paging",
+      "hint": "Select · Pluck · Order · Limit · Offset",
       "q": "Which one?",
       "options": [
         {
@@ -241,6 +304,34 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
               "hint": "Where(\"id < ?\") + Order + Limit",
               "cards": [
                 "Ordering and pagination / Keyset (cursor)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Sorting in a special way",
+          "hint": "OrderByColumn · OrderBy + Expr",
+          "q": "Sort by what?",
+          "options": [
+            {
+              "label": "A column named like an SQL keyword, such as order",
+              "hint": "OrderByColumn + Column",
+              "cards": [
+                "Ordering with clause / Column named like a keyword"
+              ]
+            },
+            {
+              "label": "A column the user picks in the query string",
+              "hint": "allowed + OrderByColumn",
+              "cards": [
+                "Ordering with clause / Sort column from user input ★"
+              ]
+            },
+            {
+              "label": "The order of a list of ids",
+              "hint": "OrderBy + Expr + array_position",
+              "cards": [
+                "Ordering with clause / Follow a list of ids"
               ]
             }
           ]
@@ -326,7 +417,7 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Changing data",
-      "hint": "Save · Update · Updates · gorm.Expr",
+      "hint": "Save · Update · Updates · gorm.Expr · Returning",
       "q": "What do you want to change?",
       "options": [
         {
@@ -372,12 +463,20 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
           "cards": [
             "Update / Without updated_at"
           ]
+        },
+        {
+          "label": "Change and get the new values back at once",
+          "hint": "Returning + Update",
+          "cards": [
+            "Get rows back (RETURNING) / UPDATE + the new value ★",
+            "Get rows back (RETURNING) / Many rows, chosen columns"
+          ]
         }
       ]
     },
     {
       "label": "Deleting data",
-      "hint": "Delete · Unscoped",
+      "hint": "Delete · Unscoped · Returning",
       "q": "Which rows?",
       "options": [
         {
@@ -414,12 +513,19 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
           "cards": [
             "Delete / Permanent delete"
           ]
+        },
+        {
+          "label": "Delete and get the deleted rows back",
+          "hint": "Returning + Delete",
+          "cards": [
+            "Get rows back (RETURNING) / DELETE + the deleted rows"
+          ]
         }
       ]
     },
     {
-      "label": "Raw SQL and transactions",
-      "hint": "Raw · Exec · Transaction",
+      "label": "Raw SQL, transactions and row locks",
+      "hint": "Raw · Exec · Transaction · Locking",
       "q": "What do you need?",
       "options": [
         {
@@ -455,6 +561,41 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
           "hint": "Begin · Commit · Rollback",
           "cards": [
             "Transaction / Manual"
+          ]
+        },
+        {
+          "label": "Lock rows so other transactions cannot change them",
+          "hint": "Locking · FOR UPDATE · SKIP LOCKED",
+          "q": "What if another transaction has locked the row?",
+          "options": [
+            {
+              "label": "Wait, then change the row",
+              "hint": "Transaction + FOR UPDATE",
+              "cards": [
+                "Row locks (Locking) / FOR UPDATE ★"
+              ]
+            },
+            {
+              "label": "Wait; I only read, and the row must not change",
+              "hint": "Locking + FOR SHARE",
+              "cards": [
+                "Row locks (Locking) / FOR SHARE"
+              ]
+            },
+            {
+              "label": "Do not wait, fail at once",
+              "hint": "FOR UPDATE NOWAIT",
+              "cards": [
+                "Row locks (Locking) / NOWAIT"
+              ]
+            },
+            {
+              "label": "Skip it, take other rows (job queue)",
+              "hint": "FOR UPDATE SKIP LOCKED",
+              "cards": [
+                "Row locks (Locking) / SKIP LOCKED: job queue ★"
+              ]
+            }
           ]
         }
       ]
@@ -500,6 +641,34 @@ type UserView struct {
 type CompanyTotal struct {
 	CompanyID uint
 	Total     int64
+}
+
+// extra models for the clause sections
+type Product struct {
+	ID    uint
+	Name  string `gorm:"size:100"`
+	Stock int
+}
+
+// composite primary key (path, day), its
+// constraint name is page_views_pkey.
+// Day = a date, the time is always 00:00.
+type PageView struct {
+	Path  string    `gorm:"primaryKey"`
+	Day   time.Time `gorm:"primaryKey"`
+	Count int
+}
+
+type Job struct {
+	ID     uint
+	Status string // pending, running, done
+}
+
+// order is an SQL keyword
+type Menu struct {
+	ID    uint
+	Name  string
+	Order int // display position
 }
 ```
 
@@ -1759,3 +1928,701 @@ if err != nil {
 </div>
 
 **Recommendation:** `db.Transaction`. Queries through `db` (not `tx`) run outside the transaction and are not rolled back. Details in [Transaction](#gorm--transaction).
+
+## More upserts
+
+**What it is for:** daily counters (page views per day), saving a tag or category only once without an error, syncing data from another system without bringing deleted rows back. The basic upsert (`AssignmentColumns`) is the "Upsert" card in the Create section.
+
+**Input:** table contents before the query:
+
+`companies` (`name` UNIQUE)
+
+| id | name |
+|---|---|
+| 1 | Acme |
+| 2 | Globex |
+
+`users` (`email` UNIQUE)
+
+| id | name | email | age | deleted_at |
+|---|---|---|---|---|
+| 1 | Andi | andi@mail.com | 25 | NULL |
+| 2 | Budi | budi@mail.com | 30 | 2026-12-01 09:00:00+00 |
+
+`page_views` (primary key `path, day`, constraint name `page_views_pkey`)
+
+| path | day | count |
+|---|---|---|
+| /promo | 2026-12-16 00:00:00+00 | 41 |
+
+Values sent:
+
+| companyName | name | email | age | path | day |
+|---|---|---|---|---|---|
+| Acme | Andi Wijaya | andi@mail.com | 26 | /promo | 2026-12-16 00:00 |
+
+<div class="versions">
+
+#### Skip if it exists ★
+
+`DoNothing: true` produces `ON CONFLICT ... DO NOTHING`: if the company name already exists, the new row is skipped without an error.
+
+- `Columns`: the UNIQUE column to check. Here it may be left out: `ON CONFLICT DO NOTHING` skips a conflict on any unique index.
+- `res.RowsAffected`: 1 if a new row was created, 0 if it already existed.
+- This replaces MySQL's `INSERT IGNORE`, which does not exist in PostgreSQL.
+
+**Use it when:** data only needs to be saved once, such as tags, categories, device tokens, or newsletter emails.
+
+**Watch out:** if the row already exists, `RETURNING id` returns no row, so `company.ID` stays 0. If you need the id, fetch it with `Where("name = ?", companyName).First(...)`. The upside inside a transaction: a plain INSERT that hits a duplicate aborts the PostgreSQL transaction (`current transaction is aborted`), while `DO NOTHING` raises no error at all.
+
+```go
+company := Company{Name: companyName}
+res := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{
+		{Name: "name"},
+	},
+	DoNothing: true,
+}).Create(&company)
+// INSERT INTO companies (name)
+// VALUES ('Acme')
+// ON CONFLICT (name) DO NOTHING
+// RETURNING id
+// Acme already exists: res.RowsAffected =
+// 0, company.ID stays 0, res.Error nil
+```
+
+#### Overwrite every column
+
+`UpdateAll: true` fills **every** column of the old row with the value from the new data (`excluded.column`), except the primary key and `created_at`. `updated_at` is set to the current time.
+
+- `Columns` is required. Without `Columns`, GORM uses the primary key (`ON CONFLICT (id)`), so a conflict on email is not caught and the result is the error `duplicate key value violates unique constraint "idx_users_email"`.
+
+**Use it when:** syncing complete records, where the struct from the other system always has every column filled.
+
+**Watch out:** fields you did not fill overwrite too. In this example `active` becomes false and `company_id` becomes NULL. `deleted_at=excluded.deleted_at` also writes NULL, so a soft-deleted user (such as Budi) **comes back to life**. If not every column is filled, use the "Upsert" card (`AssignmentColumns`) with your own column list.
+
+```go
+user := User{
+	Name:  name,
+	Email: email,
+	Age:   age,
+}
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{
+		{Name: "email"},
+	},
+	UpdateAll: true,
+}).Create(&user).Error
+// INSERT INTO users (name,email,age,...)
+// VALUES ('Andi Wijaya','andi@mail.com',
+//   26,...)
+// ON CONFLICT (email) DO UPDATE SET
+//   updated_at='2026-12-16 10:00:00',
+//   name=excluded.name,
+//   email=excluded.email,
+//   age=excluded.age,
+//   active=excluded.active,
+//   company_id=excluded.company_id,
+//   deleted_at=excluded.deleted_at
+// RETURNING id
+// the old row is updated, user.ID = 1
+```
+
+#### Counter: add to the old value ★
+
+`clause.Assignments` lets you write your own formula for the updated column. With `gorm.Expr`, the database computes it from the old value.
+
+- `Columns` has two columns because the primary key is the pair `(path, day)`.
+- Row not there yet: INSERT with `count` 1. Already there: the old `count` plus 1.
+- `page_views.count` = the old value in the table, `excluded.count` = the value just sent. To add the amount that was sent, write `page_views.count + excluded.count`.
+
+**Use it when:** per-day counters (views, clicks, downloads), or incoming stock added to the old stock.
+
+**Watch out:** put the table name in front of the column. Plain `count + 1` is rejected with `column reference "count" is ambiguous`. `PageView` has no auto-increment id, so there is no `RETURNING` and `view.Count` in Go stays 1. Add `clause.Returning{}` to `Clauses` if you need the latest value.
+
+```go
+view := PageView{
+	Path:  path,
+	Day:   day,
+	Count: 1,
+}
+err := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{
+		{Name: "path"},
+		{Name: "day"},
+	},
+	DoUpdates: clause.Assignments(
+		map[string]any{
+			"count": gorm.Expr(
+				"page_views.count + 1",
+			),
+		},
+	),
+}).Create(&view).Error
+// INSERT INTO page_views (path,day,count)
+// VALUES ('/promo','2026-12-16 00:00:00',1)
+// ON CONFLICT (path,day) DO UPDATE SET
+//   count=page_views.count + 1
+// /promo already exists: count 41 → 42
+// a new path: a new row with count 1
+```
+
+#### Update with a condition
+
+`Where` inside `OnConflict` becomes `DO UPDATE ... WHERE`. The old row is only updated when the condition is true. When it is false, nothing changes and there is no error.
+
+- `clause.Where{Exprs: ...}` is the container for conditions, and each `gorm.Expr` inside it is one condition (more than one are joined with AND).
+- In the condition, `users.column` = the old value, `excluded.column` = the new value. Another example: `users.age < excluded.age`.
+
+**Use it when:** a sync must not change certain rows, such as users that were deleted, or data that is newer than what was sent.
+
+**Watch out:** when the condition is false, `RETURNING id` returns nothing: `res.RowsAffected` = 0 and `user.ID` stays 0. Check `RowsAffected` if you need to know whether the row was updated.
+
+```go
+user := User{
+	Name:  name,
+	Email: email,
+	Age:   age,
+}
+res := db.Clauses(clause.OnConflict{
+	Columns: []clause.Column{
+		{Name: "email"},
+	},
+	DoUpdates: clause.AssignmentColumns(
+		[]string{"name", "age"},
+	),
+	Where: clause.Where{
+		Exprs: []clause.Expression{
+			gorm.Expr(
+				"users.deleted_at IS NULL",
+			),
+		},
+	},
+}).Create(&user)
+// INSERT INTO users (name,email,age,...)
+// VALUES ('Andi Wijaya','andi@mail.com',
+//   26,...)
+// ON CONFLICT (email) DO UPDATE SET
+//   name=excluded.name,age=excluded.age
+//   WHERE users.deleted_at IS NULL
+// RETURNING id
+// andi: updated, RowsAffected 1
+// budi@mail.com (deleted): unchanged,
+// RowsAffected 0, user.ID 0
+```
+
+#### By constraint name
+
+`OnConstraint` points to the unique key by its **constraint name** instead of a column list: `ON CONFLICT ON CONSTRAINT page_views_pkey`. The result is the same as the "Counter" card.
+
+- In PostgreSQL the primary key constraint is named `<table>_pkey` by default.
+
+**Use it when:** the unique key has many columns, or the constraint name is already set in a migration file.
+
+**Watch out:** it must be a real constraint: a PRIMARY KEY, or a `UNIQUE` created as a constraint (`ALTER TABLE ... ADD CONSTRAINT ... UNIQUE`). The `uniqueIndex` tag only creates an index, not a constraint. `OnConstraint: "idx_companies_name"` is rejected with `constraint "idx_companies_name" for table "companies" does not exist`. For such an index, use `Columns`.
+
+```go
+view := PageView{
+	Path:  path,
+	Day:   day,
+	Count: 1,
+}
+err := db.Clauses(clause.OnConflict{
+	OnConstraint: "page_views_pkey",
+	DoUpdates: clause.Assignments(
+		map[string]any{
+			"count": gorm.Expr(
+				"page_views.count + 1",
+			),
+		},
+	),
+}).Create(&view).Error
+// INSERT INTO page_views (path,day,count)
+// VALUES ('/promo','2026-12-16 00:00:00',1)
+// ON CONFLICT ON CONSTRAINT
+//   page_views_pkey
+// DO UPDATE SET count=page_views.count + 1
+```
+
+</div>
+
+**Result:** contents of `page_views` after the "Counter" card runs for `/promo`, then for the new path `/about`:
+
+| path | day | count |
+|---|---|---|
+| /promo | 2026-12-16 00:00:00+00 | 42 |
+| /about | 2026-12-16 00:00:00+00 | 1 |
+
+**Recommendation:** `DoNothing` for "save it if it is not there yet", `Assignments` + `gorm.Expr` for counters. For syncing, name the columns yourself (the "Upsert" card) instead of `UpdateAll`. Full explanation in [Clause](#gorm--clause).
+
+## Get rows back (RETURNING)
+
+**What it is for:** the remaining stock or balance after a deduction, to send in the response; deleted jobs, to write to a log; the users that were just deactivated, to send them an email. All without an extra SELECT.
+
+**Input:** table contents before the query:
+
+`products`
+
+| id | name | stock |
+|---|---|---|
+| 1 | Kopi | 8 |
+| 2 | Teh | 0 |
+
+`jobs`
+
+| id | status |
+|---|---|
+| 1 | pending |
+| 2 | done |
+| 3 | done |
+
+`users`
+
+| id | email | age | active |
+|---|---|---|---|
+| 1 | andi@mail.com | 25 | true |
+| 2 | budi@mail.com | 30 | true |
+| 3 | cici@mail.com | 17 | true |
+
+Values sent: `id` = 1, `qty` = 3, `minAge` = 18.
+
+<div class="versions">
+
+#### UPDATE + the new value ★
+
+`clause.Returning` adds `RETURNING` to the UPDATE. The values the database returns are written straight into `p`.
+
+- `Columns: {{Name: "stock"}}` returns only `stock`. `clause.Returning{}` without columns becomes `RETURNING *` and fills every field.
+- The `stock >= ?` check and the subtraction happen in one statement, so stock cannot go negative even with concurrent requests.
+
+**Use it when:** deducting stock, balance, or quota, then sending what is left in the response.
+
+**Watch out:** if the stock is too low, no row changes: `res.RowsAffected` = 0 and `p.Stock` stays 0 (the zero value, not the real stock). Check `RowsAffected` first. `Create` does not need this clause, because GORM already adds `RETURNING id` itself.
+
+```go
+var p Product
+res := db.Model(&p).
+	Clauses(clause.Returning{
+		Columns: []clause.Column{
+			{Name: "stock"},
+		},
+	}).
+	Where("id = ? AND stock >= ?", id, qty).
+	Update(
+		"stock",
+		gorm.Expr("stock - ?", qty),
+	)
+// UPDATE products
+//   SET stock=stock - $1
+//   WHERE id = $2 AND stock >= $3
+//   RETURNING stock
+// stock 8, qty 3: p.Stock = 5
+// not enough stock: RowsAffected 0,
+// p.Stock 0
+```
+
+#### DELETE + the deleted rows
+
+`clause.Returning{}` on a DELETE returns every column of the deleted rows, and GORM puts them into `jobs`.
+
+- `Job` has no `DeletedAt`, so this is a real `DELETE FROM`.
+- Models with soft delete (`User`) work too: the SQL becomes `UPDATE users SET deleted_at=$1 ... RETURNING ...`.
+
+**Use it when:** cleaning up data while recording what was deleted (log, audit), or moving rows to another table.
+
+**Watch out:** if nothing matches, `jobs` is empty and `err` is still nil.
+
+```go
+var jobs []Job
+err := db.Clauses(clause.Returning{}).
+	Where("status = ?", "done").
+	Delete(&jobs).Error
+// DELETE FROM jobs WHERE status = $1
+//   RETURNING *
+// jobs holds job 2 and 3
+```
+
+#### Many rows, chosen columns
+
+An UPDATE that hits many rows can use `RETURNING` too. Every changed row becomes one element of `users`.
+
+- `Model(&users)` sets the table and also where the result goes.
+- Only `id` and `email` come back. Other fields (such as `Name`) are empty.
+
+**Use it when:** a bulk update followed by work on the affected rows, such as emailing the users that were just deactivated.
+
+**Watch out:** `users` must be an empty slice. If it already holds rows with IDs, GORM adds `AND id = ...` (or `id IN (...)`) to the WHERE, so only those rows are changed.
+
+```go
+var users []User
+err := db.Model(&users).
+	Clauses(clause.Returning{
+		Columns: []clause.Column{
+			{Name: "id"},
+			{Name: "email"},
+		},
+	}).
+	Where("age < ?", minAge).
+	Update("active", false).Error
+// UPDATE users
+//   SET active=$1,updated_at=$2
+//   WHERE age < $3
+//   RETURNING id,email
+// users = [{ID: 3, Email: cici@mail.com}]
+```
+
+</div>
+
+**Recommendation:** `Returning` with only the columns you need, plus a `RowsAffected` check. Full explanation in [Clause](#gorm--clause).
+
+## Row locks (Locking)
+
+**What it is for:** deducting stock or balance with several checks in Go, queue workers that must never take the same job, requests that should fail at once rather than wait, keeping referenced data from changing during a transaction.
+
+**Input:** table contents before the query:
+
+`products`
+
+| id | name | stock |
+|---|---|---|
+| 1 | Kopi | 8 |
+
+`companies`
+
+| id | name |
+|---|---|
+| 1 | Acme |
+
+`jobs`
+
+| id | status |
+|---|---|
+| 1 | pending |
+| 2 | pending |
+| 3 | pending |
+| 4 | pending |
+
+Values used: `id` = 1, `qty` = 2, `companyID` = 1, `n` = 2, `errStok` = `errors.New("stok tidak cukup")`. In the cards without `db.Transaction`, `tx` is the transaction from `db.Transaction(func(tx *gorm.DB) error {...})`.
+
+<div class="versions">
+
+#### FOR UPDATE ★
+
+`clause.Locking{Strength: "UPDATE"}` adds `FOR UPDATE` to the SELECT. The rows it reads stay locked until the transaction COMMITs or ROLLBACKs.
+
+- Other transactions that run `FOR UPDATE`, `FOR SHARE`, UPDATE, or DELETE on that row **wait**. When this transaction finishes, they read the latest value (stock 6, not 8).
+- A plain SELECT without a lock does not wait.
+
+**Use it when:** there are several steps in Go between reading and changing (check stock, compute a discount, write history), and other requests must not cut in.
+
+**Watch out:** a lock only helps inside a transaction. Outside one, the query still succeeds but the lock is released at once. By default PostgreSQL waits forever (`lock_timeout` = 0), so keep the transaction short: do not call external APIs inside it. If a single UPDATE is enough, the "Compute in the database" card in the Update section is lighter.
+
+```go
+err := db.Transaction(func(
+	tx *gorm.DB,
+) error {
+	var p Product
+	if err := tx.Clauses(clause.Locking{
+		Strength: "UPDATE",
+	}).First(&p, id).Error; err != nil {
+		return err
+	}
+	if p.Stock < qty {
+		return errStok
+	}
+	return tx.Model(&p).
+		Update("stock", p.Stock-qty).Error
+})
+// SELECT * FROM products
+//   WHERE products.id = $1
+//   ORDER BY products.id LIMIT $2
+//   FOR UPDATE
+// UPDATE products SET stock=$1
+//   WHERE id = $2
+// stock 8, qty 2: stock becomes 6
+```
+
+#### FOR SHARE
+
+`Strength: "SHARE"` is a lock for **reading**. Other transactions may read too, also with `FOR SHARE`, but may not change the row until this transaction ends.
+
+- UPDATE, DELETE, and `FOR UPDATE` on company 1 wait.
+- An INSERT of a user with `company_id` = 1 does not wait.
+
+**Use it when:** creating data that refers to another row, and that row's contents (such as the company's status or quota) must not change until the transaction ends.
+
+**Watch out:** do not use it to "read, then change". If two transactions both take `FOR SHARE` and then both UPDATE that row, one of them fails with `deadlock detected (SQLSTATE 40P01)`. Use `FOR UPDATE` for that.
+
+```go
+var company Company
+err := tx.Clauses(clause.Locking{
+	Strength: "SHARE",
+}).First(&company, companyID).Error
+// SELECT * FROM companies
+//   WHERE companies.id = $1
+//   ORDER BY companies.id LIMIT $2
+//   FOR SHARE
+```
+
+#### NOWAIT
+
+`Options: "NOWAIT"`: if the row is locked by another transaction, the query **fails at once** instead of waiting.
+
+- The error is `could not obtain lock on row in relation "products" (SQLSTATE 55P03)`. You can check code 55P03 to reply "being processed, try again" (for example HTTP 409).
+
+**Use it when:** a request must not hang, such as a pay button clicked twice, or a job that is better retried later.
+
+**Watch out:** in PostgreSQL this error aborts the transaction. Later queries on `tx` are rejected, so `return err` right away.
+
+```go
+var p Product
+err := tx.Clauses(clause.Locking{
+	Strength: "UPDATE",
+	Options:  "NOWAIT",
+}).First(&p, id).Error
+// SELECT * FROM products
+//   WHERE products.id = $1
+//   ORDER BY products.id LIMIT $2
+//   FOR UPDATE NOWAIT
+```
+
+#### SKIP LOCKED: job queue ★
+
+`Options: "SKIP LOCKED"` skips rows locked by another transaction and takes the next rows. It neither waits nor fails.
+
+- Worker A locks jobs 1 and 2. Worker B, running at the same time, gets jobs 3 and 4. Worker C gets an empty slice.
+- `Update("status", "running")` marks the jobs it got. After COMMIT, other workers do not take them again because their status is no longer `pending`.
+
+**Use it when:** several workers take jobs from the same table (sending email, processing payments), and no job may be processed twice.
+
+**Watch out:** check `len(jobs) == 0`. `Model(&jobs).Update` with an empty slice has no WHERE, and GORM rejects it with `WHERE conditions required`. Without `SKIP LOCKED`, worker B waits for worker A to finish. With `First`, rows that are all locked give `record not found`.
+
+```go
+var jobs []Job
+err := db.Transaction(func(
+	tx *gorm.DB,
+) error {
+	if err := tx.
+		Where("status = ?", "pending").
+		Order("id").
+		Limit(n).
+		Clauses(clause.Locking{
+			Strength: "UPDATE",
+			Options:  "SKIP LOCKED",
+		}).
+		Find(&jobs).Error; err != nil {
+		return err
+	}
+	if len(jobs) == 0 {
+		return nil
+	}
+	return tx.Model(&jobs).
+		Update("status", "running").Error
+})
+// SELECT * FROM jobs WHERE status = $1
+//   ORDER BY id LIMIT $2
+//   FOR UPDATE SKIP LOCKED
+// UPDATE jobs SET status=$1
+//   WHERE id IN ($2,$3)
+```
+
+</div>
+
+**Result:** contents of `jobs` after workers A and B run the "SKIP LOCKED" card at the same time:
+
+| id | status |
+|---|---|
+| 1 | running |
+| 2 | running |
+| 3 | running |
+| 4 | running |
+
+**Recommendation:** `FOR UPDATE` inside `db.Transaction` for read-check-change, `SKIP LOCKED` for queues. Full explanation in [Clause](#gorm--clause) and [Transaction](#gorm--transaction).
+
+## Ordering with clause
+
+**What it is for:** sorting in an API (`?sort=age&desc=true`), columns named like an SQL keyword (`order`), results that must follow the order of ids from a recommendation service or search engine.
+
+**Input:** table contents before the query:
+
+`menus`
+
+| id | name | order |
+|---|---|---|
+| 1 | Produk | 2 |
+| 2 | Beranda | 1 |
+| 3 | Kontak | 3 |
+
+`users`
+
+| id | name | age |
+|---|---|---|
+| 1 | Andi | 25 |
+| 2 | Budi | 30 |
+| 3 | Cici | 17 |
+
+Values sent: `sortBy` = `"age"`, `desc` = true, `allowed` = `map[string]bool{"name": true, "age": true}`, `ids` = `[]uint{3, 1, 2}`. **Result:** `var menus []Menu`, `var users []User`.
+
+<div class="versions">
+
+#### Column named like a keyword
+
+`clause.Column{Name: "order"}` makes GORM write the column name in double quotes (`"order"`), so PostgreSQL reads it as a column name, not a keyword.
+
+- `OrderByColumn` = one column for ORDER BY. Add `Desc: true` for descending order.
+- In WHERE it works the same way: `clause.Gt{Column: "order", Value: 1}` becomes `"order" > $1`.
+
+**Use it when:** a column is named `order`, `group`, `user`, or `key`.
+
+**Watch out:** `Order("order")` is pasted as is and rejected with `syntax error at or near "order"`.
+
+```go
+err := db.Order(clause.OrderByColumn{
+	Column: clause.Column{Name: "order"},
+}).Find(&menus).Error
+// SELECT * FROM menus ORDER BY "order"
+// result: Beranda, Produk, Kontak
+```
+
+#### Sort column from user input ★
+
+The column name from the query string is first checked against `allowed`. Anything unknown is replaced with `id`. Then `clause.Column` quotes the name.
+
+- `Desc: desc` sets the direction from the input.
+- `?` is only for values, not column names, so `Order` cannot use `?`.
+
+**Use it when:** a list endpoint with `?sort=` and `?desc=`.
+
+**Watch out:** quoting alone is not enough. The input `x; DROP TABLE users` does only become one column name that does not exist (an error, not SQL that runs), but without `allowed` a user can sort by a secret column. Quoted names are also case-sensitive: `"Age"` fails with `column "Age" does not exist`.
+
+```go
+if !allowed[sortBy] {
+	sortBy = "id"
+}
+err := db.Order(clause.OrderByColumn{
+	Column: clause.Column{Name: sortBy},
+	Desc:   desc,
+}).Find(&users).Error
+// SELECT * FROM users ORDER BY "age" DESC
+// unknown sortBy:
+//   ORDER BY "id" DESC
+```
+
+#### Follow a list of ids
+
+`array_position(ARRAY[...], id)` returns the position of `id` in the list (id 3 = 1, id 1 = 2, id 2 = 3), and ORDER BY sorts by that position.
+
+- `clause.Expr`: an SQL fragment with `?` (`SQL`) and its values (`Vars`).
+- `WithoutParentheses: true` writes the slice as `$4,$5,$6`. Without it, GORM writes `ARRAY[($4,$5,$6)]` and PostgreSQL rejects it with `cannot cast type record to bigint`.
+- `::bigint[]` is required. Without it, the values are treated as text: `function array_position(text[], bigint) does not exist`.
+
+**Use it when:** another service has already ordered the ids (recommendations, search results) and the rows come from the database.
+
+**Watch out:** MySQL's `FIELD(id, ...)` does not exist in PostgreSQL. Do not add `.Order(...)` after it, because it replaces this ORDER BY without an error.
+
+```go
+err := db.Where("id IN ?", ids).
+	Clauses(clause.OrderBy{
+		Expression: clause.Expr{
+			SQL: "array_position(" +
+				"ARRAY[?]::bigint[], id)",
+			Vars:               []any{ids},
+			WithoutParentheses: true,
+		},
+	}).
+	Find(&users).Error
+// SELECT * FROM users
+//   WHERE id IN ($1,$2,$3)
+//   ORDER BY array_position(
+//   ARRAY[$4,$5,$6]::bigint[], id)
+// result: Cici, Andi, Budi
+```
+
+</div>
+
+**Recommendation:** for a column you write yourself in code, `Order("age DESC")` is enough. Use `clause` for columns from user input (always with an `allowed` list), columns named like keywords, and orderings that need values from variables.
+
+## Conditions with clause
+
+**What it is for:** dynamic filters in an API, where the filtered columns depend on the query string (`?company_id=null&active=true`), correct NULL checks, and OR/NOT combinations built in code.
+
+**Input:** table contents before the query:
+
+`users`
+
+| id | name | age | active | company_id |
+|---|---|---|---|---|
+| 1 | Andi | 25 | true | 1 |
+| 2 | Budi | 30 | true | 1 |
+| 3 | Cici | 17 | false | 2 |
+| 4 | Dani | 22 | true | NULL |
+
+Values sent: `filters` = `map[string]any{"company_id": nil, "active": true}`, `allowed` = `[]string{"company_id", "active", "age"}`, `minAge` = 18, `skipIDs` = `[]any{1, 2}`. **Result:** `var users []User`.
+
+<div class="versions">
+
+#### Dynamic filter ★
+
+Every filter that is in `allowed` becomes a `clause.Eq`, and they are all joined with `clause.And`.
+
+- `clause.Eq` quotes the column name, so a column name from a variable is safe to write.
+- `Value: nil` becomes `IS NULL` automatically (`= NULL` is never true). `clause.Neq` with nil becomes `IS NOT NULL`, and a slice `Value` becomes `IN (...)`.
+- The loop runs over `allowed`, not over `filters`, so other keys from the user (such as `password`) are ignored.
+
+**Use it when:** a list endpoint whose filter columns come from the input.
+
+**Watch out:** if there are no filters, `conds` is empty and the query runs **without a WHERE** (every user). If that is not allowed, check `len(conds)` first.
+
+```go
+var conds []clause.Expression
+for _, col := range allowed {
+	if v, ok := filters[col]; ok {
+		conds = append(conds, clause.Eq{
+			Column: col,
+			Value:  v,
+		})
+	}
+}
+err := db.Where(clause.And(conds...)).
+	Find(&users).Error
+// SELECT * FROM users
+//   WHERE (company_id IS NULL
+//   AND active = $1)
+// result: Dani
+```
+
+#### OR, NOT, IN
+
+- `clause.Or(a, b)` becomes `(a OR b)`, always in parentheses.
+- `clause.Not(...)` negates a condition. `Not` + `clause.IN` becomes `NOT IN`.
+- Several `Where` calls are still joined with AND.
+
+**Use it when:** OR or NOT conditions built in code, such as a list of conditions whose length varies. For fixed conditions, `Where("active = ? OR age < ?", ...)` is easier to read.
+
+**Watch out:** `clause.IN` takes `Values []any`. A `[]uint` slice wrapped inside (`[]any{ids}`) becomes `id = ($1,$2)` and is rejected with `operator does not exist: bigint = record`. For a `[]uint`, use `clause.Eq{Column: "id", Value: ids}`, which becomes `id IN (...)`.
+
+```go
+err := db.Where(clause.Or(
+	clause.Eq{
+		Column: "active",
+		Value:  false,
+	},
+	clause.Lt{
+		Column: "age",
+		Value:  minAge,
+	},
+)).
+	Where(clause.Not(clause.IN{
+		Column: "id",
+		Values: skipIDs,
+	})).
+	Find(&users).Error
+// SELECT * FROM users
+//   WHERE (active = $1 OR age < $2)
+//   AND id NOT IN ($3,$4)
+// result: Cici
+```
+
+</div>
+
+**Recommendation:** use a string with `?` for conditions you write yourself. Use `clause` conditions when the column name comes from a variable, always together with an `allowed` list. Full explanation in [Clause](#gorm--clause).

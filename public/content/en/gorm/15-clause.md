@@ -658,20 +658,24 @@ err := db.Clauses(clause.OnConflict{
 	Where:     clause.Where{Exprs: []clause.Expression{gorm.Expr("products.price < excluded.price")}},
 }).Create(&p).Error
 
-// detect the conflict by constraint name, not column name
-err = db.Clauses(clause.OnConflict{OnConstraint: "idx_products_name", DoNothing: true}).Create(&p).Error
+// detect the conflict by constraint name, not column name.
+// create the constraint first (the uniqueIndex tag only creates an index):
+// ALTER TABLE products ADD CONSTRAINT uq_products_name UNIQUE (name)
+err = db.Clauses(clause.OnConflict{OnConstraint: "uq_products_name", DoNothing: true}).Create(&p).Error
 ```
 
 ```text
 PostgreSQL:
 INSERT INTO "products" (...) VALUES ($1,$2,$3,$4)
 ON CONFLICT ("name") DO UPDATE SET "price"="excluded"."price" WHERE products.price < excluded.price RETURNING "id"
-INSERT INTO "products" (...) VALUES ($1,$2,$3,$4) ON CONFLICT ON CONSTRAINT idx_products_name DO NOTHING RETURNING "id"
+INSERT INTO "products" (...) VALUES ($1,$2,$3,$4) ON CONFLICT ON CONSTRAINT uq_products_name DO NOTHING RETURNING "id"
 
 MySQL:
 INSERT INTO `products` (...) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE `price`=VALUES(`price`)
 INSERT INTO `products` (...) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE `id`=`id`
 ```
+
+**Watch out:** `OnConstraint` only accepts a **constraint** name. The `uniqueIndex` tag on the model creates an **index** (`idx_products_name`), not a constraint. So PostgreSQL rejects `OnConstraint: "idx_products_name"` with the error `constraint "idx_products_name" for table "products" does not exist (SQLSTATE 42704)`. Create the constraint first, as in the code comment, or use `Columns: []clause.Column{{Name: "name"}}`, which also works with a plain unique index.
 
 On MySQL, `Where` and `OnConstraint` are **dropped without an error**. So the price is updated even when it is lower. If you need a condition on MySQL, put it inside the formula, for example `clause.Assignments(map[string]any{"price": gorm.Expr("GREATEST(price, VALUES(price))")})`.
 

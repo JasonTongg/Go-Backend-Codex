@@ -658,20 +658,24 @@ err := db.Clauses(clause.OnConflict{
 	Where:     clause.Where{Exprs: []clause.Expression{gorm.Expr("products.price < excluded.price")}},
 }).Create(&p).Error
 
-// cek bentrok lewat nama constraint, bukan nama kolom
-err = db.Clauses(clause.OnConflict{OnConstraint: "idx_products_name", DoNothing: true}).Create(&p).Error
+// cek bentrok lewat nama constraint, bukan nama kolom.
+// constraint-nya dibuat dulu (tag uniqueIndex hanya membuat index):
+// ALTER TABLE products ADD CONSTRAINT uq_products_name UNIQUE (name)
+err = db.Clauses(clause.OnConflict{OnConstraint: "uq_products_name", DoNothing: true}).Create(&p).Error
 ```
 
 ```text
 PostgreSQL:
 INSERT INTO "products" (...) VALUES ($1,$2,$3,$4)
 ON CONFLICT ("name") DO UPDATE SET "price"="excluded"."price" WHERE products.price < excluded.price RETURNING "id"
-INSERT INTO "products" (...) VALUES ($1,$2,$3,$4) ON CONFLICT ON CONSTRAINT idx_products_name DO NOTHING RETURNING "id"
+INSERT INTO "products" (...) VALUES ($1,$2,$3,$4) ON CONFLICT ON CONSTRAINT uq_products_name DO NOTHING RETURNING "id"
 
 MySQL:
 INSERT INTO `products` (...) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE `price`=VALUES(`price`)
 INSERT INTO `products` (...) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE `id`=`id`
 ```
+
+**Hati-hati:** `OnConstraint` hanya menerima nama **constraint**. Tag `uniqueIndex` di model membuat **index** (`idx_products_name`), bukan constraint. Jadi `OnConstraint: "idx_products_name"` ditolak PostgreSQL dengan error `constraint "idx_products_name" for table "products" does not exist (SQLSTATE 42704)`. Buat constraint-nya dulu seperti di komentar kode, atau pakai `Columns: []clause.Column{{Name: "name"}}`, yang juga bisa memakai unique index biasa.
 
 Di MySQL, `Where` dan `OnConstraint` **dibuang tanpa error**. Akibatnya harga tetap di-update walaupun lebih rendah. Kalau butuh syarat di MySQL, tulis syaratnya di dalam rumus, misalnya `clause.Assignments(map[string]any{"price": gorm.Expr("GREATEST(price, VALUES(price))")})`.
 
