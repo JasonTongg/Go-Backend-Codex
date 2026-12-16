@@ -138,7 +138,7 @@ Why is this useful? Say there is a function `connectDB(cfg *viper.Viper)`. It ju
 Notes:
 
 - If the section does not exist, `Sub` returns `nil`. Check it before use, otherwise the program crashes.
-- `Sub` carries only **values**. The env var settings of the parent container are not carried over.
+- In Viper v1.21, `Sub` carries the parent container's env var settings too (`SetEnvPrefix`, `SetEnvKeyReplacer`, `AutomaticEnv`). Example: with an env var `TOKO_DATABASE_DSN`, `v.Sub("database").GetString("dsn")` reads the env value, not the file value.
 
 ### Keys that contain a dot (rarely used)
 

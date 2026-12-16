@@ -62,7 +62,7 @@ The steps:
 
 Rules when registering:
 
-- **Register during setup**, before the first validation. `RegisterValidation` returns an `error` if the tag name is empty or not allowed.
+- **Register during setup**, before the first validation. If the tag name is empty, `RegisterValidation` returns an `error`. But if the name contains `,` `|` `=` or matches one of the validator's special tags (`required`, `omitempty`, `dive`, `keys`, and the like), `RegisterValidation` **panics** instead of returning an error. That is why you register at program start, so a bad name shows up immediately.
 - **A tag name must not contain `,`, `|`, or `=`.** It also must not match a special tag (`required`, `omitempty`, `dive`, `keys`, ...). Other built-in tags, such as `email`, can be overridden with your own function.
 
 **Gotcha about empty values:**

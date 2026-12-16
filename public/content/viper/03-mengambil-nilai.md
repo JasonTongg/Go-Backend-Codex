@@ -138,7 +138,7 @@ Kenapa berguna? Misalnya ada fungsi `connectDB(cfg *viper.Viper)`. Fungsi itu cu
 Catatan:
 
 - Kalau bagiannya tidak ada, `Sub` mengembalikan `nil`. Cek dulu sebelum dipakai, kalau tidak program crash.
-- `Sub` hanya membawa **nilai**. Pengaturan env var dari wadah induknya tidak ikut terbawa.
+- Di Viper v1.21, `Sub` ikut membawa pengaturan env var dari wadah induknya (`SetEnvPrefix`, `SetEnvKeyReplacer`, `AutomaticEnv`). Contoh: kalau ada env `TOKO_DATABASE_DSN`, `v.Sub("database").GetString("dsn")` membaca nilai dari env itu, bukan dari file.
 
 ### Key yang mengandung titik (jarang dipakai)
 

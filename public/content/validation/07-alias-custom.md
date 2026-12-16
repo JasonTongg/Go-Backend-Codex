@@ -62,7 +62,7 @@ Langkahnya:
 
 Aturan saat mendaftarkan:
 
-- **Daftarkan saat setup**, sebelum validasi pertama. `RegisterValidation` mengembalikan `error` kalau nama tag kosong atau tidak boleh dipakai.
+- **Daftarkan saat setup**, sebelum validasi pertama. Kalau nama tag kosong, `RegisterValidation` mengembalikan `error`. Tapi kalau namanya mengandung `,` `|` `=` atau sama dengan tag khusus validator (`required`, `omitempty`, `dive`, `keys`, dan sejenisnya), `RegisterValidation` langsung **panic**, bukan mengembalikan error. Karena itu daftarkan saat program mulai, supaya kesalahan nama langsung ketahuan.
 - **Nama tag tidak boleh mengandung `,`, `|`, atau `=`.** Juga tidak boleh sama dengan tag khusus (`required`, `omitempty`, `dive`, `keys`, ...). Tag bawaan lain, misalnya `email`, boleh ditimpa dengan fungsi sendiri.
 
 **Jebakan soal nilai kosong:**

@@ -108,13 +108,15 @@ Viper can also save config to a file.
 v.Set("app.theme", "dark")
 
 v.WriteConfig()                    // overwrite the file from SetConfigFile / ConfigFileUsed
-v.SafeWriteConfig()                // write only if the file does NOT exist yet
+v.SafeWriteConfig()                // write only if NOT there yet (needs SetConfigName + AddConfigPath)
 v.WriteConfigAs("backup.yaml")     // write to another path, overwrite if it exists
 v.SafeWriteConfigAs("backup.json") // another path, fail if it already exists
 v.WriteConfigTo(os.Stdout)         // write to an io.Writer
 ```
 
-The pattern: methods starting with `Safe` **never overwrite** an existing file. If the file already exists, `SafeWriteConfig` returns `viper.ConfigFileAlreadyExistsError`.
+The pattern: methods starting with `Safe` **never overwrite** an existing file. If the file already exists, the result is a `viper.ConfigFileAlreadyExistsError` (`Config File "..." Already Exists`).
+
+A trap in `SafeWriteConfig` (without `As`): it **does not use** the path from `SetConfigFile`. If the container is set up only with `SetConfigFile`, the result is always the error `missing configuration for 'configPath'`, whether or not the file exists. `SafeWriteConfig` needs `SetConfigName` + `SetConfigType` + `AddConfigPath`, and creates the file in the first folder. If you use `SetConfigFile`, use `SafeWriteConfigAs(path)`.
 
 Things to know:
 
