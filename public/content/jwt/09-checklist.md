@@ -142,3 +142,5 @@ denied, err := rdb.Exists(ctx, "jwt:deny:"+jti).Result() // 1 = dicabut
 // naikkan versi token: semua token lama user ini ditolak
 err = rdb.Incr(ctx, "user:"+id+":tv").Err()
 ```
+
+Versi kartu, dengan beberapa cara menulis setiap langkah dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#jwt--cheat-sheet).

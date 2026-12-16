@@ -142,3 +142,5 @@ denied, err := rdb.Exists(ctx, "jwt:deny:"+jti).Result() // 1 = revoked
 // bump the token version: all old tokens of this user are rejected
 err = rdb.Incr(ctx, "user:"+id+":tv").Err()
 ```
+
+A card version, with several ways to write each step and a recommendation of which to use, is in the [Cheat Sheet](#jwt--cheat-sheet).

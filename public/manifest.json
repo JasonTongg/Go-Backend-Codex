@@ -769,7 +769,7 @@
       "lang": "konsep",
       "color": "#bfa2ff",
       "colorInk": "#7a4fd6",
-      "summary": "Panduan umum JWT dengan Go (golang-jwt v5): struktur token, membuat dan memverifikasi token, middleware, access dan refresh token, logout dan pencabutan token dengan Redis, algoritma dan rotasi kunci, penyimpanan token di client, checklist keamanan, serta template JWT yang siap dipakai.",
+      "summary": "Panduan umum JWT dengan Go (golang-jwt v5): struktur token, membuat dan memverifikasi token, middleware, access dan refresh token, logout dan pencabutan token dengan Redis, algoritma dan rotasi kunci, penyimpanan token di client, checklist keamanan, template JWT yang siap dipakai, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Membuat, memverifikasi, dan mencabut JWT dengan aman.",
       "pages": [
         {
@@ -831,11 +831,17 @@
           "title": "Template JWT",
           "file": "content/jwt/10-template.md",
           "file_en": "content/en/jwt/10-template.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/jwt/11-cheat-sheet.md",
+          "file_en": "content/en/jwt/11-cheat-sheet.md"
         }
       ],
       "en": {
         "short": "Creating, verifying, and revoking JWTs safely.",
-        "summary": "A general guide to JWT in Go (golang-jwt v5): token structure, creating and verifying tokens, middleware, access and refresh tokens, logout and revocation with Redis, algorithms and key rotation, storing tokens on the client, a security checklist, and a ready-to-use JWT template.",
+        "summary": "A general guide to JWT in Go (golang-jwt v5): token structure, creating and verifying tokens, middleware, access and refresh tokens, logout and revocation with Redis, algorithms and key rotation, storing tokens on the client, a security checklist, a ready-to-use JWT template, and a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "What Is a JWT",
           "membuat-token": "Setup & Creating Tokens",
@@ -846,7 +852,8 @@
           "algoritma-kunci": "Algorithms & Keys",
           "penyimpanan-client": "Storing Tokens on the Client",
           "checklist": "Checklist & Function Summary",
-          "template": "JWT Template"
+          "template": "JWT Template",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },
