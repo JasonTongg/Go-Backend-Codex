@@ -1,7 +1,8 @@
 /* Split view keeps both pages in the hash as left|right. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { joinHash, parseHash, splitHash } from '../lib/docs.ts';
+import { readFileSync } from 'node:fs';
+import { RENAMED, joinHash, parseHash, splitHash } from '../lib/docs.ts';
 
 test('split hash: one page, two pages, empty sides', () => {
   assert.deepEqual(splitHash('#redis--pengantar'), { l: 'redis--pengantar', r: null });
@@ -18,6 +19,18 @@ test('split hash: one page, two pages, empty sides', () => {
 
 test('renamed pages: old links open the new page', () => {
   assert.deepEqual(parseHash('#mysql--cheat-sheet'), { c: 'mysql', p: 'ringkasan-syntax' });
-  assert.deepEqual(parseHash('#/redis/cheat-sheet'), { c: 'redis', p: 'ringkasan-perintah' });
+  assert.deepEqual(parseHash('#/postgresql/mysql-vs-cheat-sheet'), { c: 'postgresql', p: 'mysql-vs-ringkasan' });
   assert.deepEqual(parseHash('#gorm--cheat-sheet'), { c: 'gorm', p: 'cheat-sheet' });
+  assert.deepEqual(parseHash('#redis--cheat-sheet'), { c: 'redis', p: 'cheat-sheet' });
+  assert.deepEqual(parseHash('#validation--cheat-sheet'), { c: 'validation', p: 'cheat-sheet' });
+});
+
+test('renamed pages: an alias never hides a real page, and always points to one', () => {
+  const m = JSON.parse(readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8'));
+  const pages = new Set<string>();
+  for (const c of m.collections) for (const p of c.pages) pages.add(c.id + '--' + p.id);
+  for (const [from, to] of Object.entries(RENAMED)) {
+    assert.ok(!pages.has(from), `alias ${from} hides a real page; remove it from RENAMED`);
+    assert.ok(pages.has(from.split('--')[0] + '--' + to), `alias ${from} points to missing page ${to}`);
+  }
 });

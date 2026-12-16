@@ -72,10 +72,10 @@ const pgFile = (p: Page, lang: Lang) => (lang === 'en' && p.file_en ? p.file_en 
 
 /* Routes live in the hash as plain names: #caching, #caching--pengantar */
 export const href = (c: string, p?: string) => '#' + c + (p ? '--' + p : '');
-/* Pages that were renamed: old links and bookmarks still open the new page */
-const RENAMED: Record<string, string> = {
-  'redis--cheat-sheet': 'ringkasan-perintah',
-  'validation--cheat-sheet': 'ringkasan-kesalahan',
+/* Pages that were renamed: old links and bookmarks still open the new page.
+   Remove an entry as soon as a real page takes the old id again (tests/split.test.ts checks this),
+   otherwise the alias hides that page. */
+export const RENAMED: Record<string, string> = {
   'mysql--cheat-sheet': 'ringkasan-syntax',
   'postgresql--mysql-vs-cheat-sheet': 'mysql-vs-ringkasan',
 };
