@@ -320,9 +320,11 @@ Data in Redis can be stored in a few formats. The choice affects size, speed, an
 | --- | --- | --- | --- |
 | JSON in a String | simple, readable in `redis-cli` | whole object read and written each time | default choice |
 | Hash (`HSet`) | read or change one field (`HGet`, `HIncrBy`) | flat fields only; TTL is for the whole key | objects with counters or often-changed fields |
-| msgpack / protobuf | smaller, faster to decode | not readable by humans | very high traffic, large values |
+| msgpack / protobuf | can be smaller than JSON (see the note below the table) | not readable by humans | very high traffic, large values |
 
 ("Flat fields only" means you can't have an object inside an object.)
+
+msgpack is **not automatically smaller**. With the default settings of `vmihailenco/msgpack/v5`, one `Product` (id, name, price) is 53 bytes, while its JSON is 52 bytes. For 100 products: 4895 bytes vs 4885 bytes. Only with `enc.UseCompactInts(true)` is msgpack about 25% smaller: 39 bytes for one product and 3495 bytes for 100 products. So if the goal is to save memory, measure with your real data first.
 
 An example of the Hash format from the table above:
 

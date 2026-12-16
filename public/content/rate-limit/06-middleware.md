@@ -108,7 +108,7 @@ Hasil saat Redis tidak bisa dihubungi: fail open → `200`, fail closed → `503
 
 **Jangan balas 429 saat Redis error.** 429 artinya "kamu yang kebanyakan mengirim", padahal masalahnya ada di server. Akibatnya client menunggu dan mencoba lagi tanpa guna, dan monitoring mencatat serangan yang tidak pernah ada.
 
-Pasang juga **timeout yang pendek** untuk client Redis yang dipakai limiter. Default go-redis adalah 5 detik untuk dial (membuka koneksi) dan 3 detik untuk read (menunggu jawaban). Tanpa timeout pendek, setiap request bisa tertahan beberapa detik saat Redis mati, sebelum keputusan fail open atau fail closed sempat diambil.
+Pasang juga **timeout yang pendek** untuk client Redis yang dipakai limiter. Default go-redis v9.24 adalah 5 detik untuk dial (membuka koneksi) dan 5 detik untuk read (menunggu jawaban). Kalau host Redis tidak menjawab sama sekali (server mati atau jaringan putus), go-redis juga mencoba dial sampai 5 kali (`DialerRetries`), dengan jeda 100 ms di antaranya. Hasilnya, setiap request tertahan sekitar **25 detik** (terukur 25,4 detik) sebelum keputusan fail open atau fail closed sempat diambil. Dengan `DialTimeout: 200 * time.Millisecond` saja, waktunya turun jadi 1,4 detik (5 kali 200 ms). Tambahkan `DialerRetries: 1` supaya hanya sekitar 200 ms.
 
 ## Di mana memasangnya
 
@@ -129,6 +129,8 @@ IP asli ada di header `X-Forwarded-For`. Tapi header itu bisa diisi sembarangan 
 - Ambil IP **paling kanan yang bukan milik proxy-mu**, bukan yang paling kiri.
 
 Framework biasanya punya pengaturan *trusted proxy* untuk ini. Di Fiber, lihat opsi `ProxyHeader`, `EnableTrustedProxyCheck`, dan `TrustedProxies` di `fiber.Config`.
+
+**Hati-hati dengan `c.IP()` di Fiber v2.52.** Kalau `ProxyHeader` diisi `X-Forwarded-For` dan request datang dari proxy yang dipercaya (atau `EnableTrustedProxyCheck` mati), `c.IP()` mengembalikan **isi header apa adanya**, misalnya `"1.2.3.4, 203.0.113.7"`, bahkan teks sembarang seperti `"hello-world"`. Kalau `EnableIPValidation` dinyalakan, `c.IP()` mengembalikan IP valid **paling kiri**, dan IP itu bisa dipalsukan client. Jadi jangan pakai `c.IP()` langsung sebagai key rate limit. Baca `c.IPs()` dari kanan dan lewati IP proxy milikmu, seperti di [Cheat Sheet](#rate-limit--cheat-sheet) bagian IP asli di belakang proxy.
 
 ```text
 X-Forwarded-For: 1.2.3.4, 203.0.113.7, 10.0.0.2

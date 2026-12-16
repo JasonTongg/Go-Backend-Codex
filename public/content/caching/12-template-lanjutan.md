@@ -155,7 +155,7 @@ defer func() { <-dbSlots }() // keluar setelah selesai
 ```go
 DialTimeout:   200 * time.Millisecond, // default 5 detik
 DialerRetries: 1,                      // default 5 kali mencoba konek
-ReadTimeout:   200 * time.Millisecond, // default 3 detik
+ReadTimeout:   200 * time.Millisecond, // default 5 detik
 WriteTimeout:  200 * time.Millisecond, // default sama dengan ReadTimeout
 MaxRetries:    -1,                     // -1 = perintah yang gagal tidak diulang (default 3)
 ```
@@ -385,7 +385,7 @@ func NewRedis(viper *viper.Viper) *redis.Client {
 		// kalau Redis mati atau macet, cepat menyerah lalu lanjut ke database
 		DialTimeout:   200 * time.Millisecond, // default 5 detik
 		DialerRetries: 1,                      // default 5 kali mencoba konek
-		ReadTimeout:   200 * time.Millisecond, // default 3 detik
+		ReadTimeout:   200 * time.Millisecond, // default 5 detik
 		WriteTimeout:  200 * time.Millisecond, // default sama dengan ReadTimeout
 		MaxRetries:    -1,                     // -1 = perintah yang gagal tidak diulang (default 3)
 	})

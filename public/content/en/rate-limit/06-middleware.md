@@ -108,7 +108,7 @@ The results with Redis unreachable: fail open → `200`, fail closed → `503`.
 
 **Don't reply 429 when Redis fails.** 429 means "you sent too much", but the problem is on the server. As a result, the client waits and retries for nothing, and monitoring records an attack that never happened.
 
-Also give the Redis client used by the limiter **short timeouts**. The go-redis defaults are 5 seconds to dial (open a connection) and 3 seconds to read (wait for an answer). Without shorter timeouts, every request can hang for seconds while Redis is down, before the fail-open or fail-closed decision is even reached.
+Also give the Redis client used by the limiter **short timeouts**. The go-redis v9.24 defaults are 5 seconds to dial (open a connection) and 5 seconds to read (wait for an answer). When the Redis host does not answer at all (server down or network cut), go-redis also tries to dial up to 5 times (`DialerRetries`), with a 100 ms pause in between. As a result, every request hangs for about **25 seconds** (measured: 25.4 seconds) before the fail-open or fail-closed decision is even reached. With only `DialTimeout: 200 * time.Millisecond` it drops to 1.4 seconds (5 times 200 ms). Add `DialerRetries: 1` to bring it down to about 200 ms.
 
 ## Where to put it
 
@@ -129,6 +129,8 @@ The real IP is in the `X-Forwarded-For` header. But clients can put anything in 
 - Take the **rightmost IP that isn't one of your proxies**, not the leftmost.
 
 Frameworks usually have a *trusted proxy* setting for this. In Fiber, see the `ProxyHeader`, `EnableTrustedProxyCheck`, and `TrustedProxies` options in `fiber.Config`.
+
+**Be careful with `c.IP()` in Fiber v2.52.** When `ProxyHeader` is set to `X-Forwarded-For` and the request comes from a trusted proxy (or `EnableTrustedProxyCheck` is off), `c.IP()` returns **the raw header value**, for example `"1.2.3.4, 203.0.113.7"`, or even arbitrary text such as `"hello-world"`. With `EnableIPValidation` on, `c.IP()` returns the **leftmost** valid IP, which the client can fake. So don't use `c.IP()` directly as a rate limit key. Read `c.IPs()` from the right and skip your own proxies' IPs, as in the [Cheat Sheet](#rate-limit--cheat-sheet) section on the real IP behind a proxy.
 
 ```text
 X-Forwarded-For: 1.2.3.4, 203.0.113.7, 10.0.0.2

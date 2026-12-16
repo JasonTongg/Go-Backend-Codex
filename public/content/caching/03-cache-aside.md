@@ -320,9 +320,11 @@ Data yang disimpan di Redis bisa dalam beberapa format. Pilihan ini menentukan u
 | --- | --- | --- | --- |
 | JSON di String | sederhana, bisa dibaca di `redis-cli` | seluruh objek dibaca dan ditulis setiap kali | pilihan default |
 | Hash (`HSet`) | baca atau ubah satu field (`HGet`, `HIncrBy`) | field harus datar; TTL berlaku untuk seluruh key | objek dengan counter atau field yang sering berubah |
-| msgpack / protobuf | lebih kecil, decode lebih cepat | tidak bisa dibaca manusia | traffic sangat tinggi, nilai besar |
+| msgpack / protobuf | bisa lebih kecil dari JSON (lihat catatan di bawah tabel) | tidak bisa dibaca manusia | traffic sangat tinggi, nilai besar |
 
 ("Field harus datar" artinya tidak bisa ada objek di dalam objek.)
+
+msgpack **tidak otomatis lebih kecil**. Dengan setelan default `vmihailenco/msgpack/v5`, satu `Product` (id, nama, harga) jadi 53 byte, sedangkan JSON-nya 52 byte. Untuk 100 produk: 4895 byte vs 4885 byte. Baru dengan `enc.UseCompactInts(true)` msgpack lebih kecil sekitar 25%: 39 byte untuk satu produk dan 3495 byte untuk 100 produk. Jadi kalau tujuannya menghemat memori, ukur dulu dengan data aslimu.
 
 Contoh format Hash dari tabel di atas:
 

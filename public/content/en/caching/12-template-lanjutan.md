@@ -155,7 +155,7 @@ defer func() { <-dbSlots }() // leave when done
 ```go
 DialTimeout:   200 * time.Millisecond, // default 5 seconds
 DialerRetries: 1,                      // default 5 connection attempts
-ReadTimeout:   200 * time.Millisecond, // default 3 seconds
+ReadTimeout:   200 * time.Millisecond, // default 5 seconds
 WriteTimeout:  200 * time.Millisecond, // default same as ReadTimeout
 MaxRetries:    -1,                     // -1 = a failed command isn't retried (default 3)
 ```
@@ -385,7 +385,7 @@ func NewRedis(viper *viper.Viper) *redis.Client {
 		// if Redis is down or stuck, give up fast and go on to the database
 		DialTimeout:   200 * time.Millisecond, // default 5 seconds
 		DialerRetries: 1,                      // default 5 connection attempts
-		ReadTimeout:   200 * time.Millisecond, // default 3 seconds
+		ReadTimeout:   200 * time.Millisecond, // default 5 seconds
 		WriteTimeout:  200 * time.Millisecond, // default same as ReadTimeout
 		MaxRetries:    -1,                     // -1 = a failed command isn't retried (default 3)
 	})
