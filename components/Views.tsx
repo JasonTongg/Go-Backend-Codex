@@ -239,9 +239,20 @@ export function DocPage({
   useEffect(() => {
     const page = body.current;
     if (!doc || !page) return;
-    page.querySelectorAll<HTMLElement>('.guide').forEach((g) =>
-      mountGuide(g, page, { back: t.gBack, reset: t.gReset, found: t.gFound, again: t.gAgain, step: t.gStep }),
-    );
+    const text = {
+      back: t.gBack,
+      reset: t.gReset,
+      found: t.gFound,
+      again: t.gAgain,
+      step: t.gStep,
+      pick: t.gPick,
+      open: t.gOpen,
+      close: t.gClose,
+      styleLabel: t.gStyleLabel,
+      styles: t.gStyles,
+    };
+    const stops = [...page.querySelectorAll<HTMLElement>('.guide')].map((g) => mountGuide(g, page, text));
+    return () => stops.forEach((s) => s());
   }, [doc, t]);
   /* While a card is open: Esc closes it, the page behind does not scroll, focus starts on Close */
   useEffect(() => {

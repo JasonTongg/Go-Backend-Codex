@@ -93,21 +93,56 @@ export function checkGuide(g: unknown, cards: string[]): { errors: string[]; sha
 
 /* ---------- browser part: the interactive guide ---------- */
 
-export type GuideText = { back: string; reset: string; found: string; again: string; step: string };
+export type GuideText = {
+  back: string;
+  reset: string;
+  found: string;
+  again: string;
+  step: string;
+  pick: string;
+  open: string;
+  close: string;
+  styleLabel: string;
+  styles: Record<GuideStyle, string>;
+};
+
+/* Look of the guide. Several are offered for now so the reader can try them on the real page and pick one;
+   the choice is kept in localStorage and applies to every guide on screen. */
+export const GUIDE_STYLES = ['cards', 'chips', 'menu', 'dropdown', 'float'] as const;
+export type GuideStyle = (typeof GUIDE_STYLES)[number];
+const STYLE_KEY = 'guideStyle';
+const getStyle = (): GuideStyle => {
+  try {
+    const v = localStorage.getItem(STYLE_KEY) as GuideStyle | null;
+    return v && GUIDE_STYLES.includes(v) ? v : 'cards';
+  } catch {
+    return 'cards';
+  }
+};
+const setStyle = (v: GuideStyle) => {
+  try {
+    localStorage.setItem(STYLE_KEY, v);
+  } catch {
+    /* ignore */
+  }
+  dispatchEvent(new Event('guide-style'));
+};
 
 /* Builds the guide inside `box` (a div.guide with the JSON in data-guide). Picking an answer scrolls to
-   its card(s) inside `page` and highlights them (.vcard.hit, keyed by data-key from lib/markdown.ts). */
-export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText) {
+   its card(s) inside `page` and highlights them (.vcard.hit, keyed by data-key from lib/markdown.ts).
+   Returns a cleanup function. */
+export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText): () => void {
   let tree: Guide;
   try {
     tree = JSON.parse(box.dataset.guide || '');
   } catch {
     box.remove();
-    return;
+    return () => {};
   }
   const doc = box.ownerDocument;
   const path: GuideOpt[] = [];
   let answer: GuideOpt | null = null;
+  let open = false; /* the floating panel */
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) => {
     const e = doc.createElement(tag);
     e.className = cls;
@@ -131,7 +166,6 @@ export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText) {
     page.querySelectorAll('.vcard.hit').forEach((c) => c.classList.remove('hit'));
     const found = targets(o);
     found.forEach((c) => {
-      c.classList.remove('hit');
       void c.offsetWidth; /* restart the pulse animation */
       c.classList.add('hit');
     });
@@ -141,14 +175,57 @@ export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText) {
     });
     found[0]?.focus({ preventScroll: true });
   };
-  const draw = () => {
-    const cur: Guide | GuideOpt = path.length ? path[path.length - 1] : tree;
-    box.replaceChildren();
+  const reset = () => {
+    answer = null;
+    path.length = 0;
+    page.querySelectorAll('.vcard.hit').forEach((c) => c.classList.remove('hit'));
+    draw();
+  };
+  const choose = (o: GuideOpt) => {
+    if (o.cards) {
+      answer = o;
+      if (getStyle() === 'float') open = false;
+      draw();
+      show(o);
+    } else {
+      path.push(o);
+      draw();
+      box.querySelector<HTMLElement>('.g-opt, select:last-of-type')?.focus({ preventScroll: true });
+    }
+  };
+  const node = (): Guide | GuideOpt => (path.length ? path[path.length - 1] : tree);
+  const titles = (o: GuideOpt) => targets(o).map((c) => c.querySelector('.vhead span')?.textContent || '');
+
+  /* the trial row: which look to use */
+  const switcher = () => {
+    const row = el('div', 'g-switch');
+    row.append(el('span', 'g-switch-label', t.styleLabel));
+    const cur = getStyle();
+    GUIDE_STYLES.forEach((v) => {
+      const b = btn('g-switch-btn' + (v === cur ? ' on' : ''), t.styles[v], () => setStyle(v));
+      b.setAttribute('aria-pressed', String(v === cur));
+      row.append(b);
+    });
+    return row;
+  };
+
+  /* question, trail, options or the answer, and the buttons: cards / chips / menu / float */
+  const steps = (wrap: HTMLElement, style: GuideStyle) => {
+    const cur = node();
+    const list = style === 'menu' || style === 'float';
+    if (list && path.length && !answer) {
+      wrap.append(
+        btn('g-up', '‹ ' + path[path.length - 1].label, () => {
+          path.pop();
+          draw();
+        }),
+      );
+    }
     const head = el('div', 'g-head');
-    if (!answer) head.append(el('span', 'g-step', t.step + ' ' + (path.length + 1)));
+    if (!answer && !list) head.append(el('span', 'g-step', t.step + ' ' + (path.length + 1)));
     head.append(el('span', 'g-q', answer ? t.found : cur.q || ''));
-    box.append(head);
-    if (path.length || answer) {
+    wrap.append(head);
+    if ((path.length || answer) && !list) {
       const crumbs = el('div', 'g-path');
       [...path, ...(answer ? [answer] : [])].forEach((o, i) => {
         if (i) crumbs.append(el('span', 'g-sep', '›'));
@@ -160,53 +237,117 @@ export function mountGuide(box: HTMLElement, page: HTMLElement, t: GuideText) {
           }),
         );
       });
-      box.append(crumbs);
+      wrap.append(crumbs);
     }
     if (answer) {
       const res = el('div', 'g-result');
-      targets(answer).forEach((c) => res.append(el('span', 'g-card', c.querySelector('.vhead span')?.textContent || '')));
-      box.append(res);
+      titles(answer).forEach((x) => res.append(el('span', 'g-card', x)));
+      wrap.append(res);
     } else {
       const opts = el('div', 'g-opts');
       (cur.options || []).forEach((o) => {
-        const b = btn('g-opt', '', () => {
-          if (o.cards) {
-            answer = o;
-            draw();
-            show(o);
-          } else {
-            path.push(o);
-            draw();
-            /* keyboard users continue from the first answer of the new question */
-            box.querySelector<HTMLElement>('.g-opt')?.focus({ preventScroll: true });
-          }
-        });
-        b.append(el('span', 'g-label', o.label));
-        if (o.hint) b.append(el('span', 'g-hint', o.hint));
+        const b = btn('g-opt', '', () => choose(o));
+        const txt = el('span', 'g-txt');
+        txt.append(el('span', 'g-label', o.label));
+        if (o.hint) txt.append(el('span', 'g-hint', o.hint));
+        b.append(txt);
+        if (o.hint) b.title = o.hint;
+        if (list) b.append(el('span', 'g-arrow', o.cards ? '↓' : '›'));
         opts.append(b);
       });
-      box.append(opts);
+      wrap.append(opts);
+      if (list) {
+        const dots = el('div', 'g-dots');
+        for (let i = 0; i <= path.length; i++) dots.append(el('span', i === path.length ? 'on' : ''));
+        wrap.append(dots);
+      }
     }
     if (path.length || answer) {
       const foot = el('div', 'g-foot');
       if (answer) foot.append(btn('g-btn', t.again, () => answer && show(answer)));
-      foot.append(
-        btn('g-btn', t.back, () => {
-          if (answer) answer = null;
-          else path.pop();
-          draw();
-        }),
-      );
-      foot.append(
-        btn('g-btn', t.reset, () => {
-          answer = null;
-          path.length = 0;
-          page.querySelectorAll('.vcard.hit').forEach((c) => c.classList.remove('hit'));
-          draw();
-        }),
-      );
-      box.append(foot);
+      if (answer || !list)
+        foot.append(
+          btn('g-btn', t.back, () => {
+            if (answer) answer = null;
+            else path.pop();
+            draw();
+          }),
+        );
+      foot.append(btn('g-btn', t.reset, reset));
+      wrap.append(foot);
     }
   };
+
+  /* one <select> per question; each choice opens the next */
+  const selects = (wrap: HTMLElement) => {
+    wrap.append(el('div', 'g-q', tree.q));
+    const row = el('div', 'g-selects');
+    const chain: (Guide | GuideOpt)[] = [tree, ...path];
+    chain.forEach((n, level) => {
+      if (level) row.append(el('span', 'g-sep', '›'));
+      const sel = el('select', 'g-select');
+      sel.setAttribute('aria-label', n.q || '');
+      const first = el('option', '', level ? n.q || t.pick : t.pick);
+      first.value = '';
+      sel.append(first);
+      (n.options || []).forEach((o, i) => {
+        const op = el('option', '', o.label);
+        op.value = String(i);
+        sel.append(op);
+      });
+      const chosen = level < path.length ? path[level] : answer && level === path.length ? answer : null;
+      sel.value = chosen ? String((n.options || []).indexOf(chosen)) : '';
+      sel.addEventListener('change', () => {
+        const o = (n.options || [])[Number(sel.value)];
+        path.length = level;
+        answer = null;
+        if (!o) return draw();
+        choose(o);
+      });
+      row.append(sel);
+    });
+    wrap.append(row);
+    if (answer) {
+      const res = el('div', 'g-result');
+      res.append(el('span', 'g-found', t.found));
+      titles(answer).forEach((x) => res.append(el('span', 'g-card', x)));
+      res.append(btn('g-btn', t.again, () => answer && show(answer)));
+      res.append(btn('g-btn', t.reset, reset));
+      wrap.append(res);
+    }
+  };
+
+  const draw = () => {
+    const style = getStyle();
+    box.dataset.v = style;
+    box.replaceChildren(switcher());
+    if (style === 'dropdown') {
+      const wrap = el('div', 'g-body');
+      selects(wrap);
+      box.append(wrap);
+      return;
+    }
+    if (style === 'float') {
+      /* a button that stays in the corner; the panel opens above it. In split view the left panel's
+         button sits in the left half. */
+      box.classList.toggle('in-left', !!box.closest('[data-pane="L"]'));
+      const fab = btn('g-fab', open ? t.close : t.open, () => {
+        open = !open;
+        draw();
+      });
+      fab.setAttribute('aria-expanded', String(open));
+      box.append(fab);
+      if (!open) return;
+      const panel = el('div', 'g-panel');
+      steps(panel, style);
+      box.append(panel);
+      return;
+    }
+    const wrap = el('div', 'g-body');
+    steps(wrap, style);
+    box.append(wrap);
+  };
   draw();
+  addEventListener('guide-style', draw);
+  return () => removeEventListener('guide-style', draw);
 }

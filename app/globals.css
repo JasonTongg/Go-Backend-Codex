@@ -306,9 +306,22 @@ body::after,
     }
   }
 
-  /* The cheat sheet guide (lib/guide.ts): questions with answer buttons that lead to a card */
+  /* The cheat sheet guide (lib/guide.ts): questions with answers that lead to a card. Five looks
+     (data-v) can be tried with the row of buttons above it; shared parts first. */
   .md .guide {
-    @apply my-6 rounded-[14px] border border-acc bg-[color:color-mix(in_srgb,var(--acc)_8%,var(--bg))] px-4 pt-[14px] pb-4;
+    @apply my-6;
+  }
+  .md .g-switch {
+    @apply mb-2 flex flex-wrap items-center gap-[6px] text-[12.5px] text-mute;
+  }
+  .md .g-switch-btn {
+    @apply cursor-pointer rounded-full border border-line bg-bg px-[10px] py-[3px] font-sans text-[12.5px] text-ink hover:border-acc;
+  }
+  .md .g-switch-btn.on {
+    @apply border-acc bg-acc font-semibold text-[#111];
+  }
+  .md .g-body {
+    @apply rounded-[14px] border border-acc bg-[color:color-mix(in_srgb,var(--acc)_8%,var(--bg))] px-4 pt-[14px] pb-4;
   }
   .md .g-head {
     @apply flex flex-wrap items-center gap-x-[10px] gap-y-1;
@@ -332,7 +345,10 @@ body::after,
     @apply mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-2;
   }
   .md .g-opt {
-    @apply flex cursor-pointer flex-col items-start gap-[2px] rounded-[10px] border border-line bg-bg px-3 py-[9px] text-left font-sans text-ink hover:border-acc focus-visible:border-acc;
+    @apply flex cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-bg px-3 py-[9px] text-left font-sans text-ink hover:border-acc focus-visible:border-acc;
+  }
+  .md .g-txt {
+    @apply flex min-w-0 flex-1 flex-col gap-[2px];
   }
   .md .g-label {
     @apply text-[14.5px] leading-[1.35] font-semibold;
@@ -341,10 +357,13 @@ body::after,
     @apply text-[12.5px] leading-[1.4] text-mute;
   }
   .md .g-result {
-    @apply mt-3 flex flex-wrap gap-2;
+    @apply mt-3 flex flex-wrap items-center gap-2;
   }
   .md .g-card {
     @apply rounded-full border border-acc bg-bg px-3 py-1 text-[14px] font-semibold;
+  }
+  .md .g-found {
+    @apply text-[14px] font-semibold;
   }
   .md .g-foot {
     @apply mt-3 flex flex-wrap gap-2;
@@ -352,6 +371,87 @@ body::after,
   .md .g-btn {
     @apply inline-flex h-8 cursor-pointer items-center rounded-[8px] border border-line bg-bg px-3 font-sans text-[13px] font-semibold text-ink hover:border-acc hover:text-acc-ink;
   }
+  .md .g-arrow,
+  .md .g-up,
+  .md .g-dots {
+    @apply hidden;
+  }
+
+  /* Chips: a light box, one line question, answers as pills, the trail as pills */
+  .md .guide[data-v='chips'] .g-body {
+    @apply border-line bg-bg px-4 py-3;
+  }
+  .md .guide[data-v='chips'] .g-step,
+  .md .guide[data-v='chips'] .g-hint {
+    @apply hidden;
+  }
+  .md .guide[data-v='chips'] .g-q {
+    @apply text-[15px];
+  }
+  .md .guide[data-v='chips'] .g-path {
+    @apply mt-2;
+  }
+  .md .guide[data-v='chips'] .g-crumb {
+    @apply rounded-full bg-[color:color-mix(in_srgb,var(--acc)_25%,var(--bg))] px-[10px] py-[2px] text-ink no-underline;
+  }
+  .md .guide[data-v='chips'] .g-opts {
+    @apply mt-[10px] flex flex-wrap gap-2;
+  }
+  .md .guide[data-v='chips'] .g-opt {
+    @apply rounded-full px-[14px] py-[6px];
+  }
+  .md .guide[data-v='chips'] .g-label {
+    @apply text-[14px] font-medium;
+  }
+
+  /* Menu (and the floating panel): a list of rows with an arrow, a "‹ previous answer" link and dots */
+  .md .guide[data-v='menu'] .g-opts,
+  .md .guide[data-v='float'] .g-opts {
+    @apply mt-3 flex flex-col gap-0 overflow-hidden rounded-[12px] border border-line bg-bg;
+  }
+  .md .guide[data-v='menu'] .g-opt,
+  .md .guide[data-v='float'] .g-opt {
+    @apply w-full rounded-none border-0 border-b border-line px-4 py-3 last:border-b-0 hover:bg-[color:color-mix(in_srgb,var(--acc)_12%,var(--bg))];
+  }
+  .md .guide[data-v='menu'] .g-arrow,
+  .md .guide[data-v='float'] .g-arrow {
+    @apply block flex-none text-[18px] leading-none text-mute;
+  }
+  .md .guide[data-v='menu'] .g-up,
+  .md .guide[data-v='float'] .g-up {
+    @apply mb-1 block cursor-pointer border-0 bg-transparent p-0 font-sans text-[13.5px] font-semibold text-acc-ink hover:underline;
+  }
+  .md .guide[data-v='menu'] .g-dots,
+  .md .guide[data-v='float'] .g-dots {
+    @apply mt-3 flex gap-[6px];
+  }
+  .md .g-dots span {
+    @apply h-2 w-2 rounded-full bg-line;
+  }
+  .md .g-dots span.on {
+    @apply bg-acc;
+  }
+
+  /* Dropdown: one row of selects */
+  .md .g-selects {
+    @apply mt-[10px] flex flex-wrap items-center gap-2;
+  }
+  .md .g-select {
+    @apply h-10 max-w-full cursor-pointer rounded-[9px] border border-line bg-bg px-3 font-sans text-[14px] text-ink hover:border-acc;
+  }
+
+  /* Floating button: only the trial row stays in the page; the button and its panel sit in the corner */
+  .md .g-fab {
+    @apply fixed right-6 bottom-[64px] z-40 inline-flex h-11 cursor-pointer items-center rounded-full border-0 bg-acc px-5 font-sans text-[15px] font-semibold text-[#111] shadow-[0_8px_24px_rgb(0_0_0/0.25)];
+  }
+  .md .g-panel {
+    @apply fixed right-6 bottom-[120px] z-40 max-h-[65vh] w-[min(400px,calc(100vw_-_32px))] overflow-y-auto rounded-[14px] border border-acc bg-bg p-4 shadow-[0_16px_48px_rgb(0_0_0/0.3)] max-phone:right-4;
+  }
+  .md .guide.in-left .g-fab,
+  .md .guide.in-left .g-panel {
+    @apply right-[calc(50vw_+_24px)];
+  }
+
   /* the card the guide found: a thick outline that pulses twice */
   .md .vcard.hit {
     @apply border-acc outline-[3px] outline-offset-2 outline-acc outline-solid;
