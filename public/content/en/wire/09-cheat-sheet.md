@@ -73,14 +73,19 @@ A provider is an ordinary function. **Parameters** = what it needs, **return val
 **Watch out:** the second return value may only be `error` or `func()`. A `(*Thing, bool)` function is rejected with `wrong signature for provider NewThing: second return type is bool; must be error or func()`.
 
 ```go
-func NewUserService(repo UserRepository) *UserService {
+func NewUserService(
+	repo UserRepository,
+) *UserService {
 	return &UserService{repo: repo}
 }
 
 // wire_gen.go:
-// userRepositoryImpl := NewUserRepository(db)
-// userService := NewUserService(userRepositoryImpl)
-// userHandler := NewUserHandler(userService)
+// userRepositoryImpl :=
+//   NewUserRepository(db)
+// userService :=
+//   NewUserService(userRepositoryImpl)
+// userHandler :=
+//   NewUserHandler(userService)
 ```
 
 #### Can fail (T, error) ★
@@ -95,7 +100,9 @@ When a provider returns an `error`, Wire adds an `if err != nil` check right aft
 **Watch out:** the injector must return an `error` too. Otherwise Wire refuses with `inject InitializeServer: provider for *database/sql.DB returns error but injection not allowed to fail`.
 
 ```go
-func NewDB(cfg DatabaseConfig) (*sql.DB, error) {
+func NewDB(
+	cfg DatabaseConfig,
+) (*sql.DB, error) {
 	return sql.Open("postgres", cfg.DSN)
 }
 
@@ -122,8 +129,12 @@ A second `func()` return value is a **cleanup**: a function that closes the reso
 - The type must be exactly `func()`. `func() error` is rejected: `second return type is func() error; must be error or func()`.
 
 ```go
-func NewRedis(addr string) (*redis.Client, func()) {
-	rdb := redis.NewClient(&redis.Options{Addr: addr})
+func NewRedis(
+	addr string,
+) (*redis.Client, func()) {
+	rdb := redis.NewClient(
+		&redis.Options{Addr: addr},
+	)
 	return rdb, func() { rdb.Close() }
 }
 
@@ -146,7 +157,9 @@ The two previous shapes combined. The order must be **value, cleanup, error**.
 **Watch out:** on the error path, close whatever you already opened inside the provider yourself before `return nil, nil, err`.
 
 ```go
-func NewDB(cfg DatabaseConfig) (*sql.DB, func(), error) {
+func NewDB(
+	cfg DatabaseConfig,
+) (*sql.DB, func(), error) {
 	db, err := sql.Open("postgres", cfg.DSN)
 	if err != nil {
 		return nil, nil, err
@@ -210,16 +223,22 @@ An injector is a function that calls `wire.Build(...)` with a list of providers.
 **Watch out:** this file must start with `//go:build wireinject`. Without it, the function clashes with the version in `wire_gen.go` (see the "Generate & check" section).
 
 ```go
-func InitializeHandler(db *sql.DB) *UserHandler {
+func InitializeHandler(
+	db *sql.DB,
+) *UserHandler {
 	wire.Build(UserSet)
 	return nil
 }
 
 // wire_gen.go:
-// func InitializeHandler(db *sql.DB) *UserHandler {
-// 	userRepositoryImpl := NewUserRepository(db)
-// 	userService := NewUserService(userRepositoryImpl)
-// 	userHandler := NewUserHandler(userService)
+// func InitializeHandler(db *sql.DB)
+//   *UserHandler {
+// 	userRepositoryImpl :=
+// 	  NewUserRepository(db)
+// 	userService :=
+// 	  NewUserService(userRepositoryImpl)
+// 	userHandler :=
+// 	  NewUserHandler(userService)
 // 	return userHandler
 // }
 ```
@@ -233,11 +252,14 @@ The short form: wrap `wire.Build` in `panic`, so no `return` is needed. The gene
 **Watch out:** the panic never runs, because the injector file is not part of the build (it has the `wireinject` tag). Do not put any other code in the function; Wire replaces all of it.
 
 ```go
-func InitializeHandler(db *sql.DB) *UserHandler {
+func InitializeHandler(
+	db *sql.DB,
+) *UserHandler {
 	panic(wire.Build(UserSet))
 }
 
-// wire_gen.go: identical to the return nil version
+// wire_gen.go: identical to the return nil
+// version
 ```
 
 #### (T, error)
@@ -252,7 +274,10 @@ Required when any provider returns an `error`. Here `NewDB` has the shape `(*sql
 **Watch out:** as soon as one provider has a cleanup, the injector must change to `(T, func(), error)`.
 
 ```go
-func InitializeServer(dbCfg DatabaseConfig, srvCfg ServerConfig) (*http.Server, error) {
+func InitializeServer(
+	dbCfg DatabaseConfig,
+	srvCfg ServerConfig,
+) (*http.Server, error) {
 	wire.Build(NewDB, UserSet, NewServer)
 	return nil, nil
 }
@@ -280,7 +305,10 @@ The full shape for real apps. Every provider's cleanup is merged into one functi
 **Watch out:** do not `defer cleanup()` before checking `err`. On error the cleanup is `nil`, and calling it panics.
 
 ```go
-func InitializeServer(dbCfg DatabaseConfig, srvCfg ServerConfig) (*http.Server, func(), error) {
+func InitializeServer(
+	dbCfg DatabaseConfig,
+	srvCfg ServerConfig,
+) (*http.Server, func(), error) {
 	wire.Build(NewDB, UserSet, NewServer)
 	return nil, nil, nil
 }
@@ -305,9 +333,16 @@ Every injector parameter counts as a provider for its type. So `ctx` is passed a
 **Watch out:** two parameters of the same type (say, two `string`s) are rejected with `multiple bindings for string`. See the "Same type" section.
 
 ```go
-func NewDB(ctx context.Context, cfg DatabaseConfig) (*sql.DB, func(), error) { ... }
+func NewDB(
+	ctx context.Context,
+	cfg DatabaseConfig,
+) (*sql.DB, func(), error) { ... }
 
-func InitializeServer(ctx context.Context, dbCfg DatabaseConfig, srvCfg ServerConfig) (*http.Server, func(), error) {
+func InitializeServer(
+	ctx context.Context,
+	dbCfg DatabaseConfig,
+	srvCfg ServerConfig,
+) (*http.Server, func(), error) {
 	wire.Build(NewDB, UserSet, NewServer)
 	return nil, nil, nil
 }
@@ -338,13 +373,17 @@ Every provider is listed one by one in `wire.Build`. The generated code is **ide
 wire.Build(
 	NewDB,
 	NewUserRepository,
-	wire.Bind(new(UserRepository), new(*UserRepositoryImpl)),
+	wire.Bind(
+		new(UserRepository),
+		new(*UserRepositoryImpl),
+	),
 	NewUserService,
 	NewUserHandler,
 	NewServer,
 )
 
-// wire_gen.go: identical to the set versions
+// wire_gen.go: identical to the set
+// versions
 ```
 
 #### One set per layer
@@ -358,14 +397,24 @@ Providers grouped by layer: all repositories in one set, all services in another
 ```go
 var RepositorySet = wire.NewSet(
 	NewUserRepository,
-	wire.Bind(new(UserRepository), new(*UserRepositoryImpl)),
+	wire.Bind(
+		new(UserRepository),
+		new(*UserRepositoryImpl),
+	),
 )
 var ServiceSet = wire.NewSet(NewUserService)
 var HandlerSet = wire.NewSet(NewUserHandler)
 
-wire.Build(NewDB, RepositorySet, ServiceSet, HandlerSet, NewServer)
+wire.Build(
+	NewDB,
+	RepositorySet,
+	ServiceSet,
+	HandlerSet,
+	NewServer,
+)
 
-// wire_gen.go: identical to the direct version
+// wire_gen.go: identical to the direct
+// version
 ```
 
 #### One set per feature ★
@@ -382,7 +431,10 @@ One set holds everything a feature needs: repository, interface `Bind`, service,
 ```go
 var UserSet = wire.NewSet(
 	NewUserRepository,
-	wire.Bind(new(UserRepository), new(*UserRepositoryImpl)),
+	wire.Bind(
+		new(UserRepository),
+		new(*UserRepositoryImpl),
+	),
 	NewUserService,
 	NewUserHandler,
 )
@@ -406,11 +458,16 @@ wire.Build(NewDB, UserSet, NewServer)
 
 ```go
 var InfraSet = wire.NewSet(NewDB, NewLogger)
-var AppSet = wire.NewSet(InfraSet, UserSet, NewServer)
+var AppSet = wire.NewSet(
+	InfraSet,
+	UserSet,
+	NewServer,
+)
 
 wire.Build(AppSet)
 
-// wire_gen.go: identical; NewLogger is not called
+// wire_gen.go: identical; NewLogger is not
+// called
 ```
 
 </div>
@@ -441,14 +498,20 @@ wire.Build(AppSet)
 
 ```go
 wire.NewSet(
-	NewUserRepository, // returns *UserRepositoryImpl
-	wire.Bind(new(UserRepository), new(*UserRepositoryImpl)),
+	// returns *UserRepositoryImpl
+	NewUserRepository,
+	wire.Bind(
+		new(UserRepository),
+		new(*UserRepositoryImpl),
+	),
 	NewUserService, // needs UserRepository
 )
 
 // wire_gen.go:
-// userRepositoryImpl := NewUserRepository(db)
-// userService := NewUserService(userRepositoryImpl)
+// userRepositoryImpl :=
+//   NewUserRepository(db)
+// userService :=
+//   NewUserService(userRepositoryImpl)
 ```
 
 #### Provider returns the interface
@@ -460,7 +523,9 @@ The provider returns the interface directly, so no `Bind` is needed. Wire sees t
 **Watch out:** other providers that need the concrete struct (`*UserRepositoryImpl`) can no longer get it. The Go convention is "accept interfaces, return structs", so the `Bind` version is usually better.
 
 ```go
-func NewUserRepository(db *sql.DB) UserRepository {
+func NewUserRepository(
+	db *sql.DB,
+) UserRepository {
 	return &UserRepositoryImpl{db: db}
 }
 
@@ -479,21 +544,40 @@ One struct can be bound to several interfaces. Here `UserRepositoryImpl` also ha
 **Watch out:** every `Bind` must be used by at least one provider. Otherwise you get an `unused interface binding` error.
 
 ```go
-type UserReader interface{ FindByID(ctx context.Context, id int) (User, error) }
-type UserWriter interface{ Create(ctx context.Context, u User) error }
+type UserReader interface {
+	FindByID(
+		ctx context.Context,
+		id int,
+	) (User, error)
+}
+type UserWriter interface {
+	Create(
+		ctx context.Context,
+		u User,
+	) error
+}
 
 wire.NewSet(
 	NewUserRepository,
-	wire.Bind(new(UserReader), new(*UserRepositoryImpl)),
-	wire.Bind(new(UserWriter), new(*UserRepositoryImpl)),
+	wire.Bind(
+		new(UserReader),
+		new(*UserRepositoryImpl),
+	),
+	wire.Bind(
+		new(UserWriter),
+		new(*UserRepositoryImpl),
+	),
 	NewReportService, // needs UserReader
 	NewSignupService, // needs UserWriter
 )
 
 // wire_gen.go:
-// userRepositoryImpl := NewUserRepository(db)
-// reportService := NewReportService(userRepositoryImpl)
-// signupService := NewSignupService(userRepositoryImpl)
+// userRepositoryImpl :=
+//   NewUserRepository(db)
+// reportService :=
+//   NewReportService(userRepositoryImpl)
+// signupService :=
+//   NewSignupService(userRepositoryImpl)
 ```
 
 #### Standard library interface
@@ -505,13 +589,22 @@ wire.NewSet(
 **Watch out:** `wire.Value(os.Stdout)` does **not** satisfy `io.Writer`. For a fixed value that must be an interface, use `wire.InterfaceValue` (see the "Fixed values" section).
 
 ```go
-func NewServer(cfg ServerConfig, h http.Handler) *http.Server {
-	return &http.Server{Addr: cfg.Addr, Handler: h}
+func NewServer(
+	cfg ServerConfig,
+	h http.Handler,
+) *http.Server {
+	return &http.Server{
+		Addr: cfg.Addr,
+		Handler: h,
+	}
 }
 
 wire.Build(
 	UserSet,
-	wire.Bind(new(http.Handler), new(*UserHandler)),
+	wire.Bind(
+		new(http.Handler),
+		new(*UserHandler),
+	),
 	NewServer,
 )
 
@@ -540,7 +633,10 @@ An ordinary `NewApp` function that sets each field. Wire treats it like any othe
 **Watch out:** every new field means changing `NewApp`'s parameters and body.
 
 ```go
-func NewApp(srv *http.Server, db *sql.DB) *App {
+func NewApp(
+	srv *http.Server,
+	db *sql.DB,
+) *App {
 	return &App{Server: srv, DB: db}
 }
 
@@ -621,7 +717,9 @@ type ServiceDeps struct {
 	Logger *slog.Logger
 }
 
-func NewUserService(deps ServiceDeps) *UserService { ... }
+func NewUserService(
+	deps ServiceDeps,
+) *UserService { ... }
 
 wire.Struct(new(ServiceDeps), "*")
 
@@ -630,7 +728,8 @@ wire.Struct(new(ServiceDeps), "*")
 // 	Repo:   userRepositoryImpl,
 // 	Logger: logger,
 // }
-// userService := NewUserService(serviceDeps)
+// userService :=
+//   NewUserService(serviceDeps)
 ```
 
 </div>
@@ -663,7 +762,8 @@ wire.Value(Timeout(5 * time.Second))
 // client := NewHTTPClient(timeout)
 // ...
 // var (
-// 	_wireTimeoutValue = Timeout(5 * time.Second)
+// 	_wireTimeoutValue = Timeout(5 *
+// 	  time.Second)
 // )
 ```
 
@@ -693,7 +793,9 @@ The caller of the injector passes the value in. Wire forwards that parameter to 
 **Watch out:** parameters no provider uses make the code harder to read. Only add what is really needed.
 
 ```go
-func InitializeClient(t Timeout) *http.Client {
+func InitializeClient(
+	t Timeout,
+) *http.Client {
 	wire.Build(NewHTTPClient)
 	return nil
 }
@@ -711,7 +813,10 @@ Like `wire.Value`, but the value is provided as an **interface**. Here `os.Stdou
 **Watch out:** `wire.Value(os.Stdout)` only provides `*os.File`, not `io.Writer`. The result is `no provider found for io.Writer`, followed by `needed by *log/slog.Logger in provider "NewLogger"`.
 
 ```go
-wire.InterfaceValue(new(io.Writer), os.Stdout)
+wire.InterfaceValue(
+	new(io.Writer),
+	os.Stdout,
+)
 
 // wire_gen.go:
 // writer := _wireFileValue
@@ -742,7 +847,9 @@ Every constructor takes the whole `*Config` and picks out the fields it needs.
 **Watch out:** every constructor depends on the entire config. To test `NewDB` you must build a full `Config`, even though only `DSN` is used.
 
 ```go
-func NewDB(cfg *Config) (*sql.DB, func(), error) {
+func NewDB(
+	cfg *Config,
+) (*sql.DB, func(), error) {
 	// uses cfg.Database.DSN
 	...
 }
@@ -767,7 +874,11 @@ func NewDB(cfg *Config) (*sql.DB, func(), error) {
 ```go
 wire.Build(
 	LoadConfig,
-	wire.FieldsOf(new(*Config), "Database", "Server"),
+	wire.FieldsOf(
+		new(*Config),
+		"Database",
+		"Server",
+	),
 	NewDB, UserSet, NewServer,
 )
 
@@ -785,12 +896,21 @@ Tiny functions that each return one field. The result is the same as `FieldsOf`,
 **Watch out:** one function per field. If all it does is copy the field, `FieldsOf` is shorter.
 
 ```go
-func DatabaseConfigOf(cfg *Config) DatabaseConfig { return cfg.Database }
-func ServerConfigOf(cfg *Config) ServerConfig { return cfg.Server }
+func DatabaseConfigOf(
+	cfg *Config,
+) DatabaseConfig {
+	return cfg.Database
+}
+func ServerConfigOf(
+	cfg *Config,
+) ServerConfig {
+	return cfg.Server
+}
 
 // wire_gen.go:
 // serverConfig := ServerConfigOf(config)
-// databaseConfig := DatabaseConfigOf(config)
+// databaseConfig :=
+//   DatabaseConfigOf(config)
 ```
 
 </div>
@@ -816,9 +936,13 @@ Wire cannot tell two `string`s apart, so this provider is rejected outright.
 - Two providers that both return `*sql.DB`: `multiple bindings for *database/sql.DB`.
 
 ```go
-func NewServer(host string, port string) *http.Server { ... }
+func NewServer(
+	host string,
+	port string,
+) *http.Server { ... }
 
-// wire: provider has multiple parameters of type string
+// wire: provider has multiple parameters of
+// type string
 ```
 
 #### Named types ★
@@ -833,7 +957,10 @@ Create new types from `string`: `Host` and `Port`. To Wire they are different ty
 type Host string
 type Port string
 
-func NewServer(host Host, port Port) *http.Server { ... }
+func NewServer(
+	host Host,
+	port Port,
+) *http.Server { ... }
 
 // wire_gen.go:
 // server := NewServer(host, port)
@@ -853,19 +980,32 @@ Wrap `*sql.DB` in new structs: `PrimaryDB` and `ReplicaDB`. The `*sql.DB` method
 type PrimaryDB struct{ *sql.DB }
 type ReplicaDB struct{ *sql.DB }
 
-func NewPrimaryDB() (PrimaryDB, func(), error) { ... }
-func NewReplicaDB() (ReplicaDB, func(), error) { ... }
-func NewUserRepo(w PrimaryDB, r ReplicaDB) *UserRepo { ... }
+func NewPrimaryDB() (
+	PrimaryDB,
+	func(),
+	error,
+) { ... }
+func NewReplicaDB() (
+	ReplicaDB,
+	func(),
+	error,
+) { ... }
+func NewUserRepo(
+	w PrimaryDB,
+	r ReplicaDB,
+) *UserRepo { ... }
 
 // wire_gen.go:
 // primaryDB, cleanup, err := NewPrimaryDB()
 // ...
-// replicaDB, cleanup2, err := NewReplicaDB()
+// replicaDB, cleanup2, err :=
+//   NewReplicaDB()
 // if err != nil {
 // 	cleanup()
 // 	return nil, nil, err
 // }
-// userRepo := NewUserRepo(primaryDB, replicaDB)
+// userRepo := NewUserRepo(primaryDB,
+//   replicaDB)
 ```
 
 #### One options struct
@@ -882,7 +1022,9 @@ type ServerOptions struct {
 	Port string
 }
 
-func NewServer(opt ServerOptions) *http.Server { ... }
+func NewServer(
+	opt ServerOptions,
+) *http.Server { ... }
 
 // wire_gen.go:
 // server := NewServer(opt)
@@ -916,7 +1058,10 @@ package app
 
 import "github.com/google/wire"
 
-func InitializeServer(dbCfg DatabaseConfig, srvCfg ServerConfig) (*http.Server, func(), error) {
+func InitializeServer(
+	dbCfg DatabaseConfig,
+	srvCfg ServerConfig,
+) (*http.Server, func(), error) {
 	wire.Build(NewDB, UserSet, NewServer)
 	return nil, nil, nil
 }
@@ -937,7 +1082,8 @@ go install github.com/google/wire/cmd/wire@latest
 
 cd internal/app
 wire
-# wire: example.com/myapp/internal/app: wrote .../internal/app/wire_gen.go
+# wire: example.com/myapp/internal/app:
+# wrote .../internal/app/wire_gen.go
 ```
 
 #### wire ./...
@@ -993,7 +1139,10 @@ Example output after `NewUserHandler` gets a new parameter:
 **Watch out:** `wire diff` only compares; it does not fix anything. Run `go generate ./...` and commit `wire_gen.go`.
 
 ```bash
-wire diff ./... || { echo "run go generate ./..."; exit 1; }
+wire diff ./... || {
+  echo "run go generate ./...";
+  exit 1;
+}
 ```
 
 </div>
@@ -1018,7 +1167,9 @@ Wire only generates code that calls constructors. In tests, call the constructor
 
 ```go
 func TestUserService(t *testing.T) {
-	svc := NewUserService(NewFakeUserRepository())
+	svc := NewUserService(
+		NewFakeUserRepository(),
+	)
 	// ... call svc and check the result
 }
 ```
@@ -1032,8 +1183,13 @@ A test-only injector that takes a `UserRepository` as a parameter. Wire builds t
 **Watch out:** this injector still needs the `wireinject` build tag and its own `wire_gen.go`, like any injector.
 
 ```go
-func InitializeTestHandler(repo UserRepository) *UserHandler {
-	wire.Build(NewUserService, NewUserHandler)
+func InitializeTestHandler(
+	repo UserRepository,
+) *UserHandler {
+	wire.Build(
+		NewUserService,
+		NewUserHandler,
+	)
 	return nil
 }
 
@@ -1052,14 +1208,19 @@ A separate set that binds `UserRepository` to `*FakeUserRepository` instead of t
 ```go
 var TestSet = wire.NewSet(
 	NewFakeUserRepository,
-	wire.Bind(new(UserRepository), new(*FakeUserRepository)),
+	wire.Bind(
+		new(UserRepository),
+		new(*FakeUserRepository),
+	),
 	NewUserService,
 	NewUserHandler,
 )
 
 // wire_gen.go:
-// fakeUserRepository := NewFakeUserRepository()
-// userService := NewUserService(fakeUserRepository)
+// fakeUserRepository :=
+//   NewFakeUserRepository()
+// userService :=
+//   NewUserService(fakeUserRepository)
 ```
 
 </div>

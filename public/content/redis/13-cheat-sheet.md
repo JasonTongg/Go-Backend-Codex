@@ -75,7 +75,8 @@ err := client.Ping(ctx).Err()
 
 ```go
 opt, err := redis.ParseURL(redisURL)
-// redis://:@localhost:6379/2 → opt.Addr = "localhost:6379", opt.DB = 2
+// redis://:@localhost:6379/2 → opt.Addr =
+// "localhost:6379", opt.DB = 2
 client := redis.NewClient(opt)
 ```
 
@@ -155,7 +156,8 @@ err := client.Set(ctx, key, value, 0).Err()
 **Pakai kalau:** cache dan data sementara (OTP 5 menit, session 30 menit, cache produk 1 jam). Hampir semua data cache sebaiknya punya TTL supaya memori tidak penuh.
 
 ```go
-err := client.Set(ctx, key, value, ttl).Err()
+err := client.Set(ctx, key, value, ttl).
+	Err()
 // ttl = 5*time.Minute → TTL(key) = 5m0s
 ```
 
@@ -171,9 +173,15 @@ err := client.Set(ctx, key, value, ttl).Err()
 **Hati-hati:** selalu beri TTL. Dengan `0`, lock tidak pernah lepas kalau proses yang memegangnya mati.
 
 ```go
-ok, err := client.SetNX(ctx, "lock:order:1", workerID, 30*time.Second).Result()
+ok, err := client.SetNX(
+	ctx,
+	"lock:order:1",
+	workerID,
+	30*time.Second,
+).Result()
 // pertama: ok = true
-// berikutnya (masih terkunci): ok = false, err = nil
+// berikutnya (masih terkunci): ok = false,
+// err = nil
 ```
 
 #### Hanya kalau sudah ada (SetXX)
@@ -185,7 +193,12 @@ ok, err := client.SetNX(ctx, "lock:order:1", workerID, 30*time.Second).Result()
 **Hati-hati:** seperti `Set`, TTL `0` membuang TTL lama. Session 30 menit yang di-update dengan `SetXX(..., 0)` menjadi permanen. Pakai `redis.KeepTTL`.
 
 ```go
-ok, err := client.SetXX(ctx, "session:abc", value, redis.KeepTTL).Result()
+ok, err := client.SetXX(
+	ctx,
+	"session:abc",
+	value,
+	redis.KeepTTL,
+).Result()
 // key tidak ada: ok = false, tidak dibuat
 // key ada: ok = true, nilai diganti
 ```
@@ -199,8 +212,14 @@ ok, err := client.SetXX(ctx, "session:abc", value, redis.KeepTTL).Result()
 **Hati-hati:** butuh Redis 6.0 ke atas. Kalau key belum ada, key dibuat **tanpa** TTL.
 
 ```go
-err := client.Set(ctx, "session:abc", value, redis.KeepTTL).Err()
-// TTL sebelumnya 30m → setelah Set tetap ±30m
+err := client.Set(
+	ctx,
+	"session:abc",
+	value,
+	redis.KeepTTL,
+).Err()
+// TTL sebelumnya 30m → setelah Set tetap
+// ±30m
 ```
 
 #### Semua opsi sekaligus (SetArgs)
@@ -216,12 +235,19 @@ err := client.Set(ctx, "session:abc", value, redis.KeepTTL).Err()
 **Hati-hati:** hasilnya sering `redis.Nil` padahal tidak gagal. Dengan `Get: true` pada key baru, nilainya **tetap tersimpan**, tapi `err == redis.Nil` karena belum ada nilai lama. Dengan `Mode: "NX"` yang ditolak, `err` juga `redis.Nil`.
 
 ```go
-old, err := client.SetArgs(ctx, key, value, redis.SetArgs{
-	Get: true,
-	TTL: ttl,
-}).Result()
-// key baru: old = "", err = redis.Nil (tetap tersimpan)
-// key lama: old = nilai sebelumnya, err = nil
+old, err := client.SetArgs(
+	ctx,
+	key,
+	value,
+	redis.SetArgs{
+		Get: true,
+		TTL: ttl,
+	},
+).Result()
+// key baru: old = "", err = redis.Nil
+// (tetap tersimpan)
+// key lama: old = nilai sebelumnya, err =
+// nil
 ```
 
 </div>
@@ -274,7 +300,8 @@ n, err := client.Get(ctx, key).Int()
 **Hati-hati:** butuh Redis 6.2 ke atas. Panggilan kedua menghasilkan `redis.Nil`.
 
 ```go
-otp, err := client.GetDel(ctx, "otp:08123").Result()
+otp, err := client.GetDel(ctx, "otp:08123").
+	Result()
 // pertama: otp = "482913", key terhapus
 // kedua: err = redis.Nil
 ```
@@ -288,7 +315,11 @@ otp, err := client.GetDel(ctx, "otp:08123").Result()
 **Hati-hati:** `GetEx(ctx, key, 0)` **menghapus** TTL dan membuat key permanen. Butuh Redis 6.2 ke atas.
 
 ```go
-val, err := client.GetEx(ctx, "session:abc", 30*time.Minute).Result()
+val, err := client.GetEx(
+	ctx,
+	"session:abc",
+	30*time.Minute,
+).Result()
 // val = isi session, TTL kembali 30m
 ```
 
@@ -302,8 +333,10 @@ val, err := client.GetEx(ctx, "session:abc", 30*time.Minute).Result()
 **Pakai kalau:** mengambil banyak cache sekaligus, misalnya data 20 produk di satu halaman. Satu round trip, bukan 20.
 
 ```go
-vals, err := client.MGet(ctx, keys...).Result()
-// keys = [name umur kosong] → [Eko 25 <nil>]
+vals, err := client.MGet(ctx, keys...).
+	Result()
+// keys = [name umur kosong] → [Eko 25
+// <nil>]
 ```
 
 </div>
@@ -329,7 +362,10 @@ vals, err := client.MGet(ctx, keys...).Result()
 **Hati-hati:** kalau isi key bukan angka, hasilnya error `ERR value is not an integer or out of range`.
 
 ```go
-views, err := client.Incr(ctx, "views:artikel:1").Result()
+views, err := client.Incr(
+	ctx,
+	"views:artikel:1",
+).Result()
 // 1, lalu 2, 3, ...
 ```
 
@@ -344,7 +380,11 @@ views, err := client.Incr(ctx, "views:artikel:1").Result()
 **Hati-hati:** Redis tidak menolak angka minus. `DecrBy` pada key kosong sebesar 3 menghasilkan `-3`. Untuk stok yang tidak boleh minus, pakai `Watch` atau Lua script.
 
 ```go
-stok, err := client.DecrBy(ctx, "stok:produk:1", n).Result()
+stok, err := client.DecrBy(
+	ctx,
+	"stok:produk:1",
+	n,
+).Result()
 // stok 10, n = 3 → 7
 ```
 
@@ -357,7 +397,11 @@ stok, err := client.DecrBy(ctx, "stok:produk:1", n).Result()
 **Hati-hati:** float tidak cocok untuk uang (pembulatan). Simpan uang dalam satuan terkecil (rupiah atau sen) dengan `IncrBy`.
 
 ```go
-saldo, err := client.IncrByFloat(ctx, "saldo:f", 2.5).Result()
+saldo, err := client.IncrByFloat(
+	ctx,
+	"saldo:f",
+	2.5,
+).Result()
 // 2.5, lalu + (-1.25) → 1.25
 ```
 
@@ -375,14 +419,22 @@ saldo, err := client.IncrByFloat(ctx, "saldo:f", 2.5).Result()
 
 ```go
 var count *redis.IntCmd
-_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+_, err := client.TxPipelined(ctx, func(
+	pipe redis.Pipeliner,
+) error {
 	count = pipe.Incr(ctx, "rate:user:1")
-	pipe.ExpireNX(ctx, "rate:user:1", window)
+	pipe.ExpireNX(
+		ctx,
+		"rate:user:1",
+		window,
+	)
 	return nil
 })
 allowed := count.Val() <= limit
-// count.Val() = 1, 2, 3, ... TTL tetap berjalan dari request pertama
-// allowed = false → tolak request (HTTP 429)
+// count.Val() = 1, 2, 3, ... TTL tetap
+// berjalan dari request pertama
+// allowed = false → tolak request (HTTP
+// 429)
 ```
 
 </div>
@@ -409,8 +461,10 @@ allowed := count.Val() <= limit
 **Hati-hati:** `Set` berikutnya ke key yang sama (dengan TTL `0`) membuang TTL ini lagi.
 
 ```go
-ok, err := client.Expire(ctx, key, ttl).Result()
-// key ada: ok = true; key tidak ada: ok = false
+ok, err := client.Expire(ctx, key, ttl).
+	Result()
+// key ada: ok = true; key tidak ada: ok =
+// false
 ```
 
 #### Cek sisa waktu (TTL)
@@ -424,7 +478,8 @@ ok, err := client.Expire(ctx, key, ttl).Result()
 
 ```go
 sisa, err := client.TTL(ctx, key).Result()
-// 9s, atau -1ns (permanen), atau -2ns (tidak ada)
+// 9s, atau -1ns (permanen), atau -2ns
+// (tidak ada)
 ```
 
 #### Buang TTL (Persist)
@@ -458,7 +513,8 @@ n, err := client.Del(ctx, keys...).Result()
 **Pakai kalau:** menghapus List, Set, atau Hash berisi jutaan item. Untuk key kecil, `Del` dan `Unlink` sama saja.
 
 ```go
-n, err := client.Unlink(ctx, keys...).Result()
+n, err := client.Unlink(ctx, keys...).
+	Result()
 // n = jumlah key yang dihapus
 ```
 
@@ -496,7 +552,8 @@ n, err := client.Exists(ctx, key).Result()
 **Hati-hati:** jangan pakai di production. Redis memeriksa seluruh key sekaligus, dan selama itu semua client lain menunggu. Dengan jutaan key, Redis bisa tertahan beberapa detik.
 
 ```go
-keys, err := client.Keys(ctx, pattern).Result()
+keys, err := client.Keys(ctx, pattern).
+	Result()
 // [session:1 session:2 ...]
 ```
 
@@ -515,12 +572,18 @@ keys, err := client.Keys(ctx, pattern).Result()
 ```go
 var cursor uint64
 for {
-	keys, next, err := client.Scan(ctx, cursor, pattern, 100).Result()
+	keys, next, err := client.Scan(
+		ctx,
+		cursor,
+		pattern,
+		100,
+	).Result()
 	if err != nil {
 		break
 	}
 	if len(keys) > 0 {
-		client.Unlink(ctx, keys...) // contoh: hapus key yang ditemukan
+		// contoh: hapus key yang ditemukan
+		client.Unlink(ctx, keys...)
 	}
 	cursor = next
 	if cursor == 0 {
@@ -539,9 +602,11 @@ Versi pendek dari loop `Scan`. `Iterator()` mengurus cursor sendiri, dan `it.Nex
 **Pakai kalau:** sama seperti `Scan`, tapi kode lebih pendek dan tidak bisa salah mengurus cursor.
 
 ```go
-it := client.Scan(ctx, 0, pattern, 100).Iterator()
+it := client.Scan(ctx, 0, pattern, 100).
+	Iterator()
 for it.Next(ctx) {
-	client.Unlink(ctx, it.Val()) // contoh: hapus setiap key
+	// contoh: hapus setiap key
+	client.Unlink(ctx, it.Val())
 }
 err := it.Err()
 ```
@@ -565,8 +630,16 @@ err := it.Err()
 **Pakai kalau:** menyimpan satu atau dua field, misalnya mengubah nama saja.
 
 ```go
-n, err := client.HSet(ctx, key, "name", "Eko", "email", "eko@example.com").Result()
-// n = 2 kalau field baru, 0 kalau hanya update
+n, err := client.HSet(
+	ctx,
+	key,
+	"name",
+	"Eko",
+	"email",
+	"eko@example.com",
+).Result()
+// n = 2 kalau field baru, 0 kalau hanya
+// update
 ```
 
 #### Dari map
@@ -578,10 +651,14 @@ n, err := client.HSet(ctx, key, "name", "Eko", "email", "eko@example.com").Resul
 **Hati-hati:** urutan field di Redis tidak dijamin, sama seperti map di Go.
 
 ```go
-n, err := client.HSet(ctx, key, map[string]interface{}{
-	"name": "Budi",
-	"age":  25,
-}).Result()
+n, err := client.HSet(
+	ctx,
+	key,
+	map[string]interface{}{
+		"name": "Budi",
+		"age":  25,
+	},
+).Result()
 // n = 2
 ```
 
@@ -594,8 +671,10 @@ n, err := client.HSet(ctx, key, map[string]interface{}{
 **Hati-hati:** field yang kosong **ikut disimpan** sebagai `""` atau `0`, dan menimpa nilai lama. `HSet(key, User{Name: "B"})` mengosongkan `email` yang sudah ada.
 
 ```go
-n, err := client.HSet(ctx, key, user).Result()
-// User{ID:"3", Name:"Joko", Email:"joko@example.com", Age:30} → n = 4
+n, err := client.HSet(ctx, key, user).
+	Result()
+// User{ID:"3", Name:"Joko",
+// Email:"joko@example.com", Age:30} → n = 4
 ```
 
 #### Satu field (HGet)
@@ -607,7 +686,8 @@ n, err := client.HSet(ctx, key, user).Result()
 **Pakai kalau:** hanya butuh satu nilai, misalnya nama untuk ditampilkan.
 
 ```go
-name, err := client.HGet(ctx, key, "name").Result()
+name, err := client.HGet(ctx, key, "name").
+	Result()
 // "Eko"; field tidak ada → err = redis.Nil
 ```
 
@@ -637,7 +717,8 @@ m, err := client.HGetAll(ctx, key).Result()
 
 ```go
 err := client.HGetAll(ctx, key).Scan(&u)
-// u = {ID:3 Name:Joko Email:joko@example.com Age:30}
+// u = {ID:3 Name:Joko
+// Email:joko@example.com Age:30}
 ```
 
 #### Tambah angka di field (HIncrBy)
@@ -647,7 +728,12 @@ err := client.HGetAll(ctx, key).Scan(&u)
 **Pakai kalau:** counter per objek, misalnya jumlah login user atau jumlah barang di keranjang.
 
 ```go
-n, err := client.HIncrBy(ctx, key, "login_count", 1).Result()
+n, err := client.HIncrBy(
+	ctx,
+	key,
+	"login_count",
+	1,
+).Result()
 // 1, lalu 2, 3, ...
 ```
 
@@ -673,7 +759,8 @@ n, err := client.HIncrBy(ctx, key, "login_count", 1).Result()
 **Pakai kalau:** antrian job yang diproses berurutan.
 
 ```go
-err := client.RPush(ctx, queue, jobs...).Err()
+err := client.RPush(ctx, queue, jobs...).
+	Err()
 job, err := client.LPop(ctx, queue).Result()
 // [job-1 job-2 job-3] → job = "job-1"
 ```
@@ -687,8 +774,15 @@ job, err := client.LPop(ctx, queue).Result()
 **Hati-hati:** `LPush` dengan banyak nilai memasukkannya satu per satu ke depan, jadi urutannya terbalik (`LPush a b c` → `[c b a]`).
 
 ```go
-err := client.RPush(ctx, queue, "a", "b", "c").Err()
-item, err := client.RPop(ctx, queue).Result()
+err := client.RPush(
+	ctx,
+	queue,
+	"a",
+	"b",
+	"c",
+).Err()
+item, err := client.RPop(ctx, queue).
+	Result()
 // item = "c"
 ```
 
@@ -704,7 +798,11 @@ item, err := client.RPop(ctx, queue).Result()
 **Hati-hati:** satu panggilan `BLPop` menahan satu koneksi dari pool selama menunggu.
 
 ```go
-res, err := client.BLPop(ctx, timeout, queue).Result()
+res, err := client.BLPop(
+	ctx,
+	timeout,
+	queue,
+).Result()
 // ada job: res = [jobs job-1]
 // timeout: err = redis.Nil
 ```
@@ -716,8 +814,14 @@ res, err := client.BLPop(ctx, timeout, queue).Result()
 **Pakai kalau:** log terbaru, notifikasi terakhir, riwayat pencarian. Ukuran list tidak pernah melebihi `n`.
 
 ```go
-err := client.LPush(ctx, "logs", entry).Err()
-err = client.LTrim(ctx, "logs", 0, int64(n-1)).Err()
+err := client.LPush(ctx, "logs", entry).
+	Err()
+err = client.LTrim(
+	ctx,
+	"logs",
+	0,
+	int64(n-1),
+).Err()
 // n = 3 → hanya 3 log terbaru yang tersisa
 ```
 
@@ -732,9 +836,20 @@ err = client.LTrim(ctx, "logs", 0, int64(n-1)).Err()
 **Pakai kalau:** job yang tidak boleh hilang walaupun worker crash.
 
 ```go
-job, err := client.LMove(ctx, queue, "processing", "LEFT", "RIGHT").Result()
+job, err := client.LMove(
+	ctx,
+	queue,
+	"processing",
+	"LEFT",
+	"RIGHT",
+).Result()
 // ... proses job ...
-err = client.LRem(ctx, "processing", 1, job).Err()
+err = client.LRem(
+	ctx,
+	"processing",
+	1,
+	job,
+).Err()
 ```
 
 </div>
@@ -756,8 +871,13 @@ err = client.LRem(ctx, "processing", 1, job).Err()
 **Pakai kalau:** menyimpan siapa saja yang like sebuah post, tag artikel, atau pengunjung unik harian.
 
 ```go
-n, err := client.SAdd(ctx, "likes:post:1", members...).Result()
-// [go redis docker] → 3; tambah [go k8s] → 1
+n, err := client.SAdd(
+	ctx,
+	"likes:post:1",
+	members...,
+).Result()
+// [go redis docker] → 3; tambah [go k8s] →
+// 1
 ```
 
 #### Cek member (SIsMember) ★
@@ -769,7 +889,11 @@ n, err := client.SAdd(ctx, "likes:post:1", members...).Result()
 **Pakai kalau:** "apakah user ini sudah like?", "apakah token ada di blacklist?". Cepat walaupun Set berisi jutaan member.
 
 ```go
-liked, err := client.SIsMember(ctx, "likes:post:1", member).Result()
+liked, err := client.SIsMember(
+	ctx,
+	"likes:post:1",
+	member,
+).Result()
 // true / false
 ```
 
@@ -784,7 +908,10 @@ liked, err := client.SIsMember(ctx, "likes:post:1", member).Result()
 **Hati-hati:** untuk Set besar (ribuan member ke atas), pakai `SScan` supaya Redis tidak tertahan.
 
 ```go
-tags, err := client.SMembers(ctx, "tags:artikel:1").Result()
+tags, err := client.SMembers(
+	ctx,
+	"tags:artikel:1",
+).Result()
 // [redis go docker], urutan acak
 ```
 
@@ -798,7 +925,8 @@ tags, err := client.SMembers(ctx, "tags:artikel:1").Result()
 n, err := client.ZAdd(ctx, "scores",
 	redis.Z{Score: score, Member: member},
 ).Result()
-// member baru → 1; member lama → 0, score diganti
+// member baru → 1; member lama → 0, score
+// diganti
 ```
 
 #### Tambah score (ZIncrBy) ★
@@ -808,7 +936,12 @@ n, err := client.ZAdd(ctx, "scores",
 **Pakai kalau:** poin yang terus bertambah, misalnya total poin atau jumlah view per artikel untuk daftar "terpopuler".
 
 ```go
-newScore, err := client.ZIncrBy(ctx, "scores", 15, member).Result()
+newScore, err := client.ZIncrBy(
+	ctx,
+	"scores",
+	15,
+	member,
+).Result()
 // 95 + 15 → 110
 ```
 
@@ -824,7 +957,8 @@ newScore, err := client.ZIncrBy(ctx, "scores", 15, member).Result()
 n, err := client.ZAddGT(ctx, "highscore",
 	redis.Z{Score: score, Member: member},
 ).Result()
-// score lama 100: 80 → diabaikan, 120 → diganti
+// score lama 100: 80 → diabaikan, 120 →
+// diganti
 ```
 
 #### Top N (ZRevRangeWithScores) ★
@@ -837,7 +971,12 @@ n, err := client.ZAddGT(ctx, "highscore",
 **Pakai kalau:** leaderboard top 10, produk terlaris.
 
 ```go
-top, err := client.ZRevRangeWithScores(ctx, "scores", 0, int64(n-1)).Result()
+top, err := client.ZRevRangeWithScores(
+	ctx,
+	"scores",
+	0,
+	int64(n-1),
+).Result()
 // n = 3 → [{120 Eko} {110 Joko} {90 Budi}]
 ```
 
@@ -850,7 +989,11 @@ top, err := client.ZRevRangeWithScores(ctx, "scores", 0, int64(n-1)).Result()
 **Pakai kalau:** "peringkat kamu: 15". Tampilkan `rank+1`.
 
 ```go
-rank, err := client.ZRevRank(ctx, "scores", member).Result()
+rank, err := client.ZRevRank(
+	ctx,
+	"scores",
+	member,
+).Result()
 // juara 1 → rank = 0
 ```
 
@@ -879,7 +1022,9 @@ Semua perintah di dalam fungsi dikumpulkan, lalu dikirim sekaligus saat fungsi s
 
 ```go
 var name *redis.StringCmd
-cmds, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+cmds, err := client.Pipelined(ctx, func(
+	pipe redis.Pipeliner,
+) error {
 	pipe.Set(ctx, "name", "Eko", 0)
 	name = pipe.Get(ctx, "name")
 	return nil
@@ -899,7 +1044,12 @@ val := name.Val()
 ```go
 pipe := client.Pipeline()
 for _, id := range ids {
-	pipe.SetEx(ctx, "product:"+id, "data-"+id, ttl)
+	pipe.SetEx(
+		ctx,
+		"product:"+id,
+		"data-"+id,
+		ttl,
+	)
 }
 cmds, err := pipe.Exec(ctx)
 // len(cmds) = len(ids)
@@ -914,7 +1064,9 @@ Sama seperti `Pipelined`, tapi dibungkus `MULTI ... EXEC`. Perintahnya dijalanka
 **Hati-hati:** **tidak ada rollback**. Kalau satu perintah gagal (misalnya `Incr` pada teks), perintah lain di blok itu tetap dijalankan.
 
 ```go
-_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+_, err := client.TxPipelined(ctx, func(
+	pipe redis.Pipeliner,
+) error {
 	pipe.DecrBy(ctx, "poin:a", 10)
 	pipe.IncrBy(ctx, "poin:b", 10)
 	return nil
@@ -931,21 +1083,28 @@ _, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 **Pakai kalau:** stok, saldo, atau kuota yang tidak boleh minus.
 
 ```go
-err := client.Watch(ctx, func(tx *redis.Tx) error {
+err := client.Watch(ctx, func(
+	tx *redis.Tx,
+) error {
 	stok, err := tx.Get(ctx, key).Int()
 	if err != nil {
 		return err
 	}
 	if stok < qty {
-		return errors.New("stok tidak cukup")
+		return errors.New(
+			"stok tidak cukup",
+		)
 	}
-	_, err = tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+	_, err = tx.TxPipelined(ctx, func(
+		pipe redis.Pipeliner,
+	) error {
 		pipe.DecrBy(ctx, key, int64(qty))
 		return nil
 	})
 	return err
 }, key)
-// diubah orang lain di tengah jalan → err = redis.TxFailedErr
+// diubah orang lain di tengah jalan → err =
+// redis.TxFailedErr
 ```
 
 </div>
@@ -969,8 +1128,13 @@ err := client.Watch(ctx, func(tx *redis.Tx) error {
 **Hati-hati:** pesan tidak disimpan. Kalau belum ada subscriber, hasilnya `0` dan pesan hilang.
 
 ```go
-n, err := client.Publish(ctx, channel, payload).Result()
-// n = 0 → tidak ada yang mendengarkan, pesan hilang
+n, err := client.Publish(
+	ctx,
+	channel,
+	payload,
+).Result()
+// n = 0 → tidak ada yang mendengarkan,
+// pesan hilang
 ```
 
 #### Subscribe + Channel() ★
@@ -986,7 +1150,8 @@ n, err := client.Publish(ctx, channel, payload).Result()
 pubSub := client.Subscribe(ctx, channel)
 _, err := pubSub.Receive(ctx)
 for msg := range pubSub.Channel() {
-	fmt.Println(msg.Channel, msg.Payload) // notif halo
+	// notif halo
+	fmt.Println(msg.Channel, msg.Payload)
 }
 ```
 
@@ -1018,14 +1183,18 @@ id, err := client.XAdd(ctx, &redis.XAddArgs{
 **Pakai kalau:** beberapa worker berbagi antrian job.
 
 ```go
-res, err := client.XReadGroup(ctx, &redis.XReadGroupArgs{
-	Group:    "group-1",
-	Consumer: "consumer-1",
-	Streams:  []string{"orders", ">"},
-	Count:    10,
-	Block:    5 * time.Second,
-}).Result()
-// res[0].Messages[0].Values = map[order_id:1 total:50000]
+res, err := client.XReadGroup(
+	ctx,
+	&redis.XReadGroupArgs{
+		Group:    "group-1",
+		Consumer: "consumer-1",
+		Streams:  []string{"orders", ">"},
+		Count:    10,
+		Block:    5 * time.Second,
+	},
+).Result()
+// res[0].Messages[0].Values =
+// map[order_id:1 total:50000]
 ```
 
 #### Konfirmasi selesai (XAck)
@@ -1038,7 +1207,12 @@ res, err := client.XReadGroup(ctx, &redis.XReadGroupArgs{
 **Pakai kalau:** setiap kali job selesai. Pesan yang tidak di-ack bisa diambil alih consumer lain dengan `XAutoClaim`.
 
 ```go
-n, err := client.XAck(ctx, "orders", "group-1", msgID).Result()
+n, err := client.XAck(
+	ctx,
+	"orders",
+	"group-1",
+	msgID,
+).Result()
 // 1 pertama kali, 0 kalau diulang
 ```
 
@@ -1052,11 +1226,15 @@ n, err := client.XAck(ctx, "orders", "group-1", msgID).Result()
 **Pakai kalau:** setiap service harus melihat semua event, misalnya audit log atau sinkronisasi.
 
 ```go
-res, err := client.XRead(ctx, &redis.XReadArgs{
-	Streams: []string{"orders", "0"},
-	Count:   100,
-}).Result()
-// Block dengan "$" dan tidak ada pesan baru → err = redis.Nil
+res, err := client.XRead(
+	ctx,
+	&redis.XReadArgs{
+		Streams: []string{"orders", "0"},
+		Count:   100,
+	},
+).Result()
+// Block dengan "$" dan tidak ada pesan baru
+// → err = redis.Nil
 ```
 
 </div>

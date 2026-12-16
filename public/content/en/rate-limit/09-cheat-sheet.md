@@ -53,7 +53,8 @@ The two commands are sent on their own:
 ```go
 n, err := rdb.Incr(ctx, key).Result()
 if n == 1 {
-	rdb.Expire(ctx, key, window) // if this step fails...
+	// if this step fails...
+	rdb.Expire(ctx, key, window)
 }
 // key TTL = -1 → the counter never resets
 ```
@@ -72,7 +73,8 @@ Plain `Expire` **restarts the TTL** every time it is called.
 ```go
 rdb.Incr(ctx, key)
 rdb.Expire(ctx, key, window)
-// 3s window, a request every 0.9s → TTL: 2.1s, 2.1s, 2.1s, ... (never ends)
+// 3s window, a request every 0.9s → TTL:
+// 2.1s, 2.1s, 2.1s, ... (never ends)
 ```
 
 #### TxPipeline: Incr + ExpireNX ★
@@ -95,8 +97,10 @@ pipe.ExpireNX(ctx, key, window)
 ttl := pipe.TTL(ctx, key)
 _, err := pipe.Exec(ctx)
 allowed := count.Val() <= limit
-// limit 3, window 2s: true true true false false
-// after 2 seconds: true (the counter starts again at 1)
+// limit 3, window 2s: true true true false
+// false
+// after 2 seconds: true (the counter starts
+// again at 1)
 ```
 
 #### Lua: INCR + PEXPIRE when n = 1
@@ -120,9 +124,15 @@ end
 return n
 `)
 
-n, err := fixedWindowScript.Run(ctx, rdb, []string{key}, window.Milliseconds()).Int64()
+n, err := fixedWindowScript.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	window.Milliseconds(),
+).Int64()
 allowed := n <= limit
-// limit 3: n = 1, 2, 3, 4 → true, true, true, false
+// limit 3: n = 1, 2, 3, 4 → true, true,
+// true, false
 ```
 
 #### Window aligned to the clock
@@ -139,7 +149,8 @@ The window number is computed from the clock and put into the key:
 
 ```go
 windowID := time.Now().Unix() / 60
-key := "rate:api:user:42:" + strconv.FormatInt(windowID, 10)
+key := "rate:api:user:42:" +
+	strconv.FormatInt(windowID, 10)
 pipe := rdb.TxPipeline()
 count := pipe.Incr(ctx, key)
 pipe.ExpireNX(ctx, key, 2*time.Minute)
@@ -177,7 +188,8 @@ if n < limit {
 	rdb.Incr(ctx, key)
 	// allow
 }
-// 100 goroutines, limit 10 → 14 to 100 allowed
+// 100 goroutines, limit 10 → 14 to 100
+// allowed
 ```
 
 #### Add first, then compare ★
@@ -197,7 +209,8 @@ count := pipe.Incr(ctx, key)
 pipe.ExpireNX(ctx, key, window)
 _, err := pipe.Exec(ctx)
 allowed := count.Val() <= limit
-// 100 goroutines, limit 10 → exactly 10 allowed (6 of 6 runs), counter = 100
+// 100 goroutines, limit 10 → exactly 10
+// allowed (6 of 6 runs), counter = 100
 ```
 
 #### Lua: check and add in one step
@@ -214,7 +227,9 @@ The check and the write move into one script:
 
 ```go
 var allowIfUnder = redis.NewScript(`
-local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+local n = tonumber(
+  redis.call('GET', KEYS[1]) or '0'
+)
 if n >= tonumber(ARGV[1]) then
   return 0
 end
@@ -225,8 +240,15 @@ end
 return 1
 `)
 
-ok, err := allowIfUnder.Run(ctx, rdb, []string{key}, limit, window.Milliseconds()).Int()
-// 100 goroutines, limit 10 → exactly 10 allowed, counter = 10
+ok, err := allowIfUnder.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	limit,
+	window.Milliseconds(),
+).Int()
+// 100 goroutines, limit 10 → exactly 10
+// allowed, counter = 10
 ```
 
 </div>
@@ -258,16 +280,33 @@ Each request is stored as a Sorted Set member with score = time (milliseconds):
 ```go
 now := time.Now().UnixMilli()
 pipe := rdb.TxPipeline()
-pipe.ZRemRangeByScore(ctx, key, "-inf", strconv.FormatInt(now-window.Milliseconds(), 10))
-pipe.ZAdd(ctx, key, redis.Z{Score: float64(now), Member: member})
+pipe.ZRemRangeByScore(
+	ctx,
+	key,
+	"-inf",
+	strconv.FormatInt(
+		now-window.Milliseconds(),
+		10,
+	),
+)
+pipe.ZAdd(
+	ctx,
+	key,
+	redis.Z{
+		Score: float64(now),
+		Member: member,
+	},
+)
 count := pipe.ZCard(ctx, key)
 pipe.PExpire(ctx, key, window)
 _, err := pipe.Exec(ctx)
 if count.Val() > limit {
-	rdb.ZRem(ctx, key, member) // rejected: do not count it
+	// rejected: do not count it
+	rdb.ZRem(ctx, key, member)
 }
 // limit 3, window 2s
-// t=0s: true true | t=1.2s: true false false | t=2.1s: true true false
+// t=0s: true true | t=1.2s: true false
+// false | t=2.1s: true true false
 ```
 
 #### Log without ZRem (avoid)
@@ -283,13 +322,30 @@ Same as the previous card, but entries for rejected requests are left in the Sor
 
 ```go
 pipe := rdb.TxPipeline()
-pipe.ZRemRangeByScore(ctx, key, "-inf", strconv.FormatInt(now-window.Milliseconds(), 10))
-pipe.ZAdd(ctx, key, redis.Z{Score: float64(now), Member: member})
+pipe.ZRemRangeByScore(
+	ctx,
+	key,
+	"-inf",
+	strconv.FormatInt(
+		now-window.Milliseconds(),
+		10,
+	),
+)
+pipe.ZAdd(
+	ctx,
+	key,
+	redis.Z{
+		Score: float64(now),
+		Member: member,
+	},
+)
 count := pipe.ZCard(ctx, key)
 pipe.PExpire(ctx, key, window)
 _, err := pipe.Exec(ctx)
 allowed := count.Val() <= limit
-// t=0s: true true | t=1.2s: true false false | t=2.1s: false false false (ZCard 6)
+// t=0s: true true | t=1.2s: true false
+// false | t=2.1s: false false false (ZCard
+// 6)
 ```
 
 #### Log in Lua with the Redis clock
@@ -307,10 +363,17 @@ All steps move into one script, and the time comes from Redis:
 ```go
 var slidingLogScript = redis.NewScript(`
 local t = redis.call('TIME')
-local now = t[1] * 1000 + math.floor(t[2] / 1000)
+local now = t[1] * 1000 +
+  math.floor(t[2] / 1000)
 local window = tonumber(ARGV[2])
-redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
-if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) then
+redis.call(
+  'ZREMRANGEBYSCORE',
+  KEYS[1],
+  '-inf',
+  now - window
+)
+if redis.call('ZCARD', KEYS[1]) >=
+  tonumber(ARGV[1]) then
   return 0
 end
 redis.call('ZADD', KEYS[1], now, ARGV[3])
@@ -318,7 +381,14 @@ redis.call('PEXPIRE', KEYS[1], window)
 return 1
 `)
 
-ok, err := slidingLogScript.Run(ctx, rdb, []string{key}, limit, window.Milliseconds(), member).Int()
+ok, err := slidingLogScript.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	limit,
+	window.Milliseconds(),
+	member,
+).Int()
 // limit 3: 1 1 1 0 0, ZCARD = 3
 ```
 
@@ -336,21 +406,45 @@ Stores only the counter for the current window and the previous one:
 
 ```go
 var slidingCounterScript = redis.NewScript(`
-local limit, window, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local limit, window, now =
+  tonumber(ARGV[1]),
+  tonumber(ARGV[2]),
+  tonumber(ARGV[3])
 local id = math.floor(now / window)
 local elapsed = (now % window) / window
-local prev = tonumber(redis.call('GET', KEYS[1] .. ':' .. (id - 1)) or '0')
-local curr = tonumber(redis.call('GET', KEYS[1] .. ':' .. id) or '0')
+local prev = tonumber(
+  redis.call(
+    'GET',
+    KEYS[1] .. ':' .. (id - 1)
+  ) or '0'
+)
+local curr = tonumber(
+  redis.call('GET', KEYS[1] .. ':' .. id)
+    or '0'
+)
 if prev * (1 - elapsed) + curr >= limit then
   return 0
 end
 redis.call('INCR', KEYS[1] .. ':' .. id)
-redis.call('PEXPIRE', KEYS[1] .. ':' .. id, window * 2)
+redis.call(
+  'PEXPIRE',
+  KEYS[1] .. ':' .. id,
+  window * 2
+)
 return 1
 `)
 
-ok, err := slidingCounterScript.Run(ctx, rdb, []string{key}, limit, window.Milliseconds(), time.Now().UnixMilli()).Int()
-// 10 requests in the last window, checked 30% into this one → 10 × 0.7 = 7, 3 more allowed
+ok, err := slidingCounterScript.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	limit,
+	window.Milliseconds(),
+	time.Now().UnixMilli(),
+).Int()
+// 10 requests in the last window, checked
+// 30% into this one → 10 × 0.7 = 7, 3 more
+// allowed
 ```
 
 </div>
@@ -379,21 +473,52 @@ Store the token count and the last update time in one Hash, then compute the ref
 
 ```go
 var tokenBucketScript = redis.NewScript(`
-local capacity, rate, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
-local tokens = tonumber(redis.call('HGET', KEYS[1], 'tokens')) or capacity
-local last   = tonumber(redis.call('HGET', KEYS[1], 'last')) or now
-tokens = math.min(capacity, tokens + (now - last) * rate)
+local capacity, rate, now =
+  tonumber(ARGV[1]),
+  tonumber(ARGV[2]),
+  tonumber(ARGV[3])
+local tokens = tonumber(
+  redis.call('HGET', KEYS[1], 'tokens')
+) or capacity
+local last   = tonumber(
+  redis.call('HGET', KEYS[1], 'last')
+) or now
+tokens = math.min(
+  capacity,
+  tokens + (now - last) * rate
+)
 if tokens < 1 then
   return 0
 end
-redis.call('HSET', KEYS[1], 'tokens', tokens - 1, 'last', now)
-redis.call('EXPIRE', KEYS[1], math.ceil(capacity / rate) + 1)
+redis.call(
+  'HSET',
+  KEYS[1],
+  'tokens',
+  tokens - 1,
+  'last',
+  now
+)
+redis.call(
+  'EXPIRE',
+  KEYS[1],
+  math.ceil(capacity / rate) + 1
+)
 return 1
 `)
 
-now := float64(time.Now().UnixMilli()) / 1000
-ok, err := tokenBucketScript.Run(ctx, rdb, []string{key}, 5, 1, now).Int()
-// capacity 5, rate 1/s: 1 1 1 1 1 0 0 | after 2 seconds: 1 1 0
+now := float64(
+	time.Now().UnixMilli(),
+) / 1000
+ok, err := tokenBucketScript.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	5,
+	1,
+	now,
+).Int()
+// capacity 5, rate 1/s: 1 1 1 1 1 0 0 |
+// after 2 seconds: 1 1 0
 ```
 
 #### Leaky bucket: a queue at a fixed speed
@@ -411,7 +536,9 @@ Requests are not allowed or rejected right away; they go into a queue:
 ```go
 queue := make(chan Job, 3)
 go func() {
-	ticker := time.NewTicker(200 * time.Millisecond)
+	ticker := time.NewTicker(
+		200 * time.Millisecond,
+	)
 	for job := range queue {
 		<-ticker.C
 		process(job)
@@ -422,7 +549,8 @@ select {
 case queue <- job: // queued
 default: // queue full: reject
 }
-// 6 jobs at once → 4 accepted, 2 rejected; processed at 200, 400, 600, 800 ms
+// 6 jobs at once → 4 accepted, 2 rejected;
+// processed at 200, 400, 600, 800 ms
 ```
 
 </div>
@@ -452,8 +580,13 @@ default: // queue full: reject
 **Watch out:** send the key **without** `rate:`. The key `"user:42"` is stored as the String `rate:user:42` with a 1-minute TTL. If you send `"rate:user:42"`, the key in Redis becomes `rate:rate:user:42`.
 
 ```go
-res, err := limiter.Allow(ctx, "user:42", redis_rate.PerMinute(3))
-// #1 Allowed 1, Remaining 2, RetryAfter -1, ResetAfter 20s
+res, err := limiter.Allow(
+	ctx,
+	"user:42",
+	redis_rate.PerMinute(3),
+)
+// #1 Allowed 1, Remaining 2, RetryAfter -1,
+// ResetAfter 20s
 // #2 Allowed 1, Remaining 1, ResetAfter 40s
 // #3 Allowed 1, Remaining 0, ResetAfter 1m
 // #4 Allowed 0, RetryAfter 20s
@@ -472,10 +605,23 @@ Fill in `redis_rate.Limit` directly when the burst must differ from the average:
 **Watch out:** once the burst is used up, slots come back one at a time at the rate, not all at once. Measured: `AllowN` of 30 all passed, and the next `Allow` was rejected with a `RetryAfter` of about 100 ms.
 
 ```go
-limit := redis_rate.Limit{Rate: 10, Burst: 30, Period: time.Second}
-res, err := limiter.AllowN(ctx, "burst", limit, 30)
+limit := redis_rate.Limit{
+	Rate: 10,
+	Burst: 30,
+	Period: time.Second,
+}
+res, err := limiter.AllowN(
+	ctx,
+	"burst",
+	limit,
+	30,
+)
 // Allowed 30, Remaining 0
-res, err = limiter.Allow(ctx, "burst", limit)
+res, err = limiter.Allow(
+	ctx,
+	"burst",
+	limit,
+)
 // Allowed 0, RetryAfter ≈ 100ms
 ```
 
@@ -491,9 +637,19 @@ res, err = limiter.Allow(ctx, "burst", limit)
 **Watch out:** if `n` is larger than `Burst`, the request will **never** pass, even though `RetryAfter` gives a number. Measured: `AllowN` of 5 with `PerSecond(3)` returned a `RetryAfter` of 667 ms, and after waiting that long it was still rejected with the same `RetryAfter`. Cap `n` in your app.
 
 ```go
-res, err := limiter.AllowN(ctx, "upload:user:42", redis_rate.PerMinute(20), 5)
+res, err := limiter.AllowN(
+	ctx,
+	"upload:user:42",
+	redis_rate.PerMinute(20),
+	5,
+)
 // Allowed 5, Remaining 15
-res, err = limiter.AllowN(ctx, "upload:user:42", redis_rate.PerMinute(20), 16)
+res, err = limiter.AllowN(
+	ctx,
+	"upload:user:42",
+	redis_rate.PerMinute(20),
+	16,
+)
 // Allowed 0 (15 left < 16), RetryAfter ≈ 3s
 ```
 
@@ -509,7 +665,12 @@ res, err = limiter.AllowN(ctx, "upload:user:42", redis_rate.PerMinute(20), 16)
 **Watch out:** check `res.Allowed`; do not assume `n` is always granted. Measured with `PerMinute(3)` and `n` = 5: `Allowed` = 3. The next call gave `Allowed` = 0 with a `RetryAfter` of 20 seconds.
 
 ```go
-res, err := limiter.AllowAtMost(ctx, "export:user:42", redis_rate.PerMinute(3), 5)
+res, err := limiter.AllowAtMost(
+	ctx,
+	"export:user:42",
+	redis_rate.PerMinute(3),
+	5,
+)
 // Allowed 3, Remaining 0
 // process res.Allowed items, the rest later
 ```
@@ -527,7 +688,11 @@ res, err := limiter.AllowAtMost(ctx, "export:user:42", redis_rate.PerMinute(3), 
 
 ```go
 err := limiter.Reset(ctx, "login:user:42")
-res, err := limiter.Allow(ctx, "login:user:42", redis_rate.PerMinute(3))
+res, err := limiter.Allow(
+	ctx,
+	"login:user:42",
+	redis_rate.PerMinute(3),
+)
 // Allowed 1, Remaining 2
 ```
 
@@ -556,9 +721,13 @@ res, err := limiter.Allow(ctx, "login:user:42", redis_rate.PerMinute(3))
 **Watch out:** this limiter lives only in one process's memory. Measured with 3 instances behind round robin, each with burst 3: **9 of 12** passed, not 3. For an API with many instances, use Redis.
 
 ```go
-lim := rate.NewLimiter(rate.Every(200*time.Millisecond), 3)
+lim := rate.NewLimiter(
+	rate.Every(200*time.Millisecond),
+	3,
+)
 ok := lim.Allow()
-// 5 times in a row: true true true false false
+// 5 times in a row: true true true false
+// false
 // after 400 ms: true true false
 ```
 
@@ -574,9 +743,13 @@ ok := lim.Allow()
 **Watch out:** if the wait would pass the deadline, `Wait` fails right away **without waiting**, with the error `rate: Wait(n=1) would exceed context deadline`. `WaitN` with n larger than the burst also fails right away: `rate: Wait(n=5) exceeds limiter's burst 3`.
 
 ```go
-lim := rate.NewLimiter(rate.Every(200*time.Millisecond), 3)
+lim := rate.NewLimiter(
+	rate.Every(200*time.Millisecond),
+	3,
+)
 err := lim.Wait(ctx)
-// 6 times in a row, finished at: 0, 0, 0, 200, 400, 600 ms
+// 6 times in a row, finished at: 0, 0, 0,
+// 200, 400, 600 ms
 ```
 
 #### Reserve: know how long to wait
@@ -597,9 +770,12 @@ if !r.OK() {
 	// can never be met
 }
 if d := r.Delay(); d > time.Second {
-	r.Cancel() // too long: give the token back, reject the request
+	// too long: give the token back, reject
+	// the request
+	r.Cancel()
 }
-// burst already used: Delay 200ms, then 400ms
+// burst already used: Delay 200ms, then
+// 400ms
 ```
 
 #### rate.Every and what burst means
@@ -616,10 +792,14 @@ The two numbers in `NewLimiter` control how it behaves:
 **Watch out:** burst 0 often happens by accident, for example from an empty config value. Measured: `NewLimiter(10, 0)` rejected every `Allow`, while `NewLimiter(rate.Inf, 0)` allowed every one.
 
 ```go
-lim := rate.NewLimiter(rate.Every(time.Minute/100), 10)
+lim := rate.NewLimiter(
+	rate.Every(time.Minute/100),
+	10,
+)
 // 100 per minute, 10 at once allowed
 // NewLimiter(10, 0) → Allow always false
-// NewLimiter(rate.Inf, 0) → Allow always true
+// NewLimiter(rate.Inf, 0) → Allow always
+// true
 ```
 
 #### SetLimit and SetBurst while running
@@ -635,9 +815,13 @@ Limits can be changed without building a new limiter:
 **Watch out:** `SetBurst` **does not add tokens** that are already used up. Measured: an empty limiter with burst 1, then `SetBurst(5)`: tokens stayed at 0 and `Allow` stayed `false`. Tokens come back at the rate. On the other hand, `SetLimit(rate.Inf)` makes `Allow` pass right away.
 
 ```go
-lim.SetLimit(rate.Every(100 * time.Millisecond)) // now 10 per second
+// now 10 per second
+lim.SetLimit(rate.Every(
+	100 * time.Millisecond,
+))
 lim.SetBurst(20)
-// SetBurst does not refill tokens; SetLimit(rate.Inf) → passes right away
+// SetBurst does not refill tokens;
+// SetLimit(rate.Inf) → passes right away
 ```
 
 #### One limiter per key + cleanup
@@ -664,13 +848,19 @@ func get(key string) *rate.Limiter {
 	defer mu.Unlock()
 	lim, ok := limiters[key]
 	if !ok {
-		lim = rate.NewLimiter(rate.Every(200*time.Millisecond), 3)
+		lim = rate.NewLimiter(
+			rate.Every(
+				200*time.Millisecond,
+			),
+			3,
+		)
 		limiters[key] = lim
 	}
 	lastSeen[key] = time.Now()
 	return lim
 }
-// cleanup: delete keys whose lastSeen is older than 3 minutes
+// cleanup: delete keys whose lastSeen is
+// older than 3 minutes
 ```
 
 </div>
@@ -697,7 +887,11 @@ The key comes from the client IP, for example `login:ip:203.0.113.7`.
 **Watch out:** behind a proxy, the IP must be read correctly (see the next section). An attacker with many IPs also gets past a per-IP-only limit.
 
 ```go
-res, err := limiter.Allow(ctx, "login:ip:"+ip, redis_rate.PerMinute(5))
+res, err := limiter.Allow(
+	ctx,
+	"login:ip:"+ip,
+	redis_rate.PerMinute(5),
+)
 ```
 
 #### Per user id ★
@@ -712,7 +906,11 @@ The key comes from the user id after the token is verified.
 **Watch out:** token verification must also be cheap (for example a JWT checked without a database query), because it runs before the limiter on every request.
 
 ```go
-res, err := limiter.Allow(ctx, "api:user:"+userID, redis_rate.PerMinute(100))
+res, err := limiter.Allow(
+	ctx,
+	"api:user:"+userID,
+	redis_rate.PerMinute(100),
+)
 ```
 
 #### Per API key, by plan
@@ -731,7 +929,11 @@ plans := map[string]redis_rate.Limit{
 	"free": redis_rate.PerMinute(2),
 	"pro":  redis_rate.PerMinute(100),
 }
-res, err := limiter.Allow(ctx, "api:key:"+apiKey, plans[plan])
+res, err := limiter.Allow(
+	ctx,
+	"api:key:"+apiKey,
+	plans[plan],
+)
 ```
 
 #### Login: per IP and per username
@@ -746,9 +948,18 @@ Two limiters for one request, and the request passes only if **both** allow it:
 **Watch out:** with this code, a request rejected by one limiter still uses a slot in the other. Measured with `PerMinute(5)`: 1 IP trying 20 usernames → 5 passed. 20 IPs trying 1 username → 5 passed.
 
 ```go
-byIP, err := limiter.Allow(ctx, "login:ip:"+ip, redis_rate.PerMinute(5))
-byUser, err := limiter.Allow(ctx, "login:user:"+username, redis_rate.PerMinute(5))
-allowed := byIP.Allowed > 0 && byUser.Allowed > 0
+byIP, err := limiter.Allow(
+	ctx,
+	"login:ip:"+ip,
+	redis_rate.PerMinute(5),
+)
+byUser, err := limiter.Allow(
+	ctx,
+	"login:user:"+username,
+	redis_rate.PerMinute(5),
+)
+allowed := byIP.Allowed > 0 &&
+	byUser.Allowed > 0
 ```
 
 #### One key for every endpoint (avoid)
@@ -763,9 +974,24 @@ A key without a limit name, for example `user:42` for both `/login` and `/produc
 **Watch out:** measured: after 5 `/login` requests with `PerMinute(5)` on the key `user:42`, a `/products` request with `PerMinute(100)` on the same key was **rejected**. With the key `products:user:42`, that request passed.
 
 ```go
-limiter.Allow(ctx, "user:42", redis_rate.PerMinute(5))   // /login
-limiter.Allow(ctx, "user:42", redis_rate.PerMinute(100)) // /products → rejected
-limiter.Allow(ctx, "products:user:42", redis_rate.PerMinute(100)) // allowed
+// /login
+limiter.Allow(
+	ctx,
+	"user:42",
+	redis_rate.PerMinute(5),
+)
+// /products → rejected
+limiter.Allow(
+	ctx,
+	"user:42",
+	redis_rate.PerMinute(100),
+)
+// allowed
+limiter.Allow(
+	ctx,
+	"products:user:42",
+	redis_rate.PerMinute(100),
+)
 ```
 
 #### One global key
@@ -780,7 +1006,11 @@ One key for all users, for example `sms:global`.
 **Watch out:** one greedy user can use up everyone's quota. Measured with `PerSecond(3)`: 10 different users sending at once, 3 passed.
 
 ```go
-res, err := limiter.Allow(ctx, "sms:global", redis_rate.PerSecond(3))
+res, err := limiter.Allow(
+	ctx,
+	"sms:global",
+	redis_rate.PerSecond(3),
+)
 // 10 different users at once → 3 allowed
 ```
 
@@ -808,8 +1038,11 @@ res, err := limiter.Allow(ctx, "sms:global", redis_rate.PerSecond(3))
 **Watch out:** behind a proxy, every user shares one counter. Measured: after the first user used 5 requests (`PerMinute(5)`), a second user through the same proxy got **429** right away.
 
 ```go
-host, _, err := net.SplitHostPort(r.RemoteAddr)
-// behind a proxy: host = 10.0.0.2 for every user
+host, _, err := net.SplitHostPort(
+	r.RemoteAddr,
+)
+// behind a proxy: host = 10.0.0.2 for every
+// user
 ```
 
 #### Leftmost X-Forwarded-For (avoid)
@@ -824,8 +1057,14 @@ Takes the first IP from the header.
 **Watch out:** measured with `PerMinute(5)`: an attacker sent 20 requests with a random fake IP on the left of the header, and **20 of 20** passed.
 
 ```go
-ip := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0])
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7 → ip = 1.2.77.9 (fake)
+ip := strings.TrimSpace(
+	strings.Split(
+		r.Header.Get("X-Forwarded-For"),
+		",",
+	)[0],
+)
+// X-Forwarded-For: 1.2.77.9, 203.0.113.7 →
+// ip = 1.2.77.9 (fake)
 ```
 
 #### Rightmost that is not a proxy ★
@@ -842,19 +1081,29 @@ Trust the header only when the request comes from your own proxy, then read from
 
 ```go
 func clientIP(r *http.Request) string {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip, _, _ := net.SplitHostPort(
+		r.RemoteAddr,
+	)
 	if !trusted[ip] {
-		return ip // not through our proxy: ignore the header
+		// not through our proxy: ignore the
+		// header
+		return ip
 	}
-	parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	parts := strings.Split(
+		r.Header.Get("X-Forwarded-For"),
+		",",
+	)
 	for i := len(parts) - 1; i >= 0; i-- {
-		if p := strings.TrimSpace(parts[i]); p != "" && !trusted[p] {
+		if p := strings.TrimSpace(parts[i]);
+			p != "" &&
+			!trusted[p] {
 			return p
 		}
 	}
 	return ip
 }
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7 from 10.0.0.2 → 203.0.113.7
+// X-Forwarded-For: 1.2.77.9, 203.0.113.7
+// from 10.0.0.2 → 203.0.113.7
 ```
 
 #### Fiber: ProxyHeader only (avoid)
@@ -869,9 +1118,12 @@ func clientIP(r *http.Request) string {
 **Watch out:** measured on Fiber v2.52: the header `1.2.3.4, 203.0.113.7` made `c.IP()` = `"1.2.3.4, 203.0.113.7"` (the whole text). The header `hello-world` made `c.IP()` = `"hello-world"`. With `EnableIPValidation`, `c.IP()` = `1.2.3.4`.
 
 ```go
-app := fiber.New(fiber.Config{ProxyHeader: fiber.HeaderXForwardedFor})
+app := fiber.New(fiber.Config{
+	ProxyHeader: fiber.HeaderXForwardedFor,
+})
 key := "login:ip:" + c.IP()
-// X-Forwarded-For: 1.2.3.4, 203.0.113.7 → c.IP() = "1.2.3.4, 203.0.113.7"
+// X-Forwarded-For: 1.2.3.4, 203.0.113.7 →
+// c.IP() = "1.2.3.4, 203.0.113.7"
 ```
 
 #### Fiber: TrustedProxies + c.IPs() from the right ★
@@ -888,9 +1140,9 @@ Combine the proxy check with reading from the right:
 
 ```go
 app := fiber.New(fiber.Config{
-	ProxyHeader:             fiber.HeaderXForwardedFor,
+	ProxyHeader: fiber.HeaderXForwardedFor,
 	EnableTrustedProxyCheck: true,
-	TrustedProxies:          []string{"10.0.0.2"},
+	TrustedProxies: []string{"10.0.0.2"},
 })
 
 ip := c.Context().RemoteIP().String()
@@ -903,7 +1155,8 @@ if trusted[ip] {
 		}
 	}
 }
-// X-Forwarded-For: 1.2.3.4, 203.0.113.7 → ip = 203.0.113.7
+// X-Forwarded-For: 1.2.3.4, 203.0.113.7 →
+// ip = 203.0.113.7
 ```
 
 </div>
@@ -931,7 +1184,12 @@ When rejected, reply with status `429 Too Many Requests` and a `Retry-After` hea
 
 ```go
 if res.Allowed == 0 {
-	c.Set(fiber.HeaderRetryAfter, strconv.Itoa(int(math.Ceil(res.RetryAfter.Seconds()))))
+	c.Set(
+		fiber.HeaderRetryAfter,
+		strconv.Itoa(int(math.Ceil(
+			res.RetryAfter.Seconds(),
+		))),
+	)
 	return fiber.ErrTooManyRequests
 }
 // #4 → 429, Retry-After: 20
@@ -950,10 +1208,22 @@ Extra headers so the client can slow down before it hits 429:
 **Watch out:** the `X-RateLimit-*` headers are not an official standard, and the meaning of `Reset` differs between APIs (seconds from now or a Unix time). Document it in your API docs. Measured with `PerMinute(3)`: `Remaining` 2, 1, 0, 0 and `Reset` 20, 40, 60, 60.
 
 ```go
-c.Set("X-RateLimit-Limit", strconv.Itoa(limit.Burst))
-c.Set("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
-c.Set("X-RateLimit-Reset", strconv.Itoa(int(math.Ceil(res.ResetAfter.Seconds()))))
-// #1: 3, 2, 20 | #2: 3, 1, 40 | #3: 3, 0, 60
+c.Set(
+	"X-RateLimit-Limit",
+	strconv.Itoa(limit.Burst),
+)
+c.Set(
+	"X-RateLimit-Remaining",
+	strconv.Itoa(res.Remaining),
+)
+c.Set(
+	"X-RateLimit-Reset",
+	strconv.Itoa(int(math.Ceil(
+		res.ResetAfter.Seconds(),
+	))),
+)
+// #1: 3, 2, 20 | #2: 3, 1, 40 | #3: 3, 0,
+// 60
 ```
 
 #### Redis error: fail open
@@ -967,9 +1237,14 @@ If `limiter.Allow` returns an error, the request is let through.
 **Watch out:** do not reply 429 on a Redis error, because the problem is on the server, not the client. Measured: with Redis unreachable, the request still got `200`.
 
 ```go
-res, err := limiter.Allow(c.UserContext(), key, limit)
+res, err := limiter.Allow(
+	c.UserContext(),
+	key,
+	limit,
+)
 if err != nil {
-	return c.Next() // Redis error: let it through
+	// Redis error: let it through
+	return c.Next()
 }
 // Redis down → 200
 ```
@@ -985,9 +1260,14 @@ If `limiter.Allow` returns an error, the request is rejected with `503 Service U
 **Watch out:** use `503`, not `429`. Measured: with Redis unreachable, the request got `503` with the body `Service Unavailable`.
 
 ```go
-res, err := limiter.Allow(c.UserContext(), key, limit)
+res, err := limiter.Allow(
+	c.UserContext(),
+	key,
+	limit,
+)
 if err != nil {
-	return fiber.ErrServiceUnavailable // 503
+	// 503
+	return fiber.ErrServiceUnavailable
 }
 // Redis down → 503
 ```
@@ -1005,15 +1285,19 @@ Give the limiter's Redis client short timeouts, so the fail-open or fail-closed 
 **Watch out:** with the defaults, every request was held for **25.4 seconds** while Redis was unreachable (5 attempts × 5 seconds) before failing open or closed. Measured: `DialTimeout` of 200 ms alone → 1.4 seconds. Adding `DialerRetries: 1` → **200 ms**.
 
 ```go
-limiterRdb := redis.NewClient(&redis.Options{
-	Addr:          "localhost:6379",
-	DialTimeout:   200 * time.Millisecond,
-	DialerRetries: 1,
-	ReadTimeout:   200 * time.Millisecond,
-	WriteTimeout:  200 * time.Millisecond,
-})
+limiterRdb := redis.NewClient(
+	&redis.Options{
+		Addr: "localhost:6379",
+		DialTimeout: 200 * time.Millisecond,
+		DialerRetries: 1,
+		ReadTimeout: 200 * time.Millisecond,
+		WriteTimeout:
+			200 * time.Millisecond,
+	},
+)
 limiter := redis_rate.NewLimiter(limiterRdb)
-// Redis down: default 25.4s per request → 200ms
+// Redis down: default 25.4s per request →
+// 200ms
 ```
 
 </div>
@@ -1041,22 +1325,46 @@ The middleware is a function that returns a `fiber.Handler`, attached to specifi
 **Watch out:** create `limiter` once at startup, not inside the middleware. Measured with `PerMinute(3)`: 200, 200, 200, then 429. The key in Redis: `rate:login:ip:<ip>`.
 
 ```go
-func RateLimit(limiter *redis_rate.Limiter, name string, limit redis_rate.Limit) fiber.Handler {
+func RateLimit(
+	limiter *redis_rate.Limiter,
+	name string,
+	limit redis_rate.Limit,
+) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		res, err := limiter.Allow(c.UserContext(), name+":ip:"+c.IP(), limit)
+		res, err := limiter.Allow(
+			c.UserContext(),
+			name+":ip:"+c.IP(),
+			limit,
+		)
 		if err != nil {
 			return c.Next()
 		}
-		c.Set("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
+		c.Set(
+			"X-RateLimit-Remaining",
+			strconv.Itoa(res.Remaining),
+		)
 		if res.Allowed == 0 {
-			c.Set(fiber.HeaderRetryAfter, strconv.Itoa(int(math.Ceil(res.RetryAfter.Seconds()))))
+			c.Set(
+				fiber.HeaderRetryAfter,
+				strconv.Itoa(int(math.Ceil(
+					res.RetryAfter.Seconds(),
+				))),
+			)
 			return fiber.ErrTooManyRequests
 		}
 		return c.Next()
 	}
 }
 
-app.Post("/login", RateLimit(limiter, "login", redis_rate.PerMinute(5)), loginHandler)
+app.Post(
+	"/login",
+	RateLimit(
+		limiter,
+		"login",
+		redis_rate.PerMinute(5),
+	),
+	loginHandler,
+)
 // 200, 200, 200, 429 with PerMinute(3)
 ```
 
@@ -1072,10 +1380,15 @@ The same middleware attached once with `app.Use`:
 **Watch out:** measured with `PerMinute(3)`: 2 requests to `/a` + 1 to `/b` used up the quota, then the second request to `/b` **and** a request to a path that does not exist got `429`.
 
 ```go
-app.Use(RateLimit(limiter, "global", redis_rate.PerMinute(3)))
+app.Use(RateLimit(
+	limiter,
+	"global",
+	redis_rate.PerMinute(3),
+))
 app.Get("/a", handlerA)
 app.Get("/b", handlerB)
-// /a 200, /a 200, /b 200, /b 429, /does-not-exist 429
+// /a 200, /a 200, /b 200, /b 429,
+// /does-not-exist 429
 ```
 
 #### net/http
@@ -1090,19 +1403,42 @@ The standard `net/http` middleware shape: a function that wraps an `http.Handler
 **Watch out:** behind a proxy, replace the `RemoteAddr` IP with the `clientIP` function from the previous section. Measured with `PerMinute(2)`: the 3rd request got `429`, `Retry-After: 30` and the body `Too Many Requests`.
 
 ```go
-func RateLimit(limiter *redis_rate.Limiter, limit redis_rate.Limit, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		res, err := limiter.Allow(r.Context(), "api:ip:"+ip, limit)
+func RateLimit(
+	limiter *redis_rate.Limiter,
+	limit redis_rate.Limit,
+	next http.Handler,
+) http.Handler {
+	return http.HandlerFunc(func(
+		w http.ResponseWriter,
+		r *http.Request,
+	) {
+		ip, _, _ := net.SplitHostPort(
+			r.RemoteAddr,
+		)
+		res, err := limiter.Allow(
+			r.Context(),
+			"api:ip:"+ip,
+			limit,
+		)
 		if err == nil && res.Allowed == 0 {
-			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(res.RetryAfter.Seconds()))))
-			http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+			w.Header().Set(
+				"Retry-After",
+				strconv.Itoa(int(math.Ceil(
+					res.RetryAfter.Seconds(),
+				))),
+			)
+			http.Error(
+				w,
+				"Too Many Requests",
+				http.StatusTooManyRequests,
+			)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
-// PerMinute(2): 200, 200, 429 (Retry-After: 30)
+// PerMinute(2): 200, 200, 429 (Retry-After:
+// 30)
 ```
 
 </div>

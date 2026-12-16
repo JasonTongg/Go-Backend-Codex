@@ -56,8 +56,11 @@ Kecuali disebut lain, `RegisterTagNameFunc` belum dipasang, jadi nama field di e
 **Hati-hati:** buat **sekali saja** di variabel global atau saat setup. Validator menyimpan (cache) aturan setiap struct yang sudah pernah dicek. Kalau dibuat baru di setiap request, cache itu hilang terus dan semuanya diproses dari nol lagi.
 
 ```go
-var validate = validator.New(validator.WithRequiredStructEnabled())
-// Address kosong, field-nya bertag required:
+var validate = validator.New(
+	validator.WithRequiredStructEnabled(),
+)
+// Address kosong, field-nya bertag
+// required:
 // User.Address gagal di 'required'
 ```
 
@@ -73,8 +76,10 @@ var validate = validator.New(validator.WithRequiredStructEnabled())
 
 ```go
 var validate = validator.New()
-// Address kosong, field-nya bertag required:
-// User.Address.City gagal di 'required'  (required di Address diabaikan)
+// Address kosong, field-nya bertag
+// required:
+// User.Address.City gagal di 'required'
+// (required di Address diabaikan)
 // User.Address.ZipCode gagal di 'required'
 ```
 
@@ -91,9 +96,11 @@ var validate = validator.New(
 	validator.WithRequiredStructEnabled(),
 	validator.WithPrivateFieldValidation(),
 )
-// pin string `validate:"len=6,numeric"` diisi "12ab":
+// pin string `validate:"len=6,numeric"`
+// diisi "12ab":
 // tanpa option → <nil> (pin dilewati)
-// dengan option → Account.pin gagal di 'len'
+// dengan option
+//   → Account.pin gagal di 'len'
 ```
 
 #### Nama field mengikuti JSON ★
@@ -108,15 +115,23 @@ var validate = validator.New(
 **Hati-hati:** pasang **sebelum** validasi pertama. Struct yang sudah pernah dicek tetap memakai nama lama. Parameter tag seperti `eqfield=Password` tetap nama Go.
 
 ```go
-validate.RegisterTagNameFunc(func(f reflect.StructField) string {
-	name := strings.SplitN(f.Tag.Get("json"), ",", 2)[0]
+validate.RegisterTagNameFunc(func(
+	f reflect.StructField,
+) string {
+	name := strings.SplitN(
+		f.Tag.Get("json"),
+		",",
+		2,
+	)[0]
 	if name == "-" {
 		return ""
 	}
 	return name
 })
-// sebelum: RegisterRequest.Email gagal di 'email'
-// sesudah: RegisterRequest.email gagal di 'email'
+// sebelum: RegisterRequest.Email gagal di
+// 'email'
+// sesudah: RegisterRequest.email gagal di
+// 'email'
 ```
 
 </div>
@@ -144,7 +159,8 @@ Mengecek semua field di struct sesuai tag `validate` masing-masing.
 
 ```go
 err := validate.Struct(req)
-// req = {Name: "Jo", Email: "jo@", Age: 15, Password: "123"}
+// req = {Name: "Jo", Email: "jo@", Age: 15,
+// Password: "123"}
 // RegisterRequest.Name gagal di 'min'
 // RegisterRequest.Email gagal di 'email'
 // RegisterRequest.Age gagal di 'gte'
@@ -162,7 +178,9 @@ Mengecek **satu nilai** dengan aturan yang ditulis sama seperti di tag.
 ```go
 err := validate.Var(id, "required,numeric")
 // id = "42"  → <nil>
-// id = "abc" → Key: '' Error:Field validation for '' failed on the 'numeric' tag
+// id = "abc"
+//   → Key: '' Error:Field validation for ''
+//   failed on the 'numeric' tag
 ```
 
 #### VarWithValue
@@ -176,9 +194,14 @@ Membandingkan dua nilai yang bukan field struct. Urutannya: nilai yang dicek, ni
 **Hati-hati:** kalau kedua nilai ada di struct yang sama, cukup tulis di tag: `eqfield=Password`.
 
 ```go
-err := validate.VarWithValue(confirm, pw, "eqfield")
-// confirm = "rahasia12", pw = "rahasia123" → gagal di 'eqfield'
-// confirm = pw                             → <nil>
+err := validate.VarWithValue(
+	confirm,
+	pw,
+	"eqfield",
+)
+// confirm = "rahasia12", pw = "rahasia123"
+//   → gagal di 'eqfield'
+// confirm = pw → <nil>
 ```
 
 #### Dengan context
@@ -206,8 +229,10 @@ err := validate.StructCtx(ctx, req)
 ```go
 errs := validate.ValidateMap(data, rules)
 // data = {"email": "x", "age": 15}
-// rules = {"email": "required,email", "age": "gte=17"}
-// len(errs) = 2: errs["email"] gagal di 'email', errs["age"] gagal di 'gte'
+// rules = {"email": "required,email",
+// "age": "gte=17"}
+// len(errs) = 2: errs["email"] gagal di
+// 'email', errs["age"] gagal di 'gte'
 ```
 
 </div>
@@ -244,9 +269,17 @@ err := validate.Struct(u)
 **Hati-hati:** nama yang salah (typo, nama JSON `"name"`, atau hanya `"Address"` tanpa field-nya) **tidak error**. Field-nya diam-diam tidak dicek, jadi hasilnya terlihat lolos.
 
 ```go
-err := validate.StructPartial(u, "Name", "Email")
+err := validate.StructPartial(
+	u,
+	"Name",
+	"Email",
+)
 // <nil>
-err = validate.StructPartial(u, "Address.City", "Address.ZipCode")
+err = validate.StructPartial(
+	u,
+	"Address.City",
+	"Address.ZipCode",
+)
 // User.Address.City gagal di 'required'
 // User.Address.ZipCode gagal di 'required'
 ```
@@ -275,12 +308,17 @@ err := validate.StructExcept(u, "Password")
 **Pakai kalau:** aturannya bergantung kondisi atau pola, misalnya "lewati semua field alamat kalau ambil di toko".
 
 ```go
-err := validate.StructFiltered(u, func(ns []byte) bool {
+err := validate.StructFiltered(u, func(
+	ns []byte,
+) bool {
 	field := string(ns)
 	if field == "User.Password" {
 		return true
 	}
-	return u.Pickup && strings.HasPrefix(field, "User.Address")
+	return u.Pickup && strings.HasPrefix(
+		field,
+		"User.Address",
+	)
 })
 // <nil>
 ```
@@ -312,8 +350,9 @@ type Req struct {
 	Nickname string `validate:"required,min=3"`
 }
 err := validate.Struct(Req{Nickname: nick})
-// nick = ""      → Req.Nickname gagal di 'required'
-// nick = "ab"    → Req.Nickname gagal di 'min'
+// nick = ""
+//   → Req.Nickname gagal di 'required'
+// nick = "ab" → Req.Nickname gagal di 'min'
 // nick = "jason" → <nil>
 ```
 
@@ -331,7 +370,7 @@ type Req struct {
 }
 err := validate.Struct(Req{Nickname: nick})
 // nick = ""      → <nil> (dilewati)
-// nick = "ab"    → Req.Nickname gagal di 'min'
+// nick = "ab" → Req.Nickname gagal di 'min'
 // nick = "jason" → <nil>
 ```
 
@@ -350,9 +389,12 @@ err := validate.Struct(Req{Nickname: nick})
 type UpdateProfile struct {
 	Bio *string `validate:"omitnil,min=3"`
 }
-err := validate.Struct(UpdateProfile{Bio: bio})
-// bio = nil            → <nil> (tidak dikirim)
-// bio = pointer ke ""  → UpdateProfile.Bio gagal di 'min'
+err := validate.Struct(UpdateProfile{
+	Bio: bio,
+})
+// bio = nil → <nil> (tidak dikirim)
+// bio = pointer ke ""
+//   → UpdateProfile.Bio gagal di 'min'
 ```
 
 #### Kosong dalam bentuk apa pun: omitzero
@@ -366,7 +408,9 @@ type Filter struct {
 	Tags []string `validate:"omitzero,min=1"`
 }
 err := validate.Struct(Filter{Tags: tags})
-// tags = []string{} → <nil>  (dengan omitempty: gagal di 'min')
+// tags = []string{}
+//   → <nil> (dengan omitempty: gagal di
+//   'min')
 // tags = nil        → <nil>
 ```
 
@@ -383,12 +427,16 @@ Dengan pointer, "tidak dikirim" (`nil`) bisa dibedakan dari "dikirim 0/false".
 
 ```go
 type UpdateProduct struct {
-	Stock    *int  `validate:"required,gte=0"`
+	Stock *int `validate:"required,gte=0"`
 	IsActive *bool `validate:"required"`
 }
-err := validate.Struct(UpdateProduct{Stock: &stock, IsActive: &active})
+err := validate.Struct(UpdateProduct{
+	Stock:    &stock,
+	IsActive: &active,
+})
 // stock = 0, active = false → <nil>
-// Stock dan IsActive nil    → gagal di 'required' (keduanya)
+// Stock dan IsActive nil
+//   → gagal di 'required' (keduanya)
 ```
 
 </div>
@@ -412,7 +460,10 @@ Pada `string`, `min` dan `max` menghitung **jumlah karakter** (huruf), bukan byt
 **Hati-hati:** `min`/`max` berarti beda tergantung tipe: pada angka artinya nilai, pada slice artinya jumlah isi.
 
 ```go
-err := validate.Var(name, "required,min=3,max=100")
+err := validate.Var(
+	name,
+	"required,min=3,max=100",
+)
 // name = "Jo"    → gagal di 'min'
 // name = "Jason" → <nil>
 ```
@@ -454,7 +505,10 @@ Pada slice, `min=1` artinya minimal 1 isi dan `max=50` artinya maksimal 50 isi.
 **Hati-hati:** `required` pada slice hanya menolak `nil`, sehingga `[]` lolos. Untuk "minimal satu isi", pakai `min=1`.
 
 ```go
-err := validate.Var(items, "required,min=1,max=50")
+err := validate.Var(
+	items,
+	"required,min=1,max=50",
+)
 // items = []string{} → gagal di 'min'
 ```
 
@@ -469,7 +523,10 @@ err := validate.Var(items, "required,min=1,max=50")
 **Hati-hati:** huruf besar dan kecil dibedakan (`"PAID"` gagal). Pakai `oneofci` kalau boleh beda huruf. `""` juga gagal, jadi tambahkan `omitempty` di depan kalau field-nya opsional.
 
 ```go
-err := validate.Var(status, "oneof=pending paid cancelled")
+err := validate.Var(
+	status,
+	"oneof=pending paid cancelled",
+)
 // status = "refunded" → gagal di 'oneof'
 // status = "PAID"     → gagal di 'oneof'
 // status = "paid"     → <nil>
@@ -511,9 +568,15 @@ err := validate.Var(email, "required,email")
 **Hati-hati:** `url` menerima `ftp://`. Kalau link akan dibuka di browser atau dipanggil server, pakai `http_url`.
 
 ```go
-err := validate.Var(link, "required,http_url")
-// link = "example.com"     → gagal di 'http_url'
-// link = "ftp://x.com"     → gagal di 'http_url' (dengan 'url': lolos)
+err := validate.Var(
+	link,
+	"required,http_url",
+)
+// link = "example.com"
+//   → gagal di 'http_url'
+// link = "ftp://x.com"
+//   → gagal di 'http_url' (dengan 'url':
+//   lolos)
 // link = "https://x.com"   → <nil>
 ```
 
@@ -528,8 +591,11 @@ err := validate.Var(link, "required,http_url")
 
 ```go
 err := validate.Var(id, "required,uuid4")
-// id = "01890a5d-ac96-774b-bcce-b302099a8057" (v7) → gagal di 'uuid4'
-//                                     dengan 'uuid' → <nil>
+// id =
+// "01890a5d-ac96-774b-bcce-b302099a8057"
+// (v7)
+//   → gagal di 'uuid4'
+//   dengan 'uuid' → <nil>
 ```
 
 #### Angka dalam teks: number vs numeric
@@ -543,7 +609,9 @@ err := validate.Var(id, "required,uuid4")
 
 ```go
 err := validate.Var(amount, "number")
-// amount = "-1"   → gagal di 'number'  (dengan 'numeric': lolos)
+// amount = "-1"
+//   → gagal di 'number' (dengan 'numeric':
+//   lolos)
 // amount = "150"  → <nil>
 ```
 
@@ -556,7 +624,10 @@ err := validate.Var(amount, "number")
 **Hati-hati:** layout memakai tanggal acuan Go (`2006-01-02`), bukan `YYYY-MM-DD`. Validator hanya mengecek, jadi tetap perlu `time.Parse` untuk mendapatkan nilainya.
 
 ```go
-err := validate.Var(date, "datetime=2006-01-02")
+err := validate.Var(
+	date,
+	"datetime=2006-01-02",
+)
 // date = "31-01-2026" → gagal di 'datetime'
 // date = "2026-02-30" → gagal di 'datetime'
 // date = "2026-01-31" → <nil>
@@ -603,8 +674,13 @@ type ChangePassword struct {
 	Password string `validate:"required,min=8"`
 	Confirm  string `validate:"eqfield=Password"`
 }
-err := validate.Struct(ChangePassword{Password: pw, Confirm: confirm})
-// pw = "rahasia123", confirm = "rahasia12" → ChangePassword.Confirm gagal di 'eqfield'
+err := validate.Struct(ChangePassword{
+	Password: pw,
+	Confirm:  confirm,
+})
+// pw = "rahasia123", confirm = "rahasia12"
+//   → ChangePassword.Confirm gagal di
+//   'eqfield'
 ```
 
 #### Lebih besar: gtfield ★
@@ -622,8 +698,12 @@ type Booking struct {
 	CheckIn  time.Time `validate:"required"`
 	CheckOut time.Time `validate:"required,gtfield=CheckIn"`
 }
-err := validate.Struct(Booking{CheckIn: checkIn, CheckOut: checkOut})
-// checkOut sama dengan checkIn → Booking.CheckOut gagal di 'gtfield'
+err := validate.Struct(Booking{
+	CheckIn:  checkIn,
+	CheckOut: checkOut,
+})
+// checkOut sama dengan checkIn
+//   → Booking.CheckOut gagal di 'gtfield'
 ```
 
 #### Harus beda: nefield
@@ -637,8 +717,12 @@ type NewPassword struct {
 	Old string `validate:"required"`
 	New string `validate:"required,nefield=Old"`
 }
-err := validate.Struct(NewPassword{Old: oldPw, New: newPw})
-// oldPw = newPw → NewPassword.New gagal di 'nefield'
+err := validate.Struct(NewPassword{
+	Old: oldPw,
+	New: newPw,
+})
+// oldPw = newPw
+//   → NewPassword.New gagal di 'nefield'
 ```
 
 #### Field di struct lain: eqcsfield
@@ -657,8 +741,12 @@ type Order struct {
 	UserID  int `validate:"eqcsfield=Invoice.UserID"`
 	Invoice Invoice
 }
-err := validate.Struct(Order{UserID: userID, Invoice: Invoice{UserID: payerID}})
-// userID = 1, payerID = 2 → Order.UserID gagal di 'eqcsfield'
+err := validate.Struct(Order{
+	UserID:  userID,
+	Invoice: Invoice{UserID: payerID},
+})
+// userID = 1, payerID = 2
+//   → Order.UserID gagal di 'eqcsfield'
 ```
 
 </div>
@@ -688,9 +776,17 @@ type Payment struct {
 	CardNumber string `validate:"required_if=Method card,omitempty,credit_card"`
 	BankCode   string `validate:"required_if=Method transfer"`
 }
-err := validate.Struct(Payment{Method: method, CardNumber: card, BankCode: bank})
-// method = "card", card = ""     → Payment.CardNumber gagal di 'required_if'
-// method = "card", card = "1234" → Payment.CardNumber gagal di 'credit_card'
+err := validate.Struct(Payment{
+	Method:     method,
+	CardNumber: card,
+	BankCode:   bank,
+})
+// method = "card", card = ""
+//   → Payment.CardNumber gagal di
+//   'required_if'
+// method = "card", card = "1234"
+//   → Payment.CardNumber gagal di
+//   'credit_card'
 // method = "cash"                → <nil>
 ```
 
@@ -707,8 +803,13 @@ type Checkout struct {
 	Type     string
 	MemberID string `validate:"required_unless=Type guest"`
 }
-err := validate.Struct(Checkout{Type: kind, MemberID: memberID})
-// kind = "member", memberID = "" → Checkout.MemberID gagal di 'required_unless'
+err := validate.Struct(Checkout{
+	Type:     kind,
+	MemberID: memberID,
+})
+// kind = "member", memberID = ""
+//   → Checkout.MemberID gagal di
+//   'required_unless'
 // kind = "guest",  memberID = "" → <nil>
 ```
 
@@ -725,8 +826,13 @@ type Shipping struct {
 	Street string `validate:"required_with=City"`
 	City   string
 }
-err := validate.Struct(Shipping{Street: street, City: city})
-// city = "Bandung", street = "" → Shipping.Street gagal di 'required_with'
+err := validate.Struct(Shipping{
+	Street: street,
+	City:   city,
+})
+// city = "Bandung", street = ""
+//   → Shipping.Street gagal di
+//   'required_with'
 // keduanya kosong               → <nil>
 ```
 
@@ -745,8 +851,13 @@ type Contact struct {
 	Phone string `validate:"required_without=Email,omitempty,e164"`
 	Email string `validate:"required_without=Phone,omitempty,email"`
 }
-err := validate.Struct(Contact{Phone: phone, Email: email})
-// keduanya kosong      → Contact.Phone dan Contact.Email gagal di 'required_without'
+err := validate.Struct(Contact{
+	Phone: phone,
+	Email: email,
+})
+// keduanya kosong
+//   → Contact.Phone dan Contact.Email gagal
+//   di 'required_without'
 // email = "a@mail.com" → <nil>
 ```
 
@@ -764,8 +875,13 @@ type Reward struct {
 	Type   string `validate:"required,oneof=guest member"`
 	Points int    `validate:"excluded_unless=Type member"`
 }
-err := validate.Struct(Reward{Type: kind, Points: points})
-// kind = "guest",  points = 10 → Reward.Points gagal di 'excluded_unless'
+err := validate.Struct(Reward{
+	Type:   kind,
+	Points: points,
+})
+// kind = "guest", points = 10
+//   → Reward.Points gagal di
+//   'excluded_unless'
 // kind = "member", points = 10 → <nil>
 ```
 
@@ -810,9 +926,14 @@ type Customer struct {
 	Office  *Address // nil boleh
 	Billing *Address `validate:"required"`
 }
-err := validate.Struct(Customer{Billing: billing})
-// billing = nil         → Customer.Billing gagal di 'required'
-// billing = &Address{}  → Customer.Billing.City gagal di 'required' (dan ZipCode)
+err := validate.Struct(Customer{
+	Billing: billing,
+})
+// billing = nil
+//   → Customer.Billing gagal di 'required'
+// billing = &Address{}
+//   → Customer.Billing.City gagal di
+//   'required' (dan ZipCode)
 ```
 
 #### Slice berisi struct: dive ★
@@ -833,7 +954,8 @@ type Order struct {
 err := validate.Struct(Order{Items: items})
 // items = [{ProductID: "p1", Qty: 0}, {}]
 // Order.Items[0].Qty gagal di 'gte'
-// Order.Items[1].ProductID gagal di 'required'
+// Order.Items[1].ProductID gagal di
+// 'required'
 // Order.Items[1].Qty gagal di 'gte'
 ```
 
@@ -850,7 +972,8 @@ type Order struct {
 	Items []Item `validate:"required,min=1"`
 }
 err := validate.Struct(Order{Items: items})
-// items = [{}] (ProductID kosong, Qty 0) → <nil>  ← isinya tidak dicek
+// items = [{}] (ProductID kosong, Qty 0)
+//   → <nil> ← isinya tidak dicek
 ```
 
 #### Slice berisi teks
@@ -866,9 +989,11 @@ type Article struct {
 	Tags []string `validate:"omitempty,unique,dive,required,max=5"`
 }
 err := validate.Struct(Article{Tags: tags})
-// tags = ["go", "", "toolongtag"] → Article.Tags[1] gagal di 'required'
-//                                   Article.Tags[2] gagal di 'max'
-// tags = ["go", "go"]             → Article.Tags gagal di 'unique'
+// tags = ["go", "", "toolongtag"]
+//   → Article.Tags[1] gagal di 'required'
+//   Article.Tags[2] gagal di 'max'
+// tags = ["go", "go"]
+//   → Article.Tags gagal di 'unique'
 ```
 
 #### Map: cek setiap value
@@ -884,8 +1009,10 @@ type Plan struct {
 	Limits map[string]int `validate:"required,dive,gt=0"`
 }
 err := validate.Struct(Plan{Limits: limits})
-// limits = {"free": 100, "pro": 0} → Plan.Limits[pro] gagal di 'gt'
-// limits = nil                     → Plan.Limits gagal di 'required'
+// limits = {"free": 100, "pro": 0}
+//   → Plan.Limits[pro] gagal di 'gt'
+// limits = nil
+//   → Plan.Limits gagal di 'required'
 // limits = {}                      → <nil>
 ```
 
@@ -903,9 +1030,14 @@ err := validate.Struct(Plan{Limits: limits})
 type Server struct {
 	Labels map[string]string `validate:"dive,keys,alpha,min=2,max=10,endkeys,required"`
 }
-err := validate.Struct(Server{Labels: labels})
-// labels = {"e": "prod"}  → Server.Labels[e] gagal di 'min' (key)
-// labels = {"env": ""}    → Server.Labels[env] gagal di 'required' (value)
+err := validate.Struct(Server{
+	Labels: labels,
+})
+// labels = {"e": "prod"}
+//   → Server.Labels[e] gagal di 'min' (key)
+// labels = {"env": ""}
+//   → Server.Labels[env] gagal di
+//   'required' (value)
 ```
 
 </div>
@@ -934,7 +1066,11 @@ err := validate.Struct(Server{Labels: labels})
 var verrs validator.ValidationErrors
 if errors.As(err, &verrs) {
 	for _, fe := range verrs {
-		fmt.Println(fe.Field(), fe.Tag(), fe.Param())
+		fmt.Println(
+			fe.Field(),
+			fe.Tag(),
+			fe.Param(),
+		)
 	}
 }
 // Name min 3
@@ -952,7 +1088,8 @@ if errors.As(err, &verrs) {
 **Hati-hati:** kalau error-nya `*validator.InvalidValidationError` (misalnya `validate.Struct(nil)`), program **panic**: `interface conversion: error is *validator.InvalidValidationError, not validator.ValidationErrors`.
 
 ```go
-for _, fe := range err.(validator.ValidationErrors) {
+for _, fe := range
+	err.(validator.ValidationErrors) {
 	fmt.Println(fe.Field(), fe.Tag())
 }
 ```
@@ -969,9 +1106,14 @@ for _, fe := range err.(validator.ValidationErrors) {
 ```go
 var invalid *validator.InvalidValidationError
 if errors.As(err, &invalid) {
-	log.Println("bug: validate.Struct dipanggil dengan", invalid)
+	log.Println(
+		"bug: validate.Struct dipanggil dengan",
+		invalid,
+	)
 }
-// validate.Struct(nil) → bug: validate.Struct dipanggil dengan validator: (nil)
+// validate.Struct(nil)
+//   → bug: validate.Struct dipanggil dengan
+//   validator: (nil)
 ```
 
 #### Jalur lengkap untuk data bertingkat
@@ -985,7 +1127,10 @@ if errors.As(err, &invalid) {
 ```go
 for _, fe := range verrs {
 	ns := fe.Namespace()
-	path := ns[strings.IndexByte(ns, '.')+1:]
+	path := ns[strings.IndexByte(
+		ns,
+		'.',
+	)+1:]
 	fmt.Println(path, fe.Tag())
 }
 // dengan RegisterTagNameFunc:
@@ -1011,9 +1156,11 @@ for _, fe := range verrs {
 }
 // dengan RegisterTagNameFunc:
 // panjang minimal name adalah 3 karakter
-// email harus berupa alamat email yang valid
+// email harus berupa alamat email yang
+// valid
 // age harus 17 atau lebih besar
-// panjang minimal password adalah 8 karakter
+// panjang minimal password adalah 8
+// karakter
 ```
 
 </div>
@@ -1039,13 +1186,20 @@ for _, fe := range verrs {
 **Hati-hati:** `Translate` mencoba terjemahan tag aslinya, tapi tidak selalu berhasil. Untuk alias ini, `min` diterjemahkan, sedangkan `required` keluar sebagai pesan teknis bahasa Inggris. Daftarkan terjemahan untuk alias-nya sendiri supaya pesannya konsisten.
 
 ```go
-validate.RegisterAlias("password", "required,min=8,max=72")
+validate.RegisterAlias(
+	"password",
+	"required,min=8,max=72",
+)
 
 type SignUp struct {
 	Password string `validate:"password"`
 }
-err := validate.Struct(SignUp{Password: name})
-// name = "123" → Tag() = "password", ActualTag() = "min", Param() = "8"
+err := validate.Struct(SignUp{
+	Password: name,
+})
+// name = "123"
+//   → Tag() = "password", ActualTag() =
+//   "min", Param() = "8"
 ```
 
 #### Tag baru: RegisterValidation ★
@@ -1057,13 +1211,22 @@ Fungsi `func(fl validator.FieldLevel) bool` dipanggil untuk setiap field bertag 
 **Hati-hati:** fungsinya **tetap dipanggil** untuk `""` (jadi tambahkan `omitempty` untuk field opsional). Untuk pointer `nil`, field langsung gagal. Nama tag yang mengandung `,` `|` `=` atau sama dengan tag khusus (`required`, `dive`, ...) membuat **panic**, bukan error.
 
 ```go
-var usernameRe = regexp.MustCompile(`^[a-z0-9_]{3,20}$`)
+var usernameRe = regexp.MustCompile(
+	`^[a-z0-9_]{3,20}$`,
+)
 
-validate.RegisterValidation("username", func(fl validator.FieldLevel) bool {
-	return usernameRe.MatchString(fl.Field().String())
-})
+validate.RegisterValidation(
+	"username",
+	func(fl validator.FieldLevel) bool {
+		return usernameRe.MatchString(
+			fl.Field().String(),
+		)
+	},
+)
 // tag: validate:"required,username"
-// "Jason!" → gagal di 'username', "jason_01" → <nil>
+// "Jason!"
+//   → gagal di 'username', "jason_01" →
+//   <nil>
 ```
 
 #### Tag baru dengan parameter
@@ -1075,16 +1238,26 @@ Parameter setelah `=` dibaca dengan `fl.Param()`, selalu berupa string. Ubah dul
 **Hati-hati:** parameter yang salah tulis (`digits=abc`) adalah bug di kode. `panic` di sini membantu bug itu ketahuan saat test.
 
 ```go
-validate.RegisterValidation("digits", func(fl validator.FieldLevel) bool {
-	n, err := strconv.Atoi(fl.Param())
-	if err != nil {
-		panic("digits: parameter harus angka")
-	}
-	s := fl.Field().String()
-	return len(s) == n && strings.Trim(s, "0123456789") == ""
-})
+validate.RegisterValidation(
+	"digits",
+	func(fl validator.FieldLevel) bool {
+		n, err := strconv.Atoi(fl.Param())
+		if err != nil {
+			panic(
+				"digits: parameter harus angka",
+			)
+		}
+		s := fl.Field().String()
+		return len(s) == n && strings.Trim(
+			s,
+			"0123456789",
+		) == ""
+	},
+)
 // tag: validate:"required,digits=6"
-// "12345" → gagal di 'digits' (Param() = "6"), "123456" → <nil>
+// "12345"
+//   → gagal di 'digits' (Param() = "6"),
+//   "123456" → <nil>
 ```
 
 #### Aturan untuk seluruh struct ★
@@ -1102,14 +1275,32 @@ type ContactForm struct {
 	Phone string `json:"phone" validate:"omitempty,e164"`
 }
 
-validate.RegisterStructValidation(func(sl validator.StructLevel) {
-	c := sl.Current().Interface().(ContactForm)
+validate.RegisterStructValidation(func(
+	sl validator.StructLevel,
+) {
+	c := sl.Current().
+		Interface().(ContactForm)
 	if c.Email == "" && c.Phone == "" {
-		sl.ReportError(c.Email, "email", "Email", "email_or_phone", "")
-		sl.ReportError(c.Phone, "phone", "Phone", "email_or_phone", "")
+		sl.ReportError(
+			c.Email,
+			"email",
+			"Email",
+			"email_or_phone",
+			"",
+		)
+		sl.ReportError(
+			c.Phone,
+			"phone",
+			"Phone",
+			"email_or_phone",
+			"",
+		)
 	}
 }, ContactForm{})
-// keduanya kosong → ContactForm.email dan ContactForm.phone gagal di 'email_or_phone'
+// keduanya kosong
+//   → ContactForm.email dan
+//   ContactForm.phone gagal di
+//   'email_or_phone'
 ```
 
 #### Aturan yang butuh data request
@@ -1123,13 +1314,31 @@ validate.RegisterStructValidation(func(sl validator.StructLevel) {
 ```go
 type ctxKey string
 
-validate.RegisterValidationCtx("not_banned", func(ctx context.Context, fl validator.FieldLevel) bool {
-	banned, _ := ctx.Value(ctxKey("banned")).([]string)
-	return !slices.Contains(banned, fl.Field().String())
-})
-err := validate.VarCtx(ctx, name, "required,not_banned")
-// ctx berisi ["admin", "root"], name = "root" → gagal di 'not_banned'
-// validate.Var(name, "required,not_banned")    → <nil> (tanpa ctx)
+validate.RegisterValidationCtx(
+	"not_banned",
+	func(
+		ctx context.Context,
+		fl validator.FieldLevel,
+	) bool {
+		banned, _ := ctx.Value(
+			ctxKey("banned"),
+		).([]string)
+		return !slices.Contains(
+			banned,
+			fl.Field().String(),
+		)
+	},
+)
+err := validate.VarCtx(
+	ctx,
+	name,
+	"required,not_banned",
+)
+// ctx berisi ["admin", "root"], name =
+// "root"
+//   → gagal di 'not_banned'
+// validate.Var(name, "required,not_banned")
+//   → <nil> (tanpa ctx)
 ```
 
 #### Tipe pembungkus: RegisterCustomTypeFunc
@@ -1143,16 +1352,23 @@ Tipe seperti `sql.NullString` adalah struct yang membungkus nilai. `RegisterCust
 **Hati-hati:** tanpa fungsi ini, tag seperti `min=3` pada `sql.NullString` membuat program **panic**: `Bad field type sql.NullString`.
 
 ```go
-validate.RegisterCustomTypeFunc(func(v reflect.Value) any {
-	if valuer, ok := v.Interface().(driver.Valuer); ok {
-		if val, err := valuer.Value(); err == nil {
+validate.RegisterCustomTypeFunc(func(
+	v reflect.Value,
+) any {
+	if valuer, ok :=
+		v.Interface().(driver.Valuer); ok {
+		if val, err :=
+			valuer.Value(); err == nil {
 			return val
 		}
 	}
 	return nil
 }, sql.NullString{})
-// Nickname sql.NullString `validate:"required,min=3"`
-// NULL → gagal di 'required', "ab" → gagal di 'min'
+// Nickname sql.NullString
+// `validate:"required,min=3"`
+// NULL
+//   → gagal di 'required', "ab" → gagal di
+//   'min'
 ```
 
 </div>

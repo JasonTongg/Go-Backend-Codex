@@ -53,7 +53,8 @@ Dua perintah dikirim sendiri-sendiri:
 ```go
 n, err := rdb.Incr(ctx, key).Result()
 if n == 1 {
-	rdb.Expire(ctx, key, window) // kalau langkah ini gagal...
+	// kalau langkah ini gagal...
+	rdb.Expire(ctx, key, window)
 }
 // TTL key = -1 → counter tidak pernah reset
 ```
@@ -72,7 +73,8 @@ if n == 1 {
 ```go
 rdb.Incr(ctx, key)
 rdb.Expire(ctx, key, window)
-// window 3s, request tiap 0,9s → TTL: 2.1s, 2.1s, 2.1s, ... (tidak pernah habis)
+// window 3s, request tiap 0,9s → TTL: 2.1s,
+// 2.1s, 2.1s, ... (tidak pernah habis)
 ```
 
 #### TxPipeline: Incr + ExpireNX ★
@@ -95,8 +97,10 @@ pipe.ExpireNX(ctx, key, window)
 ttl := pipe.TTL(ctx, key)
 _, err := pipe.Exec(ctx)
 allowed := count.Val() <= limit
-// limit 3, window 2s: true true true false false
-// setelah 2 detik: true (counter mulai lagi dari 1)
+// limit 3, window 2s: true true true false
+// false
+// setelah 2 detik: true (counter mulai lagi
+// dari 1)
 ```
 
 #### Lua: INCR + PEXPIRE saat n = 1
@@ -120,9 +124,15 @@ end
 return n
 `)
 
-n, err := fixedWindowScript.Run(ctx, rdb, []string{key}, window.Milliseconds()).Int64()
+n, err := fixedWindowScript.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	window.Milliseconds(),
+).Int64()
 allowed := n <= limit
-// limit 3: n = 1, 2, 3, 4 → true, true, true, false
+// limit 3: n = 1, 2, 3, 4 → true, true,
+// true, false
 ```
 
 #### Window mengikuti jam
@@ -139,7 +149,8 @@ Nomor window dihitung dari jam dan dimasukkan ke key:
 
 ```go
 windowID := time.Now().Unix() / 60
-key := "rate:api:user:42:" + strconv.FormatInt(windowID, 10)
+key := "rate:api:user:42:" +
+	strconv.FormatInt(windowID, 10)
 pipe := rdb.TxPipeline()
 count := pipe.Incr(ctx, key)
 pipe.ExpireNX(ctx, key, 2*time.Minute)
@@ -177,7 +188,8 @@ if n < limit {
 	rdb.Incr(ctx, key)
 	// izinkan
 }
-// 100 goroutine, limit 10 → lolos 14 sampai 100
+// 100 goroutine, limit 10 → lolos 14 sampai
+// 100
 ```
 
 #### Tambah dulu, baru bandingkan ★
@@ -197,7 +209,8 @@ count := pipe.Incr(ctx, key)
 pipe.ExpireNX(ctx, key, window)
 _, err := pipe.Exec(ctx)
 allowed := count.Val() <= limit
-// 100 goroutine, limit 10 → tepat 10 lolos (6 dari 6 percobaan), counter = 100
+// 100 goroutine, limit 10 → tepat 10 lolos
+// (6 dari 6 percobaan), counter = 100
 ```
 
 #### Lua: cek lalu tambah dalam satu langkah
@@ -214,7 +227,9 @@ Cek dan tulis dipindahkan ke dalam satu script:
 
 ```go
 var allowIfUnder = redis.NewScript(`
-local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+local n = tonumber(
+  redis.call('GET', KEYS[1]) or '0'
+)
 if n >= tonumber(ARGV[1]) then
   return 0
 end
@@ -225,8 +240,15 @@ end
 return 1
 `)
 
-ok, err := allowIfUnder.Run(ctx, rdb, []string{key}, limit, window.Milliseconds()).Int()
-// 100 goroutine, limit 10 → tepat 10 lolos, counter = 10
+ok, err := allowIfUnder.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	limit,
+	window.Milliseconds(),
+).Int()
+// 100 goroutine, limit 10 → tepat 10 lolos,
+// counter = 10
 ```
 
 </div>
@@ -258,16 +280,33 @@ Setiap request dicatat sebagai anggota Sorted Set dengan score = waktu (milideti
 ```go
 now := time.Now().UnixMilli()
 pipe := rdb.TxPipeline()
-pipe.ZRemRangeByScore(ctx, key, "-inf", strconv.FormatInt(now-window.Milliseconds(), 10))
-pipe.ZAdd(ctx, key, redis.Z{Score: float64(now), Member: member})
+pipe.ZRemRangeByScore(
+	ctx,
+	key,
+	"-inf",
+	strconv.FormatInt(
+		now-window.Milliseconds(),
+		10,
+	),
+)
+pipe.ZAdd(
+	ctx,
+	key,
+	redis.Z{
+		Score: float64(now),
+		Member: member,
+	},
+)
 count := pipe.ZCard(ctx, key)
 pipe.PExpire(ctx, key, window)
 _, err := pipe.Exec(ctx)
 if count.Val() > limit {
-	rdb.ZRem(ctx, key, member) // ditolak: jangan ikut dihitung
+	// ditolak: jangan ikut dihitung
+	rdb.ZRem(ctx, key, member)
 }
 // limit 3, window 2s
-// t=0s: true true | t=1.2s: true false false | t=2.1s: true true false
+// t=0s: true true | t=1.2s: true false
+// false | t=2.1s: true true false
 ```
 
 #### Log tanpa ZRem (jangan)
@@ -283,13 +322,30 @@ Sama seperti kartu sebelumnya, tapi catatan request yang ditolak dibiarkan di So
 
 ```go
 pipe := rdb.TxPipeline()
-pipe.ZRemRangeByScore(ctx, key, "-inf", strconv.FormatInt(now-window.Milliseconds(), 10))
-pipe.ZAdd(ctx, key, redis.Z{Score: float64(now), Member: member})
+pipe.ZRemRangeByScore(
+	ctx,
+	key,
+	"-inf",
+	strconv.FormatInt(
+		now-window.Milliseconds(),
+		10,
+	),
+)
+pipe.ZAdd(
+	ctx,
+	key,
+	redis.Z{
+		Score: float64(now),
+		Member: member,
+	},
+)
 count := pipe.ZCard(ctx, key)
 pipe.PExpire(ctx, key, window)
 _, err := pipe.Exec(ctx)
 allowed := count.Val() <= limit
-// t=0s: true true | t=1.2s: true false false | t=2.1s: false false false (ZCard 6)
+// t=0s: true true | t=1.2s: true false
+// false | t=2.1s: false false false (ZCard
+// 6)
 ```
 
 #### Log di Lua dengan jam Redis
@@ -307,10 +363,17 @@ Semua langkah dipindah ke satu script, dan waktunya diambil dari Redis:
 ```go
 var slidingLogScript = redis.NewScript(`
 local t = redis.call('TIME')
-local now = t[1] * 1000 + math.floor(t[2] / 1000)
+local now = t[1] * 1000 +
+  math.floor(t[2] / 1000)
 local window = tonumber(ARGV[2])
-redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
-if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) then
+redis.call(
+  'ZREMRANGEBYSCORE',
+  KEYS[1],
+  '-inf',
+  now - window
+)
+if redis.call('ZCARD', KEYS[1]) >=
+  tonumber(ARGV[1]) then
   return 0
 end
 redis.call('ZADD', KEYS[1], now, ARGV[3])
@@ -318,7 +381,14 @@ redis.call('PEXPIRE', KEYS[1], window)
 return 1
 `)
 
-ok, err := slidingLogScript.Run(ctx, rdb, []string{key}, limit, window.Milliseconds(), member).Int()
+ok, err := slidingLogScript.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	limit,
+	window.Milliseconds(),
+	member,
+).Int()
 // limit 3: 1 1 1 0 0, ZCARD = 3
 ```
 
@@ -336,21 +406,45 @@ Hanya menyimpan counter window sekarang dan window sebelumnya:
 
 ```go
 var slidingCounterScript = redis.NewScript(`
-local limit, window, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local limit, window, now =
+  tonumber(ARGV[1]),
+  tonumber(ARGV[2]),
+  tonumber(ARGV[3])
 local id = math.floor(now / window)
 local elapsed = (now % window) / window
-local prev = tonumber(redis.call('GET', KEYS[1] .. ':' .. (id - 1)) or '0')
-local curr = tonumber(redis.call('GET', KEYS[1] .. ':' .. id) or '0')
+local prev = tonumber(
+  redis.call(
+    'GET',
+    KEYS[1] .. ':' .. (id - 1)
+  ) or '0'
+)
+local curr = tonumber(
+  redis.call('GET', KEYS[1] .. ':' .. id)
+    or '0'
+)
 if prev * (1 - elapsed) + curr >= limit then
   return 0
 end
 redis.call('INCR', KEYS[1] .. ':' .. id)
-redis.call('PEXPIRE', KEYS[1] .. ':' .. id, window * 2)
+redis.call(
+  'PEXPIRE',
+  KEYS[1] .. ':' .. id,
+  window * 2
+)
 return 1
 `)
 
-ok, err := slidingCounterScript.Run(ctx, rdb, []string{key}, limit, window.Milliseconds(), time.Now().UnixMilli()).Int()
-// 10 request di window lalu, dicek di 30% window sekarang → 10 × 0,7 = 7, lolos 3 lagi
+ok, err := slidingCounterScript.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	limit,
+	window.Milliseconds(),
+	time.Now().UnixMilli(),
+).Int()
+// 10 request di window lalu, dicek di 30%
+// window sekarang → 10 × 0,7 = 7, lolos 3
+// lagi
 ```
 
 </div>
@@ -379,21 +473,52 @@ Simpan jumlah token dan waktu terakhir di satu Hash, lalu hitung isi ulangnya sa
 
 ```go
 var tokenBucketScript = redis.NewScript(`
-local capacity, rate, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
-local tokens = tonumber(redis.call('HGET', KEYS[1], 'tokens')) or capacity
-local last   = tonumber(redis.call('HGET', KEYS[1], 'last')) or now
-tokens = math.min(capacity, tokens + (now - last) * rate)
+local capacity, rate, now =
+  tonumber(ARGV[1]),
+  tonumber(ARGV[2]),
+  tonumber(ARGV[3])
+local tokens = tonumber(
+  redis.call('HGET', KEYS[1], 'tokens')
+) or capacity
+local last   = tonumber(
+  redis.call('HGET', KEYS[1], 'last')
+) or now
+tokens = math.min(
+  capacity,
+  tokens + (now - last) * rate
+)
 if tokens < 1 then
   return 0
 end
-redis.call('HSET', KEYS[1], 'tokens', tokens - 1, 'last', now)
-redis.call('EXPIRE', KEYS[1], math.ceil(capacity / rate) + 1)
+redis.call(
+  'HSET',
+  KEYS[1],
+  'tokens',
+  tokens - 1,
+  'last',
+  now
+)
+redis.call(
+  'EXPIRE',
+  KEYS[1],
+  math.ceil(capacity / rate) + 1
+)
 return 1
 `)
 
-now := float64(time.Now().UnixMilli()) / 1000
-ok, err := tokenBucketScript.Run(ctx, rdb, []string{key}, 5, 1, now).Int()
-// capacity 5, rate 1/s: 1 1 1 1 1 0 0 | setelah 2 detik: 1 1 0
+now := float64(
+	time.Now().UnixMilli(),
+) / 1000
+ok, err := tokenBucketScript.Run(
+	ctx,
+	rdb,
+	[]string{key},
+	5,
+	1,
+	now,
+).Int()
+// capacity 5, rate 1/s: 1 1 1 1 1 0 0 |
+// setelah 2 detik: 1 1 0
 ```
 
 #### Leaky bucket: antrian dengan kecepatan tetap
@@ -411,7 +536,9 @@ Request tidak ditolak atau diizinkan langsung, tapi masuk antrian:
 ```go
 queue := make(chan Job, 3)
 go func() {
-	ticker := time.NewTicker(200 * time.Millisecond)
+	ticker := time.NewTicker(
+		200 * time.Millisecond,
+	)
 	for job := range queue {
 		<-ticker.C
 		process(job)
@@ -422,7 +549,8 @@ select {
 case queue <- job: // masuk antrian
 default: // antrian penuh: tolak
 }
-// 6 job sekaligus → 4 diterima, 2 ditolak; diproses di 200, 400, 600, 800 ms
+// 6 job sekaligus → 4 diterima, 2 ditolak;
+// diproses di 200, 400, 600, 800 ms
 ```
 
 </div>
@@ -452,8 +580,13 @@ default: // antrian penuh: tolak
 **Hati-hati:** kirim key **tanpa** `rate:`. Key `"user:42"` tersimpan sebagai String `rate:user:42` dengan TTL 1 menit. Kalau dikirim `"rate:user:42"`, key di Redis jadi `rate:rate:user:42`.
 
 ```go
-res, err := limiter.Allow(ctx, "user:42", redis_rate.PerMinute(3))
-// #1 Allowed 1, Remaining 2, RetryAfter -1, ResetAfter 20s
+res, err := limiter.Allow(
+	ctx,
+	"user:42",
+	redis_rate.PerMinute(3),
+)
+// #1 Allowed 1, Remaining 2, RetryAfter -1,
+// ResetAfter 20s
 // #2 Allowed 1, Remaining 1, ResetAfter 40s
 // #3 Allowed 1, Remaining 0, ResetAfter 1m
 // #4 Allowed 0, RetryAfter 20s
@@ -472,10 +605,23 @@ Isi `redis_rate.Limit` langsung kalau burst harus berbeda dari rata-rata:
 **Hati-hati:** setelah burst habis, jatah kembali satu per satu sesuai rate, bukan sekaligus. Diukur: `AllowN` 30 lolos semua, `Allow` berikutnya ditolak dengan `RetryAfter` sekitar 100 ms.
 
 ```go
-limit := redis_rate.Limit{Rate: 10, Burst: 30, Period: time.Second}
-res, err := limiter.AllowN(ctx, "burst", limit, 30)
+limit := redis_rate.Limit{
+	Rate: 10,
+	Burst: 30,
+	Period: time.Second,
+}
+res, err := limiter.AllowN(
+	ctx,
+	"burst",
+	limit,
+	30,
+)
 // Allowed 30, Remaining 0
-res, err = limiter.Allow(ctx, "burst", limit)
+res, err = limiter.Allow(
+	ctx,
+	"burst",
+	limit,
+)
 // Allowed 0, RetryAfter ≈ 100ms
 ```
 
@@ -491,9 +637,19 @@ res, err = limiter.Allow(ctx, "burst", limit)
 **Hati-hati:** kalau `n` lebih besar dari `Burst`, request **tidak akan pernah** lolos, walaupun `RetryAfter` memberi angka. Diukur: `AllowN` 5 dengan `PerSecond(3)` memberi `RetryAfter` 667 ms, dan setelah menunggu selama itu tetap ditolak dengan `RetryAfter` yang sama. Batasi `n` di aplikasi.
 
 ```go
-res, err := limiter.AllowN(ctx, "upload:user:42", redis_rate.PerMinute(20), 5)
+res, err := limiter.AllowN(
+	ctx,
+	"upload:user:42",
+	redis_rate.PerMinute(20),
+	5,
+)
 // Allowed 5, Remaining 15
-res, err = limiter.AllowN(ctx, "upload:user:42", redis_rate.PerMinute(20), 16)
+res, err = limiter.AllowN(
+	ctx,
+	"upload:user:42",
+	redis_rate.PerMinute(20),
+	16,
+)
 // Allowed 0 (sisa 15 < 16), RetryAfter ≈ 3s
 ```
 
@@ -509,7 +665,12 @@ res, err = limiter.AllowN(ctx, "upload:user:42", redis_rate.PerMinute(20), 16)
 **Hati-hati:** cek `res.Allowed`, jangan anggap `n` selalu diberikan. Diukur dengan `PerMinute(3)` dan `n` = 5: `Allowed` = 3. Panggilan berikutnya `Allowed` = 0 dengan `RetryAfter` 20 detik.
 
 ```go
-res, err := limiter.AllowAtMost(ctx, "export:user:42", redis_rate.PerMinute(3), 5)
+res, err := limiter.AllowAtMost(
+	ctx,
+	"export:user:42",
+	redis_rate.PerMinute(3),
+	5,
+)
 // Allowed 3, Remaining 0
 // proses res.Allowed item, sisanya nanti
 ```
@@ -527,7 +688,11 @@ res, err := limiter.AllowAtMost(ctx, "export:user:42", redis_rate.PerMinute(3), 
 
 ```go
 err := limiter.Reset(ctx, "login:user:42")
-res, err := limiter.Allow(ctx, "login:user:42", redis_rate.PerMinute(3))
+res, err := limiter.Allow(
+	ctx,
+	"login:user:42",
+	redis_rate.PerMinute(3),
+)
 // Allowed 1, Remaining 2
 ```
 
@@ -556,9 +721,13 @@ res, err := limiter.Allow(ctx, "login:user:42", redis_rate.PerMinute(3))
 **Hati-hati:** limiter ini hanya ada di memori satu proses. Diukur dengan 3 instance di belakang round robin, masing-masing burst 3: **9 dari 12** lolos, bukan 3. Untuk API dengan banyak instance, pakai Redis.
 
 ```go
-lim := rate.NewLimiter(rate.Every(200*time.Millisecond), 3)
+lim := rate.NewLimiter(
+	rate.Every(200*time.Millisecond),
+	3,
+)
 ok := lim.Allow()
-// 5 kali langsung: true true true false false
+// 5 kali langsung: true true true false
+// false
 // setelah 400 ms: true true false
 ```
 
@@ -574,9 +743,13 @@ ok := lim.Allow()
 **Hati-hati:** kalau waktu tunggu melewati deadline, `Wait` langsung gagal **tanpa menunggu**, dengan error `rate: Wait(n=1) would exceed context deadline`. `WaitN` dengan n lebih besar dari burst juga langsung gagal: `rate: Wait(n=5) exceeds limiter's burst 3`.
 
 ```go
-lim := rate.NewLimiter(rate.Every(200*time.Millisecond), 3)
+lim := rate.NewLimiter(
+	rate.Every(200*time.Millisecond),
+	3,
+)
 err := lim.Wait(ctx)
-// 6 kali berturut-turut, selesai di: 0, 0, 0, 200, 400, 600 ms
+// 6 kali berturut-turut, selesai di: 0, 0,
+// 0, 200, 400, 600 ms
 ```
 
 #### Reserve: tahu harus menunggu berapa lama
@@ -597,9 +770,12 @@ if !r.OK() {
 	// tidak mungkin dipenuhi
 }
 if d := r.Delay(); d > time.Second {
-	r.Cancel() // terlalu lama: kembalikan token, tolak request
+	// terlalu lama: kembalikan token, tolak
+	// request
+	r.Cancel()
 }
-// burst sudah habis: Delay 200ms, berikutnya 400ms
+// burst sudah habis: Delay 200ms,
+// berikutnya 400ms
 ```
 
 #### rate.Every dan arti burst
@@ -616,10 +792,14 @@ Dua angka di `NewLimiter` mengatur perilakunya:
 **Hati-hati:** burst 0 sering terjadi tanpa sengaja, misalnya dari config yang kosong. Diukur: `NewLimiter(10, 0)` menolak semua `Allow`, sedangkan `NewLimiter(rate.Inf, 0)` meloloskan semua.
 
 ```go
-lim := rate.NewLimiter(rate.Every(time.Minute/100), 10)
+lim := rate.NewLimiter(
+	rate.Every(time.Minute/100),
+	10,
+)
 // 100 per menit, boleh 10 sekaligus
 // NewLimiter(10, 0) → Allow selalu false
-// NewLimiter(rate.Inf, 0) → Allow selalu true
+// NewLimiter(rate.Inf, 0) → Allow selalu
+// true
 ```
 
 #### SetLimit dan SetBurst saat berjalan
@@ -635,9 +815,13 @@ Batas bisa diubah tanpa membuat limiter baru:
 **Hati-hati:** `SetBurst` **tidak menambah token** yang sudah habis. Diukur: limiter burst 1 yang sudah kosong, lalu `SetBurst(5)`: token tetap 0 dan `Allow` tetap `false`. Token terisi lagi sesuai rate. Sebaliknya, `SetLimit(rate.Inf)` langsung membuat `Allow` lolos.
 
 ```go
-lim.SetLimit(rate.Every(100 * time.Millisecond)) // jadi 10 per detik
+// jadi 10 per detik
+lim.SetLimit(rate.Every(
+	100 * time.Millisecond,
+))
 lim.SetBurst(20)
-// SetBurst tidak mengisi token; SetLimit(rate.Inf) → langsung lolos
+// SetBurst tidak mengisi token;
+// SetLimit(rate.Inf) → langsung lolos
 ```
 
 #### Satu limiter per key + cleanup
@@ -664,13 +848,19 @@ func get(key string) *rate.Limiter {
 	defer mu.Unlock()
 	lim, ok := limiters[key]
 	if !ok {
-		lim = rate.NewLimiter(rate.Every(200*time.Millisecond), 3)
+		lim = rate.NewLimiter(
+			rate.Every(
+				200*time.Millisecond,
+			),
+			3,
+		)
 		limiters[key] = lim
 	}
 	lastSeen[key] = time.Now()
 	return lim
 }
-// cleanup: hapus key yang lastSeen-nya lebih tua dari 3 menit
+// cleanup: hapus key yang lastSeen-nya
+// lebih tua dari 3 menit
 ```
 
 </div>
@@ -697,7 +887,11 @@ Key dari IP client, misalnya `login:ip:203.0.113.7`.
 **Hati-hati:** di belakang proxy, IP harus diambil dengan benar (lihat bagian berikutnya). Penyerang dengan banyak IP juga lolos dari batas per IP saja.
 
 ```go
-res, err := limiter.Allow(ctx, "login:ip:"+ip, redis_rate.PerMinute(5))
+res, err := limiter.Allow(
+	ctx,
+	"login:ip:"+ip,
+	redis_rate.PerMinute(5),
+)
 ```
 
 #### Per user id ★
@@ -712,7 +906,11 @@ Key dari user id setelah token diverifikasi.
 **Hati-hati:** verifikasi token juga harus murah (misalnya JWT tanpa query database), karena dijalankan sebelum limiter untuk setiap request.
 
 ```go
-res, err := limiter.Allow(ctx, "api:user:"+userID, redis_rate.PerMinute(100))
+res, err := limiter.Allow(
+	ctx,
+	"api:user:"+userID,
+	redis_rate.PerMinute(100),
+)
 ```
 
 #### Per API key, beda paket
@@ -731,7 +929,11 @@ plans := map[string]redis_rate.Limit{
 	"free": redis_rate.PerMinute(2),
 	"pro":  redis_rate.PerMinute(100),
 }
-res, err := limiter.Allow(ctx, "api:key:"+apiKey, plans[plan])
+res, err := limiter.Allow(
+	ctx,
+	"api:key:"+apiKey,
+	plans[plan],
+)
 ```
 
 #### Login: per IP dan per username
@@ -746,9 +948,18 @@ Dua limiter untuk satu request, dan request lolos hanya kalau **keduanya** mengi
 **Hati-hati:** dengan kode ini, request yang ditolak oleh salah satu limiter tetap memakai jatah limiter lainnya. Diukur dengan `PerMinute(5)`: 1 IP mencoba 20 username → lolos 5. 20 IP mencoba 1 username → lolos 5.
 
 ```go
-byIP, err := limiter.Allow(ctx, "login:ip:"+ip, redis_rate.PerMinute(5))
-byUser, err := limiter.Allow(ctx, "login:user:"+username, redis_rate.PerMinute(5))
-allowed := byIP.Allowed > 0 && byUser.Allowed > 0
+byIP, err := limiter.Allow(
+	ctx,
+	"login:ip:"+ip,
+	redis_rate.PerMinute(5),
+)
+byUser, err := limiter.Allow(
+	ctx,
+	"login:user:"+username,
+	redis_rate.PerMinute(5),
+)
+allowed := byIP.Allowed > 0 &&
+	byUser.Allowed > 0
 ```
 
 #### Satu key untuk semua endpoint (jangan)
@@ -763,9 +974,24 @@ Key tanpa nama limit, misalnya `user:42` untuk `/login` dan `/products`.
 **Hati-hati:** diukur: setelah 5 request `/login` dengan `PerMinute(5)` di key `user:42`, request `/products` dengan `PerMinute(100)` di key yang sama **ditolak**. Dengan key `products:user:42`, request itu lolos.
 
 ```go
-limiter.Allow(ctx, "user:42", redis_rate.PerMinute(5))   // /login
-limiter.Allow(ctx, "user:42", redis_rate.PerMinute(100)) // /products → ditolak
-limiter.Allow(ctx, "products:user:42", redis_rate.PerMinute(100)) // lolos
+// /login
+limiter.Allow(
+	ctx,
+	"user:42",
+	redis_rate.PerMinute(5),
+)
+// /products → ditolak
+limiter.Allow(
+	ctx,
+	"user:42",
+	redis_rate.PerMinute(100),
+)
+// lolos
+limiter.Allow(
+	ctx,
+	"products:user:42",
+	redis_rate.PerMinute(100),
+)
 ```
 
 #### Satu key global
@@ -780,7 +1006,11 @@ Satu key untuk semua user, misalnya `sms:global`.
 **Hati-hati:** satu user yang rakus bisa menghabiskan jatah semua orang. Diukur dengan `PerSecond(3)`: 10 user berbeda mengirim sekaligus, yang lolos 3.
 
 ```go
-res, err := limiter.Allow(ctx, "sms:global", redis_rate.PerSecond(3))
+res, err := limiter.Allow(
+	ctx,
+	"sms:global",
+	redis_rate.PerSecond(3),
+)
 // 10 user berbeda sekaligus → 3 lolos
 ```
 
@@ -808,8 +1038,11 @@ res, err := limiter.Allow(ctx, "sms:global", redis_rate.PerSecond(3))
 **Hati-hati:** di belakang proxy, semua user berbagi satu counter. Diukur: setelah user pertama memakai 5 request (`PerMinute(5)`), user kedua lewat proxy yang sama langsung mendapat **429**.
 
 ```go
-host, _, err := net.SplitHostPort(r.RemoteAddr)
-// di belakang proxy: host = 10.0.0.2 untuk semua user
+host, _, err := net.SplitHostPort(
+	r.RemoteAddr,
+)
+// di belakang proxy: host = 10.0.0.2 untuk
+// semua user
 ```
 
 #### X-Forwarded-For paling kiri (jangan)
@@ -824,8 +1057,14 @@ Mengambil IP pertama dari header.
 **Hati-hati:** diukur dengan `PerMinute(5)`: penyerang mengirim 20 request dengan IP palsu acak di bagian kiri header, dan **20 dari 20** lolos.
 
 ```go
-ip := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0])
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7 → ip = 1.2.77.9 (palsu)
+ip := strings.TrimSpace(
+	strings.Split(
+		r.Header.Get("X-Forwarded-For"),
+		",",
+	)[0],
+)
+// X-Forwarded-For: 1.2.77.9, 203.0.113.7 →
+// ip = 1.2.77.9 (palsu)
 ```
 
 #### Paling kanan yang bukan proxy ★
@@ -842,19 +1081,29 @@ Percaya header hanya kalau request datang dari proxy milikmu, lalu baca dari kan
 
 ```go
 func clientIP(r *http.Request) string {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip, _, _ := net.SplitHostPort(
+		r.RemoteAddr,
+	)
 	if !trusted[ip] {
-		return ip // tidak lewat proxy kita: header diabaikan
+		// tidak lewat proxy kita: header
+		// diabaikan
+		return ip
 	}
-	parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	parts := strings.Split(
+		r.Header.Get("X-Forwarded-For"),
+		",",
+	)
 	for i := len(parts) - 1; i >= 0; i-- {
-		if p := strings.TrimSpace(parts[i]); p != "" && !trusted[p] {
+		if p := strings.TrimSpace(parts[i]);
+			p != "" &&
+			!trusted[p] {
 			return p
 		}
 	}
 	return ip
 }
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7 dari 10.0.0.2 → 203.0.113.7
+// X-Forwarded-For: 1.2.77.9, 203.0.113.7
+// dari 10.0.0.2 → 203.0.113.7
 ```
 
 #### Fiber: ProxyHeader saja (jangan)
@@ -869,9 +1118,12 @@ func clientIP(r *http.Request) string {
 **Hati-hati:** diukur di Fiber v2.52: header `1.2.3.4, 203.0.113.7` membuat `c.IP()` = `"1.2.3.4, 203.0.113.7"` (seluruh teks). Header `hello-world` membuat `c.IP()` = `"hello-world"`. Dengan `EnableIPValidation`, `c.IP()` = `1.2.3.4`.
 
 ```go
-app := fiber.New(fiber.Config{ProxyHeader: fiber.HeaderXForwardedFor})
+app := fiber.New(fiber.Config{
+	ProxyHeader: fiber.HeaderXForwardedFor,
+})
 key := "login:ip:" + c.IP()
-// X-Forwarded-For: 1.2.3.4, 203.0.113.7 → c.IP() = "1.2.3.4, 203.0.113.7"
+// X-Forwarded-For: 1.2.3.4, 203.0.113.7 →
+// c.IP() = "1.2.3.4, 203.0.113.7"
 ```
 
 #### Fiber: TrustedProxies + c.IPs() dari kanan ★
@@ -888,9 +1140,9 @@ Gabungkan pengecekan proxy dengan pembacaan dari kanan:
 
 ```go
 app := fiber.New(fiber.Config{
-	ProxyHeader:             fiber.HeaderXForwardedFor,
+	ProxyHeader: fiber.HeaderXForwardedFor,
 	EnableTrustedProxyCheck: true,
-	TrustedProxies:          []string{"10.0.0.2"},
+	TrustedProxies: []string{"10.0.0.2"},
 })
 
 ip := c.Context().RemoteIP().String()
@@ -903,7 +1155,8 @@ if trusted[ip] {
 		}
 	}
 }
-// X-Forwarded-For: 1.2.3.4, 203.0.113.7 → ip = 203.0.113.7
+// X-Forwarded-For: 1.2.3.4, 203.0.113.7 →
+// ip = 203.0.113.7
 ```
 
 </div>
@@ -931,7 +1184,12 @@ Saat ditolak, balas status `429 Too Many Requests` dan header `Retry-After` dala
 
 ```go
 if res.Allowed == 0 {
-	c.Set(fiber.HeaderRetryAfter, strconv.Itoa(int(math.Ceil(res.RetryAfter.Seconds()))))
+	c.Set(
+		fiber.HeaderRetryAfter,
+		strconv.Itoa(int(math.Ceil(
+			res.RetryAfter.Seconds(),
+		))),
+	)
 	return fiber.ErrTooManyRequests
 }
 // #4 → 429, Retry-After: 20
@@ -950,10 +1208,22 @@ Header tambahan supaya client bisa melambat sebelum kena 429:
 **Hati-hati:** header `X-RateLimit-*` bukan standar resmi, dan arti `Reset` berbeda-beda antar API (detik dari sekarang atau waktu Unix). Tulis artinya di dokumentasi API. Diukur dengan `PerMinute(3)`: `Remaining` 2, 1, 0, 0 dan `Reset` 20, 40, 60, 60.
 
 ```go
-c.Set("X-RateLimit-Limit", strconv.Itoa(limit.Burst))
-c.Set("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
-c.Set("X-RateLimit-Reset", strconv.Itoa(int(math.Ceil(res.ResetAfter.Seconds()))))
-// #1: 3, 2, 20 | #2: 3, 1, 40 | #3: 3, 0, 60
+c.Set(
+	"X-RateLimit-Limit",
+	strconv.Itoa(limit.Burst),
+)
+c.Set(
+	"X-RateLimit-Remaining",
+	strconv.Itoa(res.Remaining),
+)
+c.Set(
+	"X-RateLimit-Reset",
+	strconv.Itoa(int(math.Ceil(
+		res.ResetAfter.Seconds(),
+	))),
+)
+// #1: 3, 2, 20 | #2: 3, 1, 40 | #3: 3, 0,
+// 60
 ```
 
 #### Redis error: fail open
@@ -967,9 +1237,14 @@ Kalau `limiter.Allow` mengembalikan error, request diloloskan.
 **Hati-hati:** jangan balas 429 saat Redis error, karena masalahnya ada di server, bukan di client. Diukur: dengan Redis yang tidak bisa dihubungi, request tetap mendapat `200`.
 
 ```go
-res, err := limiter.Allow(c.UserContext(), key, limit)
+res, err := limiter.Allow(
+	c.UserContext(),
+	key,
+	limit,
+)
 if err != nil {
-	return c.Next() // Redis error: loloskan
+	// Redis error: loloskan
+	return c.Next()
 }
 // Redis mati → 200
 ```
@@ -985,9 +1260,14 @@ Kalau `limiter.Allow` mengembalikan error, request ditolak dengan `503 Service U
 **Hati-hati:** pakai `503`, bukan `429`. Diukur: dengan Redis yang tidak bisa dihubungi, request mendapat `503` dengan body `Service Unavailable`.
 
 ```go
-res, err := limiter.Allow(c.UserContext(), key, limit)
+res, err := limiter.Allow(
+	c.UserContext(),
+	key,
+	limit,
+)
 if err != nil {
-	return fiber.ErrServiceUnavailable // 503
+	// 503
+	return fiber.ErrServiceUnavailable
 }
 // Redis mati → 503
 ```
@@ -1005,15 +1285,19 @@ Client Redis untuk limiter diberi timeout pendek, supaya keputusan fail open ata
 **Hati-hati:** dengan default, setiap request tertahan **25,4 detik** saat Redis tidak bisa dihubungi (5 percobaan × 5 detik) sebelum fail open atau fail closed. Diukur: `DialTimeout` 200 ms saja → 1,4 detik. Ditambah `DialerRetries: 1` → **200 ms**.
 
 ```go
-limiterRdb := redis.NewClient(&redis.Options{
-	Addr:          "localhost:6379",
-	DialTimeout:   200 * time.Millisecond,
-	DialerRetries: 1,
-	ReadTimeout:   200 * time.Millisecond,
-	WriteTimeout:  200 * time.Millisecond,
-})
+limiterRdb := redis.NewClient(
+	&redis.Options{
+		Addr: "localhost:6379",
+		DialTimeout: 200 * time.Millisecond,
+		DialerRetries: 1,
+		ReadTimeout: 200 * time.Millisecond,
+		WriteTimeout:
+			200 * time.Millisecond,
+	},
+)
 limiter := redis_rate.NewLimiter(limiterRdb)
-// Redis mati: default 25,4s per request → 200ms
+// Redis mati: default 25,4s per request →
+// 200ms
 ```
 
 </div>
@@ -1041,22 +1325,46 @@ Middleware dibuat sebagai fungsi yang mengembalikan `fiber.Handler`, lalu dipasa
 **Hati-hati:** buat `limiter` sekali saat start, bukan di dalam middleware. Diukur dengan `PerMinute(3)`: 200, 200, 200, lalu 429. Key di Redis: `rate:login:ip:<ip>`.
 
 ```go
-func RateLimit(limiter *redis_rate.Limiter, name string, limit redis_rate.Limit) fiber.Handler {
+func RateLimit(
+	limiter *redis_rate.Limiter,
+	name string,
+	limit redis_rate.Limit,
+) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		res, err := limiter.Allow(c.UserContext(), name+":ip:"+c.IP(), limit)
+		res, err := limiter.Allow(
+			c.UserContext(),
+			name+":ip:"+c.IP(),
+			limit,
+		)
 		if err != nil {
 			return c.Next()
 		}
-		c.Set("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
+		c.Set(
+			"X-RateLimit-Remaining",
+			strconv.Itoa(res.Remaining),
+		)
 		if res.Allowed == 0 {
-			c.Set(fiber.HeaderRetryAfter, strconv.Itoa(int(math.Ceil(res.RetryAfter.Seconds()))))
+			c.Set(
+				fiber.HeaderRetryAfter,
+				strconv.Itoa(int(math.Ceil(
+					res.RetryAfter.Seconds(),
+				))),
+			)
 			return fiber.ErrTooManyRequests
 		}
 		return c.Next()
 	}
 }
 
-app.Post("/login", RateLimit(limiter, "login", redis_rate.PerMinute(5)), loginHandler)
+app.Post(
+	"/login",
+	RateLimit(
+		limiter,
+		"login",
+		redis_rate.PerMinute(5),
+	),
+	loginHandler,
+)
 // 200, 200, 200, 429 dengan PerMinute(3)
 ```
 
@@ -1072,10 +1380,15 @@ Middleware yang sama dipasang sekali dengan `app.Use`:
 **Hati-hati:** diukur dengan `PerMinute(3)`: 2 request ke `/a` + 1 ke `/b` menghabiskan kuota, lalu request kedua ke `/b` **dan** request ke path yang tidak ada mendapat `429`.
 
 ```go
-app.Use(RateLimit(limiter, "global", redis_rate.PerMinute(3)))
+app.Use(RateLimit(
+	limiter,
+	"global",
+	redis_rate.PerMinute(3),
+))
 app.Get("/a", handlerA)
 app.Get("/b", handlerB)
-// /a 200, /a 200, /b 200, /b 429, /tidak-ada 429
+// /a 200, /a 200, /b 200, /b 429,
+// /tidak-ada 429
 ```
 
 #### net/http
@@ -1090,19 +1403,42 @@ Bentuk middleware standar `net/http`: fungsi yang membungkus `http.Handler`.
 **Hati-hati:** di belakang proxy, ganti IP dari `RemoteAddr` dengan fungsi `clientIP` dari bagian sebelumnya. Diukur dengan `PerMinute(2)`: request ke-3 mendapat `429`, `Retry-After: 30`, dan body `Too Many Requests`.
 
 ```go
-func RateLimit(limiter *redis_rate.Limiter, limit redis_rate.Limit, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		res, err := limiter.Allow(r.Context(), "api:ip:"+ip, limit)
+func RateLimit(
+	limiter *redis_rate.Limiter,
+	limit redis_rate.Limit,
+	next http.Handler,
+) http.Handler {
+	return http.HandlerFunc(func(
+		w http.ResponseWriter,
+		r *http.Request,
+	) {
+		ip, _, _ := net.SplitHostPort(
+			r.RemoteAddr,
+		)
+		res, err := limiter.Allow(
+			r.Context(),
+			"api:ip:"+ip,
+			limit,
+		)
 		if err == nil && res.Allowed == 0 {
-			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(res.RetryAfter.Seconds()))))
-			http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+			w.Header().Set(
+				"Retry-After",
+				strconv.Itoa(int(math.Ceil(
+					res.RetryAfter.Seconds(),
+				))),
+			)
+			http.Error(
+				w,
+				"Too Many Requests",
+				http.StatusTooManyRequests,
+			)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
-// PerMinute(2): 200, 200, 429 (Retry-After: 30)
+// PerMinute(2): 200, 200, 429 (Retry-After:
+// 30)
 ```
 
 </div>

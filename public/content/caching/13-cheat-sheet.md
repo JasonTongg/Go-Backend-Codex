@@ -75,11 +75,15 @@ var (
 raw, err := rdb.Get(ctx, key).Bytes()
 switch {
 case err == nil:
-	// hit: raw = {"id":42,"name":"Kopi","price":25000}
+	// hit: raw =
+	// {"id":42,"name":"Kopi","price":25000}
 case errors.Is(err, redis.Nil):
-	// miss: err = redis: nil → ambil dari database
+	// miss: err = redis: nil → ambil dari
+	// database
 default:
-	// Redis bermasalah: err = dial tcp ...: i/o timeout → log, ambil dari database
+	// Redis bermasalah: err = dial tcp ...:
+	// i/o timeout → log, ambil dari
+	// database
 }
 ```
 
@@ -97,7 +101,8 @@ Alur cache-aside ditulis langsung di fungsi yang membaca data.
 
 ```go
 key := productKey(id)
-if raw, err := rdb.Get(ctx, key).Bytes(); err == nil {
+if raw, err := rdb.Get(ctx, key).Bytes();
+	err == nil {
 	var p Product
 	if json.Unmarshal(raw, &p) == nil {
 		return &p, nil // HIT
@@ -105,10 +110,16 @@ if raw, err := rdb.Get(ctx, key).Bytes(); err == nil {
 }
 p, err := findProduct(ctx, id)
 if err != nil {
-	return nil, err // error database tidak di-cache
+	// error database tidak di-cache
+	return nil, err
 }
 b, _ := json.Marshal(p)
-rdb.Set(ctx, key, b, withJitter(30*time.Minute))
+rdb.Set(
+	ctx,
+	key,
+	b,
+	withJitter(30*time.Minute),
+)
 return p, nil
 ```
 
@@ -126,11 +137,20 @@ Alur cek, load, dan simpan dibungkus dalam **satu fungsi generic**. Pemanggil cu
 **Hati-hati:** helper dasar ini belum tahan stampede. Saat key kosong, 500 request bersamaan menghasilkan 500 query. Tambahkan singleflight (lihat bagian Stampede).
 
 ```go
-p, err := GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
-	func(ctx context.Context) (*Product, error) {
-		return findProduct(ctx, id) // hanya dipanggil saat miss
-	})
-// 3 panggilan berturut-turut → findProduct jalan 1 kali
+p, err := GetOrLoad(
+	ctx,
+	rdb,
+	productKey(id),
+	30*time.Minute,
+	func(
+		ctx context.Context,
+	) (*Product, error) {
+		// hanya dipanggil saat miss
+		return findProduct(ctx, id)
+	},
+)
+// 3 panggilan berturut-turut → findProduct
+// jalan 1 kali
 ```
 
 #### Library go-redis/cache (Once)
@@ -147,7 +167,10 @@ p, err := GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
 **Hati-hati:** `Once` memakai `Ctx` milik request pertama. Uji: request pertama dibatalkan, 100 dari 100 request gagal. Dengan `context.WithoutCancel` + timeout, 100 dari 100 berhasil. Library ini tidak punya rilis baru sejak v9.0.0 (2023).
 
 ```go
-mycache := cache.New(&cache.Options{Redis: rdb}) // sekali saat start
+// sekali saat start
+mycache := cache.New(&cache.Options{
+	Redis: rdb,
+})
 
 var p Product
 err := mycache.Once(&cache.Item{
@@ -156,7 +179,8 @@ err := mycache.Once(&cache.Item{
 	Value: &p, // hasil diisi ke sini
 	TTL:   30 * time.Minute,
 	Do: func(*cache.Item) (any, error) {
-		return findProduct(ctx, id) // hanya saat miss
+		// hanya saat miss
+		return findProduct(ctx, id)
 	},
 })
 // 100 request bersamaan → Do jalan 1 kali
@@ -175,11 +199,16 @@ Versi ini mengembalikan error ke user kalau Redis bermasalah. Ini *fail closed*.
 
 ```go
 raw, err := rdb.Get(ctx, key).Bytes()
-if err != nil && !errors.Is(err, redis.Nil) {
-	return nil, err // SALAH untuk cache: Redis mati → HTTP 500
+if err != nil &&
+	!errors.Is(err, redis.Nil) {
+	// SALAH untuk cache: Redis mati → HTTP
+	// 500
+	return nil, err
 }
-// Redis mati: versi ini err = dial tcp ...: i/o timeout
-// GetOrLoad (fail open) tetap mengembalikan produk dari database
+// Redis mati: versi ini err = dial tcp ...:
+// i/o timeout
+// GetOrLoad (fail open) tetap mengembalikan
+// produk dari database
 ```
 
 #### Timeout pendek di client ★
@@ -197,15 +226,16 @@ Opsi ini membuat client cepat menyerah kalau Redis bermasalah, supaya request se
 
 ```go
 rdb := redis.NewClient(&redis.Options{
-	Addr:                  addr,
-	DialTimeout:           200 * time.Millisecond,
-	DialerRetries:         1,
-	ReadTimeout:           200 * time.Millisecond,
-	WriteTimeout:          200 * time.Millisecond,
-	MaxRetries:            -1,
+	Addr: addr,
+	DialTimeout: 200 * time.Millisecond,
+	DialerRetries: 1,
+	ReadTimeout: 200 * time.Millisecond,
+	WriteTimeout: 200 * time.Millisecond,
+	MaxRetries: -1,
 	ContextTimeoutEnabled: true,
 })
-// Redis tidak menjawab: bawaan 25,4 detik per Get, dengan setting ini 200 ms
+// Redis tidak menjawab: bawaan 25,4 detik
+// per Get, dengan setting ini 200 ms
 ```
 
 </div>
@@ -233,11 +263,16 @@ Ubah database dulu, lalu **hapus** key-nya. Baca berikutnya miss, lalu memuat ni
 **Hati-hati:** baca pertama setelah tulis selalu miss. Hasil uji: 1 load tambahan setelah setiap perubahan.
 
 ```go
-if err := saveProduct(ctx, p); err != nil { // UPDATE + commit
+// UPDATE + commit
+if err := saveProduct(ctx, p); err != nil {
 	return err
 }
-if err := rdb.Del(ctx, productKey(p.ID)).Err(); err != nil {
-	log.Printf("cache del: %v", err) // jangan gagalkan: TTL yang memperbaiki
+if err := rdb.Del(
+	ctx,
+	productKey(p.ID),
+).Err(); err != nil {
+	// jangan gagalkan: TTL yang memperbaiki
+	log.Printf("cache del: %v", err)
 }
 // baca berikutnya: miss → load harga baru
 ```
@@ -258,8 +293,14 @@ if err := saveProduct(ctx, p); err != nil {
 	return err
 }
 b, _ := json.Marshal(p)
-rdb.Set(ctx, productKey(p.ID), b, withJitter(15*time.Minute))
-// baca berikutnya: hit harga baru, tanpa load
+rdb.Set(
+	ctx,
+	productKey(p.ID),
+	b,
+	withJitter(15*time.Minute),
+)
+// baca berikutnya: hit harga baru, tanpa
+// load
 ```
 
 #### Write-behind
@@ -276,13 +317,23 @@ Tulis ke Redis sekarang, salin ke database **nanti** secara berkelompok.
 **Hati-hati:** angka yang belum disalin hilang kalau Redis kehilangan datanya (crash tanpa persistence). Jangan untuk uang atau stok.
 
 ```go
-rdb.Incr(ctx, "views:article:42") // setiap view: tanpa database
+// setiap view: tanpa database
+rdb.Incr(ctx, "views:article:42")
 
 // worker, setiap menit:
-n, err := rdb.GetDel(ctx, "views:article:42").Int64()
+n, err := rdb.GetDel(
+	ctx,
+	"views:article:42",
+).Int64()
 if err == nil && n > 0 {
-	if err := addViews(ctx, 42, n); err != nil {
-		rdb.IncrBy(ctx, "views:article:42", n) // kembalikan, coba lagi nanti
+	if err := addViews(ctx, 42, n);
+		err != nil {
+		// kembalikan, coba lagi nanti
+		rdb.IncrBy(
+			ctx,
+			"views:article:42",
+			n,
+		)
 	}
 }
 // 1000 Incr bersamaan → n = 1000
@@ -300,9 +351,12 @@ Tulis ke database saja. Cache tidak disentuh, dan nilai lama hilang sendiri saat
 **Hati-hati:** data basi paling lama sepanjang TTL. Jangan untuk data yang user harapkan langsung berubah.
 
 ```go
-err := saveProduct(ctx, p) // tulis database saja, cache tidak disentuh
-// baca berikutnya: nilai lama sampai TTL habis
-// uji TTL 1 detik: langsung 35000 (lama), setelah 1,1 detik 40000
+// tulis database saja, cache tidak disentuh
+err := saveProduct(ctx, p)
+// baca berikutnya: nilai lama sampai TTL
+// habis
+// uji TTL 1 detik: langsung 35000 (lama),
+// setelah 1,1 detik 40000
 ```
 
 </div>
@@ -330,11 +384,13 @@ Urutan yang aman: **UPDATE + commit**, baru hapus key.
 **Hati-hati:** sisa 0,3% itu hanya hilang saat TTL habis. Kalau data tidak boleh basi sama sekali, tambahkan delayed double delete.
 
 ```go
-err := saveProduct(ctx, p) // 1. UPDATE + commit dulu
+// 1. UPDATE + commit dulu
+err := saveProduct(ctx, p)
 if err == nil {
 	rdb.Del(ctx, key) // 2. baru hapus
 }
-// uji 2000 kali acak: cache basi 7 kali (0,3%)
+// uji 2000 kali acak: cache basi 7 kali
+// (0,3%)
 ```
 
 #### Del dulu, lalu database (salah)
@@ -350,8 +406,10 @@ Key dihapus **sebelum** database diubah.
 **Hati-hati:** kesalahan yang sama terjadi kalau `Del` dipanggil di dalam transaction sebelum commit.
 
 ```go
-rdb.Del(ctx, key)          // SALAH: dihapus dulu
-err := saveProduct(ctx, p) // pembaca sempat memuat nilai lama
+// SALAH: dihapus dulu
+rdb.Del(ctx, key)
+// pembaca sempat memuat nilai lama
+err := saveProduct(ctx, p)
 // uji 2000 kali acak: cache basi 68,7%
 ```
 
@@ -371,7 +429,9 @@ Setelah database diubah, nilai baru di-`Set` ke cache.
 err := saveProduct(ctx, p)
 if err == nil {
 	b, _ := json.Marshal(p)
-	rdb.Set(ctx, key, b, 15*time.Minute) // penulis lambat bisa menimpa nilai baru
+	// penulis lambat bisa menimpa nilai
+	// baru
+	rdb.Set(ctx, key, b, 15*time.Minute)
 }
 // uji 2000 kali acak: cache basi 28,8%
 ```
@@ -394,7 +454,9 @@ err := saveProduct(ctx, p)
 if err == nil {
 	rdb.Del(ctx, key)
 	time.AfterFunc(time.Second, func() {
-		rdb.Del(context.Background(), key) // bersihkan nilai lama dari pembaca lambat
+		// bersihkan nilai lama dari pembaca
+		// lambat
+		rdb.Del(context.Background(), key)
 	})
 }
 // uji 2000 kali acak: cache basi 0 kali
@@ -425,8 +487,10 @@ Format `<app>:<entity>:<versi>:<id>`, dari umum ke khusus.
 **Hati-hati:** lupa menaikkan versi saat struct berubah berarti setiap hit gagal decode sampai TTL habis.
 
 ```go
-key := productKey(42) // "shop:product:v1:42"
-// struct berubah → ganti ke "shop:product:v2:42"
+// "shop:product:v1:42"
+key := productKey(42)
+// struct berubah → ganti ke
+// "shop:product:v2:42"
 ```
 
 #### Data per user ★
@@ -441,8 +505,12 @@ Kalau hasilnya tergantung **siapa** yang meminta, ID user (atau tenant) wajib ad
 **Hati-hati:** ini bukan sekadar data basi, tapi **kebocoran data**. Periksa setiap key yang menyimpan data pribadi.
 
 ```go
-key := fmt.Sprintf("shop:cart:v1:user=%d", userID)
-// tanpa user=...: keranjang user 1 ("kopi") tampil juga ke user 2
+key := fmt.Sprintf(
+	"shop:cart:v1:user=%d",
+	userID,
+)
+// tanpa user=...: keranjang user 1 ("kopi")
+// tampil juga ke user 2
 ```
 
 #### Daftar dengan parameter
@@ -457,7 +525,12 @@ Semua input yang mengubah hasil ikut masuk ke key.
 **Hati-hati:** parameter yang lupa dimasukkan membuat halaman 2 dan 3 berbagi cache yang sama. Untuk daftar, invalidasinya pakai counter versi (lihat bagian berikutnya).
 
 ```go
-key := fmt.Sprintf("shop:products:list:v1:cat=%d:page=%d:sort=%s", catID, page, sortBy)
+key := fmt.Sprintf(
+	"shop:products:list:v1:cat=%d:page=%d:sort=%s",
+	catID,
+	page,
+	sortBy,
+)
 // "shop:products:list:v1:cat=5:page=2:sort=price"
 ```
 
@@ -475,11 +548,15 @@ Untuk pencarian dengan banyak filter, rapikan dulu parameternya, lalu ubah jadi 
 **Hati-hati:** key hash tidak bisa dibaca manusia dan tidak bisa dihapus per filter. Hapus grupnya dengan counter versi atau TTL pendek.
 
 ```go
-sort.Strings(f.Tags) // ["b","a"] dan ["a","b"] = pencarian yang sama
+// ["b","a"] dan ["a","b"] = pencarian yang
+// sama
+sort.Strings(f.Tags)
 b, _ := json.Marshal(f)
 sum := sha256.Sum256(b)
-key := "shop:products:search:v1:" + hex.EncodeToString(sum[:8])
-// tag diurutkan: key sama; tanpa sort.Strings: key beda
+key := "shop:products:search:v1:" +
+	hex.EncodeToString(sum[:8])
+// tag diurutkan: key sama; tanpa
+// sort.Strings: key beda
 ```
 
 </div>
@@ -506,7 +583,11 @@ key := "shop:products:search:v1:" + hex.EncodeToString(sum[:8])
 **Hati-hati:** di Redis Cluster, `Del` dengan key di slot berbeda ditolak (`CROSSSLOT`). Pakai pipeline, satu `Del` per key.
 
 ```go
-n, err := rdb.Del(ctx, productKey(42), "shop:categories:v1").Result()
+n, err := rdb.Del(
+	ctx,
+	productKey(42),
+	"shop:categories:v1",
+).Result()
 // n = jumlah key yang benar-benar terhapus
 ```
 
@@ -523,10 +604,20 @@ Simpan satu angka versi untuk grup, dan masukkan angka itu ke setiap key di grup
 **Hati-hati:** ada satu `Get` tambahan setiap baca. Gabungkan dengan `MGet` atau pipeline, atau simpan versinya di memori beberapa detik. Key lama wajib punya TTL, karena tidak pernah dihapus manual.
 
 ```go
-ver, _ := rdb.Get(ctx, "shop:products:ver").Int64() // 0 kalau belum ada
-key := fmt.Sprintf("shop:products:list:v1:%d:cat=%d:page=%d", ver, catID, page)
+// 0 kalau belum ada
+ver, _ := rdb.Get(
+	ctx,
+	"shop:products:ver",
+).Int64()
+key := fmt.Sprintf(
+	"shop:products:list:v1:%d:cat=%d:page=%d",
+	ver,
+	catID,
+	page,
+)
 
-// produk berubah: semua daftar produk usang dengan satu perintah
+// produk berubah: semua daftar produk usang
+// dengan satu perintah
 rdb.Incr(ctx, "shop:products:ver")
 ```
 
@@ -543,7 +634,12 @@ Cari key dengan pola sedikit demi sedikit, lalu hapus per batch.
 **Hati-hati:** SCAN di 300.000 key butuh 445 ms, jauh lebih lama daripada counter versi. Jangan dipakai di setiap tulis.
 
 ```go
-iter := rdb.Scan(ctx, 0, "shop:product:v1:*", 500).Iterator()
+iter := rdb.Scan(
+	ctx,
+	0,
+	"shop:product:v1:*",
+	500,
+).Iterator()
 batch := make([]string, 0, 500)
 for iter.Next(ctx) {
 	batch = append(batch, iter.Val())
@@ -570,8 +666,12 @@ if len(batch) > 0 {
 **Hati-hati:** di production dengan jutaan key, Redis bisa berhenti merespons beberapa detik.
 
 ```go
-keys := rdb.Keys(ctx, "shop:product:v1:*").Val()
-// 300.000 key: 165 ms, client lain ikut menunggu 89 ms
+keys := rdb.Keys(
+	ctx,
+	"shop:product:v1:*",
+).Val()
+// 300.000 key: 165 ms, client lain ikut
+// menunggu 89 ms
 ```
 
 </div>
@@ -599,7 +699,8 @@ Setiap key hidup persis sepanjang TTL sejak ditulis.
 
 ```go
 rdb.Set(ctx, key, b, 30*time.Minute)
-// 1000 key ditulis bersamaan → kadaluarsa di detik yang sama
+// 1000 key ditulis bersamaan → kadaluarsa
+// di detik yang sama
 ```
 
 #### TTL + jitter ★
@@ -614,8 +715,14 @@ Tambahkan 0–10% acak ke TTL dengan `withJitter`.
 **Hati-hati:** jitter harus ada di **semua** tempat yang menulis cache, termasuk warm-up dan write-through.
 
 ```go
-rdb.Set(ctx, key, b, withJitter(30*time.Minute))
-// 1000 key → kadaluarsa tersebar antara 30 dan 33 menit
+rdb.Set(
+	ctx,
+	key,
+	b,
+	withJitter(30*time.Minute),
+)
+// 1000 key → kadaluarsa tersebar antara 30
+// dan 33 menit
 ```
 
 #### Tanpa TTL (jangan)
@@ -648,8 +755,13 @@ rdb.Set(ctx, key, b, 0)
 **Hati-hati:** jangan untuk cache data. Key yang populer terus diperpanjang dan tidak pernah dimuat ulang, jadi invalidasi yang terlewat tidak pernah terperbaiki.
 
 ```go
-val, err := rdb.GetEx(ctx, sessionKey, 30*time.Minute).Result()
-// setiap baca: hitungan 30 menit mulai lagi dari nol
+val, err := rdb.GetEx(
+	ctx,
+	sessionKey,
+	30*time.Minute,
+).Result()
+// setiap baca: hitungan 30 menit mulai lagi
+// dari nol
 ```
 
 </div>
@@ -676,9 +788,19 @@ Cache-aside biasa (`GetOrLoad`) tanpa tambahan apa pun.
 **Hati-hati:** database melambat, query makin lama, request makin menumpuk.
 
 ```go
-p, err := GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
-	func(ctx context.Context) (*Product, error) { return findProduct(ctx, id) })
-// 500 request bersamaan saat key kosong → 500 query
+p, err := GetOrLoad(
+	ctx,
+	rdb,
+	productKey(id),
+	30*time.Minute,
+	func(
+		ctx context.Context,
+	) (*Product, error) {
+		return findProduct(ctx, id)
+	},
+)
+// 500 request bersamaan saat key kosong →
+// 500 query
 ```
 
 #### singleflight ★
@@ -695,12 +817,25 @@ p, err := GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
 **Hati-hati:** fungsi di dalam `Do` memakai `ctx` pemanggil pertama. Pakai `WithoutCancel` (kartu berikutnya).
 
 ```go
-var group singleflight.Group // sekali, di luar fungsi
+// sekali, di luar fungsi
+var group singleflight.Group
 
-v, err, _ := group.Do(productKey(id), func() (any, error) {
-	return GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
-		func(ctx context.Context) (*Product, error) { return findProduct(ctx, id) })
-})
+v, err, _ := group.Do(
+	productKey(id),
+	func() (any, error) {
+		return GetOrLoad(
+			ctx,
+			rdb,
+			productKey(id),
+			30*time.Minute,
+			func(
+				ctx context.Context,
+			) (*Product, error) {
+				return findProduct(ctx, id)
+			},
+		)
+	},
+)
 // 500 request bersamaan → 1 query
 ```
 
@@ -718,16 +853,25 @@ Load memakai `ctx` yang tidak ikut batal walaupun request pertama dibatalkan, ta
 **Hati-hati:** request yang sudah dibatalkan tetap menunggu sampai load selesai (paling lama 5 detik).
 
 ```go
-v, err, _ := group.Do(productKey(id), func() (any, error) {
-	loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	return findProduct(loadCtx, id)
-})
+v, err, _ := group.Do(
+	productKey(id),
+	func() (any, error) {
+		loadCtx, cancel :=
+			context.WithTimeout(
+				context.WithoutCancel(ctx),
+				5*time.Second,
+			)
+		defer cancel()
+		return findProduct(loadCtx, id)
+	},
+)
 if err != nil {
 	return nil, err // v = nil saat error
 }
 return v.(*Product), nil
-// request pertama batal: dengan WithoutCancel 500 berhasil, tanpa 500 gagal
+// request pertama batal: dengan
+// WithoutCancel 500 berhasil, tanpa 500
+// gagal
 ```
 
 #### Lock SET NX (antar instance)
@@ -744,14 +888,27 @@ Lock di Redis yang berlaku untuk **semua** instance. Hanya pemegang lock yang me
 **Hati-hati:** banyak hal bisa salah: lock kadaluarsa saat load masih jalan, menghapus lock milik proses lain, berapa lama menunggu, dan Redis error (harus langsung ke database).
 
 ```go
-gotLock, err := rdb.SetNX(ctx, "lock:"+key, token, 10*time.Second).Result()
+gotLock, err := rdb.SetNX(
+	ctx,
+	"lock:"+key,
+	token,
+	10*time.Second,
+).Result()
 if err == nil && gotLock {
-	defer unlockScript.Run(context.Background(), rdb, []string{"lock:" + key}, token)
-	// cek cache sekali lagi, lalu load dari database dan Set
+	defer unlockScript.Run(
+		context.Background(),
+		rdb,
+		[]string{"lock:" + key},
+		token,
+	)
+	// cek cache sekali lagi, lalu load dari
+	// database dan Set
 } else {
-	time.Sleep(50 * time.Millisecond) // lalu baca cache lagi
+	// lalu baca cache lagi
+	time.Sleep(50 * time.Millisecond)
 }
-// 10 client × 50 request → 1 query, tunggu paling lama 240 ms
+// 10 client × 50 request → 1 query, tunggu
+// paling lama 240 ms
 ```
 
 #### Refresh-ahead
@@ -767,12 +924,21 @@ Key panas dimuat ulang di background **sebelum** kadaluarsa, jadi user tidak per
 **Hati-hati:** hanya jalan kalau ada yang membaca saat sisa umurnya tinggal sedikit. Kalau tidak ada, key tetap kadaluarsa, jadi tetap pasang singleflight.
 
 ```go
-if sisa := rdb.PTTL(ctx, key).Val(); sisa > 0 && sisa < ttl/10 {
-	if ok, _ := rdb.SetNX(ctx, "refresh:"+key, 1, 30*time.Second).Result(); ok {
-		go refresh(key) // user tidak menunggu
+if sisa := rdb.PTTL(ctx, key).Val();
+	sisa > 0 &&
+	sisa < ttl/10 {
+	if ok, _ := rdb.SetNX(
+		ctx,
+		"refresh:"+key,
+		1,
+		30*time.Second,
+	).Result(); ok {
+		// user tidak menunggu
+		go refresh(key)
 	}
 }
-// 100 pembaca dekat kadaluarsa → semua langsung dilayani, refresh 1 kali
+// 100 pembaca dekat kadaluarsa → semua
+// langsung dilayani, refresh 1 kali
 ```
 
 #### Refresh probabilistik (XFetch)
@@ -789,10 +955,15 @@ Setiap pembaca punya peluang kecil untuk me-refresh lebih awal, dan peluangnya m
 
 ```go
 sisa := rdb.PTTL(ctx, key).Val()
-if float64(sisa) < -float64(delta)*beta*math.Log(rand.Float64()) {
-	go refresh(key) // makin dekat kadaluarsa, makin besar peluangnya
+if float64(sisa) < -float64(
+	delta,
+)*beta*math.Log(rand.Float64()) {
+	// makin dekat kadaluarsa, makin besar
+	// peluangnya
+	go refresh(key)
 }
-// delta 100 ms: sisa 1 s → 0,006%, 300 ms → 5%, 100 ms → 37%, 10 ms → 90%
+// delta 100 ms: sisa 1 s → 0,006%, 300 ms →
+// 5%, 100 ms → 37%, 10 ms → 90%
 ```
 
 </div>
@@ -821,15 +992,26 @@ Jawaban "tidak ada" juga disimpan, dengan penanda khusus dan TTL pendek.
 **Hati-hati:** produk yang baru dibuat tetap "tidak ditemukan" selama penandanya ada. Uji: produk 999 dibuat, masih `produk tidak ditemukan`, setelah `Del` langsung terlihat. Jadi hapus key-nya saat create.
 
 ```go
-raw, err := rdb.Get(ctx, productKey(id)).Result()
+raw, err := rdb.Get(
+	ctx,
+	productKey(id),
+).Result()
 if err == nil && raw == "__notfound__" {
-	return nil, ErrNotFound // database tidak disentuh
+	// database tidak disentuh
+	return nil, ErrNotFound
 }
 p, err := findProduct(ctx, id)
 if errors.Is(err, ErrNotFound) {
-	rdb.Set(ctx, productKey(id), "__notfound__", time.Minute) // TTL pendek
+	// TTL pendek
+	rdb.Set(
+		ctx,
+		productKey(id),
+		"__notfound__",
+		time.Minute,
+	)
 }
-// 100 request ID yang tidak ada: tanpa penanda 100 query, dengan penanda 1
+// 100 request ID yang tidak ada: tanpa
+// penanda 100 query, dengan penanda 1
 ```
 
 #### Validasi input ★
@@ -845,7 +1027,8 @@ Tolak ID yang formatnya pasti salah **sebelum** menyentuh Redis atau database.
 
 ```go
 if id <= 0 {
-	return nil, ErrNotFound // tanpa Redis, tanpa database
+	// tanpa Redis, tanpa database
+	return nil, ErrNotFound
 }
 // 100 request ID -1 → 0 query
 ```
@@ -863,10 +1046,17 @@ Struktur data hemat memori yang menjawab "pasti tidak ada" atau "mungkin ada".
 **Hati-hati:** di Redis 7.0 biasa, perintahnya tidak ada: `ERR unknown command 'BF.ADD'`. Bloom filter tidak bisa menghapus ID, dan sesekali menjawab "mungkin ada" untuk ID yang tidak ada.
 
 ```go
-rdb.BFAdd(ctx, "shop:product:ids", id) // saat produk dibuat
-ada, err := rdb.BFExists(ctx, "shop:product:ids", id).Result()
-// ada = false → pasti tidak ada, tolak tanpa database
-// Redis 7.0 tanpa modul: err = ERR unknown command 'BF.ADD'
+// saat produk dibuat
+rdb.BFAdd(ctx, "shop:product:ids", id)
+ada, err := rdb.BFExists(
+	ctx,
+	"shop:product:ids",
+	id,
+).Result()
+// ada = false → pasti tidak ada, tolak
+// tanpa database
+// Redis 7.0 tanpa modul: err = ERR unknown
+// command 'BF.ADD'
 ```
 
 #### Warm-up bertahap
@@ -883,14 +1073,23 @@ Isi cache sebelum user datang, tapi dengan **kecepatan terbatas**.
 **Hati-hati:** tanpa jitter, warm-up justru menciptakan avalanche 30 menit kemudian. Jalankan di goroutine supaya server tidak tertunda.
 
 ```go
-jeda := time.Second / time.Duration(perDetik)
+jeda := time.Second / time.Duration(
+	perDetik,
+)
 for _, id := range ids {
 	time.Sleep(jeda)
-	if b, err := loadJSON(ctx, id); err == nil {
-		rdb.Set(ctx, productKey(id), b, withJitter(30*time.Minute))
+	if b, err := loadJSON(ctx, id);
+		err == nil {
+		rdb.Set(
+			ctx,
+			productKey(id),
+			b,
+			withJitter(30*time.Minute),
+		)
 	}
 }
-// 20 ID, 10 per detik → selesai dalam 2 detik
+// 20 ID, 10 per detik → selesai dalam 2
+// detik
 ```
 
 #### Antrean database
@@ -906,11 +1105,15 @@ Channel berkapasitas N membatasi berapa load yang boleh ke database bersamaan.
 **Hati-hati:** pilih angka di bawah batas koneksi database (`SetMaxOpenConns`). Request yang antre jadi lebih lambat, jadi tetap pasang timeout.
 
 ```go
-dbSlots := make(chan struct{}, 20) // sekali, di level package
+// sekali, di level package
+dbSlots := make(chan struct{}, 20)
 
-dbSlots <- struct{}{}        // masuk antrean
-defer func() { <-dbSlots }() // keluar setelah selesai
-// 100 load × 100 ms → paling banyak 20 bersamaan, selesai 500 ms
+// masuk antrean
+dbSlots <- struct{}{}
+// keluar setelah selesai
+defer func() { <-dbSlots }()
+// 100 load × 100 ms → paling banyak 20
+// bersamaan, selesai 500 ms
 ```
 
 </div>
@@ -942,11 +1145,14 @@ Cek memori lokal dulu, lalu Redis, lalu database.
 if v, ok := local.Get(key); ok {
 	return v, nil // hit L1: tanpa jaringan
 }
-if v, err := rdb.Get(ctx, key).Bytes(); err == nil {
-	local.Set(key, v, 30*time.Second) // TTL L1 pendek
+if v, err := rdb.Get(ctx, key).Bytes();
+	err == nil {
+	// TTL L1 pendek
+	local.Set(key, v, 30*time.Second)
 	return v, nil
 }
-// 10 goroutine × 1000 baca → 10 GET ke Redis
+// 10 goroutine × 1000 baca → 10 GET ke
+// Redis
 ```
 
 #### Invalidasi L1 lewat Pub/Sub ★
@@ -962,17 +1168,22 @@ if v, err := rdb.Get(ctx, key).Bytes(); err == nil {
 **Hati-hati:** Pub/Sub tidak menyimpan pesan. Instance yang sedang reconnect melewatkan pesannya, jadi L1 tetap butuh TTL pendek.
 
 ```go
-// instance yang mengubah data, setelah commit
+// instance yang mengubah data, setelah
+// commit
 rdb.Del(ctx, key)
 rdb.Publish(ctx, "cache:invalidate", key)
 
 // setiap instance, sekali saat start
 go func() {
-	for msg := range rdb.Subscribe(ctx, "cache:invalidate").Channel() {
+	for msg := range rdb.Subscribe(
+		ctx,
+		"cache:invalidate",
+	).Channel() {
 		local.Delete(msg.Payload)
 	}
 }()
-// instance lain bersih 0,6 ms setelah Publish
+// instance lain bersih 0,6 ms setelah
+// Publish
 ```
 
 #### go-redis/cache dengan LocalCache
@@ -990,10 +1201,14 @@ go func() {
 ```go
 mycache := cache.New(&cache.Options{
 	Redis:      rdb,
-	LocalCache: cache.NewTinyLFU(1000, time.Minute),
+	LocalCache: cache.NewTinyLFU(
+		1000,
+		time.Minute,
+	),
 })
 // 1000 kali Once → 1 GET ke Redis
-// Delete di instance A tidak menghapus memori instance B
+// Delete di instance A tidak menghapus
+// memori instance B
 ```
 
 #### Salinan key panas
@@ -1009,7 +1224,10 @@ Nilai yang sama disimpan di beberapa key (`home:v1#0` … `home:v1#7`), dan seti
 
 ```go
 i := rand.IntN(copies) // 0–7
-v, err := rdb.Get(ctx, copyKey(key, i)).Bytes()
+v, err := rdb.Get(
+	ctx,
+	copyKey(key, i),
+).Bytes()
 // 8000 baca → tiap salinan 975–1022 kali
 ```
 
@@ -1040,8 +1258,14 @@ Struct diubah ke JSON dengan `json.Marshal`, lalu disimpan sebagai String.
 
 ```go
 b, _ := json.Marshal(p)
-rdb.Set(ctx, key, b, withJitter(30*time.Minute))
-// {"id":42,"name":"Kopi Susu Gula Aren","price":25000} = 52 byte
+rdb.Set(
+	ctx,
+	key,
+	b,
+	withJitter(30*time.Minute),
+)
+// {"id":42,"name":"Kopi Susu Gula
+// Aren","price":25000} = 52 byte
 ```
 
 #### JSON siap kirim
@@ -1056,9 +1280,13 @@ Response API final disimpan apa adanya. Saat hit, byte-nya langsung dikirim tanp
 **Hati-hati:** terikat ke satu format API. Kalau response berubah, naikkan versi key.
 
 ```go
-cached, err := rdb.Get(ctx, "shop:categories:v1").Bytes()
+cached, err := rdb.Get(
+	ctx,
+	"shop:categories:v1",
+).Bytes()
 if err == nil {
-	return cached, nil // langsung dikirim, tanpa decode
+	// langsung dikirim, tanpa decode
+	return cached, nil
 }
 ```
 
@@ -1075,9 +1303,20 @@ Setiap field disimpan sebagai field Hash, jadi bisa dibaca atau diubah satu per 
 **Hati-hati:** `HSet` dengan struct tanpa tag `redis` gagal (`ERR wrong number of arguments for 'hset' command`). Field harus datar, dan TTL berlaku untuk seluruh key (`Expire`), bukan per field.
 
 ```go
-rdb.HSet(ctx, key, "id", 42, "name", "Kopi", "price", 25000)
-rdb.Expire(ctx, key, 30*time.Minute) // TTL untuk seluruh Hash
-rdb.HIncrBy(ctx, key, "price", 1000) // 26000
+rdb.HSet(
+	ctx,
+	key,
+	"id",
+	42,
+	"name",
+	"Kopi",
+	"price",
+	25000,
+)
+// TTL untuk seluruh Hash
+rdb.Expire(ctx, key, 30*time.Minute)
+// 26000
+rdb.HIncrBy(ctx, key, "price", 1000)
 ```
 
 #### msgpack
@@ -1097,7 +1336,8 @@ var buf bytes.Buffer
 enc := msgpack.NewEncoder(&buf)
 enc.UseCompactInts(true)
 err := enc.Encode(p)
-// JSON 52 byte, msgpack bawaan 53 byte, compact 39 byte
+// JSON 52 byte, msgpack bawaan 53 byte,
+// compact 39 byte
 ```
 
 </div>
@@ -1124,8 +1364,13 @@ Kalau memori penuh, Redis **menolak** semua tulis baru dengan error OOM.
 **Hati-hati:** untuk cache ini salah. Cache penuh membuat aplikasi error, padahal data cache boleh dibuang kapan saja.
 
 ```go
-rdb.ConfigSet(ctx, "maxmemory-policy", "noeviction")
-// Set gagal di key ke-3054: OOM command not allowed ...
+rdb.ConfigSet(
+	ctx,
+	"maxmemory-policy",
+	"noeviction",
+)
+// Set gagal di key ke-3054: OOM command not
+// allowed ...
 ```
 
 #### allkeys-lru
@@ -1141,8 +1386,13 @@ Saat penuh, Redis membuang key yang **paling lama tidak dipakai**, dari semua ke
 
 ```go
 rdb.ConfigSet(ctx, "maxmemory", "2gb")
-rdb.ConfigSet(ctx, "maxmemory-policy", "allkeys-lru")
-// 200 key panas + 10.000 key sekali lewat → key panas tersisa 2/200
+rdb.ConfigSet(
+	ctx,
+	"maxmemory-policy",
+	"allkeys-lru",
+)
+// 200 key panas + 10.000 key sekali lewat →
+// key panas tersisa 2/200
 ```
 
 #### allkeys-lfu ★
@@ -1158,8 +1408,13 @@ Saat penuh, Redis membuang key yang **paling jarang dipakai**, dari semua key.
 
 ```go
 rdb.ConfigSet(ctx, "maxmemory", "2gb")
-rdb.ConfigSet(ctx, "maxmemory-policy", "allkeys-lfu")
-// 200 key panas + 10.000 key sekali lewat → key panas tersisa 200/200
+rdb.ConfigSet(
+	ctx,
+	"maxmemory-policy",
+	"allkeys-lfu",
+)
+// 200 key panas + 10.000 key sekali lewat →
+// key panas tersisa 200/200
 ```
 
 #### volatile-lru
@@ -1175,9 +1430,15 @@ Saat penuh, Redis hanya membuang key yang **punya TTL**. Key tanpa TTL tidak per
 **Hati-hati:** **semua** key cache wajib punya TTL, dan key permanen tidak boleh punya TTL. Lebih baik lagi: Redis terpisah untuk cache.
 
 ```go
-rdb.ConfigSet(ctx, "maxmemory-policy", "volatile-lru")
-// session tanpa TTL: 1000/1000 tersisa (allkeys-lru: 0/1000)
-// cache tanpa TTL: Set gagal di key ke-3150 (OOM)
+rdb.ConfigSet(
+	ctx,
+	"maxmemory-policy",
+	"volatile-lru",
+)
+// session tanpa TTL: 1000/1000 tersisa
+// (allkeys-lru: 0/1000)
+// cache tanpa TTL: Set gagal di key ke-3150
+// (OOM)
 ```
 
 </div>

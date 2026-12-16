@@ -85,7 +85,8 @@ Functions called directly on the package (`viper.GetString`, `viper.SetDefault`)
 ```go
 viper.SetConfigFile("config.yaml")
 err := viper.ReadInConfig()
-name := viper.GetString("app.name") // toko-api
+// toko-api
+name := viper.GetString("app.name")
 ```
 
 #### Instance with options
@@ -98,7 +99,9 @@ name := viper.GetString("app.name") // toko-api
 **Use it when:** you actually need one of the above. For most apps, `viper.New()` is enough.
 
 ```go
-v := viper.NewWithOptions(viper.KeyDelimiter("::"))
+v := viper.NewWithOptions(
+	viper.KeyDelimiter("::"),
+)
 v.Set("hosts::api.example.com", 5)
 n := v.GetInt("hosts::api.example.com") // 5
 ```
@@ -131,7 +134,8 @@ n := v.GetInt("hosts::api.example.com") // 5
 v.SetConfigFile("config.yaml")
 err := v.ReadInConfig()
 // file missing:
-// open config.yaml: no such file or directory
+// open config.yaml: no such file or
+// directory
 ```
 
 #### Search several folders
@@ -151,8 +155,10 @@ v.AddConfigPath(".")
 v.AddConfigPath("./config")
 v.AddConfigPath("$HOME/.toko-api")
 err := v.ReadInConfig()
-used := v.ConfigFileUsed() // absolute path of the file found
-// not found: Config File "config" Not Found in "[...]"
+// absolute path of the file found
+used := v.ConfigFileUsed()
+// not found: Config File "config" Not Found
+// in "[...]"
 ```
 
 #### Optional file
@@ -170,7 +176,8 @@ v.AddConfigPath(".")
 err := v.ReadInConfig()
 var notFound viper.ConfigFileNotFoundError
 if errors.As(err, &notFound) {
-	err = nil // carry on with defaults and env vars
+	// carry on with defaults and env vars
+	err = nil
 }
 ```
 
@@ -186,7 +193,8 @@ if errors.As(err, &notFound) {
 v.SetConfigFile("app.conf")
 v.SetConfigType("yaml")
 err := v.ReadInConfig()
-// without SetConfigType: Unsupported Config Type "conf"
+// without SetConfigType: Unsupported Config
+// Type "conf"
 ```
 
 #### From text or embed
@@ -199,9 +207,12 @@ err := v.ReadInConfig()
 
 ```go
 v.SetConfigType("yaml")
-err := v.ReadConfig(strings.NewReader(yamlText))
+err := v.ReadConfig(
+	strings.NewReader(yamlText),
+)
 // without SetConfigType:
-// cannot decode configuration: unable to determine config type
+// cannot decode configuration: unable to
+// determine config type
 ```
 
 #### Merge a second file ★
@@ -221,7 +232,8 @@ err := v.ReadInConfig()
 v.SetConfigFile("config.local.yaml")
 err = v.MergeInConfig()
 // local only has database.host:
-// database.host from local, database.port still from config.yaml
+// database.host from local, database.port
+// still from config.yaml
 ```
 
 #### Merge from text
@@ -232,7 +244,11 @@ err = v.MergeInConfig()
 
 ```go
 v.SetConfigType("yaml")
-err := v.MergeConfig(strings.NewReader("server:\n  port: 9090\n"))
+err := v.MergeConfig(
+	strings.NewReader(
+		"server:\n  port: 9090\n",
+	),
+)
 ```
 
 #### Merge from a map
@@ -243,7 +259,9 @@ err := v.MergeConfig(strings.NewReader("server:\n  port: 9090\n"))
 
 ```go
 err := v.MergeConfigMap(map[string]any{
-	"database": map[string]any{"host": "localhost"},
+	"database": map[string]any{
+		"host": "localhost",
+	},
 })
 ```
 
@@ -269,10 +287,12 @@ Pick the method for the type you need: `GetString`, `GetInt`, `GetBool`, `GetFlo
 **Watch out:** a missing (or misspelled) key returns the zero value with no error. A value that can't be converted also quietly becomes zero: `"tiga ribu"` → `0`.
 
 ```go
-host := v.GetString("server.host") // 0.0.0.0
+// 0.0.0.0
+host := v.GetString("server.host")
 port := v.GetInt("server.port")    // 3000
 debug := v.GetBool("app.debug")    // false
-typo := v.GetString("databse.dsn") // "" with no error
+// "" with no error
+typo := v.GetString("databse.dsn")
 ```
 
 #### Durations and sizes
@@ -284,9 +304,18 @@ typo := v.GetString("databse.dsn") // "" with no error
 **Watch out:** a number without a unit is read as nanoseconds. `"15"` becomes `15ns`, not 15 seconds. Always write the unit.
 
 ```go
-timeout := v.GetDuration("server.read_timeout")     // 15s
-life := v.GetDuration("database.conn_max_lifetime") // 1h0m0s
-maxBody := v.GetSizeInBytes("server.max_body")      // "10mb" → 10485760
+// 15s
+timeout := v.GetDuration(
+	"server.read_timeout",
+)
+// 1h0m0s
+life := v.GetDuration(
+	"database.conn_max_lifetime",
+)
+// "10mb" → 10485760
+maxBody := v.GetSizeInBytes(
+	"server.max_body",
+)
 ```
 
 #### Lists (slices)
@@ -301,9 +330,12 @@ maxBody := v.GetSizeInBytes("server.max_body")      // "10mb" → 10485760
 **Watch out:** lists in env vars are usually comma-separated. `GetStringSlice` doesn't split them, while `Unmarshal` into a `[]string` does split on commas.
 
 ```go
-origins := v.GetStringSlice("server.allowed_origins")
+origins := v.GetStringSlice(
+	"server.allowed_origins",
+)
 // [https://a.com https://b.com]
-// env "https://x.com,https://y.com" → one item
+// env "https://x.com,https://y.com"
+//   → one item
 ```
 
 #### Get: any type
@@ -318,8 +350,10 @@ origins := v.GetStringSlice("server.allowed_origins")
 
 ```go
 val := v.Get("server.port")
-port, ok := val.(int) // 3000 true (from YAML)
-// from an env var: val is a string, ok = false
+// 3000 true (from YAML)
+port, ok := val.(int)
+// from an env var: val is a string, ok =
+// false
 ```
 
 #### One block with Sub ★
@@ -335,7 +369,8 @@ port, ok := val.(int) // 3000 true (from YAML)
 **Watch out:** check for `nil` first. Calling a method on a `nil` instance panics.
 
 ```go
-db := v.Sub("database") // nil if the block doesn't exist
+// nil if the block doesn't exist
+db := v.Sub("database")
 dsn := db.GetString("dsn")
 conns := db.GetInt("max_open_conns") // 20
 ```
@@ -352,7 +387,8 @@ conns := db.GetInt("max_open_conns") // 20
 ok := v.IsSet("database.dsn")      // true
 inFile := v.InConfig("server.port") // true
 v.SetDefault("log.level", "info")
-ok = v.IsSet("log.level")          // true, from the default
+// true, from the default
+ok = v.IsSet("log.level")
 ```
 
 #### See everything
@@ -364,9 +400,12 @@ ok = v.IsSet("log.level")          // true, from the default
 **Watch out:** passwords and secrets get printed too, so don't write this to production logs. Keys that exist only in env vars (with no file entry, default, or `BindEnv`) do **not** show up in `AllKeys`.
 
 ```go
-keys := v.AllKeys()         // [app.name server.port ...]
-all := v.AllSettings()      // nested map, all sources combined
-v.Debug()                   // print every layer to stdout
+// [app.name server.port ...]
+keys := v.AllKeys()
+// nested map, all sources combined
+all := v.AllSettings()
+// print every layer to stdout
+v.Debug()
 ```
 
 </div>
@@ -418,7 +457,8 @@ v.SetDefault("log", map[string]any{
 
 ```go
 v.Set("app.debug", true)
-debug := v.GetBool("app.debug") // true, whatever the file or env var says
+// true, whatever the file or env var says
+debug := v.GetBool("app.debug")
 ```
 
 </div>
@@ -445,9 +485,12 @@ Every time `Get` is called, Viper also looks for an env var whose name matches t
 
 ```go
 v.SetEnvPrefix("TOKO")
-v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+v.SetEnvKeyReplacer(
+	strings.NewReplacer(".", "_"),
+)
 v.AutomaticEnv()
-host := v.GetString("database.host") // from TOKO_DATABASE_HOST
+// from TOKO_DATABASE_HOST
+host := v.GetString("database.host")
 ```
 
 #### BindEnv with an automatic name
@@ -460,9 +503,12 @@ host := v.GetString("database.host") // from TOKO_DATABASE_HOST
 
 ```go
 v.SetEnvPrefix("TOKO")
-v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+v.SetEnvKeyReplacer(
+	strings.NewReplacer(".", "_"),
+)
 err := v.BindEnv("server.port")
-port := v.GetInt("server.port") // from TOKO_SERVER_PORT
+// from TOKO_SERVER_PORT
+port := v.GetInt("server.port")
 ```
 
 #### BindEnv with your own name ★
@@ -474,8 +520,12 @@ The second argument is the exact env var name to read. The prefix is **not** add
 **Watch out:** `TOKO_DB_PASSWORD` is not read in this example, only `DB_PASSWORD`.
 
 ```go
-err := v.BindEnv("database.password", "DB_PASSWORD")
-pass := v.GetString("database.password") // from DB_PASSWORD
+err := v.BindEnv(
+	"database.password",
+	"DB_PASSWORD",
+)
+// from DB_PASSWORD
+pass := v.GetString("database.password")
 ```
 
 #### BindEnv with several names
@@ -485,9 +535,14 @@ Given several names, Viper uses the **first** env var in the list that is set.
 **Use it when:** one value can arrive under different names in different environments, such as `REDIS_URL` and `REDIS_URI`.
 
 ```go
-err := v.BindEnv("redis.url", "REDIS_URL", "REDIS_URI")
+err := v.BindEnv(
+	"redis.url",
+	"REDIS_URL",
+	"REDIS_URI",
+)
 url := v.GetString("redis.url")
-// REDIS_URL set → used; otherwise → REDIS_URI
+// REDIS_URL set
+//   → used; otherwise → REDIS_URI
 ```
 
 #### Empty env vars
@@ -530,7 +585,8 @@ level = v.GetString("log.level")  // ""
 
 ```go
 err := v.Unmarshal(&cfg)
-// cfg.Server.Port = 3000, cfg.Server.ReadTimeout = 15s
+// cfg.Server.Port = 3000,
+// cfg.Server.ReadTimeout = 15s
 // port: "abc" → error:
 // 'server.port' cannot parse value as 'int'
 ```
@@ -545,10 +601,12 @@ err := v.Unmarshal(&cfg)
 **Use it when:** secrets such as passwords or DSNs that are deliberately left out of the file.
 
 ```go
-// TOKO_DATABASE_DSN is set, the file has no database.dsn
+// TOKO_DATABASE_DSN is set, the file has no
+// database.dsn
 v.SetDefault("database.dsn", "")
 err := v.Unmarshal(&cfg)
-// without SetDefault: GetString has the value, cfg.Database.DSN = ""
+// without SetDefault: GetString has the
+// value, cfg.Database.DSN = ""
 ```
 
 #### Just one block
@@ -562,7 +620,8 @@ err := v.Unmarshal(&cfg)
 ```go
 var db DatabaseConfig
 err := v.UnmarshalKey("database", &db)
-// db.MaxOpenConns = 20, env var values are not included
+// db.MaxOpenConns = 20, env var values are
+// not included
 ```
 
 #### Reject unknown keys
@@ -588,10 +647,13 @@ The decoder option `TagName = "yaml"` makes `Unmarshal` read `yaml:"..."` tags i
 **Watch out:** without this option, `yaml` tags are ignored. A field like `Name` is still filled only because its name happens to match, but `MaxOpenConns` with the tag `yaml:"max_open_conns"` stays `0`.
 
 ```go
-err := v.Unmarshal(&cfg, func(dc *mapstructure.DecoderConfig) {
+err := v.Unmarshal(&cfg, func(
+	dc *mapstructure.DecoderConfig,
+) {
 	dc.TagName = "yaml"
 })
-// import "github.com/go-viper/mapstructure/v2"
+// import
+// "github.com/go-viper/mapstructure/v2"
 ```
 
 #### Extra decode hooks
@@ -609,9 +671,14 @@ A decode hook is a function that converts one type to another during unmarshalli
 hook := mapstructure.ComposeDecodeHookFunc(
 	mapstructure.StringToTimeDurationHookFunc(),
 	mapstructure.StringToSliceHookFunc(","),
-	mapstructure.StringToTimeHookFunc(time.RFC3339),
+	mapstructure.StringToTimeHookFunc(
+		time.RFC3339,
+	),
 )
-err := v.Unmarshal(&cfg, viper.DecodeHook(hook))
+err := v.Unmarshal(
+	&cfg,
+	viper.DecodeHook(hook),
+)
 ```
 
 </div>
@@ -638,8 +705,12 @@ Flags are registered with `pflag`, parsed with `pflag.Parse()`, then linked to a
 ```go
 pflag.Int("port", 8080, "HTTP port")
 pflag.Parse()
-err := v.BindPFlag("server.port", pflag.Lookup("port"))
-// ./app --port 9000 → v.GetInt("server.port") = 9000
+err := v.BindPFlag(
+	"server.port",
+	pflag.Lookup("port"),
+)
+// ./app --port 9000
+//   → v.GetInt("server.port") = 9000
 ```
 
 #### All flags at once
@@ -666,8 +737,16 @@ Flags on a Cobra command are `pflag` flags too, because `cmd.Flags()` returns a 
 **Use it when:** CLI apps with sub-commands, such as `toko serve` and `toko migrate`.
 
 ```go
-cmd.Flags().IntP("port", "p", 8080, "HTTP port")
-err := v.BindPFlag("server.port", cmd.Flags().Lookup("port"))
+cmd.Flags().IntP(
+	"port",
+	"p",
+	8080,
+	"HTTP port",
+)
+err := v.BindPFlag(
+	"server.port",
+	cmd.Flags().Lookup("port"),
+)
 ```
 
 #### Go's standard flags
@@ -677,7 +756,9 @@ Flags registered with Go's standard `flag` package (by another library, for exam
 **Use it when:** a library registers flags through the `flag` package and you want to read their values through Viper.
 
 ```go
-pflag.CommandLine.AddGoFlagSet(flag.CommandLine)
+pflag.CommandLine.AddGoFlagSet(
+	flag.CommandLine,
+)
 pflag.Parse()
 err := v.BindPFlags(pflag.CommandLine)
 ```
@@ -705,7 +786,8 @@ err := v.BindPFlags(pflag.CommandLine)
 ```go
 v.Set("app.theme", "dark")
 err := v.WriteConfig()
-// file contains app.theme, defaults, and bound env var values
+// file contains app.theme, defaults, and
+// bound env var values
 ```
 
 #### Write only if missing ★
@@ -724,7 +806,9 @@ v.SetConfigName("config")
 v.SetConfigType("yaml")
 v.AddConfigPath(".")
 err := v.SafeWriteConfig()
-// exists: Config File "/absolute/path/config.yaml" Already Exists
+// exists: Config File
+// "/absolute/path/config.yaml" Already
+// Exists
 ```
 
 #### Write to another path
@@ -734,9 +818,11 @@ err := v.SafeWriteConfig()
 **Use it when:** making a backup, or converting formats: read `config.yaml`, write `config.json`.
 
 ```go
-err := v.WriteConfigAs("backup.json") // YAML → JSON
+// YAML → JSON
+err := v.WriteConfigAs("backup.json")
 err = v.SafeWriteConfigAs("backup.json")
-// exists: Config File "backup.json" Already Exists
+// exists: Config File "backup.json" Already
+// Exists
 ```
 
 #### Write to an io.Writer
@@ -794,7 +880,9 @@ Handlers don't read Viper. They read a `Config` struct from an `atomic.Pointer`.
 var current atomic.Pointer[Config]
 v.OnConfigChange(func(e fsnotify.Event) {
 	var next Config
-	if err := v.Unmarshal(&next); err == nil {
+	if err := v.Unmarshal(
+		&next,
+	); err == nil {
 		current.Store(&next)
 	}
 })
@@ -825,7 +913,8 @@ cfg := current.Load() // in a handler
 ```go
 v.SetConfigFile(".env")
 err := v.ReadInConfig()
-host := v.GetString("database_host") // db.local
+// db.local
+host := v.GetString("database_host")
 empty := v.GetString("database.host") // ""
 ```
 
@@ -841,9 +930,12 @@ empty := v.GetString("database.host") // ""
 **Watch out:** in production `.env` usually doesn't exist, so the error `open .env: no such file or directory` is deliberately ignored.
 
 ```go
-_ = godotenv.Load() // import "github.com/joho/godotenv"
+// import "github.com/joho/godotenv"
+_ = godotenv.Load()
 v.SetEnvPrefix("TOKO")
-v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+v.SetEnvKeyReplacer(
+	strings.NewReplacer(".", "_"),
+)
 v.AutomaticEnv()
 ```
 
@@ -866,7 +958,11 @@ Each test creates a new instance and fills it from YAML text. There is no file, 
 ```go
 v := viper.New()
 v.SetConfigType("yaml")
-err := v.ReadConfig(strings.NewReader("server:\n  port: 9999\n"))
+err := v.ReadConfig(
+	strings.NewReader(
+		"server:\n  port: 9999\n",
+	),
+)
 port := v.GetInt("server.port") // 9999
 ```
 
@@ -893,7 +989,9 @@ port := v.GetInt("server.port") // 9999
 ```go
 t.Setenv("TOKO_SERVER_PORT", "7777")
 v.SetEnvPrefix("TOKO")
-v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+v.SetEnvKeyReplacer(
+	strings.NewReplacer(".", "_"),
+)
 v.AutomaticEnv()
 port := v.GetInt("server.port") // 7777
 ```

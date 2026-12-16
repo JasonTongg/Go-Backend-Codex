@@ -73,14 +73,19 @@ Provider adalah fungsi biasa. **Parameter** = apa yang dibutuhkan, **hasil** = a
 **Hati-hati:** hasil kedua hanya boleh `error` atau `func()`. Fungsi `(*Thing, bool)` ditolak dengan pesan `wrong signature for provider NewThing: second return type is bool; must be error or func()`.
 
 ```go
-func NewUserService(repo UserRepository) *UserService {
+func NewUserService(
+	repo UserRepository,
+) *UserService {
 	return &UserService{repo: repo}
 }
 
 // wire_gen.go:
-// userRepositoryImpl := NewUserRepository(db)
-// userService := NewUserService(userRepositoryImpl)
-// userHandler := NewUserHandler(userService)
+// userRepositoryImpl :=
+//   NewUserRepository(db)
+// userService :=
+//   NewUserService(userRepositoryImpl)
+// userHandler :=
+//   NewUserHandler(userService)
 ```
 
 #### Bisa gagal (T, error) ★
@@ -95,7 +100,9 @@ Kalau provider mengembalikan `error`, Wire menambahkan pengecekan `if err != nil
 **Hati-hati:** injector juga harus punya hasil `error`. Kalau tidak, Wire menolak dengan `inject InitializeServer: provider for *database/sql.DB returns error but injection not allowed to fail`.
 
 ```go
-func NewDB(cfg DatabaseConfig) (*sql.DB, error) {
+func NewDB(
+	cfg DatabaseConfig,
+) (*sql.DB, error) {
 	return sql.Open("postgres", cfg.DSN)
 }
 
@@ -122,8 +129,12 @@ Hasil kedua `func()` adalah **cleanup**: fungsi untuk menutup resource. Wire men
 - Tipenya harus persis `func()`. `func() error` ditolak: `second return type is func() error; must be error or func()`.
 
 ```go
-func NewRedis(addr string) (*redis.Client, func()) {
-	rdb := redis.NewClient(&redis.Options{Addr: addr})
+func NewRedis(
+	addr string,
+) (*redis.Client, func()) {
+	rdb := redis.NewClient(
+		&redis.Options{Addr: addr},
+	)
 	return rdb, func() { rdb.Close() }
 }
 
@@ -146,7 +157,9 @@ Gabungan dua bentuk sebelumnya. Urutannya harus **nilai, cleanup, error**.
 **Hati-hati:** di jalur error, tutup sendiri apa yang sudah terbuka di dalam provider sebelum `return nil, nil, err`.
 
 ```go
-func NewDB(cfg DatabaseConfig) (*sql.DB, func(), error) {
+func NewDB(
+	cfg DatabaseConfig,
+) (*sql.DB, func(), error) {
 	db, err := sql.Open("postgres", cfg.DSN)
 	if err != nil {
 		return nil, nil, err
@@ -210,16 +223,22 @@ Injector adalah fungsi yang memanggil `wire.Build(...)` dengan daftar provider. 
 **Hati-hati:** file ini harus punya baris `//go:build wireinject` di paling atas. Tanpa baris itu, fungsi ini bentrok dengan versi di `wire_gen.go` (lihat bagian "Generate & cek").
 
 ```go
-func InitializeHandler(db *sql.DB) *UserHandler {
+func InitializeHandler(
+	db *sql.DB,
+) *UserHandler {
 	wire.Build(UserSet)
 	return nil
 }
 
 // wire_gen.go:
-// func InitializeHandler(db *sql.DB) *UserHandler {
-// 	userRepositoryImpl := NewUserRepository(db)
-// 	userService := NewUserService(userRepositoryImpl)
-// 	userHandler := NewUserHandler(userService)
+// func InitializeHandler(db *sql.DB)
+//   *UserHandler {
+// 	userRepositoryImpl :=
+// 	  NewUserRepository(db)
+// 	userService :=
+// 	  NewUserService(userRepositoryImpl)
+// 	userHandler :=
+// 	  NewUserHandler(userService)
 // 	return userHandler
 // }
 ```
@@ -233,11 +252,14 @@ Versi pendek: `wire.Build` dibungkus `panic`, jadi tidak perlu menulis `return`.
 **Hati-hati:** panic ini tidak pernah jalan, karena file injector tidak ikut di-build (ada tag `wireinject`). Jangan tambahkan kode lain di dalam fungsi; semuanya diganti Wire.
 
 ```go
-func InitializeHandler(db *sql.DB) *UserHandler {
+func InitializeHandler(
+	db *sql.DB,
+) *UserHandler {
 	panic(wire.Build(UserSet))
 }
 
-// wire_gen.go: sama persis dengan versi return nil
+// wire_gen.go: sama persis dengan versi
+// return nil
 ```
 
 #### (T, error)
@@ -252,7 +274,10 @@ Wajib dipakai kalau ada provider yang mengembalikan `error`. Di sini `NewDB` ber
 **Hati-hati:** begitu satu provider punya cleanup, injector harus berubah ke `(T, func(), error)`.
 
 ```go
-func InitializeServer(dbCfg DatabaseConfig, srvCfg ServerConfig) (*http.Server, error) {
+func InitializeServer(
+	dbCfg DatabaseConfig,
+	srvCfg ServerConfig,
+) (*http.Server, error) {
 	wire.Build(NewDB, UserSet, NewServer)
 	return nil, nil
 }
@@ -280,7 +305,10 @@ Bentuk lengkap untuk aplikasi sungguhan. Cleanup semua provider digabung menjadi
 **Hati-hati:** jangan `defer cleanup()` sebelum mengecek `err`. Saat error, cleanup bernilai `nil` dan memanggilnya membuat panic.
 
 ```go
-func InitializeServer(dbCfg DatabaseConfig, srvCfg ServerConfig) (*http.Server, func(), error) {
+func InitializeServer(
+	dbCfg DatabaseConfig,
+	srvCfg ServerConfig,
+) (*http.Server, func(), error) {
 	wire.Build(NewDB, UserSet, NewServer)
 	return nil, nil, nil
 }
@@ -305,9 +333,16 @@ Setiap parameter injector dianggap sebagai provider untuk tipenya. Jadi `ctx` ot
 **Hati-hati:** dua parameter dengan tipe yang sama (misalnya dua `string`) ditolak dengan `multiple bindings for string`. Lihat bagian "Tipe yang sama".
 
 ```go
-func NewDB(ctx context.Context, cfg DatabaseConfig) (*sql.DB, func(), error) { ... }
+func NewDB(
+	ctx context.Context,
+	cfg DatabaseConfig,
+) (*sql.DB, func(), error) { ... }
 
-func InitializeServer(ctx context.Context, dbCfg DatabaseConfig, srvCfg ServerConfig) (*http.Server, func(), error) {
+func InitializeServer(
+	ctx context.Context,
+	dbCfg DatabaseConfig,
+	srvCfg ServerConfig,
+) (*http.Server, func(), error) {
 	wire.Build(NewDB, UserSet, NewServer)
 	return nil, nil, nil
 }
@@ -338,7 +373,10 @@ Semua provider ditulis satu per satu di `wire.Build`. Hasil generate-nya **sama 
 wire.Build(
 	NewDB,
 	NewUserRepository,
-	wire.Bind(new(UserRepository), new(*UserRepositoryImpl)),
+	wire.Bind(
+		new(UserRepository),
+		new(*UserRepositoryImpl),
+	),
 	NewUserService,
 	NewUserHandler,
 	NewServer,
@@ -358,14 +396,24 @@ Provider dikelompokkan berdasarkan lapisan: semua repository di satu set, semua 
 ```go
 var RepositorySet = wire.NewSet(
 	NewUserRepository,
-	wire.Bind(new(UserRepository), new(*UserRepositoryImpl)),
+	wire.Bind(
+		new(UserRepository),
+		new(*UserRepositoryImpl),
+	),
 )
 var ServiceSet = wire.NewSet(NewUserService)
 var HandlerSet = wire.NewSet(NewUserHandler)
 
-wire.Build(NewDB, RepositorySet, ServiceSet, HandlerSet, NewServer)
+wire.Build(
+	NewDB,
+	RepositorySet,
+	ServiceSet,
+	HandlerSet,
+	NewServer,
+)
 
-// wire_gen.go: sama persis dengan versi langsung
+// wire_gen.go: sama persis dengan versi
+// langsung
 ```
 
 #### Set per fitur ★
@@ -382,7 +430,10 @@ Satu set berisi semua yang dibutuhkan satu fitur: repository, `Bind` interface, 
 ```go
 var UserSet = wire.NewSet(
 	NewUserRepository,
-	wire.Bind(new(UserRepository), new(*UserRepositoryImpl)),
+	wire.Bind(
+		new(UserRepository),
+		new(*UserRepositoryImpl),
+	),
 	NewUserService,
 	NewUserHandler,
 )
@@ -406,11 +457,16 @@ wire.Build(NewDB, UserSet, NewServer)
 
 ```go
 var InfraSet = wire.NewSet(NewDB, NewLogger)
-var AppSet = wire.NewSet(InfraSet, UserSet, NewServer)
+var AppSet = wire.NewSet(
+	InfraSet,
+	UserSet,
+	NewServer,
+)
 
 wire.Build(AppSet)
 
-// wire_gen.go: sama persis; NewLogger tidak dipanggil
+// wire_gen.go: sama persis; NewLogger tidak
+// dipanggil
 ```
 
 </div>
@@ -441,14 +497,20 @@ wire.Build(AppSet)
 
 ```go
 wire.NewSet(
-	NewUserRepository, // mengembalikan *UserRepositoryImpl
-	wire.Bind(new(UserRepository), new(*UserRepositoryImpl)),
+	// mengembalikan *UserRepositoryImpl
+	NewUserRepository,
+	wire.Bind(
+		new(UserRepository),
+		new(*UserRepositoryImpl),
+	),
 	NewUserService, // butuh UserRepository
 )
 
 // wire_gen.go:
-// userRepositoryImpl := NewUserRepository(db)
-// userService := NewUserService(userRepositoryImpl)
+// userRepositoryImpl :=
+//   NewUserRepository(db)
+// userService :=
+//   NewUserService(userRepositoryImpl)
 ```
 
 #### Provider mengembalikan interface
@@ -460,7 +522,9 @@ Provider langsung mengembalikan interface, jadi tidak perlu `Bind`. Wire melihat
 **Hati-hati:** provider lain yang butuh struct aslinya (`*UserRepositoryImpl`) tidak bisa mendapatkannya lagi. Kebiasaan Go adalah "terima interface, kembalikan struct", jadi versi `Bind` biasanya lebih baik.
 
 ```go
-func NewUserRepository(db *sql.DB) UserRepository {
+func NewUserRepository(
+	db *sql.DB,
+) UserRepository {
 	return &UserRepositoryImpl{db: db}
 }
 
@@ -479,21 +543,40 @@ Satu struct bisa di-`Bind` ke beberapa interface. Di sini `UserRepositoryImpl` j
 **Hati-hati:** setiap `Bind` harus dipakai minimal satu provider. Kalau tidak, muncul error `unused interface binding`.
 
 ```go
-type UserReader interface{ FindByID(ctx context.Context, id int) (User, error) }
-type UserWriter interface{ Create(ctx context.Context, u User) error }
+type UserReader interface {
+	FindByID(
+		ctx context.Context,
+		id int,
+	) (User, error)
+}
+type UserWriter interface {
+	Create(
+		ctx context.Context,
+		u User,
+	) error
+}
 
 wire.NewSet(
 	NewUserRepository,
-	wire.Bind(new(UserReader), new(*UserRepositoryImpl)),
-	wire.Bind(new(UserWriter), new(*UserRepositoryImpl)),
+	wire.Bind(
+		new(UserReader),
+		new(*UserRepositoryImpl),
+	),
+	wire.Bind(
+		new(UserWriter),
+		new(*UserRepositoryImpl),
+	),
 	NewReportService, // butuh UserReader
 	NewSignupService, // butuh UserWriter
 )
 
 // wire_gen.go:
-// userRepositoryImpl := NewUserRepository(db)
-// reportService := NewReportService(userRepositoryImpl)
-// signupService := NewSignupService(userRepositoryImpl)
+// userRepositoryImpl :=
+//   NewUserRepository(db)
+// reportService :=
+//   NewReportService(userRepositoryImpl)
+// signupService :=
+//   NewSignupService(userRepositoryImpl)
 ```
 
 #### Interface standard library
@@ -505,13 +588,22 @@ wire.NewSet(
 **Hati-hati:** `wire.Value(os.Stdout)` **tidak** memenuhi `io.Writer`. Untuk nilai tetap yang harus jadi interface, pakai `wire.InterfaceValue` (lihat bagian "Nilai tetap").
 
 ```go
-func NewServer(cfg ServerConfig, h http.Handler) *http.Server {
-	return &http.Server{Addr: cfg.Addr, Handler: h}
+func NewServer(
+	cfg ServerConfig,
+	h http.Handler,
+) *http.Server {
+	return &http.Server{
+		Addr: cfg.Addr,
+		Handler: h,
+	}
 }
 
 wire.Build(
 	UserSet,
-	wire.Bind(new(http.Handler), new(*UserHandler)),
+	wire.Bind(
+		new(http.Handler),
+		new(*UserHandler),
+	),
 	NewServer,
 )
 
@@ -540,7 +632,10 @@ Fungsi `NewApp` biasa yang mengisi field satu per satu. Wire memperlakukannya se
 **Hati-hati:** setiap field baru berarti mengubah parameter dan isi `NewApp`.
 
 ```go
-func NewApp(srv *http.Server, db *sql.DB) *App {
+func NewApp(
+	srv *http.Server,
+	db *sql.DB,
+) *App {
 	return &App{Server: srv, DB: db}
 }
 
@@ -621,7 +716,9 @@ type ServiceDeps struct {
 	Logger *slog.Logger
 }
 
-func NewUserService(deps ServiceDeps) *UserService { ... }
+func NewUserService(
+	deps ServiceDeps,
+) *UserService { ... }
 
 wire.Struct(new(ServiceDeps), "*")
 
@@ -630,7 +727,8 @@ wire.Struct(new(ServiceDeps), "*")
 // 	Repo:   userRepositoryImpl,
 // 	Logger: logger,
 // }
-// userService := NewUserService(serviceDeps)
+// userService :=
+//   NewUserService(serviceDeps)
 ```
 
 </div>
@@ -663,7 +761,8 @@ wire.Value(Timeout(5 * time.Second))
 // client := NewHTTPClient(timeout)
 // ...
 // var (
-// 	_wireTimeoutValue = Timeout(5 * time.Second)
+// 	_wireTimeoutValue = Timeout(5 *
+// 	  time.Second)
 // )
 ```
 
@@ -693,7 +792,9 @@ Nilai dikirim oleh pemanggil injector. Wire meneruskan parameter itu ke provider
 **Hati-hati:** parameter yang tidak dipakai provider mana pun membuat kode lebih sulit dibaca. Hanya tambahkan yang benar-benar dibutuhkan.
 
 ```go
-func InitializeClient(t Timeout) *http.Client {
+func InitializeClient(
+	t Timeout,
+) *http.Client {
 	wire.Build(NewHTTPClient)
 	return nil
 }
@@ -711,7 +812,10 @@ Seperti `wire.Value`, tapi nilainya disediakan sebagai **interface**. Di sini `o
 **Hati-hati:** `wire.Value(os.Stdout)` hanya menyediakan `*os.File`, bukan `io.Writer`. Hasilnya `no provider found for io.Writer`, diikuti `needed by *log/slog.Logger in provider "NewLogger"`.
 
 ```go
-wire.InterfaceValue(new(io.Writer), os.Stdout)
+wire.InterfaceValue(
+	new(io.Writer),
+	os.Stdout,
+)
 
 // wire_gen.go:
 // writer := _wireFileValue
@@ -742,7 +846,9 @@ Setiap constructor menerima `*Config` utuh dan mengambil field yang dia perlu se
 **Hati-hati:** setiap constructor bergantung pada seluruh config. Untuk test `NewDB`, kamu harus membuat `Config` lengkap, padahal hanya `DSN` yang dipakai.
 
 ```go
-func NewDB(cfg *Config) (*sql.DB, func(), error) {
+func NewDB(
+	cfg *Config,
+) (*sql.DB, func(), error) {
 	// pakai cfg.Database.DSN
 	...
 }
@@ -767,7 +873,11 @@ func NewDB(cfg *Config) (*sql.DB, func(), error) {
 ```go
 wire.Build(
 	LoadConfig,
-	wire.FieldsOf(new(*Config), "Database", "Server"),
+	wire.FieldsOf(
+		new(*Config),
+		"Database",
+		"Server",
+	),
 	NewDB, UserSet, NewServer,
 )
 
@@ -785,12 +895,21 @@ Fungsi kecil yang mengambil satu field. Hasilnya sama dengan `FieldsOf`, hanya d
 **Hati-hati:** satu fungsi untuk setiap field. Kalau hanya menyalin field, `FieldsOf` lebih pendek.
 
 ```go
-func DatabaseConfigOf(cfg *Config) DatabaseConfig { return cfg.Database }
-func ServerConfigOf(cfg *Config) ServerConfig { return cfg.Server }
+func DatabaseConfigOf(
+	cfg *Config,
+) DatabaseConfig {
+	return cfg.Database
+}
+func ServerConfigOf(
+	cfg *Config,
+) ServerConfig {
+	return cfg.Server
+}
 
 // wire_gen.go:
 // serverConfig := ServerConfigOf(config)
-// databaseConfig := DatabaseConfigOf(config)
+// databaseConfig :=
+//   DatabaseConfigOf(config)
 ```
 
 </div>
@@ -816,9 +935,13 @@ Wire tidak bisa membedakan dua `string`, jadi provider ini langsung ditolak.
 - Dua provider yang sama-sama mengembalikan `*sql.DB`: `multiple bindings for *database/sql.DB`.
 
 ```go
-func NewServer(host string, port string) *http.Server { ... }
+func NewServer(
+	host string,
+	port string,
+) *http.Server { ... }
 
-// wire: provider has multiple parameters of type string
+// wire: provider has multiple parameters of
+// type string
 ```
 
 #### Named type ★
@@ -833,7 +956,10 @@ Buat tipe baru dari `string`: `Host` dan `Port`. Bagi Wire, keduanya tipe yang b
 type Host string
 type Port string
 
-func NewServer(host Host, port Port) *http.Server { ... }
+func NewServer(
+	host Host,
+	port Port,
+) *http.Server { ... }
 
 // wire_gen.go:
 // server := NewServer(host, port)
@@ -853,19 +979,32 @@ Bungkus `*sql.DB` dalam struct baru: `PrimaryDB` dan `ReplicaDB`. Method `*sql.D
 type PrimaryDB struct{ *sql.DB }
 type ReplicaDB struct{ *sql.DB }
 
-func NewPrimaryDB() (PrimaryDB, func(), error) { ... }
-func NewReplicaDB() (ReplicaDB, func(), error) { ... }
-func NewUserRepo(w PrimaryDB, r ReplicaDB) *UserRepo { ... }
+func NewPrimaryDB() (
+	PrimaryDB,
+	func(),
+	error,
+) { ... }
+func NewReplicaDB() (
+	ReplicaDB,
+	func(),
+	error,
+) { ... }
+func NewUserRepo(
+	w PrimaryDB,
+	r ReplicaDB,
+) *UserRepo { ... }
 
 // wire_gen.go:
 // primaryDB, cleanup, err := NewPrimaryDB()
 // ...
-// replicaDB, cleanup2, err := NewReplicaDB()
+// replicaDB, cleanup2, err :=
+//   NewReplicaDB()
 // if err != nil {
 // 	cleanup()
 // 	return nil, nil, err
 // }
-// userRepo := NewUserRepo(primaryDB, replicaDB)
+// userRepo := NewUserRepo(primaryDB,
+//   replicaDB)
 ```
 
 #### Satu struct options
@@ -882,7 +1021,9 @@ type ServerOptions struct {
 	Port string
 }
 
-func NewServer(opt ServerOptions) *http.Server { ... }
+func NewServer(
+	opt ServerOptions,
+) *http.Server { ... }
 
 // wire_gen.go:
 // server := NewServer(opt)
@@ -916,7 +1057,10 @@ package app
 
 import "github.com/google/wire"
 
-func InitializeServer(dbCfg DatabaseConfig, srvCfg ServerConfig) (*http.Server, func(), error) {
+func InitializeServer(
+	dbCfg DatabaseConfig,
+	srvCfg ServerConfig,
+) (*http.Server, func(), error) {
 	wire.Build(NewDB, UserSet, NewServer)
 	return nil, nil, nil
 }
@@ -937,7 +1081,8 @@ go install github.com/google/wire/cmd/wire@latest
 
 cd internal/app
 wire
-# wire: example.com/myapp/internal/app: wrote .../internal/app/wire_gen.go
+# wire: example.com/myapp/internal/app:
+# wrote .../internal/app/wire_gen.go
 ```
 
 #### wire ./...
@@ -993,7 +1138,10 @@ Contoh output saat `NewUserHandler` mendapat parameter baru:
 **Hati-hati:** `wire diff` hanya membandingkan, tidak memperbaiki. Jalankan `go generate ./...` lalu commit `wire_gen.go`.
 
 ```bash
-wire diff ./... || { echo "jalankan go generate ./..."; exit 1; }
+wire diff ./... || {
+  echo "jalankan go generate ./...";
+  exit 1;
+}
 ```
 
 </div>
@@ -1018,7 +1166,9 @@ Wire hanya membuat kode yang memanggil constructor. Di test, panggil constructor
 
 ```go
 func TestUserService(t *testing.T) {
-	svc := NewUserService(NewFakeUserRepository())
+	svc := NewUserService(
+		NewFakeUserRepository(),
+	)
 	// ... panggil svc dan cek hasilnya
 }
 ```
@@ -1032,8 +1182,13 @@ Injector khusus test yang menerima `UserRepository` sebagai parameter. Wire memb
 **Hati-hati:** injector ini tetap butuh build tag `wireinject` dan `wire_gen.go` sendiri seperti injector biasa.
 
 ```go
-func InitializeTestHandler(repo UserRepository) *UserHandler {
-	wire.Build(NewUserService, NewUserHandler)
+func InitializeTestHandler(
+	repo UserRepository,
+) *UserHandler {
+	wire.Build(
+		NewUserService,
+		NewUserHandler,
+	)
 	return nil
 }
 
@@ -1052,14 +1207,19 @@ Set terpisah yang mengikat `UserRepository` ke `*FakeUserRepository`, bukan ke i
 ```go
 var TestSet = wire.NewSet(
 	NewFakeUserRepository,
-	wire.Bind(new(UserRepository), new(*FakeUserRepository)),
+	wire.Bind(
+		new(UserRepository),
+		new(*FakeUserRepository),
+	),
 	NewUserService,
 	NewUserHandler,
 )
 
 // wire_gen.go:
-// fakeUserRepository := NewFakeUserRepository()
-// userService := NewUserService(fakeUserRepository)
+// fakeUserRepository :=
+//   NewFakeUserRepository()
+// userService :=
+//   NewUserService(fakeUserRepository)
 ```
 
 </div>

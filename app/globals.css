@@ -226,8 +226,9 @@ body::after,
   .md .pre {
     @apply relative my-4;
   }
+  /* the top padding leaves a row for the language tag and the Copy button, so they never cover code */
   .md .pre pre {
-    @apply m-0 overflow-x-auto rounded-[10px] border border-t-[3px] border-line border-t-acc bg-code px-[18px] py-4 font-mono text-[14px] leading-[1.6] [tab-size:4];
+    @apply m-0 overflow-x-auto rounded-[10px] border border-t-[3px] border-line border-t-acc bg-code px-[18px] pt-[42px] pb-4 font-mono text-[14px] leading-[1.6] [tab-size:4];
   }
   .md .lang-tag {
     @apply absolute top-[9px] right-[96px] font-mono text-[12px] leading-[normal] text-mute;
@@ -248,7 +249,7 @@ body::after,
   }
 
   /* version cards (cheat sheets): lib/markdown.ts turns <div class="versions"> into
-     .vcard > .vhead + .pre + .vtip. The explanation (.vtip) shows on hover or focus (tap). */
+     .vcard > .vhead + .pre + .vtip. The explanation (.vtip) peeks on mouse hover; a click opens the card large. */
   .md .versions {
     @apply my-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3;
   }
@@ -258,8 +259,9 @@ body::after,
   .md .vcard.rec {
     @apply border-acc bg-[color:color-mix(in_srgb,var(--acc)_10%,var(--bg))];
   }
+  /* right padding: room for the card's Copy button (top right corner) */
   .md .vhead {
-    @apply flex items-start justify-between gap-2 px-3 pt-[10px] pb-2 font-display text-[14px] leading-[1.35] font-semibold;
+    @apply flex items-start justify-between gap-2 px-3 pt-[10px] pr-[44px] pb-2 font-display text-[14px] leading-[1.35] font-semibold;
   }
   .md .vhead svg {
     @apply mt-px h-[15px] w-[15px] flex-none text-mute;
@@ -268,11 +270,12 @@ body::after,
   .md .vcard:focus-visible .vhead svg {
     @apply text-acc-ink;
   }
+  /* static, so the Copy button is placed against the card (its title row) instead of the code */
   .md .vcard .pre {
-    @apply m-0 flex-1;
+    @apply static m-0 flex-1;
   }
   .md .vcard .pre pre {
-    @apply h-full rounded-t-none rounded-b-[10px] border-x-0 border-b-0 border-t border-t-line px-3 py-[10px] pr-10 text-[12.5px] leading-[1.55] whitespace-pre-wrap wrap-break-word;
+    @apply h-full rounded-t-none rounded-b-[10px] border-x-0 border-b-0 border-t border-t-line px-3 py-[10px] text-[12.5px] leading-[1.55] whitespace-pre-wrap wrap-break-word;
   }
   .md .vcard .lang-tag,
   .md .vcard .copy span {
@@ -303,12 +306,13 @@ body::after,
     }
   }
 
-  /* The opened card (components/Views.tsx): a dialog over the page, code and explanation side by side */
+  /* The opened card (components/Views.tsx): a dialog over the page, the code on top and the explanation
+     below, in one scrolling area. Long lines wrap, so the code never needs sideways scrolling. */
   .vmodal {
     @apply fixed inset-0 z-[100] flex items-center justify-center bg-[rgb(0_0_0/0.55)] p-6 max-phone:p-2;
   }
   .vbox {
-    @apply flex max-h-full w-full max-w-[1200px] flex-col overflow-hidden rounded-[14px] border border-acc bg-bg shadow-[0_20px_60px_rgb(0_0_0/0.35)];
+    @apply flex max-h-full w-full max-w-[980px] flex-col overflow-hidden rounded-[14px] border border-acc bg-bg shadow-[0_20px_60px_rgb(0_0_0/0.35)];
   }
   .vbox-head {
     @apply flex flex-none items-center justify-between gap-3 border-b border-line px-5 py-3 font-display text-[19px] leading-[1.35] font-semibold max-phone:px-4 max-phone:text-[16px];
@@ -317,19 +321,19 @@ body::after,
     @apply inline-flex h-9 w-9 flex-none cursor-pointer items-center justify-center rounded-[9px] border border-line bg-bg text-ink hover:border-acc hover:text-acc-ink;
   }
   .vbox-body {
-    @apply grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] overflow-hidden max-tablet:grid-cols-[minmax(0,1fr)] max-tablet:overflow-y-auto;
+    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain;
   }
   .vbox-code {
-    @apply min-h-0 overflow-y-auto p-5 max-tablet:overflow-visible max-phone:p-3;
+    @apply px-5 pt-5 pb-4 max-phone:px-3 max-phone:pt-3;
   }
   .vbox-code .pre {
     @apply my-0;
   }
   .vbox-code .pre pre {
-    @apply text-[16px] leading-[1.65] max-phone:text-[13.5px];
+    @apply overflow-x-visible text-[16px] leading-[1.65] whitespace-pre-wrap wrap-break-word max-phone:text-[13.5px];
   }
   .vbox-tip {
-    @apply min-h-0 overflow-y-auto border-l border-line px-5 py-4 text-[16px] leading-[1.6] max-tablet:overflow-visible max-tablet:border-t max-tablet:border-l-0 max-phone:px-4 max-phone:text-[15px];
+    @apply border-t border-line px-5 pt-4 pb-6 text-[16px] leading-[1.6] max-phone:px-4 max-phone:text-[15px];
   }
   .vbox-tip > :first-child {
     @apply mt-0;

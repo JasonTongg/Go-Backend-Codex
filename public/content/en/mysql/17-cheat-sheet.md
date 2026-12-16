@@ -125,7 +125,8 @@ Every card starts from the data above (changes in one card do not carry over to 
 INSERT INTO products (id, name, price)
 VALUES ('p0007', 'Pisang Goreng', 8000);
 -- result: 1 row inserted
--- p0007 | Pisang Goreng | category_id NULL | price 8000 | quantity 0
+-- p0007 | Pisang Goreng | category_id NULL
+-- | price 8000 | quantity 0
 ```
 
 #### Many rows at once ★
@@ -140,10 +141,25 @@ One `INSERT` with several `VALUES (...)` groups separated by commas.
 **Watch out:** one giant query (tens of thousands of rows) can be rejected for exceeding `max_allowed_packet`. Split it into 500 to 1000 rows per statement.
 
 ```sql
-INSERT INTO products (id, name, category_id, price, quantity) VALUES
-    ('p0007', 'Pisang Goreng',    3, 8000,  40),
-    ('p0008', 'Keripik Singkong', 3, 10000, 25);
--- result: 2 rows inserted, product count becomes 8
+INSERT INTO products
+  (id, name, category_id, price, quantity)
+VALUES
+    (
+      'p0007',
+      'Pisang Goreng',
+      3,
+      8000,
+      40
+    ),
+    (
+      'p0008',
+      'Keripik Singkong',
+      3,
+      10000,
+      25
+    );
+-- result: 2 rows inserted, product count
+--   becomes 8
 ```
 
 #### From a SELECT
@@ -158,8 +174,10 @@ INSERT INTO products (id, name, category_id, price, quantity) VALUES
 **Watch out:** swapped column order does not always cause an error. If the types fit, the data lands in the wrong column without any warning.
 
 ```sql
--- product_archive (id, name, price) already exists
-INSERT INTO product_archive (id, name, price)
+-- product_archive (id, name, price) already
+-- exists
+INSERT INTO product_archive
+  (id, name, price)
 SELECT id, name, price
 FROM products
 WHERE quantity = 0;
@@ -176,11 +194,14 @@ WHERE quantity = 0;
 **Watch out:** as soon as a column is added to the table, this query breaks because the number of values no longer matches: `ERROR 1136: Column count doesn't match value count at row 1`. Worse, if the column order changes but the count stays the same, data goes into the wrong columns.
 
 ```sql
-INSERT INTO categories VALUES (4, 'Dessert');
--- result: works, because categories has exactly 2 columns
+INSERT INTO categories
+VALUES (4, 'Dessert');
+-- result: works, because categories has
+--   exactly 2 columns
 
 INSERT INTO categories VALUES ('Dessert');
--- result: ERROR 1136, value count does not match column count
+-- result: ERROR 1136, value count does
+--   not match column count
 ```
 
 </div>
@@ -207,12 +228,16 @@ If the key does not exist yet, a new row is inserted. If it does, the `UPDATE` p
 **Watch out:** **every** primary key and `UNIQUE` key is checked. If the table has more than one unique key, the row that gets updated may not be the one you expect.
 
 ```sql
-INSERT INTO product_stats (product_id, view_count)
+INSERT INTO product_stats
+  (product_id, view_count)
 VALUES ('p0001', 1)
-ON DUPLICATE KEY UPDATE view_count = view_count + 1;
--- result: p0001 exists, view_count 10 -> 11 (affected rows 2)
+ON DUPLICATE KEY UPDATE
+  view_count = view_count + 1;
+-- result: p0001 exists, view_count 10 -> 11
+--   (affected rows 2)
 
--- with p0003 (does not exist): new row p0003 = 1 (affected rows 1)
+-- with p0003 (does not exist): new row
+-- p0003 = 1 (affected rows 1)
 ```
 
 #### Alias AS new ★
@@ -228,9 +253,11 @@ ON DUPLICATE KEY UPDATE view_count = view_count + 1;
 **Watch out:** without `AS new`, writing `new.view_count` fails with `Unknown column`. Do not confuse it with `NEW` in triggers, which is a built-in keyword.
 
 ```sql
-INSERT INTO product_stats (product_id, view_count)
+INSERT INTO product_stats
+  (product_id, view_count)
 VALUES ('p0002', 4), ('p0004', 2) AS new
-ON DUPLICATE KEY UPDATE view_count = new.view_count;
+ON DUPLICATE KEY UPDATE
+  view_count = new.view_count;
 -- result:
 -- p0002 exists -> 3 replaced by 4
 -- p0004 is new -> new row, 2
@@ -245,9 +272,11 @@ ON DUPLICATE KEY UPDATE view_count = new.view_count;
 **Watch out:** deprecated since MySQL 8.0.20 and raises a warning. For new code use the `AS new` alias.
 
 ```sql
-INSERT INTO product_stats (product_id, view_count)
+INSERT INTO product_stats
+  (product_id, view_count)
 VALUES ('p0001', 5)
-ON DUPLICATE KEY UPDATE view_count = view_count + VALUES(view_count);
+ON DUPLICATE KEY UPDATE view_count =
+  view_count + VALUES(view_count);
 -- result: p0001 = 10 + 5 = 15
 ```
 
@@ -260,10 +289,12 @@ Rows whose key clashes are **silently skipped**, the other rows are still insert
 **Watch out:** `IGNORE` also turns other errors into warnings. For example a `NOT NULL` column that is not filled: the row is still inserted with an empty value (`''` or 0) instead of being rejected. Data mistakes go unnoticed.
 
 ```sql
-INSERT IGNORE INTO product_stats (product_id, view_count)
+INSERT IGNORE INTO product_stats
+  (product_id, view_count)
 VALUES ('p0001', 1), ('p0005', 1);
 -- result: affected rows 1
--- p0001 skipped (stays 10), p0005 inserted with 1
+-- p0001 skipped (stays 10), p0005 inserted
+-- with 1
 ```
 
 #### REPLACE
@@ -278,9 +309,11 @@ VALUES ('p0001', 1), ('p0005', 1);
 **Watch out:** because there is a delete, `DELETE` triggers run and `ON DELETE CASCADE` can delete data in other tables. Example on `products`: `REPLACE INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam Original', 15000)` sets `category_id` to NULL and `quantity` to 0.
 
 ```sql
-REPLACE INTO product_stats (product_id, view_count)
+REPLACE INTO product_stats
+  (product_id, view_count)
 VALUES ('p0001', 1);
--- result: affected rows 2, p0001 = 1 (old value 10 is gone)
+-- result: affected rows 2, p0001 = 1
+--   (old value 10 is gone)
 ```
 
 </div>
@@ -307,10 +340,14 @@ VALUES ('p0001', 1);
 **Watch out:** never write `= NULL` or `<> NULL`. There is no error, the result is just empty, so the bug is hard to notice.
 
 ```sql
-SELECT id, name FROM customers WHERE email IS NULL;
+SELECT id, name
+FROM customers
+WHERE email IS NULL;
 -- result: 3 | Citra
 
-SELECT id, name FROM customers WHERE email = NULL;
+SELECT id, name
+FROM customers
+WHERE email = NULL;
 -- result: empty (not an error)
 ```
 
@@ -323,7 +360,9 @@ SELECT id, name FROM customers WHERE email = NULL;
 **Watch out:** the same trap exists in `NOT IN ('Jakarta', NULL)`: the result is always empty because the list contains NULL.
 
 ```sql
-SELECT id, name FROM customers WHERE city <> 'Jakarta';
+SELECT id, name
+FROM customers
+WHERE city <> 'Jakarta';
 -- result: 2 | Ani   (Citra is missing)
 
 SELECT id, name FROM customers
@@ -363,9 +402,11 @@ Replaces NULL with a fallback value when displaying.
 **Watch out:** this only changes the displayed result, the data in the table stays NULL. Wrapping a column in `WHERE` (`WHERE IFNULL(city, '') = ''`) stops the index on that column from being used.
 
 ```sql
-SELECT name,
-       IFNULL(email, '-')                  AS email,
-       COALESCE(email, city, 'no contact') AS contact
+SELECT
+  name,
+  IFNULL(email, '-') AS email,
+  COALESCE(email, city, 'no contact')
+    AS contact
 FROM customers;
 -- result (Citra's row):
 -- Citra | - | no contact
@@ -395,7 +436,9 @@ FROM customers;
 **Watch out:** `%` and `_` typed by the user are treated as pattern characters too. Escape them first (`\%`, `\_`) if users may type them.
 
 ```sql
-SELECT id, name FROM products WHERE name LIKE 'mie%';
+SELECT id, name
+FROM products
+WHERE name LIKE 'mie%';
 -- result: p0001 | Mie Ayam Original
 --         p0002 | Mie Ayam Bakso
 ```
@@ -409,7 +452,9 @@ SELECT id, name FROM products WHERE name LIKE 'mie%';
 **Watch out:** a leading `%` means the index cannot be used, so MySQL reads the whole table. On large tables this is slow. Use a fulltext index instead.
 
 ```sql
-SELECT id, name FROM products WHERE name LIKE '%ayam%';
+SELECT id, name
+FROM products
+WHERE name LIKE '%ayam%';
 -- result: p0001 | Mie Ayam Original
 --         p0002 | Mie Ayam Bakso
 --         p0006 | Ayam Geprek
@@ -427,7 +472,9 @@ SELECT id, name FROM products WHERE name LIKE '%ayam%';
 **Watch out:** like `LIKE '%...%'`, `REGEXP` does not use an index and reads the whole table.
 
 ```sql
-SELECT id, name FROM products WHERE name REGEXP 'goreng|geprek';
+SELECT id, name
+FROM products
+WHERE name REGEXP 'goreng|geprek';
 -- result: p0003 | Nasi Goreng Spesial
 --         p0006 | Ayam Geprek
 ```
@@ -450,7 +497,8 @@ WHERE MATCH(name) AGAINST('goreng');
 -- result: p0003 | Nasi Goreng Spesial
 
 SELECT id, name FROM products
-WHERE MATCH(name) AGAINST('+mie -bakso' IN BOOLEAN MODE);
+WHERE MATCH(name)
+  AGAINST('+mie -bakso' IN BOOLEAN MODE);
 -- result: p0001 | Mie Ayam Original
 ```
 
@@ -481,7 +529,8 @@ WHERE MATCH(name) AGAINST('+mie -bakso' IN BOOLEAN MODE);
 SELECT id, name FROM customers c
 WHERE EXISTS (
     SELECT 1 FROM payments p
-    WHERE p.customer_id = c.id AND p.status = 'success'
+    WHERE p.customer_id = c.id
+      AND p.status = 'success'
 );
 -- result: 1 | Budi, 2 | Ani, 3 | Citra
 ```
@@ -497,7 +546,9 @@ WHERE EXISTS (
 ```sql
 SELECT id, name FROM customers
 WHERE id IN (
-    SELECT customer_id FROM payments WHERE status = 'success'
+    SELECT customer_id
+    FROM payments
+    WHERE status = 'success'
 );
 -- result: 1 | Budi, 2 | Ani, 3 | Citra
 ```
@@ -515,7 +566,8 @@ SELECT c.id, c.name
 FROM customers c
 JOIN payments p ON p.customer_id = c.id
 WHERE p.status = 'success';
--- result: 1 | Budi, 2 | Ani, 1 | Budi, 3 | Citra   (Budi twice)
+-- result: 1 | Budi, 2 | Ani, 1 | Budi, 3 |
+--   Citra (Budi twice)
 ```
 
 #### NOT EXISTS ★
@@ -531,7 +583,9 @@ The opposite of `EXISTS`: take rows whose subquery finds **nothing**. This is ca
 ```sql
 SELECT id, name FROM customers c
 WHERE NOT EXISTS (
-    SELECT 1 FROM payments p WHERE p.customer_id = c.id
+    SELECT 1
+    FROM payments p
+    WHERE p.customer_id = c.id
 );
 -- result: 4 | Dedi
 ```
@@ -567,12 +621,15 @@ WHERE p.id IS NULL;
 
 ```sql
 SELECT id, name FROM customers
-WHERE id NOT IN (SELECT customer_id FROM payments);
+WHERE id NOT IN
+  (SELECT customer_id FROM payments);
 -- result: empty
 
 SELECT id, name FROM customers
 WHERE id NOT IN (
-    SELECT customer_id FROM payments WHERE customer_id IS NOT NULL
+    SELECT customer_id
+    FROM payments
+    WHERE customer_id IS NOT NULL
 );
 -- result: 4 | Dedi
 ```
@@ -611,10 +668,14 @@ SELECT COUNT(*) AS all_rows FROM payments;
 **Watch out:** duplicate values are all counted. Customer 1 has three payments, so they are counted three times.
 
 ```sql
-SELECT COUNT(customer_id) AS with_customer FROM payments;
+SELECT COUNT(customer_id) AS with_customer
+FROM payments;
 -- result: 5   (payment id 5 is not counted)
 
-SELECT c.name, COUNT(*) AS wrong, COUNT(p.id) AS correct
+SELECT
+  c.name,
+  COUNT(*) AS wrong,
+  COUNT(p.id) AS correct
 FROM customers c
 LEFT JOIN payments p ON p.customer_id = c.id
 GROUP BY c.id, c.name;
@@ -630,7 +691,9 @@ GROUP BY c.id, c.name;
 **Watch out:** `DISTINCT` inside `SUM` is almost always wrong. `SUM(DISTINCT amount)` = 155000, not 205000, because payments 1 and 3 happen to both be 50000 and one of them is dropped.
 
 ```sql
-SELECT COUNT(DISTINCT customer_id) AS unique_customers FROM payments;
+SELECT COUNT(DISTINCT customer_id)
+  AS unique_customers
+FROM payments;
 -- result: 3   (customers 1, 2, 3)
 ```
 
@@ -646,7 +709,10 @@ SELECT COUNT(DISTINCT customer_id) AS unique_customers FROM payments;
 **Watch out:** every column in `SELECT` must be in `GROUP BY` or wrapped in an aggregate. `SELECT status, amount FROM payments GROUP BY status` is rejected (`ERROR 1055`, `ONLY_FULL_GROUP_BY` mode). `SUM` over no rows at all gives NULL, not 0: wrap it in `COALESCE(SUM(amount), 0)`.
 
 ```sql
-SELECT customer_id, COUNT(*) AS cnt, SUM(amount) AS total
+SELECT
+  customer_id,
+  COUNT(*) AS cnt,
+  SUM(amount) AS total
 FROM payments
 WHERE status = 'success'
 GROUP BY customer_id
@@ -666,10 +732,18 @@ A `CASE` inside an aggregate counts several conditions in **one** query (conditi
 **Watch out:** never write `ELSE 0` inside `COUNT`. 0 is not NULL, so it is still counted and the result equals `COUNT(*)`.
 
 ```sql
-SELECT customer_id,
-       COUNT(*)                                                AS cnt,
-       COUNT(CASE WHEN status = 'success' THEN 1 END)          AS success,
-       SUM(CASE WHEN status = 'success' THEN amount ELSE 0 END) AS success_amount
+SELECT
+  customer_id,
+  COUNT(*) AS cnt,
+  COUNT(
+    CASE WHEN status = 'success' THEN 1 END
+  ) AS success,
+  SUM(
+    CASE
+      WHEN status = 'success' THEN amount
+      ELSE 0
+    END
+  ) AS success_amount
 FROM payments
 GROUP BY customer_id;
 -- result:
@@ -691,9 +765,11 @@ In MySQL, a comparison such as `status = 'success'` gives 1 or 0, so it can be s
 **Watch out:** does not work in PostgreSQL (booleans cannot be passed to `SUM`). If the query has to be portable to another database, use `CASE`.
 
 ```sql
-SELECT customer_id,
-       SUM(status = 'success')               AS success,
-       ROUND(AVG(status = 'success') * 100)  AS success_pct
+SELECT
+  customer_id,
+  SUM(status = 'success') AS success,
+  ROUND(AVG(status = 'success') * 100)
+    AS success_pct
 FROM payments
 GROUP BY customer_id;
 -- result (customer 1): 1 | 2 | 67
@@ -710,8 +786,10 @@ GROUP BY customer_id;
 **Watch out:** the NULL on the total row can be confused with a real NULL in the data. Use `GROUPING()`, not `COALESCE(status, 'TOTAL')`. For complex reports, calculating totals in the application is often easier to maintain.
 
 ```sql
-SELECT IF(GROUPING(status), 'TOTAL', status) AS status,
-       SUM(amount) AS total
+SELECT
+  IF(GROUPING(status), 'TOTAL', status)
+    AS status,
+  SUM(amount) AS total
 FROM payments
 GROUP BY status WITH ROLLUP;
 -- result:
@@ -747,16 +825,24 @@ GROUP BY status WITH ROLLUP;
 
 ```sql
 WITH ranked AS (
-    SELECT id, name, category_id, price,
-           ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC) AS rn
+    SELECT
+      id,
+      name,
+      category_id,
+      price,
+      ROW_NUMBER() OVER (
+        PARTITION BY category_id
+        ORDER BY price DESC
+      ) AS rn
     FROM products
     WHERE category_id IS NOT NULL
 )
 SELECT category_id, id, name, price
 FROM ranked
 WHERE rn = 1;
--- result: 1 | p0002 | Mie Ayam Bakso | 20000
---         2 | p0005 | Kopi Susu      | 12000
+-- result: 1 | p0002 | Mie Ayam Bakso |
+--   20000
+--   2 | p0005 | Kopi Susu      | 12000
 ```
 
 #### ROW_NUMBER + derived table
@@ -770,8 +856,15 @@ The same as the CTE version, but the intermediate query is written directly in `
 ```sql
 SELECT category_id, id, name, price
 FROM (
-    SELECT id, name, category_id, price,
-           ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC) AS rn
+    SELECT
+      id,
+      name,
+      category_id,
+      price,
+      ROW_NUMBER() OVER (
+        PARTITION BY category_id
+        ORDER BY price DESC
+      ) AS rn
     FROM products
     WHERE category_id IS NOT NULL
 ) AS ranked
@@ -794,8 +887,9 @@ WHERE p.price = (
     SELECT MAX(p2.price) FROM products p2
     WHERE p2.category_id = p.category_id
 );
--- result: 1 | p0002 | Mie Ayam Bakso | 20000
---         2 | p0005 | Kopi Susu      | 12000
+-- result: 1 | p0002 | Mie Ayam Bakso |
+--   20000
+--   2 | p0005 | Kopi Susu      | 12000
 ```
 
 #### JOIN to MAX per group
@@ -810,10 +904,13 @@ First calculate the highest price per category in a derived table, then join bac
 SELECT p.category_id, p.id, p.name, p.price
 FROM products p
 JOIN (
-    SELECT category_id, MAX(price) AS max_price
+    SELECT
+      category_id,
+      MAX(price) AS max_price
     FROM products
     GROUP BY category_id
-) m ON m.category_id = p.category_id AND m.max_price = p.price;
+) m ON m.category_id = p.category_id
+  AND m.max_price = p.price;
 -- result: same as the correlated subquery
 ```
 
@@ -882,10 +979,14 @@ When the order is based on a column that can repeat (such as `paid_at`), add `id
 **Watch out:** `ORDER BY` must use the same columns and direction as the cursor condition (`paid_at DESC, id DESC`). If they differ, rows get skipped.
 
 ```sql
--- page 1 ended at id 5 (2025-03-31 23:59:00)
+-- page 1 ended at id 5
+-- (2025-03-31 23:59:00)
 SELECT id, paid_at FROM payments
 WHERE paid_at < '2025-03-31 23:59:00'
-   OR (paid_at = '2025-03-31 23:59:00' AND id < 5)
+   OR (
+     paid_at = '2025-03-31 23:59:00'
+       AND id < 5
+   )
 ORDER BY paid_at DESC, id DESC
 LIMIT 2;
 -- result: 4 | 2025-03-15 08:30:00
@@ -916,11 +1017,15 @@ LIMIT 2;
 **Watch out:** without `WHERE`, **every** row changes. Get into the habit of running a `SELECT` with the same `WHERE` first to see which rows are hit.
 
 ```sql
-UPDATE products SET price = 16000 WHERE id = 'p0001';
+UPDATE products
+SET price = 16000
+WHERE id = 'p0001';
 -- result: p0001 price 15000 -> 16000
 
 UPDATE products
-SET price = price + 1000, quantity = quantity - 1
+SET
+  price = price + 1000,
+  quantity = quantity - 1
 WHERE category_id = 2;
 -- result: p0004 | 6000  | 299
 --         p0005 | 13000 | 49
@@ -943,7 +1048,8 @@ WHERE id = 'p0005' AND quantity >= 2;
 
 UPDATE products SET quantity = quantity - 2
 WHERE id = 'p0002' AND quantity >= 2;
--- result: affected rows 0 (stock 0), nothing changes
+-- result: affected rows 0 (stock 0),
+--   nothing changes
 ```
 
 #### CASE for different values
@@ -977,8 +1083,10 @@ The condition for changing a row lives in another table. `JOIN` links both table
 UPDATE payments p
 JOIN customers c ON c.id = p.customer_id
 SET p.status = 'failed'
-WHERE c.city = 'Jakarta' AND p.status = 'success';
--- result: 2 rows changed (payments 1 and 4, both Budi's)
+WHERE c.city = 'Jakarta'
+  AND p.status = 'success';
+-- result: 2 rows changed
+--   (payments 1 and 4, both Budi's)
 ```
 
 #### ORDER BY ... LIMIT
@@ -994,7 +1102,8 @@ UPDATE jobs SET status = 'processing'
 WHERE status = 'pending'
 ORDER BY id
 LIMIT 1;
--- result: job 1 = processing, job 2 stays pending
+-- result: job 1 = processing, job 2 stays
+--   pending
 ```
 
 </div>
@@ -1033,8 +1142,10 @@ The delete condition lives in another table. The alias after `DELETE` (`DELETE p
 ```sql
 DELETE p FROM payments p
 JOIN customers c ON c.id = p.customer_id
-WHERE c.city = 'Jakarta' AND p.status = 'failed';
--- result: 1 row deleted (payment 3), customers unchanged
+WHERE c.city = 'Jakarta'
+  AND p.status = 'failed';
+-- result: 1 row deleted (payment 3),
+--   customers unchanged
 ```
 
 #### In batches with LIMIT ★
@@ -1051,7 +1162,8 @@ WHERE paid_at < '2025-03-31'
 ORDER BY id
 LIMIT 2;
 -- result: payments 1 and 2 deleted
--- the next run deletes 3 and 4, then affected rows is 0
+-- the next run deletes 3 and 4, then
+-- affected rows is 0
 ```
 
 #### TRUNCATE vs DELETE everything
@@ -1067,11 +1179,13 @@ LIMIT 2;
 
 ```sql
 DELETE FROM jobs;
-INSERT INTO jobs (status) VALUES ('pending');
+INSERT INTO jobs (status)
+VALUES ('pending');
 -- result: new id = 4
 
 TRUNCATE TABLE jobs;
-INSERT INTO jobs (status) VALUES ('pending');
+INSERT INTO jobs (status)
+VALUES ('pending');
 -- result: new id = 1
 ```
 
@@ -1115,7 +1229,8 @@ Write the date as a range: from 00:00 that day (`>=`) up to **before** 00:00 the
 
 ```sql
 SELECT id, paid_at FROM payments
-WHERE paid_at >= '2025-03-01' AND paid_at < '2025-03-02';
+WHERE paid_at >= '2025-03-01'
+  AND paid_at < '2025-03-02';
 -- result: 1 | 2025-03-01 09:15:00
 --         2 | 2025-03-01 20:40:00
 ```
@@ -1130,7 +1245,8 @@ WHERE paid_at >= '2025-03-01' AND paid_at < '2025-03-02';
 
 ```sql
 SELECT id FROM payments
-WHERE paid_at BETWEEN '2025-03-01' AND '2025-03-31';
+WHERE paid_at BETWEEN
+  '2025-03-01' AND '2025-03-31';
 -- result: 1, 2, 3, 4   (id 5 is missing)
 ```
 
@@ -1143,9 +1259,10 @@ WHERE paid_at BETWEEN '2025-03-01' AND '2025-03-31';
 **Watch out:** months without transactions do not appear at all. If every month must show, build a date series with `WITH RECURSIVE` and then `LEFT JOIN`. For displaying dates in the app, formatting in the application is more flexible (language, time zone).
 
 ```sql
-SELECT DATE_FORMAT(paid_at, '%Y-%m') AS month,
-       COUNT(*)    AS cnt,
-       SUM(amount) AS total
+SELECT
+  DATE_FORMAT(paid_at, '%Y-%m') AS month,
+  COUNT(*) AS cnt,
+  SUM(amount) AS total
 FROM payments
 GROUP BY month
 ORDER BY month;
@@ -1167,7 +1284,8 @@ ORDER BY month;
 ```sql
 -- assume today is 2025-04-01
 SELECT id FROM payments
-WHERE paid_at >= '2025-04-01' - INTERVAL 7 DAY;
+WHERE
+  paid_at >= '2025-04-01' - INTERVAL 7 DAY;
 -- result: 5, 6
 ```
 
@@ -1192,7 +1310,9 @@ WHERE paid_at >= '2025-04-01' - INTERVAL 7 DAY;
 **Watch out:** if **even one** argument is NULL, the whole result is NULL. Citra's row becomes NULL, not `Citra - `. Wrap columns that can be NULL with `IFNULL(city, '-')`.
 
 ```sql
-SELECT name, CONCAT(name, ' - ', city) AS label
+SELECT
+  name,
+  CONCAT(name, ' - ', city) AS label
 FROM customers;
 -- result: Budi  | Budi - Jakarta
 --         Citra | NULL
@@ -1227,13 +1347,17 @@ FROM customers;
 **Watch out:** the result length is limited by `group_concat_max_len` (default 1024 bytes). Anything longer is **silently cut off** (only a warning). For long lists, raise the limit or fetch normal rows and join them in the application.
 
 ```sql
-SELECT c.name,
-       GROUP_CONCAT(p.name ORDER BY p.price SEPARATOR ', ') AS products
+SELECT
+  c.name,
+  GROUP_CONCAT(
+    p.name ORDER BY p.price SEPARATOR ', '
+  ) AS products
 FROM categories c
 LEFT JOIN products p ON p.category_id = c.id
 GROUP BY c.id, c.name;
 -- result:
--- Makanan | Mie Ayam Original, Nasi Goreng Spesial, Mie Ayam Bakso
+-- Makanan | Mie Ayam Original, Nasi Goreng
+-- Spesial, Mie Ayam Bakso
 -- Minuman | Es Teh Manis, Kopi Susu
 -- Snack   | NULL
 ```
@@ -1300,8 +1424,11 @@ The function forms of both operators: `JSON_EXTRACT(column, path)` = `->`, and `
 **Watch out:** longer to write. For a normal column, `->>` is easier to read.
 
 ```sql
-SELECT id,
-       JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.source')) AS source
+SELECT
+  id,
+  JSON_UNQUOTE(
+    JSON_EXTRACT(metadata, '$.source')
+  ) AS source
 FROM payments;
 -- result: same as metadata->>'$.source'
 -- 1 | web, 2 | mobile, ...
@@ -1317,7 +1444,10 @@ FROM payments;
 
 ```sql
 SELECT id FROM payments
-WHERE JSON_CONTAINS(metadata->'$.tags', '"promo"');
+WHERE JSON_CONTAINS(
+  metadata->'$.tags',
+  '"promo"'
+);
 -- result: 1, 6
 ```
 
@@ -1346,10 +1476,15 @@ WHERE JSON_CONTAINS(metadata->'$.tags', '"promo"');
 
 ```sql
 START TRANSACTION;
-SELECT quantity FROM products WHERE id = 'p0001' FOR UPDATE;
+SELECT quantity
+FROM products
+WHERE id = 'p0001'
+FOR UPDATE;
 -- result: 100, row p0001 is locked
 
-UPDATE products SET quantity = quantity - 2 WHERE id = 'p0001';
+UPDATE products
+SET quantity = quantity - 2
+WHERE id = 'p0001';
 COMMIT;
 -- result: quantity 98, lock released
 ```
@@ -1366,10 +1501,15 @@ COMMIT;
 
 ```sql
 START TRANSACTION;
-SELECT id FROM categories WHERE id = 1 FOR SHARE;
--- category 1 cannot be changed/deleted by other transactions
+SELECT id
+FROM categories
+WHERE id = 1
+FOR SHARE;
+-- category 1 cannot be changed/deleted by
+-- other transactions
 
-INSERT INTO products (id, name, category_id, price)
+INSERT INTO products
+  (id, name, category_id, price)
 VALUES ('p0007', 'Bakso Urat', 1, 25000);
 COMMIT;
 ```
@@ -1384,8 +1524,12 @@ COMMIT;
 
 ```sql
 START TRANSACTION;
-SELECT quantity FROM products WHERE id = 'p0001' FOR UPDATE NOWAIT;
--- result: immediate error 3572 if p0001 is locked,
+SELECT quantity
+FROM products
+WHERE id = 'p0001'
+FOR UPDATE NOWAIT;
+-- result: immediate error 3572 if p0001
+--   is locked,
 -- no waiting until a timeout
 ```
 
@@ -1407,9 +1551,12 @@ ORDER BY id
 LIMIT 1
 FOR UPDATE SKIP LOCKED;
 -- result for worker A: 1
--- result for worker B (while A has not committed): 2
+-- result for worker B
+-- (while A has not committed): 2
 
-UPDATE jobs SET status = 'processing' WHERE id = 1;
+UPDATE jobs
+SET status = 'processing'
+WHERE id = 1;
 COMMIT;
 ```
 
@@ -1442,11 +1589,19 @@ CREATE INDEX idx_payments_customer_status
     ON payments (customer_id, status);
 
 -- uses the index
-SELECT id, amount FROM payments WHERE customer_id = 1 AND status = 'success';
-SELECT id, amount FROM payments WHERE customer_id = 1;
+SELECT id, amount
+FROM payments
+WHERE customer_id = 1
+  AND status = 'success';
+SELECT id, amount
+FROM payments
+WHERE customer_id = 1;
 
--- does not use the index (first column skipped)
-SELECT id, amount FROM payments WHERE status = 'success';
+-- does not use the index
+-- (first column skipped)
+SELECT id, amount
+FROM payments
+WHERE status = 'success';
 ```
 
 #### Covering index
@@ -1460,12 +1615,20 @@ When **every** column the query needs is in the index, MySQL only reads the inde
 **Watch out:** adding columns to an index just to make it "covering" makes the index bigger. Do it only for queries that are proven slow and used often.
 
 ```sql
--- customer_id, status, and id are all in the index
-SELECT id, customer_id, status FROM payments WHERE customer_id = 1;
--- EXPLAIN: key = idx_payments_customer_status, Extra = Using index
+-- customer_id, status, and id are all in
+-- the index
+SELECT id, customer_id, status
+FROM payments
+WHERE customer_id = 1;
+-- EXPLAIN: key =
+-- idx_payments_customer_status, Extra =
+-- Using index
 
--- amount is not in the index, so table rows are still read
-SELECT id, amount FROM payments WHERE customer_id = 1;
+-- amount is not in the index, so table rows
+-- are still read
+SELECT id, amount
+FROM payments
+WHERE customer_id = 1;
 ```
 
 #### EXPLAIN ★
@@ -1485,12 +1648,15 @@ SELECT id, amount FROM payments WHERE customer_id = 1;
 EXPLAIN
 SELECT id FROM payments
 WHERE DATE(paid_at) = '2025-03-01';
--- type = ALL, key = NULL (function on the column, paid_at index unused)
+-- type = ALL, key = NULL (function on the
+-- column, paid_at index unused)
 
 EXPLAIN
 SELECT id FROM payments
-WHERE paid_at >= '2025-03-01' AND paid_at < '2025-03-02';
--- on a large table: type = range, key = the index on paid_at
+WHERE paid_at >= '2025-03-01'
+  AND paid_at < '2025-03-02';
+-- on a large table: type = range, key = the
+-- index on paid_at
 ```
 
 </div>

@@ -73,11 +73,15 @@ Struct sendiri yang menyisipkan (*embed*) `jwt.RegisteredClaims`.
 
 ```go
 c := &Claims{}
-_, err := jwt.ParseWithClaims(tokenString, c, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	c,
+	keyFunc,
 	jwt.WithValidMethods([]string{"HS256"}),
 )
 // c.Role = "admin", c.Subject = "user-123"
-// c.ExpiresAt.Time = waktu kadaluarsa (time.Time)
+// c.ExpiresAt.Time = waktu kadaluarsa
+// (time.Time)
 ```
 
 #### MapClaims
@@ -94,11 +98,17 @@ _, err := jwt.ParseWithClaims(tokenString, c, keyFunc,
 **Hati-hati:** kalau token rusak (bukan JWT), `jwt.Parse` mengembalikan `tok = nil`. Cek `err` dulu sebelum menyentuh `tok.Claims`, kalau tidak, program panic.
 
 ```go
-tok, err := jwt.Parse(tokenString, keyFunc, jwt.WithValidMethods([]string{"HS256"}))
+tok, err := jwt.Parse(
+	tokenString,
+	keyFunc,
+	jwt.WithValidMethods([]string{"HS256"}),
+)
 // cek err dulu: tok bisa nil
 c := tok.Claims.(jwt.MapClaims)
-role, ok := c["role"].(string) // "admin", true
-tv := int64(c["tv"].(float64)) // angka selalu float64
+// "admin", true
+role, ok := c["role"].(string)
+// angka selalu float64
+tv := int64(c["tv"].(float64))
 sub, err := c.GetSubject()     // "user-123"
 ```
 
@@ -116,10 +126,16 @@ Hanya claim standar, tanpa field tambahan.
 ```go
 rc := jwt.RegisteredClaims{
 	Subject:   "user-123",
-	ExpiresAt: jwt.NewNumericDate(time.Now().Add(30 * time.Minute)),
+	ExpiresAt: jwt.NewNumericDate(
+		time.Now().Add(30 * time.Minute),
+	),
 }
-signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, rc).SignedString(secret)
-// payload: {"sub":"user-123","exp":1797391468}
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodHS256,
+	rc,
+).SignedString(secret)
+// payload:
+// {"sub":"user-123","exp":1797391468}
 ```
 
 #### Struct + method Validate
@@ -135,13 +151,18 @@ Kalau tipe claims punya method `Validate() error`, library memanggilnya **otomat
 
 ```go
 func (c Claims) Validate() error {
-	if c.Role != "admin" && c.Role != "user" {
-		return fmt.Errorf("role tidak dikenal: %q", c.Role)
+	if c.Role != "admin" &&
+		c.Role != "user" {
+		return fmt.Errorf(
+			"role tidak dikenal: %q",
+			c.Role,
+		)
 	}
 	return nil
 }
 // token dengan role "superuser" → err:
-// token has invalid claims: role tidak dikenal: "superuser"
+// token has invalid claims: role tidak
+// dikenal: "superuser"
 ```
 
 </div>
@@ -169,9 +190,13 @@ func (c Claims) Validate() error {
 **Hati-hati:** library **tidak** mengecek panjang secret. `SignedString([]byte{})` (secret kosong) tetap berhasil. Cek `len(secret) >= 32` sendiri saat aplikasi start.
 
 ```go
-signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodHS256,
+	claims,
+).SignedString(secret)
 // eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4i...
-// SignedString("rahasia") → key is of invalid type: HMAC sign expects []byte
+// SignedString("rahasia") → key is of
+//   invalid type: HMAC sign expects []byte
 ```
 
 #### RS256 dari file PEM
@@ -188,11 +213,23 @@ Sepasang kunci: **private key** untuk tanda tangan, **public key** untuk verifik
 **Hati-hati:** library tetap mau menandatangani dengan kunci 1024 bit. Buat kunci minimal 2048 bit (`openssl genrsa -out private.pem 2048`). `SigningMethodPS256` memakai kunci yang sama.
 
 ```go
-privateKey, err := jwt.ParseRSAPrivateKeyFromPEM(privPEM) // isi private.pem
-signed, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(privateKey)
+// isi private.pem
+privateKey, err :=
+	jwt.ParseRSAPrivateKeyFromPEM(
+		privPEM,
+	)
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodRS256,
+	claims,
+).SignedString(privateKey)
 
-publicKey, err := jwt.ParseRSAPublicKeyFromPEM(pubPEM) // isi public.pem
-// keyFunc verifikasi: return publicKey, nil + WithValidMethods([]string{"RS256"})
+// isi public.pem
+publicKey, err :=
+	jwt.ParseRSAPublicKeyFromPEM(
+		pubPEM,
+	)
+// keyFunc verifikasi: return publicKey, nil
+//   + WithValidMethods([]string{"RS256"})
 ```
 
 #### ES256 (ECDSA P-256)
@@ -208,11 +245,20 @@ Asimetris seperti RS256, tapi kunci dan tanda tangannya jauh lebih kecil.
 **Hati-hati:** buat kunci dengan `-noout`. Tanpa `-noout`, file diawali blok `EC PARAMETERS` dan `ParseECPrivateKeyFromPEM` gagal dengan error `asn1: structure error`.
 
 ```go
-// openssl ecparam -name prime256v1 -genkey -noout -out ec_private.pem
-ecKey, err := jwt.ParseECPrivateKeyFromPEM(ecPrivPEM)
-signed, err := jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(ecKey)
+// openssl ecparam -name prime256v1 -genkey
+// -noout -out ec_private.pem
+ecKey, err := jwt.ParseECPrivateKeyFromPEM(
+	ecPrivPEM,
+)
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodES256,
+	claims,
+).SignedString(ecKey)
 
-ecPub, err := jwt.ParseECPublicKeyFromPEM(ecPubPEM) // untuk keyFunc
+// untuk keyFunc
+ecPub, err := jwt.ParseECPublicKeyFromPEM(
+	ecPubPEM,
+)
 ```
 
 #### EdDSA (Ed25519)
@@ -228,11 +274,20 @@ Algoritma asimetris yang modern: kunci kecil dan prosesnya cepat.
 **Hati-hati:** sebagian library atau layanan lama belum mendukung EdDSA. Cek dulu sebelum memilihnya.
 
 ```go
-// openssl genpkey -algorithm ed25519 -out ed_private.pem
-edKey, err := jwt.ParseEdPrivateKeyFromPEM(edPrivPEM)
-signed, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(edKey)
+// openssl genpkey -algorithm ed25519 -out
+// ed_private.pem
+edKey, err := jwt.ParseEdPrivateKeyFromPEM(
+	edPrivPEM,
+)
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodEdDSA,
+	claims,
+).SignedString(edKey)
 
-edPub, err := jwt.ParseEdPublicKeyFromPEM(edPubPEM) // untuk keyFunc
+// untuk keyFunc
+edPub, err := jwt.ParseEdPublicKeyFromPEM(
+	edPubPEM,
+)
 ```
 
 </div>
@@ -261,7 +316,10 @@ Satu panggilan yang mengecek semuanya.
 
 ```go
 c := &Claims{}
-_, err := jwt.ParseWithClaims(tokenString, c, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	c,
+	keyFunc,
 	jwt.WithValidMethods([]string{"HS256"}),
 	jwt.WithIssuer("auth.example.com"),
 	jwt.WithAudience("api.example.com"),
@@ -293,7 +351,11 @@ var parser = jwt.NewParser(
 )
 
 c := &Claims{}
-_, err := parser.ParseWithClaims(tokenString, c, keyFunc)
+_, err := parser.ParseWithClaims(
+	tokenString,
+	c,
+	keyFunc,
+)
 ```
 
 #### Tanpa cek claims
@@ -309,11 +371,15 @@ _, err := parser.ParseWithClaims(tokenString, c, keyFunc)
 
 ```go
 c := &Claims{}
-_, err := jwt.ParseWithClaims(tokenString, c, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	c,
+	keyFunc,
 	jwt.WithValidMethods([]string{"HS256"}),
 	jwt.WithoutClaimsValidation(),
 )
-// token kadaluarsa 2 menit lalu → err = nil, c.ID tetap terbaca
+// token kadaluarsa 2 menit lalu → err =
+//   nil, c.ID tetap terbaca
 ```
 
 #### ParseUnverified (hanya debug)
@@ -327,8 +393,10 @@ Membaca isi token **tanpa** mengecek tanda tangan.
 **Hati-hati:** jangan pernah dipakai untuk autentikasi. Siapa pun bisa membuat token dengan `sub` milik user lain.
 
 ```go
-tok, _, err := jwt.NewParser().ParseUnverified(tokenString, &Claims{})
-// token palsu: err = nil, Subject = "user-lain", tok.Valid = false
+tok, _, err := jwt.NewParser().
+	ParseUnverified(tokenString, &Claims{})
+// token palsu: err = nil, Subject =
+// "user-lain", tok.Valid = false
 ```
 
 </div>
@@ -356,11 +424,16 @@ Server menentukan sendiri daftar algoritma yang diterima.
 **Hati-hati:** tulis namanya persis: `"HS256"`, `"RS256"`, `"ES256"`, `"EdDSA"`. Bisa juga `jwt.SigningMethodHS256.Alg()` supaya tidak salah ketik.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
 	jwt.WithValidMethods([]string{"HS256"}),
 )
-// token HS384  → token signature is invalid: signing method HS384 is invalid
-// token "none" → token signature is invalid: signing method none is invalid
+// token HS384 → token signature is invalid:
+//   signing method HS384 is invalid
+// token "none" → token signature is
+//   invalid: signing method none is invalid
 ```
 
 #### Cek tipe di keyFunc
@@ -376,10 +449,16 @@ _, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
 
 ```go
 keyFunc := func(t *jwt.Token) (any, error) {
-	if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-		return nil, fmt.Errorf("algoritma tidak diizinkan: %v", t.Header["alg"])
+	if _, ok :=
+		t.Method.(*jwt.SigningMethodHMAC);
+		!ok {
+		return nil, fmt.Errorf(
+			"algoritma tidak diizinkan: %v",
+			t.Header["alg"],
+		)
 	}
-	return secret, nil // HS384 dan HS512 tetap lolos cek ini
+	// HS384 dan HS512 tetap lolos cek ini
+	return secret, nil
 }
 ```
 
@@ -396,12 +475,18 @@ Tidak memasang `WithValidMethods` dan tidak mengecek tipe di `keyFunc`.
 **Hati-hati:** tanpa pembatasan, keamanan bergantung pada tipe kunci yang kebetulan dikembalikan `keyFunc`. Satu perubahan kecil di `keyFunc` bisa membuka celah.
 
 ```go
-// server memakai RS256, tapi keyFunc mengembalikan isi public.pem ([]byte)
-_, err := jwt.ParseWithClaims(forged, &Claims{}, func(t *jwt.Token) (any, error) {
-	return pubPEM, nil
-})
+// server memakai RS256, tapi keyFunc
+// mengembalikan isi public.pem ([]byte)
+_, err := jwt.ParseWithClaims(
+	forged,
+	&Claims{},
+	func(t *jwt.Token) (any, error) {
+		return pubPEM, nil
+	},
+)
 // err = nil → token palsu diterima!
-// + WithValidMethods([]string{"RS256"}) → signing method HS256 is invalid
+// + WithValidMethods([]string{"RS256"}) →
+//   signing method HS256 is invalid
 ```
 
 #### Token alg none
@@ -417,11 +502,19 @@ Token dengan header `{"alg":"none"}` dan bagian tanda tangan kosong.
 **Hati-hati:** cari `UnsafeAllowNoneSignatureType` di kode project. Kalau ada di luar test, itu celah keamanan.
 
 ```go
-// header {"alg":"none"}, bagian tanda tangan kosong
-_, err := jwt.ParseWithClaims(noneToken, &Claims{}, keyFunc)
-// token signature is invalid: token is unverifiable: 'none' signature type is not allowed
+// header {"alg":"none"}, bagian tanda
+// tangan kosong
+_, err := jwt.ParseWithClaims(
+	noneToken,
+	&Claims{},
+	keyFunc,
+)
+// token signature is invalid: token is
+// unverifiable: 'none' signature type is
+// not allowed
 
-// hanya lolos kalau keyFunc mengembalikan jwt.UnsafeAllowNoneSignatureType
+// hanya lolos kalau keyFunc mengembalikan
+// jwt.UnsafeAllowNoneSignatureType
 // dan WithValidMethods tidak dipasang
 ```
 
@@ -450,11 +543,22 @@ Mewajibkan token punya `exp`.
 **Hati-hati:** `exp` harus dalam Unix **detik**. Token dengan `exp` dalam milidetik (`UnixMilli`) dari satu jam yang lalu tetap **diterima**, karena terbaca sebagai tahun 58926. Selalu isi dengan `jwt.NewNumericDate`.
 
 ```go
-_, err := jwt.ParseWithClaims(noExpToken, &Claims{}, keyFunc)
+_, err := jwt.ParseWithClaims(
+	noExpToken,
+	&Claims{},
+	keyFunc,
+)
 // err = nil → token berlaku selamanya
 
-_, err = jwt.ParseWithClaims(noExpToken, &Claims{}, keyFunc, jwt.WithExpirationRequired())
-// token has invalid claims: token is missing required claim: exp claim is required
+_, err = jwt.ParseWithClaims(
+	noExpToken,
+	&Claims{},
+	keyFunc,
+	jwt.WithExpirationRequired(),
+)
+// token has invalid claims: token is
+// missing required claim: exp claim is
+// required
 ```
 
 #### WithLeeway
@@ -469,11 +573,15 @@ Toleransi waktu untuk `exp`, `nbf`, dan `iat`.
 **Hati-hati:** leeway memperpanjang umur token. Cukup 30–60 detik.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
 	jwt.WithLeeway(30*time.Second),
 )
 // exp lewat 10 detik → err = nil
-// exp lewat 2 menit  → token has invalid claims: token is expired by 2m0s
+// exp lewat 2 menit → token has invalid
+//   claims: token is expired by 2m0s
 ```
 
 #### Mulai berlaku nanti (nbf)
@@ -489,8 +597,11 @@ Claim `nbf` (*not before*): token belum boleh dipakai sebelum waktu ini.
 **Hati-hati:** kalau jam server pembuat token lebih cepat, token baru bisa ditolak di server lain. Pasang `WithLeeway`.
 
 ```go
-claims.NotBefore = jwt.NewNumericDate(time.Now().Add(5 * time.Minute))
-// diverifikasi sekarang → token has invalid claims: token is not valid yet
+claims.NotBefore = jwt.NewNumericDate(
+	time.Now().Add(5 * time.Minute),
+)
+// diverifikasi sekarang → token has invalid
+//   claims: token is not valid yet
 ```
 
 #### WithIssuedAt
@@ -506,11 +617,21 @@ Menolak token yang `iat`-nya (waktu dibuat) ada di masa depan.
 
 ```go
 // token dengan iat 10 menit di masa depan
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc)
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
+)
 // err = nil (iat tidak dicek)
 
-_, err = jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc, jwt.WithIssuedAt())
-// token has invalid claims: token used before issued
+_, err = jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
+	jwt.WithIssuedAt(),
+)
+// token has invalid claims: token used
+// before issued
 ```
 
 #### WithTimeFunc (untuk test)
@@ -524,9 +645,17 @@ Mengganti "jam sekarang" yang dipakai parser.
 **Hati-hati:** jangan dipasang di kode production.
 
 ```go
-later := func() time.Time { return time.Now().Add(16 * time.Minute) }
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc, jwt.WithTimeFunc(later))
-// token 15 menit → token has invalid claims: token is expired by 1m0s
+later := func() time.Time {
+	return time.Now().Add(16 * time.Minute)
+}
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
+	jwt.WithTimeFunc(later),
+)
+// token 15 menit → token has invalid
+//   claims: token is expired by 1m0s
 ```
 
 </div>
@@ -551,11 +680,17 @@ _, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc, jwt.WithTimeFunc(
 **Hati-hati:** dibandingkan sebagai string persis. `"https://auth.example.com"` tidak sama dengan `"auth.example.com"`.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
 	jwt.WithIssuer("auth.example.com"),
 )
-// iss lain   → token has invalid claims: token has invalid issuer
-// tanpa iss  → token has invalid claims: token is missing required claim: iss claim is required
+// iss lain → token has invalid claims:
+//   token has invalid issuer
+// tanpa iss → token has invalid claims:
+//   token is missing required claim: iss
+//   claim is required
 ```
 
 #### WithAudience ★
@@ -572,11 +707,17 @@ _, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
 **Hati-hati:** kalau penerima token hanya mau `aud` berupa string, ada `jwt.MarshalSingleStringAsArray = false`. Ini variabel global, jadi berlaku untuk seluruh aplikasi.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
 	jwt.WithAudience("api.example.com"),
 )
-// aud "api.example.com" atau ["api.example.com","admin.example.com"] → lolos
-// aud lain → token has invalid claims: token has invalid audience
+// aud "api.example.com" atau
+//   ["api.example.com","admin.example.com"]
+//   → lolos
+// aud lain → token has invalid claims:
+//   token has invalid audience
 ```
 
 #### WithAllAudiences
@@ -591,11 +732,21 @@ _, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
 **Hati-hati:** jangan tertukar dengan `WithAudience(a, b)`, yang cukup salah satu.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
-	jwt.WithAllAudiences("api.example.com", "billing.example.com"),
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
+	jwt.WithAllAudiences(
+		"api.example.com",
+		"billing.example.com",
+	),
 )
-// aud ["api.example.com"] → token has invalid claims: token has invalid audience
-// aud ["api.example.com","billing.example.com"] → lolos
+// aud ["api.example.com"] → token has
+//   invalid claims: token has invalid
+//   audience
+// aud
+// ["api.example.com","billing.example.com"]
+//   → lolos
 ```
 
 </div>
@@ -626,13 +777,19 @@ switch {
 case err == nil:
 	// token valid
 case errors.Is(err, jwt.ErrTokenExpired):
-	// kadaluarsa → client memakai refresh token
-case errors.Is(err, jwt.ErrTokenSignatureInvalid):
-	// dipalsukan, kunci berbeda, atau algoritma ditolak
+	// kadaluarsa → client memakai refresh
+	//   token
+case errors.Is(
+	err,
+	jwt.ErrTokenSignatureInvalid,
+):
+	// dipalsukan, kunci berbeda, atau
+	// algoritma ditolak
 case errors.Is(err, jwt.ErrTokenMalformed):
 	// bukan JWT
 default:
-	// iss, aud, nbf, keyFunc gagal, dan lainnya
+	// iss, aud, nbf, keyFunc gagal, dan
+	// lainnya
 }
 ```
 
@@ -649,11 +806,22 @@ Token tidak berbentuk `header.payload.signature` yang benar.
 **Hati-hati:** error "input byte 6" hampir selalu berarti awalan `Bearer ` belum dibuang.
 
 ```go
-_, err := jwt.ParseWithClaims("Bearer "+tokenString, &Claims{}, keyFunc)
-// token is malformed: could not base64 decode header: illegal base64 data at input byte 6
+_, err := jwt.ParseWithClaims(
+	"Bearer "+tokenString,
+	&Claims{},
+	keyFunc,
+)
+// token is malformed: could not base64
+// decode header: illegal base64 data at
+// input byte 6
 
-_, err = jwt.ParseWithClaims("", &Claims{}, keyFunc)
-// token is malformed: token contains an invalid number of segments
+_, err = jwt.ParseWithClaims(
+	"",
+	&Claims{},
+	keyFunc,
+)
+// token is malformed: token contains an
+// invalid number of segments
 ```
 
 #### Pesan lengkap untuk log
@@ -669,8 +837,11 @@ _, err = jwt.ParseWithClaims("", &Claims{}, keyFunc)
 
 ```go
 log.Printf("jwt ditolak: %v", err)
-// token has invalid claims: token is expired by 1h0m0s, token has invalid issuer
-return fiber.ErrUnauthorized // ke client cukup 401
+// token has invalid claims: token is
+// expired by 1h0m0s, token has invalid
+// issuer
+// ke client cukup 401
+return fiber.ErrUnauthorized
 ```
 
 </div>
@@ -697,14 +868,26 @@ Token dibaca dari header `Authorization: Bearer <token>`.
 **Hati-hati:** awalan dicek persis, jadi `bearer ` (huruf kecil) ditolak. Kalau ada client yang mengirim huruf kecil, cocokkan nama skemanya dengan `strings.EqualFold`.
 
 ```go
-func JWTMiddleware(secret []byte) fiber.Handler {
+func JWTMiddleware(
+	secret []byte,
+) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		tokenString, ok := strings.CutPrefix(c.Get("Authorization"), "Bearer ")
+		tokenString, ok :=
+			strings.CutPrefix(
+				c.Get("Authorization"),
+				"Bearer ",
+			)
 		if !ok || tokenString == "" {
-			c.Set(fiber.HeaderWWWAuthenticate, "Bearer")
+			c.Set(
+				fiber.HeaderWWWAuthenticate,
+				"Bearer",
+			)
 			return fiber.ErrUnauthorized
 		}
-		claims, err := ParseAccessToken(tokenString, secret)
+		claims, err := ParseAccessToken(
+			tokenString,
+			secret,
+		)
 		if err != nil {
 			return fiber.ErrUnauthorized
 		}
@@ -729,7 +912,10 @@ tokenString := c.Cookies("access_token")
 if tokenString == "" {
 	return fiber.ErrUnauthorized
 }
-claims, err := ParseAccessToken(tokenString, secret)
+claims, err := ParseAccessToken(
+	tokenString,
+	secret,
+)
 if err != nil {
 	return fiber.ErrUnauthorized
 }
@@ -749,8 +935,12 @@ Handler mengambil claims yang dititipkan middleware lewat `c.Locals`.
 **Hati-hati:** pasang middleware `recover` di Fiber, atau pakai versi `, ok` seperti di bawah.
 
 ```go
-func GetClaims(c *fiber.Ctx) (*Claims, bool) {
-	claims, ok := c.Locals("claims").(*Claims)
+func GetClaims(
+	c *fiber.Ctx,
+) (*Claims, bool) {
+	claims, ok := c.Locals(
+		"claims",
+	).(*Claims)
 	return claims, ok
 }
 
@@ -759,7 +949,9 @@ api.Get("/me", func(c *fiber.Ctx) error {
 	if !ok {
 		return fiber.ErrUnauthorized
 	}
-	return c.SendString("Hello " + claims.Subject)
+	return c.SendString(
+		"Hello " + claims.Subject,
+	)
 })
 ```
 
@@ -775,7 +967,9 @@ Middleware kedua yang dipasang **setelah** middleware JWT.
 **Hati-hati:** role di token bisa basi sampai token kadaluarsa. Untuk aksi sensitif, cek juga ke database.
 
 ```go
-func RequireRole(role string) fiber.Handler {
+func RequireRole(
+	role string,
+) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		claims, ok := GetClaims(c)
 		if !ok || claims.Role != role {
@@ -785,7 +979,11 @@ func RequireRole(role string) fiber.Handler {
 	}
 }
 
-api.Delete("/users/:id", RequireRole("admin"), deleteUser)
+api.Delete(
+	"/users/:id",
+	RequireRole("admin"),
+	deleteUser,
+)
 ```
 
 </div>
@@ -818,10 +1016,12 @@ c.Cookie(&fiber.Cookie{
 	Name:     "refresh_token",
 	Value:    refresh,
 	Path:     "/auth",
-	MaxAge:   int(refreshTTL.Seconds()), // 2592000 detik
+	// 2592000 detik
+	MaxAge:   int(refreshTTL.Seconds()),
 	HTTPOnly: true,
 	Secure:   true,
-	SameSite: fiber.CookieSameSiteStrictMode,
+	SameSite:
+		fiber.CookieSameSiteStrictMode,
 })
 ```
 
@@ -858,8 +1058,12 @@ Token disimpan di `localStorage` browser.
 **Hati-hati:** jangan pernah menyimpan refresh token di sini.
 
 ```js
-localStorage.setItem("access_token", data.access_token)
-// script apa pun di halaman, termasuk XSS, bisa membacanya:
+localStorage.setItem(
+	"access_token",
+	data.access_token,
+)
+// script apa pun di halaman, termasuk XSS,
+// bisa membacanya:
 localStorage.getItem("access_token")
 ```
 
@@ -903,13 +1107,18 @@ Cookie dihapus dengan mengirim cookie yang sama dengan tanggal kadaluarsa di mas
 c.Cookie(&fiber.Cookie{
 	Name:     "refresh_token",
 	Value:    "",
-	Path:     "/auth",         // harus sama dengan saat dibuat
-	Expires:  time.Unix(0, 0), // tanggal lampau = hapus
+	// harus sama dengan saat dibuat
+	Path:     "/auth",
+	// tanggal lampau = hapus
+	Expires:  time.Unix(0, 0),
 	HTTPOnly: true,
 	Secure:   true,
-	SameSite: fiber.CookieSameSiteStrictMode,
+	SameSite:
+		fiber.CookieSameSiteStrictMode,
 })
-// refresh_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/auth; HttpOnly; secure; SameSite=Strict
+// refresh_token=; expires=Thu, 01 Jan 1970
+// 00:00:00 GMT; path=/auth; HttpOnly;
+// secure; SameSite=Strict
 ```
 
 </div>
@@ -936,8 +1145,11 @@ Hanya ada satu token, berumur 30 hari.
 **Hati-hati:** tidak bisa dicabut tanpa denylist. Untuk aplikasi sungguhan, pakai access + refresh token.
 
 ```go
-claims.ExpiresAt = jwt.NewNumericDate(time.Now().Add(30 * 24 * time.Hour))
-// token bocor = bisa dipakai 30 hari; role lama ikut berlaku 30 hari
+claims.ExpiresAt = jwt.NewNumericDate(
+	time.Now().Add(30 * 24 * time.Hour),
+)
+// token bocor = bisa dipakai 30 hari; role
+// lama ikut berlaku 30 hari
 ```
 
 #### Membuat refresh token acak
@@ -955,9 +1167,16 @@ Refresh token berupa string acak (*opaque*), bukan JWT.
 ```go
 b := make([]byte, 32)
 _, err := rand.Read(b) // crypto/rand
-refresh := base64.RawURLEncoding.EncodeToString(b) // 43 karakter
+// 43 karakter
+refresh := base64.RawURLEncoding.
+	EncodeToString(b)
 
-err = rdb.Set(ctx, "refresh:"+hashToken(refresh), userID, refreshTTL).Err()
+err = rdb.Set(
+	ctx,
+	"refresh:"+hashToken(refresh),
+	userID,
+	refreshTTL,
+).Err()
 ```
 
 #### Refresh tanpa rotasi
@@ -972,8 +1191,12 @@ Refresh token dibaca dengan `Get`, tanpa dihapus.
 **Hati-hati:** token yang dicuri bisa dipakai bersamaan dengan pemiliknya tanpa ketahuan, selama 30 hari.
 
 ```go
-userID, err := rdb.Get(ctx, "refresh:"+hashToken(oldToken)).Result()
-// token yang sama bisa dipakai lagi dan lagi sampai TTL habis
+userID, err := rdb.Get(
+	ctx,
+	"refresh:"+hashToken(oldToken),
+).Result()
+// token yang sama bisa dipakai lagi dan
+// lagi sampai TTL habis
 ```
 
 #### Rotasi dengan GetDel ★
@@ -988,11 +1211,17 @@ Setiap refresh token hanya bisa dipakai **sekali**. Setelah dipakai, langsung di
 **Hati-hati:** `GetDel` butuh Redis 6.2 ke atas. Kalau beberapa request memanggil refresh bersamaan, yang kedua gagal. Client harus memastikan hanya satu refresh yang berjalan.
 
 ```go
-userID, err := rdb.GetDel(ctx, "refresh:"+hashToken(oldToken)).Result()
+userID, err := rdb.GetDel(
+	ctx,
+	"refresh:"+hashToken(oldToken),
+).Result()
 if errors.Is(err, redis.Nil) {
-	return ErrInvalidRefreshToken // sudah dipakai, dicabut, atau kadaluarsa
+	// sudah dipakai, dicabut, atau
+	// kadaluarsa
+	return ErrInvalidRefreshToken
 }
-// lalu: buat refresh token baru, simpan, dan buat access token baru
+// lalu: buat refresh token baru, simpan,
+// dan buat access token baru
 ```
 
 #### Rotasi + deteksi pemakaian ulang
@@ -1009,14 +1238,28 @@ Rotasi ditambah pengecekan: apakah token yang sudah dipakai muncul lagi?
 **Hati-hati:** butuh lebih banyak key di Redis. Isi `refresh:<hash>` juga harus menyimpan `familyID`, supaya token baru bisa dimasukkan ke keluarga yang sama.
 
 ```go
-// setelah rotasi berhasil: catat bahwa hash lama sudah dipakai
-rdb.Set(ctx, "refresh:used:"+oldHash, familyID, refreshTTL)
+// setelah rotasi berhasil: catat bahwa hash
+// lama sudah dipakai
+rdb.Set(
+	ctx,
+	"refresh:used:"+oldHash,
+	familyID,
+	refreshTTL,
+)
 
-// GetDel mendapat redis.Nil → apakah token ini pernah dipakai?
-familyID, err := rdb.Get(ctx, "refresh:used:"+oldHash).Result()
+// GetDel mendapat redis.Nil → apakah token
+//   ini pernah dipakai?
+familyID, err := rdb.Get(
+	ctx,
+	"refresh:used:"+oldHash,
+).Result()
 if err == nil {
-	// dipakai ulang → hapus semua token di keluarga ini
-	hashes, _ := rdb.SMembers(ctx, "family:"+familyID).Result()
+	// dipakai ulang → hapus semua token di
+	//   keluarga ini
+	hashes, _ := rdb.SMembers(
+		ctx,
+		"family:"+familyID,
+	).Result()
 	keys := []string{"family:" + familyID}
 	for _, h := range hashes {
 		keys = append(keys, "refresh:"+h)
@@ -1049,8 +1292,12 @@ Saat logout, cukup hapus refresh token dari Redis.
 **Hati-hati:** kalau access token dicuri, pencuri masih bisa memakainya sampai kadaluarsa.
 
 ```go
-err := rdb.Del(ctx, "refresh:"+hashToken(refreshToken)).Err()
-// access token tetap berlaku sampai exp (maksimal 15 menit)
+err := rdb.Del(
+	ctx,
+	"refresh:"+hashToken(refreshToken),
+).Err()
+// access token tetap berlaku sampai exp
+// (maksimal 15 menit)
 ```
 
 #### Denylist jti
@@ -1067,11 +1314,20 @@ err := rdb.Del(ctx, "refresh:"+hashToken(refreshToken)).Err()
 ```go
 ttl := time.Until(claims.ExpiresAt.Time)
 if ttl > 0 {
-	err = rdb.Set(ctx, "jwt:deny:"+claims.ID, "1", ttl).Err()
+	err = rdb.Set(
+		ctx,
+		"jwt:deny:"+claims.ID,
+		"1",
+		ttl,
+	).Err()
 }
 
 // di middleware, setelah token valid:
-denied, err := rdb.Exists(ctx, "jwt:deny:"+claims.ID).Result() // 1 = dicabut
+// 1 = dicabut
+denied, err := rdb.Exists(
+	ctx,
+	"jwt:deny:"+claims.ID,
+).Result()
 ```
 
 #### Versi token per user
@@ -1086,14 +1342,21 @@ Claim `tv` menyimpan nomor versi. Naikkan nomornya untuk menolak semua token lam
 **Hati-hati:** saat Redis mati, `Get(...).Int64()` juga mengembalikan `0` (dengan error dial). Kalau error diabaikan, token dengan `tv: 0` ikut lolos. Bedakan `redis.Nil` dari error lain seperti di bawah.
 
 ```go
-// claim tambahan di struct Claims: TokenVersion int64 `json:"tv"`
+// claim tambahan di struct Claims:
+// TokenVersion int64 `json:"tv"`
 
-rdb.Incr(ctx, "user:"+userID+":tv") // logout semua device: 0 → 1
+// logout semua device: 0 → 1
+rdb.Incr(ctx, "user:"+userID+":tv")
 
 // di middleware:
-current, err := rdb.Get(ctx, "user:"+claims.Subject+":tv").Int64()
-if err != nil && !errors.Is(err, redis.Nil) {
-	return fiber.ErrServiceUnavailable // Redis bermasalah: tolak
+current, err := rdb.Get(
+	ctx,
+	"user:"+claims.Subject+":tv",
+).Int64()
+if err != nil &&
+	!errors.Is(err, redis.Nil) {
+	// Redis bermasalah: tolak
+	return fiber.ErrServiceUnavailable
 }
 if claims.TokenVersion != current {
 	return fiber.ErrUnauthorized
@@ -1112,12 +1375,18 @@ Semua hash refresh token user disimpan di satu Set Redis, lalu dihapus sekaligus
 **Hati-hati:** saat rotasi, hash baru juga harus ditambahkan ke Set ini. Kalau lupa, token hasil rotasi tidak ikut terhapus.
 
 ```go
-hashes, err := rdb.SMembers(ctx, "user:"+userID+":refresh").Result()
-keys := []string{"user:" + userID + ":refresh"}
+hashes, err := rdb.SMembers(
+	ctx,
+	"user:"+userID+":refresh",
+).Result()
+keys := []string{
+	"user:" + userID + ":refresh",
+}
 for _, h := range hashes {
 	keys = append(keys, "refresh:"+h)
 }
-n, err := rdb.Del(ctx, keys...).Result() // 2 token + 1 Set → 3
+// 2 token + 1 Set → 3
+n, err := rdb.Del(ctx, keys...).Result()
 ```
 
 </div>
@@ -1146,19 +1415,30 @@ Setiap token diberi label ID kunci (`kid`) di header. `keyFunc` memilih kunci be
 
 ```go
 keys := map[string][]byte{
-	"2026-11": oldSecret, // masih diterima sampai token lama habis
-	"2026-12": newSecret, // dipakai untuk token baru
+	// masih diterima sampai token lama
+	// habis
+	"2026-11": oldSecret,
+	// dipakai untuk token baru
+	"2026-12": newSecret,
 }
 
-token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+token := jwt.NewWithClaims(
+	jwt.SigningMethodHS256,
+	claims,
+)
 token.Header[jwt.HeaderKeyID] = "2026-12"
-signed, err := token.SignedString(keys["2026-12"])
+signed, err := token.SignedString(
+	keys["2026-12"],
+)
 
 keyFunc := func(t *jwt.Token) (any, error) {
 	kid, _ := t.Header["kid"].(string)
 	key, ok := keys[kid]
 	if !ok {
-		return nil, fmt.Errorf("kid tidak dikenal: %q", kid)
+		return nil, fmt.Errorf(
+			"kid tidak dikenal: %q",
+			kid,
+		)
 	}
 	return key, nil
 }
@@ -1180,7 +1460,11 @@ keyFunc := func(t *jwt.Token) (any, error) {
 ```go
 keyFunc := func(t *jwt.Token) (any, error) {
 	return jwt.VerificationKeySet{
-		Keys: []jwt.VerificationKey{newSecret, oldSecret}, // dicoba berurutan
+		// dicoba berurutan
+		Keys: []jwt.VerificationKey{
+			newSecret,
+			oldSecret,
+		},
 	}, nil
 }
 ```
@@ -1198,7 +1482,8 @@ Secret lama langsung diganti dengan yang baru.
 
 ```go
 secret = newSecret
-// semua token lama → token signature is invalid: signature is invalid
+// semua token lama → token signature is
+//   invalid: signature is invalid
 ```
 
 </div>

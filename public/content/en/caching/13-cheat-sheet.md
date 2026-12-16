@@ -75,11 +75,15 @@ var (
 raw, err := rdb.Get(ctx, key).Bytes()
 switch {
 case err == nil:
-	// hit: raw = {"id":42,"name":"Kopi","price":25000}
+	// hit: raw =
+	// {"id":42,"name":"Kopi","price":25000}
 case errors.Is(err, redis.Nil):
-	// miss: err = redis: nil → load from the database
+	// miss: err = redis: nil → load from
+	// the database
 default:
-	// Redis problem: err = dial tcp ...: i/o timeout → log, load from the database
+	// Redis problem: err = dial tcp ...:
+	// i/o timeout → log, load from the
+	// database
 }
 ```
 
@@ -97,7 +101,8 @@ The cache-aside flow is written directly inside the function that reads the data
 
 ```go
 key := productKey(id)
-if raw, err := rdb.Get(ctx, key).Bytes(); err == nil {
+if raw, err := rdb.Get(ctx, key).Bytes();
+	err == nil {
 	var p Product
 	if json.Unmarshal(raw, &p) == nil {
 		return &p, nil // HIT
@@ -105,10 +110,16 @@ if raw, err := rdb.Get(ctx, key).Bytes(); err == nil {
 }
 p, err := findProduct(ctx, id)
 if err != nil {
-	return nil, err // database errors are not cached
+	// database errors are not cached
+	return nil, err
 }
 b, _ := json.Marshal(p)
-rdb.Set(ctx, key, b, withJitter(30*time.Minute))
+rdb.Set(
+	ctx,
+	key,
+	b,
+	withJitter(30*time.Minute),
+)
 return p, nil
 ```
 
@@ -126,10 +137,18 @@ The check, load and store steps are wrapped in **one generic function**. The cal
 **Watch out:** this basic helper is not stampede-safe yet. When the key is empty, 500 concurrent requests give 500 queries. Add singleflight (see the Stampede section).
 
 ```go
-p, err := GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
-	func(ctx context.Context) (*Product, error) {
-		return findProduct(ctx, id) // only called on a miss
-	})
+p, err := GetOrLoad(
+	ctx,
+	rdb,
+	productKey(id),
+	30*time.Minute,
+	func(
+		ctx context.Context,
+	) (*Product, error) {
+		// only called on a miss
+		return findProduct(ctx, id)
+	},
+)
 // 3 calls in a row → findProduct ran once
 ```
 
@@ -147,7 +166,10 @@ p, err := GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
 **Watch out:** `Once` uses the `Ctx` of the first request. Test: the first request was cancelled, 100 out of 100 requests failed. With `context.WithoutCancel` + a timeout, 100 out of 100 succeeded. The library has had no new release since v9.0.0 (2023).
 
 ```go
-mycache := cache.New(&cache.Options{Redis: rdb}) // once at startup
+// once at startup
+mycache := cache.New(&cache.Options{
+	Redis: rdb,
+})
 
 var p Product
 err := mycache.Once(&cache.Item{
@@ -156,7 +178,8 @@ err := mycache.Once(&cache.Item{
 	Value: &p, // the result is written here
 	TTL:   30 * time.Minute,
 	Do: func(*cache.Item) (any, error) {
-		return findProduct(ctx, id) // only on a miss
+		// only on a miss
+		return findProduct(ctx, id)
 	},
 })
 // 100 concurrent requests → Do ran once
@@ -175,11 +198,16 @@ This version returns an error to the user when Redis has a problem. This is *fai
 
 ```go
 raw, err := rdb.Get(ctx, key).Bytes()
-if err != nil && !errors.Is(err, redis.Nil) {
-	return nil, err // WRONG for a cache: Redis down → HTTP 500
+if err != nil &&
+	!errors.Is(err, redis.Nil) {
+	// WRONG for a cache: Redis down → HTTP
+	// 500
+	return nil, err
 }
-// Redis down: this version err = dial tcp ...: i/o timeout
-// GetOrLoad (fail open) still returns the product from the database
+// Redis down: this version err = dial tcp
+// ...: i/o timeout
+// GetOrLoad (fail open) still returns the
+// product from the database
 ```
 
 #### Short client timeouts ★
@@ -197,15 +225,16 @@ These options make the client give up quickly when Redis has a problem, so the r
 
 ```go
 rdb := redis.NewClient(&redis.Options{
-	Addr:                  addr,
-	DialTimeout:           200 * time.Millisecond,
-	DialerRetries:         1,
-	ReadTimeout:           200 * time.Millisecond,
-	WriteTimeout:          200 * time.Millisecond,
-	MaxRetries:            -1,
+	Addr: addr,
+	DialTimeout: 200 * time.Millisecond,
+	DialerRetries: 1,
+	ReadTimeout: 200 * time.Millisecond,
+	WriteTimeout: 200 * time.Millisecond,
+	MaxRetries: -1,
 	ContextTimeoutEnabled: true,
 })
-// Redis not answering: default 25.4 seconds per Get, with these settings 200 ms
+// Redis not answering: default 25.4 seconds
+// per Get, with these settings 200 ms
 ```
 
 </div>
@@ -233,11 +262,16 @@ Change the database first, then **delete** the key. The next read misses and loa
 **Watch out:** the first read after a write always misses. Test: 1 extra load after every change.
 
 ```go
-if err := saveProduct(ctx, p); err != nil { // UPDATE + commit
+// UPDATE + commit
+if err := saveProduct(ctx, p); err != nil {
 	return err
 }
-if err := rdb.Del(ctx, productKey(p.ID)).Err(); err != nil {
-	log.Printf("cache del: %v", err) // do not fail: the TTL fixes it
+if err := rdb.Del(
+	ctx,
+	productKey(p.ID),
+).Err(); err != nil {
+	// do not fail: the TTL fixes it
+	log.Printf("cache del: %v", err)
 }
 // next read: miss → loads the new price
 ```
@@ -258,7 +292,12 @@ if err := saveProduct(ctx, p); err != nil {
 	return err
 }
 b, _ := json.Marshal(p)
-rdb.Set(ctx, productKey(p.ID), b, withJitter(15*time.Minute))
+rdb.Set(
+	ctx,
+	productKey(p.ID),
+	b,
+	withJitter(15*time.Minute),
+)
 // next read: hits the new price, no load
 ```
 
@@ -276,13 +315,23 @@ Write to Redis now and copy to the database **later** in batches.
 **Watch out:** numbers not yet copied are lost if Redis loses its data (a crash without persistence). Never for money or stock.
 
 ```go
-rdb.Incr(ctx, "views:article:42") // each view: no database
+// each view: no database
+rdb.Incr(ctx, "views:article:42")
 
 // worker, every minute:
-n, err := rdb.GetDel(ctx, "views:article:42").Int64()
+n, err := rdb.GetDel(
+	ctx,
+	"views:article:42",
+).Int64()
 if err == nil && n > 0 {
-	if err := addViews(ctx, 42, n); err != nil {
-		rdb.IncrBy(ctx, "views:article:42", n) // put it back, retry later
+	if err := addViews(ctx, 42, n);
+		err != nil {
+		// put it back, retry later
+		rdb.IncrBy(
+			ctx,
+			"views:article:42",
+			n,
+		)
 	}
 }
 // 1000 concurrent Incr → n = 1000
@@ -300,9 +349,13 @@ Write to the database only. The cache is not touched, and the old value disappea
 **Watch out:** data can be stale for up to the full TTL. Not for data users expect to change immediately.
 
 ```go
-err := saveProduct(ctx, p) // write the database only, the cache is not touched
-// next read: old value until the TTL runs out
-// test with 1-second TTL: right away 35000 (old), after 1.1 seconds 40000
+// write the database only, the cache is not
+// touched
+err := saveProduct(ctx, p)
+// next read: old value until the TTL runs
+// out
+// test with 1-second TTL: right away 35000
+// (old), after 1.1 seconds 40000
 ```
 
 </div>
@@ -330,11 +383,13 @@ The safe order: **UPDATE + commit**, then delete the key.
 **Watch out:** that remaining 0.3% only disappears when the TTL runs out. If data must never be stale, add a delayed double delete.
 
 ```go
-err := saveProduct(ctx, p) // 1. UPDATE + commit first
+// 1. UPDATE + commit first
+err := saveProduct(ctx, p)
 if err == nil {
 	rdb.Del(ctx, key) // 2. then delete
 }
-// test with 2000 random runs: cache stale 7 times (0.3%)
+// test with 2000 random runs: cache stale 7
+// times (0.3%)
 ```
 
 #### Del first, then database (wrong)
@@ -350,9 +405,12 @@ The key is deleted **before** the database changes.
 **Watch out:** the same mistake happens if `Del` is called inside a transaction before the commit.
 
 ```go
-rdb.Del(ctx, key)          // WRONG: deleted first
-err := saveProduct(ctx, p) // a reader can load the old value meanwhile
-// test with 2000 random runs: cache stale 68.7%
+// WRONG: deleted first
+rdb.Del(ctx, key)
+// a reader can load the old value meanwhile
+err := saveProduct(ctx, p)
+// test with 2000 random runs: cache stale
+// 68.7%
 ```
 
 #### Set on write (update)
@@ -371,9 +429,12 @@ After the database changes, the new value is `Set` into the cache.
 err := saveProduct(ctx, p)
 if err == nil {
 	b, _ := json.Marshal(p)
-	rdb.Set(ctx, key, b, 15*time.Minute) // a slow writer can overwrite the new value
+	// a slow writer can overwrite the new
+	// value
+	rdb.Set(ctx, key, b, 15*time.Minute)
 }
-// test with 2000 random runs: cache stale 28.8%
+// test with 2000 random runs: cache stale
+// 28.8%
 ```
 
 #### Delayed double delete
@@ -394,10 +455,13 @@ err := saveProduct(ctx, p)
 if err == nil {
 	rdb.Del(ctx, key)
 	time.AfterFunc(time.Second, func() {
-		rdb.Del(context.Background(), key) // clean up an old value from a slow reader
+		// clean up an old value from a slow
+		// reader
+		rdb.Del(context.Background(), key)
 	})
 }
-// test with 2000 random runs: cache stale 0 times
+// test with 2000 random runs: cache stale 0
+// times
 ```
 
 </div>
@@ -425,8 +489,10 @@ The format `<app>:<entity>:<version>:<id>`, from general to specific.
 **Watch out:** forgetting to bump the version when the struct changes means every hit fails to decode until the TTL runs out.
 
 ```go
-key := productKey(42) // "shop:product:v1:42"
-// struct changed → switch to "shop:product:v2:42"
+// "shop:product:v1:42"
+key := productKey(42)
+// struct changed → switch to
+// "shop:product:v2:42"
 ```
 
 #### Per-user data ★
@@ -441,8 +507,12 @@ If the result depends on **who** is asking, the user (or tenant) ID must be in t
 **Watch out:** this is not just stale data, it is a **data leak**. Check every key that holds personal data.
 
 ```go
-key := fmt.Sprintf("shop:cart:v1:user=%d", userID)
-// without user=...: user 1's cart ("kopi") is also shown to user 2
+key := fmt.Sprintf(
+	"shop:cart:v1:user=%d",
+	userID,
+)
+// without user=...: user 1's cart ("kopi")
+// is also shown to user 2
 ```
 
 #### List with parameters
@@ -457,7 +527,12 @@ Every input that changes the result goes into the key.
 **Watch out:** a forgotten parameter makes page 2 and page 3 share the same cache. For lists, invalidate with a version counter (see the next section).
 
 ```go
-key := fmt.Sprintf("shop:products:list:v1:cat=%d:page=%d:sort=%s", catID, page, sortBy)
+key := fmt.Sprintf(
+	"shop:products:list:v1:cat=%d:page=%d:sort=%s",
+	catID,
+	page,
+	sortBy,
+)
 // "shop:products:list:v1:cat=5:page=2:sort=price"
 ```
 
@@ -475,11 +550,14 @@ For searches with many filters, normalize the parameters first, then turn them i
 **Watch out:** a hashed key is not human-readable and cannot be deleted per filter. Delete the group with a version counter or a short TTL.
 
 ```go
-sort.Strings(f.Tags) // ["b","a"] and ["a","b"] = the same search
+// ["b","a"] and ["a","b"] = the same search
+sort.Strings(f.Tags)
 b, _ := json.Marshal(f)
 sum := sha256.Sum256(b)
-key := "shop:products:search:v1:" + hex.EncodeToString(sum[:8])
-// tags sorted: same key; without sort.Strings: different key
+key := "shop:products:search:v1:" +
+	hex.EncodeToString(sum[:8])
+// tags sorted: same key; without
+// sort.Strings: different key
 ```
 
 </div>
@@ -506,7 +584,11 @@ key := "shop:products:search:v1:" + hex.EncodeToString(sum[:8])
 **Watch out:** in Redis Cluster, a `Del` with keys in different slots is rejected (`CROSSSLOT`). Use a pipeline, one `Del` per key.
 
 ```go
-n, err := rdb.Del(ctx, productKey(42), "shop:categories:v1").Result()
+n, err := rdb.Del(
+	ctx,
+	productKey(42),
+	"shop:categories:v1",
+).Result()
 // n = number of keys actually deleted
 ```
 
@@ -523,10 +605,20 @@ Keep one version number for the group, and put that number into every key of the
 **Watch out:** one extra `Get` on every read. Combine it with `MGet` or a pipeline, or keep the version in memory for a few seconds. Old keys must have a TTL, because they are never deleted by hand.
 
 ```go
-ver, _ := rdb.Get(ctx, "shop:products:ver").Int64() // 0 if it does not exist
-key := fmt.Sprintf("shop:products:list:v1:%d:cat=%d:page=%d", ver, catID, page)
+// 0 if it does not exist
+ver, _ := rdb.Get(
+	ctx,
+	"shop:products:ver",
+).Int64()
+key := fmt.Sprintf(
+	"shop:products:list:v1:%d:cat=%d:page=%d",
+	ver,
+	catID,
+	page,
+)
 
-// a product changed: every product list is outdated with one command
+// a product changed: every product list is
+// outdated with one command
 rdb.Incr(ctx, "shop:products:ver")
 ```
 
@@ -543,7 +635,12 @@ Find keys by pattern a little at a time, then delete them in batches.
 **Watch out:** SCAN over 300,000 keys took 445 ms, much longer than a version counter. Do not use it on every write.
 
 ```go
-iter := rdb.Scan(ctx, 0, "shop:product:v1:*", 500).Iterator()
+iter := rdb.Scan(
+	ctx,
+	0,
+	"shop:product:v1:*",
+	500,
+).Iterator()
 batch := make([]string, 0, 500)
 for iter.Next(ctx) {
 	batch = append(batch, iter.Val())
@@ -570,8 +667,12 @@ if len(batch) > 0 {
 **Watch out:** in production with millions of keys, Redis can stop responding for several seconds.
 
 ```go
-keys := rdb.Keys(ctx, "shop:product:v1:*").Val()
-// 300,000 keys: 165 ms, other clients wait 89 ms
+keys := rdb.Keys(
+	ctx,
+	"shop:product:v1:*",
+).Val()
+// 300,000 keys: 165 ms, other clients wait
+// 89 ms
 ```
 
 </div>
@@ -599,7 +700,8 @@ Each key lives exactly as long as the TTL from the moment it is written.
 
 ```go
 rdb.Set(ctx, key, b, 30*time.Minute)
-// 1000 keys written together → expire in the same second
+// 1000 keys written together → expire in
+// the same second
 ```
 
 #### TTL + jitter ★
@@ -614,8 +716,14 @@ Add 0–10% random time to the TTL with `withJitter`.
 **Watch out:** jitter must be used in **every** place that writes the cache, including warm-up and write-through.
 
 ```go
-rdb.Set(ctx, key, b, withJitter(30*time.Minute))
-// 1000 keys → expiry spread between 30 and 33 minutes
+rdb.Set(
+	ctx,
+	key,
+	b,
+	withJitter(30*time.Minute),
+)
+// 1000 keys → expiry spread between 30 and
+// 33 minutes
 ```
 
 #### No TTL (don't)
@@ -648,8 +756,13 @@ rdb.Set(ctx, key, b, 0)
 **Watch out:** not for cached data. A popular key keeps getting extended and is never reloaded, so a missed invalidation is never fixed.
 
 ```go
-val, err := rdb.GetEx(ctx, sessionKey, 30*time.Minute).Result()
-// every read: the 30-minute countdown starts again from zero
+val, err := rdb.GetEx(
+	ctx,
+	sessionKey,
+	30*time.Minute,
+).Result()
+// every read: the 30-minute countdown
+// starts again from zero
 ```
 
 </div>
@@ -676,9 +789,19 @@ Plain cache-aside (`GetOrLoad`) with nothing added.
 **Watch out:** the database slows down, queries take longer, and requests pile up.
 
 ```go
-p, err := GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
-	func(ctx context.Context) (*Product, error) { return findProduct(ctx, id) })
-// 500 concurrent requests on an empty key → 500 queries
+p, err := GetOrLoad(
+	ctx,
+	rdb,
+	productKey(id),
+	30*time.Minute,
+	func(
+		ctx context.Context,
+	) (*Product, error) {
+		return findProduct(ctx, id)
+	},
+)
+// 500 concurrent requests on an empty key →
+// 500 queries
 ```
 
 #### singleflight ★
@@ -695,12 +818,25 @@ p, err := GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
 **Watch out:** the function inside `Do` uses the first caller's `ctx`. Use `WithoutCancel` (next card).
 
 ```go
-var group singleflight.Group // once, outside the function
+// once, outside the function
+var group singleflight.Group
 
-v, err, _ := group.Do(productKey(id), func() (any, error) {
-	return GetOrLoad(ctx, rdb, productKey(id), 30*time.Minute,
-		func(ctx context.Context) (*Product, error) { return findProduct(ctx, id) })
-})
+v, err, _ := group.Do(
+	productKey(id),
+	func() (any, error) {
+		return GetOrLoad(
+			ctx,
+			rdb,
+			productKey(id),
+			30*time.Minute,
+			func(
+				ctx context.Context,
+			) (*Product, error) {
+				return findProduct(ctx, id)
+			},
+		)
+	},
+)
 // 500 concurrent requests → 1 query
 ```
 
@@ -718,16 +854,25 @@ The load uses a `ctx` that is not cancelled even if the first request is cancell
 **Watch out:** a request that was already cancelled still waits until the load finishes (at most 5 seconds).
 
 ```go
-v, err, _ := group.Do(productKey(id), func() (any, error) {
-	loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	return findProduct(loadCtx, id)
-})
+v, err, _ := group.Do(
+	productKey(id),
+	func() (any, error) {
+		loadCtx, cancel :=
+			context.WithTimeout(
+				context.WithoutCancel(ctx),
+				5*time.Second,
+			)
+		defer cancel()
+		return findProduct(loadCtx, id)
+	},
+)
 if err != nil {
 	return nil, err // v = nil on error
 }
 return v.(*Product), nil
-// first request cancelled: with WithoutCancel 500 succeed, without 500 fail
+// first request cancelled: with
+// WithoutCancel 500 succeed, without 500
+// fail
 ```
 
 #### SET NX lock (across instances)
@@ -744,14 +889,27 @@ A lock in Redis that applies to **all** instances. Only the lock holder loads fr
 **Watch out:** many things can go wrong: the lock expiring while the load is still running, deleting another process's lock, how long to wait, and Redis errors (which must go straight to the database).
 
 ```go
-gotLock, err := rdb.SetNX(ctx, "lock:"+key, token, 10*time.Second).Result()
+gotLock, err := rdb.SetNX(
+	ctx,
+	"lock:"+key,
+	token,
+	10*time.Second,
+).Result()
 if err == nil && gotLock {
-	defer unlockScript.Run(context.Background(), rdb, []string{"lock:" + key}, token)
-	// check the cache once more, then load from the database and Set
+	defer unlockScript.Run(
+		context.Background(),
+		rdb,
+		[]string{"lock:" + key},
+		token,
+	)
+	// check the cache once more, then load
+	// from the database and Set
 } else {
-	time.Sleep(50 * time.Millisecond) // then read the cache again
+	// then read the cache again
+	time.Sleep(50 * time.Millisecond)
 }
-// 10 clients × 50 requests → 1 query, longest wait 240 ms
+// 10 clients × 50 requests → 1 query,
+// longest wait 240 ms
 ```
 
 #### Refresh-ahead
@@ -767,12 +925,21 @@ Hot keys are reloaded in the background **before** they expire, so users never h
 **Watch out:** it only works if someone reads the key while little lifetime is left. If nobody does, the key still expires, so keep singleflight too.
 
 ```go
-if sisa := rdb.PTTL(ctx, key).Val(); sisa > 0 && sisa < ttl/10 {
-	if ok, _ := rdb.SetNX(ctx, "refresh:"+key, 1, 30*time.Second).Result(); ok {
-		go refresh(key) // the user does not wait
+if sisa := rdb.PTTL(ctx, key).Val();
+	sisa > 0 &&
+	sisa < ttl/10 {
+	if ok, _ := rdb.SetNX(
+		ctx,
+		"refresh:"+key,
+		1,
+		30*time.Second,
+	).Result(); ok {
+		// the user does not wait
+		go refresh(key)
 	}
 }
-// 100 readers near expiry → all served straight away, refresh ran once
+// 100 readers near expiry → all served
+// straight away, refresh ran once
 ```
 
 #### Probabilistic refresh (XFetch)
@@ -789,10 +956,15 @@ Each reader has a small chance to refresh early, and the chance grows as the key
 
 ```go
 sisa := rdb.PTTL(ctx, key).Val()
-if float64(sisa) < -float64(delta)*beta*math.Log(rand.Float64()) {
-	go refresh(key) // the closer to expiry, the higher the chance
+if float64(sisa) < -float64(
+	delta,
+)*beta*math.Log(rand.Float64()) {
+	// the closer to expiry, the higher the
+	// chance
+	go refresh(key)
 }
-// delta 100 ms: 1 s left → 0.006%, 300 ms → 5%, 100 ms → 37%, 10 ms → 90%
+// delta 100 ms: 1 s left → 0.006%, 300 ms →
+// 5%, 100 ms → 37%, 10 ms → 90%
 ```
 
 </div>
@@ -821,15 +993,26 @@ The "does not exist" answer is stored too, with a special marker and a short TTL
 **Watch out:** a newly created product stays "not found" while the marker exists. Test: product 999 was created and still returned `product not found`; after `Del` it showed up immediately. So delete the key on create.
 
 ```go
-raw, err := rdb.Get(ctx, productKey(id)).Result()
+raw, err := rdb.Get(
+	ctx,
+	productKey(id),
+).Result()
 if err == nil && raw == "__notfound__" {
-	return nil, ErrNotFound // database not touched
+	// database not touched
+	return nil, ErrNotFound
 }
 p, err := findProduct(ctx, id)
 if errors.Is(err, ErrNotFound) {
-	rdb.Set(ctx, productKey(id), "__notfound__", time.Minute) // short TTL
+	// short TTL
+	rdb.Set(
+		ctx,
+		productKey(id),
+		"__notfound__",
+		time.Minute,
+	)
 }
-// 100 requests for a missing ID: without marker 100 queries, with marker 1
+// 100 requests for a missing ID: without
+// marker 100 queries, with marker 1
 ```
 
 #### Input validation ★
@@ -845,7 +1028,8 @@ Reject IDs whose format is surely wrong **before** touching Redis or the databas
 
 ```go
 if id <= 0 {
-	return nil, ErrNotFound // no Redis, no database
+	// no Redis, no database
+	return nil, ErrNotFound
 }
 // 100 requests for ID -1 → 0 queries
 ```
@@ -863,10 +1047,17 @@ A memory-saving data structure that answers "surely not there" or "maybe there".
 **Watch out:** on plain Redis 7.0 the command does not exist: `ERR unknown command 'BF.ADD'`. A Bloom filter cannot remove IDs, and now and then answers "maybe there" for an ID that does not exist.
 
 ```go
-rdb.BFAdd(ctx, "shop:product:ids", id) // when a product is created
-ada, err := rdb.BFExists(ctx, "shop:product:ids", id).Result()
-// ada = false → surely not there, reject without the database
-// Redis 7.0 without the module: err = ERR unknown command 'BF.ADD'
+// when a product is created
+rdb.BFAdd(ctx, "shop:product:ids", id)
+ada, err := rdb.BFExists(
+	ctx,
+	"shop:product:ids",
+	id,
+).Result()
+// ada = false → surely not there, reject
+// without the database
+// Redis 7.0 without the module: err = ERR
+// unknown command 'BF.ADD'
 ```
 
 #### Gradual warm-up
@@ -883,11 +1074,19 @@ Fill the cache before users arrive, but at a **limited speed**.
 **Watch out:** without jitter, warm-up itself creates an avalanche 30 minutes later. Run it in a goroutine so the server is not delayed.
 
 ```go
-jeda := time.Second / time.Duration(perDetik)
+jeda := time.Second / time.Duration(
+	perDetik,
+)
 for _, id := range ids {
 	time.Sleep(jeda)
-	if b, err := loadJSON(ctx, id); err == nil {
-		rdb.Set(ctx, productKey(id), b, withJitter(30*time.Minute))
+	if b, err := loadJSON(ctx, id);
+		err == nil {
+		rdb.Set(
+			ctx,
+			productKey(id),
+			b,
+			withJitter(30*time.Minute),
+		)
 	}
 }
 // 20 IDs, 10 per second → done in 2 seconds
@@ -906,11 +1105,15 @@ A channel with capacity N limits how many loads may hit the database at once.
 **Watch out:** pick a number below the database connection limit (`SetMaxOpenConns`). Queued requests get slower, so keep a timeout.
 
 ```go
-dbSlots := make(chan struct{}, 20) // once, at package level
+// once, at package level
+dbSlots := make(chan struct{}, 20)
 
-dbSlots <- struct{}{}        // join the queue
-defer func() { <-dbSlots }() // leave after finishing
-// 100 loads × 100 ms → at most 20 at once, done in 500 ms
+// join the queue
+dbSlots <- struct{}{}
+// leave after finishing
+defer func() { <-dbSlots }()
+// 100 loads × 100 ms → at most 20 at once,
+// done in 500 ms
 ```
 
 </div>
@@ -942,11 +1145,14 @@ Check local memory first, then Redis, then the database.
 if v, ok := local.Get(key); ok {
 	return v, nil // L1 hit: no network
 }
-if v, err := rdb.Get(ctx, key).Bytes(); err == nil {
-	local.Set(key, v, 30*time.Second) // short L1 TTL
+if v, err := rdb.Get(ctx, key).Bytes();
+	err == nil {
+	// short L1 TTL
+	local.Set(key, v, 30*time.Second)
 	return v, nil
 }
-// 10 goroutines × 1000 reads → 10 GETs to Redis
+// 10 goroutines × 1000 reads → 10 GETs to
+// Redis
 ```
 
 #### L1 invalidation via Pub/Sub ★
@@ -962,17 +1168,22 @@ A `Del` in Redis does not remove the copies in other instances' memory. Send a m
 **Watch out:** Pub/Sub does not store messages. An instance that is reconnecting misses the message, so L1 still needs a short TTL.
 
 ```go
-// the instance that changed the data, after commit
+// the instance that changed the data, after
+// commit
 rdb.Del(ctx, key)
 rdb.Publish(ctx, "cache:invalidate", key)
 
 // every instance, once at startup
 go func() {
-	for msg := range rdb.Subscribe(ctx, "cache:invalidate").Channel() {
+	for msg := range rdb.Subscribe(
+		ctx,
+		"cache:invalidate",
+	).Channel() {
 		local.Delete(msg.Payload)
 	}
 }()
-// other instance cleared 0.6 ms after Publish
+// other instance cleared 0.6 ms after
+// Publish
 ```
 
 #### go-redis/cache with LocalCache
@@ -990,10 +1201,14 @@ go func() {
 ```go
 mycache := cache.New(&cache.Options{
 	Redis:      rdb,
-	LocalCache: cache.NewTinyLFU(1000, time.Minute),
+	LocalCache: cache.NewTinyLFU(
+		1000,
+		time.Minute,
+	),
 })
 // 1000 Once calls → 1 GET to Redis
-// Delete on instance A does not clear instance B's memory
+// Delete on instance A does not clear
+// instance B's memory
 ```
 
 #### Hot key copies
@@ -1009,7 +1224,10 @@ The same value is stored under several keys (`home:v1#0` … `home:v1#7`), and e
 
 ```go
 i := rand.IntN(copies) // 0–7
-v, err := rdb.Get(ctx, copyKey(key, i)).Bytes()
+v, err := rdb.Get(
+	ctx,
+	copyKey(key, i),
+).Bytes()
 // 8000 reads → each copy 975–1022 times
 ```
 
@@ -1040,8 +1258,14 @@ The struct is turned into JSON with `json.Marshal`, then stored as a String.
 
 ```go
 b, _ := json.Marshal(p)
-rdb.Set(ctx, key, b, withJitter(30*time.Minute))
-// {"id":42,"name":"Kopi Susu Gula Aren","price":25000} = 52 bytes
+rdb.Set(
+	ctx,
+	key,
+	b,
+	withJitter(30*time.Minute),
+)
+// {"id":42,"name":"Kopi Susu Gula
+// Aren","price":25000} = 52 bytes
 ```
 
 #### Ready-to-send JSON
@@ -1056,9 +1280,13 @@ The final API response is stored as is. On a hit, the bytes are sent straight aw
 **Watch out:** tied to one API format. If the response changes, bump the key version.
 
 ```go
-cached, err := rdb.Get(ctx, "shop:categories:v1").Bytes()
+cached, err := rdb.Get(
+	ctx,
+	"shop:categories:v1",
+).Bytes()
 if err == nil {
-	return cached, nil // sent straight away, no decoding
+	// sent straight away, no decoding
+	return cached, nil
 }
 ```
 
@@ -1075,9 +1303,20 @@ Each field is stored as a Hash field, so it can be read or changed one at a time
 **Watch out:** `HSet` with a struct without `redis` tags fails (`ERR wrong number of arguments for 'hset' command`). Fields must be flat, and the TTL applies to the whole key (`Expire`), not per field.
 
 ```go
-rdb.HSet(ctx, key, "id", 42, "name", "Kopi", "price", 25000)
-rdb.Expire(ctx, key, 30*time.Minute) // TTL for the whole Hash
-rdb.HIncrBy(ctx, key, "price", 1000) // 26000
+rdb.HSet(
+	ctx,
+	key,
+	"id",
+	42,
+	"name",
+	"Kopi",
+	"price",
+	25000,
+)
+// TTL for the whole Hash
+rdb.Expire(ctx, key, 30*time.Minute)
+// 26000
+rdb.HIncrBy(ctx, key, "price", 1000)
 ```
 
 #### msgpack
@@ -1097,7 +1336,8 @@ var buf bytes.Buffer
 enc := msgpack.NewEncoder(&buf)
 enc.UseCompactInts(true)
 err := enc.Encode(p)
-// JSON 52 bytes, default msgpack 53 bytes, compact 39 bytes
+// JSON 52 bytes, default msgpack 53 bytes,
+// compact 39 bytes
 ```
 
 </div>
@@ -1124,8 +1364,13 @@ When memory is full, Redis **rejects** every new write with an OOM error.
 **Watch out:** this is wrong for a cache. A full cache makes the app fail, even though cached data may be thrown away at any time.
 
 ```go
-rdb.ConfigSet(ctx, "maxmemory-policy", "noeviction")
-// Set failed at key 3054: OOM command not allowed ...
+rdb.ConfigSet(
+	ctx,
+	"maxmemory-policy",
+	"noeviction",
+)
+// Set failed at key 3054: OOM command not
+// allowed ...
 ```
 
 #### allkeys-lru
@@ -1141,8 +1386,13 @@ When full, Redis evicts the key **unused for the longest time**, from all keys.
 
 ```go
 rdb.ConfigSet(ctx, "maxmemory", "2gb")
-rdb.ConfigSet(ctx, "maxmemory-policy", "allkeys-lru")
-// 200 hot keys + 10,000 one-pass keys → hot keys left 2/200
+rdb.ConfigSet(
+	ctx,
+	"maxmemory-policy",
+	"allkeys-lru",
+)
+// 200 hot keys + 10,000 one-pass keys → hot
+// keys left 2/200
 ```
 
 #### allkeys-lfu ★
@@ -1158,8 +1408,13 @@ When full, Redis evicts the key **used least often**, from all keys.
 
 ```go
 rdb.ConfigSet(ctx, "maxmemory", "2gb")
-rdb.ConfigSet(ctx, "maxmemory-policy", "allkeys-lfu")
-// 200 hot keys + 10,000 one-pass keys → hot keys left 200/200
+rdb.ConfigSet(
+	ctx,
+	"maxmemory-policy",
+	"allkeys-lfu",
+)
+// 200 hot keys + 10,000 one-pass keys → hot
+// keys left 200/200
 ```
 
 #### volatile-lru
@@ -1175,9 +1430,15 @@ When full, Redis only evicts keys that **have a TTL**. Keys without a TTL are ne
 **Watch out:** **every** cache key must have a TTL, and permanent keys must not. Better still: a separate Redis for the cache.
 
 ```go
-rdb.ConfigSet(ctx, "maxmemory-policy", "volatile-lru")
-// sessions without TTL: 1000/1000 left (allkeys-lru: 0/1000)
-// cache without TTL: Set failed at key 3150 (OOM)
+rdb.ConfigSet(
+	ctx,
+	"maxmemory-policy",
+	"volatile-lru",
+)
+// sessions without TTL: 1000/1000 left
+// (allkeys-lru: 0/1000)
+// cache without TTL: Set failed at key 3150
+// (OOM)
 ```
 
 </div>

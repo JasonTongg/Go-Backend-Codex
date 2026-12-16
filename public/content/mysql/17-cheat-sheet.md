@@ -125,7 +125,8 @@ Setiap kartu dimulai dari data di atas (perubahan di satu kartu tidak terbawa ke
 INSERT INTO products (id, name, price)
 VALUES ('p0007', 'Pisang Goreng', 8000);
 -- hasil: 1 baris masuk
--- p0007 | Pisang Goreng | category_id NULL | price 8000 | quantity 0
+-- p0007 | Pisang Goreng | category_id NULL
+-- | price 8000 | quantity 0
 ```
 
 #### Banyak baris sekaligus ★
@@ -140,10 +141,25 @@ Satu `INSERT` dengan beberapa kelompok `VALUES (...)` dipisah koma.
 **Hati-hati:** satu query raksasa (puluhan ribu baris) bisa ditolak karena melebihi `max_allowed_packet`. Pecah per 500 sampai 1000 baris.
 
 ```sql
-INSERT INTO products (id, name, category_id, price, quantity) VALUES
-    ('p0007', 'Pisang Goreng',    3, 8000,  40),
-    ('p0008', 'Keripik Singkong', 3, 10000, 25);
--- hasil: 2 baris masuk, jumlah produk jadi 8
+INSERT INTO products
+  (id, name, category_id, price, quantity)
+VALUES
+    (
+      'p0007',
+      'Pisang Goreng',
+      3,
+      8000,
+      40
+    ),
+    (
+      'p0008',
+      'Keripik Singkong',
+      3,
+      10000,
+      25
+    );
+-- hasil: 2 baris masuk, jumlah produk jadi
+--   8
 ```
 
 #### Dari hasil SELECT
@@ -158,8 +174,10 @@ INSERT INTO products (id, name, category_id, price, quantity) VALUES
 **Hati-hati:** urutan kolom yang tertukar tidak selalu error. Kalau tipenya cocok, data masuk ke kolom yang salah tanpa peringatan.
 
 ```sql
--- product_archive (id, name, price) sudah dibuat
-INSERT INTO product_archive (id, name, price)
+-- product_archive (id, name, price) sudah
+-- dibuat
+INSERT INTO product_archive
+  (id, name, price)
 SELECT id, name, price
 FROM products
 WHERE quantity = 0;
@@ -176,11 +194,14 @@ WHERE quantity = 0;
 **Hati-hati:** begitu tabel ditambah kolom baru, query ini langsung rusak karena jumlah nilainya tidak cocok lagi: `ERROR 1136: Column count doesn't match value count at row 1`. Lebih buruk lagi kalau urutan kolom berubah tapi jumlahnya sama: data masuk ke kolom yang salah.
 
 ```sql
-INSERT INTO categories VALUES (4, 'Dessert');
--- hasil: berhasil, karena categories punya tepat 2 kolom
+INSERT INTO categories
+VALUES (4, 'Dessert');
+-- hasil: berhasil, karena categories punya
+--   tepat 2 kolom
 
 INSERT INTO categories VALUES ('Dessert');
--- hasil: ERROR 1136, jumlah nilai tidak sama dengan jumlah kolom
+-- hasil: ERROR 1136, jumlah nilai tidak
+--   sama dengan jumlah kolom
 ```
 
 </div>
@@ -207,12 +228,16 @@ Kalau key belum ada, baris baru dimasukkan. Kalau sudah ada, bagian `UPDATE` dij
 **Hati-hati:** yang dicek adalah **semua** primary key dan `UNIQUE`. Kalau tabel punya lebih dari satu unique key, baris yang di-update bisa bukan baris yang kita kira.
 
 ```sql
-INSERT INTO product_stats (product_id, view_count)
+INSERT INTO product_stats
+  (product_id, view_count)
 VALUES ('p0001', 1)
-ON DUPLICATE KEY UPDATE view_count = view_count + 1;
--- hasil: p0001 sudah ada, view_count 10 -> 11 (affected rows 2)
+ON DUPLICATE KEY UPDATE
+  view_count = view_count + 1;
+-- hasil: p0001 sudah ada, view_count 10 ->
+--   11 (affected rows 2)
 
--- dengan p0003 (belum ada): baris baru p0003 = 1 (affected rows 1)
+-- dengan p0003 (belum ada): baris baru
+-- p0003 = 1 (affected rows 1)
 ```
 
 #### Alias AS new ★
@@ -228,9 +253,11 @@ ON DUPLICATE KEY UPDATE view_count = view_count + 1;
 **Hati-hati:** tanpa `AS new`, menulis `new.view_count` error `Unknown column`. Jangan tertukar dengan `NEW` di trigger, yang memang keyword bawaan.
 
 ```sql
-INSERT INTO product_stats (product_id, view_count)
+INSERT INTO product_stats
+  (product_id, view_count)
 VALUES ('p0002', 4), ('p0004', 2) AS new
-ON DUPLICATE KEY UPDATE view_count = new.view_count;
+ON DUPLICATE KEY UPDATE
+  view_count = new.view_count;
 -- hasil:
 -- p0002 sudah ada -> 3 diganti 4
 -- p0004 belum ada -> baris baru, 2
@@ -245,9 +272,11 @@ ON DUPLICATE KEY UPDATE view_count = new.view_count;
 **Hati-hati:** sudah deprecated sejak MySQL 8.0.20 dan memunculkan warning. Untuk kode baru pakai alias `AS new`.
 
 ```sql
-INSERT INTO product_stats (product_id, view_count)
+INSERT INTO product_stats
+  (product_id, view_count)
 VALUES ('p0001', 5)
-ON DUPLICATE KEY UPDATE view_count = view_count + VALUES(view_count);
+ON DUPLICATE KEY UPDATE view_count =
+  view_count + VALUES(view_count);
 -- hasil: p0001 = 10 + 5 = 15
 ```
 
@@ -260,10 +289,12 @@ Baris yang bentrok key-nya **dilewati diam-diam**, baris lain tetap masuk. Data 
 **Hati-hati:** `IGNORE` juga mengubah error lain menjadi warning. Contohnya kolom `NOT NULL` yang tidak diisi: barisnya tetap masuk dengan nilai kosong (`''` atau 0), bukan ditolak. Kesalahan data jadi tidak ketahuan.
 
 ```sql
-INSERT IGNORE INTO product_stats (product_id, view_count)
+INSERT IGNORE INTO product_stats
+  (product_id, view_count)
 VALUES ('p0001', 1), ('p0005', 1);
 -- hasil: affected rows 1
--- p0001 dilewati (tetap 10), p0005 masuk dengan 1
+-- p0001 dilewati (tetap 10), p0005 masuk
+-- dengan 1
 ```
 
 #### REPLACE
@@ -278,9 +309,11 @@ VALUES ('p0001', 1), ('p0005', 1);
 **Hati-hati:** karena ada penghapusan, trigger `DELETE` ikut jalan dan `ON DELETE CASCADE` bisa menghapus data di tabel lain. Contoh di `products`: `REPLACE INTO products (id, name, price) VALUES ('p0001', 'Mie Ayam Original', 15000)` membuat `category_id` jadi NULL dan `quantity` jadi 0.
 
 ```sql
-REPLACE INTO product_stats (product_id, view_count)
+REPLACE INTO product_stats
+  (product_id, view_count)
 VALUES ('p0001', 1);
--- hasil: affected rows 2, p0001 = 1 (nilai lama 10 hilang)
+-- hasil: affected rows 2, p0001 = 1
+--   (nilai lama 10 hilang)
 ```
 
 </div>
@@ -307,10 +340,14 @@ VALUES ('p0001', 1);
 **Hati-hati:** jangan menulis `= NULL` atau `<> NULL`. Tidak ada error, hasilnya hanya kosong, sehingga bug-nya sulit ketahuan.
 
 ```sql
-SELECT id, name FROM customers WHERE email IS NULL;
+SELECT id, name
+FROM customers
+WHERE email IS NULL;
 -- hasil: 3 | Citra
 
-SELECT id, name FROM customers WHERE email = NULL;
+SELECT id, name
+FROM customers
+WHERE email = NULL;
 -- hasil: kosong (bukan error)
 ```
 
@@ -323,7 +360,9 @@ SELECT id, name FROM customers WHERE email = NULL;
 **Hati-hati:** jebakan yang sama ada di `NOT IN ('Jakarta', NULL)`: hasilnya selalu kosong karena ada NULL di daftar.
 
 ```sql
-SELECT id, name FROM customers WHERE city <> 'Jakarta';
+SELECT id, name
+FROM customers
+WHERE city <> 'Jakarta';
 -- hasil: 2 | Ani   (Citra hilang)
 
 SELECT id, name FROM customers
@@ -363,9 +402,11 @@ Mengganti NULL dengan nilai cadangan saat ditampilkan.
 **Hati-hati:** ini hanya mengubah tampilan hasil, data di tabel tetap NULL. Membungkus kolom di `WHERE` (`WHERE IFNULL(city, '') = ''`) membuat index kolom itu tidak terpakai.
 
 ```sql
-SELECT name,
-       IFNULL(email, '-')                        AS email,
-       COALESCE(email, city, 'tidak ada kontak') AS kontak
+SELECT
+  name,
+  IFNULL(email, '-') AS email,
+  COALESCE(email, city, 'tidak ada kontak')
+    AS kontak
 FROM customers;
 -- hasil (baris Citra):
 -- Citra | - | tidak ada kontak
@@ -395,7 +436,9 @@ FROM customers;
 **Hati-hati:** karakter `%` dan `_` dari input user ikut dianggap pola. Escape dulu (`\%`, `\_`) kalau user boleh mengetik karakter itu.
 
 ```sql
-SELECT id, name FROM products WHERE name LIKE 'mie%';
+SELECT id, name
+FROM products
+WHERE name LIKE 'mie%';
 -- hasil: p0001 | Mie Ayam Original
 --        p0002 | Mie Ayam Bakso
 ```
@@ -409,7 +452,9 @@ SELECT id, name FROM products WHERE name LIKE 'mie%';
 **Hati-hati:** `%` di depan membuat index tidak bisa dipakai, jadi MySQL membaca seluruh tabel. Di tabel besar ini lambat. Pakai fulltext index.
 
 ```sql
-SELECT id, name FROM products WHERE name LIKE '%ayam%';
+SELECT id, name
+FROM products
+WHERE name LIKE '%ayam%';
 -- hasil: p0001 | Mie Ayam Original
 --        p0002 | Mie Ayam Bakso
 --        p0006 | Ayam Geprek
@@ -427,7 +472,9 @@ SELECT id, name FROM products WHERE name LIKE '%ayam%';
 **Hati-hati:** seperti `LIKE '%...%'`, `REGEXP` tidak memakai index dan membaca seluruh tabel.
 
 ```sql
-SELECT id, name FROM products WHERE name REGEXP 'goreng|geprek';
+SELECT id, name
+FROM products
+WHERE name REGEXP 'goreng|geprek';
 -- hasil: p0003 | Nasi Goreng Spesial
 --        p0006 | Ayam Geprek
 ```
@@ -450,7 +497,8 @@ WHERE MATCH(name) AGAINST('goreng');
 -- hasil: p0003 | Nasi Goreng Spesial
 
 SELECT id, name FROM products
-WHERE MATCH(name) AGAINST('+mie -bakso' IN BOOLEAN MODE);
+WHERE MATCH(name)
+  AGAINST('+mie -bakso' IN BOOLEAN MODE);
 -- hasil: p0001 | Mie Ayam Original
 ```
 
@@ -481,7 +529,8 @@ WHERE MATCH(name) AGAINST('+mie -bakso' IN BOOLEAN MODE);
 SELECT id, name FROM customers c
 WHERE EXISTS (
     SELECT 1 FROM payments p
-    WHERE p.customer_id = c.id AND p.status = 'success'
+    WHERE p.customer_id = c.id
+      AND p.status = 'success'
 );
 -- hasil: 1 | Budi, 2 | Ani, 3 | Citra
 ```
@@ -497,7 +546,9 @@ WHERE EXISTS (
 ```sql
 SELECT id, name FROM customers
 WHERE id IN (
-    SELECT customer_id FROM payments WHERE status = 'success'
+    SELECT customer_id
+    FROM payments
+    WHERE status = 'success'
 );
 -- hasil: 1 | Budi, 2 | Ani, 3 | Citra
 ```
@@ -515,7 +566,8 @@ SELECT c.id, c.name
 FROM customers c
 JOIN payments p ON p.customer_id = c.id
 WHERE p.status = 'success';
--- hasil: 1 | Budi, 2 | Ani, 1 | Budi, 3 | Citra   (Budi dua kali)
+-- hasil: 1 | Budi, 2 | Ani, 1 | Budi, 3 |
+--   Citra (Budi dua kali)
 ```
 
 #### NOT EXISTS ★
@@ -531,7 +583,9 @@ Kebalikan `EXISTS`: ambil baris yang subquery-nya **tidak** menemukan apa pun. I
 ```sql
 SELECT id, name FROM customers c
 WHERE NOT EXISTS (
-    SELECT 1 FROM payments p WHERE p.customer_id = c.id
+    SELECT 1
+    FROM payments p
+    WHERE p.customer_id = c.id
 );
 -- hasil: 4 | Dedi
 ```
@@ -567,12 +621,15 @@ WHERE p.id IS NULL;
 
 ```sql
 SELECT id, name FROM customers
-WHERE id NOT IN (SELECT customer_id FROM payments);
+WHERE id NOT IN
+  (SELECT customer_id FROM payments);
 -- hasil: kosong
 
 SELECT id, name FROM customers
 WHERE id NOT IN (
-    SELECT customer_id FROM payments WHERE customer_id IS NOT NULL
+    SELECT customer_id
+    FROM payments
+    WHERE customer_id IS NOT NULL
 );
 -- hasil: 4 | Dedi
 ```
@@ -611,10 +668,14 @@ SELECT COUNT(*) AS semua FROM payments;
 **Hati-hati:** nilai dobel tetap dihitung semua. Customer 1 punya tiga pembayaran, jadi terhitung tiga kali.
 
 ```sql
-SELECT COUNT(customer_id) AS ada_customer FROM payments;
+SELECT COUNT(customer_id) AS ada_customer
+FROM payments;
 -- hasil: 5   (payment id 5 tidak dihitung)
 
-SELECT c.name, COUNT(*) AS salah, COUNT(p.id) AS benar
+SELECT
+  c.name,
+  COUNT(*) AS salah,
+  COUNT(p.id) AS benar
 FROM customers c
 LEFT JOIN payments p ON p.customer_id = c.id
 GROUP BY c.id, c.name;
@@ -630,7 +691,9 @@ GROUP BY c.id, c.name;
 **Hati-hati:** `DISTINCT` di `SUM` hampir selalu salah. `SUM(DISTINCT amount)` = 155000, bukan 205000, karena payment 1 dan 3 kebetulan sama-sama 50000 dan salah satunya dibuang.
 
 ```sql
-SELECT COUNT(DISTINCT customer_id) AS customer_unik FROM payments;
+SELECT COUNT(DISTINCT customer_id)
+  AS customer_unik
+FROM payments;
 -- hasil: 3   (customer 1, 2, 3)
 ```
 
@@ -646,7 +709,10 @@ SELECT COUNT(DISTINCT customer_id) AS customer_unik FROM payments;
 **Hati-hati:** setiap kolom di `SELECT` harus ada di `GROUP BY` atau dibungkus agregat. `SELECT status, amount FROM payments GROUP BY status` ditolak (`ERROR 1055`, mode `ONLY_FULL_GROUP_BY`). `SUM` tanpa baris sama sekali menghasilkan NULL, bukan 0: bungkus dengan `COALESCE(SUM(amount), 0)`.
 
 ```sql
-SELECT customer_id, COUNT(*) AS jumlah, SUM(amount) AS total
+SELECT
+  customer_id,
+  COUNT(*) AS jumlah,
+  SUM(amount) AS total
 FROM payments
 WHERE status = 'success'
 GROUP BY customer_id
@@ -666,10 +732,18 @@ HAVING SUM(amount) > 30000;
 **Hati-hati:** jangan menulis `ELSE 0` di `COUNT`. 0 bukan NULL, jadi tetap dihitung dan hasilnya sama dengan `COUNT(*)`.
 
 ```sql
-SELECT customer_id,
-       COUNT(*)                                                AS jumlah,
-       COUNT(CASE WHEN status = 'success' THEN 1 END)          AS sukses,
-       SUM(CASE WHEN status = 'success' THEN amount ELSE 0 END) AS nominal_sukses
+SELECT
+  customer_id,
+  COUNT(*) AS jumlah,
+  COUNT(
+    CASE WHEN status = 'success' THEN 1 END
+  ) AS sukses,
+  SUM(
+    CASE
+      WHEN status = 'success' THEN amount
+      ELSE 0
+    END
+  ) AS nominal_sukses
 FROM payments
 GROUP BY customer_id;
 -- hasil:
@@ -691,9 +765,11 @@ Di MySQL, perbandingan seperti `status = 'success'` menghasilkan 1 atau 0, jadi 
 **Hati-hati:** tidak jalan di PostgreSQL (boolean tidak bisa di-`SUM`). Kalau query harus bisa dipindah ke database lain, pakai `CASE`.
 
 ```sql
-SELECT customer_id,
-       SUM(status = 'success')               AS sukses,
-       ROUND(AVG(status = 'success') * 100)  AS persen_sukses
+SELECT
+  customer_id,
+  SUM(status = 'success') AS sukses,
+  ROUND(AVG(status = 'success') * 100)
+    AS persen_sukses
 FROM payments
 GROUP BY customer_id;
 -- hasil (customer 1): 1 | 2 | 67
@@ -710,8 +786,10 @@ GROUP BY customer_id;
 **Hati-hati:** NULL di baris total bisa tertukar dengan NULL asli di data. Pakai `GROUPING()`, bukan `COALESCE(status, 'TOTAL')`. Untuk laporan rumit, menghitung total di aplikasi sering lebih mudah dirawat.
 
 ```sql
-SELECT IF(GROUPING(status), 'TOTAL', status) AS status,
-       SUM(amount) AS total
+SELECT
+  IF(GROUPING(status), 'TOTAL', status)
+    AS status,
+  SUM(amount) AS total
 FROM payments
 GROUP BY status WITH ROLLUP;
 -- hasil:
@@ -747,8 +825,15 @@ GROUP BY status WITH ROLLUP;
 
 ```sql
 WITH ranked AS (
-    SELECT id, name, category_id, price,
-           ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC) AS rn
+    SELECT
+      id,
+      name,
+      category_id,
+      price,
+      ROW_NUMBER() OVER (
+        PARTITION BY category_id
+        ORDER BY price DESC
+      ) AS rn
     FROM products
     WHERE category_id IS NOT NULL
 )
@@ -770,8 +855,15 @@ Sama seperti versi CTE, tapi query antaranya ditulis langsung di `FROM (...) AS 
 ```sql
 SELECT category_id, id, name, price
 FROM (
-    SELECT id, name, category_id, price,
-           ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC) AS rn
+    SELECT
+      id,
+      name,
+      category_id,
+      price,
+      ROW_NUMBER() OVER (
+        PARTITION BY category_id
+        ORDER BY price DESC
+      ) AS rn
     FROM products
     WHERE category_id IS NOT NULL
 ) AS ranked
@@ -810,10 +902,13 @@ Hitung dulu harga tertinggi per kategori di derived table, lalu join balik ke `p
 SELECT p.category_id, p.id, p.name, p.price
 FROM products p
 JOIN (
-    SELECT category_id, MAX(price) AS max_price
+    SELECT
+      category_id,
+      MAX(price) AS max_price
     FROM products
     GROUP BY category_id
-) m ON m.category_id = p.category_id AND m.max_price = p.price;
+) m ON m.category_id = p.category_id
+  AND m.max_price = p.price;
 -- hasil: sama dengan subquery berkorelasi
 ```
 
@@ -882,10 +977,14 @@ Kalau urutannya berdasarkan kolom yang bisa dobel (misalnya `paid_at`), tambahka
 **Hati-hati:** `ORDER BY` harus memakai urutan dan arah yang sama dengan syarat cursor (`paid_at DESC, id DESC`). Kalau berbeda, baris akan terlewat.
 
 ```sql
--- halaman 1 berakhir di id 5 (2025-03-31 23:59:00)
+-- halaman 1 berakhir di id 5
+-- (2025-03-31 23:59:00)
 SELECT id, paid_at FROM payments
 WHERE paid_at < '2025-03-31 23:59:00'
-   OR (paid_at = '2025-03-31 23:59:00' AND id < 5)
+   OR (
+     paid_at = '2025-03-31 23:59:00'
+       AND id < 5
+   )
 ORDER BY paid_at DESC, id DESC
 LIMIT 2;
 -- hasil: 4 | 2025-03-15 08:30:00
@@ -916,11 +1015,15 @@ LIMIT 2;
 **Hati-hati:** tanpa `WHERE`, **semua** baris berubah. Biasakan menjalankan `SELECT` dengan `WHERE` yang sama dulu untuk melihat baris mana yang kena.
 
 ```sql
-UPDATE products SET price = 16000 WHERE id = 'p0001';
+UPDATE products
+SET price = 16000
+WHERE id = 'p0001';
 -- hasil: p0001 harga 15000 -> 16000
 
 UPDATE products
-SET price = price + 1000, quantity = quantity - 1
+SET
+  price = price + 1000,
+  quantity = quantity - 1
 WHERE category_id = 2;
 -- hasil: p0004 | 6000  | 299
 --        p0005 | 13000 | 49
@@ -943,7 +1046,8 @@ WHERE id = 'p0005' AND quantity >= 2;
 
 UPDATE products SET quantity = quantity - 2
 WHERE id = 'p0002' AND quantity >= 2;
--- hasil: affected rows 0 (stok 0), tidak ada yang berubah
+-- hasil: affected rows 0 (stok 0), tidak
+--   ada yang berubah
 ```
 
 #### CASE untuk nilai berbeda
@@ -977,8 +1081,10 @@ Syarat untuk mengubah baris ada di tabel lain. `JOIN` menyambungkan kedua tabel 
 UPDATE payments p
 JOIN customers c ON c.id = p.customer_id
 SET p.status = 'failed'
-WHERE c.city = 'Jakarta' AND p.status = 'success';
--- hasil: 2 baris berubah (payment 1 dan 4 milik Budi)
+WHERE c.city = 'Jakarta'
+  AND p.status = 'success';
+-- hasil: 2 baris berubah
+--   (payment 1 dan 4 milik Budi)
 ```
 
 #### ORDER BY ... LIMIT
@@ -994,7 +1100,8 @@ UPDATE jobs SET status = 'processing'
 WHERE status = 'pending'
 ORDER BY id
 LIMIT 1;
--- hasil: job 1 = processing, job 2 tetap pending
+-- hasil: job 1 = processing, job 2 tetap
+--   pending
 ```
 
 </div>
@@ -1033,8 +1140,10 @@ Syarat penghapusan ada di tabel lain. Nama alias setelah `DELETE` (`DELETE p`) m
 ```sql
 DELETE p FROM payments p
 JOIN customers c ON c.id = p.customer_id
-WHERE c.city = 'Jakarta' AND p.status = 'failed';
--- hasil: 1 baris terhapus (payment 3), customers tidak berubah
+WHERE c.city = 'Jakarta'
+  AND p.status = 'failed';
+-- hasil: 1 baris terhapus (payment 3),
+--   customers tidak berubah
 ```
 
 #### Bertahap dengan LIMIT ★
@@ -1051,7 +1160,8 @@ WHERE paid_at < '2025-03-31'
 ORDER BY id
 LIMIT 2;
 -- hasil: payment 1 dan 2 terhapus
--- putaran berikutnya menghapus 3 dan 4, lalu affected rows 0
+-- putaran berikutnya menghapus 3 dan 4,
+-- lalu affected rows 0
 ```
 
 #### TRUNCATE vs DELETE semua
@@ -1067,11 +1177,13 @@ LIMIT 2;
 
 ```sql
 DELETE FROM jobs;
-INSERT INTO jobs (status) VALUES ('pending');
+INSERT INTO jobs (status)
+VALUES ('pending');
 -- hasil: id baru = 4
 
 TRUNCATE TABLE jobs;
-INSERT INTO jobs (status) VALUES ('pending');
+INSERT INTO jobs (status)
+VALUES ('pending');
 -- hasil: id baru = 1
 ```
 
@@ -1115,7 +1227,8 @@ Tulis tanggal sebagai rentang: mulai dari jam 00:00 hari itu (`>=`), sampai **se
 
 ```sql
 SELECT id, paid_at FROM payments
-WHERE paid_at >= '2025-03-01' AND paid_at < '2025-03-02';
+WHERE paid_at >= '2025-03-01'
+  AND paid_at < '2025-03-02';
 -- hasil: 1 | 2025-03-01 09:15:00
 --        2 | 2025-03-01 20:40:00
 ```
@@ -1130,7 +1243,8 @@ WHERE paid_at >= '2025-03-01' AND paid_at < '2025-03-02';
 
 ```sql
 SELECT id FROM payments
-WHERE paid_at BETWEEN '2025-03-01' AND '2025-03-31';
+WHERE paid_at BETWEEN
+  '2025-03-01' AND '2025-03-31';
 -- hasil: 1, 2, 3, 4   (id 5 tidak ikut)
 ```
 
@@ -1143,9 +1257,10 @@ WHERE paid_at BETWEEN '2025-03-01' AND '2025-03-31';
 **Hati-hati:** bulan yang tidak punya transaksi tidak muncul sama sekali. Kalau semua bulan harus tampil, buat deret tanggal dengan `WITH RECURSIVE` lalu `LEFT JOIN`. Untuk menampilkan tanggal di aplikasi, format di aplikasi lebih fleksibel (bahasa, zona waktu).
 
 ```sql
-SELECT DATE_FORMAT(paid_at, '%Y-%m') AS bulan,
-       COUNT(*)    AS jumlah,
-       SUM(amount) AS total
+SELECT
+  DATE_FORMAT(paid_at, '%Y-%m') AS bulan,
+  COUNT(*) AS jumlah,
+  SUM(amount) AS total
 FROM payments
 GROUP BY bulan
 ORDER BY bulan;
@@ -1167,7 +1282,8 @@ ORDER BY bulan;
 ```sql
 -- anggap hari ini 2025-04-01
 SELECT id FROM payments
-WHERE paid_at >= '2025-04-01' - INTERVAL 7 DAY;
+WHERE
+  paid_at >= '2025-04-01' - INTERVAL 7 DAY;
 -- hasil: 5, 6
 ```
 
@@ -1192,7 +1308,9 @@ WHERE paid_at >= '2025-04-01' - INTERVAL 7 DAY;
 **Hati-hati:** kalau **satu saja** argumen NULL, seluruh hasilnya NULL. Baris Citra jadi NULL, bukan `Citra - `. Bungkus kolom yang boleh NULL dengan `IFNULL(city, '-')`.
 
 ```sql
-SELECT name, CONCAT(name, ' - ', city) AS label
+SELECT
+  name,
+  CONCAT(name, ' - ', city) AS label
 FROM customers;
 -- hasil: Budi  | Budi - Jakarta
 --        Citra | NULL
@@ -1227,13 +1345,17 @@ FROM customers;
 **Hati-hati:** panjang hasil dibatasi `group_concat_max_len` (default 1024 byte). Kelebihannya **dipotong diam-diam** (hanya warning). Untuk daftar panjang, naikkan batasnya atau ambil baris biasa lalu gabung di aplikasi.
 
 ```sql
-SELECT c.name,
-       GROUP_CONCAT(p.name ORDER BY p.price SEPARATOR ', ') AS produk
+SELECT
+  c.name,
+  GROUP_CONCAT(
+    p.name ORDER BY p.price SEPARATOR ', '
+  ) AS produk
 FROM categories c
 LEFT JOIN products p ON p.category_id = c.id
 GROUP BY c.id, c.name;
 -- hasil:
--- Makanan | Mie Ayam Original, Nasi Goreng Spesial, Mie Ayam Bakso
+-- Makanan | Mie Ayam Original, Nasi Goreng
+-- Spesial, Mie Ayam Bakso
 -- Minuman | Es Teh Manis, Kopi Susu
 -- Snack   | NULL
 ```
@@ -1300,8 +1422,11 @@ Bentuk fungsi dari kedua operator: `JSON_EXTRACT(kolom, path)` = `->`, dan `JSON
 **Hati-hati:** lebih panjang ditulis. Untuk kolom biasa, `->>` lebih mudah dibaca.
 
 ```sql
-SELECT id,
-       JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.source')) AS source
+SELECT
+  id,
+  JSON_UNQUOTE(
+    JSON_EXTRACT(metadata, '$.source')
+  ) AS source
 FROM payments;
 -- hasil: sama dengan metadata->>'$.source'
 -- 1 | web, 2 | mobile, ...
@@ -1317,7 +1442,10 @@ FROM payments;
 
 ```sql
 SELECT id FROM payments
-WHERE JSON_CONTAINS(metadata->'$.tags', '"promo"');
+WHERE JSON_CONTAINS(
+  metadata->'$.tags',
+  '"promo"'
+);
 -- hasil: 1, 6
 ```
 
@@ -1346,10 +1474,15 @@ WHERE JSON_CONTAINS(metadata->'$.tags', '"promo"');
 
 ```sql
 START TRANSACTION;
-SELECT quantity FROM products WHERE id = 'p0001' FOR UPDATE;
+SELECT quantity
+FROM products
+WHERE id = 'p0001'
+FOR UPDATE;
 -- hasil: 100, baris p0001 terkunci
 
-UPDATE products SET quantity = quantity - 2 WHERE id = 'p0001';
+UPDATE products
+SET quantity = quantity - 2
+WHERE id = 'p0001';
 COMMIT;
 -- hasil: quantity 98, lock dilepas
 ```
@@ -1366,10 +1499,15 @@ COMMIT;
 
 ```sql
 START TRANSACTION;
-SELECT id FROM categories WHERE id = 1 FOR SHARE;
--- kategori 1 tidak bisa diubah/dihapus transaksi lain
+SELECT id
+FROM categories
+WHERE id = 1
+FOR SHARE;
+-- kategori 1 tidak bisa diubah/dihapus
+-- transaksi lain
 
-INSERT INTO products (id, name, category_id, price)
+INSERT INTO products
+  (id, name, category_id, price)
 VALUES ('p0007', 'Bakso Urat', 1, 25000);
 COMMIT;
 ```
@@ -1384,8 +1522,12 @@ COMMIT;
 
 ```sql
 START TRANSACTION;
-SELECT quantity FROM products WHERE id = 'p0001' FOR UPDATE NOWAIT;
--- hasil: langsung error 3572 kalau p0001 sedang dikunci,
+SELECT quantity
+FROM products
+WHERE id = 'p0001'
+FOR UPDATE NOWAIT;
+-- hasil: langsung error 3572 kalau p0001
+--   sedang dikunci,
 -- tidak menunggu sampai timeout
 ```
 
@@ -1409,7 +1551,9 @@ FOR UPDATE SKIP LOCKED;
 -- hasil worker A: 1
 -- hasil worker B (saat A belum commit): 2
 
-UPDATE jobs SET status = 'processing' WHERE id = 1;
+UPDATE jobs
+SET status = 'processing'
+WHERE id = 1;
 COMMIT;
 ```
 
@@ -1442,11 +1586,19 @@ CREATE INDEX idx_payments_customer_status
     ON payments (customer_id, status);
 
 -- memakai index
-SELECT id, amount FROM payments WHERE customer_id = 1 AND status = 'success';
-SELECT id, amount FROM payments WHERE customer_id = 1;
+SELECT id, amount
+FROM payments
+WHERE customer_id = 1
+  AND status = 'success';
+SELECT id, amount
+FROM payments
+WHERE customer_id = 1;
 
--- tidak memakai index (kolom pertama dilewati)
-SELECT id, amount FROM payments WHERE status = 'success';
+-- tidak memakai index
+-- (kolom pertama dilewati)
+SELECT id, amount
+FROM payments
+WHERE status = 'success';
 ```
 
 #### Covering index
@@ -1460,12 +1612,20 @@ Kalau **semua** kolom yang dibutuhkan query ada di index, MySQL cukup membaca in
 **Hati-hati:** menambah kolom ke index hanya supaya "covering" membuat index makin besar. Lakukan hanya untuk query yang terbukti lambat dan sering dipakai.
 
 ```sql
--- customer_id, status, dan id semuanya ada di index
-SELECT id, customer_id, status FROM payments WHERE customer_id = 1;
--- EXPLAIN: key = idx_payments_customer_status, Extra = Using index
+-- customer_id, status, dan id semuanya ada
+-- di index
+SELECT id, customer_id, status
+FROM payments
+WHERE customer_id = 1;
+-- EXPLAIN: key =
+-- idx_payments_customer_status, Extra =
+-- Using index
 
--- amount tidak ada di index, jadi baris tabel tetap dibaca
-SELECT id, amount FROM payments WHERE customer_id = 1;
+-- amount tidak ada di index, jadi baris
+-- tabel tetap dibaca
+SELECT id, amount
+FROM payments
+WHERE customer_id = 1;
 ```
 
 #### EXPLAIN ★
@@ -1485,12 +1645,15 @@ SELECT id, amount FROM payments WHERE customer_id = 1;
 EXPLAIN
 SELECT id FROM payments
 WHERE DATE(paid_at) = '2025-03-01';
--- type = ALL, key = NULL (fungsi di kolom, index paid_at tidak terpakai)
+-- type = ALL, key = NULL (fungsi di kolom,
+-- index paid_at tidak terpakai)
 
 EXPLAIN
 SELECT id FROM payments
-WHERE paid_at >= '2025-03-01' AND paid_at < '2025-03-02';
--- di tabel besar: type = range, key = index di paid_at
+WHERE paid_at >= '2025-03-01'
+  AND paid_at < '2025-03-02';
+-- di tabel besar: type = range, key = index
+-- di paid_at
 ```
 
 </div>

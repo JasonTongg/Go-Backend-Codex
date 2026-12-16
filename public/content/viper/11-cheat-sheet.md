@@ -85,7 +85,8 @@ Fungsi yang dipanggil langsung dari package (`viper.GetString`, `viper.SetDefaul
 ```go
 viper.SetConfigFile("config.yaml")
 err := viper.ReadInConfig()
-name := viper.GetString("app.name") // toko-api
+// toko-api
+name := viper.GetString("app.name")
 ```
 
 #### Wadah dengan opsi
@@ -98,7 +99,9 @@ name := viper.GetString("app.name") // toko-api
 **Pakai kalau:** salah satu kebutuhan di atas memang ada. Untuk kebanyakan aplikasi, `viper.New()` sudah cukup.
 
 ```go
-v := viper.NewWithOptions(viper.KeyDelimiter("::"))
+v := viper.NewWithOptions(
+	viper.KeyDelimiter("::"),
+)
 v.Set("hosts::api.example.com", 5)
 n := v.GetInt("hosts::api.example.com") // 5
 ```
@@ -131,7 +134,8 @@ n := v.GetInt("hosts::api.example.com") // 5
 v.SetConfigFile("config.yaml")
 err := v.ReadInConfig()
 // file tidak ada:
-// open config.yaml: no such file or directory
+// open config.yaml: no such file or
+// directory
 ```
 
 #### Cari di beberapa folder
@@ -151,8 +155,10 @@ v.AddConfigPath(".")
 v.AddConfigPath("./config")
 v.AddConfigPath("$HOME/.toko-api")
 err := v.ReadInConfig()
-used := v.ConfigFileUsed() // path absolut file yang ketemu
-// tidak ketemu: Config File "config" Not Found in "[...]"
+// path absolut file yang ketemu
+used := v.ConfigFileUsed()
+// tidak ketemu: Config File "config" Not
+// Found in "[...]"
 ```
 
 #### File boleh tidak ada
@@ -170,7 +176,8 @@ v.AddConfigPath(".")
 err := v.ReadInConfig()
 var notFound viper.ConfigFileNotFoundError
 if errors.As(err, &notFound) {
-	err = nil // lanjut dengan default dan env var
+	// lanjut dengan default dan env var
+	err = nil
 }
 ```
 
@@ -186,7 +193,8 @@ if errors.As(err, &notFound) {
 v.SetConfigFile("app.conf")
 v.SetConfigType("yaml")
 err := v.ReadInConfig()
-// tanpa SetConfigType: Unsupported Config Type "conf"
+// tanpa SetConfigType: Unsupported Config
+// Type "conf"
 ```
 
 #### Dari teks atau embed
@@ -199,9 +207,12 @@ err := v.ReadInConfig()
 
 ```go
 v.SetConfigType("yaml")
-err := v.ReadConfig(strings.NewReader(yamlText))
+err := v.ReadConfig(
+	strings.NewReader(yamlText),
+)
 // tanpa SetConfigType:
-// cannot decode configuration: unable to determine config type
+// cannot decode configuration: unable to
+// determine config type
 ```
 
 #### Gabung file kedua ★
@@ -221,7 +232,8 @@ err := v.ReadInConfig()
 v.SetConfigFile("config.local.yaml")
 err = v.MergeInConfig()
 // local hanya punya database.host:
-// database.host dari local, database.port tetap dari config.yaml
+// database.host dari local, database.port
+// tetap dari config.yaml
 ```
 
 #### Gabung dari teks
@@ -232,7 +244,11 @@ err = v.MergeInConfig()
 
 ```go
 v.SetConfigType("yaml")
-err := v.MergeConfig(strings.NewReader("server:\n  port: 9090\n"))
+err := v.MergeConfig(
+	strings.NewReader(
+		"server:\n  port: 9090\n",
+	),
+)
 ```
 
 #### Gabung dari map
@@ -243,7 +259,9 @@ err := v.MergeConfig(strings.NewReader("server:\n  port: 9090\n"))
 
 ```go
 err := v.MergeConfigMap(map[string]any{
-	"database": map[string]any{"host": "localhost"},
+	"database": map[string]any{
+		"host": "localhost",
+	},
 })
 ```
 
@@ -269,10 +287,12 @@ Pilih method sesuai tipe yang dibutuhkan: `GetString`, `GetInt`, `GetBool`, `Get
 **Hati-hati:** key yang tidak ada (atau salah ketik) mengembalikan nilai nol tanpa error. Nilai yang tidak bisa dikonversi juga diam-diam menjadi nol: `"tiga ribu"` → `0`.
 
 ```go
-host := v.GetString("server.host") // 0.0.0.0
+// 0.0.0.0
+host := v.GetString("server.host")
 port := v.GetInt("server.port")    // 3000
 debug := v.GetBool("app.debug")    // false
-typo := v.GetString("databse.dsn") // "" tanpa error
+// "" tanpa error
+typo := v.GetString("databse.dsn")
 ```
 
 #### Durasi dan ukuran
@@ -284,9 +304,18 @@ typo := v.GetString("databse.dsn") // "" tanpa error
 **Hati-hati:** angka tanpa satuan dibaca sebagai nanodetik. `"15"` menjadi `15ns`, bukan 15 detik. Selalu tulis satuannya.
 
 ```go
-timeout := v.GetDuration("server.read_timeout")     // 15s
-life := v.GetDuration("database.conn_max_lifetime") // 1h0m0s
-maxBody := v.GetSizeInBytes("server.max_body")      // "10mb" → 10485760
+// 15s
+timeout := v.GetDuration(
+	"server.read_timeout",
+)
+// 1h0m0s
+life := v.GetDuration(
+	"database.conn_max_lifetime",
+)
+// "10mb" → 10485760
+maxBody := v.GetSizeInBytes(
+	"server.max_body",
+)
 ```
 
 #### Daftar (slice)
@@ -301,9 +330,12 @@ maxBody := v.GetSizeInBytes("server.max_body")      // "10mb" → 10485760
 **Hati-hati:** daftar dari env var biasanya ditulis dengan koma. `GetStringSlice` tidak memecahnya, sedangkan `Unmarshal` ke `[]string` memecah berdasarkan koma.
 
 ```go
-origins := v.GetStringSlice("server.allowed_origins")
+origins := v.GetStringSlice(
+	"server.allowed_origins",
+)
 // [https://a.com https://b.com]
-// env "https://x.com,https://y.com" → satu item
+// env "https://x.com,https://y.com"
+//   → satu item
 ```
 
 #### Get: tipe bebas
@@ -318,8 +350,10 @@ origins := v.GetStringSlice("server.allowed_origins")
 
 ```go
 val := v.Get("server.port")
-port, ok := val.(int) // 3000 true (dari YAML)
-// dari env var: val bertipe string, ok = false
+// 3000 true (dari YAML)
+port, ok := val.(int)
+// dari env var: val bertipe string, ok =
+// false
 ```
 
 #### Satu blok dengan Sub ★
@@ -335,7 +369,8 @@ port, ok := val.(int) // 3000 true (dari YAML)
 **Hati-hati:** cek `nil` dulu. Memanggil method di wadah `nil` membuat program panic.
 
 ```go
-db := v.Sub("database") // nil kalau blok tidak ada
+// nil kalau blok tidak ada
+db := v.Sub("database")
 dsn := db.GetString("dsn")
 conns := db.GetInt("max_open_conns") // 20
 ```
@@ -352,7 +387,8 @@ conns := db.GetInt("max_open_conns") // 20
 ok := v.IsSet("database.dsn")      // true
 inFile := v.InConfig("server.port") // true
 v.SetDefault("log.level", "info")
-ok = v.IsSet("log.level")          // true, dari default
+// true, dari default
+ok = v.IsSet("log.level")
 ```
 
 #### Lihat semua isi
@@ -364,9 +400,12 @@ ok = v.IsSet("log.level")          // true, dari default
 **Hati-hati:** password dan secret ikut tercetak, jadi jangan ditulis ke log production. Key yang hanya ada di env var (tanpa file, default, atau `BindEnv`) **tidak** muncul di `AllKeys`.
 
 ```go
-keys := v.AllKeys()         // [app.name server.port ...]
-all := v.AllSettings()      // map bertingkat, gabungan semua sumber
-v.Debug()                   // cetak semua lapisan ke stdout
+// [app.name server.port ...]
+keys := v.AllKeys()
+// map bertingkat, gabungan semua sumber
+all := v.AllSettings()
+// cetak semua lapisan ke stdout
+v.Debug()
 ```
 
 </div>
@@ -418,7 +457,8 @@ v.SetDefault("log", map[string]any{
 
 ```go
 v.Set("app.debug", true)
-debug := v.GetBool("app.debug") // true, apa pun isi file atau env var
+// true, apa pun isi file atau env var
+debug := v.GetBool("app.debug")
 ```
 
 </div>
@@ -445,9 +485,12 @@ Setiap kali `Get` dipanggil, Viper ikut mencari env var yang namanya cocok denga
 
 ```go
 v.SetEnvPrefix("TOKO")
-v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+v.SetEnvKeyReplacer(
+	strings.NewReplacer(".", "_"),
+)
 v.AutomaticEnv()
-host := v.GetString("database.host") // dari TOKO_DATABASE_HOST
+// dari TOKO_DATABASE_HOST
+host := v.GetString("database.host")
 ```
 
 #### BindEnv dengan nama otomatis
@@ -460,9 +503,12 @@ host := v.GetString("database.host") // dari TOKO_DATABASE_HOST
 
 ```go
 v.SetEnvPrefix("TOKO")
-v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+v.SetEnvKeyReplacer(
+	strings.NewReplacer(".", "_"),
+)
 err := v.BindEnv("server.port")
-port := v.GetInt("server.port") // dari TOKO_SERVER_PORT
+// dari TOKO_SERVER_PORT
+port := v.GetInt("server.port")
 ```
 
 #### BindEnv dengan nama sendiri ★
@@ -474,8 +520,12 @@ Argumen kedua adalah nama env var yang dibaca persis. Prefix **tidak** ditambahk
 **Hati-hati:** `TOKO_DB_PASSWORD` tidak dibaca di contoh ini, hanya `DB_PASSWORD`.
 
 ```go
-err := v.BindEnv("database.password", "DB_PASSWORD")
-pass := v.GetString("database.password") // dari DB_PASSWORD
+err := v.BindEnv(
+	"database.password",
+	"DB_PASSWORD",
+)
+// dari DB_PASSWORD
+pass := v.GetString("database.password")
 ```
 
 #### BindEnv dengan beberapa nama
@@ -485,9 +535,14 @@ Kalau diberi beberapa nama, Viper memakai env var **pertama** dalam daftar yang 
 **Pakai kalau:** satu nilai bisa datang dengan nama berbeda di environment berbeda, misalnya `REDIS_URL` dan `REDIS_URI`.
 
 ```go
-err := v.BindEnv("redis.url", "REDIS_URL", "REDIS_URI")
+err := v.BindEnv(
+	"redis.url",
+	"REDIS_URL",
+	"REDIS_URI",
+)
 url := v.GetString("redis.url")
-// REDIS_URL ada → dipakai; kalau tidak ada → REDIS_URI
+// REDIS_URL ada
+//   → dipakai; kalau tidak ada → REDIS_URI
 ```
 
 #### Env var kosong
@@ -530,7 +585,8 @@ level = v.GetString("log.level")  // ""
 
 ```go
 err := v.Unmarshal(&cfg)
-// cfg.Server.Port = 3000, cfg.Server.ReadTimeout = 15s
+// cfg.Server.Port = 3000,
+// cfg.Server.ReadTimeout = 15s
 // port: "abc" → error:
 // 'server.port' cannot parse value as 'int'
 ```
@@ -545,10 +601,12 @@ err := v.Unmarshal(&cfg)
 **Pakai kalau:** secret seperti password atau DSN yang sengaja tidak ditulis di file.
 
 ```go
-// TOKO_DATABASE_DSN diisi, file tidak punya database.dsn
+// TOKO_DATABASE_DSN diisi, file tidak punya
+// database.dsn
 v.SetDefault("database.dsn", "")
 err := v.Unmarshal(&cfg)
-// tanpa SetDefault: GetString berisi, cfg.Database.DSN = ""
+// tanpa SetDefault: GetString berisi,
+// cfg.Database.DSN = ""
 ```
 
 #### Hanya satu blok
@@ -562,7 +620,8 @@ err := v.Unmarshal(&cfg)
 ```go
 var db DatabaseConfig
 err := v.UnmarshalKey("database", &db)
-// db.MaxOpenConns = 20, nilai dari env var tidak ikut
+// db.MaxOpenConns = 20, nilai dari env var
+// tidak ikut
 ```
 
 #### Tolak key tidak dikenal
@@ -588,10 +647,13 @@ Opsi decoder `TagName = "yaml"` membuat `Unmarshal` membaca tag `yaml:"..."`, bu
 **Hati-hati:** tanpa opsi ini, tag `yaml` diabaikan. Field seperti `Name` tetap terisi hanya karena namanya kebetulan sama, tapi `MaxOpenConns` dengan tag `yaml:"max_open_conns"` tetap `0`.
 
 ```go
-err := v.Unmarshal(&cfg, func(dc *mapstructure.DecoderConfig) {
+err := v.Unmarshal(&cfg, func(
+	dc *mapstructure.DecoderConfig,
+) {
 	dc.TagName = "yaml"
 })
-// import "github.com/go-viper/mapstructure/v2"
+// import
+// "github.com/go-viper/mapstructure/v2"
 ```
 
 #### Decode hook tambahan
@@ -609,9 +671,14 @@ Decode hook adalah fungsi yang mengubah satu tipe ke tipe lain saat unmarshal, m
 hook := mapstructure.ComposeDecodeHookFunc(
 	mapstructure.StringToTimeDurationHookFunc(),
 	mapstructure.StringToSliceHookFunc(","),
-	mapstructure.StringToTimeHookFunc(time.RFC3339),
+	mapstructure.StringToTimeHookFunc(
+		time.RFC3339,
+	),
 )
-err := v.Unmarshal(&cfg, viper.DecodeHook(hook))
+err := v.Unmarshal(
+	&cfg,
+	viper.DecodeHook(hook),
+)
 ```
 
 </div>
@@ -638,8 +705,12 @@ Flag didaftarkan dengan `pflag`, dibaca dengan `pflag.Parse()`, lalu dihubungkan
 ```go
 pflag.Int("port", 8080, "port HTTP")
 pflag.Parse()
-err := v.BindPFlag("server.port", pflag.Lookup("port"))
-// ./app --port 9000 → v.GetInt("server.port") = 9000
+err := v.BindPFlag(
+	"server.port",
+	pflag.Lookup("port"),
+)
+// ./app --port 9000
+//   → v.GetInt("server.port") = 9000
 ```
 
 #### Semua flag sekaligus
@@ -666,8 +737,16 @@ Flag di command Cobra adalah flag `pflag` juga, karena `cmd.Flags()` mengembalik
 **Pakai kalau:** aplikasi CLI dengan sub-command, seperti `toko serve` dan `toko migrate`.
 
 ```go
-cmd.Flags().IntP("port", "p", 8080, "port HTTP")
-err := v.BindPFlag("server.port", cmd.Flags().Lookup("port"))
+cmd.Flags().IntP(
+	"port",
+	"p",
+	8080,
+	"port HTTP",
+)
+err := v.BindPFlag(
+	"server.port",
+	cmd.Flags().Lookup("port"),
+)
 ```
 
 #### Flag bawaan Go
@@ -677,7 +756,9 @@ Flag yang didaftarkan dengan package `flag` bawaan Go (misalnya oleh library lai
 **Pakai kalau:** ada library yang mendaftarkan flag lewat package `flag`, dan nilainya ingin dibaca lewat Viper.
 
 ```go
-pflag.CommandLine.AddGoFlagSet(flag.CommandLine)
+pflag.CommandLine.AddGoFlagSet(
+	flag.CommandLine,
+)
 pflag.Parse()
 err := v.BindPFlags(pflag.CommandLine)
 ```
@@ -705,7 +786,8 @@ err := v.BindPFlags(pflag.CommandLine)
 ```go
 v.Set("app.theme", "dark")
 err := v.WriteConfig()
-// file berisi app.theme, default, dan nilai env var yang di-bind
+// file berisi app.theme, default, dan nilai
+// env var yang di-bind
 ```
 
 #### Tulis hanya kalau belum ada ★
@@ -724,7 +806,9 @@ v.SetConfigName("config")
 v.SetConfigType("yaml")
 v.AddConfigPath(".")
 err := v.SafeWriteConfig()
-// sudah ada: Config File "/path/absolut/config.yaml" Already Exists
+// sudah ada: Config File
+// "/path/absolut/config.yaml" Already
+// Exists
 ```
 
 #### Tulis ke path lain
@@ -734,9 +818,11 @@ err := v.SafeWriteConfig()
 **Pakai kalau:** membuat backup, atau mengubah format: baca `config.yaml`, tulis `config.json`.
 
 ```go
-err := v.WriteConfigAs("backup.json") // YAML → JSON
+// YAML → JSON
+err := v.WriteConfigAs("backup.json")
 err = v.SafeWriteConfigAs("backup.json")
-// sudah ada: Config File "backup.json" Already Exists
+// sudah ada: Config File "backup.json"
+// Already Exists
 ```
 
 #### Tulis ke io.Writer
@@ -794,7 +880,9 @@ Handler tidak membaca Viper. Handler membaca struct `Config` dari `atomic.Pointe
 var current atomic.Pointer[Config]
 v.OnConfigChange(func(e fsnotify.Event) {
 	var next Config
-	if err := v.Unmarshal(&next); err == nil {
+	if err := v.Unmarshal(
+		&next,
+	); err == nil {
 		current.Store(&next)
 	}
 })
@@ -825,7 +913,8 @@ cfg := current.Load() // di handler
 ```go
 v.SetConfigFile(".env")
 err := v.ReadInConfig()
-host := v.GetString("database_host") // db.local
+// db.local
+host := v.GetString("database_host")
 empty := v.GetString("database.host") // ""
 ```
 
@@ -841,9 +930,12 @@ empty := v.GetString("database.host") // ""
 **Hati-hati:** di production `.env` biasanya tidak ada, jadi error `open .env: no such file or directory` sengaja diabaikan.
 
 ```go
-_ = godotenv.Load() // import "github.com/joho/godotenv"
+// import "github.com/joho/godotenv"
+_ = godotenv.Load()
 v.SetEnvPrefix("TOKO")
-v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+v.SetEnvKeyReplacer(
+	strings.NewReplacer(".", "_"),
+)
 v.AutomaticEnv()
 ```
 
@@ -866,7 +958,11 @@ Setiap test membuat wadah baru dan mengisinya dari teks YAML. Tidak ada file, ja
 ```go
 v := viper.New()
 v.SetConfigType("yaml")
-err := v.ReadConfig(strings.NewReader("server:\n  port: 9999\n"))
+err := v.ReadConfig(
+	strings.NewReader(
+		"server:\n  port: 9999\n",
+	),
+)
 port := v.GetInt("server.port") // 9999
 ```
 
@@ -893,7 +989,9 @@ port := v.GetInt("server.port") // 9999
 ```go
 t.Setenv("TOKO_SERVER_PORT", "7777")
 v.SetEnvPrefix("TOKO")
-v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+v.SetEnvKeyReplacer(
+	strings.NewReplacer(".", "_"),
+)
 v.AutomaticEnv()
 port := v.GetInt("server.port") // 7777
 ```

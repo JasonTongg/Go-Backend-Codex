@@ -73,11 +73,15 @@ Your own struct that embeds `jwt.RegisteredClaims`.
 
 ```go
 c := &Claims{}
-_, err := jwt.ParseWithClaims(tokenString, c, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	c,
+	keyFunc,
 	jwt.WithValidMethods([]string{"HS256"}),
 )
 // c.Role = "admin", c.Subject = "user-123"
-// c.ExpiresAt.Time = expiry time (time.Time)
+// c.ExpiresAt.Time = expiry time
+// (time.Time)
 ```
 
 #### MapClaims
@@ -94,11 +98,17 @@ _, err := jwt.ParseWithClaims(tokenString, c, keyFunc,
 **Watch out:** if the token is broken (not a JWT), `jwt.Parse` returns `tok = nil`. Check `err` before touching `tok.Claims`, or the program panics.
 
 ```go
-tok, err := jwt.Parse(tokenString, keyFunc, jwt.WithValidMethods([]string{"HS256"}))
+tok, err := jwt.Parse(
+	tokenString,
+	keyFunc,
+	jwt.WithValidMethods([]string{"HS256"}),
+)
 // check err first: tok can be nil
 c := tok.Claims.(jwt.MapClaims)
-role, ok := c["role"].(string) // "admin", true
-tv := int64(c["tv"].(float64)) // numbers are always float64
+// "admin", true
+role, ok := c["role"].(string)
+// numbers are always float64
+tv := int64(c["tv"].(float64))
 sub, err := c.GetSubject()     // "user-123"
 ```
 
@@ -116,10 +126,16 @@ Only the standard claims, no extra fields.
 ```go
 rc := jwt.RegisteredClaims{
 	Subject:   "user-123",
-	ExpiresAt: jwt.NewNumericDate(time.Now().Add(30 * time.Minute)),
+	ExpiresAt: jwt.NewNumericDate(
+		time.Now().Add(30 * time.Minute),
+	),
 }
-signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, rc).SignedString(secret)
-// payload: {"sub":"user-123","exp":1797391468}
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodHS256,
+	rc,
+).SignedString(secret)
+// payload:
+// {"sub":"user-123","exp":1797391468}
 ```
 
 #### Struct + Validate method
@@ -135,13 +151,18 @@ If the claims type has a `Validate() error` method, the library calls it **autom
 
 ```go
 func (c Claims) Validate() error {
-	if c.Role != "admin" && c.Role != "user" {
-		return fmt.Errorf("unknown role: %q", c.Role)
+	if c.Role != "admin" &&
+		c.Role != "user" {
+		return fmt.Errorf(
+			"unknown role: %q",
+			c.Role,
+		)
 	}
 	return nil
 }
 // token with role "superuser" → err:
-// token has invalid claims: unknown role: "superuser"
+// token has invalid claims: unknown role:
+// "superuser"
 ```
 
 </div>
@@ -169,9 +190,13 @@ func (c Claims) Validate() error {
 **Watch out:** the library does **not** check the secret's length. `SignedString([]byte{})` (an empty secret) still succeeds. Check `len(secret) >= 32` yourself at startup.
 
 ```go
-signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodHS256,
+	claims,
+).SignedString(secret)
 // eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4i...
-// SignedString("rahasia") → key is of invalid type: HMAC sign expects []byte
+// SignedString("rahasia") → key is of
+//   invalid type: HMAC sign expects []byte
 ```
 
 #### RS256 from a PEM file
@@ -188,11 +213,24 @@ A key pair: the **private key** signs, the **public key** verifies.
 **Watch out:** the library still signs with a 1024-bit key. Create keys of at least 2048 bits (`openssl genrsa -out private.pem 2048`). `SigningMethodPS256` uses the same keys.
 
 ```go
-privateKey, err := jwt.ParseRSAPrivateKeyFromPEM(privPEM) // contents of private.pem
-signed, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(privateKey)
+// contents of private.pem
+privateKey, err :=
+	jwt.ParseRSAPrivateKeyFromPEM(
+		privPEM,
+	)
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodRS256,
+	claims,
+).SignedString(privateKey)
 
-publicKey, err := jwt.ParseRSAPublicKeyFromPEM(pubPEM) // contents of public.pem
-// verification keyFunc: return publicKey, nil + WithValidMethods([]string{"RS256"})
+// contents of public.pem
+publicKey, err :=
+	jwt.ParseRSAPublicKeyFromPEM(
+		pubPEM,
+	)
+// verification keyFunc: return publicKey,
+//   nil +
+//   WithValidMethods([]string{"RS256"})
 ```
 
 #### ES256 (ECDSA P-256)
@@ -208,11 +246,20 @@ Asymmetric like RS256, but the keys and signature are much smaller.
 **Watch out:** create the key with `-noout`. Without it, the file starts with an `EC PARAMETERS` block and `ParseECPrivateKeyFromPEM` fails with an `asn1: structure error`.
 
 ```go
-// openssl ecparam -name prime256v1 -genkey -noout -out ec_private.pem
-ecKey, err := jwt.ParseECPrivateKeyFromPEM(ecPrivPEM)
-signed, err := jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(ecKey)
+// openssl ecparam -name prime256v1 -genkey
+// -noout -out ec_private.pem
+ecKey, err := jwt.ParseECPrivateKeyFromPEM(
+	ecPrivPEM,
+)
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodES256,
+	claims,
+).SignedString(ecKey)
 
-ecPub, err := jwt.ParseECPublicKeyFromPEM(ecPubPEM) // for keyFunc
+// for keyFunc
+ecPub, err := jwt.ParseECPublicKeyFromPEM(
+	ecPubPEM,
+)
 ```
 
 #### EdDSA (Ed25519)
@@ -228,11 +275,20 @@ A modern asymmetric algorithm: small keys and fast.
 **Watch out:** some older libraries and services do not support EdDSA yet. Check before choosing it.
 
 ```go
-// openssl genpkey -algorithm ed25519 -out ed_private.pem
-edKey, err := jwt.ParseEdPrivateKeyFromPEM(edPrivPEM)
-signed, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(edKey)
+// openssl genpkey -algorithm ed25519 -out
+// ed_private.pem
+edKey, err := jwt.ParseEdPrivateKeyFromPEM(
+	edPrivPEM,
+)
+signed, err := jwt.NewWithClaims(
+	jwt.SigningMethodEdDSA,
+	claims,
+).SignedString(edKey)
 
-edPub, err := jwt.ParseEdPublicKeyFromPEM(edPubPEM) // for keyFunc
+// for keyFunc
+edPub, err := jwt.ParseEdPublicKeyFromPEM(
+	edPubPEM,
+)
 ```
 
 </div>
@@ -261,7 +317,10 @@ One call that checks everything.
 
 ```go
 c := &Claims{}
-_, err := jwt.ParseWithClaims(tokenString, c, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	c,
+	keyFunc,
 	jwt.WithValidMethods([]string{"HS256"}),
 	jwt.WithIssuer("auth.example.com"),
 	jwt.WithAudience("api.example.com"),
@@ -293,7 +352,11 @@ var parser = jwt.NewParser(
 )
 
 c := &Claims{}
-_, err := parser.ParseWithClaims(tokenString, c, keyFunc)
+_, err := parser.ParseWithClaims(
+	tokenString,
+	c,
+	keyFunc,
+)
 ```
 
 #### Without claim checks
@@ -309,11 +372,15 @@ _, err := parser.ParseWithClaims(tokenString, c, keyFunc)
 
 ```go
 c := &Claims{}
-_, err := jwt.ParseWithClaims(tokenString, c, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	c,
+	keyFunc,
 	jwt.WithValidMethods([]string{"HS256"}),
 	jwt.WithoutClaimsValidation(),
 )
-// token expired 2 minutes ago → err = nil, c.ID is still readable
+// token expired 2 minutes ago → err = nil,
+//   c.ID is still readable
 ```
 
 #### ParseUnverified (debug only)
@@ -327,8 +394,10 @@ Reads the token's contents **without** checking the signature.
 **Watch out:** never use it for authentication. Anyone can create a token with another user's `sub`.
 
 ```go
-tok, _, err := jwt.NewParser().ParseUnverified(tokenString, &Claims{})
-// forged token: err = nil, Subject = "user-lain", tok.Valid = false
+tok, _, err := jwt.NewParser().
+	ParseUnverified(tokenString, &Claims{})
+// forged token: err = nil, Subject =
+// "user-lain", tok.Valid = false
 ```
 
 </div>
@@ -356,11 +425,16 @@ The server decides which algorithms it accepts.
 **Watch out:** write the names exactly: `"HS256"`, `"RS256"`, `"ES256"`, `"EdDSA"`. Or use `jwt.SigningMethodHS256.Alg()` to avoid typos.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
 	jwt.WithValidMethods([]string{"HS256"}),
 )
-// HS384 token  → token signature is invalid: signing method HS384 is invalid
-// "none" token → token signature is invalid: signing method none is invalid
+// HS384 token → token signature is invalid:
+//   signing method HS384 is invalid
+// "none" token → token signature is
+//   invalid: signing method none is invalid
 ```
 
 #### Type check in keyFunc
@@ -376,10 +450,16 @@ _, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
 
 ```go
 keyFunc := func(t *jwt.Token) (any, error) {
-	if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-		return nil, fmt.Errorf("algorithm not allowed: %v", t.Header["alg"])
+	if _, ok :=
+		t.Method.(*jwt.SigningMethodHMAC);
+		!ok {
+		return nil, fmt.Errorf(
+			"algorithm not allowed: %v",
+			t.Header["alg"],
+		)
 	}
-	return secret, nil // HS384 and HS512 still pass this check
+	// HS384 and HS512 still pass this check
+	return secret, nil
 }
 ```
 
@@ -396,12 +476,18 @@ No `WithValidMethods` and no type check in `keyFunc`.
 **Watch out:** without a restriction, security depends on whatever key type `keyFunc` happens to return. One small change to `keyFunc` can open the hole.
 
 ```go
-// server uses RS256, but keyFunc returns the contents of public.pem ([]byte)
-_, err := jwt.ParseWithClaims(forged, &Claims{}, func(t *jwt.Token) (any, error) {
-	return pubPEM, nil
-})
+// server uses RS256, but keyFunc returns
+// the contents of public.pem ([]byte)
+_, err := jwt.ParseWithClaims(
+	forged,
+	&Claims{},
+	func(t *jwt.Token) (any, error) {
+		return pubPEM, nil
+	},
+)
 // err = nil → forged token accepted!
-// + WithValidMethods([]string{"RS256"}) → signing method HS256 is invalid
+// + WithValidMethods([]string{"RS256"}) →
+//   signing method HS256 is invalid
 ```
 
 #### alg none tokens
@@ -417,11 +503,19 @@ A token with header `{"alg":"none"}` and an empty signature part.
 **Watch out:** search the project for `UnsafeAllowNoneSignatureType`. If it appears outside tests, it is a security hole.
 
 ```go
-// header {"alg":"none"}, empty signature part
-_, err := jwt.ParseWithClaims(noneToken, &Claims{}, keyFunc)
-// token signature is invalid: token is unverifiable: 'none' signature type is not allowed
+// header {"alg":"none"}, empty signature
+// part
+_, err := jwt.ParseWithClaims(
+	noneToken,
+	&Claims{},
+	keyFunc,
+)
+// token signature is invalid: token is
+// unverifiable: 'none' signature type is
+// not allowed
 
-// passes only if keyFunc returns jwt.UnsafeAllowNoneSignatureType
+// passes only if keyFunc returns
+// jwt.UnsafeAllowNoneSignatureType
 // and WithValidMethods is not set
 ```
 
@@ -450,11 +544,22 @@ Requires the token to have an `exp`.
 **Watch out:** `exp` must be in Unix **seconds**. A token whose `exp` is in milliseconds (`UnixMilli`) from one hour ago is still **accepted**, because it reads as the year 58926. Always fill it with `jwt.NewNumericDate`.
 
 ```go
-_, err := jwt.ParseWithClaims(noExpToken, &Claims{}, keyFunc)
+_, err := jwt.ParseWithClaims(
+	noExpToken,
+	&Claims{},
+	keyFunc,
+)
 // err = nil → the token is valid forever
 
-_, err = jwt.ParseWithClaims(noExpToken, &Claims{}, keyFunc, jwt.WithExpirationRequired())
-// token has invalid claims: token is missing required claim: exp claim is required
+_, err = jwt.ParseWithClaims(
+	noExpToken,
+	&Claims{},
+	keyFunc,
+	jwt.WithExpirationRequired(),
+)
+// token has invalid claims: token is
+// missing required claim: exp claim is
+// required
 ```
 
 #### WithLeeway
@@ -469,11 +574,16 @@ A time tolerance for `exp`, `nbf`, and `iat`.
 **Watch out:** leeway extends the token's life. 30–60 seconds is enough.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
 	jwt.WithLeeway(30*time.Second),
 )
 // exp passed 10 seconds ago → err = nil
-// exp passed 2 minutes ago  → token has invalid claims: token is expired by 2m0s
+// exp passed 2 minutes ago → token has
+//   invalid claims: token is expired by
+//   2m0s
 ```
 
 #### Valid from later (nbf)
@@ -489,8 +599,11 @@ The `nbf` (*not before*) claim: the token may not be used before this time.
 **Watch out:** if the issuing server's clock runs fast, fresh tokens can be rejected on other servers. Set `WithLeeway`.
 
 ```go
-claims.NotBefore = jwt.NewNumericDate(time.Now().Add(5 * time.Minute))
-// verified now → token has invalid claims: token is not valid yet
+claims.NotBefore = jwt.NewNumericDate(
+	time.Now().Add(5 * time.Minute),
+)
+// verified now → token has invalid claims:
+//   token is not valid yet
 ```
 
 #### WithIssuedAt
@@ -506,11 +619,21 @@ Rejects tokens whose `iat` (issue time) is in the future.
 
 ```go
 // token with iat 10 minutes in the future
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc)
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
+)
 // err = nil (iat is not checked)
 
-_, err = jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc, jwt.WithIssuedAt())
-// token has invalid claims: token used before issued
+_, err = jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
+	jwt.WithIssuedAt(),
+)
+// token has invalid claims: token used
+// before issued
 ```
 
 #### WithTimeFunc (for tests)
@@ -524,9 +647,17 @@ Replaces the "current time" the parser uses.
 **Watch out:** do not set it in production code.
 
 ```go
-later := func() time.Time { return time.Now().Add(16 * time.Minute) }
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc, jwt.WithTimeFunc(later))
-// 15-minute token → token has invalid claims: token is expired by 1m0s
+later := func() time.Time {
+	return time.Now().Add(16 * time.Minute)
+}
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
+	jwt.WithTimeFunc(later),
+)
+// 15-minute token → token has invalid
+//   claims: token is expired by 1m0s
 ```
 
 </div>
@@ -551,11 +682,17 @@ The token's `iss` must match this value exactly.
 **Watch out:** compared as an exact string. `"https://auth.example.com"` is not the same as `"auth.example.com"`.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
 	jwt.WithIssuer("auth.example.com"),
 )
-// other iss → token has invalid claims: token has invalid issuer
-// no iss    → token has invalid claims: token is missing required claim: iss claim is required
+// other iss → token has invalid claims:
+//   token has invalid issuer
+// no iss → token has invalid claims: token
+//   is missing required claim: iss claim is
+//   required
 ```
 
 #### WithAudience ★
@@ -572,11 +709,17 @@ The token's `aud` must contain **one of** the given values.
 **Watch out:** if the receiver only accepts `aud` as a string, there is `jwt.MarshalSingleStringAsArray = false`. It is a global variable, so it applies to the whole app.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
 	jwt.WithAudience("api.example.com"),
 )
-// aud "api.example.com" or ["api.example.com","admin.example.com"] → passes
-// other aud → token has invalid claims: token has invalid audience
+// aud "api.example.com" or
+//   ["api.example.com","admin.example.com"]
+//   → passes
+// other aud → token has invalid claims:
+//   token has invalid audience
 ```
 
 #### WithAllAudiences
@@ -591,11 +734,21 @@ The token's `aud` must contain **all** the given values.
 **Watch out:** do not confuse it with `WithAudience(a, b)`, where one is enough.
 
 ```go
-_, err := jwt.ParseWithClaims(tokenString, &Claims{}, keyFunc,
-	jwt.WithAllAudiences("api.example.com", "billing.example.com"),
+_, err := jwt.ParseWithClaims(
+	tokenString,
+	&Claims{},
+	keyFunc,
+	jwt.WithAllAudiences(
+		"api.example.com",
+		"billing.example.com",
+	),
 )
-// aud ["api.example.com"] → token has invalid claims: token has invalid audience
-// aud ["api.example.com","billing.example.com"] → passes
+// aud ["api.example.com"] → token has
+//   invalid claims: token has invalid
+//   audience
+// aud
+// ["api.example.com","billing.example.com"]
+//   → passes
 ```
 
 </div>
@@ -626,13 +779,19 @@ switch {
 case err == nil:
 	// token is valid
 case errors.Is(err, jwt.ErrTokenExpired):
-	// expired → client uses the refresh token
-case errors.Is(err, jwt.ErrTokenSignatureInvalid):
-	// forged, different key, or algorithm rejected
+	// expired → client uses the refresh
+	//   token
+case errors.Is(
+	err,
+	jwt.ErrTokenSignatureInvalid,
+):
+	// forged, different key, or algorithm
+	// rejected
 case errors.Is(err, jwt.ErrTokenMalformed):
 	// not a JWT
 default:
-	// iss, aud, nbf, keyFunc failed, and so on
+	// iss, aud, nbf, keyFunc failed, and so
+	// on
 }
 ```
 
@@ -649,11 +808,22 @@ The token is not a proper `header.payload.signature`.
 **Watch out:** the "input byte 6" error almost always means the `Bearer ` prefix was not removed.
 
 ```go
-_, err := jwt.ParseWithClaims("Bearer "+tokenString, &Claims{}, keyFunc)
-// token is malformed: could not base64 decode header: illegal base64 data at input byte 6
+_, err := jwt.ParseWithClaims(
+	"Bearer "+tokenString,
+	&Claims{},
+	keyFunc,
+)
+// token is malformed: could not base64
+// decode header: illegal base64 data at
+// input byte 6
 
-_, err = jwt.ParseWithClaims("", &Claims{}, keyFunc)
-// token is malformed: token contains an invalid number of segments
+_, err = jwt.ParseWithClaims(
+	"",
+	&Claims{},
+	keyFunc,
+)
+// token is malformed: token contains an
+// invalid number of segments
 ```
 
 #### Full message for the log
@@ -669,8 +839,11 @@ _, err = jwt.ParseWithClaims("", &Claims{}, keyFunc)
 
 ```go
 log.Printf("jwt rejected: %v", err)
-// token has invalid claims: token is expired by 1h0m0s, token has invalid issuer
-return fiber.ErrUnauthorized // the client only gets 401
+// token has invalid claims: token is
+// expired by 1h0m0s, token has invalid
+// issuer
+// the client only gets 401
+return fiber.ErrUnauthorized
 ```
 
 </div>
@@ -697,14 +870,26 @@ The token is read from the `Authorization: Bearer <token>` header.
 **Watch out:** the prefix is matched exactly, so `bearer ` (lowercase) is rejected. If some client sends lowercase, compare the scheme name with `strings.EqualFold`.
 
 ```go
-func JWTMiddleware(secret []byte) fiber.Handler {
+func JWTMiddleware(
+	secret []byte,
+) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		tokenString, ok := strings.CutPrefix(c.Get("Authorization"), "Bearer ")
+		tokenString, ok :=
+			strings.CutPrefix(
+				c.Get("Authorization"),
+				"Bearer ",
+			)
 		if !ok || tokenString == "" {
-			c.Set(fiber.HeaderWWWAuthenticate, "Bearer")
+			c.Set(
+				fiber.HeaderWWWAuthenticate,
+				"Bearer",
+			)
 			return fiber.ErrUnauthorized
 		}
-		claims, err := ParseAccessToken(tokenString, secret)
+		claims, err := ParseAccessToken(
+			tokenString,
+			secret,
+		)
 		if err != nil {
 			return fiber.ErrUnauthorized
 		}
@@ -729,7 +914,10 @@ tokenString := c.Cookies("access_token")
 if tokenString == "" {
 	return fiber.ErrUnauthorized
 }
-claims, err := ParseAccessToken(tokenString, secret)
+claims, err := ParseAccessToken(
+	tokenString,
+	secret,
+)
 if err != nil {
 	return fiber.ErrUnauthorized
 }
@@ -749,8 +937,12 @@ The handler takes the claims the middleware stored in `c.Locals`.
 **Watch out:** add Fiber's `recover` middleware, or use the `, ok` version below.
 
 ```go
-func GetClaims(c *fiber.Ctx) (*Claims, bool) {
-	claims, ok := c.Locals("claims").(*Claims)
+func GetClaims(
+	c *fiber.Ctx,
+) (*Claims, bool) {
+	claims, ok := c.Locals(
+		"claims",
+	).(*Claims)
 	return claims, ok
 }
 
@@ -759,7 +951,9 @@ api.Get("/me", func(c *fiber.Ctx) error {
 	if !ok {
 		return fiber.ErrUnauthorized
 	}
-	return c.SendString("Hello " + claims.Subject)
+	return c.SendString(
+		"Hello " + claims.Subject,
+	)
 })
 ```
 
@@ -775,7 +969,9 @@ A second middleware attached **after** the JWT middleware.
 **Watch out:** the role in the token can be stale until the token expires. For sensitive actions, also check the database.
 
 ```go
-func RequireRole(role string) fiber.Handler {
+func RequireRole(
+	role string,
+) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		claims, ok := GetClaims(c)
 		if !ok || claims.Role != role {
@@ -785,7 +981,11 @@ func RequireRole(role string) fiber.Handler {
 	}
 }
 
-api.Delete("/users/:id", RequireRole("admin"), deleteUser)
+api.Delete(
+	"/users/:id",
+	RequireRole("admin"),
+	deleteUser,
+)
 ```
 
 </div>
@@ -818,10 +1018,12 @@ c.Cookie(&fiber.Cookie{
 	Name:     "refresh_token",
 	Value:    refresh,
 	Path:     "/auth",
-	MaxAge:   int(refreshTTL.Seconds()), // 2592000 seconds
+	// 2592000 seconds
+	MaxAge:   int(refreshTTL.Seconds()),
 	HTTPOnly: true,
 	Secure:   true,
-	SameSite: fiber.CookieSameSiteStrictMode,
+	SameSite:
+		fiber.CookieSameSiteStrictMode,
 })
 ```
 
@@ -858,8 +1060,12 @@ The token is kept in the browser's `localStorage`.
 **Watch out:** never store the refresh token here.
 
 ```js
-localStorage.setItem("access_token", data.access_token)
-// any script on the page, including XSS, can read it:
+localStorage.setItem(
+	"access_token",
+	data.access_token,
+)
+// any script on the page, including XSS,
+// can read it:
 localStorage.getItem("access_token")
 ```
 
@@ -903,13 +1109,19 @@ A cookie is deleted by sending the same cookie with an expiry date in the past.
 c.Cookie(&fiber.Cookie{
 	Name:     "refresh_token",
 	Value:    "",
-	Path:     "/auth",         // must match the one used when it was created
-	Expires:  time.Unix(0, 0), // a past date = delete
+	// must match the one used when it was
+	// created
+	Path:     "/auth",
+	// a past date = delete
+	Expires:  time.Unix(0, 0),
 	HTTPOnly: true,
 	Secure:   true,
-	SameSite: fiber.CookieSameSiteStrictMode,
+	SameSite:
+		fiber.CookieSameSiteStrictMode,
 })
-// refresh_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/auth; HttpOnly; secure; SameSite=Strict
+// refresh_token=; expires=Thu, 01 Jan 1970
+// 00:00:00 GMT; path=/auth; HttpOnly;
+// secure; SameSite=Strict
 ```
 
 </div>
@@ -936,8 +1148,11 @@ There is only one token, valid for 30 days.
 **Watch out:** it cannot be revoked without a denylist. For real apps, use access + refresh tokens.
 
 ```go
-claims.ExpiresAt = jwt.NewNumericDate(time.Now().Add(30 * 24 * time.Hour))
-// leaked token = usable for 30 days; the old role stays in effect for 30 days
+claims.ExpiresAt = jwt.NewNumericDate(
+	time.Now().Add(30 * 24 * time.Hour),
+)
+// leaked token = usable for 30 days; the
+// old role stays in effect for 30 days
 ```
 
 #### Creating a random refresh token
@@ -955,9 +1170,16 @@ The refresh token is a random (*opaque*) string, not a JWT.
 ```go
 b := make([]byte, 32)
 _, err := rand.Read(b) // crypto/rand
-refresh := base64.RawURLEncoding.EncodeToString(b) // 43 characters
+// 43 characters
+refresh := base64.RawURLEncoding.
+	EncodeToString(b)
 
-err = rdb.Set(ctx, "refresh:"+hashToken(refresh), userID, refreshTTL).Err()
+err = rdb.Set(
+	ctx,
+	"refresh:"+hashToken(refresh),
+	userID,
+	refreshTTL,
+).Err()
 ```
 
 #### Refresh without rotation
@@ -972,8 +1194,12 @@ The refresh token is read with `Get` and not deleted.
 **Watch out:** a stolen token can be used alongside its owner without anyone noticing, for 30 days.
 
 ```go
-userID, err := rdb.Get(ctx, "refresh:"+hashToken(oldToken)).Result()
-// the same token can be used again and again until the TTL runs out
+userID, err := rdb.Get(
+	ctx,
+	"refresh:"+hashToken(oldToken),
+).Result()
+// the same token can be used again and
+// again until the TTL runs out
 ```
 
 #### Rotation with GetDel ★
@@ -988,11 +1214,16 @@ Each refresh token can be used only **once**. After use it is replaced with a ne
 **Watch out:** `GetDel` needs Redis 6.2 or newer. If several requests call refresh at once, the second one fails. The client must make sure only one refresh runs at a time.
 
 ```go
-userID, err := rdb.GetDel(ctx, "refresh:"+hashToken(oldToken)).Result()
+userID, err := rdb.GetDel(
+	ctx,
+	"refresh:"+hashToken(oldToken),
+).Result()
 if errors.Is(err, redis.Nil) {
-	return ErrInvalidRefreshToken // already used, revoked, or expired
+	// already used, revoked, or expired
+	return ErrInvalidRefreshToken
 }
-// then: create and store a new refresh token, and create a new access token
+// then: create and store a new refresh
+// token, and create a new access token
 ```
 
 #### Rotation + reuse detection
@@ -1009,14 +1240,28 @@ Rotation plus a check: does a token that was already used show up again?
 **Watch out:** it needs more keys in Redis. The value of `refresh:<hash>` must also store the `familyID`, so the new token can join the same family.
 
 ```go
-// after a successful rotation: record that the old hash has been used
-rdb.Set(ctx, "refresh:used:"+oldHash, familyID, refreshTTL)
+// after a successful rotation: record that
+// the old hash has been used
+rdb.Set(
+	ctx,
+	"refresh:used:"+oldHash,
+	familyID,
+	refreshTTL,
+)
 
-// GetDel returned redis.Nil → was this token used before?
-familyID, err := rdb.Get(ctx, "refresh:used:"+oldHash).Result()
+// GetDel returned redis.Nil → was this
+//   token used before?
+familyID, err := rdb.Get(
+	ctx,
+	"refresh:used:"+oldHash,
+).Result()
 if err == nil {
-	// reused → delete every token in this family
-	hashes, _ := rdb.SMembers(ctx, "family:"+familyID).Result()
+	// reused → delete every token in this
+	//   family
+	hashes, _ := rdb.SMembers(
+		ctx,
+		"family:"+familyID,
+	).Result()
 	keys := []string{"family:" + familyID}
 	for _, h := range hashes {
 		keys = append(keys, "refresh:"+h)
@@ -1049,8 +1294,12 @@ At logout, just delete the refresh token from Redis.
 **Watch out:** if the access token was stolen, the thief can still use it until it expires.
 
 ```go
-err := rdb.Del(ctx, "refresh:"+hashToken(refreshToken)).Err()
-// the access token stays valid until exp (15 minutes at most)
+err := rdb.Del(
+	ctx,
+	"refresh:"+hashToken(refreshToken),
+).Err()
+// the access token stays valid until exp
+// (15 minutes at most)
 ```
 
 #### jti denylist
@@ -1067,11 +1316,21 @@ The access token's `jti` goes on a deny list in Redis until the token expires.
 ```go
 ttl := time.Until(claims.ExpiresAt.Time)
 if ttl > 0 {
-	err = rdb.Set(ctx, "jwt:deny:"+claims.ID, "1", ttl).Err()
+	err = rdb.Set(
+		ctx,
+		"jwt:deny:"+claims.ID,
+		"1",
+		ttl,
+	).Err()
 }
 
-// in the middleware, after the token is valid:
-denied, err := rdb.Exists(ctx, "jwt:deny:"+claims.ID).Result() // 1 = revoked
+// in the middleware, after the token is
+// valid:
+// 1 = revoked
+denied, err := rdb.Exists(
+	ctx,
+	"jwt:deny:"+claims.ID,
+).Result()
 ```
 
 #### Per-user token version
@@ -1086,14 +1345,21 @@ The `tv` claim holds a version number. Raise the number to reject every old toke
 **Watch out:** when Redis is down, `Get(...).Int64()` also returns `0` (with a dial error). If the error is ignored, tokens with `tv: 0` get through. Tell `redis.Nil` apart from other errors, as below.
 
 ```go
-// extra claim in the Claims struct: TokenVersion int64 `json:"tv"`
+// extra claim in the Claims struct:
+// TokenVersion int64 `json:"tv"`
 
-rdb.Incr(ctx, "user:"+userID+":tv") // log out of all devices: 0 → 1
+// log out of all devices: 0 → 1
+rdb.Incr(ctx, "user:"+userID+":tv")
 
 // in the middleware:
-current, err := rdb.Get(ctx, "user:"+claims.Subject+":tv").Int64()
-if err != nil && !errors.Is(err, redis.Nil) {
-	return fiber.ErrServiceUnavailable // Redis problem: reject
+current, err := rdb.Get(
+	ctx,
+	"user:"+claims.Subject+":tv",
+).Int64()
+if err != nil &&
+	!errors.Is(err, redis.Nil) {
+	// Redis problem: reject
+	return fiber.ErrServiceUnavailable
 }
 if claims.TokenVersion != current {
 	return fiber.ErrUnauthorized
@@ -1112,12 +1378,18 @@ All of a user's refresh token hashes are kept in one Redis Set, then deleted tog
 **Watch out:** on rotation, the new hash must also be added to this Set. If you forget, rotated tokens are not deleted.
 
 ```go
-hashes, err := rdb.SMembers(ctx, "user:"+userID+":refresh").Result()
-keys := []string{"user:" + userID + ":refresh"}
+hashes, err := rdb.SMembers(
+	ctx,
+	"user:"+userID+":refresh",
+).Result()
+keys := []string{
+	"user:" + userID + ":refresh",
+}
 for _, h := range hashes {
 	keys = append(keys, "refresh:"+h)
 }
-n, err := rdb.Del(ctx, keys...).Result() // 2 tokens + 1 Set → 3
+// 2 tokens + 1 Set → 3
+n, err := rdb.Del(ctx, keys...).Result()
 ```
 
 </div>
@@ -1146,19 +1418,30 @@ Each token gets a key ID label (`kid`) in its header. `keyFunc` picks the key by
 
 ```go
 keys := map[string][]byte{
-	"2026-11": oldSecret, // still accepted until old tokens expire
-	"2026-12": newSecret, // used for new tokens
+	// still accepted until old tokens
+	// expire
+	"2026-11": oldSecret,
+	// used for new tokens
+	"2026-12": newSecret,
 }
 
-token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+token := jwt.NewWithClaims(
+	jwt.SigningMethodHS256,
+	claims,
+)
 token.Header[jwt.HeaderKeyID] = "2026-12"
-signed, err := token.SignedString(keys["2026-12"])
+signed, err := token.SignedString(
+	keys["2026-12"],
+)
 
 keyFunc := func(t *jwt.Token) (any, error) {
 	kid, _ := t.Header["kid"].(string)
 	key, ok := keys[kid]
 	if !ok {
-		return nil, fmt.Errorf("unknown kid: %q", kid)
+		return nil, fmt.Errorf(
+			"unknown kid: %q",
+			kid,
+		)
 	}
 	return key, nil
 }
@@ -1180,7 +1463,11 @@ keyFunc := func(t *jwt.Token) (any, error) {
 ```go
 keyFunc := func(t *jwt.Token) (any, error) {
 	return jwt.VerificationKeySet{
-		Keys: []jwt.VerificationKey{newSecret, oldSecret}, // tried in order
+		// tried in order
+		Keys: []jwt.VerificationKey{
+			newSecret,
+			oldSecret,
+		},
 	}, nil
 }
 ```
@@ -1198,7 +1485,8 @@ The old secret is replaced with the new one immediately.
 
 ```go
 secret = newSecret
-// every old token → token signature is invalid: signature is invalid
+// every old token → token signature is
+//   invalid: signature is invalid
 ```
 
 </div>
