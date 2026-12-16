@@ -8,20 +8,24 @@ The `-- result:` comment on each card is the output of that query on the sample 
   "options": [
     {
       "label": "Saving new data",
+      "hint": "INSERT · ON DUPLICATE KEY UPDATE · REPLACE",
       "q": "What is the situation?",
       "options": [
         {
           "label": "The data is definitely new",
+          "hint": "INSERT ... VALUES · INSERT ... SELECT",
           "q": "What does the data look like?",
           "options": [
             {
               "label": "Just one row",
+              "hint": "INSERT ... VALUES",
               "cards": [
                 "Adding data (INSERT) / One row ★"
               ]
             },
             {
               "label": "Many rows at once",
+              "hint": "INSERT ... VALUES (a, b), (c, d)",
               "cards": [
                 "Adding data (INSERT) / Many rows at once ★"
               ]
@@ -35,6 +39,7 @@ The `-- result:` comment on each card is the output of that query on the sample 
             },
             {
               "label": "Filling every column in table order",
+              "hint": "INSERT INTO tabel VALUES (...)",
               "cards": [
                 "Adding data (INSERT) / Without a column list"
               ]
@@ -43,15 +48,17 @@ The `-- result:` comment on each card is the output of that query on the sample 
         },
         {
           "label": "The data may already exist",
+          "hint": "ON DUPLICATE KEY UPDATE · INSERT IGNORE",
           "q": "If it exists, what should happen?",
           "options": [
             {
               "label": "Update its values",
+              "hint": "ON DUPLICATE KEY UPDATE · AS new · VALUES()",
               "q": "Which way?",
               "options": [
                 {
                   "label": "The standard recommended way",
-                  "hint": "Upsert",
+                  "hint": "ON DUPLICATE KEY UPDATE · AS new",
                   "cards": [
                     "Upsert: insert or update / ON DUPLICATE KEY UPDATE ★",
                     "Upsert: insert or update / Alias AS new ★"
@@ -59,7 +66,7 @@ The `-- result:` comment on each card is the output of that query on the sample 
                 },
                 {
                   "label": "The old way with VALUES()",
-                  "hint": "Still works, but deprecated",
+                  "hint": "ON DUPLICATE KEY UPDATE + VALUES()",
                   "cards": [
                     "Upsert: insert or update / VALUES(), the old way"
                   ]
@@ -68,12 +75,14 @@ The `-- result:` comment on each card is the output of that query on the sample 
             },
             {
               "label": "Skip it, without an error",
+              "hint": "INSERT IGNORE",
               "cards": [
                 "Upsert: insert or update / INSERT IGNORE"
               ]
             },
             {
               "label": "Delete it and replace with a new row",
+              "hint": "REPLACE INTO",
               "cards": [
                 "Upsert: insert or update / REPLACE"
               ]
@@ -84,39 +93,45 @@ The `-- result:` comment on each card is the output of that query on the sample 
     },
     {
       "label": "Changing or deleting data",
+      "hint": "UPDATE · DELETE · TRUNCATE",
       "q": "What do you want to do?",
       "options": [
         {
           "label": "Changing data",
+          "hint": "UPDATE · CASE · JOIN · LIMIT",
           "q": "How should it change?",
           "options": [
             {
               "label": "One row by key (id)",
+              "hint": "UPDATE ... SET ... WHERE id = ?",
               "cards": [
                 "Changing data (UPDATE) / By key ★"
               ]
             },
             {
               "label": "Only if a condition matches, safe from races",
-              "hint": "Example: reduce stock",
+              "hint": "UPDATE ... SET qty = qty - n WHERE qty >= n",
               "cards": [
                 "Changing data (UPDATE) / Conditional update (atomic) ★"
               ]
             },
             {
               "label": "A different value per row in one query",
+              "hint": "UPDATE ... SET x = CASE id WHEN ... END",
               "cards": [
                 "Changing data (UPDATE) / CASE for different values"
               ]
             },
             {
               "label": "Values come from another table",
+              "hint": "UPDATE ... JOIN ... SET",
               "cards": [
                 "Changing data (UPDATE) / UPDATE with JOIN"
               ]
             },
             {
               "label": "Only the first few rows in some order",
+              "hint": "UPDATE ... ORDER BY ... LIMIT",
               "cards": [
                 "Changing data (UPDATE) / ORDER BY ... LIMIT"
               ]
@@ -125,28 +140,33 @@ The `-- result:` comment on each card is the output of that query on the sample 
         },
         {
           "label": "Deleting data",
+          "hint": "DELETE · JOIN · LIMIT · TRUNCATE",
           "q": "How should it be deleted?",
           "options": [
             {
               "label": "One row by key (id)",
+              "hint": "DELETE FROM ... WHERE id = ?",
               "cards": [
                 "Deleting data (DELETE) / By key ★"
               ]
             },
             {
               "label": "Based on data in another table",
+              "hint": "DELETE t FROM t JOIN ...",
               "cards": [
                 "Deleting data (DELETE) / DELETE with JOIN"
               ]
             },
             {
               "label": "Millions of rows, bit by bit",
+              "hint": "DELETE ... ORDER BY ... LIMIT",
               "cards": [
                 "Deleting data (DELETE) / In batches with LIMIT ★"
               ]
             },
             {
               "label": "Emptying the whole table",
+              "hint": "TRUNCATE TABLE · DELETE FROM",
               "cards": [
                 "Deleting data (DELETE) / TRUNCATE vs DELETE everything"
               ]
@@ -157,33 +177,38 @@ The `-- result:` comment on each card is the output of that query on the sample 
     },
     {
       "label": "Finding and filtering data",
+      "hint": "LIKE · REGEXP · IS NULL · EXISTS · BETWEEN",
       "q": "What do you filter by?",
       "options": [
         {
           "label": "Text",
+          "hint": "LIKE · REGEXP · MATCH ... AGAINST",
           "q": "How do you search the text?",
           "options": [
             {
               "label": "Starting with a given word",
+              "hint": "LIKE 'kata%'",
               "cards": [
                 "Searching text / LIKE prefix ★"
               ]
             },
             {
               "label": "Containing a word anywhere",
+              "hint": "LIKE '%kata%'",
               "cards": [
                 "Searching text / LIKE contains"
               ]
             },
             {
               "label": "Matching a pattern",
-              "hint": "Regex",
+              "hint": "REGEXP",
               "cards": [
                 "Searching text / REGEXP"
               ]
             },
             {
               "label": "Searching words in long text, like a search engine",
+              "hint": "MATCH(kolom) AGAINST('kata')",
               "cards": [
                 "Searching text / FULLTEXT (MATCH ... AGAINST)"
               ]
@@ -192,28 +217,33 @@ The `-- result:` comment on each card is the output of that query on the sample 
         },
         {
           "label": "Empty values (NULL)",
+          "hint": "IS NULL · <=> · IFNULL · COALESCE",
           "q": "What do you want to do?",
           "options": [
             {
               "label": "Checking whether a column is empty",
+              "hint": "IS NULL · IS NOT NULL",
               "cards": [
                 "Handling NULL / IS NULL / IS NOT NULL ★"
               ]
             },
             {
               "label": "Finding rows not equal to a value, including NULL",
+              "hint": "<> · IS NULL · OR",
               "cards": [
                 "Handling NULL / Not equal, including NULL"
               ]
             },
             {
               "label": "Comparing two values that can be NULL",
+              "hint": "<=>",
               "cards": [
                 "Handling NULL / The <=> operator (NULL-safe)"
               ]
             },
             {
               "label": "Replacing NULL with a default value",
+              "hint": "IFNULL · COALESCE",
               "cards": [
                 "Handling NULL / IFNULL / COALESCE ★"
               ]
@@ -222,32 +252,38 @@ The `-- result:` comment on each card is the output of that query on the sample 
         },
         {
           "label": "Dates and times",
+          "hint": ">= · < · DATE() · BETWEEN · DATE_FORMAT",
           "q": "Filter or summarise?",
           "options": [
             {
               "label": "Filtering",
+              "hint": ">= · < · DATE() · BETWEEN · INTERVAL",
               "q": "How do you filter?",
               "options": [
                 {
                   "label": "A safe, fast date range",
+                  "hint": ">= AND <",
                   "cards": [
                     "Filtering and summarising by date / Range with >= and < ★"
                   ]
                 },
                 {
                   "label": "One specific date",
+                  "hint": "DATE(kolom) = '...'",
                   "cards": [
                     "Filtering and summarising by date / DATE(column) = date"
                   ]
                 },
                 {
                   "label": "A range with BETWEEN",
+                  "hint": "BETWEEN ... AND ...",
                   "cards": [
                     "Filtering and summarising by date / BETWEEN (the time trap)"
                   ]
                 },
                 {
                   "label": "The last N days",
+                  "hint": "- INTERVAL N DAY",
                   "cards": [
                     "Filtering and summarising by date / INTERVAL (last N days)"
                   ]
@@ -256,6 +292,7 @@ The `-- result:` comment on each card is the output of that query on the sample 
             },
             {
               "label": "Summarising per month",
+              "hint": "DATE_FORMAT + GROUP BY",
               "cards": [
                 "Filtering and summarising by date / Monthly summary (DATE_FORMAT)"
               ]
@@ -264,10 +301,12 @@ The `-- result:` comment on each card is the output of that query on the sample 
         },
         {
           "label": "Data in another table",
+          "hint": "EXISTS · IN · JOIN · LEFT JOIN ... IS NULL",
           "q": "Which rows do you want?",
           "options": [
             {
               "label": "Those with a match in another table",
+              "hint": "EXISTS · IN · JOIN",
               "cards": [
                 "Filtering by another table / EXISTS ★",
                 "Filtering by another table / IN (subquery)",
@@ -276,6 +315,7 @@ The `-- result:` comment on each card is the output of that query on the sample 
             },
             {
               "label": "Those with no match in another table",
+              "hint": "NOT EXISTS · LEFT JOIN ... IS NULL · NOT IN",
               "cards": [
                 "Filtering by another table / NOT EXISTS ★",
                 "Filtering by another table / LEFT JOIN ... IS NULL",
@@ -286,28 +326,33 @@ The `-- result:` comment on each card is the output of that query on the sample 
         },
         {
           "label": "JSON column contents",
+          "hint": "-> · ->> · JSON_EXTRACT · JSON_CONTAINS",
           "q": "What do you want to do?",
           "options": [
             {
               "label": "Reading a value as JSON",
+              "hint": "->",
               "cards": [
                 "Reading JSON / The -> operator (JSON value)"
               ]
             },
             {
               "label": "Reading a value as plain text",
+              "hint": "->>",
               "cards": [
                 "Reading JSON / The ->> operator (plain text) ★"
               ]
             },
             {
               "label": "Reading a value with the long-form functions",
+              "hint": "JSON_EXTRACT + JSON_UNQUOTE",
               "cards": [
                 "Reading JSON / JSON_EXTRACT + JSON_UNQUOTE"
               ]
             },
             {
               "label": "Checking whether an array contains a value",
+              "hint": "JSON_CONTAINS",
               "cards": [
                 "Reading JSON / JSON_CONTAINS (check array contents)"
               ]
@@ -318,26 +363,31 @@ The `-- result:` comment on each card is the output of that query on the sample 
     },
     {
       "label": "Counting and summarising",
+      "hint": "COUNT · GROUP BY · HAVING · WITH ROLLUP",
       "q": "What are you counting?",
       "options": [
         {
           "label": "Number of rows or values",
+          "hint": "COUNT(*) · COUNT(kolom) · COUNT(DISTINCT)",
           "q": "Which ones?",
           "options": [
             {
               "label": "All rows",
+              "hint": "COUNT(*)",
               "cards": [
                 "Counting and summarising (aggregation) / COUNT(*) ★"
               ]
             },
             {
               "label": "Only rows where the column is filled",
+              "hint": "COUNT(kolom)",
               "cards": [
                 "Counting and summarising (aggregation) / COUNT(column)"
               ]
             },
             {
               "label": "Distinct values (no duplicates)",
+              "hint": "COUNT(DISTINCT kolom)",
               "cards": [
                 "Counting and summarising (aggregation) / COUNT(DISTINCT column)"
               ]
@@ -346,16 +396,19 @@ The `-- result:` comment on each card is the output of that query on the sample 
         },
         {
           "label": "A summary per group",
+          "hint": "GROUP BY · HAVING · SUM(CASE) · WITH ROLLUP",
           "q": "What kind of summary?",
           "options": [
             {
               "label": "Counts per group, then filter the results",
+              "hint": "GROUP BY + HAVING",
               "cards": [
                 "Counting and summarising (aggregation) / GROUP BY + HAVING ★"
               ]
             },
             {
               "label": "Several conditional numbers in one query",
+              "hint": "SUM(CASE WHEN ...) · SUM(kondisi)",
               "cards": [
                 "Counting and summarising (aggregation) / SUM(CASE WHEN ...) ★",
                 "Counting and summarising (aggregation) / SUM(condition), MySQL style"
@@ -363,6 +416,7 @@ The `-- result:` comment on each card is the output of that query on the sample 
             },
             {
               "label": "Plus a grand-total row",
+              "hint": "GROUP BY ... WITH ROLLUP",
               "cards": [
                 "Counting and summarising (aggregation) / WITH ROLLUP"
               ]
@@ -371,11 +425,12 @@ The `-- result:` comment on each card is the output of that query on the sample 
         },
         {
           "label": "Top rows per group",
+          "hint": "ROW_NUMBER · PARTITION BY · subquery · JOIN",
           "q": "Which way?",
           "options": [
             {
               "label": "The modern, readable way",
-              "hint": "Window function",
+              "hint": "ROW_NUMBER() OVER (PARTITION BY ...) + WITH",
               "cards": [
                 "Top-N per group / ROW_NUMBER + CTE ★",
                 "Top-N per group / ROW_NUMBER + derived table"
@@ -383,6 +438,7 @@ The `-- result:` comment on each card is the output of that query on the sample 
             },
             {
               "label": "Ways without a window function",
+              "hint": "Subquery berkorelasi · JOIN ... MAX",
               "cards": [
                 "Top-N per group / Correlated subquery",
                 "Top-N per group / JOIN to MAX per group"
@@ -394,10 +450,12 @@ The `-- result:` comment on each card is the output of that query on the sample 
     },
     {
       "label": "Building text",
+      "hint": "CONCAT · CONCAT_WS · GROUP_CONCAT",
       "q": "How should the text be built?",
       "options": [
         {
           "label": "Joining several columns",
+          "hint": "CONCAT · CONCAT_WS",
           "cards": [
             "Joining text / CONCAT",
             "Joining text / CONCAT_WS ★"
@@ -405,6 +463,7 @@ The `-- result:` comment on each card is the output of that query on the sample 
         },
         {
           "label": "Merging many rows into one text",
+          "hint": "GROUP_CONCAT",
           "cards": [
             "Joining text / GROUP_CONCAT"
           ]
@@ -413,23 +472,26 @@ The `-- result:` comment on each card is the output of that query on the sample 
     },
     {
       "label": "Splitting results into pages",
+      "hint": "LIMIT ... OFFSET · WHERE id > ?",
       "q": "How big is the data?",
       "options": [
         {
           "label": "Small, or you must jump to a given page",
+          "hint": "LIMIT ... OFFSET",
           "cards": [
             "Pagination / LIMIT ... OFFSET"
           ]
         },
         {
           "label": "Large, ordered by id",
-          "hint": "Infinite scroll",
+          "hint": "WHERE id > ? ORDER BY id LIMIT",
           "cards": [
             "Pagination / Keyset by id ★"
           ]
         },
         {
           "label": "Large, newest first",
+          "hint": "WHERE a < ? OR (a = ? AND id < ?)",
           "cards": [
             "Pagination / Two-column keyset (newest first)"
           ]
@@ -438,28 +500,33 @@ The `-- result:` comment on each card is the output of that query on the sample 
     },
     {
       "label": "Locking rows",
+      "hint": "FOR UPDATE · FOR SHARE · NOWAIT · SKIP LOCKED",
       "q": "What is the lock for?",
       "options": [
         {
           "label": "Read then change, without conflicts",
+          "hint": "FOR UPDATE + START TRANSACTION",
           "cards": [
             "Locking rows / FOR UPDATE ★"
           ]
         },
         {
           "label": "Reading while stopping others from changing it",
+          "hint": "FOR SHARE",
           "cards": [
             "Locking rows / FOR SHARE"
           ]
         },
         {
           "label": "Don't wait, fail right away if locked",
+          "hint": "FOR UPDATE NOWAIT",
           "cards": [
             "Locking rows / FOR UPDATE NOWAIT"
           ]
         },
         {
           "label": "A job queue, skipping locked rows",
+          "hint": "FOR UPDATE SKIP LOCKED",
           "cards": [
             "Locking rows / FOR UPDATE SKIP LOCKED"
           ]
@@ -468,22 +535,26 @@ The `-- result:` comment on each card is the output of that query on the sample 
     },
     {
       "label": "Making queries faster",
+      "hint": "CREATE INDEX · EXPLAIN",
       "q": "What is the problem?",
       "options": [
         {
           "label": "Filtering and ordering on several columns",
+          "hint": "CREATE INDEX (a, b)",
           "cards": [
             "Indexes and EXPLAIN / Composite index (leftmost prefix) ★"
           ]
         },
         {
           "label": "The query needs few columns and should skip the table",
+          "hint": "CREATE INDEX (filter, kolom dibaca)",
           "cards": [
             "Indexes and EXPLAIN / Covering index"
           ]
         },
         {
           "label": "You want to know why a query is slow",
+          "hint": "EXPLAIN",
           "cards": [
             "Indexes and EXPLAIN / EXPLAIN ★"
           ]

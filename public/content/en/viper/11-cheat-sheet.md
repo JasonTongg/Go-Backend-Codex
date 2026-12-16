@@ -8,22 +8,26 @@ Every result shown in the code comments comes from actually running the code wit
   "options": [
     {
       "label": "Setting up Viper",
+      "hint": "viper.New · NewWithOptions",
       "q": "What are you building?",
       "options": [
         {
           "label": "A real application, especially one with tests",
+          "hint": "viper.New()",
           "cards": [
             "Creating a config instance / Your own instance ★"
           ]
         },
         {
           "label": "A small script or CLI with a single main",
+          "hint": "viper.SetConfigFile",
           "cards": [
             "Creating a config instance / Global instance"
           ]
         },
         {
           "label": "Needs special settings, such as the key separator",
+          "hint": "NewWithOptions · KeyDelimiter",
           "cards": [
             "Creating a config instance / Instance with options"
           ]
@@ -32,56 +36,66 @@ Every result shown in the code comments comes from actually running the code wit
     },
     {
       "label": "Reading a config file",
+      "hint": "SetConfigFile · ReadInConfig · MergeInConfig",
       "q": "What is the situation?",
       "options": [
         {
           "label": "The file location is known",
+          "hint": "SetConfigFile + ReadInConfig",
           "cards": [
             "Reading config files / Direct path ★"
           ]
         },
         {
           "label": "The file may be in one of several folders",
+          "hint": "SetConfigName + AddConfigPath",
           "cards": [
             "Reading config files / Search several folders"
           ]
         },
         {
           "label": "The file is allowed to be missing",
+          "hint": "ConfigFileNotFoundError",
           "cards": [
             "Reading config files / Optional file"
           ]
         },
         {
           "label": "A file with no extension or an unknown one",
+          "hint": "SetConfigType",
           "cards": [
             "Reading config files / Unknown extension"
           ]
         },
         {
           "label": "The config comes from text or an embedded file",
+          "hint": "ReadConfig",
           "cards": [
             "Reading config files / From text or embed"
           ]
         },
         {
           "label": "Merging with more config",
+          "hint": "MergeInConfig · MergeConfig · MergeConfigMap",
           "q": "Where does the extra config come from?",
           "options": [
             {
               "label": "A second file, such as config.local.yaml",
+              "hint": "MergeInConfig",
               "cards": [
                 "Reading config files / Merge a second file ★"
               ]
             },
             {
               "label": "Text",
+              "hint": "MergeConfig",
               "cards": [
                 "Reading config files / Merge from text"
               ]
             },
             {
               "label": "A map built by the program",
+              "hint": "MergeConfigMap",
               "cards": [
                 "Reading config files / Merge from a map"
               ]
@@ -92,28 +106,33 @@ Every result shown in the code comments comes from actually running the code wit
     },
     {
       "label": "Getting values",
+      "hint": "GetString · GetInt · Sub · IsSet",
       "q": "What kind of value is it?",
       "options": [
         {
           "label": "One value of a known type",
+          "hint": "GetString · GetInt · GetBool",
           "cards": [
             "Getting values / Typed getters ★"
           ]
         },
         {
           "label": "A duration or size, such as a timeout",
+          "hint": "GetDuration · GetSizeInBytes",
           "cards": [
             "Getting values / Durations and sizes"
           ]
         },
         {
           "label": "A list of values",
+          "hint": "GetStringSlice",
           "cards": [
             "Getting values / Lists (slices)"
           ]
         },
         {
           "label": "A value of unknown type",
+          "hint": "v.Get",
           "cards": [
             "Getting values / Get: any type"
           ]
@@ -127,12 +146,14 @@ Every result shown in the code comments comes from actually running the code wit
         },
         {
           "label": "Check whether a key exists",
+          "hint": "IsSet · InConfig",
           "cards": [
             "Getting values / Check whether a key exists"
           ]
         },
         {
           "label": "See the whole config for debugging",
+          "hint": "AllKeys · AllSettings · Debug",
           "cards": [
             "Getting values / See everything"
           ]
@@ -141,22 +162,26 @@ Every result shown in the code comments comes from actually running the code wit
     },
     {
       "label": "Defaults and forced values",
+      "hint": "SetDefault · Set",
       "q": "Which one do you want?",
       "options": [
         {
           "label": "A default for one key",
+          "hint": "SetDefault",
           "cards": [
             "Defaults and overrides / Default per key ★"
           ]
         },
         {
           "label": "Defaults for a whole block at once",
+          "hint": "SetDefault + map",
           "cards": [
             "Defaults and overrides / Default for a whole block"
           ]
         },
         {
           "label": "Force a value, for example in a test",
+          "hint": "Set",
           "cards": [
             "Defaults and overrides / Set: force a value"
           ]
@@ -165,46 +190,54 @@ Every result shown in the code comments comes from actually running the code wit
     },
     {
       "label": "Environment variables and .env files",
+      "hint": "AutomaticEnv · BindEnv · godotenv.Load",
       "q": "What do you need?",
       "options": [
         {
           "label": "Let every key be set from env vars",
+          "hint": "SetEnvPrefix + AutomaticEnv",
           "cards": [
             "Environment variables / AutomaticEnv for every key ★"
           ]
         },
         {
           "label": "Only certain keys, with an automatic env name",
+          "hint": "BindEnv(key)",
           "cards": [
             "Environment variables / BindEnv with an automatic name"
           ]
         },
         {
           "label": "Your own env var name, such as PORT",
+          "hint": "BindEnv(key, name)",
           "cards": [
             "Environment variables / BindEnv with your own name ★"
           ]
         },
         {
           "label": "One key can come from several env var names",
+          "hint": "BindEnv(key, a, b)",
           "cards": [
             "Environment variables / BindEnv with several names"
           ]
         },
         {
           "label": "Env vars whose value is empty",
+          "hint": "AllowEmptyEnv",
           "cards": [
             "Environment variables / Empty env vars"
           ]
         },
         {
           "label": "Read a .env file as a config file",
+          "hint": "SetConfigFile(\".env\")",
           "cards": [
             ".env files / Read as a config file"
           ]
         },
         {
           "label": "Load a .env file into env vars",
+          "hint": "godotenv.Load + AutomaticEnv",
           "cards": [
             ".env files / Loaded as env vars ★"
           ]
@@ -213,40 +246,47 @@ Every result shown in the code comments comes from actually running the code wit
     },
     {
       "label": "Loading config into a struct",
+      "hint": "Unmarshal · UnmarshalKey · UnmarshalExact",
       "q": "What do you need?",
       "options": [
         {
           "label": "Load all the config into a struct",
+          "hint": "Unmarshal",
           "cards": [
             "Unmarshalling into a struct / Unmarshal everything ★"
           ]
         },
         {
           "label": "Make sure env vars are picked up",
+          "hint": "SetDefault + Unmarshal",
           "cards": [
             "Unmarshalling into a struct / Making env vars come through ★"
           ]
         },
         {
           "label": "Only one block is needed",
+          "hint": "UnmarshalKey",
           "cards": [
             "Unmarshalling into a struct / Just one block"
           ]
         },
         {
           "label": "Reject mistyped keys",
+          "hint": "UnmarshalExact",
           "cards": [
             "Unmarshalling into a struct / Reject unknown keys"
           ]
         },
         {
           "label": "Reuse the existing yaml tags",
+          "hint": "DecoderConfig.TagName",
           "cards": [
             "Unmarshalling into a struct / Using yaml tags"
           ]
         },
         {
           "label": "Fields of a special type such as time.Time",
+          "hint": "DecodeHook · ComposeDecodeHookFunc",
           "cards": [
             "Unmarshalling into a struct / Extra decode hooks"
           ]
@@ -255,28 +295,33 @@ Every result shown in the code comments comes from actually running the code wit
     },
     {
       "label": "Command-line flags",
+      "hint": "BindPFlag · BindPFlags",
       "q": "How are the flags set up?",
       "options": [
         {
           "label": "One flag for one key",
+          "hint": "BindPFlag",
           "cards": [
             "Command-line flags / One flag to one key ★"
           ]
         },
         {
           "label": "All flags at once",
+          "hint": "BindPFlags",
           "cards": [
             "Command-line flags / All flags at once"
           ]
         },
         {
           "label": "The app uses Cobra",
+          "hint": "cmd.Flags + BindPFlag",
           "cards": [
             "Command-line flags / With Cobra"
           ]
         },
         {
           "label": "Using Go's standard flag package",
+          "hint": "AddGoFlagSet",
           "cards": [
             "Command-line flags / Go's standard flags"
           ]
@@ -285,40 +330,47 @@ Every result shown in the code comments comes from actually running the code wit
     },
     {
       "label": "Writing and watching the config file",
+      "hint": "WriteConfig · SafeWriteConfig · WatchConfig",
       "q": "What do you want to do?",
       "options": [
         {
           "label": "Save changes into the file in use",
+          "hint": "WriteConfig",
           "cards": [
             "Writing config to a file / Overwrite the file in use"
           ]
         },
         {
           "label": "Create the first file only if it is missing",
+          "hint": "SafeWriteConfig",
           "cards": [
             "Writing config to a file / Write only if missing ★"
           ]
         },
         {
           "label": "Write to another path, such as a backup",
+          "hint": "WriteConfigAs",
           "cards": [
             "Writing config to a file / Write to another path"
           ]
         },
         {
           "label": "Print the config to an io.Writer",
+          "hint": "WriteConfigTo",
           "cards": [
             "Writing config to a file / Write to an io.Writer"
           ]
         },
         {
           "label": "Notice that the file changed",
+          "hint": "WatchConfig + OnConfigChange",
           "cards": [
             "Watching for file changes / Basic WatchConfig"
           ]
         },
         {
           "label": "Reload config without restarting the server",
+          "hint": "OnConfigChange + atomic.Pointer",
           "cards": [
             "Watching for file changes / Safe reload ★"
           ]
@@ -327,28 +379,33 @@ Every result shown in the code comments comes from actually running the code wit
     },
     {
       "label": "Testing",
+      "hint": "ReadConfig · Set · t.Setenv · Reset",
       "q": "What do you want to test?",
       "options": [
         {
           "label": "Code that loads config, using text",
+          "hint": "SetConfigType + ReadConfig",
           "cards": [
             "Testing / Config from text ★"
           ]
         },
         {
           "label": "A test that needs only a value or two",
+          "hint": "viper.New + Set",
           "cards": [
             "Testing / Force values with Set"
           ]
         },
         {
           "label": "Check that env vars override the file",
+          "hint": "t.Setenv + AutomaticEnv",
           "cards": [
             "Testing / Env vars in tests ★"
           ]
         },
         {
           "label": "Old code that uses the global instance",
+          "hint": "viper.Reset",
           "cards": [
             "Testing / Global instance: Reset"
           ]

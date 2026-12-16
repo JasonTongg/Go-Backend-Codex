@@ -8,10 +8,12 @@ Every result on this page was produced by running `github.com/go-playground/vali
   "options": [
     {
       "label": "Setting up and calling the validator",
+      "hint": "validator.New · Struct · Var",
       "q": "What do you want to do?",
       "options": [
         {
           "label": "Create a validator",
+          "hint": "validator.New · WithRequiredStructEnabled",
           "q": "Which setup do you need?",
           "options": [
             {
@@ -23,18 +25,21 @@ Every result on this page was produced by running `github.com/go-playground/vali
             },
             {
               "label": "Error field names follow the JSON names",
+              "hint": "RegisterTagNameFunc",
               "cards": [
                 "Creating the validator / Field names follow JSON ★"
               ]
             },
             {
               "label": "Also check lowercase fields",
+              "hint": "WithPrivateFieldValidation",
               "cards": [
                 "Creating the validator / Also check lowercase fields"
               ]
             },
             {
               "label": "Keep old code with no options",
+              "hint": "validator.New()",
               "cards": [
                 "Creating the validator / Without options"
               ]
@@ -43,34 +48,40 @@ Every result on this page was produced by running `github.com/go-playground/vali
         },
         {
           "label": "Validate some data",
+          "hint": "Struct · Var · VarWithValue · ValidateMap",
           "q": "What does the data look like?",
           "options": [
             {
               "label": "A JSON body with many fields (a struct)",
+              "hint": "validate.Struct",
               "cards": [
                 "Calling the validator / Struct ★"
               ]
             },
             {
               "label": "A single value, such as a path parameter or query string",
+              "hint": "validate.Var",
               "cards": [
                 "Calling the validator / Var ★"
               ]
             },
             {
               "label": "Two separate values compared with each other",
+              "hint": "VarWithValue",
               "cards": [
                 "Calling the validator / VarWithValue"
               ]
             },
             {
               "label": "Dynamic data in a map, no struct",
+              "hint": "ValidateMap",
               "cards": [
                 "Calling the validator / A map without a struct"
               ]
             },
             {
               "label": "The rule needs data from the request or a database",
+              "hint": "StructCtx",
               "cards": [
                 "Calling the validator / With a context"
               ]
@@ -81,29 +92,33 @@ Every result on this page was produced by running `github.com/go-playground/vali
     },
     {
       "label": "Checking only some of the fields",
+      "hint": "StructPartial · StructExcept · StructFiltered",
       "q": "Which fields do you want to check?",
       "options": [
         {
           "label": "All the fields",
+          "hint": "validate.Struct",
           "cards": [
             "Checking only some fields / All fields ★"
           ]
         },
         {
           "label": "Only the fields I name",
-          "hint": "Multi-step forms",
+          "hint": "StructPartial",
           "cards": [
             "Checking only some fields / Only these fields"
           ]
         },
         {
           "label": "Everything except a few fields",
+          "hint": "StructExcept",
           "cards": [
             "Checking only some fields / Everything except these fields"
           ]
         },
         {
           "label": "Picked by a function depending on a condition",
+          "hint": "StructFiltered",
           "cards": [
             "Checking only some fields / Decided by a function"
           ]
@@ -112,68 +127,80 @@ Every result on this page was produced by running `github.com/go-playground/vali
     },
     {
       "label": "Deciding what is required or optional",
+      "hint": "required · omitempty · required_if",
       "q": "What is the case?",
       "options": [
         {
           "label": "The field must be filled in",
+          "hint": "required",
           "cards": [
             "Required or optional / Required: required ★"
           ]
         },
         {
           "label": "Optional, but valid if filled in",
+          "hint": "omitempty",
           "cards": [
             "Required or optional / May be empty: omitempty ★"
           ]
         },
         {
           "label": "PATCH: not sent means leave it alone",
+          "hint": "*string + omitnil",
           "cards": [
             "Required or optional / Pointers for PATCH: omitnil"
           ]
         },
         {
           "label": "Empty in any form counts as not filled in",
+          "hint": "omitzero",
           "cards": [
             "Required or optional / Empty in any form: omitzero"
           ]
         },
         {
           "label": "A value of 0 or false must stay valid",
+          "hint": "*int + required",
           "cards": [
             "Required or optional / 0 and false allowed: pointer + required"
           ]
         },
         {
           "label": "Required only in certain conditions",
+          "hint": "required_if · required_with · excluded_unless",
           "q": "What is the condition?",
           "options": [
             {
               "label": "Required when another field has a given value",
+              "hint": "required_if",
               "cards": [
                 "Conditionally required / Required when a value matches: required_if ★"
               ]
             },
             {
               "label": "Required unless another field has a given value",
+              "hint": "required_unless",
               "cards": [
                 "Conditionally required / Required unless a value matches: required_unless"
               ]
             },
             {
               "label": "Required when another field is filled in",
+              "hint": "required_with",
               "cards": [
                 "Conditionally required / Required when another field is filled in: required_with"
               ]
             },
             {
               "label": "At least one of several fields must be filled in",
+              "hint": "required_without",
               "cards": [
                 "Conditionally required / At least one: required_without ★"
               ]
             },
             {
               "label": "The field must be empty unless a condition holds",
+              "hint": "excluded_unless",
               "cards": [
                 "Conditionally required / Must be empty: excluded_unless"
               ]
@@ -184,27 +211,31 @@ Every result on this page was produced by running `github.com/go-playground/vali
     },
     {
       "label": "Limiting what a field can hold",
+      "hint": "min · max · gte · oneof · email",
       "q": "What do you want to limit?",
       "options": [
         {
           "label": "Length or count",
+          "hint": "min · max · len",
           "q": "Which one?",
           "options": [
             {
               "label": "Text length with a minimum and maximum",
+              "hint": "min=3,max=100",
               "cards": [
                 "Length and value limits / Text length: min/max ★"
               ]
             },
             {
               "label": "Text length must be exactly this long",
-              "hint": "Postal codes, OTP codes",
+              "hint": "len=5",
               "cards": [
                 "Length and value limits / Exact length: len"
               ]
             },
             {
               "label": "Number of items in a slice",
+              "hint": "min=1,max=50",
               "cards": [
                 "Length and value limits / Number of slice elements"
               ]
@@ -213,46 +244,54 @@ Every result on this page was produced by running `github.com/go-playground/vali
         },
         {
           "label": "Number limits, such as age or price",
+          "hint": "gte · lte",
           "cards": [
             "Length and value limits / Number limits: gte/lte ★"
           ]
         },
         {
           "label": "Only one of a fixed list of choices",
+          "hint": "oneof=a b c",
           "cards": [
             "Length and value limits / Fixed choices: oneof ★"
           ]
         },
         {
           "label": "A specific format",
+          "hint": "email · http_url · uuid4 · datetime · e164",
           "q": "Which format?",
           "options": [
             {
               "label": "An email address",
+              "hint": "email",
               "cards": [
                 "Formats / Email ★"
               ]
             },
             {
               "label": "A website address (URL)",
+              "hint": "http_url",
               "cards": [
                 "Formats / URL"
               ]
             },
             {
               "label": "A UUID",
+              "hint": "uuid4",
               "cards": [
                 "Formats / UUID"
               ]
             },
             {
               "label": "A number that is still text",
+              "hint": "number · numeric",
               "cards": [
                 "Formats / Numbers in text: number vs numeric"
               ]
             },
             {
               "label": "A date written as text",
+              "hint": "datetime=2006-01-02",
               "cards": [
                 "Formats / Dates: datetime"
               ]
@@ -270,28 +309,33 @@ Every result on this page was produced by running `github.com/go-playground/vali
     },
     {
       "label": "Comparing with another field",
+      "hint": "eqfield · gtfield · nefield · eqcsfield",
       "q": "How should they compare?",
       "options": [
         {
           "label": "Must be equal, such as a password confirmation",
+          "hint": "eqfield",
           "cards": [
             "Comparing with another field / Must match: eqfield ★"
           ]
         },
         {
           "label": "Must be greater, such as an end date",
+          "hint": "gtfield",
           "cards": [
             "Comparing with another field / Greater than: gtfield ★"
           ]
         },
         {
           "label": "Must be different, such as a new password",
+          "hint": "nefield",
           "cards": [
             "Comparing with another field / Must differ: nefield"
           ]
         },
         {
           "label": "The other field is in a different struct",
+          "hint": "eqcsfield",
           "cards": [
             "Comparing with another field / A field in another struct: eqcsfield"
           ]
@@ -300,47 +344,54 @@ Every result on this page was produced by running `github.com/go-playground/vali
     },
     {
       "label": "Nested data, lists, and maps",
+      "hint": "dive · keys · endkeys",
       "q": "What shape is the data?",
       "options": [
         {
           "label": "A struct inside a struct",
+          "hint": "validate.Struct",
           "cards": [
             "Nested structs, slices, and maps / A struct inside a struct ★"
           ]
         },
         {
           "label": "A pointer to a struct that may be absent",
+          "hint": "*Address · required",
           "cards": [
             "Nested structs, slices, and maps / A pointer to a struct"
           ]
         },
         {
           "label": "A list of structs, such as order items",
+          "hint": "dive",
           "cards": [
             "Nested structs, slices, and maps / A slice of structs: dive ★"
           ]
         },
         {
           "label": "A list of structs whose items are not being checked",
-          "hint": "A forgotten dive",
+          "hint": "tanpa dive",
           "cards": [
             "Nested structs, slices, and maps / A slice of structs without dive"
           ]
         },
         {
           "label": "A list of strings, such as tags",
+          "hint": "unique · dive",
           "cards": [
             "Nested structs, slices, and maps / A slice of strings"
           ]
         },
         {
           "label": "A map: check only the values",
+          "hint": "dive · gt=0",
           "cards": [
             "Nested structs, slices, and maps / Maps: check each value"
           ]
         },
         {
           "label": "A map: check both keys and values",
+          "hint": "dive · keys · endkeys",
           "cards": [
             "Nested structs, slices, and maps / Maps: check keys and values"
           ]
@@ -349,35 +400,40 @@ Every result on this page was produced by running `github.com/go-playground/vali
     },
     {
       "label": "Reading and showing errors",
+      "hint": "errors.As · ValidationErrors · Translate",
       "q": "What do you want to do with the error?",
       "options": [
         {
           "label": "Get the list of failed fields",
+          "hint": "errors.As · ValidationErrors",
           "cards": [
             "Reading errors / errors.As into ValidationErrors ★"
           ]
         },
         {
           "label": "A short way for examples or tests",
+          "hint": "err.(validator.ValidationErrors)",
           "cards": [
             "Reading errors / A direct type assertion"
           ]
         },
         {
           "label": "Tell program bugs from bad user input",
-          "hint": "HTTP status",
+          "hint": "InvalidValidationError",
           "cards": [
             "Reading errors / Telling bugs from bad input ★"
           ]
         },
         {
           "label": "Show the full path for nested data",
+          "hint": "fe.Namespace",
           "cards": [
             "Reading errors / The full path for nested data"
           ]
         },
         {
           "label": "Produce ready-to-show messages for users",
+          "hint": "fe.Translate",
           "cards": [
             "Reading errors / Ready-to-show messages: Translate"
           ]
@@ -386,40 +442,47 @@ Every result on this page was produced by running `github.com/go-playground/vali
     },
     {
       "label": "Writing your own rules",
+      "hint": "RegisterValidation · RegisterAlias",
       "q": "What kind of rule is it?",
       "options": [
         {
           "label": "Give a short name to a combination of tags",
+          "hint": "RegisterAlias",
           "cards": [
             "Your own rules / Alias: a name for a tag combination"
           ]
         },
         {
           "label": "A new tag for one field",
+          "hint": "RegisterValidation",
           "cards": [
             "Your own rules / A new tag: RegisterValidation ★"
           ]
         },
         {
           "label": "A new tag that takes a parameter",
+          "hint": "RegisterValidation + fl.Param",
           "cards": [
             "Your own rules / A new tag with a parameter"
           ]
         },
         {
           "label": "A rule that involves several fields at once",
+          "hint": "RegisterStructValidation",
           "cards": [
             "Your own rules / A rule for the whole struct ★"
           ]
         },
         {
           "label": "A rule that needs request or database data",
+          "hint": "RegisterValidationCtx",
           "cards": [
             "Your own rules / Rules that need request data"
           ]
         },
         {
           "label": "A wrapper-type field such as sql.NullString",
+          "hint": "RegisterCustomTypeFunc",
           "cards": [
             "Your own rules / Wrapper types: RegisterCustomTypeFunc"
           ]

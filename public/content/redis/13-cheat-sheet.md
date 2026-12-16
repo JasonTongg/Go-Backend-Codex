@@ -8,34 +8,40 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
   "options": [
     {
       "label": "Terhubung ke Redis dan membaca hasil",
+      "hint": "NewClient · ParseURL · Result · Val",
       "q": "Mau yang mana?",
       "options": [
         {
           "label": "Membuat client dari host, password, dan opsi lain",
+          "hint": "redis.NewClient + redis.Options",
           "cards": [
             "Membuat client dan membaca hasil / Options langsung ★"
           ]
         },
         {
           "label": "Membuat client dari satu alamat URL",
+          "hint": "ParseURL + NewClient",
           "cards": [
             "Membuat client dan membaca hasil / Dari URL"
           ]
         },
         {
           "label": "Mengambil nilai dan error dari sebuah perintah",
+          "hint": "Result",
           "cards": [
             "Membuat client dan membaca hasil / Result: nilai dan error ★"
           ]
         },
         {
           "label": "Hanya butuh nilainya",
+          "hint": "Val",
           "cards": [
             "Membuat client dan membaca hasil / Val: nilai saja"
           ]
         },
         {
           "label": "Hanya mau tahu berhasil atau tidak",
+          "hint": "Err",
           "cards": [
             "Membuat client dan membaca hasil / Err: error saja"
           ]
@@ -44,44 +50,52 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
     },
     {
       "label": "Menyimpan dan mengambil nilai",
+      "hint": "Set · Get · SetNX · MGet",
       "q": "Mau menyimpan atau mengambil?",
       "options": [
         {
           "label": "Menyimpan nilai",
+          "hint": "Set · SetNX · SetXX · SetArgs",
           "q": "Aturan penyimpanannya?",
           "options": [
             {
               "label": "Simpan biasa, tanpa batas waktu",
+              "hint": "Set(..., 0)",
               "cards": [
                 "Menyimpan String (Set) / Tanpa TTL"
               ]
             },
             {
               "label": "Hilang otomatis setelah beberapa waktu",
+              "hint": "Set(..., ttl)",
               "cards": [
                 "Menyimpan String (Set) / Dengan TTL ★"
               ]
             },
             {
               "label": "Hanya kalau key belum ada, misalnya lock",
+              "hint": "SetNX",
               "cards": [
                 "Menyimpan String (Set) / Hanya kalau belum ada (SetNX) ★"
               ]
             },
             {
               "label": "Hanya kalau key sudah ada",
+              "hint": "SetXX",
               "cards": [
                 "Menyimpan String (Set) / Hanya kalau sudah ada (SetXX)"
               ]
             },
             {
               "label": "Ganti nilai tapi sisa waktunya tetap",
+              "hint": "Set + redis.KeepTTL",
               "cards": [
                 "Menyimpan String (Set) / Ganti nilai, TTL tetap (KeepTTL)"
               ]
             },
             {
               "label": "Gabungan beberapa aturan sekaligus",
+              "hint": "SetArgs",
               "cards": [
                 "Menyimpan String (Set) / Semua opsi sekaligus (SetArgs)"
               ]
@@ -90,34 +104,40 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
         },
         {
           "label": "Mengambil nilai",
+          "hint": "Get · GetDel · GetEx · MGet",
           "q": "Mau diambil bagaimana?",
           "options": [
             {
               "label": "Satu key, sambil cek kalau tidak ada",
+              "hint": "Get + redis.Nil",
               "cards": [
                 "Mengambil String (Get) / Get + cek redis.Nil ★"
               ]
             },
             {
               "label": "Satu key, langsung dalam bentuk angka",
+              "hint": "Get + Int",
               "cards": [
                 "Mengambil String (Get) / Langsung jadi angka"
               ]
             },
             {
               "label": "Ambil lalu langsung dihapus",
+              "hint": "GetDel",
               "cards": [
                 "Mengambil String (Get) / Ambil lalu hapus (GetDel)"
               ]
             },
             {
               "label": "Ambil sambil memperbarui waktu kedaluwarsa",
+              "hint": "GetEx",
               "cards": [
                 "Mengambil String (Get) / Ambil sambil atur TTL (GetEx)"
               ]
             },
             {
               "label": "Banyak key dalam satu perintah",
+              "hint": "MGet",
               "cards": [
                 "Mengambil String (Get) / Banyak key sekaligus (MGet)"
               ]
@@ -128,28 +148,33 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
     },
     {
       "label": "Menghitung angka (counter)",
+      "hint": "Incr · IncrBy · DecrBy · IncrByFloat",
       "q": "Menghitung apa?",
       "options": [
         {
           "label": "Tambah 1, misalnya jumlah kunjungan",
+          "hint": "Incr",
           "cards": [
             "Counter angka / Tambah 1 (Incr) ★"
           ]
         },
         {
           "label": "Tambah atau kurangi dengan angka tertentu",
+          "hint": "IncrBy · DecrBy",
           "cards": [
             "Counter angka / Tambah atau kurangi n"
           ]
         },
         {
           "label": "Angka desimal",
+          "hint": "IncrByFloat",
           "cards": [
             "Counter angka / Angka desimal (IncrByFloat)"
           ]
         },
         {
           "label": "Membatasi jumlah request per user dalam satu periode",
+          "hint": "TxPipelined + Incr + ExpireNX",
           "cards": [
             "Counter angka / Counter per periode (rate limit) ★"
           ]
@@ -158,26 +183,31 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
     },
     {
       "label": "Mengatur umur key, menghapus, dan mencari",
+      "hint": "Expire · Del · Scan · Keys",
       "q": "Mau apa dengan key?",
       "options": [
         {
           "label": "Mengatur umur key",
+          "hint": "Expire · TTL · Persist",
           "q": "Mau apa dengan waktunya?",
           "options": [
             {
               "label": "Pasang waktu kedaluwarsa",
+              "hint": "Expire",
               "cards": [
                 "TTL dan menghapus key / Pasang TTL (Expire) ★"
               ]
             },
             {
               "label": "Lihat sisa waktunya",
+              "hint": "TTL",
               "cards": [
                 "TTL dan menghapus key / Cek sisa waktu (TTL)"
               ]
             },
             {
               "label": "Buang waktunya agar key permanen",
+              "hint": "Persist",
               "cards": [
                 "TTL dan menghapus key / Buang TTL (Persist)"
               ]
@@ -186,22 +216,26 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
         },
         {
           "label": "Menghapus atau mengecek key",
+          "hint": "Del · Unlink · Exists",
           "q": "Mau apa?",
           "options": [
             {
               "label": "Hapus key",
+              "hint": "Del",
               "cards": [
                 "TTL dan menghapus key / Hapus (Del) ★"
               ]
             },
             {
               "label": "Hapus key besar tanpa membuat Redis tersendat",
+              "hint": "Unlink",
               "cards": [
                 "TTL dan menghapus key / Hapus tanpa menahan Redis (Unlink)"
               ]
             },
             {
               "label": "Cek apakah key ada",
+              "hint": "Exists",
               "cards": [
                 "TTL dan menghapus key / Cek ada (Exists)"
               ]
@@ -210,22 +244,26 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
         },
         {
           "label": "Mencari key dengan pola",
+          "hint": "Keys · Scan · ScanIterator",
           "q": "Berapa banyak key-nya?",
           "options": [
             {
               "label": "Sedikit, hanya untuk belajar atau debug",
+              "hint": "Keys",
               "cards": [
                 "Mencari key / Keys"
               ]
             },
             {
               "label": "Banyak, saya atur cursor sendiri",
+              "hint": "Scan(cursor, pattern, count)",
               "cards": [
                 "Mencari key / Scan dengan cursor ★"
               ]
             },
             {
               "label": "Banyak, saya mau loop yang sederhana",
+              "hint": "Scan + Iterator",
               "cards": [
                 "Mencari key / ScanIterator ★"
               ]
@@ -236,46 +274,54 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
     },
     {
       "label": "Menyimpan objek dengan banyak field (Hash)",
+      "hint": "HSet · HGet · HGetAll · HIncrBy",
       "q": "Mau apa?",
       "options": [
         {
           "label": "Simpan dari pasangan field dan nilai",
+          "hint": "HSet(key, field, value)",
           "cards": [
             "Hash / Pasangan field, value"
           ]
         },
         {
           "label": "Simpan dari map",
+          "hint": "HSet(map)",
           "cards": [
             "Hash / Dari map"
           ]
         },
         {
           "label": "Simpan dari struct",
+          "hint": "HSet(struct)",
           "cards": [
             "Hash / Dari struct ★"
           ]
         },
         {
           "label": "Baca satu field",
+          "hint": "HGet",
           "cards": [
             "Hash / Satu field (HGet)"
           ]
         },
         {
           "label": "Baca semua field",
+          "hint": "HGetAll",
           "cards": [
             "Hash / Semua field (HGetAll)"
           ]
         },
         {
           "label": "Baca langsung ke struct",
+          "hint": "HGetAll + Scan",
           "cards": [
             "Hash / Langsung ke struct (Scan) ★"
           ]
         },
         {
           "label": "Tambah angka di sebuah field",
+          "hint": "HIncrBy",
           "cards": [
             "Hash / Tambah angka di field (HIncrBy)"
           ]
@@ -284,34 +330,40 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
     },
     {
       "label": "Antrian dan daftar (List)",
+      "hint": "RPush · LPop · BLPop · LMove",
       "q": "Untuk keperluan apa?",
       "options": [
         {
           "label": "Antrian biasa, yang masuk duluan keluar duluan",
+          "hint": "RPush + LPop",
           "cards": [
             "List (antrian) / Antrian: RPush + LPop ★"
           ]
         },
         {
           "label": "Tumpukan, yang masuk terakhir keluar duluan",
+          "hint": "RPush + RPop",
           "cards": [
             "List (antrian) / Stack: RPush + RPop"
           ]
         },
         {
           "label": "Worker yang menunggu job baru",
+          "hint": "BLPop",
           "cards": [
             "List (antrian) / Worker menunggu job (BLPop) ★"
           ]
         },
         {
           "label": "Menyimpan N data terbaru saja",
+          "hint": "LPush + LTrim",
           "cards": [
             "List (antrian) / Simpan N terbaru: LPush + LTrim"
           ]
         },
         {
           "label": "Antrian yang job-nya tidak hilang kalau worker mati",
+          "hint": "LMove + LRem",
           "cards": [
             "List (antrian) / Antrian yang tidak hilang (LMove)"
           ]
@@ -320,52 +372,61 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
     },
     {
       "label": "Data unik dan peringkat (Set, Sorted Set)",
+      "hint": "SAdd · SIsMember · ZAdd · ZIncrBy",
       "q": "Mau apa?",
       "options": [
         {
           "label": "Menyimpan daftar yang isinya unik",
+          "hint": "SAdd",
           "cards": [
             "Set dan Sorted Set / Tambah ke Set (SAdd)"
           ]
         },
         {
           "label": "Cek apakah sesuatu ada di daftar",
+          "hint": "SIsMember",
           "cards": [
             "Set dan Sorted Set / Cek member (SIsMember) ★"
           ]
         },
         {
           "label": "Melihat seluruh isi daftar unik",
+          "hint": "SMembers",
           "cards": [
             "Set dan Sorted Set / Semua member (SMembers)"
           ]
         },
         {
           "label": "Membuat leaderboard atau peringkat",
+          "hint": "ZAdd + redis.Z",
           "cards": [
             "Set dan Sorted Set / Tambah ke Sorted Set (ZAdd) ★"
           ]
         },
         {
           "label": "Menambah skor yang sudah ada",
+          "hint": "ZIncrBy",
           "cards": [
             "Set dan Sorted Set / Tambah score (ZIncrBy) ★"
           ]
         },
         {
           "label": "Hanya simpan skor kalau lebih tinggi",
+          "hint": "ZAddGT",
           "cards": [
             "Set dan Sorted Set / Simpan skor tertinggi (ZAddGT)"
           ]
         },
         {
           "label": "Melihat N teratas",
+          "hint": "ZRevRangeWithScores",
           "cards": [
             "Set dan Sorted Set / Top N (ZRevRangeWithScores) ★"
           ]
         },
         {
           "label": "Melihat peringkat satu orang",
+          "hint": "ZRevRank",
           "cards": [
             "Set dan Sorted Set / Peringkat satu member (ZRevRank)"
           ]
@@ -374,20 +435,24 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
     },
     {
       "label": "Menjalankan banyak perintah sekaligus",
+      "hint": "Pipelined · TxPipelined · Watch",
       "q": "Tujuannya apa?",
       "options": [
         {
           "label": "Supaya lebih cepat, kurangi bolak-balik ke Redis",
+          "hint": "Pipelined · Pipeline + Exec",
           "q": "Mau menulis dengan cara apa?",
           "options": [
             {
               "label": "Pakai callback, paling ringkas",
+              "hint": "Pipelined",
               "cards": [
                 "Pipeline dan transaction / Pipelined ★"
               ]
             },
             {
               "label": "Buat pipeline sendiri lalu Exec",
+              "hint": "Pipeline + Exec",
               "cards": [
                 "Pipeline dan transaction / Pipeline manual + Exec"
               ]
@@ -396,12 +461,14 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
         },
         {
           "label": "Semua perintah jalan bersama tanpa disela",
+          "hint": "TxPipelined · MULTI/EXEC",
           "cards": [
             "Pipeline dan transaction / TxPipelined (MULTI/EXEC)"
           ]
         },
         {
           "label": "Cek nilai dulu, lalu tulis kalau belum ada yang mengubahnya",
+          "hint": "Watch + TxPipelined",
           "cards": [
             "Pipeline dan transaction / Watch: cek dulu, baru tulis ★"
           ]
@@ -410,20 +477,24 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
     },
     {
       "label": "Mengirim pesan dan job (Pub/Sub, Stream)",
+      "hint": "Publish · Subscribe · XAdd · XReadGroup",
       "q": "Pesannya seperti apa?",
       "options": [
         {
           "label": "Pesan langsung, tidak disimpan",
+          "hint": "Publish · Subscribe",
           "q": "Sebagai apa?",
           "options": [
             {
               "label": "Pengirim",
+              "hint": "Publish",
               "cards": [
                 "Pub/Sub dan Stream / Publish"
               ]
             },
             {
               "label": "Penerima",
+              "hint": "Subscribe + Channel()",
               "cards": [
                 "Pub/Sub dan Stream / Subscribe + Channel() ★"
               ]
@@ -432,28 +503,33 @@ Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
         },
         {
           "label": "Job yang disimpan dan tidak boleh hilang",
+          "hint": "XAdd · XReadGroup · XAck",
           "q": "Mau apa?",
           "options": [
             {
               "label": "Mengirim job",
+              "hint": "XAdd",
               "cards": [
                 "Pub/Sub dan Stream / Kirim job ke Stream (XAdd) ★"
               ]
             },
             {
               "label": "Membaca job bersama worker lain tanpa dobel",
+              "hint": "XReadGroup",
               "cards": [
                 "Pub/Sub dan Stream / Baca sebagai consumer group (XReadGroup) ★"
               ]
             },
             {
               "label": "Memberi tahu job sudah selesai",
+              "hint": "XAck",
               "cards": [
                 "Pub/Sub dan Stream / Konfirmasi selesai (XAck)"
               ]
             },
             {
               "label": "Membaca semua pesan yang ada",
+              "hint": "XRead",
               "cards": [
                 "Pub/Sub dan Stream / Baca semua pesan (XRead)"
               ]

@@ -8,20 +8,24 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
   "options": [
     {
       "label": "Menyimpan data baru",
+      "hint": "INSERT · ON DUPLICATE KEY UPDATE · REPLACE",
       "q": "Bagaimana kondisinya?",
       "options": [
         {
           "label": "Datanya pasti belum ada",
+          "hint": "INSERT ... VALUES · INSERT ... SELECT",
           "q": "Datanya seperti apa?",
           "options": [
             {
               "label": "Satu baris saja",
+              "hint": "INSERT ... VALUES",
               "cards": [
                 "Menambah data (INSERT) / Satu baris ★"
               ]
             },
             {
               "label": "Banyak baris sekaligus",
+              "hint": "INSERT ... VALUES (a, b), (c, d)",
               "cards": [
                 "Menambah data (INSERT) / Banyak baris sekaligus ★"
               ]
@@ -35,6 +39,7 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
             },
             {
               "label": "Mengisi semua kolom sesuai urutan tabel",
+              "hint": "INSERT INTO tabel VALUES (...)",
               "cards": [
                 "Menambah data (INSERT) / Tanpa daftar kolom"
               ]
@@ -43,15 +48,17 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
         },
         {
           "label": "Datanya mungkin sudah ada",
+          "hint": "ON DUPLICATE KEY UPDATE · INSERT IGNORE",
           "q": "Kalau sudah ada, mau diapakan?",
           "options": [
             {
               "label": "Nilainya diperbarui",
+              "hint": "ON DUPLICATE KEY UPDATE · AS new · VALUES()",
               "q": "Mau cara yang mana?",
               "options": [
                 {
                   "label": "Cara standar yang disarankan",
-                  "hint": "Upsert",
+                  "hint": "ON DUPLICATE KEY UPDATE · AS new",
                   "cards": [
                     "Upsert: insert atau update / ON DUPLICATE KEY UPDATE ★",
                     "Upsert: insert atau update / Alias AS new ★"
@@ -59,7 +66,7 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
                 },
                 {
                   "label": "Cara lama dengan VALUES()",
-                  "hint": "Masih jalan, tapi sudah deprecated",
+                  "hint": "ON DUPLICATE KEY UPDATE + VALUES()",
                   "cards": [
                     "Upsert: insert atau update / VALUES() cara lama"
                   ]
@@ -68,12 +75,14 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
             },
             {
               "label": "Dilewati saja, tanpa error",
+              "hint": "INSERT IGNORE",
               "cards": [
                 "Upsert: insert atau update / INSERT IGNORE"
               ]
             },
             {
               "label": "Dihapus lalu diganti baris baru",
+              "hint": "REPLACE INTO",
               "cards": [
                 "Upsert: insert atau update / REPLACE"
               ]
@@ -84,39 +93,45 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
     },
     {
       "label": "Mengubah atau menghapus data",
+      "hint": "UPDATE · DELETE · TRUNCATE",
       "q": "Mau melakukan apa?",
       "options": [
         {
           "label": "Mengubah data",
+          "hint": "UPDATE · CASE · JOIN · LIMIT",
           "q": "Mengubahnya bagaimana?",
           "options": [
             {
               "label": "Satu baris lewat key (id)",
+              "hint": "UPDATE ... SET ... WHERE id = ?",
               "cards": [
                 "Mengubah data (UPDATE) / Berdasarkan key ★"
               ]
             },
             {
               "label": "Hanya kalau kondisinya cocok, aman dari bentrok",
-              "hint": "Contoh: kurangi stok",
+              "hint": "UPDATE ... SET qty = qty - n WHERE qty >= n",
               "cards": [
                 "Mengubah data (UPDATE) / Update bersyarat (atomik) ★"
               ]
             },
             {
               "label": "Nilai berbeda untuk tiap baris dalam satu query",
+              "hint": "UPDATE ... SET x = CASE id WHEN ... END",
               "cards": [
                 "Mengubah data (UPDATE) / CASE untuk nilai berbeda"
               ]
             },
             {
               "label": "Nilainya diambil dari tabel lain",
+              "hint": "UPDATE ... JOIN ... SET",
               "cards": [
                 "Mengubah data (UPDATE) / UPDATE dengan JOIN"
               ]
             },
             {
               "label": "Hanya beberapa baris pertama menurut urutan",
+              "hint": "UPDATE ... ORDER BY ... LIMIT",
               "cards": [
                 "Mengubah data (UPDATE) / ORDER BY ... LIMIT"
               ]
@@ -125,28 +140,33 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
         },
         {
           "label": "Menghapus data",
+          "hint": "DELETE · JOIN · LIMIT · TRUNCATE",
           "q": "Menghapusnya bagaimana?",
           "options": [
             {
               "label": "Satu baris lewat key (id)",
+              "hint": "DELETE FROM ... WHERE id = ?",
               "cards": [
                 "Menghapus data (DELETE) / Berdasarkan key ★"
               ]
             },
             {
               "label": "Berdasarkan data di tabel lain",
+              "hint": "DELETE t FROM t JOIN ...",
               "cards": [
                 "Menghapus data (DELETE) / DELETE dengan JOIN"
               ]
             },
             {
               "label": "Jutaan baris, sedikit demi sedikit",
+              "hint": "DELETE ... ORDER BY ... LIMIT",
               "cards": [
                 "Menghapus data (DELETE) / Bertahap dengan LIMIT ★"
               ]
             },
             {
               "label": "Mengosongkan seluruh tabel",
+              "hint": "TRUNCATE TABLE · DELETE FROM",
               "cards": [
                 "Menghapus data (DELETE) / TRUNCATE vs DELETE semua"
               ]
@@ -157,33 +177,38 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
     },
     {
       "label": "Mencari dan memfilter data",
+      "hint": "LIKE · REGEXP · IS NULL · EXISTS · BETWEEN",
       "q": "Memfilter berdasarkan apa?",
       "options": [
         {
           "label": "Teks",
+          "hint": "LIKE · REGEXP · MATCH ... AGAINST",
           "q": "Mencari teksnya bagaimana?",
           "options": [
             {
               "label": "Diawali kata tertentu",
+              "hint": "LIKE 'kata%'",
               "cards": [
                 "Mencari teks / LIKE awalan ★"
               ]
             },
             {
               "label": "Mengandung kata tertentu di mana saja",
+              "hint": "LIKE '%kata%'",
               "cards": [
                 "Mencari teks / LIKE mengandung"
               ]
             },
             {
               "label": "Cocok dengan pola tertentu",
-              "hint": "Regex",
+              "hint": "REGEXP",
               "cards": [
                 "Mencari teks / REGEXP"
               ]
             },
             {
               "label": "Mencari kata di teks panjang, seperti search engine",
+              "hint": "MATCH(kolom) AGAINST('kata')",
               "cards": [
                 "Mencari teks / FULLTEXT (MATCH ... AGAINST)"
               ]
@@ -192,28 +217,33 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
         },
         {
           "label": "Nilai kosong (NULL)",
+          "hint": "IS NULL · <=> · IFNULL · COALESCE",
           "q": "Mau melakukan apa?",
           "options": [
             {
               "label": "Mengecek apakah kolom kosong",
+              "hint": "IS NULL · IS NOT NULL",
               "cards": [
                 "Menangani NULL / IS NULL / IS NOT NULL ★"
               ]
             },
             {
               "label": "Mencari yang tidak sama dengan nilai, termasuk yang NULL",
+              "hint": "<> · IS NULL · OR",
               "cards": [
                 "Menangani NULL / Tidak sama, termasuk NULL"
               ]
             },
             {
               "label": "Membandingkan dua nilai yang bisa NULL",
+              "hint": "<=>",
               "cards": [
                 "Menangani NULL / Operator <=> (NULL-safe)"
               ]
             },
             {
               "label": "Mengganti NULL dengan nilai default",
+              "hint": "IFNULL · COALESCE",
               "cards": [
                 "Menangani NULL / IFNULL / COALESCE ★"
               ]
@@ -222,32 +252,38 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
         },
         {
           "label": "Tanggal dan waktu",
+          "hint": ">= · < · DATE() · BETWEEN · DATE_FORMAT",
           "q": "Mau memfilter atau merekap?",
           "options": [
             {
               "label": "Memfilter",
+              "hint": ">= · < · DATE() · BETWEEN · INTERVAL",
               "q": "Memfilternya bagaimana?",
               "options": [
                 {
                   "label": "Rentang tanggal yang aman dan cepat",
+                  "hint": ">= AND <",
                   "cards": [
                     "Filter dan rekap tanggal / Rentang >= dan < ★"
                   ]
                 },
                 {
                   "label": "Satu tanggal tertentu",
+                  "hint": "DATE(kolom) = '...'",
                   "cards": [
                     "Filter dan rekap tanggal / DATE(kolom) = tanggal"
                   ]
                 },
                 {
                   "label": "Rentang dengan BETWEEN",
+                  "hint": "BETWEEN ... AND ...",
                   "cards": [
                     "Filter dan rekap tanggal / BETWEEN (jebakan jam)"
                   ]
                 },
                 {
                   "label": "N hari terakhir",
+                  "hint": "- INTERVAL N DAY",
                   "cards": [
                     "Filter dan rekap tanggal / INTERVAL (N hari terakhir)"
                   ]
@@ -256,6 +292,7 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
             },
             {
               "label": "Merekap per bulan",
+              "hint": "DATE_FORMAT + GROUP BY",
               "cards": [
                 "Filter dan rekap tanggal / Rekap per bulan (DATE_FORMAT)"
               ]
@@ -264,10 +301,12 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
         },
         {
           "label": "Data di tabel lain",
+          "hint": "EXISTS · IN · JOIN · LEFT JOIN ... IS NULL",
           "q": "Datanya yang bagaimana?",
           "options": [
             {
               "label": "Yang punya pasangan di tabel lain",
+              "hint": "EXISTS · IN · JOIN",
               "cards": [
                 "Filter berdasarkan tabel lain / EXISTS ★",
                 "Filter berdasarkan tabel lain / IN (subquery)",
@@ -276,6 +315,7 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
             },
             {
               "label": "Yang tidak punya pasangan di tabel lain",
+              "hint": "NOT EXISTS · LEFT JOIN ... IS NULL · NOT IN",
               "cards": [
                 "Filter berdasarkan tabel lain / NOT EXISTS ★",
                 "Filter berdasarkan tabel lain / LEFT JOIN ... IS NULL",
@@ -286,28 +326,33 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
         },
         {
           "label": "Isi kolom JSON",
+          "hint": "-> · ->> · JSON_EXTRACT · JSON_CONTAINS",
           "q": "Mau melakukan apa?",
           "options": [
             {
               "label": "Mengambil nilai sebagai JSON",
+              "hint": "->",
               "cards": [
                 "Membaca JSON / Operator -> (nilai JSON)"
               ]
             },
             {
               "label": "Mengambil nilai sebagai teks biasa",
+              "hint": "->>",
               "cards": [
                 "Membaca JSON / Operator ->> (teks biasa) ★"
               ]
             },
             {
               "label": "Mengambil nilai dengan fungsi lengkap",
+              "hint": "JSON_EXTRACT + JSON_UNQUOTE",
               "cards": [
                 "Membaca JSON / JSON_EXTRACT + JSON_UNQUOTE"
               ]
             },
             {
               "label": "Mengecek apakah array berisi nilai tertentu",
+              "hint": "JSON_CONTAINS",
               "cards": [
                 "Membaca JSON / JSON_CONTAINS (cek isi array)"
               ]
@@ -318,26 +363,31 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
     },
     {
       "label": "Menghitung dan merekap",
+      "hint": "COUNT · GROUP BY · HAVING · WITH ROLLUP",
       "q": "Apa yang dihitung?",
       "options": [
         {
           "label": "Jumlah baris atau nilai",
+          "hint": "COUNT(*) · COUNT(kolom) · COUNT(DISTINCT)",
           "q": "Yang dihitung yang mana?",
           "options": [
             {
               "label": "Semua baris",
+              "hint": "COUNT(*)",
               "cards": [
                 "Menghitung dan merekap (agregasi) / COUNT(*) ★"
               ]
             },
             {
               "label": "Hanya baris yang kolomnya terisi",
+              "hint": "COUNT(kolom)",
               "cards": [
                 "Menghitung dan merekap (agregasi) / COUNT(kolom)"
               ]
             },
             {
               "label": "Nilai yang berbeda (tanpa duplikat)",
+              "hint": "COUNT(DISTINCT kolom)",
               "cards": [
                 "Menghitung dan merekap (agregasi) / COUNT(DISTINCT kolom)"
               ]
@@ -346,16 +396,19 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
         },
         {
           "label": "Rekap per kelompok",
+          "hint": "GROUP BY · HAVING · SUM(CASE) · WITH ROLLUP",
           "q": "Rekapnya seperti apa?",
           "options": [
             {
               "label": "Jumlah per kelompok, lalu saring hasilnya",
+              "hint": "GROUP BY + HAVING",
               "cards": [
                 "Menghitung dan merekap (agregasi) / GROUP BY + HAVING ★"
               ]
             },
             {
               "label": "Beberapa angka bersyarat dalam satu query",
+              "hint": "SUM(CASE WHEN ...) · SUM(kondisi)",
               "cards": [
                 "Menghitung dan merekap (agregasi) / SUM(CASE WHEN ...) ★",
                 "Menghitung dan merekap (agregasi) / SUM(kondisi) khas MySQL"
@@ -363,6 +416,7 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
             },
             {
               "label": "Ditambah baris total keseluruhan",
+              "hint": "GROUP BY ... WITH ROLLUP",
               "cards": [
                 "Menghitung dan merekap (agregasi) / WITH ROLLUP"
               ]
@@ -371,11 +425,12 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
         },
         {
           "label": "Baris teratas per kelompok",
+          "hint": "ROW_NUMBER · PARTITION BY · subquery · JOIN",
           "q": "Mau cara yang mana?",
           "options": [
             {
               "label": "Cara modern dan mudah dibaca",
-              "hint": "Window function",
+              "hint": "ROW_NUMBER() OVER (PARTITION BY ...) + WITH",
               "cards": [
                 "Top-N per kelompok / ROW_NUMBER + CTE ★",
                 "Top-N per kelompok / ROW_NUMBER + derived table"
@@ -383,6 +438,7 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
             },
             {
               "label": "Cara tanpa window function",
+              "hint": "Subquery berkorelasi · JOIN ... MAX",
               "cards": [
                 "Top-N per kelompok / Subquery berkorelasi",
                 "Top-N per kelompok / JOIN ke MAX per kelompok"
@@ -394,10 +450,12 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
     },
     {
       "label": "Merangkai teks",
+      "hint": "CONCAT · CONCAT_WS · GROUP_CONCAT",
       "q": "Teksnya mau dirangkai bagaimana?",
       "options": [
         {
           "label": "Menyambung beberapa kolom",
+          "hint": "CONCAT · CONCAT_WS",
           "cards": [
             "Menggabung teks / CONCAT",
             "Menggabung teks / CONCAT_WS ★"
@@ -405,6 +463,7 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
         },
         {
           "label": "Menggabung banyak baris jadi satu teks",
+          "hint": "GROUP_CONCAT",
           "cards": [
             "Menggabung teks / GROUP_CONCAT"
           ]
@@ -413,23 +472,26 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
     },
     {
       "label": "Membagi hasil per halaman",
+      "hint": "LIMIT ... OFFSET · WHERE id > ?",
       "q": "Datanya sebesar apa?",
       "options": [
         {
           "label": "Kecil, atau perlu lompat ke halaman tertentu",
+          "hint": "LIMIT ... OFFSET",
           "cards": [
             "Pagination / LIMIT ... OFFSET"
           ]
         },
         {
           "label": "Besar, urut berdasarkan id",
-          "hint": "Infinite scroll",
+          "hint": "WHERE id > ? ORDER BY id LIMIT",
           "cards": [
             "Pagination / Keyset berdasarkan id ★"
           ]
         },
         {
           "label": "Besar, urut terbaru dulu",
+          "hint": "WHERE a < ? OR (a = ? AND id < ?)",
           "cards": [
             "Pagination / Keyset dua kolom (terbaru dulu)"
           ]
@@ -438,28 +500,33 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
     },
     {
       "label": "Mengunci baris",
+      "hint": "FOR UPDATE · FOR SHARE · NOWAIT · SKIP LOCKED",
       "q": "Mengunci untuk apa?",
       "options": [
         {
           "label": "Membaca lalu mengubah, tanpa bentrok",
+          "hint": "FOR UPDATE + START TRANSACTION",
           "cards": [
             "Mengunci baris (lock) / FOR UPDATE ★"
           ]
         },
         {
           "label": "Membaca sambil mencegah data diubah orang lain",
+          "hint": "FOR SHARE",
           "cards": [
             "Mengunci baris (lock) / FOR SHARE"
           ]
         },
         {
           "label": "Tidak mau menunggu, langsung gagal kalau terkunci",
+          "hint": "FOR UPDATE NOWAIT",
           "cards": [
             "Mengunci baris (lock) / FOR UPDATE NOWAIT"
           ]
         },
         {
           "label": "Antrean job, lewati baris yang sedang dikunci",
+          "hint": "FOR UPDATE SKIP LOCKED",
           "cards": [
             "Mengunci baris (lock) / FOR UPDATE SKIP LOCKED"
           ]
@@ -468,22 +535,26 @@ Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di 
     },
     {
       "label": "Mempercepat query",
+      "hint": "CREATE INDEX · EXPLAIN",
       "q": "Masalahnya apa?",
       "options": [
         {
           "label": "Filter dan urutan memakai beberapa kolom",
+          "hint": "CREATE INDEX (a, b)",
           "cards": [
             "Index dan EXPLAIN / Composite index (leftmost prefix) ★"
           ]
         },
         {
           "label": "Query hanya butuh beberapa kolom, ingin tanpa membaca tabel",
+          "hint": "CREATE INDEX (filter, kolom dibaca)",
           "cards": [
             "Index dan EXPLAIN / Covering index"
           ]
         },
         {
           "label": "Ingin tahu kenapa query lambat",
+          "hint": "EXPLAIN",
           "cards": [
             "Index dan EXPLAIN / EXPLAIN ★"
           ]

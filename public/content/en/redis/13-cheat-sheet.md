@@ -8,34 +8,40 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
   "options": [
     {
       "label": "Connecting to Redis and reading results",
+      "hint": "NewClient · ParseURL · Result · Val",
       "q": "Which one?",
       "options": [
         {
           "label": "Create a client from host, password and options",
+          "hint": "redis.NewClient + redis.Options",
           "cards": [
             "Creating the client and reading results / Options directly ★"
           ]
         },
         {
           "label": "Create a client from one URL",
+          "hint": "ParseURL + NewClient",
           "cards": [
             "Creating the client and reading results / From a URL"
           ]
         },
         {
           "label": "Read both value and error of a command",
+          "hint": "Result",
           "cards": [
             "Creating the client and reading results / Result: value and error ★"
           ]
         },
         {
           "label": "I only need the value",
+          "hint": "Val",
           "cards": [
             "Creating the client and reading results / Val: value only"
           ]
         },
         {
           "label": "I only want to know if it worked",
+          "hint": "Err",
           "cards": [
             "Creating the client and reading results / Err: error only"
           ]
@@ -44,44 +50,52 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
     },
     {
       "label": "Storing and reading values",
+      "hint": "Set · Get · SetNX · MGet",
       "q": "Store or read?",
       "options": [
         {
           "label": "Storing a value",
+          "hint": "Set · SetNX · SetXX · SetArgs",
           "q": "What rules apply?",
           "options": [
             {
               "label": "Plain store, no time limit",
+              "hint": "Set(..., 0)",
               "cards": [
                 "Storing Strings (Set) / Without TTL"
               ]
             },
             {
               "label": "Expires by itself after a while",
+              "hint": "Set(..., ttl)",
               "cards": [
                 "Storing Strings (Set) / With TTL ★"
               ]
             },
             {
               "label": "Only if the key is missing, such as a lock",
+              "hint": "SetNX",
               "cards": [
                 "Storing Strings (Set) / Only if missing (SetNX) ★"
               ]
             },
             {
               "label": "Only if the key already exists",
+              "hint": "SetXX",
               "cards": [
                 "Storing Strings (Set) / Only if it exists (SetXX)"
               ]
             },
             {
               "label": "Replace the value but keep the remaining time",
+              "hint": "Set + redis.KeepTTL",
               "cards": [
                 "Storing Strings (Set) / Replace the value, keep the TTL (KeepTTL)"
               ]
             },
             {
               "label": "Several rules combined",
+              "hint": "SetArgs",
               "cards": [
                 "Storing Strings (Set) / All options at once (SetArgs)"
               ]
@@ -90,34 +104,40 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
         },
         {
           "label": "Reading a value",
+          "hint": "Get · GetDel · GetEx · MGet",
           "q": "How should it be read?",
           "options": [
             {
               "label": "One key, checking for a missing one",
+              "hint": "Get + redis.Nil",
               "cards": [
                 "Reading Strings (Get) / Get + check redis.Nil ★"
               ]
             },
             {
               "label": "One key, straight as a number",
+              "hint": "Get + Int",
               "cards": [
                 "Reading Strings (Get) / Straight to a number"
               ]
             },
             {
               "label": "Read it and delete it at once",
+              "hint": "GetDel",
               "cards": [
                 "Reading Strings (Get) / Read then delete (GetDel)"
               ]
             },
             {
               "label": "Read it and refresh its expiry",
+              "hint": "GetEx",
               "cards": [
                 "Reading Strings (Get) / Read and set the TTL (GetEx)"
               ]
             },
             {
               "label": "Many keys in one command",
+              "hint": "MGet",
               "cards": [
                 "Reading Strings (Get) / Many keys at once (MGet)"
               ]
@@ -128,28 +148,33 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
     },
     {
       "label": "Counting (counters)",
+      "hint": "Incr · IncrBy · DecrBy · IncrByFloat",
       "q": "What do you count?",
       "options": [
         {
           "label": "Add 1, such as a visit count",
+          "hint": "Incr",
           "cards": [
             "Counters / Add 1 (Incr) ★"
           ]
         },
         {
           "label": "Add or subtract a given number",
+          "hint": "IncrBy · DecrBy",
           "cards": [
             "Counters / Add or subtract n"
           ]
         },
         {
           "label": "Decimal numbers",
+          "hint": "IncrByFloat",
           "cards": [
             "Counters / Decimal numbers (IncrByFloat)"
           ]
         },
         {
           "label": "Limit requests per user in a time window",
+          "hint": "TxPipelined + Incr + ExpireNX",
           "cards": [
             "Counters / Counter per period (rate limit) ★"
           ]
@@ -158,26 +183,31 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
     },
     {
       "label": "Key lifetime, deleting and finding",
+      "hint": "Expire · Del · Scan · Keys",
       "q": "What do you want to do with keys?",
       "options": [
         {
           "label": "Managing a key lifetime",
+          "hint": "Expire · TTL · Persist",
           "q": "What about the time?",
           "options": [
             {
               "label": "Set an expiry time",
+              "hint": "Expire",
               "cards": [
                 "TTL and deleting keys / Set a TTL (Expire) ★"
               ]
             },
             {
               "label": "See the time left",
+              "hint": "TTL",
               "cards": [
                 "TTL and deleting keys / Check remaining time (TTL)"
               ]
             },
             {
               "label": "Remove it so the key lasts forever",
+              "hint": "Persist",
               "cards": [
                 "TTL and deleting keys / Remove the TTL (Persist)"
               ]
@@ -186,22 +216,26 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
         },
         {
           "label": "Deleting or checking keys",
+          "hint": "Del · Unlink · Exists",
           "q": "What do you want?",
           "options": [
             {
               "label": "Delete a key",
+              "hint": "Del",
               "cards": [
                 "TTL and deleting keys / Delete (Del) ★"
               ]
             },
             {
               "label": "Delete a big key without stalling Redis",
+              "hint": "Unlink",
               "cards": [
                 "TTL and deleting keys / Delete without blocking Redis (Unlink)"
               ]
             },
             {
               "label": "Check whether a key exists",
+              "hint": "Exists",
               "cards": [
                 "TTL and deleting keys / Check existence (Exists)"
               ]
@@ -210,22 +244,26 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
         },
         {
           "label": "Finding keys by pattern",
+          "hint": "Keys · Scan · ScanIterator",
           "q": "How many keys are there?",
           "options": [
             {
               "label": "Few, just for learning or debugging",
+              "hint": "Keys",
               "cards": [
                 "Finding keys / Keys"
               ]
             },
             {
               "label": "Many, I handle the cursor myself",
+              "hint": "Scan(cursor, pattern, count)",
               "cards": [
                 "Finding keys / Scan with a cursor ★"
               ]
             },
             {
               "label": "Many, I want a simple loop",
+              "hint": "Scan + Iterator",
               "cards": [
                 "Finding keys / ScanIterator ★"
               ]
@@ -236,46 +274,54 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
     },
     {
       "label": "Storing an object with many fields (Hash)",
+      "hint": "HSet · HGet · HGetAll · HIncrBy",
       "q": "What do you want to do?",
       "options": [
         {
           "label": "Save from field and value pairs",
+          "hint": "HSet(key, field, value)",
           "cards": [
             "Hash / Field, value pairs"
           ]
         },
         {
           "label": "Save from a map",
+          "hint": "HSet(map)",
           "cards": [
             "Hash / From a map"
           ]
         },
         {
           "label": "Save from a struct",
+          "hint": "HSet(struct)",
           "cards": [
             "Hash / From a struct ★"
           ]
         },
         {
           "label": "Read one field",
+          "hint": "HGet",
           "cards": [
             "Hash / One field (HGet)"
           ]
         },
         {
           "label": "Read all fields",
+          "hint": "HGetAll",
           "cards": [
             "Hash / All fields (HGetAll)"
           ]
         },
         {
           "label": "Read straight into a struct",
+          "hint": "HGetAll + Scan",
           "cards": [
             "Hash / Straight into a struct (Scan) ★"
           ]
         },
         {
           "label": "Add to a numeric field",
+          "hint": "HIncrBy",
           "cards": [
             "Hash / Add to a field's number (HIncrBy)"
           ]
@@ -284,34 +330,40 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
     },
     {
       "label": "Queues and lists (List)",
+      "hint": "RPush · LPop · BLPop · LMove",
       "q": "What is it for?",
       "options": [
         {
           "label": "A normal queue, first in first out",
+          "hint": "RPush + LPop",
           "cards": [
             "List (queues) / Queue: RPush + LPop ★"
           ]
         },
         {
           "label": "A stack, last in first out",
+          "hint": "RPush + RPop",
           "cards": [
             "List (queues) / Stack: RPush + RPop"
           ]
         },
         {
           "label": "A worker waiting for new jobs",
+          "hint": "BLPop",
           "cards": [
             "List (queues) / Worker waiting for jobs (BLPop) ★"
           ]
         },
         {
           "label": "Keeping only the latest N items",
+          "hint": "LPush + LTrim",
           "cards": [
             "List (queues) / Keep the latest N: LPush + LTrim"
           ]
         },
         {
           "label": "A queue whose jobs survive a crashed worker",
+          "hint": "LMove + LRem",
           "cards": [
             "List (queues) / A queue that does not lose jobs (LMove)"
           ]
@@ -320,52 +372,61 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
     },
     {
       "label": "Unique items and rankings (Set, Sorted Set)",
+      "hint": "SAdd · SIsMember · ZAdd · ZIncrBy",
       "q": "What do you want to do?",
       "options": [
         {
           "label": "Keep a list of unique items",
+          "hint": "SAdd",
           "cards": [
             "Set and Sorted Set / Add to a Set (SAdd)"
           ]
         },
         {
           "label": "Check whether something is in the list",
+          "hint": "SIsMember",
           "cards": [
             "Set and Sorted Set / Check a member (SIsMember) ★"
           ]
         },
         {
           "label": "See the whole unique list",
+          "hint": "SMembers",
           "cards": [
             "Set and Sorted Set / All members (SMembers)"
           ]
         },
         {
           "label": "Build a leaderboard or ranking",
+          "hint": "ZAdd + redis.Z",
           "cards": [
             "Set and Sorted Set / Add to a Sorted Set (ZAdd) ★"
           ]
         },
         {
           "label": "Add to an existing score",
+          "hint": "ZIncrBy",
           "cards": [
             "Set and Sorted Set / Add to the score (ZIncrBy) ★"
           ]
         },
         {
           "label": "Only store a score if it is higher",
+          "hint": "ZAddGT",
           "cards": [
             "Set and Sorted Set / Keep the highest score (ZAddGT)"
           ]
         },
         {
           "label": "See the top N",
+          "hint": "ZRevRangeWithScores",
           "cards": [
             "Set and Sorted Set / Top N (ZRevRangeWithScores) ★"
           ]
         },
         {
           "label": "See one member rank",
+          "hint": "ZRevRank",
           "cards": [
             "Set and Sorted Set / Rank of one member (ZRevRank)"
           ]
@@ -374,20 +435,24 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
     },
     {
       "label": "Running many commands together",
+      "hint": "Pipelined · TxPipelined · Watch",
       "q": "What is the goal?",
       "options": [
         {
           "label": "Faster, fewer round trips to Redis",
+          "hint": "Pipelined · Pipeline + Exec",
           "q": "How do you want to write it?",
           "options": [
             {
               "label": "With a callback, the shortest",
+              "hint": "Pipelined",
               "cards": [
                 "Pipeline and transaction / Pipelined ★"
               ]
             },
             {
               "label": "Build the pipeline myself and call Exec",
+              "hint": "Pipeline + Exec",
               "cards": [
                 "Pipeline and transaction / Manual pipeline + Exec"
               ]
@@ -396,12 +461,14 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
         },
         {
           "label": "All commands run together without interruption",
+          "hint": "TxPipelined · MULTI/EXEC",
           "cards": [
             "Pipeline and transaction / TxPipelined (MULTI/EXEC)"
           ]
         },
         {
           "label": "Check a value first, then write if nobody changed it",
+          "hint": "Watch + TxPipelined",
           "cards": [
             "Pipeline and transaction / Watch: check first, then write ★"
           ]
@@ -410,20 +477,24 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
     },
     {
       "label": "Sending messages and jobs (Pub/Sub, Stream)",
+      "hint": "Publish · Subscribe · XAdd · XReadGroup",
       "q": "What kind of messages?",
       "options": [
         {
           "label": "Live messages, not stored",
+          "hint": "Publish · Subscribe",
           "q": "As which side?",
           "options": [
             {
               "label": "The sender",
+              "hint": "Publish",
               "cards": [
                 "Pub/Sub and Stream / Publish"
               ]
             },
             {
               "label": "The receiver",
+              "hint": "Subscribe + Channel()",
               "cards": [
                 "Pub/Sub and Stream / Subscribe + Channel() ★"
               ]
@@ -432,28 +503,33 @@ Every result on this page was run with go-redis v9.24 against Redis 7.0.
         },
         {
           "label": "Jobs that are stored and must not be lost",
+          "hint": "XAdd · XReadGroup · XAck",
           "q": "What do you want to do?",
           "options": [
             {
               "label": "Send a job",
+              "hint": "XAdd",
               "cards": [
                 "Pub/Sub and Stream / Send a job to a Stream (XAdd) ★"
               ]
             },
             {
               "label": "Read jobs together with other workers without duplicates",
+              "hint": "XReadGroup",
               "cards": [
                 "Pub/Sub and Stream / Read as a consumer group (XReadGroup) ★"
               ]
             },
             {
               "label": "Report that a job is done",
+              "hint": "XAck",
               "cards": [
                 "Pub/Sub and Stream / Acknowledge completion (XAck)"
               ]
             },
             {
               "label": "Read every message there is",
+              "hint": "XRead",
               "cards": [
                 "Pub/Sub and Stream / Read every message (XRead)"
               ]

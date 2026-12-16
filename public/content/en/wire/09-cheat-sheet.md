@@ -8,45 +8,47 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
   "options": [
     {
       "label": "Writing a constructor (provider)",
+      "hint": "func New... · (T, func(), error)",
       "q": "What does the constructor do?",
       "options": [
         {
           "label": "Never fails and opens no connection",
-          "hint": "service, handler, repository",
+          "hint": "func NewX(dep) *X",
           "cards": [
             "Provider shapes / Plain ★"
           ]
         },
         {
           "label": "Can fail, but needs no closing",
-          "hint": "read config, parse a URL",
+          "hint": "(T, error)",
           "cards": [
             "Provider shapes / Can fail (T, error) ★"
           ]
         },
         {
           "label": "Cannot fail, but must be closed",
-          "hint": "Redis client",
+          "hint": "(T, func())",
           "cards": [
             "Provider shapes / With cleanup (T, func())"
           ]
         },
         {
           "label": "Can fail and must be closed",
-          "hint": "database, broker, file",
+          "hint": "(T, func(), error)",
           "cards": [
             "Provider shapes / Fail + cleanup (T, func(), error) ★"
           ]
         },
         {
           "label": "Just crash on failure",
-          "hint": "small script or test",
+          "hint": "panic(err)",
           "cards": [
             "Provider shapes / Panic on failure"
           ]
         },
         {
           "label": "Compare all provider shapes",
+          "hint": "(T, error) · (T, func()) · panic",
           "cards": [
             "Provider shapes / Plain ★",
             "Provider shapes / Can fail (T, error) ★",
@@ -59,11 +61,12 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
     },
     {
       "label": "Writing the connecting function (injector)",
+      "hint": "wire.Build · return nil · (T, func(), error)",
       "q": "What does the injector need?",
       "options": [
         {
           "label": "Simple, no errors",
-          "hint": "two ways to write the body",
+          "hint": "wire.Build · return nil · panic(wire.Build)",
           "cards": [
             "Injector shapes / Return a zero value ★",
             "Injector shapes / panic(wire.Build(...))"
@@ -71,20 +74,21 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
         },
         {
           "label": "Some provider can fail",
+          "hint": "(T, error) + wire.Build",
           "cards": [
             "Injector shapes / (T, error)"
           ]
         },
         {
           "label": "Some connection must be closed",
-          "hint": "the main app injector shape",
+          "hint": "(T, func(), error) + wire.Build",
           "cards": [
             "Injector shapes / (T, func(), error) ★"
           ]
         },
         {
           "label": "Needs a context or outside values",
-          "hint": "ctx, config, flags",
+          "hint": "ctx context.Context + wire.Build",
           "cards": [
             "Injector shapes / With context & parameters"
           ]
@@ -93,30 +97,33 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
     },
     {
       "label": "Organizing many providers",
+      "hint": "wire.NewSet · wire.Build",
       "q": "How do you want to organize them?",
       "options": [
         {
           "label": "Small app, list everything in one place",
+          "hint": "wire.Build",
           "cards": [
             "Grouping providers / Directly in wire.Build"
           ]
         },
         {
           "label": "Grouped by layer (repository, service, handler)",
+          "hint": "wire.NewSet · RepositorySet · ServiceSet",
           "cards": [
             "Grouping providers / One set per layer"
           ]
         },
         {
           "label": "Grouped by feature",
-          "hint": "the recommended way",
+          "hint": "wire.NewSet · UserSet",
           "cards": [
             "Grouping providers / One set per feature ★"
           ]
         },
         {
           "label": "Many injectors share the same base",
-          "hint": "sets inside sets",
+          "hint": "wire.NewSet(InfraSet, UserSet)",
           "cards": [
             "Grouping providers / Sets inside sets"
           ]
@@ -125,30 +132,33 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
     },
     {
       "label": "Using interfaces",
+      "hint": "wire.Bind · new(Interface) · new(*Impl)",
       "q": "Which situation is it?",
       "options": [
         {
           "label": "Bind an interface to its struct",
-          "hint": "the standard way",
+          "hint": "wire.Bind(new(I), new(*Impl))",
           "cards": [
             "Interfaces / wire.Bind ★"
           ]
         },
         {
           "label": "The struct must stay private to the package",
+          "hint": "func NewX() Interface",
           "cards": [
             "Interfaces / Provider returns the interface"
           ]
         },
         {
           "label": "One struct used as two interfaces",
-          "hint": "read and write interfaces",
+          "hint": "wire.Bind · new(*Impl)",
           "cards": [
             "Interfaces / One struct, two interfaces"
           ]
         },
         {
           "label": "Accept a standard library interface (e.g. http.Handler)",
+          "hint": "wire.Bind · http.Handler",
           "cards": [
             "Interfaces / Standard library interface"
           ]
@@ -157,32 +167,38 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
     },
     {
       "label": "Filling a struct",
+      "hint": "wire.Struct · \"*\" · wire:\"-\"",
       "q": "Does the struct have logic when created?",
       "options": [
         {
           "label": "Yes, validation, defaults or private fields",
+          "hint": "func NewX(...) *X",
           "cards": [
             "Structs without a constructor / Plain constructor"
           ]
         },
         {
           "label": "No, Wire may fill the fields directly",
+          "hint": "wire.Struct · \"*\" · wire:\"-\"",
           "q": "Which fields does Wire fill?",
           "options": [
             {
               "label": "Only some fields that I name",
+              "hint": "wire.Struct(new(T), \"A\", \"B\")",
               "cards": [
                 "Structs without a constructor / wire.Struct with named fields"
               ]
             },
             {
               "label": "All fields, the struct only holds dependencies",
+              "hint": "wire.Struct(new(T), \"*\")",
               "cards": [
                 "Structs without a constructor / wire.Struct \"*\" ★"
               ]
             },
             {
               "label": "Almost all, except internal fields",
+              "hint": "wire.Struct \"*\" + wire:\"-\"",
               "cards": [
                 "Structs without a constructor / \"*\" + wire:\"-\" tag"
               ]
@@ -191,6 +207,7 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
         },
         {
           "label": "The constructor has many parameters (5 or more)",
+          "hint": "Options struct + wire.Struct \"*\"",
           "cards": [
             "Structs without a constructor / Options struct"
           ]
@@ -199,30 +216,33 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
     },
     {
       "label": "Providing fixed values",
+      "hint": "wire.Value · wire.InterfaceValue",
       "q": "Where does the value come from?",
       "options": [
         {
           "label": "A plain constant",
-          "hint": "e.g. a 5 second timeout",
+          "hint": "wire.Value",
           "cards": [
             "Fixed values / wire.Value ★"
           ]
         },
         {
           "label": "Computed from env or a file",
+          "hint": "func NewX() T",
           "cards": [
             "Fixed values / Provider function"
           ]
         },
         {
           "label": "Only known at runtime",
-          "hint": "flags, config read in main",
+          "hint": "parameter injector",
           "cards": [
             "Fixed values / Injector parameter"
           ]
         },
         {
           "label": "A fixed value for an interface (e.g. os.Stdout)",
+          "hint": "wire.InterfaceValue",
           "cards": [
             "Fixed values / wire.InterfaceValue"
           ]
@@ -231,29 +251,31 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
     },
     {
       "label": "Splitting a config or two values of the same type",
+      "hint": "wire.FieldsOf · named type",
       "q": "Which problem is it?",
       "options": [
         {
           "label": "A large config whose parts go to different providers",
+          "hint": "wire.FieldsOf · *Config",
           "q": "How much do you want to take?",
           "options": [
             {
               "label": "Pass the whole config as is",
-              "hint": "for very small apps",
+              "hint": "*Config",
               "cards": [
                 "Parts of a config / The whole *Config"
               ]
             },
             {
               "label": "Take just some fields",
-              "hint": "the standard way",
+              "hint": "wire.FieldsOf",
               "cards": [
                 "Parts of a config / wire.FieldsOf ★"
               ]
             },
             {
               "label": "Fields need processing first",
-              "hint": "e.g. default values",
+              "hint": "func XOf(cfg *Config) T",
               "cards": [
                 "Parts of a config / Small provider per field"
               ]
@@ -262,30 +284,33 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
         },
         {
           "label": "Two values of the same type (two strings, two databases)",
+          "hint": "named type · struct pembungkus",
           "q": "What are the values like?",
           "options": [
             {
               "label": "I want to see the error first",
+              "hint": "host string, port string",
               "cards": [
                 "Same type / Two string parameters (rejected)"
               ]
             },
             {
               "label": "Simple values (string, int, duration)",
+              "hint": "type Host string",
               "cards": [
                 "Same type / Named types ★"
               ]
             },
             {
               "label": "Two connections or clients of the same type",
-              "hint": "primary and replica",
+              "hint": "type PrimaryDB struct{ *sql.DB }",
               "cards": [
                 "Same type / Wrapper structs ★"
               ]
             },
             {
               "label": "Values that always travel together",
-              "hint": "host and port",
+              "hint": "type ServerOptions struct",
               "cards": [
                 "Same type / One options struct"
               ]
@@ -296,33 +321,38 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
     },
     {
       "label": "Running Wire",
+      "hint": "wire · wire check · wire diff",
       "q": "What do you want to do?",
       "options": [
         {
           "label": "Create the first injector file",
-          "hint": "build tag, wire.go",
+          "hint": "//go:build wireinject · wire.Build",
           "cards": [
             "Generate & check / Injector file with a build tag ★"
           ]
         },
         {
           "label": "Generate the wire_gen.go code",
+          "hint": "wire · wire ./... · go generate",
           "q": "How many packages?",
           "options": [
             {
               "label": "Just one package",
+              "hint": "wire",
               "cards": [
                 "Generate & check / wire"
               ]
             },
             {
               "label": "Many packages (server, worker, CLI)",
+              "hint": "wire ./...",
               "cards": [
                 "Generate & check / wire ./..."
               ]
             },
             {
               "label": "Automatically with go generate for the whole project",
+              "hint": "go generate ./...",
               "cards": [
                 "Generate & check / go generate ./... ★"
               ]
@@ -331,16 +361,19 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
         },
         {
           "label": "Checking the graph",
+          "hint": "wire check · wire diff",
           "q": "What is the check for?",
           "options": [
             {
               "label": "Quick check that the graph is still valid",
+              "hint": "wire check ./...",
               "cards": [
                 "Generate & check / wire check ./..."
               ]
             },
             {
               "label": "In CI, fail if wire_gen.go is out of date",
+              "hint": "wire diff ./...",
               "cards": [
                 "Generate & check / wire diff ./... ★"
               ]
@@ -351,23 +384,26 @@ Every `wire_gen.go` snippet and error message on this page is real output from `
     },
     {
       "label": "Testing code",
+      "hint": "NewFake... · wire.Bind · wire.NewSet",
       "q": "What kind of test?",
       "options": [
         {
           "label": "A plain unit test",
-          "hint": "without Wire",
+          "hint": "NewX(NewFakeRepo())",
           "cards": [
             "Testing / Plain unit test without Wire ★"
           ]
         },
         {
           "label": "Integration test of handler and service with fakes",
+          "hint": "Initialize... + wire.Build",
           "cards": [
             "Testing / Test injector with a parameter"
           ]
         },
         {
           "label": "Many tests sharing the same fake graph",
+          "hint": "TestSet · wire.Bind · NewFake...",
           "cards": [
             "Testing / Test set with a different Bind"
           ]

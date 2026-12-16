@@ -8,34 +8,40 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
   "options": [
     {
       "label": "Reading data from the cache",
+      "hint": "Get · Set · Once · redis.Nil",
       "q": "Which one do you want?",
       "options": [
         {
           "label": "Understand the three possible results of a read (found, missing, error)",
+          "hint": "Get · redis.Nil · errors.Is",
           "cards": [
             "Reading from the cache / Three results of Get ★"
           ]
         },
         {
           "label": "Write the cache flow by hand in one or two places",
+          "hint": "Get + Set · json.Unmarshal",
           "cards": [
             "Reading from the cache / Manual cache-aside"
           ]
         },
         {
           "label": "One helper function for many kinds of data",
+          "hint": "GetOrLoad[T] · Get + Set",
           "cards": [
             "Reading from the cache / Read-through: GetOrLoad helper ★"
           ]
         },
         {
           "label": "Use a ready-made library instead of writing the flow",
+          "hint": "cache.Once · cache.Item",
           "cards": [
             "Reading from the cache / go-redis/cache library (Once)"
           ]
         },
         {
           "label": "Keep the app working when Redis is slow or down",
+          "hint": "ReadTimeout · DialTimeout",
           "cards": [
             "Reading from the cache / Short client timeouts ★",
             "Reading from the cache / Fail when Redis errors (don't)"
@@ -45,32 +51,38 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
     },
     {
       "label": "Changing data without leaving the cache stale",
+      "hint": "Del · Set · Incr",
       "q": "What are you sorting out?",
       "options": [
         {
           "label": "Choosing a write pattern",
+          "hint": "Del · Set · TTL",
           "q": "What should the cache do after the data changes?",
           "options": [
             {
               "label": "Just delete it and reload later (the standard way)",
+              "hint": "UPDATE + Del",
               "cards": [
                 "Write patterns / Delete on write ★"
               ]
             },
             {
               "label": "Fill it with the new value right away",
+              "hint": "UPDATE + Set",
               "cards": [
                 "Write patterns / Write-through"
               ]
             },
             {
               "label": "Data is written very often and may lose a little (counters, views)",
+              "hint": "Incr · flush berkala",
               "cards": [
                 "Write patterns / Write-behind"
               ]
             },
             {
               "label": "Leave it alone, it may be late until the TTL ends",
+              "hint": "Set + TTL",
               "cards": [
                 "Write patterns / TTL only (write-around)"
               ]
@@ -79,28 +91,33 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
         },
         {
           "label": "Order of the database and cache steps",
+          "hint": "Del · Set · time.AfterFunc",
           "q": "Which order do you want to see?",
           "options": [
             {
               "label": "The safe order",
+              "hint": "UPDATE lalu Del",
               "cards": [
                 "Write order and races / Database first, then Del ★"
               ]
             },
             {
               "label": "The wrong order, so you can recognise it",
+              "hint": "Del lalu UPDATE",
               "cards": [
                 "Write order and races / Del first, then database (wrong)"
               ]
             },
             {
               "label": "Setting the new value in the cache after the database changes",
+              "hint": "UPDATE lalu Set",
               "cards": [
                 "Write order and races / Set on write (update)"
               ]
             },
             {
               "label": "Data is read often and must not stay stale until the TTL ends",
+              "hint": "Del + time.AfterFunc",
               "cards": [
                 "Write order and races / Delayed double delete"
               ]
@@ -111,28 +128,33 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
     },
     {
       "label": "Naming the keys",
+      "hint": "prefix:v1:id · fmt.Sprintf · sha256",
       "q": "What kind of data is the key for?",
       "options": [
         {
           "label": "Every key, as the basic rule",
+          "hint": "app:v1:entity:id",
           "cards": [
             "Key design / Prefix + version ★"
           ]
         },
         {
           "label": "The result is different for each user",
+          "hint": "user:{id}:...",
           "cards": [
             "Key design / Per-user data ★"
           ]
         },
         {
           "label": "A list with a few parameters (page, sort order)",
+          "hint": "page · size · sort",
           "cards": [
             "Key design / List with parameters"
           ]
         },
         {
           "label": "A search with many free-form filters",
+          "hint": "sha256 · json.Marshal",
           "cards": [
             "Key design / Hash of the filter"
           ]
@@ -141,22 +163,26 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
     },
     {
       "label": "Removing many keys at once",
+      "hint": "Del · Incr · Scan + Unlink",
       "q": "Do you already know the key names?",
       "options": [
         {
           "label": "Yes, just a few known keys",
+          "hint": "Del(key1, key2)",
           "cards": [
             "Invalidating many keys / Del several keys"
           ]
         },
         {
           "label": "No, all lists and search results must count as stale",
+          "hint": "Incr versi + Get versi",
           "cards": [
             "Invalidating many keys / Group version counter ★"
           ]
         },
         {
           "label": "An occasional cleanup by name pattern",
+          "hint": "Scan MATCH · Unlink",
           "cards": [
             "Invalidating many keys / SCAN + UNLINK",
             "Invalidating many keys / KEYS (don't)"
@@ -166,28 +192,33 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
     },
     {
       "label": "Setting how long data lives (TTL)",
+      "hint": "Set + TTL · GetEx · rand",
       "q": "What kind of lifetime do you want?",
       "options": [
         {
           "label": "A simple fixed lifetime",
+          "hint": "Set(key, v, 30*time.Minute)",
           "cards": [
             "TTL / Fixed TTL"
           ]
         },
         {
           "label": "A slightly random lifetime so keys do not expire together",
+          "hint": "Set + rand.Int63n",
           "cards": [
             "TTL / TTL + jitter ★"
           ]
         },
         {
           "label": "Extended every time it is used (sessions)",
+          "hint": "GetEx",
           "cards": [
             "TTL / Sliding (GetEx)"
           ]
         },
         {
           "label": "No lifetime, and why that is dangerous",
+          "hint": "Set(key, v, 0)",
           "cards": [
             "TTL / No TTL (don't)"
           ]
@@ -196,44 +227,52 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
     },
     {
       "label": "Keeping the database from being overwhelmed",
+      "hint": "singleflight · SetNX · Bloom filter",
       "q": "What is the problem?",
       "options": [
         {
           "label": "Many requests ask for the same data when its cache expires",
+          "hint": "singleflight.Do · SetNX",
           "q": "Which protection?",
           "options": [
             {
               "label": "No protection, just to see the problem",
+              "hint": "Get + query DB",
               "cards": [
                 "Stampede / No protection"
               ]
             },
             {
               "label": "Merge identical requests inside one app (the simplest)",
+              "hint": "singleflight.Group · Do",
               "cards": [
                 "Stampede / singleflight ★"
               ]
             },
             {
               "label": "The same, but keeps working if the first request is cancelled",
+              "hint": "singleflight + context.WithoutCancel",
               "cards": [
                 "Stampede / singleflight + WithoutCancel ★"
               ]
             },
             {
               "label": "Only one instance across all servers may load",
+              "hint": "SetNX + Del",
               "cards": [
                 "Stampede / SET NX lock (across instances)"
               ]
             },
             {
               "label": "Reload before it expires, for a few very hot keys",
+              "hint": "TTL · SetNX + go func",
               "cards": [
                 "Stampede / Refresh-ahead"
               ]
             },
             {
               "label": "Reload early for many hot keys",
+              "hint": "XFetch · rand · TTL",
               "cards": [
                 "Stampede / Probabilistic refresh (XFetch)"
               ]
@@ -242,22 +281,26 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
         },
         {
           "label": "Requests keep asking for data that does not exist",
+          "hint": "redis.Nil · Bloom filter",
           "q": "Where do you want to stop them?",
           "options": [
             {
               "label": "Remember the \"not found\" answer for a short time",
+              "hint": "Set + TTL pendek",
               "cards": [
                 "Penetration and avalanche / Cache \"not found\" ★"
               ]
             },
             {
               "label": "Reject IDs whose format is clearly wrong",
+              "hint": "validasi ID",
               "cards": [
                 "Penetration and avalanche / Input validation ★"
               ]
             },
             {
               "label": "A huge number of random IDs",
+              "hint": "Bloom filter",
               "cards": [
                 "Penetration and avalanche / Bloom filter"
               ]
@@ -266,22 +309,26 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
         },
         {
           "label": "Many keys expire together or Redis just restarted",
+          "hint": "Set · jitter · rate.Limiter",
           "q": "How do you want to handle it?",
           "options": [
             {
               "label": "Fill the cache ahead of time after a deploy or restart",
+              "hint": "Set · time.Sleep",
               "cards": [
                 "Penetration and avalanche / Gradual warm-up"
               ]
             },
             {
               "label": "Queue the loads so the database is not flooded",
+              "hint": "chan struct{} · semaphore",
               "cards": [
                 "Penetration and avalanche / Database queue"
               ]
             },
             {
               "label": "Stop keys expiring together with a randomised lifetime",
+              "hint": "Set + rand.Int63n",
               "cards": [
                 "TTL / TTL + jitter ★"
               ]
@@ -292,28 +339,33 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
     },
     {
       "label": "Making the cache faster in app memory",
+      "hint": "local.Get · Publish · Subscribe",
       "q": "What are you sorting out?",
       "options": [
         {
           "label": "Keep a copy in app memory in front of Redis",
+          "hint": "local.Get + rdb.Get · local.Set",
           "cards": [
             "Multi-level cache / L1 memory + L2 Redis ★"
           ]
         },
         {
           "label": "Copies on all instances must be refreshed too",
+          "hint": "Publish · Subscribe",
           "cards": [
             "Multi-level cache / L1 invalidation via Pub/Sub ★"
           ]
         },
         {
           "label": "Use a library that already has a local cache",
+          "hint": "cache.New · LocalCache",
           "cards": [
             "Multi-level cache / go-redis/cache with LocalCache"
           ]
         },
         {
           "label": "One hot key overloads a single Redis node",
+          "hint": "key:{n} · rand",
           "cards": [
             "Multi-level cache / Hot key copies"
           ]
@@ -322,28 +374,33 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
     },
     {
       "label": "Choosing how to store values",
+      "hint": "json.Marshal · HSet · msgpack",
       "q": "What does the data look like?",
       "options": [
         {
           "label": "The default choice for most data",
+          "hint": "json.Marshal · Set · Get",
           "cards": [
             "Value format / JSON in a String ★"
           ]
         },
         {
           "label": "The same response for every user, sent as is",
+          "hint": "Get · c.Send",
           "cards": [
             "Value format / Ready-to-send JSON"
           ]
         },
         {
           "label": "An object whose fields change on their own often",
+          "hint": "HSet · HGetAll · HIncrBy",
           "cards": [
             "Value format / Hash per field"
           ]
         },
         {
           "label": "Very high traffic and the data size must shrink",
+          "hint": "msgpack.Marshal",
           "cards": [
             "Value format / msgpack"
           ]
@@ -352,28 +409,33 @@ Every number on this page was measured with go-redis v9.24 against Redis 7.0. Th
     },
     {
       "label": "Handling a Redis that runs out of memory",
+      "hint": "maxmemory · maxmemory-policy",
       "q": "What is the Redis used for?",
       "options": [
         {
           "label": "Holds important data, an error is better than silent loss",
+          "hint": "noeviction",
           "cards": [
             "Memory and eviction / noeviction (default)"
           ]
         },
         {
           "label": "Cache only, drop what was used longest ago",
+          "hint": "allkeys-lru",
           "cards": [
             "Memory and eviction / allkeys-lru"
           ]
         },
         {
           "label": "Cache only, keep the most popular keys",
+          "hint": "allkeys-lfu",
           "cards": [
             "Memory and eviction / allkeys-lfu ★"
           ]
         },
         {
           "label": "Shared between cache and important data",
+          "hint": "volatile-lru",
           "cards": [
             "Memory and eviction / volatile-lru"
           ]

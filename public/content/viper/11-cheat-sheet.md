@@ -8,22 +8,26 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
   "options": [
     {
       "label": "Menyiapkan Viper",
+      "hint": "viper.New · NewWithOptions",
       "q": "Kamu membuat apa?",
       "options": [
         {
           "label": "Aplikasi sungguhan, terutama yang punya test",
+          "hint": "viper.New()",
           "cards": [
             "Membuat wadah config / Wadah sendiri ★"
           ]
         },
         {
           "label": "Script atau CLI kecil dengan satu main",
+          "hint": "viper.SetConfigFile",
           "cards": [
             "Membuat wadah config / Wadah global"
           ]
         },
         {
           "label": "Butuh pengaturan khusus, misalnya pemisah key",
+          "hint": "NewWithOptions · KeyDelimiter",
           "cards": [
             "Membuat wadah config / Wadah dengan opsi"
           ]
@@ -32,56 +36,66 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
     },
     {
       "label": "Membaca file config",
+      "hint": "SetConfigFile · ReadInConfig · MergeInConfig",
       "q": "Situasinya bagaimana?",
       "options": [
         {
           "label": "Lokasi file sudah pasti",
+          "hint": "SetConfigFile + ReadInConfig",
           "cards": [
             "Membaca file config / Path langsung ★"
           ]
         },
         {
           "label": "File bisa ada di beberapa folder",
+          "hint": "SetConfigName + AddConfigPath",
           "cards": [
             "Membaca file config / Cari di beberapa folder"
           ]
         },
         {
           "label": "File boleh tidak ada",
+          "hint": "ConfigFileNotFoundError",
           "cards": [
             "Membaca file config / File boleh tidak ada"
           ]
         },
         {
           "label": "File tanpa ekstensi atau ekstensinya tidak dikenal",
+          "hint": "SetConfigType",
           "cards": [
             "Membaca file config / Ekstensi tidak dikenal"
           ]
         },
         {
           "label": "Config berasal dari teks atau file embed",
+          "hint": "ReadConfig",
           "cards": [
             "Membaca file config / Dari teks atau embed"
           ]
         },
         {
           "label": "Menggabung dengan config lain",
+          "hint": "MergeInConfig · MergeConfig · MergeConfigMap",
           "q": "Config tambahannya dari mana?",
           "options": [
             {
               "label": "File kedua, misalnya config.local.yaml",
+              "hint": "MergeInConfig",
               "cards": [
                 "Membaca file config / Gabung file kedua ★"
               ]
             },
             {
               "label": "Teks",
+              "hint": "MergeConfig",
               "cards": [
                 "Membaca file config / Gabung dari teks"
               ]
             },
             {
               "label": "Map yang dihitung program",
+              "hint": "MergeConfigMap",
               "cards": [
                 "Membaca file config / Gabung dari map"
               ]
@@ -92,28 +106,33 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
     },
     {
       "label": "Mengambil nilai",
+      "hint": "GetString · GetInt · Sub · IsSet",
       "q": "Nilainya seperti apa?",
       "options": [
         {
           "label": "Satu nilai dengan tipe yang jelas",
+          "hint": "GetString · GetInt · GetBool",
           "cards": [
             "Mengambil nilai / Getter per tipe ★"
           ]
         },
         {
           "label": "Durasi atau ukuran, misalnya timeout",
+          "hint": "GetDuration · GetSizeInBytes",
           "cards": [
             "Mengambil nilai / Durasi dan ukuran"
           ]
         },
         {
           "label": "Daftar nilai",
+          "hint": "GetStringSlice",
           "cards": [
             "Mengambil nilai / Daftar (slice)"
           ]
         },
         {
           "label": "Tipenya tidak pasti",
+          "hint": "v.Get",
           "cards": [
             "Mengambil nilai / Get: tipe bebas"
           ]
@@ -127,12 +146,14 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
         },
         {
           "label": "Mengecek apakah sebuah key ada",
+          "hint": "IsSet · InConfig",
           "cards": [
             "Mengambil nilai / Cek ada atau tidak"
           ]
         },
         {
           "label": "Melihat semua isi config untuk debugging",
+          "hint": "AllKeys · AllSettings · Debug",
           "cards": [
             "Mengambil nilai / Lihat semua isi"
           ]
@@ -141,22 +162,26 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
     },
     {
       "label": "Nilai bawaan dan memaksa nilai",
+      "hint": "SetDefault · Set",
       "q": "Mau yang mana?",
       "options": [
         {
           "label": "Nilai bawaan untuk satu key",
+          "hint": "SetDefault",
           "cards": [
             "Default dan override / Default per key ★"
           ]
         },
         {
           "label": "Nilai bawaan untuk satu blok sekaligus",
+          "hint": "SetDefault + map",
           "cards": [
             "Default dan override / Default satu blok"
           ]
         },
         {
           "label": "Memaksa sebuah nilai, misalnya di test",
+          "hint": "Set",
           "cards": [
             "Default dan override / Set: paksa nilai"
           ]
@@ -165,46 +190,54 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
     },
     {
       "label": "Environment variable dan file .env",
+      "hint": "AutomaticEnv · BindEnv · godotenv.Load",
       "q": "Kebutuhannya apa?",
       "options": [
         {
           "label": "Semua key bisa diisi dari env var",
+          "hint": "SetEnvPrefix + AutomaticEnv",
           "cards": [
             "Environment variable / AutomaticEnv untuk semua key ★"
           ]
         },
         {
           "label": "Hanya key tertentu, dengan nama env otomatis",
+          "hint": "BindEnv(key)",
           "cards": [
             "Environment variable / BindEnv dengan nama otomatis"
           ]
         },
         {
           "label": "Nama env var sendiri, misalnya PORT",
+          "hint": "BindEnv(key, name)",
           "cards": [
             "Environment variable / BindEnv dengan nama sendiri ★"
           ]
         },
         {
           "label": "Satu key bisa datang dari beberapa nama env var",
+          "hint": "BindEnv(key, a, b)",
           "cards": [
             "Environment variable / BindEnv dengan beberapa nama"
           ]
         },
         {
           "label": "Env var yang nilainya kosong",
+          "hint": "AllowEmptyEnv",
           "cards": [
             "Environment variable / Env var kosong"
           ]
         },
         {
           "label": "Membaca file .env sebagai config",
+          "hint": "SetConfigFile(\".env\")",
           "cards": [
             "File .env / Dibaca sebagai file config"
           ]
         },
         {
           "label": "Memuat file .env menjadi env var",
+          "hint": "godotenv.Load + AutomaticEnv",
           "cards": [
             "File .env / Dimuat jadi env var ★"
           ]
@@ -213,40 +246,47 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
     },
     {
       "label": "Memasukkan config ke struct",
+      "hint": "Unmarshal · UnmarshalKey · UnmarshalExact",
       "q": "Kebutuhannya apa?",
       "options": [
         {
           "label": "Memasukkan semua config ke struct",
+          "hint": "Unmarshal",
           "cards": [
             "Unmarshal ke struct / Unmarshal semua ★"
           ]
         },
         {
           "label": "Memastikan env var ikut terbaca",
+          "hint": "SetDefault + Unmarshal",
           "cards": [
             "Unmarshal ke struct / Supaya env var ikut masuk ★"
           ]
         },
         {
           "label": "Hanya satu blok yang dibutuhkan",
+          "hint": "UnmarshalKey",
           "cards": [
             "Unmarshal ke struct / Hanya satu blok"
           ]
         },
         {
           "label": "Menolak key yang salah ketik",
+          "hint": "UnmarshalExact",
           "cards": [
             "Unmarshal ke struct / Tolak key tidak dikenal"
           ]
         },
         {
           "label": "Memakai tag yaml yang sudah ada",
+          "hint": "DecoderConfig.TagName",
           "cards": [
             "Unmarshal ke struct / Pakai tag yaml"
           ]
         },
         {
           "label": "Field bertipe khusus seperti time.Time",
+          "hint": "DecodeHook · ComposeDecodeHookFunc",
           "cards": [
             "Unmarshal ke struct / Decode hook tambahan"
           ]
@@ -255,28 +295,33 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
     },
     {
       "label": "Flag command line",
+      "hint": "BindPFlag · BindPFlags",
       "q": "Flag-nya bagaimana?",
       "options": [
         {
           "label": "Satu flag untuk satu key",
+          "hint": "BindPFlag",
           "cards": [
             "Flag command line / Satu flag ke satu key ★"
           ]
         },
         {
           "label": "Semua flag sekaligus",
+          "hint": "BindPFlags",
           "cards": [
             "Flag command line / Semua flag sekaligus"
           ]
         },
         {
           "label": "Aplikasi memakai Cobra",
+          "hint": "cmd.Flags + BindPFlag",
           "cards": [
             "Flag command line / Bersama Cobra"
           ]
         },
         {
           "label": "Memakai package flag bawaan Go",
+          "hint": "AddGoFlagSet",
           "cards": [
             "Flag command line / Flag bawaan Go"
           ]
@@ -285,40 +330,47 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
     },
     {
       "label": "Menulis dan memantau file config",
+      "hint": "WriteConfig · SafeWriteConfig · WatchConfig",
       "q": "Mau melakukan apa?",
       "options": [
         {
           "label": "Menyimpan perubahan ke file yang sedang dipakai",
+          "hint": "WriteConfig",
           "cards": [
             "Menulis config ke file / Timpa file yang dipakai"
           ]
         },
         {
           "label": "Membuat file awal hanya kalau belum ada",
+          "hint": "SafeWriteConfig",
           "cards": [
             "Menulis config ke file / Tulis hanya kalau belum ada ★"
           ]
         },
         {
           "label": "Menulis ke path lain, misalnya backup",
+          "hint": "WriteConfigAs",
           "cards": [
             "Menulis config ke file / Tulis ke path lain"
           ]
         },
         {
           "label": "Menampilkan config ke io.Writer",
+          "hint": "WriteConfigTo",
           "cards": [
             "Menulis config ke file / Tulis ke io.Writer"
           ]
         },
         {
           "label": "Mencatat bahwa file berubah",
+          "hint": "WatchConfig + OnConfigChange",
           "cards": [
             "Memantau perubahan file / WatchConfig dasar"
           ]
         },
         {
           "label": "Memuat ulang config tanpa restart server",
+          "hint": "OnConfigChange + atomic.Pointer",
           "cards": [
             "Memantau perubahan file / Reload aman ★"
           ]
@@ -327,28 +379,33 @@ Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21
     },
     {
       "label": "Testing",
+      "hint": "ReadConfig · Set · t.Setenv · Reset",
       "q": "Yang mau diuji apa?",
       "options": [
         {
           "label": "Fungsi yang membaca config dari teks",
+          "hint": "SetConfigType + ReadConfig",
           "cards": [
             "Testing / Config dari teks ★"
           ]
         },
         {
           "label": "Test yang butuh satu-dua nilai saja",
+          "hint": "viper.New + Set",
           "cards": [
             "Testing / Paksa nilai dengan Set"
           ]
         },
         {
           "label": "Memastikan env var menimpa nilai file",
+          "hint": "t.Setenv + AutomaticEnv",
           "cards": [
             "Testing / Env var di test ★"
           ]
         },
         {
           "label": "Kode lama yang memakai wadah global",
+          "hint": "viper.Reset",
           "cards": [
             "Testing / Wadah global: Reset"
           ]

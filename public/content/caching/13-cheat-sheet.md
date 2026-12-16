@@ -8,34 +8,40 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
   "options": [
     {
       "label": "Membaca data dari cache",
+      "hint": "Get · Set · Once · redis.Nil",
       "q": "Mau yang mana?",
       "options": [
         {
           "label": "Mengerti tiga kemungkinan hasil membaca (ada, tidak ada, error)",
+          "hint": "Get · redis.Nil · errors.Is",
           "cards": [
             "Membaca dari cache / Tiga hasil Get ★"
           ]
         },
         {
           "label": "Menulis alur cache sendiri di satu atau dua tempat",
+          "hint": "Get + Set · json.Unmarshal",
           "cards": [
             "Membaca dari cache / Cache-aside manual"
           ]
         },
         {
           "label": "Satu fungsi bantu untuk banyak jenis data",
+          "hint": "GetOrLoad[T] · Get + Set",
           "cards": [
             "Membaca dari cache / Read-through: helper GetOrLoad ★"
           ]
         },
         {
           "label": "Pakai library jadi, tanpa menulis alur sendiri",
+          "hint": "cache.Once · cache.Item",
           "cards": [
             "Membaca dari cache / Library go-redis/cache (Once)"
           ]
         },
         {
           "label": "Supaya aplikasi tetap jalan kalau Redis lambat atau mati",
+          "hint": "ReadTimeout · DialTimeout",
           "cards": [
             "Membaca dari cache / Timeout pendek di client ★",
             "Membaca dari cache / Gagal kalau Redis error (jangan)"
@@ -45,32 +51,38 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
     },
     {
       "label": "Mengubah data tanpa membuat cache basi",
+      "hint": "Del · Set · Incr",
       "q": "Mau mengurus apa?",
       "options": [
         {
           "label": "Memilih pola menulis",
+          "hint": "Del · Set · TTL",
           "q": "Cache harus bagaimana setelah data berubah?",
           "options": [
             {
               "label": "Dihapus saja, nanti dimuat lagi (cara standar)",
+              "hint": "UPDATE + Del",
               "cards": [
                 "Pola tulis / Hapus saat tulis ★"
               ]
             },
             {
               "label": "Langsung diisi nilai baru",
+              "hint": "UPDATE + Set",
               "cards": [
                 "Pola tulis / Write-through"
               ]
             },
             {
               "label": "Data sering ditulis dan boleh hilang sedikit (counter, views)",
+              "hint": "Incr · flush berkala",
               "cards": [
                 "Pola tulis / Write-behind"
               ]
             },
             {
               "label": "Dibiarkan, boleh telat sampai TTL habis",
+              "hint": "Set + TTL",
               "cards": [
                 "Pola tulis / Hanya TTL (write-around)"
               ]
@@ -79,28 +91,33 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
         },
         {
           "label": "Urutan langkah database dan cache",
+          "hint": "Del · Set · time.AfterFunc",
           "q": "Urutan mana yang mau dilihat?",
           "options": [
             {
               "label": "Urutan yang aman",
+              "hint": "UPDATE lalu Del",
               "cards": [
                 "Urutan tulis dan race / Database dulu, lalu Del ★"
               ]
             },
             {
               "label": "Urutan yang salah, supaya bisa dikenali",
+              "hint": "Del lalu UPDATE",
               "cards": [
                 "Urutan tulis dan race / Del dulu, lalu database (salah)"
               ]
             },
             {
               "label": "Mengisi cache dengan nilai baru setelah database berubah",
+              "hint": "UPDATE lalu Set",
               "cards": [
                 "Urutan tulis dan race / Set saat tulis (update)"
               ]
             },
             {
               "label": "Data sering dibaca dan tidak boleh basi sampai TTL habis",
+              "hint": "Del + time.AfterFunc",
               "cards": [
                 "Urutan tulis dan race / Delayed double delete"
               ]
@@ -111,28 +128,33 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
     },
     {
       "label": "Membuat nama key",
+      "hint": "prefix:v1:id · fmt.Sprintf · sha256",
       "q": "Key-nya untuk data seperti apa?",
       "options": [
         {
           "label": "Semua key, sebagai aturan dasar",
+          "hint": "app:v1:entity:id",
           "cards": [
             "Desain key / Awalan + versi ★"
           ]
         },
         {
           "label": "Hasilnya berbeda untuk tiap user",
+          "hint": "user:{id}:...",
           "cards": [
             "Desain key / Data per user ★"
           ]
         },
         {
           "label": "Daftar dengan beberapa parameter (halaman, urutan)",
+          "hint": "page · size · sort",
           "cards": [
             "Desain key / Daftar dengan parameter"
           ]
         },
         {
           "label": "Pencarian dengan banyak filter bebas",
+          "hint": "sha256 · json.Marshal",
           "cards": [
             "Desain key / Hash dari filter"
           ]
@@ -141,22 +163,26 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
     },
     {
       "label": "Menghapus banyak key sekaligus",
+      "hint": "Del · Incr · Scan + Unlink",
       "q": "Key-nya sudah diketahui namanya?",
       "options": [
         {
           "label": "Ya, hanya beberapa key yang jelas",
+          "hint": "Del(key1, key2)",
           "cards": [
             "Invalidasi banyak key / Del beberapa key"
           ]
         },
         {
           "label": "Tidak, daftar dan hasil pencarian harus dianggap basi semuanya",
+          "hint": "Incr versi + Get versi",
           "cards": [
             "Invalidasi banyak key / Counter versi grup ★"
           ]
         },
         {
           "label": "Pembersihan sesekali berdasarkan pola nama",
+          "hint": "Scan MATCH · Unlink",
           "cards": [
             "Invalidasi banyak key / SCAN + UNLINK",
             "Invalidasi banyak key / KEYS (jangan)"
@@ -166,28 +192,33 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
     },
     {
       "label": "Mengatur umur data (TTL)",
+      "hint": "Set + TTL · GetEx · rand",
       "q": "Mau umur yang bagaimana?",
       "options": [
         {
           "label": "Umur tetap yang sederhana",
+          "hint": "Set(key, v, 30*time.Minute)",
           "cards": [
             "TTL / TTL tetap"
           ]
         },
         {
           "label": "Umur diacak sedikit supaya key tidak habis bersamaan",
+          "hint": "Set + rand.Int63n",
           "cards": [
             "TTL / TTL + jitter ★"
           ]
         },
         {
           "label": "Diperpanjang setiap kali dipakai (session)",
+          "hint": "GetEx",
           "cards": [
             "TTL / Sliding (GetEx)"
           ]
         },
         {
           "label": "Tanpa umur, dan kenapa itu berbahaya",
+          "hint": "Set(key, v, 0)",
           "cards": [
             "TTL / Tanpa TTL (jangan)"
           ]
@@ -196,44 +227,52 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
     },
     {
       "label": "Mencegah database kewalahan",
+      "hint": "singleflight · SetNX · Bloom filter",
       "q": "Apa masalahnya?",
       "options": [
         {
           "label": "Banyak request meminta data yang sama saat cache-nya habis",
+          "hint": "singleflight.Do · SetNX",
           "q": "Pengaman yang mana?",
           "options": [
             {
               "label": "Tanpa pengaman, untuk melihat masalahnya",
+              "hint": "Get + query DB",
               "cards": [
                 "Stampede / Tanpa pengaman"
               ]
             },
             {
               "label": "Gabungkan request yang sama dalam satu aplikasi (paling sederhana)",
+              "hint": "singleflight.Group · Do",
               "cards": [
                 "Stampede / singleflight ★"
               ]
             },
             {
               "label": "Sama, tapi tetap jalan kalau request pertama dibatalkan",
+              "hint": "singleflight + context.WithoutCancel",
               "cards": [
                 "Stampede / singleflight + WithoutCancel ★"
               ]
             },
             {
               "label": "Hanya satu instance di seluruh server yang boleh memuat",
+              "hint": "SetNX + Del",
               "cards": [
                 "Stampede / Lock SET NX (antar instance)"
               ]
             },
             {
               "label": "Isi ulang sebelum habis, untuk beberapa key yang sangat panas",
+              "hint": "TTL · SetNX + go func",
               "cards": [
                 "Stampede / Refresh-ahead"
               ]
             },
             {
               "label": "Isi ulang lebih awal untuk banyak key panas",
+              "hint": "XFetch · rand · TTL",
               "cards": [
                 "Stampede / Refresh probabilistik (XFetch)"
               ]
@@ -242,22 +281,26 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
         },
         {
           "label": "Request terus meminta data yang tidak ada",
+          "hint": "redis.Nil · Bloom filter",
           "q": "Mau menahannya di mana?",
           "options": [
             {
               "label": "Simpan jawaban \"tidak ada\" sebentar",
+              "hint": "Set + TTL pendek",
               "cards": [
                 "Penetration dan avalanche / Cache \"tidak ditemukan\" ★"
               ]
             },
             {
               "label": "Tolak ID yang formatnya pasti salah",
+              "hint": "validasi ID",
               "cards": [
                 "Penetration dan avalanche / Validasi input ★"
               ]
             },
             {
               "label": "ID acak yang jumlahnya sangat banyak",
+              "hint": "Bloom filter",
               "cards": [
                 "Penetration dan avalanche / Bloom filter"
               ]
@@ -266,22 +309,26 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
         },
         {
           "label": "Banyak key habis sekaligus atau Redis baru restart",
+          "hint": "Set · jitter · rate.Limiter",
           "q": "Mau mengatasinya bagaimana?",
           "options": [
             {
               "label": "Isi cache lebih dulu setelah deploy atau restart",
+              "hint": "Set · time.Sleep",
               "cards": [
                 "Penetration dan avalanche / Warm-up bertahap"
               ]
             },
             {
               "label": "Atur antrean supaya database tidak kebanjiran",
+              "hint": "chan struct{} · semaphore",
               "cards": [
                 "Penetration dan avalanche / Antrean database"
               ]
             },
             {
               "label": "Cegah key habis bersamaan dengan umur diacak",
+              "hint": "Set + rand.Int63n",
               "cards": [
                 "TTL / TTL + jitter ★"
               ]
@@ -292,28 +339,33 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
     },
     {
       "label": "Membuat cache lebih cepat di memori aplikasi",
+      "hint": "local.Get · Publish · Subscribe",
       "q": "Mau mengurus apa?",
       "options": [
         {
           "label": "Menyimpan salinan di memori aplikasi di depan Redis",
+          "hint": "local.Get + rdb.Get · local.Set",
           "cards": [
             "Cache berlapis / L1 memori + L2 Redis ★"
           ]
         },
         {
           "label": "Salinan di semua instance harus ikut diperbarui",
+          "hint": "Publish · Subscribe",
           "cards": [
             "Cache berlapis / Invalidasi L1 lewat Pub/Sub ★"
           ]
         },
         {
           "label": "Pakai library yang sudah punya cache lokal",
+          "hint": "cache.New · LocalCache",
           "cards": [
             "Cache berlapis / go-redis/cache dengan LocalCache"
           ]
         },
         {
           "label": "Satu key panas membuat satu node Redis kewalahan",
+          "hint": "key:{n} · rand",
           "cards": [
             "Cache berlapis / Salinan key panas"
           ]
@@ -322,28 +374,33 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
     },
     {
       "label": "Memilih format penyimpanan nilai",
+      "hint": "json.Marshal · HSet · msgpack",
       "q": "Datanya seperti apa?",
       "options": [
         {
           "label": "Pilihan standar untuk kebanyakan data",
+          "hint": "json.Marshal · Set · Get",
           "cards": [
             "Format nilai / JSON di String ★"
           ]
         },
         {
           "label": "Response yang sama untuk semua user, langsung dikirim",
+          "hint": "Get · c.Send",
           "cards": [
             "Format nilai / JSON siap kirim"
           ]
         },
         {
           "label": "Objek dengan field yang sering berubah sendiri-sendiri",
+          "hint": "HSet · HGetAll · HIncrBy",
           "cards": [
             "Format nilai / Hash per field"
           ]
         },
         {
           "label": "Traffic sangat tinggi dan ukuran data perlu dikecilkan",
+          "hint": "msgpack.Marshal",
           "cards": [
             "Format nilai / msgpack"
           ]
@@ -352,28 +409,33 @@ Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Quer
     },
     {
       "label": "Mengatur Redis yang memorinya penuh",
+      "hint": "maxmemory · maxmemory-policy",
       "q": "Redis dipakai untuk apa?",
       "options": [
         {
           "label": "Berisi data penting, lebih baik error daripada data hilang",
+          "hint": "noeviction",
           "cards": [
             "Memori dan eviction / noeviction (bawaan)"
           ]
         },
         {
           "label": "Khusus cache, buang yang paling lama tidak dipakai",
+          "hint": "allkeys-lru",
           "cards": [
             "Memori dan eviction / allkeys-lru"
           ]
         },
         {
           "label": "Khusus cache, pertahankan key yang paling populer",
+          "hint": "allkeys-lfu",
           "cards": [
             "Memori dan eviction / allkeys-lfu ★"
           ]
         },
         {
           "label": "Dipakai bersama untuk cache dan data penting",
+          "hint": "volatile-lru",
           "cards": [
             "Memori dan eviction / volatile-lru"
           ]

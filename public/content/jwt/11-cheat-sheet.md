@@ -8,34 +8,38 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
   "options": [
     {
       "label": "Membuat token",
+      "hint": "NewWithClaims · SignedString · SigningMethod",
       "q": "Mau mengatur bagian yang mana?",
       "options": [
         {
           "label": "Isi token (claims)",
+          "hint": "RegisteredClaims · MapClaims · Validate",
           "q": "Isinya seperti apa?",
           "options": [
             {
               "label": "Field tetap yang saya tentukan sendiri",
-              "hint": "struct + exp, iss, sub",
+              "hint": "struct + jwt.RegisteredClaims",
               "cards": [
                 "Tipe claims / Struct + RegisteredClaims ★"
               ]
             },
             {
               "label": "Field bebas yang bisa berubah-ubah",
-              "hint": "map",
+              "hint": "jwt.MapClaims",
               "cards": [
                 "Tipe claims / MapClaims"
               ]
             },
             {
               "label": "Hanya field standar (exp, sub, dan sejenisnya)",
+              "hint": "jwt.RegisteredClaims",
               "cards": [
                 "Tipe claims / RegisteredClaims saja"
               ]
             },
             {
               "label": "Ada aturan validasi sendiri",
+              "hint": "func (c Claims) Validate() error",
               "cards": [
                 "Tipe claims / Struct + method Validate"
               ]
@@ -44,32 +48,33 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
         },
         {
           "label": "Kunci dan algoritma tanda tangan",
+          "hint": "SigningMethodHS256 · RS256 · ES256 · EdDSA",
           "q": "Kunci apa yang dipakai?",
           "options": [
             {
               "label": "Satu secret yang dipakai bersama",
-              "hint": "HS256",
+              "hint": "SigningMethodHS256 + SignedString",
               "cards": [
                 "Membuat token: algoritma dan kunci / HS256 dengan secret ★"
               ]
             },
             {
               "label": "Pasangan kunci RSA dari file PEM",
-              "hint": "RS256",
+              "hint": "ParseRSAPrivateKeyFromPEM · RS256",
               "cards": [
                 "Membuat token: algoritma dan kunci / RS256 dari file PEM"
               ]
             },
             {
               "label": "Kunci elliptic curve (ECDSA)",
-              "hint": "ES256",
+              "hint": "ParseECPrivateKeyFromPEM · ES256",
               "cards": [
                 "Membuat token: algoritma dan kunci / ES256 (ECDSA P-256)"
               ]
             },
             {
               "label": "Kunci Ed25519",
-              "hint": "EdDSA",
+              "hint": "ParseEdPrivateKeyFromPEM · EdDSA",
               "cards": [
                 "Membuat token: algoritma dan kunci / EdDSA (Ed25519)"
               ]
@@ -80,21 +85,24 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
     },
     {
       "label": "Memeriksa token yang masuk",
+      "hint": "ParseWithClaims · NewParser · WithValidMethods",
       "q": "Mau memeriksa dengan cara apa?",
       "options": [
         {
           "label": "Pemeriksaan lengkap (tanda tangan dan claims)",
+          "hint": "ParseWithClaims · NewParser",
           "q": "Seberapa sering dipakai?",
           "options": [
             {
               "label": "Sekali panggil dengan opsi",
-              "hint": "cara standar",
+              "hint": "ParseWithClaims + jwt.With...",
               "cards": [
                 "Memverifikasi token / ParseWithClaims + opsi ★"
               ]
             },
             {
               "label": "Sering, parser dibuat sekali lalu dipakai ulang",
+              "hint": "jwt.NewParser · parser.ParseWithClaims",
               "cards": [
                 "Memverifikasi token / NewParser yang dipakai ulang"
               ]
@@ -103,16 +111,19 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
         },
         {
           "label": "Hanya membaca isi token",
+          "hint": "WithoutClaimsValidation · ParseUnverified",
           "q": "Untuk apa?",
           "options": [
             {
               "label": "Cek tanda tangan saja, claims tidak diperiksa",
+              "hint": "WithoutClaimsValidation",
               "cards": [
                 "Memverifikasi token / Tanpa cek claims"
               ]
             },
             {
               "label": "Mengintip isi tanpa verifikasi, khusus debug",
+              "hint": "ParseUnverified",
               "cards": [
                 "Memverifikasi token / ParseUnverified (hanya debug)"
               ]
@@ -121,24 +132,26 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
         },
         {
           "label": "Menolak algoritma yang tidak diinginkan",
+          "hint": "WithValidMethods · t.Method.(*SigningMethodHMAC)",
           "q": "Mau pakai cara apa?",
           "options": [
             {
               "label": "Sebutkan algoritma yang boleh",
-              "hint": "cara yang disarankan",
+              "hint": "WithValidMethods",
               "cards": [
                 "Membatasi algoritma / WithValidMethods ★"
               ]
             },
             {
               "label": "Cek tipe metode di keyFunc",
+              "hint": "t.Method.(*jwt.SigningMethodHMAC)",
               "cards": [
                 "Membatasi algoritma / Cek tipe di keyFunc"
               ]
             },
             {
               "label": "Lihat apa yang terjadi kalau tidak dibatasi",
-              "hint": "bahaya, alg none",
+              "hint": "alg none · keyFunc tanpa cek",
               "cards": [
                 "Membatasi algoritma / Tanpa pembatasan (berbahaya)",
                 "Membatasi algoritma / Token alg none"
@@ -150,41 +163,45 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
     },
     {
       "label": "Aturan waktu, penerbit, dan penerima",
+      "hint": "WithLeeway · WithIssuer · WithAudience",
       "q": "Mau memeriksa apa?",
       "options": [
         {
           "label": "Waktu (kedaluwarsa dan mulai berlaku)",
+          "hint": "WithExpirationRequired · WithLeeway · NotBefore",
           "q": "Masalah waktunya apa?",
           "options": [
             {
               "label": "Token wajib punya waktu kedaluwarsa",
+              "hint": "WithExpirationRequired",
               "cards": [
                 "Aturan waktu: exp, nbf, iat / WithExpirationRequired ★"
               ]
             },
             {
               "label": "Jam server berbeda sedikit",
-              "hint": "toleransi",
+              "hint": "WithLeeway",
               "cards": [
                 "Aturan waktu: exp, nbf, iat / WithLeeway"
               ]
             },
             {
               "label": "Token baru berlaku nanti",
-              "hint": "nbf",
+              "hint": "NotBefore (nbf)",
               "cards": [
                 "Aturan waktu: exp, nbf, iat / Mulai berlaku nanti (nbf)"
               ]
             },
             {
               "label": "Cek kapan token diterbitkan",
-              "hint": "iat",
+              "hint": "WithIssuedAt",
               "cards": [
                 "Aturan waktu: exp, nbf, iat / WithIssuedAt"
               ]
             },
             {
               "label": "Mengatur jam palsu di test",
+              "hint": "WithTimeFunc",
               "cards": [
                 "Aturan waktu: exp, nbf, iat / WithTimeFunc (untuk test)"
               ]
@@ -193,24 +210,26 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
         },
         {
           "label": "Siapa yang menerbitkan atau menerima token",
+          "hint": "WithIssuer · WithAudience · WithAllAudiences",
           "q": "Yang diperiksa yang mana?",
           "options": [
             {
               "label": "Penerbit token harus sesuai",
-              "hint": "iss",
+              "hint": "WithIssuer",
               "cards": [
                 "Issuer dan audience / WithIssuer"
               ]
             },
             {
               "label": "Token harus ditujukan untuk layanan saya",
-              "hint": "aud",
+              "hint": "WithAudience",
               "cards": [
                 "Issuer dan audience / WithAudience ★"
               ]
             },
             {
               "label": "Token harus ditujukan untuk semua audience yang disebut",
+              "hint": "WithAllAudiences",
               "cards": [
                 "Issuer dan audience / WithAllAudiences"
               ]
@@ -221,23 +240,26 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
     },
     {
       "label": "Menangani error token",
+      "hint": "errors.Is · ErrTokenExpired · ErrTokenMalformed",
       "q": "Mau melakukan apa dengan error-nya?",
       "options": [
         {
           "label": "Membedakan penyebab untuk respons ke client",
-          "hint": "kedaluwarsa, tanda tangan salah",
+          "hint": "errors.Is · ErrTokenExpired",
           "cards": [
             "Membaca error / Switch dengan errors.Is ★"
           ]
         },
         {
           "label": "Mengerti kenapa token dianggap rusak",
+          "hint": "ErrTokenMalformed",
           "cards": [
             "Membaca error / Penyebab ErrTokenMalformed"
           ]
         },
         {
           "label": "Mencatat pesan lengkap di log",
+          "hint": "log.Printf · %v · err",
           "cards": [
             "Membaca error / Pesan lengkap untuk log"
           ]
@@ -246,20 +268,24 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
     },
     {
       "label": "Memasang di server (middleware)",
+      "hint": "fiber.Handler · Authorization · c.Locals",
       "q": "Mau mengerjakan bagian apa?",
       "options": [
         {
           "label": "Mengambil token dari request",
+          "hint": "c.Get(\"Authorization\") · c.Cookies",
           "q": "Token dikirim lewat apa?",
           "options": [
             {
               "label": "Header Authorization: Bearer",
+              "hint": "c.Get(\"Authorization\") · CutPrefix",
               "cards": [
                 "Middleware / Header Authorization: Bearer ★"
               ]
             },
             {
               "label": "Cookie",
+              "hint": "c.Cookies · c.Locals",
               "cards": [
                 "Middleware / Dari cookie"
               ]
@@ -268,16 +294,19 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
         },
         {
           "label": "Memakai hasilnya",
+          "hint": "c.Locals · RequireRole",
           "q": "Untuk apa?",
           "options": [
             {
               "label": "Membaca data user di handler",
+              "hint": "c.Locals(\"claims\")",
               "cards": [
                 "Middleware / Ambil claims di handler"
               ]
             },
             {
               "label": "Membatasi akses berdasarkan role",
+              "hint": "RequireRole · fiber.ErrForbidden",
               "cards": [
                 "Middleware / Cek role (RequireRole)"
               ]
@@ -288,33 +317,38 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
     },
     {
       "label": "Menyimpan token di client",
+      "hint": "fiber.Cookie · HTTPOnly · localStorage",
       "q": "Token apa yang disimpan?",
       "options": [
         {
           "label": "Refresh token (berumur panjang)",
-          "hint": "cookie HttpOnly",
+          "hint": "fiber.Cookie · HTTPOnly · SameSite Strict",
           "cards": [
             "Menyimpan token di client / Refresh token di cookie HttpOnly ★"
           ]
         },
         {
           "label": "Access token (berumur pendek)",
+          "hint": "c.JSON · fiber.Cookie · localStorage",
           "q": "Mau disimpan di mana?",
           "options": [
             {
               "label": "Di memori, dikirim lewat header",
+              "hint": "c.JSON · access_token · Bearer",
               "cards": [
                 "Menyimpan token di client / Access token di memori + header"
               ]
             },
             {
               "label": "Di cookie",
+              "hint": "fiber.Cookie · HTTPOnly · SameSite Lax",
               "cards": [
                 "Menyimpan token di client / Access token di cookie"
               ]
             },
             {
               "label": "Di localStorage",
+              "hint": "localStorage.setItem · getItem",
               "cards": [
                 "Menyimpan token di client / localStorage"
               ]
@@ -323,6 +357,7 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
         },
         {
           "label": "Menghapus cookie saat logout",
+          "hint": "fiber.Cookie · Expires · Value \"\"",
           "cards": [
             "Menyimpan token di client / Menghapus cookie saat logout"
           ]
@@ -331,20 +366,24 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
     },
     {
       "label": "Refresh token",
+      "hint": "rdb.Set · rdb.GetDel · crypto/rand",
       "q": "Masalahnya yang mana?",
       "options": [
         {
           "label": "Belum punya refresh token",
+          "hint": "crypto/rand · rdb.Set",
           "q": "Mau memulai dari mana?",
           "options": [
             {
               "label": "Cukup satu access token panjang, tanpa refresh",
+              "hint": "ExpiresAt · NumericDate",
               "cards": [
                 "Refresh token / Satu access token panjang"
               ]
             },
             {
               "label": "Membuat refresh token acak",
+              "hint": "rand.Read + rdb.Set",
               "cards": [
                 "Refresh token / Membuat refresh token acak"
               ]
@@ -353,23 +392,26 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
         },
         {
           "label": "Menukar refresh token dengan access token baru",
+          "hint": "rdb.Get · rdb.GetDel · rdb.SMembers",
           "q": "Seaman apa yang diinginkan?",
           "options": [
             {
               "label": "Sederhana, refresh token tidak diganti",
+              "hint": "rdb.Get",
               "cards": [
                 "Refresh token / Refresh tanpa rotasi"
               ]
             },
             {
               "label": "Refresh token diganti setiap dipakai",
-              "hint": "rotasi",
+              "hint": "rdb.GetDel",
               "cards": [
                 "Refresh token / Rotasi dengan GetDel ★"
               ]
             },
             {
               "label": "Rotasi, plus mendeteksi token lama yang dipakai lagi",
+              "hint": "rdb.GetDel · rdb.Set · SMembers",
               "cards": [
                 "Refresh token / Rotasi + deteksi pemakaian ulang"
               ]
@@ -380,24 +422,26 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
     },
     {
       "label": "Logout dan mencabut token",
+      "hint": "rdb.Del · rdb.Set + TTL · rdb.Incr",
       "q": "Mau mencabut yang mana?",
       "options": [
         {
           "label": "Satu sesi saja, access token dibiarkan habis sendiri",
+          "hint": "rdb.Del",
           "cards": [
             "Logout dan mencabut token / Access pendek + hapus refresh token ★"
           ]
         },
         {
           "label": "Satu access token tertentu sebelum waktunya",
-          "hint": "denylist jti",
+          "hint": "rdb.Set + TTL · rdb.Exists",
           "cards": [
             "Logout dan mencabut token / Denylist jti"
           ]
         },
         {
           "label": "Semua token satu user sekaligus",
-          "hint": "versi token atau hapus refresh token",
+          "hint": "rdb.Incr · rdb.SMembers + rdb.Del",
           "cards": [
             "Logout dan mencabut token / Versi token per user",
             "Logout dan mencabut token / Hapus semua refresh token user"
@@ -407,23 +451,26 @@ Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), 
     },
     {
       "label": "Mengganti kunci (rotasi kunci)",
+      "hint": "kid · VerificationKeySet · keyFunc",
       "q": "Bagaimana ingin menggantinya?",
       "options": [
         {
           "label": "Beberapa kunci aktif, dipilih lewat kid",
-          "hint": "cara standar",
+          "hint": "HeaderKeyID + map[string][]byte",
           "cards": [
             "Rotasi kunci / kid + map kunci ★"
           ]
         },
         {
           "label": "Beberapa kunci sekaligus tanpa kid",
+          "hint": "jwt.VerificationKeySet",
           "cards": [
             "Rotasi kunci / VerificationKeySet"
           ]
         },
         {
           "label": "Langsung ganti, token lama tidak valid",
+          "hint": "secret = newSecret",
           "cards": [
             "Rotasi kunci / Ganti kunci langsung"
           ]

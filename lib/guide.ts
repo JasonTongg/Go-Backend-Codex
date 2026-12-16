@@ -1,7 +1,7 @@
 /* The "what are you looking for?" guide at the top of a cheat sheet.
    A cheat sheet's markdown holds one ```guide block (JSON) before its first ## heading:
      { "q": "Mau cari kode untuk apa?", "options": [ Option, ... ] }
-   Option = { "label": "...", "hint"?: "...", then either
+   Option = { "label": "...", "hint": "syntax keywords, e.g. Pipelined · TxPipelined", then either
               "q": "next question", "options": [ Option, ... ]   (a sub-question), or
               "cards": ["<## heading> / <#### card title>", ...] }  (the answer: cards to show)
    Card names ignore ★, backticks, asterisks, extra spaces and letter case.
@@ -47,8 +47,12 @@ export function mdCards(md: string): string[] {
 
 /* Problems in a guide tree; also returns its shape (options per question, card positions per answer)
    so the ID and EN trees can be compared */
-export function checkGuide(g: unknown, cards: string[]): { errors: string[]; shape: string; used: Set<number> } {
+export function checkGuide(
+  g: unknown,
+  cards: string[],
+): { errors: string[]; shape: string; used: Set<number>; hints: string[] } {
   const errors: string[] = [],
+    hints: string[] = [],
     used = new Set<number>();
   const where = (path: string[]) => path.join(' > ') || '(top)';
   const node = (n: unknown, path: string[], depth: number): string => {
@@ -68,7 +72,10 @@ export function checkGuide(g: unknown, cards: string[]): { errors: string[]; sha
     if (!label.trim()) errors.push(`${where(p)}: missing "label"`);
     for (const k of Object.keys(o))
       if (!['label', 'hint', 'q', 'options', 'cards'].includes(k)) errors.push(`${where(p)}: unknown key "${k}"`);
-    if (o.hint !== undefined && typeof o.hint !== 'string') errors.push(`${where(p)}: "hint" must be text`);
+    /* every answer names the syntax it leads to, in a few keywords (the same in ID and EN) */
+    if (typeof o.hint !== 'string' || !o.hint.trim()) errors.push(`${where(p)}: missing "hint" (syntax keywords)`);
+    else if (o.hint.length > 48) errors.push(`${where(p)}: "hint" longer than 48 characters`);
+    hints.push(typeof o.hint === 'string' ? o.hint : '');
     const sub = o.options !== undefined || o.q !== undefined,
       leaf = o.cards !== undefined;
     if (sub === leaf) return (errors.push(`${where(p)}: needs either "q"+"options" or "cards"`), '?');
@@ -88,7 +95,7 @@ export function checkGuide(g: unknown, cards: string[]): { errors: string[]; sha
   cards.forEach((c, i) => {
     if (!used.has(i)) errors.push(`card not reachable from the guide: "${c}"`);
   });
-  return { errors, shape, used };
+  return { errors, shape, used, hints };
 }
 
 /* ---------- browser part: the interactive guide ---------- */

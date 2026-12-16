@@ -13,7 +13,8 @@ for (const c of manifest.collections)
 
 for (const s of sheets) {
   test(`guide: ${s.col} cheat sheet`, () => {
-    const shapes: string[] = [];
+    const shapes: string[] = [],
+      hints: string[][] = [];
     for (const f of [s.file, s.file_en]) {
       const md = readFileSync(new URL(f, pub), 'utf8');
       const src = guideSource(md);
@@ -26,7 +27,9 @@ for (const s of sheets) {
       const r = checkGuide(tree, cards);
       assert.deepEqual(r.errors, [], `${f}:\n  ${r.errors.join('\n  ')}`);
       shapes.push(r.shape);
+      hints.push(r.hints);
     }
     assert.equal(shapes[1], shapes[0], `${s.col}: the ID and EN guides differ in shape or cards`);
+    assert.deepEqual(hints[1], hints[0], `${s.col}: the syntax keywords (hint) must be the same in ID and EN`);
   });
 }

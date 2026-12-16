@@ -8,10 +8,12 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
   "options": [
     {
       "label": "Menyiapkan validator dan memanggilnya",
+      "hint": "validator.New · Struct · Var",
       "q": "Mau melakukan apa?",
       "options": [
         {
           "label": "Membuat validator baru",
+          "hint": "validator.New · WithRequiredStructEnabled",
           "q": "Pengaturan apa yang kamu butuhkan?",
           "options": [
             {
@@ -23,18 +25,21 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
             },
             {
               "label": "Nama field di error mengikuti nama JSON",
+              "hint": "RegisterTagNameFunc",
               "cards": [
                 "Membuat validator / Nama field mengikuti JSON ★"
               ]
             },
             {
               "label": "Ikut cek field berhuruf kecil",
+              "hint": "WithPrivateFieldValidation",
               "cards": [
                 "Membuat validator / Ikut cek field huruf kecil"
               ]
             },
             {
               "label": "Meneruskan kode lama tanpa pengaturan",
+              "hint": "validator.New()",
               "cards": [
                 "Membuat validator / Tanpa option"
               ]
@@ -43,34 +48,40 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
         },
         {
           "label": "Memeriksa data",
+          "hint": "Struct · Var · VarWithValue · ValidateMap",
           "q": "Datanya berbentuk apa?",
           "options": [
             {
               "label": "Body JSON dengan banyak field (struct)",
+              "hint": "validate.Struct",
               "cards": [
                 "Cara memanggil / Struct ★"
               ]
             },
             {
               "label": "Satu nilai, misalnya path parameter atau query string",
+              "hint": "validate.Var",
               "cards": [
                 "Cara memanggil / Var ★"
               ]
             },
             {
               "label": "Dua nilai yang dibandingkan, datang terpisah",
+              "hint": "VarWithValue",
               "cards": [
                 "Cara memanggil / VarWithValue"
               ]
             },
             {
               "label": "Data dinamis berbentuk map, tanpa struct",
+              "hint": "ValidateMap",
               "cards": [
                 "Cara memanggil / Map tanpa struct"
               ]
             },
             {
               "label": "Aturan butuh data dari request atau database",
+              "hint": "StructCtx",
               "cards": [
                 "Cara memanggil / Dengan context"
               ]
@@ -81,29 +92,33 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
     },
     {
       "label": "Mengecek hanya sebagian field",
+      "hint": "StructPartial · StructExcept · StructFiltered",
       "q": "Bagian mana yang mau dicek?",
       "options": [
         {
           "label": "Semua field",
+          "hint": "validate.Struct",
           "cards": [
             "Mengecek sebagian field / Semua field ★"
           ]
         },
         {
           "label": "Hanya beberapa field yang kusebutkan",
-          "hint": "Form bertahap",
+          "hint": "StructPartial",
           "cards": [
             "Mengecek sebagian field / Hanya field tertentu"
           ]
         },
         {
           "label": "Semua field kecuali beberapa",
+          "hint": "StructExcept",
           "cards": [
             "Mengecek sebagian field / Semua kecuali field tertentu"
           ]
         },
         {
           "label": "Dipilih oleh fungsi sesuai kondisi",
+          "hint": "StructFiltered",
           "cards": [
             "Mengecek sebagian field / Ditentukan lewat fungsi"
           ]
@@ -112,68 +127,80 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
     },
     {
       "label": "Menentukan field wajib atau boleh kosong",
+      "hint": "required · omitempty · required_if",
       "q": "Kasusnya seperti apa?",
       "options": [
         {
           "label": "Field harus diisi",
+          "hint": "required",
           "cards": [
             "Wajib atau opsional / Wajib: required ★"
           ]
         },
         {
           "label": "Field opsional, tapi kalau diisi harus benar",
+          "hint": "omitempty",
           "cards": [
             "Wajib atau opsional / Boleh kosong: omitempty ★"
           ]
         },
         {
           "label": "PATCH: tidak dikirim berarti jangan diubah",
+          "hint": "*string + omitnil",
           "cards": [
             "Wajib atau opsional / Pointer untuk PATCH: omitnil"
           ]
         },
         {
           "label": "Kosong dalam bentuk apa pun dianggap tidak diisi",
+          "hint": "omitzero",
           "cards": [
             "Wajib atau opsional / Kosong dalam bentuk apa pun: omitzero"
           ]
         },
         {
           "label": "Nilai 0 atau false harus tetap sah",
+          "hint": "*int + required",
           "cards": [
             "Wajib atau opsional / 0 dan false boleh: pointer + required"
           ]
         },
         {
           "label": "Wajib hanya dalam kondisi tertentu",
+          "hint": "required_if · required_with · excluded_unless",
           "q": "Syaratnya apa?",
           "options": [
             {
               "label": "Wajib kalau field lain bernilai tertentu",
+              "hint": "required_if",
               "cards": [
                 "Wajib dengan syarat / Wajib kalau nilai tertentu: required_if ★"
               ]
             },
             {
               "label": "Wajib kecuali field lain bernilai tertentu",
+              "hint": "required_unless",
               "cards": [
                 "Wajib dengan syarat / Wajib kecuali nilai tertentu: required_unless"
               ]
             },
             {
               "label": "Wajib kalau field lain diisi",
+              "hint": "required_with",
               "cards": [
                 "Wajib dengan syarat / Wajib kalau field lain diisi: required_with"
               ]
             },
             {
               "label": "Minimal salah satu dari beberapa field harus diisi",
+              "hint": "required_without",
               "cards": [
                 "Wajib dengan syarat / Minimal salah satu: required_without ★"
               ]
             },
             {
               "label": "Field harus kosong kalau kondisi tidak terpenuhi",
+              "hint": "excluded_unless",
               "cards": [
                 "Wajib dengan syarat / Harus kosong: excluded_unless"
               ]
@@ -184,27 +211,31 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
     },
     {
       "label": "Membatasi isi field",
+      "hint": "min · max · gte · oneof · email",
       "q": "Apa yang mau dibatasi?",
       "options": [
         {
           "label": "Panjang atau jumlah isi",
+          "hint": "min · max · len",
           "q": "Yang mana?",
           "options": [
             {
               "label": "Panjang teks dengan minimal dan maksimal",
+              "hint": "min=3,max=100",
               "cards": [
                 "Panjang dan batas nilai / Panjang teks: min/max ★"
               ]
             },
             {
               "label": "Panjang teks harus tepat sekian",
-              "hint": "Kode pos, OTP",
+              "hint": "len=5",
               "cards": [
                 "Panjang dan batas nilai / Panjang tepat: len"
               ]
             },
             {
               "label": "Jumlah isi sebuah slice",
+              "hint": "min=1,max=50",
               "cards": [
                 "Panjang dan batas nilai / Jumlah isi slice"
               ]
@@ -213,46 +244,54 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
         },
         {
           "label": "Batas angka, misalnya umur atau harga",
+          "hint": "gte · lte",
           "cards": [
             "Panjang dan batas nilai / Batas angka: gte/lte ★"
           ]
         },
         {
           "label": "Hanya boleh salah satu dari pilihan tetap",
+          "hint": "oneof=a b c",
           "cards": [
             "Panjang dan batas nilai / Pilihan tetap: oneof ★"
           ]
         },
         {
           "label": "Format tertentu",
+          "hint": "email · http_url · uuid4 · datetime · e164",
           "q": "Formatnya apa?",
           "options": [
             {
               "label": "Alamat email",
+              "hint": "email",
               "cards": [
                 "Format / Email ★"
               ]
             },
             {
               "label": "Alamat website (URL)",
+              "hint": "http_url",
               "cards": [
                 "Format / URL"
               ]
             },
             {
               "label": "UUID",
+              "hint": "uuid4",
               "cards": [
                 "Format / UUID"
               ]
             },
             {
               "label": "Angka yang masih berbentuk teks",
+              "hint": "number · numeric",
               "cards": [
                 "Format / Angka dalam teks: number vs numeric"
               ]
             },
             {
               "label": "Tanggal dalam bentuk teks",
+              "hint": "datetime=2006-01-02",
               "cards": [
                 "Format / Tanggal: datetime"
               ]
@@ -270,28 +309,33 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
     },
     {
       "label": "Membandingkan dengan field lain",
+      "hint": "eqfield · gtfield · nefield · eqcsfield",
       "q": "Perbandingannya bagaimana?",
       "options": [
         {
           "label": "Harus sama, misalnya konfirmasi password",
+          "hint": "eqfield",
           "cards": [
             "Membandingkan dengan field lain / Harus sama: eqfield ★"
           ]
         },
         {
           "label": "Harus lebih besar, misalnya tanggal akhir",
+          "hint": "gtfield",
           "cards": [
             "Membandingkan dengan field lain / Lebih besar: gtfield ★"
           ]
         },
         {
           "label": "Harus berbeda, misalnya password baru",
+          "hint": "nefield",
           "cards": [
             "Membandingkan dengan field lain / Harus beda: nefield"
           ]
         },
         {
           "label": "Field yang dibandingkan ada di struct lain",
+          "hint": "eqcsfield",
           "cards": [
             "Membandingkan dengan field lain / Field di struct lain: eqcsfield"
           ]
@@ -300,47 +344,54 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
     },
     {
       "label": "Data bertingkat, list, dan map",
+      "hint": "dive · keys · endkeys",
       "q": "Bentuk datanya apa?",
       "options": [
         {
           "label": "Struct di dalam struct",
+          "hint": "validate.Struct",
           "cards": [
             "Struct bertingkat, slice, dan map / Struct di dalam struct ★"
           ]
         },
         {
           "label": "Pointer ke struct yang boleh kosong",
+          "hint": "*Address · required",
           "cards": [
             "Struct bertingkat, slice, dan map / Pointer ke struct"
           ]
         },
         {
           "label": "List berisi struct, misalnya item pesanan",
+          "hint": "dive",
           "cards": [
             "Struct bertingkat, slice, dan map / Slice berisi struct: dive ★"
           ]
         },
         {
           "label": "List struct tapi isinya tidak ikut dicek",
-          "hint": "Lupa dive",
+          "hint": "tanpa dive",
           "cards": [
             "Struct bertingkat, slice, dan map / Slice berisi struct tanpa dive"
           ]
         },
         {
           "label": "List berisi teks, misalnya tag",
+          "hint": "unique · dive",
           "cards": [
             "Struct bertingkat, slice, dan map / Slice berisi teks"
           ]
         },
         {
           "label": "Map: cek value-nya saja",
+          "hint": "dive · gt=0",
           "cards": [
             "Struct bertingkat, slice, dan map / Map: cek setiap value"
           ]
         },
         {
           "label": "Map: cek key dan value",
+          "hint": "dive · keys · endkeys",
           "cards": [
             "Struct bertingkat, slice, dan map / Map: cek key dan value"
           ]
@@ -349,35 +400,40 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
     },
     {
       "label": "Membaca dan menampilkan error",
+      "hint": "errors.As · ValidationErrors · Translate",
       "q": "Mau melakukan apa dengan error-nya?",
       "options": [
         {
           "label": "Mengambil daftar field yang gagal",
+          "hint": "errors.As · ValidationErrors",
           "cards": [
             "Membaca error / errors.As ke ValidationErrors ★"
           ]
         },
         {
           "label": "Cara singkat untuk contoh atau test",
+          "hint": "err.(validator.ValidationErrors)",
           "cards": [
             "Membaca error / Type assertion langsung"
           ]
         },
         {
           "label": "Membedakan bug program dari salah input user",
-          "hint": "Status HTTP",
+          "hint": "InvalidValidationError",
           "cards": [
             "Membaca error / Membedakan bug dan salah input ★"
           ]
         },
         {
           "label": "Menunjukkan path lengkap untuk data bertingkat",
+          "hint": "fe.Namespace",
           "cards": [
             "Membaca error / Jalur lengkap untuk data bertingkat"
           ]
         },
         {
           "label": "Membuat pesan siap tampil untuk user",
+          "hint": "fe.Translate",
           "cards": [
             "Membaca error / Pesan siap tampil: Translate"
           ]
@@ -386,40 +442,47 @@ Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator
     },
     {
       "label": "Membuat aturan sendiri",
+      "hint": "RegisterValidation · RegisterAlias",
       "q": "Aturannya seperti apa?",
       "options": [
         {
           "label": "Memberi nama pendek untuk gabungan tag",
+          "hint": "RegisterAlias",
           "cards": [
             "Aturan sendiri / Alias: nama untuk gabungan tag"
           ]
         },
         {
           "label": "Tag baru untuk satu field",
+          "hint": "RegisterValidation",
           "cards": [
             "Aturan sendiri / Tag baru: RegisterValidation ★"
           ]
         },
         {
           "label": "Tag baru yang menerima parameter",
+          "hint": "RegisterValidation + fl.Param",
           "cards": [
             "Aturan sendiri / Tag baru dengan parameter"
           ]
         },
         {
           "label": "Aturan yang melibatkan beberapa field sekaligus",
+          "hint": "RegisterStructValidation",
           "cards": [
             "Aturan sendiri / Aturan untuk seluruh struct ★"
           ]
         },
         {
           "label": "Aturan yang butuh data dari request atau database",
+          "hint": "RegisterValidationCtx",
           "cards": [
             "Aturan sendiri / Aturan yang butuh data request"
           ]
         },
         {
           "label": "Field bertipe pembungkus seperti sql.NullString",
+          "hint": "RegisterCustomTypeFunc",
           "cards": [
             "Aturan sendiri / Tipe pembungkus: RegisterCustomTypeFunc"
           ]

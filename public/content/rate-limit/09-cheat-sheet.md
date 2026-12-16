@@ -8,28 +8,33 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
   "options": [
     {
       "label": "Menghitung request per jendela waktu (counter sederhana)",
+      "hint": "Incr + ExpireNX · TxPipeline",
       "q": "Situasinya seperti apa?",
       "options": [
         {
           "label": "Cara standar di Redis 7.0 ke atas",
+          "hint": "TxPipeline: Incr + ExpireNX",
           "cards": [
             "Fixed window di Redis / TxPipeline: Incr + ExpireNX ★"
           ]
         },
         {
           "label": "Redis lebih lama dari 7.0, atau logikanya perlu langkah tambahan",
+          "hint": "redis.NewScript · INCR + PEXPIRE",
           "cards": [
             "Fixed window di Redis / Lua: INCR + PEXPIRE saat n = 1"
           ]
         },
         {
           "label": "Kuota harus reset di jam tertentu (misalnya tiap hari jam 00:00)",
+          "hint": "Incr + ExpireAt",
           "cards": [
             "Fixed window di Redis / Window mengikuti jam"
           ]
         },
         {
           "label": "Lihat cara menghitung yang salah supaya bisa dikenali",
+          "hint": "Incr lalu Expire (salah)",
           "cards": [
             "Fixed window di Redis / Incr lalu Expire terpisah (jangan)",
             "Fixed window di Redis / Expire di setiap request (jangan)"
@@ -39,22 +44,26 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Menghitung dengan benar saat banyak request bersamaan",
+      "hint": "Incr · Lua · NewScript",
       "q": "Mau melihat apa?",
       "options": [
         {
           "label": "Cara yang benar untuk counter biasa",
+          "hint": "Incr lalu bandingkan",
           "cards": [
             "Hitung tanpa race condition / Tambah dulu, baru bandingkan ★"
           ]
         },
         {
           "label": "Counter harus sama dengan request yang benar-benar diterima",
+          "hint": "Lua: GET + INCR",
           "cards": [
             "Hitung tanpa race condition / Lua: cek lalu tambah dalam satu langkah"
           ]
         },
         {
           "label": "Pola yang salah dan kenapa gagal",
+          "hint": "Get lalu Incr (salah)",
           "cards": [
             "Hitung tanpa race condition / Get lalu Incr (jangan)"
           ]
@@ -63,28 +72,33 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Batas yang bergeser mengikuti waktu (sliding window)",
+      "hint": "ZAdd · ZRemRangeByScore · ZCard",
       "q": "Prioritasnya apa?",
       "options": [
         {
           "label": "Batas kecil yang harus tepat, jam server sinkron",
+          "hint": "ZAdd + ZCard · ZRem",
           "cards": [
             "Sliding window / Log di Sorted Set + ZRem saat ditolak ★"
           ]
         },
         {
           "label": "Server lebih dari satu dan jamnya tidak bisa dijamin sama",
+          "hint": "Lua: TIME + ZADD",
           "cards": [
             "Sliding window / Log di Lua dengan jam Redis"
           ]
         },
         {
           "label": "Batas besar, traffic tinggi, selisih kecil boleh",
+          "hint": "INCR 2 window + perkiraan",
           "cards": [
             "Sliding window / Counter: 2 fixed window + perkiraan"
           ]
         },
         {
           "label": "Pola yang salah dan efek sampingnya",
+          "hint": "ZAdd tanpa ZRem (salah)",
           "cards": [
             "Sliding window / Log tanpa ZRem (jangan)"
           ]
@@ -93,22 +107,26 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Mengizinkan lonjakan singkat atau mengalirkan dengan kecepatan rata",
+      "hint": "Lua · HGET/HSET · AllowN",
       "q": "Maunya yang mana?",
       "options": [
         {
           "label": "Boleh melonjak sampai batas, rata-ratanya tetap dijaga",
+          "hint": "Lua: tokens + last · HSET",
           "cards": [
             "Token bucket dan leaky bucket / Token bucket di Redis (Lua) ★"
           ]
         },
         {
           "label": "Request masuk antrean dan keluar dengan kecepatan tetap",
+          "hint": "leaky bucket · Lua",
           "cards": [
             "Token bucket dan leaky bucket / Leaky bucket: antrian dengan kecepatan tetap"
           ]
         },
         {
           "label": "Lonjakan sendiri dengan library redis_rate",
+          "hint": "redis_rate.Limit{Burst}",
           "cards": [
             "Library redis_rate (GCRA) / Limit dengan Burst sendiri"
           ]
@@ -117,28 +135,33 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Memakai library jadi (redis_rate)",
+      "hint": "Allow · AllowN · AllowAtMost",
       "q": "Perlu apa?",
       "options": [
         {
           "label": "Pilihan awal yang paling sederhana",
+          "hint": "Allow · PerMinute",
           "cards": [
             "Library redis_rate (GCRA) / Allow dengan PerMinute ★"
           ]
         },
         {
           "label": "Satu request bisa bernilai lebih dari satu",
+          "hint": "AllowN",
           "cards": [
             "Library redis_rate (GCRA) / AllowN: satu request bernilai n"
           ]
         },
         {
           "label": "Ambil sisa jatah yang masih ada",
+          "hint": "AllowAtMost",
           "cards": [
             "Library redis_rate (GCRA) / AllowAtMost: ambil yang tersisa"
           ]
         },
         {
           "label": "Buka blokir dan hapus hitungan lama",
+          "hint": "Reset",
           "cards": [
             "Library redis_rate (GCRA) / Reset: buka blokir"
           ]
@@ -147,40 +170,47 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Membatasi di memori aplikasi tanpa Redis",
+      "hint": "rate.NewLimiter · Allow · Wait",
       "q": "Request yang kelebihan mau diapakan?",
       "options": [
         {
           "label": "Langsung ditolak atau dibuang",
+          "hint": "Allow",
           "cards": [
             "Di memori: golang.org/x/time/rate / Allow: langsung jawab ★"
           ]
         },
         {
           "label": "Ditunggu sampai boleh jalan",
+          "hint": "Wait(ctx)",
           "cards": [
             "Di memori: golang.org/x/time/rate / Wait: tunggu sampai boleh"
           ]
         },
         {
           "label": "Hitung dulu berapa lama harus menunggu, lalu putuskan sendiri",
+          "hint": "Reserve · Delay · Cancel",
           "cards": [
             "Di memori: golang.org/x/time/rate / Reserve: tahu harus menunggu berapa lama"
           ]
         },
         {
           "label": "Menerjemahkan \"100 per menit\" menjadi pengaturan limiter",
+          "hint": "rate.Every · burst",
           "cards": [
             "Di memori: golang.org/x/time/rate / rate.Every dan arti burst"
           ]
         },
         {
           "label": "Mengubah batas saat aplikasi berjalan",
+          "hint": "SetLimit · SetBurst",
           "cards": [
             "Di memori: golang.org/x/time/rate / SetLimit dan SetBurst saat berjalan"
           ]
         },
         {
           "label": "Satu limiter untuk setiap user atau IP",
+          "hint": "map[string]*rate.Limiter · sync.Mutex",
           "cards": [
             "Di memori: golang.org/x/time/rate / Satu limiter per key + cleanup"
           ]
@@ -189,44 +219,52 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Menentukan siapa yang dibatasi",
+      "hint": "key · RemoteAddr · X-Forwarded-For",
       "q": "Mau mengurus apa?",
       "options": [
         {
           "label": "Nama key dan jenis identitas",
+          "hint": "ratelimit:{route}:{id}",
           "q": "Dibatasi berdasarkan apa?",
           "options": [
             {
               "label": "Alamat IP, untuk endpoint publik",
+              "hint": "ip:{addr}",
               "cards": [
                 "Identitas dan nama key / Per IP"
               ]
             },
             {
               "label": "User yang sudah login",
+              "hint": "user:{id}",
               "cards": [
                 "Identitas dan nama key / Per user id ★"
               ]
             },
             {
               "label": "API key dengan paket berbeda",
+              "hint": "apikey:{key} · PerMinute",
               "cards": [
                 "Identitas dan nama key / Per API key, beda paket"
               ]
             },
             {
               "label": "Login, OTP, atau reset password (cegah brute force)",
+              "hint": "Allow per IP + per username",
               "cards": [
                 "Identitas dan nama key / Login: per IP dan per username"
               ]
             },
             {
               "label": "Batas yang berlaku untuk seluruh aplikasi",
+              "hint": "global key",
               "cards": [
                 "Identitas dan nama key / Satu key global"
               ]
             },
             {
               "label": "Kesalahan: satu key untuk semua endpoint",
+              "hint": "Allow tanpa route di key (salah)",
               "cards": [
                 "Identitas dan nama key / Satu key untuk semua endpoint (jangan)"
               ]
@@ -235,28 +273,33 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
         },
         {
           "label": "Mendapat IP asli di belakang proxy",
+          "hint": "RemoteAddr · X-Forwarded-For · TrustedProxies",
           "q": "Aplikasinya bagaimana?",
           "options": [
             {
               "label": "Menerima request langsung dari internet, tanpa proxy",
+              "hint": "r.RemoteAddr · net.SplitHostPort",
               "cards": [
                 "IP asli di belakang proxy / RemoteAddr langsung"
               ]
             },
             {
               "label": "net/http di belakang proxy atau load balancer",
+              "hint": "X-Forwarded-For dari kanan",
               "cards": [
                 "IP asli di belakang proxy / Paling kanan yang bukan proxy ★"
               ]
             },
             {
               "label": "Fiber di belakang proxy atau load balancer",
+              "hint": "TrustedProxies + c.IPs()",
               "cards": [
                 "IP asli di belakang proxy / Fiber: TrustedProxies + c.IPs() dari kanan ★"
               ]
             },
             {
               "label": "Cara yang tidak aman, supaya bisa dikenali",
+              "hint": "X-Forwarded-For kiri · ProxyHeader",
               "cards": [
                 "IP asli di belakang proxy / X-Forwarded-For paling kiri (jangan)",
                 "IP asli di belakang proxy / Fiber: ProxyHeader saja (jangan)"
@@ -268,34 +311,40 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Merespons saat request ditolak atau Redis bermasalah",
+      "hint": "429 · Retry-After · fail open/closed",
       "q": "Mau mengurus apa?",
       "options": [
         {
           "label": "Memberi tahu client bahwa dia ditolak dan kapan boleh coba lagi",
+          "hint": "429 · Retry-After",
           "cards": [
             "Respons saat ditolak dan saat Redis error / 429 + Retry-After ★"
           ]
         },
         {
           "label": "Memberi sisa jatah lewat header untuk developer API",
+          "hint": "X-RateLimit-*",
           "cards": [
             "Respons saat ditolak dan saat Redis error / Header X-RateLimit-*"
           ]
         },
         {
           "label": "Redis error, tapi aplikasi tetap melayani request",
+          "hint": "fail open",
           "cards": [
             "Respons saat ditolak dan saat Redis error / Redis error: fail open"
           ]
         },
         {
           "label": "Redis error, dan request harus ditolak (login, pembayaran)",
+          "hint": "fail closed · 503",
           "cards": [
             "Respons saat ditolak dan saat Redis error / Redis error: fail closed"
           ]
         },
         {
           "label": "Supaya limiter tidak memperlambat request saat Redis lambat",
+          "hint": "ReadTimeout · DialTimeout",
           "cards": [
             "Respons saat ditolak dan saat Redis error / Timeout pendek untuk client limiter ★"
           ]
@@ -304,22 +353,26 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Memasang limiter ke aplikasi (middleware)",
+      "hint": "app.Use · http.Handler · Allow",
       "q": "Pakai framework apa?",
       "options": [
         {
           "label": "Fiber, batas berbeda per endpoint",
+          "hint": "fiber.Handler · Allow per route",
           "cards": [
             "Memasang middleware / Fiber, per route ★"
           ]
         },
         {
           "label": "Fiber, satu batas kasar untuk semua route",
+          "hint": "app.Use",
           "cards": [
             "Memasang middleware / Fiber, app.Use untuk semua route"
           ]
         },
         {
           "label": "net/http, chi, atau router berbasis http.Handler",
+          "hint": "func(http.Handler) http.Handler",
           "cards": [
             "Memasang middleware / net/http"
           ]

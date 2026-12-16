@@ -363,8 +363,9 @@ body::after,
   .md .g-label {
     @apply text-[14.5px] leading-[1.35] font-semibold;
   }
+  /* the syntax keywords of an answer, in code type */
   .md .g-hint {
-    @apply text-[12.5px] leading-[1.4] text-mute;
+    @apply font-mono text-[12px] leading-[1.45] font-medium text-acc-ink;
   }
   .md .g-arrow {
     @apply grid flex-none place-items-center text-acc-ink opacity-60;

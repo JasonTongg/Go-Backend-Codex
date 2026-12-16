@@ -8,66 +8,73 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
   "options": [
     {
       "label": "Saving new data",
+      "hint": "Create · CreateInBatches · FirstOrCreate",
       "q": "What does the data look like?",
       "options": [
         {
           "label": "Just one row",
-          "hint": "INSERT one row",
+          "hint": "Create",
           "cards": [
             "Create (INSERT) / One row ★"
           ]
         },
         {
           "label": "Many rows at once",
+          "hint": "Create(&users)",
           "cards": [
             "Create (INSERT) / Many rows at once ★"
           ]
         },
         {
           "label": "A very large amount, cut into parts",
+          "hint": "CreateInBatches",
           "cards": [
             "Create (INSERT) / Split into batches"
           ]
         },
         {
           "label": "Only fill some columns",
+          "hint": "Select + Create",
           "cards": [
             "Create (INSERT) / Only some columns"
           ]
         },
         {
           "label": "Fill every column except a few",
+          "hint": "Omit + Create",
           "cards": [
             "Create (INSERT) / All except some columns"
           ]
         },
         {
           "label": "The data is still a map",
+          "hint": "Model + Create(map)",
           "cards": [
             "Create (INSERT) / From a map"
           ]
         },
         {
           "label": "The row may already exist",
-          "hint": "Create, upsert",
+          "hint": "FirstOrCreate · Assign · OnConflict",
           "q": "If it already exists, what then?",
           "options": [
             {
               "label": "Just fetch it, do not duplicate",
-              "hint": "FirstOrCreate",
+              "hint": "Where + Attrs + FirstOrCreate",
               "cards": [
                 "Create (INSERT) / Get or create"
               ]
             },
             {
               "label": "Fetch and update it, or create if missing",
+              "hint": "Where + Assign + FirstOrCreate",
               "cards": [
                 "Create (INSERT) / Get and update, or create"
               ]
             },
             {
               "label": "Overwrite with the new data",
-              "hint": "ON CONFLICT",
+              "hint": "clause.OnConflict + Create",
               "cards": [
                 "Create (INSERT) / Upsert"
               ]
@@ -78,16 +85,19 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Getting one row",
+      "hint": "First · Take · Last",
       "q": "What do you know about the row?",
       "options": [
         {
           "label": "Its id",
+          "hint": "First(&user, id)",
           "cards": [
             "Get one row / By id ★"
           ]
         },
         {
           "label": "A condition, such as an email",
+          "hint": "Where + First",
           "cards": [
             "Get one row / With a condition ★",
             "Get one row / Condition inside First"
@@ -95,12 +105,14 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
         },
         {
           "label": "No ordering needed",
+          "hint": "Take",
           "cards": [
             "Get one row / Without ORDER BY"
           ]
         },
         {
           "label": "I want the last row",
+          "hint": "Last",
           "cards": [
             "Get one row / The last row"
           ]
@@ -109,16 +121,19 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Finding many rows with conditions",
+      "hint": "Where · Find · Or · Not · In",
       "q": "What kind of condition?",
       "options": [
         {
           "label": "Write the condition myself with ?",
+          "hint": "Where(\"... = ?\") + Find",
           "cards": [
             "Get many rows with conditions / String with ? ★"
           ]
         },
         {
           "label": "Match against a struct or a map",
+          "hint": "Where(User{}) · Where(map)",
           "cards": [
             "Get many rows with conditions / Struct",
             "Get many rows with conditions / Map"
@@ -126,6 +141,7 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
         },
         {
           "label": "The value is one of a list",
+          "hint": "Where(\"id IN ?\") · Find(&u, ids)",
           "cards": [
             "Get many rows with conditions / IN",
             "Get many rows with conditions / List of primary keys"
@@ -133,30 +149,35 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
         },
         {
           "label": "Searching for similar text",
+          "hint": "ILIKE · LIKE",
           "cards": [
             "Get many rows with conditions / ILIKE / LIKE"
           ]
         },
         {
           "label": "Any one of the conditions may match",
+          "hint": "Where + Or",
           "cards": [
             "Get many rows with conditions / OR"
           ]
         },
         {
           "label": "The opposite of a condition",
+          "hint": "Not",
           "cards": [
             "Get many rows with conditions / NOT"
           ]
         },
         {
           "label": "Nested AND and OR together",
+          "hint": "Where(db.Where().Or())",
           "cards": [
             "Get many rows with conditions / Parentheses: AND (... OR ...)"
           ]
         },
         {
           "label": "Filters that may be empty, from user input",
+          "hint": "if + q.Where · Count + Find",
           "cards": [
             "Get many rows with conditions / Optional filters ★"
           ]
@@ -165,32 +186,38 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Choosing columns and paging",
+      "hint": "Select · Pluck · Limit · Offset",
       "q": "Which one?",
       "options": [
         {
           "label": "Fetching only some columns",
+          "hint": "Select · Pluck · Distinct",
           "q": "Where should the result go?",
           "options": [
             {
               "label": "Just list the column names",
+              "hint": "Select(\"name\", \"email\")",
               "cards": [
                 "Choose columns (SELECT) / List the columns"
               ]
             },
             {
               "label": "In a small dedicated struct",
+              "hint": "Model + Select + Find(&views)",
               "cards": [
                 "Choose columns (SELECT) / Small struct ★"
               ]
             },
             {
               "label": "One column only, as a slice",
+              "hint": "Pluck",
               "cards": [
                 "Choose columns (SELECT) / One column into a slice ★"
               ]
             },
             {
               "label": "One column without duplicates",
+              "hint": "Distinct + Pluck",
               "cards": [
                 "Choose columns (SELECT) / Without duplicates"
               ]
@@ -199,17 +226,19 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
         },
         {
           "label": "Splitting results into pages",
+          "hint": "Limit + Offset · keyset",
           "q": "What kind of pages?",
           "options": [
             {
               "label": "Numbered pages, jump to any page",
-              "hint": "LIMIT and OFFSET",
+              "hint": "Order + Limit + Offset",
               "cards": [
                 "Ordering and pagination / OFFSET ★"
               ]
             },
             {
               "label": "Endless scroll or very large data",
+              "hint": "Where(\"id < ?\") + Order + Limit",
               "cards": [
                 "Ordering and pagination / Keyset (cursor)"
               ]
@@ -220,16 +249,19 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Counting and summarising data",
+      "hint": "Count · Group · Having · Scan",
       "q": "What do you want to count?",
       "options": [
         {
           "label": "The number of rows",
+          "hint": "Model + Where + Count",
           "cards": [
             "Count, Group, and aggregation / Count rows ★"
           ]
         },
         {
           "label": "A total or average per group",
+          "hint": "Select + Group + Having + Scan",
           "cards": [
             "Count, Group, and aggregation / GROUP BY into a struct ★"
           ]
@@ -238,6 +270,7 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Getting data from related tables",
+      "hint": "Preload · Joins · InnerJoins",
       "q": "How should it be combined?",
       "options": [
         {
@@ -247,12 +280,14 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
           "options": [
             {
               "label": "No, take everything",
+              "hint": "Preload(\"Orders\")",
               "cards": [
                 "Get related data / Preload ★"
               ]
             },
             {
               "label": "Yes, only some of it",
+              "hint": "Preload(\"Orders\", cond)",
               "cards": [
                 "Get related data / Preload with a condition"
               ]
@@ -261,24 +296,26 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
         },
         {
           "label": "Join the tables in one query",
+          "hint": "Joins · InnerJoins · JOIN",
           "q": "What about rows with no relation?",
           "options": [
             {
               "label": "Still show them",
-              "hint": "LEFT JOIN",
+              "hint": "Joins(\"Company\")",
               "cards": [
                 "Get related data / Joins ★"
               ]
             },
             {
               "label": "Leave them out",
-              "hint": "INNER JOIN",
+              "hint": "InnerJoins(\"Company\")",
               "cards": [
                 "Get related data / InnerJoins"
               ]
             },
             {
               "label": "I write the JOIN myself",
+              "hint": "Joins(\"JOIN ... ON ...\")",
               "cards": [
                 "Get related data / Manual JOIN"
               ]
@@ -289,22 +326,26 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Changing data",
+      "hint": "Save · Update · Updates · gorm.Expr",
       "q": "What do you want to change?",
       "options": [
         {
           "label": "All columns of a loaded row",
+          "hint": "Save",
           "cards": [
             "Update / Save: all columns"
           ]
         },
         {
           "label": "One column",
+          "hint": "Model + Update",
           "cards": [
             "Update / One column ★"
           ]
         },
         {
           "label": "Several columns",
+          "hint": "Updates · Select",
           "cards": [
             "Update / Several columns from a struct",
             "Update / Several columns from a map ★",
@@ -313,19 +354,21 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
         },
         {
           "label": "Many rows at once by a condition",
+          "hint": "Model + Where + Update",
           "cards": [
             "Update / By condition ★"
           ]
         },
         {
           "label": "The new value is computed from the old one",
-          "hint": "for example stock minus 1",
+          "hint": "gorm.Expr",
           "cards": [
             "Update / Compute in the database ★"
           ]
         },
         {
           "label": "Without touching updated_at",
+          "hint": "UpdateColumn",
           "cards": [
             "Update / Without updated_at"
           ]
@@ -334,34 +377,40 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Deleting data",
+      "hint": "Delete · Unscoped",
       "q": "Which rows?",
       "options": [
         {
           "label": "A row I already loaded",
+          "hint": "Delete(&user)",
           "cards": [
             "Delete / Delete a loaded row ★"
           ]
         },
         {
           "label": "One row by id",
+          "hint": "Delete(&User{}, id)",
           "cards": [
             "Delete / By id ★"
           ]
         },
         {
           "label": "Every row matching a condition",
+          "hint": "Where + Delete",
           "cards": [
             "Delete / By condition"
           ]
         },
         {
           "label": "Include rows that are already deleted",
+          "hint": "Unscoped + Find",
           "cards": [
             "Delete / Include deleted rows"
           ]
         },
         {
           "label": "Remove it from the table for good",
+          "hint": "Unscoped + Delete",
           "cards": [
             "Delete / Permanent delete"
           ]
@@ -370,34 +419,40 @@ All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/
     },
     {
       "label": "Raw SQL and transactions",
+      "hint": "Raw · Exec · Transaction",
       "q": "What do you need?",
       "options": [
         {
           "label": "Write my own SELECT",
+          "hint": "Raw + Scan",
           "cards": [
             "Raw SQL / SELECT into a struct ★"
           ]
         },
         {
           "label": "Write SQL with named parameters",
+          "hint": "Raw + sql.Named",
           "cards": [
             "Raw SQL / Named parameters"
           ]
         },
         {
           "label": "Run my own INSERT, UPDATE or DELETE",
+          "hint": "Exec",
           "cards": [
             "Raw SQL / INSERT / UPDATE / DELETE ★"
           ]
         },
         {
           "label": "Several steps must all succeed, automatic rollback",
+          "hint": "db.Transaction",
           "cards": [
             "Transaction / Callback ★"
           ]
         },
         {
           "label": "Several steps, with commit and rollback done by hand",
+          "hint": "Begin · Commit · Rollback",
           "cards": [
             "Transaction / Manual"
           ]

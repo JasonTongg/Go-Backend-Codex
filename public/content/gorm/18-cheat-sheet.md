@@ -8,66 +8,73 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
   "options": [
     {
       "label": "Menyimpan data baru",
+      "hint": "Create · CreateInBatches · FirstOrCreate",
       "q": "Datanya seperti apa?",
       "options": [
         {
           "label": "Satu data saja",
-          "hint": "INSERT satu baris",
+          "hint": "Create",
           "cards": [
             "Create (INSERT) / Satu data ★"
           ]
         },
         {
           "label": "Banyak data sekaligus",
+          "hint": "Create(&users)",
           "cards": [
             "Create (INSERT) / Banyak data sekaligus ★"
           ]
         },
         {
           "label": "Data yang sangat banyak, dipotong per bagian",
+          "hint": "CreateInBatches",
           "cards": [
             "Create (INSERT) / Dipecah per batch"
           ]
         },
         {
           "label": "Hanya mengisi kolom tertentu",
+          "hint": "Select + Create",
           "cards": [
             "Create (INSERT) / Hanya kolom tertentu"
           ]
         },
         {
           "label": "Mengisi semua kolom kecuali beberapa",
+          "hint": "Omit + Create",
           "cards": [
             "Create (INSERT) / Semua kecuali kolom tertentu"
           ]
         },
         {
           "label": "Data masih berupa map",
+          "hint": "Model + Create(map)",
           "cards": [
             "Create (INSERT) / Dari map"
           ]
         },
         {
           "label": "Datanya mungkin sudah ada",
-          "hint": "Create, upsert",
+          "hint": "FirstOrCreate · Assign · OnConflict",
           "q": "Kalau sudah ada, mau diapakan?",
           "options": [
             {
               "label": "Ambil saja, jangan buat dobel",
-              "hint": "FirstOrCreate",
+              "hint": "Where + Attrs + FirstOrCreate",
               "cards": [
                 "Create (INSERT) / Ambil atau buat"
               ]
             },
             {
               "label": "Ambil lalu perbarui, kalau tidak ada baru buat",
+              "hint": "Where + Assign + FirstOrCreate",
               "cards": [
                 "Create (INSERT) / Ambil dan perbarui, atau buat"
               ]
             },
             {
               "label": "Timpa dengan data baru",
-              "hint": "ON CONFLICT",
+              "hint": "clause.OnConflict + Create",
               "cards": [
                 "Create (INSERT) / Upsert"
               ]
@@ -78,16 +85,19 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "Mengambil satu data",
+      "hint": "First · Take · Last",
       "q": "Kamu tahu apa tentang data itu?",
       "options": [
         {
           "label": "Id-nya",
+          "hint": "First(&user, id)",
           "cards": [
             "Ambil satu data / Berdasarkan id ★"
           ]
         },
         {
           "label": "Kondisi, misalnya email",
+          "hint": "Where + First",
           "cards": [
             "Ambil satu data / Dengan kondisi ★",
             "Ambil satu data / Kondisi langsung di First"
@@ -95,12 +105,14 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
         },
         {
           "label": "Tidak perlu diurutkan",
+          "hint": "Take",
           "cards": [
             "Ambil satu data / Tanpa ORDER BY"
           ]
         },
         {
           "label": "Saya mau data yang paling akhir",
+          "hint": "Last",
           "cards": [
             "Ambil satu data / Data terakhir"
           ]
@@ -109,16 +121,19 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "Mencari banyak data dengan kondisi",
+      "hint": "Where · Find · Or · Not · In",
       "q": "Kondisinya seperti apa?",
       "options": [
         {
           "label": "Tulis kondisi sendiri dengan tanda tanya",
+          "hint": "Where(\"... = ?\") + Find",
           "cards": [
             "Ambil banyak data dengan kondisi / String dengan ? ★"
           ]
         },
         {
           "label": "Cocokkan dengan isi struct atau map",
+          "hint": "Where(User{}) · Where(map)",
           "cards": [
             "Ambil banyak data dengan kondisi / Struct",
             "Ambil banyak data dengan kondisi / Map"
@@ -126,6 +141,7 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
         },
         {
           "label": "Nilainya salah satu dari daftar",
+          "hint": "Where(\"id IN ?\") · Find(&u, ids)",
           "cards": [
             "Ambil banyak data dengan kondisi / IN",
             "Ambil banyak data dengan kondisi / Daftar primary key"
@@ -133,30 +149,35 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
         },
         {
           "label": "Mencari teks yang mirip",
+          "hint": "ILIKE · LIKE",
           "cards": [
             "Ambil banyak data dengan kondisi / ILIKE / LIKE"
           ]
         },
         {
           "label": "Salah satu kondisi boleh terpenuhi",
+          "hint": "Where + Or",
           "cards": [
             "Ambil banyak data dengan kondisi / OR"
           ]
         },
         {
           "label": "Kebalikan dari kondisi",
+          "hint": "Not",
           "cards": [
             "Ambil banyak data dengan kondisi / NOT"
           ]
         },
         {
           "label": "Gabungan AND dan OR yang berlapis",
+          "hint": "Where(db.Where().Or())",
           "cards": [
             "Ambil banyak data dengan kondisi / Kurung: AND (... OR ...)"
           ]
         },
         {
           "label": "Filter yang boleh kosong, dari input user",
+          "hint": "if + q.Where · Count + Find",
           "cards": [
             "Ambil banyak data dengan kondisi / Filter opsional ★"
           ]
@@ -165,32 +186,38 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "Memilih kolom dan membagi halaman",
+      "hint": "Select · Pluck · Limit · Offset",
       "q": "Mau yang mana?",
       "options": [
         {
           "label": "Mengambil kolom tertentu saja",
+          "hint": "Select · Pluck · Distinct",
           "q": "Hasilnya mau ditampung di mana?",
           "options": [
             {
               "label": "Cukup sebut nama kolomnya",
+              "hint": "Select(\"name\", \"email\")",
               "cards": [
                 "Pilih kolom (SELECT) / Sebutkan kolomnya"
               ]
             },
             {
               "label": "Di struct kecil khusus",
+              "hint": "Model + Select + Find(&views)",
               "cards": [
                 "Pilih kolom (SELECT) / Struct kecil ★"
               ]
             },
             {
               "label": "Satu kolom saja, jadi slice",
+              "hint": "Pluck",
               "cards": [
                 "Pilih kolom (SELECT) / Satu kolom ke slice ★"
               ]
             },
             {
               "label": "Satu kolom tanpa nilai kembar",
+              "hint": "Distinct + Pluck",
               "cards": [
                 "Pilih kolom (SELECT) / Tanpa duplikat"
               ]
@@ -199,17 +226,19 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
         },
         {
           "label": "Membagi hasil per halaman",
+          "hint": "Limit + Offset · keyset",
           "q": "Halamannya seperti apa?",
           "options": [
             {
               "label": "Halaman bernomor, bisa loncat ke halaman mana saja",
-              "hint": "LIMIT dan OFFSET",
+              "hint": "Order + Limit + Offset",
               "cards": [
                 "Urutan dan pagination / OFFSET ★"
               ]
             },
             {
               "label": "Scroll terus tanpa henti atau data sangat besar",
+              "hint": "Where(\"id < ?\") + Order + Limit",
               "cards": [
                 "Urutan dan pagination / Keyset (cursor)"
               ]
@@ -220,16 +249,19 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "Menghitung dan merangkum data",
+      "hint": "Count · Group · Having · Scan",
       "q": "Mau menghitung apa?",
       "options": [
         {
           "label": "Jumlah baris",
+          "hint": "Model + Where + Count",
           "cards": [
             "Count, Group, dan agregasi / Hitung baris ★"
           ]
         },
         {
           "label": "Total atau rata-rata per kelompok",
+          "hint": "Select + Group + Having + Scan",
           "cards": [
             "Count, Group, dan agregasi / GROUP BY ke struct ★"
           ]
@@ -238,6 +270,7 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "Mengambil data dari tabel yang berhubungan",
+      "hint": "Preload · Joins · InnerJoins",
       "q": "Mau digabung dengan cara apa?",
       "options": [
         {
@@ -247,12 +280,14 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
           "options": [
             {
               "label": "Tidak, ambil semuanya",
+              "hint": "Preload(\"Orders\")",
               "cards": [
                 "Ambil data relasi / Preload ★"
               ]
             },
             {
               "label": "Ya, hanya sebagian",
+              "hint": "Preload(\"Orders\", cond)",
               "cards": [
                 "Ambil data relasi / Preload dengan kondisi"
               ]
@@ -261,24 +296,26 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
         },
         {
           "label": "Gabung tabel dalam satu query",
+          "hint": "Joins · InnerJoins · JOIN",
           "q": "Data tanpa relasi bagaimana?",
           "options": [
             {
               "label": "Tetap ditampilkan",
-              "hint": "LEFT JOIN",
+              "hint": "Joins(\"Company\")",
               "cards": [
                 "Ambil data relasi / Joins ★"
               ]
             },
             {
               "label": "Jangan ditampilkan",
-              "hint": "INNER JOIN",
+              "hint": "InnerJoins(\"Company\")",
               "cards": [
                 "Ambil data relasi / InnerJoins"
               ]
             },
             {
               "label": "Saya tulis sendiri kalimat JOIN-nya",
+              "hint": "Joins(\"JOIN ... ON ...\")",
               "cards": [
                 "Ambil data relasi / JOIN manual"
               ]
@@ -289,22 +326,26 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "Mengubah data",
+      "hint": "Save · Update · Updates · gorm.Expr",
       "q": "Apa yang mau diubah?",
       "options": [
         {
           "label": "Semua kolom dari data yang sudah diambil",
+          "hint": "Save",
           "cards": [
             "Update / Save: semua kolom"
           ]
         },
         {
           "label": "Satu kolom",
+          "hint": "Model + Update",
           "cards": [
             "Update / Satu kolom ★"
           ]
         },
         {
           "label": "Beberapa kolom",
+          "hint": "Updates · Select",
           "cards": [
             "Update / Beberapa kolom dari struct",
             "Update / Beberapa kolom dari map ★",
@@ -313,19 +354,21 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
         },
         {
           "label": "Banyak data sekaligus lewat kondisi",
+          "hint": "Model + Where + Update",
           "cards": [
             "Update / Berdasarkan kondisi ★"
           ]
         },
         {
           "label": "Nilai baru dihitung dari nilai lama",
-          "hint": "misalnya stok dikurangi 1",
+          "hint": "gorm.Expr",
           "cards": [
             "Update / Hitung di database ★"
           ]
         },
         {
           "label": "Tanpa mengubah kolom updated_at",
+          "hint": "UpdateColumn",
           "cards": [
             "Update / Tanpa updated_at"
           ]
@@ -334,34 +377,40 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "Menghapus data",
+      "hint": "Delete · Unscoped",
       "q": "Menghapus yang mana?",
       "options": [
         {
           "label": "Data yang sudah saya ambil",
+          "hint": "Delete(&user)",
           "cards": [
             "Delete / Hapus data yang sudah diambil ★"
           ]
         },
         {
           "label": "Satu data dari id",
+          "hint": "Delete(&User{}, id)",
           "cards": [
             "Delete / Berdasarkan id ★"
           ]
         },
         {
           "label": "Semua data yang cocok dengan kondisi",
+          "hint": "Where + Delete",
           "cards": [
             "Delete / Berdasarkan kondisi"
           ]
         },
         {
           "label": "Ikut mengambil data yang sudah dihapus",
+          "hint": "Unscoped + Find",
           "cards": [
             "Delete / Ikut ambil yang sudah dihapus"
           ]
         },
         {
           "label": "Menghapus selamanya dari tabel",
+          "hint": "Unscoped + Delete",
           "cards": [
             "Delete / Hapus permanen"
           ]
@@ -370,34 +419,40 @@ Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm
     },
     {
       "label": "SQL sendiri dan transaksi",
+      "hint": "Raw · Exec · Transaction",
       "q": "Mau apa?",
       "options": [
         {
           "label": "Menulis SQL SELECT sendiri",
+          "hint": "Raw + Scan",
           "cards": [
             "Raw SQL / SELECT ke struct ★"
           ]
         },
         {
           "label": "Menulis SQL dengan parameter bernama",
+          "hint": "Raw + sql.Named",
           "cards": [
             "Raw SQL / Parameter bernama"
           ]
         },
         {
           "label": "Menjalankan INSERT, UPDATE, atau DELETE sendiri",
+          "hint": "Exec",
           "cards": [
             "Raw SQL / INSERT / UPDATE / DELETE ★"
           ]
         },
         {
           "label": "Beberapa langkah harus berhasil semua, rollback otomatis",
+          "hint": "db.Transaction",
           "cards": [
             "Transaction / Callback ★"
           ]
         },
         {
           "label": "Beberapa langkah, commit dan rollback saya atur sendiri",
+          "hint": "Begin · Commit · Rollback",
           "cards": [
             "Transaction / Manual"
           ]

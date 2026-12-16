@@ -8,34 +8,38 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
   "options": [
     {
       "label": "Creating tokens",
+      "hint": "NewWithClaims · SignedString · SigningMethod",
       "q": "Which part do you want to set up?",
       "options": [
         {
           "label": "The token content (claims)",
+          "hint": "RegisteredClaims · MapClaims · Validate",
           "q": "What should the content look like?",
           "options": [
             {
               "label": "Fixed fields that I define",
-              "hint": "struct + exp, iss, sub",
+              "hint": "struct + jwt.RegisteredClaims",
               "cards": [
                 "Claims types / Struct + RegisteredClaims ★"
               ]
             },
             {
               "label": "Free-form fields that can vary",
-              "hint": "map",
+              "hint": "jwt.MapClaims",
               "cards": [
                 "Claims types / MapClaims"
               ]
             },
             {
               "label": "Only the standard fields (exp, sub and the like)",
+              "hint": "jwt.RegisteredClaims",
               "cards": [
                 "Claims types / RegisteredClaims only"
               ]
             },
             {
               "label": "My own validation rules",
+              "hint": "func (c Claims) Validate() error",
               "cards": [
                 "Claims types / Struct + Validate method"
               ]
@@ -44,32 +48,33 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
         },
         {
           "label": "Signing key and algorithm",
+          "hint": "SigningMethodHS256 · RS256 · ES256 · EdDSA",
           "q": "Which key do you use?",
           "options": [
             {
               "label": "One shared secret",
-              "hint": "HS256",
+              "hint": "SigningMethodHS256 + SignedString",
               "cards": [
                 "Creating tokens: algorithms and keys / HS256 with a secret ★"
               ]
             },
             {
               "label": "An RSA key pair from a PEM file",
-              "hint": "RS256",
+              "hint": "ParseRSAPrivateKeyFromPEM · RS256",
               "cards": [
                 "Creating tokens: algorithms and keys / RS256 from a PEM file"
               ]
             },
             {
               "label": "An elliptic curve key (ECDSA)",
-              "hint": "ES256",
+              "hint": "ParseECPrivateKeyFromPEM · ES256",
               "cards": [
                 "Creating tokens: algorithms and keys / ES256 (ECDSA P-256)"
               ]
             },
             {
               "label": "An Ed25519 key",
-              "hint": "EdDSA",
+              "hint": "ParseEdPrivateKeyFromPEM · EdDSA",
               "cards": [
                 "Creating tokens: algorithms and keys / EdDSA (Ed25519)"
               ]
@@ -80,21 +85,24 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
     },
     {
       "label": "Checking incoming tokens",
+      "hint": "ParseWithClaims · NewParser · WithValidMethods",
       "q": "How do you want to check?",
       "options": [
         {
           "label": "Full check (signature and claims)",
+          "hint": "ParseWithClaims · NewParser",
           "q": "How often is it used?",
           "options": [
             {
               "label": "One call with options",
-              "hint": "the standard way",
+              "hint": "ParseWithClaims + jwt.With...",
               "cards": [
                 "Verifying tokens / ParseWithClaims + options ★"
               ]
             },
             {
               "label": "Often, build the parser once and reuse it",
+              "hint": "jwt.NewParser · parser.ParseWithClaims",
               "cards": [
                 "Verifying tokens / Reusing NewParser"
               ]
@@ -103,16 +111,19 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
         },
         {
           "label": "Only reading the token",
+          "hint": "WithoutClaimsValidation · ParseUnverified",
           "q": "What for?",
           "options": [
             {
               "label": "Check the signature only, skip the claims",
+              "hint": "WithoutClaimsValidation",
               "cards": [
                 "Verifying tokens / Without claim checks"
               ]
             },
             {
               "label": "Peek inside without verifying, debug only",
+              "hint": "ParseUnverified",
               "cards": [
                 "Verifying tokens / ParseUnverified (debug only)"
               ]
@@ -121,24 +132,26 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
         },
         {
           "label": "Rejecting unwanted algorithms",
+          "hint": "WithValidMethods · t.Method.(*SigningMethodHMAC)",
           "q": "Which approach?",
           "options": [
             {
               "label": "List the allowed algorithms",
-              "hint": "the recommended way",
+              "hint": "WithValidMethods",
               "cards": [
                 "Restricting the algorithm / WithValidMethods ★"
               ]
             },
             {
               "label": "Check the method type in keyFunc",
+              "hint": "t.Method.(*jwt.SigningMethodHMAC)",
               "cards": [
                 "Restricting the algorithm / Type check in keyFunc"
               ]
             },
             {
               "label": "See what happens with no restriction",
-              "hint": "dangerous, alg none",
+              "hint": "alg none · keyFunc tanpa cek",
               "cards": [
                 "Restricting the algorithm / No restriction (dangerous)",
                 "Restricting the algorithm / alg none tokens"
@@ -150,41 +163,45 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
     },
     {
       "label": "Time rules, issuer and audience",
+      "hint": "WithLeeway · WithIssuer · WithAudience",
       "q": "What do you want to check?",
       "options": [
         {
           "label": "Time (expiry and start)",
+          "hint": "WithExpirationRequired · WithLeeway · NotBefore",
           "q": "What is the time problem?",
           "options": [
             {
               "label": "Tokens must have an expiry",
+              "hint": "WithExpirationRequired",
               "cards": [
                 "Time rules: exp, nbf, iat / WithExpirationRequired ★"
               ]
             },
             {
               "label": "Server clocks differ slightly",
-              "hint": "leeway",
+              "hint": "WithLeeway",
               "cards": [
                 "Time rules: exp, nbf, iat / WithLeeway"
               ]
             },
             {
               "label": "The token only becomes valid later",
-              "hint": "nbf",
+              "hint": "NotBefore (nbf)",
               "cards": [
                 "Time rules: exp, nbf, iat / Valid from later (nbf)"
               ]
             },
             {
               "label": "Check when the token was issued",
-              "hint": "iat",
+              "hint": "WithIssuedAt",
               "cards": [
                 "Time rules: exp, nbf, iat / WithIssuedAt"
               ]
             },
             {
               "label": "Fake the clock in tests",
+              "hint": "WithTimeFunc",
               "cards": [
                 "Time rules: exp, nbf, iat / WithTimeFunc (for tests)"
               ]
@@ -193,24 +210,26 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
         },
         {
           "label": "Who issued or receives the token",
+          "hint": "WithIssuer · WithAudience · WithAllAudiences",
           "q": "Which one do you check?",
           "options": [
             {
               "label": "The issuer must match",
-              "hint": "iss",
+              "hint": "WithIssuer",
               "cards": [
                 "Issuer and audience / WithIssuer"
               ]
             },
             {
               "label": "The token must be meant for my service",
-              "hint": "aud",
+              "hint": "WithAudience",
               "cards": [
                 "Issuer and audience / WithAudience ★"
               ]
             },
             {
               "label": "The token must name every audience listed",
+              "hint": "WithAllAudiences",
               "cards": [
                 "Issuer and audience / WithAllAudiences"
               ]
@@ -221,23 +240,26 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
     },
     {
       "label": "Handling token errors",
+      "hint": "errors.Is · ErrTokenExpired · ErrTokenMalformed",
       "q": "What do you want to do with the error?",
       "options": [
         {
           "label": "Tell the causes apart for the client response",
-          "hint": "expired, bad signature",
+          "hint": "errors.Is · ErrTokenExpired",
           "cards": [
             "Reading errors / Switch with errors.Is ★"
           ]
         },
         {
           "label": "Understand why a token counts as malformed",
+          "hint": "ErrTokenMalformed",
           "cards": [
             "Reading errors / Causes of ErrTokenMalformed"
           ]
         },
         {
           "label": "Log the full message",
+          "hint": "log.Printf · %v · err",
           "cards": [
             "Reading errors / Full message for the log"
           ]
@@ -246,20 +268,24 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
     },
     {
       "label": "Wiring it into the server (middleware)",
+      "hint": "fiber.Handler · Authorization · c.Locals",
       "q": "Which part are you building?",
       "options": [
         {
           "label": "Reading the token from the request",
+          "hint": "c.Get(\"Authorization\") · c.Cookies",
           "q": "How is the token sent?",
           "options": [
             {
               "label": "Authorization: Bearer header",
+              "hint": "c.Get(\"Authorization\") · CutPrefix",
               "cards": [
                 "Middleware / Authorization: Bearer header ★"
               ]
             },
             {
               "label": "A cookie",
+              "hint": "c.Cookies · c.Locals",
               "cards": [
                 "Middleware / From a cookie"
               ]
@@ -268,16 +294,19 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
         },
         {
           "label": "Using the result",
+          "hint": "c.Locals · RequireRole",
           "q": "What for?",
           "options": [
             {
               "label": "Read the user data in a handler",
+              "hint": "c.Locals(\"claims\")",
               "cards": [
                 "Middleware / Getting the claims in a handler"
               ]
             },
             {
               "label": "Restrict access by role",
+              "hint": "RequireRole · fiber.ErrForbidden",
               "cards": [
                 "Middleware / Role check (RequireRole)"
               ]
@@ -288,33 +317,38 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
     },
     {
       "label": "Storing tokens on the client",
+      "hint": "fiber.Cookie · HTTPOnly · localStorage",
       "q": "Which token are you storing?",
       "options": [
         {
           "label": "The refresh token (long-lived)",
-          "hint": "HttpOnly cookie",
+          "hint": "fiber.Cookie · HTTPOnly · SameSite Strict",
           "cards": [
             "Storing tokens on the client / Refresh token in an HttpOnly cookie ★"
           ]
         },
         {
           "label": "The access token (short-lived)",
+          "hint": "c.JSON · fiber.Cookie · localStorage",
           "q": "Where should it live?",
           "options": [
             {
               "label": "In memory, sent in a header",
+              "hint": "c.JSON · access_token · Bearer",
               "cards": [
                 "Storing tokens on the client / Access token in memory + header"
               ]
             },
             {
               "label": "In a cookie",
+              "hint": "fiber.Cookie · HTTPOnly · SameSite Lax",
               "cards": [
                 "Storing tokens on the client / Access token in a cookie"
               ]
             },
             {
               "label": "In localStorage",
+              "hint": "localStorage.setItem · getItem",
               "cards": [
                 "Storing tokens on the client / localStorage"
               ]
@@ -323,6 +357,7 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
         },
         {
           "label": "Delete the cookie at logout",
+          "hint": "fiber.Cookie · Expires · Value \"\"",
           "cards": [
             "Storing tokens on the client / Deleting the cookie at logout"
           ]
@@ -331,20 +366,24 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
     },
     {
       "label": "Refresh tokens",
+      "hint": "rdb.Set · rdb.GetDel · crypto/rand",
       "q": "Which problem is it?",
       "options": [
         {
           "label": "No refresh token yet",
+          "hint": "crypto/rand · rdb.Set",
           "q": "Where do you start?",
           "options": [
             {
               "label": "One long access token, no refresh",
+              "hint": "ExpiresAt · NumericDate",
               "cards": [
                 "Refresh tokens / One long access token"
               ]
             },
             {
               "label": "Create a random refresh token",
+              "hint": "rand.Read + rdb.Set",
               "cards": [
                 "Refresh tokens / Creating a random refresh token"
               ]
@@ -353,23 +392,26 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
         },
         {
           "label": "Exchanging a refresh token for a new access token",
+          "hint": "rdb.Get · rdb.GetDel · rdb.SMembers",
           "q": "How safe do you want it?",
           "options": [
             {
               "label": "Simple, the refresh token is not replaced",
+              "hint": "rdb.Get",
               "cards": [
                 "Refresh tokens / Refresh without rotation"
               ]
             },
             {
               "label": "Replace the refresh token on every use",
-              "hint": "rotation",
+              "hint": "rdb.GetDel",
               "cards": [
                 "Refresh tokens / Rotation with GetDel ★"
               ]
             },
             {
               "label": "Rotation, plus detecting reuse of an old token",
+              "hint": "rdb.GetDel · rdb.Set · SMembers",
               "cards": [
                 "Refresh tokens / Rotation + reuse detection"
               ]
@@ -380,24 +422,26 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
     },
     {
       "label": "Logging out and revoking tokens",
+      "hint": "rdb.Del · rdb.Set + TTL · rdb.Incr",
       "q": "What do you want to revoke?",
       "options": [
         {
           "label": "One session, let the access token expire on its own",
+          "hint": "rdb.Del",
           "cards": [
             "Logout and revoking tokens / Short access + delete the refresh token ★"
           ]
         },
         {
           "label": "One specific access token before it expires",
-          "hint": "jti denylist",
+          "hint": "rdb.Set + TTL · rdb.Exists",
           "cards": [
             "Logout and revoking tokens / jti denylist"
           ]
         },
         {
           "label": "All tokens of one user at once",
-          "hint": "token version or delete refresh tokens",
+          "hint": "rdb.Incr · rdb.SMembers + rdb.Del",
           "cards": [
             "Logout and revoking tokens / Per-user token version",
             "Logout and revoking tokens / Delete all of a user's refresh tokens"
@@ -407,23 +451,26 @@ Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52,
     },
     {
       "label": "Replacing the key (key rotation)",
+      "hint": "kid · VerificationKeySet · keyFunc",
       "q": "How do you want to replace it?",
       "options": [
         {
           "label": "Several active keys, chosen by kid",
-          "hint": "the standard way",
+          "hint": "HeaderKeyID + map[string][]byte",
           "cards": [
             "Key rotation / kid + key map ★"
           ]
         },
         {
           "label": "Several keys at once, without kid",
+          "hint": "jwt.VerificationKeySet",
           "cards": [
             "Key rotation / VerificationKeySet"
           ]
         },
         {
           "label": "Switch at once, old tokens become invalid",
+          "hint": "secret = newSecret",
           "cards": [
             "Key rotation / Replace the key at once"
           ]

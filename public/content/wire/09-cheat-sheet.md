@@ -8,45 +8,47 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
   "options": [
     {
       "label": "Membuat constructor (provider)",
+      "hint": "func New... · (T, func(), error)",
       "q": "Constructor-nya seperti apa?",
       "options": [
         {
           "label": "Tidak pernah gagal dan tidak membuka koneksi",
-          "hint": "service, handler, repository",
+          "hint": "func NewX(dep) *X",
           "cards": [
             "Bentuk provider / Biasa ★"
           ]
         },
         {
           "label": "Bisa gagal, tapi tidak perlu ditutup",
-          "hint": "baca config, parsing URL",
+          "hint": "(T, error)",
           "cards": [
             "Bentuk provider / Bisa gagal (T, error) ★"
           ]
         },
         {
           "label": "Tidak bisa gagal, tapi harus ditutup",
-          "hint": "client Redis",
+          "hint": "(T, func())",
           "cards": [
             "Bentuk provider / Dengan cleanup (T, func())"
           ]
         },
         {
           "label": "Bisa gagal dan harus ditutup",
-          "hint": "database, broker, file",
+          "hint": "(T, func(), error)",
           "cards": [
             "Bentuk provider / Gagal + cleanup (T, func(), error) ★"
           ]
         },
         {
           "label": "Langsung crash saja kalau gagal",
-          "hint": "script kecil atau test",
+          "hint": "panic(err)",
           "cards": [
             "Bentuk provider / Panic saat gagal"
           ]
         },
         {
           "label": "Bandingkan semua bentuk provider",
+          "hint": "(T, error) · (T, func()) · panic",
           "cards": [
             "Bentuk provider / Biasa ★",
             "Bentuk provider / Bisa gagal (T, error) ★",
@@ -59,11 +61,12 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
     },
     {
       "label": "Membuat fungsi penyambung (injector)",
+      "hint": "wire.Build · return nil · (T, func(), error)",
       "q": "Injector-nya perlu apa?",
       "options": [
         {
           "label": "Sederhana, tidak ada error",
-          "hint": "dua cara menulis badan fungsinya",
+          "hint": "wire.Build · return nil · panic(wire.Build)",
           "cards": [
             "Bentuk injector / Return nilai kosong ★",
             "Bentuk injector / panic(wire.Build(...))"
@@ -71,20 +74,21 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
         },
         {
           "label": "Ada provider yang bisa gagal",
+          "hint": "(T, error) + wire.Build",
           "cards": [
             "Bentuk injector / (T, error)"
           ]
         },
         {
           "label": "Ada koneksi yang harus ditutup",
-          "hint": "bentuk injector utama aplikasi",
+          "hint": "(T, func(), error) + wire.Build",
           "cards": [
             "Bentuk injector / (T, func(), error) ★"
           ]
         },
         {
           "label": "Butuh context atau nilai dari luar",
-          "hint": "ctx, config, flag",
+          "hint": "ctx context.Context + wire.Build",
           "cards": [
             "Bentuk injector / Dengan context & parameter"
           ]
@@ -93,30 +97,33 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
     },
     {
       "label": "Merapikan banyak provider",
+      "hint": "wire.NewSet · wire.Build",
       "q": "Bagaimana ingin menatanya?",
       "options": [
         {
           "label": "Aplikasi kecil, tulis semua di satu tempat",
+          "hint": "wire.Build",
           "cards": [
             "Mengelompokkan provider / Langsung di wire.Build"
           ]
         },
         {
           "label": "Dikelompokkan per lapisan (repository, service, handler)",
+          "hint": "wire.NewSet · RepositorySet · ServiceSet",
           "cards": [
             "Mengelompokkan provider / Set per lapisan"
           ]
         },
         {
           "label": "Dikelompokkan per fitur",
-          "hint": "cara yang paling disarankan",
+          "hint": "wire.NewSet · UserSet",
           "cards": [
             "Mengelompokkan provider / Set per fitur ★"
           ]
         },
         {
           "label": "Banyak injector memakai dasar yang sama",
-          "hint": "set di dalam set",
+          "hint": "wire.NewSet(InfraSet, UserSet)",
           "cards": [
             "Mengelompokkan provider / Set di dalam set"
           ]
@@ -125,30 +132,33 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
     },
     {
       "label": "Memakai interface",
+      "hint": "wire.Bind · new(Interface) · new(*Impl)",
       "q": "Situasinya yang mana?",
       "options": [
         {
           "label": "Ingin menyambungkan interface ke struct-nya",
-          "hint": "cara standar",
+          "hint": "wire.Bind(new(I), new(*Impl))",
           "cards": [
             "Interface / wire.Bind ★"
           ]
         },
         {
           "label": "Struct tidak boleh dipakai di luar package",
+          "hint": "func NewX() Interface",
           "cards": [
             "Interface / Provider mengembalikan interface"
           ]
         },
         {
           "label": "Satu struct dipakai sebagai dua interface",
-          "hint": "interface baca dan tulis",
+          "hint": "wire.Bind · new(*Impl)",
           "cards": [
             "Interface / Satu struct, dua interface"
           ]
         },
         {
           "label": "Menerima interface bawaan Go (misalnya http.Handler)",
+          "hint": "wire.Bind · http.Handler",
           "cards": [
             "Interface / Interface standard library"
           ]
@@ -157,32 +167,38 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
     },
     {
       "label": "Mengisi struct",
+      "hint": "wire.Struct · \"*\" · wire:\"-\"",
       "q": "Struct-nya punya logika saat dibuat?",
       "options": [
         {
           "label": "Ya, ada validasi, nilai default, atau field private",
+          "hint": "func NewX(...) *X",
           "cards": [
             "Struct tanpa constructor / Constructor biasa"
           ]
         },
         {
           "label": "Tidak, Wire boleh mengisi field langsung",
+          "hint": "wire.Struct · \"*\" · wire:\"-\"",
           "q": "Field mana yang diisi Wire?",
           "options": [
             {
               "label": "Hanya beberapa field yang saya sebut",
+              "hint": "wire.Struct(new(T), \"A\", \"B\")",
               "cards": [
                 "Struct tanpa constructor / wire.Struct, field disebut"
               ]
             },
             {
               "label": "Semua field, struct isinya dependency saja",
+              "hint": "wire.Struct(new(T), \"*\")",
               "cards": [
                 "Struct tanpa constructor / wire.Struct \"*\" ★"
               ]
             },
             {
               "label": "Hampir semua, kecuali field internal",
+              "hint": "wire.Struct \"*\" + wire:\"-\"",
               "cards": [
                 "Struct tanpa constructor / \"*\" + tag wire:\"-\""
               ]
@@ -191,6 +207,7 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
         },
         {
           "label": "Constructor punya banyak parameter (5 atau lebih)",
+          "hint": "Options struct + wire.Struct \"*\"",
           "cards": [
             "Struct tanpa constructor / Options struct"
           ]
@@ -199,30 +216,33 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
     },
     {
       "label": "Memberi nilai tetap",
+      "hint": "wire.Value · wire.InterfaceValue",
       "q": "Nilainya dari mana?",
       "options": [
         {
           "label": "Konstanta yang jelas",
-          "hint": "misalnya Timeout 5 detik",
+          "hint": "wire.Value",
           "cards": [
             "Nilai tetap / wire.Value ★"
           ]
         },
         {
           "label": "Dihitung dari env atau file",
+          "hint": "func NewX() T",
           "cards": [
             "Nilai tetap / Provider fungsi"
           ]
         },
         {
           "label": "Baru diketahui saat program jalan",
-          "hint": "flag, config yang dibaca di main",
+          "hint": "parameter injector",
           "cards": [
             "Nilai tetap / Parameter injector"
           ]
         },
         {
           "label": "Nilai tetap untuk sebuah interface (misalnya os.Stdout)",
+          "hint": "wire.InterfaceValue",
           "cards": [
             "Nilai tetap / wire.InterfaceValue"
           ]
@@ -231,29 +251,31 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
     },
     {
       "label": "Memisah config atau dua nilai bertipe sama",
+      "hint": "wire.FieldsOf · named type",
       "q": "Masalahnya yang mana?",
       "options": [
         {
           "label": "Config besar, bagian-bagiannya dipakai provider berbeda",
+          "hint": "wire.FieldsOf · *Config",
           "q": "Mau mengambil berapa banyak?",
           "options": [
             {
               "label": "Seluruh config diberikan apa adanya",
-              "hint": "untuk aplikasi sangat kecil",
+              "hint": "*Config",
               "cards": [
                 "Bagian dari config / Seluruh *Config"
               ]
             },
             {
               "label": "Ambil beberapa field saja",
-              "hint": "cara standar",
+              "hint": "wire.FieldsOf",
               "cards": [
                 "Bagian dari config / wire.FieldsOf ★"
               ]
             },
             {
               "label": "Field perlu diolah dulu",
-              "hint": "misalnya nilai default",
+              "hint": "func XOf(cfg *Config) T",
               "cards": [
                 "Bagian dari config / Provider kecil per field"
               ]
@@ -262,30 +284,33 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
         },
         {
           "label": "Dua nilai bertipe sama (dua string, dua database)",
+          "hint": "named type · struct pembungkus",
           "q": "Nilainya seperti apa?",
           "options": [
             {
               "label": "Mau lihat dulu errornya",
+              "hint": "host string, port string",
               "cards": [
                 "Tipe yang sama / Dua parameter string (ditolak)"
               ]
             },
             {
               "label": "Nilai sederhana (string, int, durasi)",
+              "hint": "type Host string",
               "cards": [
                 "Tipe yang sama / Named type ★"
               ]
             },
             {
               "label": "Dua koneksi atau client bertipe sama",
-              "hint": "primary dan replica",
+              "hint": "type PrimaryDB struct{ *sql.DB }",
               "cards": [
                 "Tipe yang sama / Struct pembungkus ★"
               ]
             },
             {
               "label": "Nilai yang selalu dipakai bersama",
-              "hint": "host dan port",
+              "hint": "type ServerOptions struct",
               "cards": [
                 "Tipe yang sama / Satu struct options"
               ]
@@ -296,33 +321,38 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
     },
     {
       "label": "Menjalankan Wire",
+      "hint": "wire · wire check · wire diff",
       "q": "Mau melakukan apa?",
       "options": [
         {
           "label": "Membuat file injector pertama",
-          "hint": "build tag, wire.go",
+          "hint": "//go:build wireinject · wire.Build",
           "cards": [
             "Generate & cek / File injector dengan build tag ★"
           ]
         },
         {
           "label": "Menghasilkan kode wire_gen.go",
+          "hint": "wire · wire ./... · go generate",
           "q": "Berapa package yang dikerjakan?",
           "options": [
             {
               "label": "Satu package saja",
+              "hint": "wire",
               "cards": [
                 "Generate & cek / wire"
               ]
             },
             {
               "label": "Banyak package (server, worker, CLI)",
+              "hint": "wire ./...",
               "cards": [
                 "Generate & cek / wire ./..."
               ]
             },
             {
               "label": "Otomatis lewat go generate untuk seluruh proyek",
+              "hint": "go generate ./...",
               "cards": [
                 "Generate & cek / go generate ./... ★"
               ]
@@ -331,16 +361,19 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
         },
         {
           "label": "Mengecek graph",
+          "hint": "wire check · wire diff",
           "q": "Untuk apa cek-nya?",
           "options": [
             {
               "label": "Cek cepat apakah graph masih benar",
+              "hint": "wire check ./...",
               "cards": [
                 "Generate & cek / wire check ./..."
               ]
             },
             {
               "label": "Di CI, gagal kalau wire_gen.go belum diperbarui",
+              "hint": "wire diff ./...",
               "cards": [
                 "Generate & cek / wire diff ./... ★"
               ]
@@ -351,23 +384,26 @@ Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `w
     },
     {
       "label": "Menguji kode",
+      "hint": "NewFake... · wire.Bind · wire.NewSet",
       "q": "Test-nya jenis apa?",
       "options": [
         {
           "label": "Unit test biasa",
-          "hint": "tanpa Wire",
+          "hint": "NewX(NewFakeRepo())",
           "cards": [
             "Testing / Unit test langsung tanpa Wire ★"
           ]
         },
         {
           "label": "Test integrasi handler dan service dengan fake",
+          "hint": "Initialize... + wire.Build",
           "cards": [
             "Testing / Injector test dengan parameter"
           ]
         },
         {
           "label": "Banyak test memakai graph fake yang sama",
+          "hint": "TestSet · wire.Bind · NewFake...",
           "cards": [
             "Testing / Set test dengan Bind lain"
           ]
