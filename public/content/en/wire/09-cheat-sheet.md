@@ -2,6 +2,382 @@ A quick-lookup summary of Google Wire syntax. Each section shows several syntax 
 
 Every `wire_gen.go` snippet and error message on this page is real output from `wire` v0.7.0 with Go 1.26. Unimportant code is shortened to `...`, and the package name in error messages is replaced with `app`.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Writing a constructor (provider)",
+      "q": "What does the constructor do?",
+      "options": [
+        {
+          "label": "Never fails and opens no connection",
+          "hint": "service, handler, repository",
+          "cards": [
+            "Provider shapes / Plain ★"
+          ]
+        },
+        {
+          "label": "Can fail, but needs no closing",
+          "hint": "read config, parse a URL",
+          "cards": [
+            "Provider shapes / Can fail (T, error) ★"
+          ]
+        },
+        {
+          "label": "Cannot fail, but must be closed",
+          "hint": "Redis client",
+          "cards": [
+            "Provider shapes / With cleanup (T, func())"
+          ]
+        },
+        {
+          "label": "Can fail and must be closed",
+          "hint": "database, broker, file",
+          "cards": [
+            "Provider shapes / Fail + cleanup (T, func(), error) ★"
+          ]
+        },
+        {
+          "label": "Just crash on failure",
+          "hint": "small script or test",
+          "cards": [
+            "Provider shapes / Panic on failure"
+          ]
+        },
+        {
+          "label": "Compare all provider shapes",
+          "cards": [
+            "Provider shapes / Plain ★",
+            "Provider shapes / Can fail (T, error) ★",
+            "Provider shapes / With cleanup (T, func())",
+            "Provider shapes / Fail + cleanup (T, func(), error) ★",
+            "Provider shapes / Panic on failure"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Writing the connecting function (injector)",
+      "q": "What does the injector need?",
+      "options": [
+        {
+          "label": "Simple, no errors",
+          "hint": "two ways to write the body",
+          "cards": [
+            "Injector shapes / Return a zero value ★",
+            "Injector shapes / panic(wire.Build(...))"
+          ]
+        },
+        {
+          "label": "Some provider can fail",
+          "cards": [
+            "Injector shapes / (T, error)"
+          ]
+        },
+        {
+          "label": "Some connection must be closed",
+          "hint": "the main app injector shape",
+          "cards": [
+            "Injector shapes / (T, func(), error) ★"
+          ]
+        },
+        {
+          "label": "Needs a context or outside values",
+          "hint": "ctx, config, flags",
+          "cards": [
+            "Injector shapes / With context & parameters"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Organizing many providers",
+      "q": "How do you want to organize them?",
+      "options": [
+        {
+          "label": "Small app, list everything in one place",
+          "cards": [
+            "Grouping providers / Directly in wire.Build"
+          ]
+        },
+        {
+          "label": "Grouped by layer (repository, service, handler)",
+          "cards": [
+            "Grouping providers / One set per layer"
+          ]
+        },
+        {
+          "label": "Grouped by feature",
+          "hint": "the recommended way",
+          "cards": [
+            "Grouping providers / One set per feature ★"
+          ]
+        },
+        {
+          "label": "Many injectors share the same base",
+          "hint": "sets inside sets",
+          "cards": [
+            "Grouping providers / Sets inside sets"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Using interfaces",
+      "q": "Which situation is it?",
+      "options": [
+        {
+          "label": "Bind an interface to its struct",
+          "hint": "the standard way",
+          "cards": [
+            "Interfaces / wire.Bind ★"
+          ]
+        },
+        {
+          "label": "The struct must stay private to the package",
+          "cards": [
+            "Interfaces / Provider returns the interface"
+          ]
+        },
+        {
+          "label": "One struct used as two interfaces",
+          "hint": "read and write interfaces",
+          "cards": [
+            "Interfaces / One struct, two interfaces"
+          ]
+        },
+        {
+          "label": "Accept a standard library interface (e.g. http.Handler)",
+          "cards": [
+            "Interfaces / Standard library interface"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Filling a struct",
+      "q": "Does the struct have logic when created?",
+      "options": [
+        {
+          "label": "Yes, validation, defaults or private fields",
+          "cards": [
+            "Structs without a constructor / Plain constructor"
+          ]
+        },
+        {
+          "label": "No, Wire may fill the fields directly",
+          "q": "Which fields does Wire fill?",
+          "options": [
+            {
+              "label": "Only some fields that I name",
+              "cards": [
+                "Structs without a constructor / wire.Struct with named fields"
+              ]
+            },
+            {
+              "label": "All fields, the struct only holds dependencies",
+              "cards": [
+                "Structs without a constructor / wire.Struct \"*\" ★"
+              ]
+            },
+            {
+              "label": "Almost all, except internal fields",
+              "cards": [
+                "Structs without a constructor / \"*\" + wire:\"-\" tag"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "The constructor has many parameters (5 or more)",
+          "cards": [
+            "Structs without a constructor / Options struct"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Providing fixed values",
+      "q": "Where does the value come from?",
+      "options": [
+        {
+          "label": "A plain constant",
+          "hint": "e.g. a 5 second timeout",
+          "cards": [
+            "Fixed values / wire.Value ★"
+          ]
+        },
+        {
+          "label": "Computed from env or a file",
+          "cards": [
+            "Fixed values / Provider function"
+          ]
+        },
+        {
+          "label": "Only known at runtime",
+          "hint": "flags, config read in main",
+          "cards": [
+            "Fixed values / Injector parameter"
+          ]
+        },
+        {
+          "label": "A fixed value for an interface (e.g. os.Stdout)",
+          "cards": [
+            "Fixed values / wire.InterfaceValue"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Splitting a config or two values of the same type",
+      "q": "Which problem is it?",
+      "options": [
+        {
+          "label": "A large config whose parts go to different providers",
+          "q": "How much do you want to take?",
+          "options": [
+            {
+              "label": "Pass the whole config as is",
+              "hint": "for very small apps",
+              "cards": [
+                "Parts of a config / The whole *Config"
+              ]
+            },
+            {
+              "label": "Take just some fields",
+              "hint": "the standard way",
+              "cards": [
+                "Parts of a config / wire.FieldsOf ★"
+              ]
+            },
+            {
+              "label": "Fields need processing first",
+              "hint": "e.g. default values",
+              "cards": [
+                "Parts of a config / Small provider per field"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Two values of the same type (two strings, two databases)",
+          "q": "What are the values like?",
+          "options": [
+            {
+              "label": "I want to see the error first",
+              "cards": [
+                "Same type / Two string parameters (rejected)"
+              ]
+            },
+            {
+              "label": "Simple values (string, int, duration)",
+              "cards": [
+                "Same type / Named types ★"
+              ]
+            },
+            {
+              "label": "Two connections or clients of the same type",
+              "hint": "primary and replica",
+              "cards": [
+                "Same type / Wrapper structs ★"
+              ]
+            },
+            {
+              "label": "Values that always travel together",
+              "hint": "host and port",
+              "cards": [
+                "Same type / One options struct"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Running Wire",
+      "q": "What do you want to do?",
+      "options": [
+        {
+          "label": "Create the first injector file",
+          "hint": "build tag, wire.go",
+          "cards": [
+            "Generate & check / Injector file with a build tag ★"
+          ]
+        },
+        {
+          "label": "Generate the wire_gen.go code",
+          "q": "How many packages?",
+          "options": [
+            {
+              "label": "Just one package",
+              "cards": [
+                "Generate & check / wire"
+              ]
+            },
+            {
+              "label": "Many packages (server, worker, CLI)",
+              "cards": [
+                "Generate & check / wire ./..."
+              ]
+            },
+            {
+              "label": "Automatically with go generate for the whole project",
+              "cards": [
+                "Generate & check / go generate ./... ★"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Checking the graph",
+          "q": "What is the check for?",
+          "options": [
+            {
+              "label": "Quick check that the graph is still valid",
+              "cards": [
+                "Generate & check / wire check ./..."
+              ]
+            },
+            {
+              "label": "In CI, fail if wire_gen.go is out of date",
+              "cards": [
+                "Generate & check / wire diff ./... ★"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Testing code",
+      "q": "What kind of test?",
+      "options": [
+        {
+          "label": "A plain unit test",
+          "hint": "without Wire",
+          "cards": [
+            "Testing / Plain unit test without Wire ★"
+          ]
+        },
+        {
+          "label": "Integration test of handler and service with fakes",
+          "cards": [
+            "Testing / Test injector with a parameter"
+          ]
+        },
+        {
+          "label": "Many tests sharing the same fake graph",
+          "cards": [
+            "Testing / Test set with a different Bind"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Types used
 
 ```go

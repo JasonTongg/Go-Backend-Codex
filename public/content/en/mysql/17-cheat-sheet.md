@@ -2,6 +2,498 @@ A quick-lookup summary of MySQL syntax. Each section shows several syntax versio
 
 The `-- result:` comment on each card is the output of that query on the sample data below. Things that are specific to MySQL 8 and only show up on a real server (error message text, locks between two sessions, `EXPLAIN` output) are written according to the MySQL 8 documentation.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Saving new data",
+      "q": "What is the situation?",
+      "options": [
+        {
+          "label": "The data is definitely new",
+          "q": "What does the data look like?",
+          "options": [
+            {
+              "label": "Just one row",
+              "cards": [
+                "Adding data (INSERT) / One row ★"
+              ]
+            },
+            {
+              "label": "Many rows at once",
+              "cards": [
+                "Adding data (INSERT) / Many rows at once ★"
+              ]
+            },
+            {
+              "label": "Taken from another query's result",
+              "hint": "INSERT ... SELECT",
+              "cards": [
+                "Adding data (INSERT) / From a SELECT"
+              ]
+            },
+            {
+              "label": "Filling every column in table order",
+              "cards": [
+                "Adding data (INSERT) / Without a column list"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "The data may already exist",
+          "q": "If it exists, what should happen?",
+          "options": [
+            {
+              "label": "Update its values",
+              "q": "Which way?",
+              "options": [
+                {
+                  "label": "The standard recommended way",
+                  "hint": "Upsert",
+                  "cards": [
+                    "Upsert: insert or update / ON DUPLICATE KEY UPDATE ★",
+                    "Upsert: insert or update / Alias AS new ★"
+                  ]
+                },
+                {
+                  "label": "The old way with VALUES()",
+                  "hint": "Still works, but deprecated",
+                  "cards": [
+                    "Upsert: insert or update / VALUES(), the old way"
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Skip it, without an error",
+              "cards": [
+                "Upsert: insert or update / INSERT IGNORE"
+              ]
+            },
+            {
+              "label": "Delete it and replace with a new row",
+              "cards": [
+                "Upsert: insert or update / REPLACE"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Changing or deleting data",
+      "q": "What do you want to do?",
+      "options": [
+        {
+          "label": "Changing data",
+          "q": "How should it change?",
+          "options": [
+            {
+              "label": "One row by key (id)",
+              "cards": [
+                "Changing data (UPDATE) / By key ★"
+              ]
+            },
+            {
+              "label": "Only if a condition matches, safe from races",
+              "hint": "Example: reduce stock",
+              "cards": [
+                "Changing data (UPDATE) / Conditional update (atomic) ★"
+              ]
+            },
+            {
+              "label": "A different value per row in one query",
+              "cards": [
+                "Changing data (UPDATE) / CASE for different values"
+              ]
+            },
+            {
+              "label": "Values come from another table",
+              "cards": [
+                "Changing data (UPDATE) / UPDATE with JOIN"
+              ]
+            },
+            {
+              "label": "Only the first few rows in some order",
+              "cards": [
+                "Changing data (UPDATE) / ORDER BY ... LIMIT"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Deleting data",
+          "q": "How should it be deleted?",
+          "options": [
+            {
+              "label": "One row by key (id)",
+              "cards": [
+                "Deleting data (DELETE) / By key ★"
+              ]
+            },
+            {
+              "label": "Based on data in another table",
+              "cards": [
+                "Deleting data (DELETE) / DELETE with JOIN"
+              ]
+            },
+            {
+              "label": "Millions of rows, bit by bit",
+              "cards": [
+                "Deleting data (DELETE) / In batches with LIMIT ★"
+              ]
+            },
+            {
+              "label": "Emptying the whole table",
+              "cards": [
+                "Deleting data (DELETE) / TRUNCATE vs DELETE everything"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Finding and filtering data",
+      "q": "What do you filter by?",
+      "options": [
+        {
+          "label": "Text",
+          "q": "How do you search the text?",
+          "options": [
+            {
+              "label": "Starting with a given word",
+              "cards": [
+                "Searching text / LIKE prefix ★"
+              ]
+            },
+            {
+              "label": "Containing a word anywhere",
+              "cards": [
+                "Searching text / LIKE contains"
+              ]
+            },
+            {
+              "label": "Matching a pattern",
+              "hint": "Regex",
+              "cards": [
+                "Searching text / REGEXP"
+              ]
+            },
+            {
+              "label": "Searching words in long text, like a search engine",
+              "cards": [
+                "Searching text / FULLTEXT (MATCH ... AGAINST)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Empty values (NULL)",
+          "q": "What do you want to do?",
+          "options": [
+            {
+              "label": "Checking whether a column is empty",
+              "cards": [
+                "Handling NULL / IS NULL / IS NOT NULL ★"
+              ]
+            },
+            {
+              "label": "Finding rows not equal to a value, including NULL",
+              "cards": [
+                "Handling NULL / Not equal, including NULL"
+              ]
+            },
+            {
+              "label": "Comparing two values that can be NULL",
+              "cards": [
+                "Handling NULL / The <=> operator (NULL-safe)"
+              ]
+            },
+            {
+              "label": "Replacing NULL with a default value",
+              "cards": [
+                "Handling NULL / IFNULL / COALESCE ★"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Dates and times",
+          "q": "Filter or summarise?",
+          "options": [
+            {
+              "label": "Filtering",
+              "q": "How do you filter?",
+              "options": [
+                {
+                  "label": "A safe, fast date range",
+                  "cards": [
+                    "Filtering and summarising by date / Range with >= and < ★"
+                  ]
+                },
+                {
+                  "label": "One specific date",
+                  "cards": [
+                    "Filtering and summarising by date / DATE(column) = date"
+                  ]
+                },
+                {
+                  "label": "A range with BETWEEN",
+                  "cards": [
+                    "Filtering and summarising by date / BETWEEN (the time trap)"
+                  ]
+                },
+                {
+                  "label": "The last N days",
+                  "cards": [
+                    "Filtering and summarising by date / INTERVAL (last N days)"
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Summarising per month",
+              "cards": [
+                "Filtering and summarising by date / Monthly summary (DATE_FORMAT)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Data in another table",
+          "q": "Which rows do you want?",
+          "options": [
+            {
+              "label": "Those with a match in another table",
+              "cards": [
+                "Filtering by another table / EXISTS ★",
+                "Filtering by another table / IN (subquery)",
+                "Filtering by another table / JOIN"
+              ]
+            },
+            {
+              "label": "Those with no match in another table",
+              "cards": [
+                "Filtering by another table / NOT EXISTS ★",
+                "Filtering by another table / LEFT JOIN ... IS NULL",
+                "Filtering by another table / NOT IN (the NULL trap)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "JSON column contents",
+          "q": "What do you want to do?",
+          "options": [
+            {
+              "label": "Reading a value as JSON",
+              "cards": [
+                "Reading JSON / The -> operator (JSON value)"
+              ]
+            },
+            {
+              "label": "Reading a value as plain text",
+              "cards": [
+                "Reading JSON / The ->> operator (plain text) ★"
+              ]
+            },
+            {
+              "label": "Reading a value with the long-form functions",
+              "cards": [
+                "Reading JSON / JSON_EXTRACT + JSON_UNQUOTE"
+              ]
+            },
+            {
+              "label": "Checking whether an array contains a value",
+              "cards": [
+                "Reading JSON / JSON_CONTAINS (check array contents)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Counting and summarising",
+      "q": "What are you counting?",
+      "options": [
+        {
+          "label": "Number of rows or values",
+          "q": "Which ones?",
+          "options": [
+            {
+              "label": "All rows",
+              "cards": [
+                "Counting and summarising (aggregation) / COUNT(*) ★"
+              ]
+            },
+            {
+              "label": "Only rows where the column is filled",
+              "cards": [
+                "Counting and summarising (aggregation) / COUNT(column)"
+              ]
+            },
+            {
+              "label": "Distinct values (no duplicates)",
+              "cards": [
+                "Counting and summarising (aggregation) / COUNT(DISTINCT column)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "A summary per group",
+          "q": "What kind of summary?",
+          "options": [
+            {
+              "label": "Counts per group, then filter the results",
+              "cards": [
+                "Counting and summarising (aggregation) / GROUP BY + HAVING ★"
+              ]
+            },
+            {
+              "label": "Several conditional numbers in one query",
+              "cards": [
+                "Counting and summarising (aggregation) / SUM(CASE WHEN ...) ★",
+                "Counting and summarising (aggregation) / SUM(condition), MySQL style"
+              ]
+            },
+            {
+              "label": "Plus a grand-total row",
+              "cards": [
+                "Counting and summarising (aggregation) / WITH ROLLUP"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Top rows per group",
+          "q": "Which way?",
+          "options": [
+            {
+              "label": "The modern, readable way",
+              "hint": "Window function",
+              "cards": [
+                "Top-N per group / ROW_NUMBER + CTE ★",
+                "Top-N per group / ROW_NUMBER + derived table"
+              ]
+            },
+            {
+              "label": "Ways without a window function",
+              "cards": [
+                "Top-N per group / Correlated subquery",
+                "Top-N per group / JOIN to MAX per group"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Building text",
+      "q": "How should the text be built?",
+      "options": [
+        {
+          "label": "Joining several columns",
+          "cards": [
+            "Joining text / CONCAT",
+            "Joining text / CONCAT_WS ★"
+          ]
+        },
+        {
+          "label": "Merging many rows into one text",
+          "cards": [
+            "Joining text / GROUP_CONCAT"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Splitting results into pages",
+      "q": "How big is the data?",
+      "options": [
+        {
+          "label": "Small, or you must jump to a given page",
+          "cards": [
+            "Pagination / LIMIT ... OFFSET"
+          ]
+        },
+        {
+          "label": "Large, ordered by id",
+          "hint": "Infinite scroll",
+          "cards": [
+            "Pagination / Keyset by id ★"
+          ]
+        },
+        {
+          "label": "Large, newest first",
+          "cards": [
+            "Pagination / Two-column keyset (newest first)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Locking rows",
+      "q": "What is the lock for?",
+      "options": [
+        {
+          "label": "Read then change, without conflicts",
+          "cards": [
+            "Locking rows / FOR UPDATE ★"
+          ]
+        },
+        {
+          "label": "Reading while stopping others from changing it",
+          "cards": [
+            "Locking rows / FOR SHARE"
+          ]
+        },
+        {
+          "label": "Don't wait, fail right away if locked",
+          "cards": [
+            "Locking rows / FOR UPDATE NOWAIT"
+          ]
+        },
+        {
+          "label": "A job queue, skipping locked rows",
+          "cards": [
+            "Locking rows / FOR UPDATE SKIP LOCKED"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Making queries faster",
+      "q": "What is the problem?",
+      "options": [
+        {
+          "label": "Filtering and ordering on several columns",
+          "cards": [
+            "Indexes and EXPLAIN / Composite index (leftmost prefix) ★"
+          ]
+        },
+        {
+          "label": "The query needs few columns and should skip the table",
+          "cards": [
+            "Indexes and EXPLAIN / Covering index"
+          ]
+        },
+        {
+          "label": "You want to know why a query is slow",
+          "cards": [
+            "Indexes and EXPLAIN / EXPLAIN ★"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Tables used
 
 ```sql

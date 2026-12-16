@@ -2,6 +2,434 @@ A quick-lookup summary of validator syntax. Each section shows several syntax ve
 
 Every result on this page was produced by running `github.com/go-playground/validator/v10` v10.30.6.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Setting up and calling the validator",
+      "q": "What do you want to do?",
+      "options": [
+        {
+          "label": "Create a validator",
+          "q": "Which setup do you need?",
+          "options": [
+            {
+              "label": "The standard setup for a new app",
+              "hint": "WithRequiredStructEnabled",
+              "cards": [
+                "Creating the validator / With WithRequiredStructEnabled ★"
+              ]
+            },
+            {
+              "label": "Error field names follow the JSON names",
+              "cards": [
+                "Creating the validator / Field names follow JSON ★"
+              ]
+            },
+            {
+              "label": "Also check lowercase fields",
+              "cards": [
+                "Creating the validator / Also check lowercase fields"
+              ]
+            },
+            {
+              "label": "Keep old code with no options",
+              "cards": [
+                "Creating the validator / Without options"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Validate some data",
+          "q": "What does the data look like?",
+          "options": [
+            {
+              "label": "A JSON body with many fields (a struct)",
+              "cards": [
+                "Calling the validator / Struct ★"
+              ]
+            },
+            {
+              "label": "A single value, such as a path parameter or query string",
+              "cards": [
+                "Calling the validator / Var ★"
+              ]
+            },
+            {
+              "label": "Two separate values compared with each other",
+              "cards": [
+                "Calling the validator / VarWithValue"
+              ]
+            },
+            {
+              "label": "Dynamic data in a map, no struct",
+              "cards": [
+                "Calling the validator / A map without a struct"
+              ]
+            },
+            {
+              "label": "The rule needs data from the request or a database",
+              "cards": [
+                "Calling the validator / With a context"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Checking only some of the fields",
+      "q": "Which fields do you want to check?",
+      "options": [
+        {
+          "label": "All the fields",
+          "cards": [
+            "Checking only some fields / All fields ★"
+          ]
+        },
+        {
+          "label": "Only the fields I name",
+          "hint": "Multi-step forms",
+          "cards": [
+            "Checking only some fields / Only these fields"
+          ]
+        },
+        {
+          "label": "Everything except a few fields",
+          "cards": [
+            "Checking only some fields / Everything except these fields"
+          ]
+        },
+        {
+          "label": "Picked by a function depending on a condition",
+          "cards": [
+            "Checking only some fields / Decided by a function"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Deciding what is required or optional",
+      "q": "What is the case?",
+      "options": [
+        {
+          "label": "The field must be filled in",
+          "cards": [
+            "Required or optional / Required: required ★"
+          ]
+        },
+        {
+          "label": "Optional, but valid if filled in",
+          "cards": [
+            "Required or optional / May be empty: omitempty ★"
+          ]
+        },
+        {
+          "label": "PATCH: not sent means leave it alone",
+          "cards": [
+            "Required or optional / Pointers for PATCH: omitnil"
+          ]
+        },
+        {
+          "label": "Empty in any form counts as not filled in",
+          "cards": [
+            "Required or optional / Empty in any form: omitzero"
+          ]
+        },
+        {
+          "label": "A value of 0 or false must stay valid",
+          "cards": [
+            "Required or optional / 0 and false allowed: pointer + required"
+          ]
+        },
+        {
+          "label": "Required only in certain conditions",
+          "q": "What is the condition?",
+          "options": [
+            {
+              "label": "Required when another field has a given value",
+              "cards": [
+                "Conditionally required / Required when a value matches: required_if ★"
+              ]
+            },
+            {
+              "label": "Required unless another field has a given value",
+              "cards": [
+                "Conditionally required / Required unless a value matches: required_unless"
+              ]
+            },
+            {
+              "label": "Required when another field is filled in",
+              "cards": [
+                "Conditionally required / Required when another field is filled in: required_with"
+              ]
+            },
+            {
+              "label": "At least one of several fields must be filled in",
+              "cards": [
+                "Conditionally required / At least one: required_without ★"
+              ]
+            },
+            {
+              "label": "The field must be empty unless a condition holds",
+              "cards": [
+                "Conditionally required / Must be empty: excluded_unless"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Limiting what a field can hold",
+      "q": "What do you want to limit?",
+      "options": [
+        {
+          "label": "Length or count",
+          "q": "Which one?",
+          "options": [
+            {
+              "label": "Text length with a minimum and maximum",
+              "cards": [
+                "Length and value limits / Text length: min/max ★"
+              ]
+            },
+            {
+              "label": "Text length must be exactly this long",
+              "hint": "Postal codes, OTP codes",
+              "cards": [
+                "Length and value limits / Exact length: len"
+              ]
+            },
+            {
+              "label": "Number of items in a slice",
+              "cards": [
+                "Length and value limits / Number of slice elements"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Number limits, such as age or price",
+          "cards": [
+            "Length and value limits / Number limits: gte/lte ★"
+          ]
+        },
+        {
+          "label": "Only one of a fixed list of choices",
+          "cards": [
+            "Length and value limits / Fixed choices: oneof ★"
+          ]
+        },
+        {
+          "label": "A specific format",
+          "q": "Which format?",
+          "options": [
+            {
+              "label": "An email address",
+              "cards": [
+                "Formats / Email ★"
+              ]
+            },
+            {
+              "label": "A website address (URL)",
+              "cards": [
+                "Formats / URL"
+              ]
+            },
+            {
+              "label": "A UUID",
+              "cards": [
+                "Formats / UUID"
+              ]
+            },
+            {
+              "label": "A number that is still text",
+              "cards": [
+                "Formats / Numbers in text: number vs numeric"
+              ]
+            },
+            {
+              "label": "A date written as text",
+              "cards": [
+                "Formats / Dates: datetime"
+              ]
+            },
+            {
+              "label": "An international phone number",
+              "hint": "e164",
+              "cards": [
+                "Formats / Phone numbers: e164"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Comparing with another field",
+      "q": "How should they compare?",
+      "options": [
+        {
+          "label": "Must be equal, such as a password confirmation",
+          "cards": [
+            "Comparing with another field / Must match: eqfield ★"
+          ]
+        },
+        {
+          "label": "Must be greater, such as an end date",
+          "cards": [
+            "Comparing with another field / Greater than: gtfield ★"
+          ]
+        },
+        {
+          "label": "Must be different, such as a new password",
+          "cards": [
+            "Comparing with another field / Must differ: nefield"
+          ]
+        },
+        {
+          "label": "The other field is in a different struct",
+          "cards": [
+            "Comparing with another field / A field in another struct: eqcsfield"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Nested data, lists, and maps",
+      "q": "What shape is the data?",
+      "options": [
+        {
+          "label": "A struct inside a struct",
+          "cards": [
+            "Nested structs, slices, and maps / A struct inside a struct ★"
+          ]
+        },
+        {
+          "label": "A pointer to a struct that may be absent",
+          "cards": [
+            "Nested structs, slices, and maps / A pointer to a struct"
+          ]
+        },
+        {
+          "label": "A list of structs, such as order items",
+          "cards": [
+            "Nested structs, slices, and maps / A slice of structs: dive ★"
+          ]
+        },
+        {
+          "label": "A list of structs whose items are not being checked",
+          "hint": "A forgotten dive",
+          "cards": [
+            "Nested structs, slices, and maps / A slice of structs without dive"
+          ]
+        },
+        {
+          "label": "A list of strings, such as tags",
+          "cards": [
+            "Nested structs, slices, and maps / A slice of strings"
+          ]
+        },
+        {
+          "label": "A map: check only the values",
+          "cards": [
+            "Nested structs, slices, and maps / Maps: check each value"
+          ]
+        },
+        {
+          "label": "A map: check both keys and values",
+          "cards": [
+            "Nested structs, slices, and maps / Maps: check keys and values"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Reading and showing errors",
+      "q": "What do you want to do with the error?",
+      "options": [
+        {
+          "label": "Get the list of failed fields",
+          "cards": [
+            "Reading errors / errors.As into ValidationErrors ★"
+          ]
+        },
+        {
+          "label": "A short way for examples or tests",
+          "cards": [
+            "Reading errors / A direct type assertion"
+          ]
+        },
+        {
+          "label": "Tell program bugs from bad user input",
+          "hint": "HTTP status",
+          "cards": [
+            "Reading errors / Telling bugs from bad input ★"
+          ]
+        },
+        {
+          "label": "Show the full path for nested data",
+          "cards": [
+            "Reading errors / The full path for nested data"
+          ]
+        },
+        {
+          "label": "Produce ready-to-show messages for users",
+          "cards": [
+            "Reading errors / Ready-to-show messages: Translate"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Writing your own rules",
+      "q": "What kind of rule is it?",
+      "options": [
+        {
+          "label": "Give a short name to a combination of tags",
+          "cards": [
+            "Your own rules / Alias: a name for a tag combination"
+          ]
+        },
+        {
+          "label": "A new tag for one field",
+          "cards": [
+            "Your own rules / A new tag: RegisterValidation ★"
+          ]
+        },
+        {
+          "label": "A new tag that takes a parameter",
+          "cards": [
+            "Your own rules / A new tag with a parameter"
+          ]
+        },
+        {
+          "label": "A rule that involves several fields at once",
+          "cards": [
+            "Your own rules / A rule for the whole struct ★"
+          ]
+        },
+        {
+          "label": "A rule that needs request or database data",
+          "cards": [
+            "Your own rules / Rules that need request data"
+          ]
+        },
+        {
+          "label": "A wrapper-type field such as sql.NullString",
+          "cards": [
+            "Your own rules / Wrapper types: RegisterCustomTypeFunc"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Structs and variables used
 
 ```go

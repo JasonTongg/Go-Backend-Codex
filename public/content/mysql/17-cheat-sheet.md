@@ -2,6 +2,498 @@ Ringkasan syntax MySQL untuk dicari cepat. Setiap bagian menampilkan beberapa ve
 
 Komentar `-- hasil:` di setiap kartu adalah hasil query itu pada data contoh di bawah. Hal yang khusus MySQL 8 dan hanya terlihat di server sungguhan (teks pesan error, lock antar dua session, isi `EXPLAIN`) ditulis sesuai dokumentasi MySQL 8.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Menyimpan data baru",
+      "q": "Bagaimana kondisinya?",
+      "options": [
+        {
+          "label": "Datanya pasti belum ada",
+          "q": "Datanya seperti apa?",
+          "options": [
+            {
+              "label": "Satu baris saja",
+              "cards": [
+                "Menambah data (INSERT) / Satu baris ★"
+              ]
+            },
+            {
+              "label": "Banyak baris sekaligus",
+              "cards": [
+                "Menambah data (INSERT) / Banyak baris sekaligus ★"
+              ]
+            },
+            {
+              "label": "Diambil dari hasil query lain",
+              "hint": "INSERT ... SELECT",
+              "cards": [
+                "Menambah data (INSERT) / Dari hasil SELECT"
+              ]
+            },
+            {
+              "label": "Mengisi semua kolom sesuai urutan tabel",
+              "cards": [
+                "Menambah data (INSERT) / Tanpa daftar kolom"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Datanya mungkin sudah ada",
+          "q": "Kalau sudah ada, mau diapakan?",
+          "options": [
+            {
+              "label": "Nilainya diperbarui",
+              "q": "Mau cara yang mana?",
+              "options": [
+                {
+                  "label": "Cara standar yang disarankan",
+                  "hint": "Upsert",
+                  "cards": [
+                    "Upsert: insert atau update / ON DUPLICATE KEY UPDATE ★",
+                    "Upsert: insert atau update / Alias AS new ★"
+                  ]
+                },
+                {
+                  "label": "Cara lama dengan VALUES()",
+                  "hint": "Masih jalan, tapi sudah deprecated",
+                  "cards": [
+                    "Upsert: insert atau update / VALUES() cara lama"
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Dilewati saja, tanpa error",
+              "cards": [
+                "Upsert: insert atau update / INSERT IGNORE"
+              ]
+            },
+            {
+              "label": "Dihapus lalu diganti baris baru",
+              "cards": [
+                "Upsert: insert atau update / REPLACE"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengubah atau menghapus data",
+      "q": "Mau melakukan apa?",
+      "options": [
+        {
+          "label": "Mengubah data",
+          "q": "Mengubahnya bagaimana?",
+          "options": [
+            {
+              "label": "Satu baris lewat key (id)",
+              "cards": [
+                "Mengubah data (UPDATE) / Berdasarkan key ★"
+              ]
+            },
+            {
+              "label": "Hanya kalau kondisinya cocok, aman dari bentrok",
+              "hint": "Contoh: kurangi stok",
+              "cards": [
+                "Mengubah data (UPDATE) / Update bersyarat (atomik) ★"
+              ]
+            },
+            {
+              "label": "Nilai berbeda untuk tiap baris dalam satu query",
+              "cards": [
+                "Mengubah data (UPDATE) / CASE untuk nilai berbeda"
+              ]
+            },
+            {
+              "label": "Nilainya diambil dari tabel lain",
+              "cards": [
+                "Mengubah data (UPDATE) / UPDATE dengan JOIN"
+              ]
+            },
+            {
+              "label": "Hanya beberapa baris pertama menurut urutan",
+              "cards": [
+                "Mengubah data (UPDATE) / ORDER BY ... LIMIT"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Menghapus data",
+          "q": "Menghapusnya bagaimana?",
+          "options": [
+            {
+              "label": "Satu baris lewat key (id)",
+              "cards": [
+                "Menghapus data (DELETE) / Berdasarkan key ★"
+              ]
+            },
+            {
+              "label": "Berdasarkan data di tabel lain",
+              "cards": [
+                "Menghapus data (DELETE) / DELETE dengan JOIN"
+              ]
+            },
+            {
+              "label": "Jutaan baris, sedikit demi sedikit",
+              "cards": [
+                "Menghapus data (DELETE) / Bertahap dengan LIMIT ★"
+              ]
+            },
+            {
+              "label": "Mengosongkan seluruh tabel",
+              "cards": [
+                "Menghapus data (DELETE) / TRUNCATE vs DELETE semua"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mencari dan memfilter data",
+      "q": "Memfilter berdasarkan apa?",
+      "options": [
+        {
+          "label": "Teks",
+          "q": "Mencari teksnya bagaimana?",
+          "options": [
+            {
+              "label": "Diawali kata tertentu",
+              "cards": [
+                "Mencari teks / LIKE awalan ★"
+              ]
+            },
+            {
+              "label": "Mengandung kata tertentu di mana saja",
+              "cards": [
+                "Mencari teks / LIKE mengandung"
+              ]
+            },
+            {
+              "label": "Cocok dengan pola tertentu",
+              "hint": "Regex",
+              "cards": [
+                "Mencari teks / REGEXP"
+              ]
+            },
+            {
+              "label": "Mencari kata di teks panjang, seperti search engine",
+              "cards": [
+                "Mencari teks / FULLTEXT (MATCH ... AGAINST)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Nilai kosong (NULL)",
+          "q": "Mau melakukan apa?",
+          "options": [
+            {
+              "label": "Mengecek apakah kolom kosong",
+              "cards": [
+                "Menangani NULL / IS NULL / IS NOT NULL ★"
+              ]
+            },
+            {
+              "label": "Mencari yang tidak sama dengan nilai, termasuk yang NULL",
+              "cards": [
+                "Menangani NULL / Tidak sama, termasuk NULL"
+              ]
+            },
+            {
+              "label": "Membandingkan dua nilai yang bisa NULL",
+              "cards": [
+                "Menangani NULL / Operator <=> (NULL-safe)"
+              ]
+            },
+            {
+              "label": "Mengganti NULL dengan nilai default",
+              "cards": [
+                "Menangani NULL / IFNULL / COALESCE ★"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Tanggal dan waktu",
+          "q": "Mau memfilter atau merekap?",
+          "options": [
+            {
+              "label": "Memfilter",
+              "q": "Memfilternya bagaimana?",
+              "options": [
+                {
+                  "label": "Rentang tanggal yang aman dan cepat",
+                  "cards": [
+                    "Filter dan rekap tanggal / Rentang >= dan < ★"
+                  ]
+                },
+                {
+                  "label": "Satu tanggal tertentu",
+                  "cards": [
+                    "Filter dan rekap tanggal / DATE(kolom) = tanggal"
+                  ]
+                },
+                {
+                  "label": "Rentang dengan BETWEEN",
+                  "cards": [
+                    "Filter dan rekap tanggal / BETWEEN (jebakan jam)"
+                  ]
+                },
+                {
+                  "label": "N hari terakhir",
+                  "cards": [
+                    "Filter dan rekap tanggal / INTERVAL (N hari terakhir)"
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "Merekap per bulan",
+              "cards": [
+                "Filter dan rekap tanggal / Rekap per bulan (DATE_FORMAT)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Data di tabel lain",
+          "q": "Datanya yang bagaimana?",
+          "options": [
+            {
+              "label": "Yang punya pasangan di tabel lain",
+              "cards": [
+                "Filter berdasarkan tabel lain / EXISTS ★",
+                "Filter berdasarkan tabel lain / IN (subquery)",
+                "Filter berdasarkan tabel lain / JOIN"
+              ]
+            },
+            {
+              "label": "Yang tidak punya pasangan di tabel lain",
+              "cards": [
+                "Filter berdasarkan tabel lain / NOT EXISTS ★",
+                "Filter berdasarkan tabel lain / LEFT JOIN ... IS NULL",
+                "Filter berdasarkan tabel lain / NOT IN (jebakan NULL)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Isi kolom JSON",
+          "q": "Mau melakukan apa?",
+          "options": [
+            {
+              "label": "Mengambil nilai sebagai JSON",
+              "cards": [
+                "Membaca JSON / Operator -> (nilai JSON)"
+              ]
+            },
+            {
+              "label": "Mengambil nilai sebagai teks biasa",
+              "cards": [
+                "Membaca JSON / Operator ->> (teks biasa) ★"
+              ]
+            },
+            {
+              "label": "Mengambil nilai dengan fungsi lengkap",
+              "cards": [
+                "Membaca JSON / JSON_EXTRACT + JSON_UNQUOTE"
+              ]
+            },
+            {
+              "label": "Mengecek apakah array berisi nilai tertentu",
+              "cards": [
+                "Membaca JSON / JSON_CONTAINS (cek isi array)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menghitung dan merekap",
+      "q": "Apa yang dihitung?",
+      "options": [
+        {
+          "label": "Jumlah baris atau nilai",
+          "q": "Yang dihitung yang mana?",
+          "options": [
+            {
+              "label": "Semua baris",
+              "cards": [
+                "Menghitung dan merekap (agregasi) / COUNT(*) ★"
+              ]
+            },
+            {
+              "label": "Hanya baris yang kolomnya terisi",
+              "cards": [
+                "Menghitung dan merekap (agregasi) / COUNT(kolom)"
+              ]
+            },
+            {
+              "label": "Nilai yang berbeda (tanpa duplikat)",
+              "cards": [
+                "Menghitung dan merekap (agregasi) / COUNT(DISTINCT kolom)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Rekap per kelompok",
+          "q": "Rekapnya seperti apa?",
+          "options": [
+            {
+              "label": "Jumlah per kelompok, lalu saring hasilnya",
+              "cards": [
+                "Menghitung dan merekap (agregasi) / GROUP BY + HAVING ★"
+              ]
+            },
+            {
+              "label": "Beberapa angka bersyarat dalam satu query",
+              "cards": [
+                "Menghitung dan merekap (agregasi) / SUM(CASE WHEN ...) ★",
+                "Menghitung dan merekap (agregasi) / SUM(kondisi) khas MySQL"
+              ]
+            },
+            {
+              "label": "Ditambah baris total keseluruhan",
+              "cards": [
+                "Menghitung dan merekap (agregasi) / WITH ROLLUP"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Baris teratas per kelompok",
+          "q": "Mau cara yang mana?",
+          "options": [
+            {
+              "label": "Cara modern dan mudah dibaca",
+              "hint": "Window function",
+              "cards": [
+                "Top-N per kelompok / ROW_NUMBER + CTE ★",
+                "Top-N per kelompok / ROW_NUMBER + derived table"
+              ]
+            },
+            {
+              "label": "Cara tanpa window function",
+              "cards": [
+                "Top-N per kelompok / Subquery berkorelasi",
+                "Top-N per kelompok / JOIN ke MAX per kelompok"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Merangkai teks",
+      "q": "Teksnya mau dirangkai bagaimana?",
+      "options": [
+        {
+          "label": "Menyambung beberapa kolom",
+          "cards": [
+            "Menggabung teks / CONCAT",
+            "Menggabung teks / CONCAT_WS ★"
+          ]
+        },
+        {
+          "label": "Menggabung banyak baris jadi satu teks",
+          "cards": [
+            "Menggabung teks / GROUP_CONCAT"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membagi hasil per halaman",
+      "q": "Datanya sebesar apa?",
+      "options": [
+        {
+          "label": "Kecil, atau perlu lompat ke halaman tertentu",
+          "cards": [
+            "Pagination / LIMIT ... OFFSET"
+          ]
+        },
+        {
+          "label": "Besar, urut berdasarkan id",
+          "hint": "Infinite scroll",
+          "cards": [
+            "Pagination / Keyset berdasarkan id ★"
+          ]
+        },
+        {
+          "label": "Besar, urut terbaru dulu",
+          "cards": [
+            "Pagination / Keyset dua kolom (terbaru dulu)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengunci baris",
+      "q": "Mengunci untuk apa?",
+      "options": [
+        {
+          "label": "Membaca lalu mengubah, tanpa bentrok",
+          "cards": [
+            "Mengunci baris (lock) / FOR UPDATE ★"
+          ]
+        },
+        {
+          "label": "Membaca sambil mencegah data diubah orang lain",
+          "cards": [
+            "Mengunci baris (lock) / FOR SHARE"
+          ]
+        },
+        {
+          "label": "Tidak mau menunggu, langsung gagal kalau terkunci",
+          "cards": [
+            "Mengunci baris (lock) / FOR UPDATE NOWAIT"
+          ]
+        },
+        {
+          "label": "Antrean job, lewati baris yang sedang dikunci",
+          "cards": [
+            "Mengunci baris (lock) / FOR UPDATE SKIP LOCKED"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mempercepat query",
+      "q": "Masalahnya apa?",
+      "options": [
+        {
+          "label": "Filter dan urutan memakai beberapa kolom",
+          "cards": [
+            "Index dan EXPLAIN / Composite index (leftmost prefix) ★"
+          ]
+        },
+        {
+          "label": "Query hanya butuh beberapa kolom, ingin tanpa membaca tabel",
+          "cards": [
+            "Index dan EXPLAIN / Covering index"
+          ]
+        },
+        {
+          "label": "Ingin tahu kenapa query lambat",
+          "cards": [
+            "Index dan EXPLAIN / EXPLAIN ★"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Tabel yang dipakai
 
 ```sql

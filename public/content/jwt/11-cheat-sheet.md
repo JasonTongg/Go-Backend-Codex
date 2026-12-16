@@ -2,6 +2,438 @@ Ringkasan syntax JWT dengan golang-jwt v5 untuk dicari cepat. Setiap bagian mena
 
 Semua hasil di halaman ini sudah dijalankan dengan golang-jwt v5.4.0 (Go 1.26), Fiber v2.52, dan go-redis v9.24 ke Redis 7.0.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Membuat token",
+      "q": "Mau mengatur bagian yang mana?",
+      "options": [
+        {
+          "label": "Isi token (claims)",
+          "q": "Isinya seperti apa?",
+          "options": [
+            {
+              "label": "Field tetap yang saya tentukan sendiri",
+              "hint": "struct + exp, iss, sub",
+              "cards": [
+                "Tipe claims / Struct + RegisteredClaims ★"
+              ]
+            },
+            {
+              "label": "Field bebas yang bisa berubah-ubah",
+              "hint": "map",
+              "cards": [
+                "Tipe claims / MapClaims"
+              ]
+            },
+            {
+              "label": "Hanya field standar (exp, sub, dan sejenisnya)",
+              "cards": [
+                "Tipe claims / RegisteredClaims saja"
+              ]
+            },
+            {
+              "label": "Ada aturan validasi sendiri",
+              "cards": [
+                "Tipe claims / Struct + method Validate"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Kunci dan algoritma tanda tangan",
+          "q": "Kunci apa yang dipakai?",
+          "options": [
+            {
+              "label": "Satu secret yang dipakai bersama",
+              "hint": "HS256",
+              "cards": [
+                "Membuat token: algoritma dan kunci / HS256 dengan secret ★"
+              ]
+            },
+            {
+              "label": "Pasangan kunci RSA dari file PEM",
+              "hint": "RS256",
+              "cards": [
+                "Membuat token: algoritma dan kunci / RS256 dari file PEM"
+              ]
+            },
+            {
+              "label": "Kunci elliptic curve (ECDSA)",
+              "hint": "ES256",
+              "cards": [
+                "Membuat token: algoritma dan kunci / ES256 (ECDSA P-256)"
+              ]
+            },
+            {
+              "label": "Kunci Ed25519",
+              "hint": "EdDSA",
+              "cards": [
+                "Membuat token: algoritma dan kunci / EdDSA (Ed25519)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memeriksa token yang masuk",
+      "q": "Mau memeriksa dengan cara apa?",
+      "options": [
+        {
+          "label": "Pemeriksaan lengkap (tanda tangan dan claims)",
+          "q": "Seberapa sering dipakai?",
+          "options": [
+            {
+              "label": "Sekali panggil dengan opsi",
+              "hint": "cara standar",
+              "cards": [
+                "Memverifikasi token / ParseWithClaims + opsi ★"
+              ]
+            },
+            {
+              "label": "Sering, parser dibuat sekali lalu dipakai ulang",
+              "cards": [
+                "Memverifikasi token / NewParser yang dipakai ulang"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Hanya membaca isi token",
+          "q": "Untuk apa?",
+          "options": [
+            {
+              "label": "Cek tanda tangan saja, claims tidak diperiksa",
+              "cards": [
+                "Memverifikasi token / Tanpa cek claims"
+              ]
+            },
+            {
+              "label": "Mengintip isi tanpa verifikasi, khusus debug",
+              "cards": [
+                "Memverifikasi token / ParseUnverified (hanya debug)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Menolak algoritma yang tidak diinginkan",
+          "q": "Mau pakai cara apa?",
+          "options": [
+            {
+              "label": "Sebutkan algoritma yang boleh",
+              "hint": "cara yang disarankan",
+              "cards": [
+                "Membatasi algoritma / WithValidMethods ★"
+              ]
+            },
+            {
+              "label": "Cek tipe metode di keyFunc",
+              "cards": [
+                "Membatasi algoritma / Cek tipe di keyFunc"
+              ]
+            },
+            {
+              "label": "Lihat apa yang terjadi kalau tidak dibatasi",
+              "hint": "bahaya, alg none",
+              "cards": [
+                "Membatasi algoritma / Tanpa pembatasan (berbahaya)",
+                "Membatasi algoritma / Token alg none"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Aturan waktu, penerbit, dan penerima",
+      "q": "Mau memeriksa apa?",
+      "options": [
+        {
+          "label": "Waktu (kedaluwarsa dan mulai berlaku)",
+          "q": "Masalah waktunya apa?",
+          "options": [
+            {
+              "label": "Token wajib punya waktu kedaluwarsa",
+              "cards": [
+                "Aturan waktu: exp, nbf, iat / WithExpirationRequired ★"
+              ]
+            },
+            {
+              "label": "Jam server berbeda sedikit",
+              "hint": "toleransi",
+              "cards": [
+                "Aturan waktu: exp, nbf, iat / WithLeeway"
+              ]
+            },
+            {
+              "label": "Token baru berlaku nanti",
+              "hint": "nbf",
+              "cards": [
+                "Aturan waktu: exp, nbf, iat / Mulai berlaku nanti (nbf)"
+              ]
+            },
+            {
+              "label": "Cek kapan token diterbitkan",
+              "hint": "iat",
+              "cards": [
+                "Aturan waktu: exp, nbf, iat / WithIssuedAt"
+              ]
+            },
+            {
+              "label": "Mengatur jam palsu di test",
+              "cards": [
+                "Aturan waktu: exp, nbf, iat / WithTimeFunc (untuk test)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Siapa yang menerbitkan atau menerima token",
+          "q": "Yang diperiksa yang mana?",
+          "options": [
+            {
+              "label": "Penerbit token harus sesuai",
+              "hint": "iss",
+              "cards": [
+                "Issuer dan audience / WithIssuer"
+              ]
+            },
+            {
+              "label": "Token harus ditujukan untuk layanan saya",
+              "hint": "aud",
+              "cards": [
+                "Issuer dan audience / WithAudience ★"
+              ]
+            },
+            {
+              "label": "Token harus ditujukan untuk semua audience yang disebut",
+              "cards": [
+                "Issuer dan audience / WithAllAudiences"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menangani error token",
+      "q": "Mau melakukan apa dengan error-nya?",
+      "options": [
+        {
+          "label": "Membedakan penyebab untuk respons ke client",
+          "hint": "kedaluwarsa, tanda tangan salah",
+          "cards": [
+            "Membaca error / Switch dengan errors.Is ★"
+          ]
+        },
+        {
+          "label": "Mengerti kenapa token dianggap rusak",
+          "cards": [
+            "Membaca error / Penyebab ErrTokenMalformed"
+          ]
+        },
+        {
+          "label": "Mencatat pesan lengkap di log",
+          "cards": [
+            "Membaca error / Pesan lengkap untuk log"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memasang di server (middleware)",
+      "q": "Mau mengerjakan bagian apa?",
+      "options": [
+        {
+          "label": "Mengambil token dari request",
+          "q": "Token dikirim lewat apa?",
+          "options": [
+            {
+              "label": "Header Authorization: Bearer",
+              "cards": [
+                "Middleware / Header Authorization: Bearer ★"
+              ]
+            },
+            {
+              "label": "Cookie",
+              "cards": [
+                "Middleware / Dari cookie"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Memakai hasilnya",
+          "q": "Untuk apa?",
+          "options": [
+            {
+              "label": "Membaca data user di handler",
+              "cards": [
+                "Middleware / Ambil claims di handler"
+              ]
+            },
+            {
+              "label": "Membatasi akses berdasarkan role",
+              "cards": [
+                "Middleware / Cek role (RequireRole)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menyimpan token di client",
+      "q": "Token apa yang disimpan?",
+      "options": [
+        {
+          "label": "Refresh token (berumur panjang)",
+          "hint": "cookie HttpOnly",
+          "cards": [
+            "Menyimpan token di client / Refresh token di cookie HttpOnly ★"
+          ]
+        },
+        {
+          "label": "Access token (berumur pendek)",
+          "q": "Mau disimpan di mana?",
+          "options": [
+            {
+              "label": "Di memori, dikirim lewat header",
+              "cards": [
+                "Menyimpan token di client / Access token di memori + header"
+              ]
+            },
+            {
+              "label": "Di cookie",
+              "cards": [
+                "Menyimpan token di client / Access token di cookie"
+              ]
+            },
+            {
+              "label": "Di localStorage",
+              "cards": [
+                "Menyimpan token di client / localStorage"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Menghapus cookie saat logout",
+          "cards": [
+            "Menyimpan token di client / Menghapus cookie saat logout"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Refresh token",
+      "q": "Masalahnya yang mana?",
+      "options": [
+        {
+          "label": "Belum punya refresh token",
+          "q": "Mau memulai dari mana?",
+          "options": [
+            {
+              "label": "Cukup satu access token panjang, tanpa refresh",
+              "cards": [
+                "Refresh token / Satu access token panjang"
+              ]
+            },
+            {
+              "label": "Membuat refresh token acak",
+              "cards": [
+                "Refresh token / Membuat refresh token acak"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Menukar refresh token dengan access token baru",
+          "q": "Seaman apa yang diinginkan?",
+          "options": [
+            {
+              "label": "Sederhana, refresh token tidak diganti",
+              "cards": [
+                "Refresh token / Refresh tanpa rotasi"
+              ]
+            },
+            {
+              "label": "Refresh token diganti setiap dipakai",
+              "hint": "rotasi",
+              "cards": [
+                "Refresh token / Rotasi dengan GetDel ★"
+              ]
+            },
+            {
+              "label": "Rotasi, plus mendeteksi token lama yang dipakai lagi",
+              "cards": [
+                "Refresh token / Rotasi + deteksi pemakaian ulang"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Logout dan mencabut token",
+      "q": "Mau mencabut yang mana?",
+      "options": [
+        {
+          "label": "Satu sesi saja, access token dibiarkan habis sendiri",
+          "cards": [
+            "Logout dan mencabut token / Access pendek + hapus refresh token ★"
+          ]
+        },
+        {
+          "label": "Satu access token tertentu sebelum waktunya",
+          "hint": "denylist jti",
+          "cards": [
+            "Logout dan mencabut token / Denylist jti"
+          ]
+        },
+        {
+          "label": "Semua token satu user sekaligus",
+          "hint": "versi token atau hapus refresh token",
+          "cards": [
+            "Logout dan mencabut token / Versi token per user",
+            "Logout dan mencabut token / Hapus semua refresh token user"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengganti kunci (rotasi kunci)",
+      "q": "Bagaimana ingin menggantinya?",
+      "options": [
+        {
+          "label": "Beberapa kunci aktif, dipilih lewat kid",
+          "hint": "cara standar",
+          "cards": [
+            "Rotasi kunci / kid + map kunci ★"
+          ]
+        },
+        {
+          "label": "Beberapa kunci sekaligus tanpa kid",
+          "cards": [
+            "Rotasi kunci / VerificationKeySet"
+          ]
+        },
+        {
+          "label": "Langsung ganti, token lama tidak valid",
+          "cards": [
+            "Rotasi kunci / Ganti kunci langsung"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Setup yang dipakai
 
 ```go

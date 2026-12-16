@@ -2,6 +2,363 @@ Ringkasan syntax Viper untuk dicari cepat. Setiap bagian menampilkan beberapa ve
 
 Semua hasil di komentar kode adalah hasil menjalankan kodenya dengan Viper v1.21.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Menyiapkan Viper",
+      "q": "Kamu membuat apa?",
+      "options": [
+        {
+          "label": "Aplikasi sungguhan, terutama yang punya test",
+          "cards": [
+            "Membuat wadah config / Wadah sendiri ★"
+          ]
+        },
+        {
+          "label": "Script atau CLI kecil dengan satu main",
+          "cards": [
+            "Membuat wadah config / Wadah global"
+          ]
+        },
+        {
+          "label": "Butuh pengaturan khusus, misalnya pemisah key",
+          "cards": [
+            "Membuat wadah config / Wadah dengan opsi"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membaca file config",
+      "q": "Situasinya bagaimana?",
+      "options": [
+        {
+          "label": "Lokasi file sudah pasti",
+          "cards": [
+            "Membaca file config / Path langsung ★"
+          ]
+        },
+        {
+          "label": "File bisa ada di beberapa folder",
+          "cards": [
+            "Membaca file config / Cari di beberapa folder"
+          ]
+        },
+        {
+          "label": "File boleh tidak ada",
+          "cards": [
+            "Membaca file config / File boleh tidak ada"
+          ]
+        },
+        {
+          "label": "File tanpa ekstensi atau ekstensinya tidak dikenal",
+          "cards": [
+            "Membaca file config / Ekstensi tidak dikenal"
+          ]
+        },
+        {
+          "label": "Config berasal dari teks atau file embed",
+          "cards": [
+            "Membaca file config / Dari teks atau embed"
+          ]
+        },
+        {
+          "label": "Menggabung dengan config lain",
+          "q": "Config tambahannya dari mana?",
+          "options": [
+            {
+              "label": "File kedua, misalnya config.local.yaml",
+              "cards": [
+                "Membaca file config / Gabung file kedua ★"
+              ]
+            },
+            {
+              "label": "Teks",
+              "cards": [
+                "Membaca file config / Gabung dari teks"
+              ]
+            },
+            {
+              "label": "Map yang dihitung program",
+              "cards": [
+                "Membaca file config / Gabung dari map"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengambil nilai",
+      "q": "Nilainya seperti apa?",
+      "options": [
+        {
+          "label": "Satu nilai dengan tipe yang jelas",
+          "cards": [
+            "Mengambil nilai / Getter per tipe ★"
+          ]
+        },
+        {
+          "label": "Durasi atau ukuran, misalnya timeout",
+          "cards": [
+            "Mengambil nilai / Durasi dan ukuran"
+          ]
+        },
+        {
+          "label": "Daftar nilai",
+          "cards": [
+            "Mengambil nilai / Daftar (slice)"
+          ]
+        },
+        {
+          "label": "Tipenya tidak pasti",
+          "cards": [
+            "Mengambil nilai / Get: tipe bebas"
+          ]
+        },
+        {
+          "label": "Satu blok nilai, misalnya semua isi database",
+          "hint": "Sub",
+          "cards": [
+            "Mengambil nilai / Satu blok dengan Sub ★"
+          ]
+        },
+        {
+          "label": "Mengecek apakah sebuah key ada",
+          "cards": [
+            "Mengambil nilai / Cek ada atau tidak"
+          ]
+        },
+        {
+          "label": "Melihat semua isi config untuk debugging",
+          "cards": [
+            "Mengambil nilai / Lihat semua isi"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Nilai bawaan dan memaksa nilai",
+      "q": "Mau yang mana?",
+      "options": [
+        {
+          "label": "Nilai bawaan untuk satu key",
+          "cards": [
+            "Default dan override / Default per key ★"
+          ]
+        },
+        {
+          "label": "Nilai bawaan untuk satu blok sekaligus",
+          "cards": [
+            "Default dan override / Default satu blok"
+          ]
+        },
+        {
+          "label": "Memaksa sebuah nilai, misalnya di test",
+          "cards": [
+            "Default dan override / Set: paksa nilai"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Environment variable dan file .env",
+      "q": "Kebutuhannya apa?",
+      "options": [
+        {
+          "label": "Semua key bisa diisi dari env var",
+          "cards": [
+            "Environment variable / AutomaticEnv untuk semua key ★"
+          ]
+        },
+        {
+          "label": "Hanya key tertentu, dengan nama env otomatis",
+          "cards": [
+            "Environment variable / BindEnv dengan nama otomatis"
+          ]
+        },
+        {
+          "label": "Nama env var sendiri, misalnya PORT",
+          "cards": [
+            "Environment variable / BindEnv dengan nama sendiri ★"
+          ]
+        },
+        {
+          "label": "Satu key bisa datang dari beberapa nama env var",
+          "cards": [
+            "Environment variable / BindEnv dengan beberapa nama"
+          ]
+        },
+        {
+          "label": "Env var yang nilainya kosong",
+          "cards": [
+            "Environment variable / Env var kosong"
+          ]
+        },
+        {
+          "label": "Membaca file .env sebagai config",
+          "cards": [
+            "File .env / Dibaca sebagai file config"
+          ]
+        },
+        {
+          "label": "Memuat file .env menjadi env var",
+          "cards": [
+            "File .env / Dimuat jadi env var ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memasukkan config ke struct",
+      "q": "Kebutuhannya apa?",
+      "options": [
+        {
+          "label": "Memasukkan semua config ke struct",
+          "cards": [
+            "Unmarshal ke struct / Unmarshal semua ★"
+          ]
+        },
+        {
+          "label": "Memastikan env var ikut terbaca",
+          "cards": [
+            "Unmarshal ke struct / Supaya env var ikut masuk ★"
+          ]
+        },
+        {
+          "label": "Hanya satu blok yang dibutuhkan",
+          "cards": [
+            "Unmarshal ke struct / Hanya satu blok"
+          ]
+        },
+        {
+          "label": "Menolak key yang salah ketik",
+          "cards": [
+            "Unmarshal ke struct / Tolak key tidak dikenal"
+          ]
+        },
+        {
+          "label": "Memakai tag yaml yang sudah ada",
+          "cards": [
+            "Unmarshal ke struct / Pakai tag yaml"
+          ]
+        },
+        {
+          "label": "Field bertipe khusus seperti time.Time",
+          "cards": [
+            "Unmarshal ke struct / Decode hook tambahan"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Flag command line",
+      "q": "Flag-nya bagaimana?",
+      "options": [
+        {
+          "label": "Satu flag untuk satu key",
+          "cards": [
+            "Flag command line / Satu flag ke satu key ★"
+          ]
+        },
+        {
+          "label": "Semua flag sekaligus",
+          "cards": [
+            "Flag command line / Semua flag sekaligus"
+          ]
+        },
+        {
+          "label": "Aplikasi memakai Cobra",
+          "cards": [
+            "Flag command line / Bersama Cobra"
+          ]
+        },
+        {
+          "label": "Memakai package flag bawaan Go",
+          "cards": [
+            "Flag command line / Flag bawaan Go"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menulis dan memantau file config",
+      "q": "Mau melakukan apa?",
+      "options": [
+        {
+          "label": "Menyimpan perubahan ke file yang sedang dipakai",
+          "cards": [
+            "Menulis config ke file / Timpa file yang dipakai"
+          ]
+        },
+        {
+          "label": "Membuat file awal hanya kalau belum ada",
+          "cards": [
+            "Menulis config ke file / Tulis hanya kalau belum ada ★"
+          ]
+        },
+        {
+          "label": "Menulis ke path lain, misalnya backup",
+          "cards": [
+            "Menulis config ke file / Tulis ke path lain"
+          ]
+        },
+        {
+          "label": "Menampilkan config ke io.Writer",
+          "cards": [
+            "Menulis config ke file / Tulis ke io.Writer"
+          ]
+        },
+        {
+          "label": "Mencatat bahwa file berubah",
+          "cards": [
+            "Memantau perubahan file / WatchConfig dasar"
+          ]
+        },
+        {
+          "label": "Memuat ulang config tanpa restart server",
+          "cards": [
+            "Memantau perubahan file / Reload aman ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Testing",
+      "q": "Yang mau diuji apa?",
+      "options": [
+        {
+          "label": "Fungsi yang membaca config dari teks",
+          "cards": [
+            "Testing / Config dari teks ★"
+          ]
+        },
+        {
+          "label": "Test yang butuh satu-dua nilai saja",
+          "cards": [
+            "Testing / Paksa nilai dengan Set"
+          ]
+        },
+        {
+          "label": "Memastikan env var menimpa nilai file",
+          "cards": [
+            "Testing / Env var di test ★"
+          ]
+        },
+        {
+          "label": "Kode lama yang memakai wadah global",
+          "cards": [
+            "Testing / Wadah global: Reset"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Config dan struct yang dipakai
 
 ```yaml

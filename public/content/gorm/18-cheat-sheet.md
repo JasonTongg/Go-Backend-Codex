@@ -2,6 +2,412 @@ Ringkasan syntax GORM untuk dicari cepat. Setiap bagian menampilkan beberapa ver
 
 Semua SQL di halaman ini adalah hasil GORM v1.31 dengan driver PostgreSQL (`gorm.io/driver/postgres`), dicatat saat query dijalankan di PostgreSQL 16. GORM mengubah setiap `?` yang kamu tulis menjadi placeholder PostgreSQL `$1`, `$2`, dan seterusnya. Angka `LIMIT` dan `OFFSET` juga dikirim sebagai placeholder.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Menyimpan data baru",
+      "q": "Datanya seperti apa?",
+      "options": [
+        {
+          "label": "Satu data saja",
+          "hint": "INSERT satu baris",
+          "cards": [
+            "Create (INSERT) / Satu data ★"
+          ]
+        },
+        {
+          "label": "Banyak data sekaligus",
+          "cards": [
+            "Create (INSERT) / Banyak data sekaligus ★"
+          ]
+        },
+        {
+          "label": "Data yang sangat banyak, dipotong per bagian",
+          "cards": [
+            "Create (INSERT) / Dipecah per batch"
+          ]
+        },
+        {
+          "label": "Hanya mengisi kolom tertentu",
+          "cards": [
+            "Create (INSERT) / Hanya kolom tertentu"
+          ]
+        },
+        {
+          "label": "Mengisi semua kolom kecuali beberapa",
+          "cards": [
+            "Create (INSERT) / Semua kecuali kolom tertentu"
+          ]
+        },
+        {
+          "label": "Data masih berupa map",
+          "cards": [
+            "Create (INSERT) / Dari map"
+          ]
+        },
+        {
+          "label": "Datanya mungkin sudah ada",
+          "hint": "Create, upsert",
+          "q": "Kalau sudah ada, mau diapakan?",
+          "options": [
+            {
+              "label": "Ambil saja, jangan buat dobel",
+              "hint": "FirstOrCreate",
+              "cards": [
+                "Create (INSERT) / Ambil atau buat"
+              ]
+            },
+            {
+              "label": "Ambil lalu perbarui, kalau tidak ada baru buat",
+              "cards": [
+                "Create (INSERT) / Ambil dan perbarui, atau buat"
+              ]
+            },
+            {
+              "label": "Timpa dengan data baru",
+              "hint": "ON CONFLICT",
+              "cards": [
+                "Create (INSERT) / Upsert"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengambil satu data",
+      "q": "Kamu tahu apa tentang data itu?",
+      "options": [
+        {
+          "label": "Id-nya",
+          "cards": [
+            "Ambil satu data / Berdasarkan id ★"
+          ]
+        },
+        {
+          "label": "Kondisi, misalnya email",
+          "cards": [
+            "Ambil satu data / Dengan kondisi ★",
+            "Ambil satu data / Kondisi langsung di First"
+          ]
+        },
+        {
+          "label": "Tidak perlu diurutkan",
+          "cards": [
+            "Ambil satu data / Tanpa ORDER BY"
+          ]
+        },
+        {
+          "label": "Saya mau data yang paling akhir",
+          "cards": [
+            "Ambil satu data / Data terakhir"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mencari banyak data dengan kondisi",
+      "q": "Kondisinya seperti apa?",
+      "options": [
+        {
+          "label": "Tulis kondisi sendiri dengan tanda tanya",
+          "cards": [
+            "Ambil banyak data dengan kondisi / String dengan ? ★"
+          ]
+        },
+        {
+          "label": "Cocokkan dengan isi struct atau map",
+          "cards": [
+            "Ambil banyak data dengan kondisi / Struct",
+            "Ambil banyak data dengan kondisi / Map"
+          ]
+        },
+        {
+          "label": "Nilainya salah satu dari daftar",
+          "cards": [
+            "Ambil banyak data dengan kondisi / IN",
+            "Ambil banyak data dengan kondisi / Daftar primary key"
+          ]
+        },
+        {
+          "label": "Mencari teks yang mirip",
+          "cards": [
+            "Ambil banyak data dengan kondisi / ILIKE / LIKE"
+          ]
+        },
+        {
+          "label": "Salah satu kondisi boleh terpenuhi",
+          "cards": [
+            "Ambil banyak data dengan kondisi / OR"
+          ]
+        },
+        {
+          "label": "Kebalikan dari kondisi",
+          "cards": [
+            "Ambil banyak data dengan kondisi / NOT"
+          ]
+        },
+        {
+          "label": "Gabungan AND dan OR yang berlapis",
+          "cards": [
+            "Ambil banyak data dengan kondisi / Kurung: AND (... OR ...)"
+          ]
+        },
+        {
+          "label": "Filter yang boleh kosong, dari input user",
+          "cards": [
+            "Ambil banyak data dengan kondisi / Filter opsional ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memilih kolom dan membagi halaman",
+      "q": "Mau yang mana?",
+      "options": [
+        {
+          "label": "Mengambil kolom tertentu saja",
+          "q": "Hasilnya mau ditampung di mana?",
+          "options": [
+            {
+              "label": "Cukup sebut nama kolomnya",
+              "cards": [
+                "Pilih kolom (SELECT) / Sebutkan kolomnya"
+              ]
+            },
+            {
+              "label": "Di struct kecil khusus",
+              "cards": [
+                "Pilih kolom (SELECT) / Struct kecil ★"
+              ]
+            },
+            {
+              "label": "Satu kolom saja, jadi slice",
+              "cards": [
+                "Pilih kolom (SELECT) / Satu kolom ke slice ★"
+              ]
+            },
+            {
+              "label": "Satu kolom tanpa nilai kembar",
+              "cards": [
+                "Pilih kolom (SELECT) / Tanpa duplikat"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Membagi hasil per halaman",
+          "q": "Halamannya seperti apa?",
+          "options": [
+            {
+              "label": "Halaman bernomor, bisa loncat ke halaman mana saja",
+              "hint": "LIMIT dan OFFSET",
+              "cards": [
+                "Urutan dan pagination / OFFSET ★"
+              ]
+            },
+            {
+              "label": "Scroll terus tanpa henti atau data sangat besar",
+              "cards": [
+                "Urutan dan pagination / Keyset (cursor)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menghitung dan merangkum data",
+      "q": "Mau menghitung apa?",
+      "options": [
+        {
+          "label": "Jumlah baris",
+          "cards": [
+            "Count, Group, dan agregasi / Hitung baris ★"
+          ]
+        },
+        {
+          "label": "Total atau rata-rata per kelompok",
+          "cards": [
+            "Count, Group, dan agregasi / GROUP BY ke struct ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengambil data dari tabel yang berhubungan",
+      "q": "Mau digabung dengan cara apa?",
+      "options": [
+        {
+          "label": "Isi field relasi di struct lewat query terpisah",
+          "hint": "Preload",
+          "q": "Relasinya perlu disaring?",
+          "options": [
+            {
+              "label": "Tidak, ambil semuanya",
+              "cards": [
+                "Ambil data relasi / Preload ★"
+              ]
+            },
+            {
+              "label": "Ya, hanya sebagian",
+              "cards": [
+                "Ambil data relasi / Preload dengan kondisi"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Gabung tabel dalam satu query",
+          "q": "Data tanpa relasi bagaimana?",
+          "options": [
+            {
+              "label": "Tetap ditampilkan",
+              "hint": "LEFT JOIN",
+              "cards": [
+                "Ambil data relasi / Joins ★"
+              ]
+            },
+            {
+              "label": "Jangan ditampilkan",
+              "hint": "INNER JOIN",
+              "cards": [
+                "Ambil data relasi / InnerJoins"
+              ]
+            },
+            {
+              "label": "Saya tulis sendiri kalimat JOIN-nya",
+              "cards": [
+                "Ambil data relasi / JOIN manual"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengubah data",
+      "q": "Apa yang mau diubah?",
+      "options": [
+        {
+          "label": "Semua kolom dari data yang sudah diambil",
+          "cards": [
+            "Update / Save: semua kolom"
+          ]
+        },
+        {
+          "label": "Satu kolom",
+          "cards": [
+            "Update / Satu kolom ★"
+          ]
+        },
+        {
+          "label": "Beberapa kolom",
+          "cards": [
+            "Update / Beberapa kolom dari struct",
+            "Update / Beberapa kolom dari map ★",
+            "Update / Struct + Select"
+          ]
+        },
+        {
+          "label": "Banyak data sekaligus lewat kondisi",
+          "cards": [
+            "Update / Berdasarkan kondisi ★"
+          ]
+        },
+        {
+          "label": "Nilai baru dihitung dari nilai lama",
+          "hint": "misalnya stok dikurangi 1",
+          "cards": [
+            "Update / Hitung di database ★"
+          ]
+        },
+        {
+          "label": "Tanpa mengubah kolom updated_at",
+          "cards": [
+            "Update / Tanpa updated_at"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menghapus data",
+      "q": "Menghapus yang mana?",
+      "options": [
+        {
+          "label": "Data yang sudah saya ambil",
+          "cards": [
+            "Delete / Hapus data yang sudah diambil ★"
+          ]
+        },
+        {
+          "label": "Satu data dari id",
+          "cards": [
+            "Delete / Berdasarkan id ★"
+          ]
+        },
+        {
+          "label": "Semua data yang cocok dengan kondisi",
+          "cards": [
+            "Delete / Berdasarkan kondisi"
+          ]
+        },
+        {
+          "label": "Ikut mengambil data yang sudah dihapus",
+          "cards": [
+            "Delete / Ikut ambil yang sudah dihapus"
+          ]
+        },
+        {
+          "label": "Menghapus selamanya dari tabel",
+          "cards": [
+            "Delete / Hapus permanen"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "SQL sendiri dan transaksi",
+      "q": "Mau apa?",
+      "options": [
+        {
+          "label": "Menulis SQL SELECT sendiri",
+          "cards": [
+            "Raw SQL / SELECT ke struct ★"
+          ]
+        },
+        {
+          "label": "Menulis SQL dengan parameter bernama",
+          "cards": [
+            "Raw SQL / Parameter bernama"
+          ]
+        },
+        {
+          "label": "Menjalankan INSERT, UPDATE, atau DELETE sendiri",
+          "cards": [
+            "Raw SQL / INSERT / UPDATE / DELETE ★"
+          ]
+        },
+        {
+          "label": "Beberapa langkah harus berhasil semua, rollback otomatis",
+          "cards": [
+            "Transaction / Callback ★"
+          ]
+        },
+        {
+          "label": "Beberapa langkah, commit dan rollback saya atur sendiri",
+          "cards": [
+            "Transaction / Manual"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Model yang dipakai
 
 ```go

@@ -2,6 +2,388 @@ Ringkasan pola caching untuk dicari cepat. Setiap bagian menampilkan beberapa ca
 
 Semua angka di halaman ini sudah diukur dengan go-redis v9.24 ke Redis 7.0. Query database dibuat pura-pura butuh 100 ms.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Membaca data dari cache",
+      "q": "Mau yang mana?",
+      "options": [
+        {
+          "label": "Mengerti tiga kemungkinan hasil membaca (ada, tidak ada, error)",
+          "cards": [
+            "Membaca dari cache / Tiga hasil Get ★"
+          ]
+        },
+        {
+          "label": "Menulis alur cache sendiri di satu atau dua tempat",
+          "cards": [
+            "Membaca dari cache / Cache-aside manual"
+          ]
+        },
+        {
+          "label": "Satu fungsi bantu untuk banyak jenis data",
+          "cards": [
+            "Membaca dari cache / Read-through: helper GetOrLoad ★"
+          ]
+        },
+        {
+          "label": "Pakai library jadi, tanpa menulis alur sendiri",
+          "cards": [
+            "Membaca dari cache / Library go-redis/cache (Once)"
+          ]
+        },
+        {
+          "label": "Supaya aplikasi tetap jalan kalau Redis lambat atau mati",
+          "cards": [
+            "Membaca dari cache / Timeout pendek di client ★",
+            "Membaca dari cache / Gagal kalau Redis error (jangan)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengubah data tanpa membuat cache basi",
+      "q": "Mau mengurus apa?",
+      "options": [
+        {
+          "label": "Memilih pola menulis",
+          "q": "Cache harus bagaimana setelah data berubah?",
+          "options": [
+            {
+              "label": "Dihapus saja, nanti dimuat lagi (cara standar)",
+              "cards": [
+                "Pola tulis / Hapus saat tulis ★"
+              ]
+            },
+            {
+              "label": "Langsung diisi nilai baru",
+              "cards": [
+                "Pola tulis / Write-through"
+              ]
+            },
+            {
+              "label": "Data sering ditulis dan boleh hilang sedikit (counter, views)",
+              "cards": [
+                "Pola tulis / Write-behind"
+              ]
+            },
+            {
+              "label": "Dibiarkan, boleh telat sampai TTL habis",
+              "cards": [
+                "Pola tulis / Hanya TTL (write-around)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Urutan langkah database dan cache",
+          "q": "Urutan mana yang mau dilihat?",
+          "options": [
+            {
+              "label": "Urutan yang aman",
+              "cards": [
+                "Urutan tulis dan race / Database dulu, lalu Del ★"
+              ]
+            },
+            {
+              "label": "Urutan yang salah, supaya bisa dikenali",
+              "cards": [
+                "Urutan tulis dan race / Del dulu, lalu database (salah)"
+              ]
+            },
+            {
+              "label": "Mengisi cache dengan nilai baru setelah database berubah",
+              "cards": [
+                "Urutan tulis dan race / Set saat tulis (update)"
+              ]
+            },
+            {
+              "label": "Data sering dibaca dan tidak boleh basi sampai TTL habis",
+              "cards": [
+                "Urutan tulis dan race / Delayed double delete"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membuat nama key",
+      "q": "Key-nya untuk data seperti apa?",
+      "options": [
+        {
+          "label": "Semua key, sebagai aturan dasar",
+          "cards": [
+            "Desain key / Awalan + versi ★"
+          ]
+        },
+        {
+          "label": "Hasilnya berbeda untuk tiap user",
+          "cards": [
+            "Desain key / Data per user ★"
+          ]
+        },
+        {
+          "label": "Daftar dengan beberapa parameter (halaman, urutan)",
+          "cards": [
+            "Desain key / Daftar dengan parameter"
+          ]
+        },
+        {
+          "label": "Pencarian dengan banyak filter bebas",
+          "cards": [
+            "Desain key / Hash dari filter"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menghapus banyak key sekaligus",
+      "q": "Key-nya sudah diketahui namanya?",
+      "options": [
+        {
+          "label": "Ya, hanya beberapa key yang jelas",
+          "cards": [
+            "Invalidasi banyak key / Del beberapa key"
+          ]
+        },
+        {
+          "label": "Tidak, daftar dan hasil pencarian harus dianggap basi semuanya",
+          "cards": [
+            "Invalidasi banyak key / Counter versi grup ★"
+          ]
+        },
+        {
+          "label": "Pembersihan sesekali berdasarkan pola nama",
+          "cards": [
+            "Invalidasi banyak key / SCAN + UNLINK",
+            "Invalidasi banyak key / KEYS (jangan)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengatur umur data (TTL)",
+      "q": "Mau umur yang bagaimana?",
+      "options": [
+        {
+          "label": "Umur tetap yang sederhana",
+          "cards": [
+            "TTL / TTL tetap"
+          ]
+        },
+        {
+          "label": "Umur diacak sedikit supaya key tidak habis bersamaan",
+          "cards": [
+            "TTL / TTL + jitter ★"
+          ]
+        },
+        {
+          "label": "Diperpanjang setiap kali dipakai (session)",
+          "cards": [
+            "TTL / Sliding (GetEx)"
+          ]
+        },
+        {
+          "label": "Tanpa umur, dan kenapa itu berbahaya",
+          "cards": [
+            "TTL / Tanpa TTL (jangan)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mencegah database kewalahan",
+      "q": "Apa masalahnya?",
+      "options": [
+        {
+          "label": "Banyak request meminta data yang sama saat cache-nya habis",
+          "q": "Pengaman yang mana?",
+          "options": [
+            {
+              "label": "Tanpa pengaman, untuk melihat masalahnya",
+              "cards": [
+                "Stampede / Tanpa pengaman"
+              ]
+            },
+            {
+              "label": "Gabungkan request yang sama dalam satu aplikasi (paling sederhana)",
+              "cards": [
+                "Stampede / singleflight ★"
+              ]
+            },
+            {
+              "label": "Sama, tapi tetap jalan kalau request pertama dibatalkan",
+              "cards": [
+                "Stampede / singleflight + WithoutCancel ★"
+              ]
+            },
+            {
+              "label": "Hanya satu instance di seluruh server yang boleh memuat",
+              "cards": [
+                "Stampede / Lock SET NX (antar instance)"
+              ]
+            },
+            {
+              "label": "Isi ulang sebelum habis, untuk beberapa key yang sangat panas",
+              "cards": [
+                "Stampede / Refresh-ahead"
+              ]
+            },
+            {
+              "label": "Isi ulang lebih awal untuk banyak key panas",
+              "cards": [
+                "Stampede / Refresh probabilistik (XFetch)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Request terus meminta data yang tidak ada",
+          "q": "Mau menahannya di mana?",
+          "options": [
+            {
+              "label": "Simpan jawaban \"tidak ada\" sebentar",
+              "cards": [
+                "Penetration dan avalanche / Cache \"tidak ditemukan\" ★"
+              ]
+            },
+            {
+              "label": "Tolak ID yang formatnya pasti salah",
+              "cards": [
+                "Penetration dan avalanche / Validasi input ★"
+              ]
+            },
+            {
+              "label": "ID acak yang jumlahnya sangat banyak",
+              "cards": [
+                "Penetration dan avalanche / Bloom filter"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Banyak key habis sekaligus atau Redis baru restart",
+          "q": "Mau mengatasinya bagaimana?",
+          "options": [
+            {
+              "label": "Isi cache lebih dulu setelah deploy atau restart",
+              "cards": [
+                "Penetration dan avalanche / Warm-up bertahap"
+              ]
+            },
+            {
+              "label": "Atur antrean supaya database tidak kebanjiran",
+              "cards": [
+                "Penetration dan avalanche / Antrean database"
+              ]
+            },
+            {
+              "label": "Cegah key habis bersamaan dengan umur diacak",
+              "cards": [
+                "TTL / TTL + jitter ★"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membuat cache lebih cepat di memori aplikasi",
+      "q": "Mau mengurus apa?",
+      "options": [
+        {
+          "label": "Menyimpan salinan di memori aplikasi di depan Redis",
+          "cards": [
+            "Cache berlapis / L1 memori + L2 Redis ★"
+          ]
+        },
+        {
+          "label": "Salinan di semua instance harus ikut diperbarui",
+          "cards": [
+            "Cache berlapis / Invalidasi L1 lewat Pub/Sub ★"
+          ]
+        },
+        {
+          "label": "Pakai library yang sudah punya cache lokal",
+          "cards": [
+            "Cache berlapis / go-redis/cache dengan LocalCache"
+          ]
+        },
+        {
+          "label": "Satu key panas membuat satu node Redis kewalahan",
+          "cards": [
+            "Cache berlapis / Salinan key panas"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memilih format penyimpanan nilai",
+      "q": "Datanya seperti apa?",
+      "options": [
+        {
+          "label": "Pilihan standar untuk kebanyakan data",
+          "cards": [
+            "Format nilai / JSON di String ★"
+          ]
+        },
+        {
+          "label": "Response yang sama untuk semua user, langsung dikirim",
+          "cards": [
+            "Format nilai / JSON siap kirim"
+          ]
+        },
+        {
+          "label": "Objek dengan field yang sering berubah sendiri-sendiri",
+          "cards": [
+            "Format nilai / Hash per field"
+          ]
+        },
+        {
+          "label": "Traffic sangat tinggi dan ukuran data perlu dikecilkan",
+          "cards": [
+            "Format nilai / msgpack"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengatur Redis yang memorinya penuh",
+      "q": "Redis dipakai untuk apa?",
+      "options": [
+        {
+          "label": "Berisi data penting, lebih baik error daripada data hilang",
+          "cards": [
+            "Memori dan eviction / noeviction (bawaan)"
+          ]
+        },
+        {
+          "label": "Khusus cache, buang yang paling lama tidak dipakai",
+          "cards": [
+            "Memori dan eviction / allkeys-lru"
+          ]
+        },
+        {
+          "label": "Khusus cache, pertahankan key yang paling populer",
+          "cards": [
+            "Memori dan eviction / allkeys-lfu ★"
+          ]
+        },
+        {
+          "label": "Dipakai bersama untuk cache dan data penting",
+          "cards": [
+            "Memori dan eviction / volatile-lru"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Setup yang dipakai
 
 ```go

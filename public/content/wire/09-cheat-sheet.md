@@ -2,6 +2,382 @@ Ringkasan syntax Google Wire untuk dicari cepat. Setiap bagian menampilkan beber
 
 Semua potongan `wire_gen.go` dan pesan error di halaman ini adalah hasil asli `wire` v0.7.0 dengan Go 1.26. Kode yang tidak penting disingkat dengan `...`, dan nama package di pesan error diganti `app`.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Membuat constructor (provider)",
+      "q": "Constructor-nya seperti apa?",
+      "options": [
+        {
+          "label": "Tidak pernah gagal dan tidak membuka koneksi",
+          "hint": "service, handler, repository",
+          "cards": [
+            "Bentuk provider / Biasa ★"
+          ]
+        },
+        {
+          "label": "Bisa gagal, tapi tidak perlu ditutup",
+          "hint": "baca config, parsing URL",
+          "cards": [
+            "Bentuk provider / Bisa gagal (T, error) ★"
+          ]
+        },
+        {
+          "label": "Tidak bisa gagal, tapi harus ditutup",
+          "hint": "client Redis",
+          "cards": [
+            "Bentuk provider / Dengan cleanup (T, func())"
+          ]
+        },
+        {
+          "label": "Bisa gagal dan harus ditutup",
+          "hint": "database, broker, file",
+          "cards": [
+            "Bentuk provider / Gagal + cleanup (T, func(), error) ★"
+          ]
+        },
+        {
+          "label": "Langsung crash saja kalau gagal",
+          "hint": "script kecil atau test",
+          "cards": [
+            "Bentuk provider / Panic saat gagal"
+          ]
+        },
+        {
+          "label": "Bandingkan semua bentuk provider",
+          "cards": [
+            "Bentuk provider / Biasa ★",
+            "Bentuk provider / Bisa gagal (T, error) ★",
+            "Bentuk provider / Dengan cleanup (T, func())",
+            "Bentuk provider / Gagal + cleanup (T, func(), error) ★",
+            "Bentuk provider / Panic saat gagal"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membuat fungsi penyambung (injector)",
+      "q": "Injector-nya perlu apa?",
+      "options": [
+        {
+          "label": "Sederhana, tidak ada error",
+          "hint": "dua cara menulis badan fungsinya",
+          "cards": [
+            "Bentuk injector / Return nilai kosong ★",
+            "Bentuk injector / panic(wire.Build(...))"
+          ]
+        },
+        {
+          "label": "Ada provider yang bisa gagal",
+          "cards": [
+            "Bentuk injector / (T, error)"
+          ]
+        },
+        {
+          "label": "Ada koneksi yang harus ditutup",
+          "hint": "bentuk injector utama aplikasi",
+          "cards": [
+            "Bentuk injector / (T, func(), error) ★"
+          ]
+        },
+        {
+          "label": "Butuh context atau nilai dari luar",
+          "hint": "ctx, config, flag",
+          "cards": [
+            "Bentuk injector / Dengan context & parameter"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Merapikan banyak provider",
+      "q": "Bagaimana ingin menatanya?",
+      "options": [
+        {
+          "label": "Aplikasi kecil, tulis semua di satu tempat",
+          "cards": [
+            "Mengelompokkan provider / Langsung di wire.Build"
+          ]
+        },
+        {
+          "label": "Dikelompokkan per lapisan (repository, service, handler)",
+          "cards": [
+            "Mengelompokkan provider / Set per lapisan"
+          ]
+        },
+        {
+          "label": "Dikelompokkan per fitur",
+          "hint": "cara yang paling disarankan",
+          "cards": [
+            "Mengelompokkan provider / Set per fitur ★"
+          ]
+        },
+        {
+          "label": "Banyak injector memakai dasar yang sama",
+          "hint": "set di dalam set",
+          "cards": [
+            "Mengelompokkan provider / Set di dalam set"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memakai interface",
+      "q": "Situasinya yang mana?",
+      "options": [
+        {
+          "label": "Ingin menyambungkan interface ke struct-nya",
+          "hint": "cara standar",
+          "cards": [
+            "Interface / wire.Bind ★"
+          ]
+        },
+        {
+          "label": "Struct tidak boleh dipakai di luar package",
+          "cards": [
+            "Interface / Provider mengembalikan interface"
+          ]
+        },
+        {
+          "label": "Satu struct dipakai sebagai dua interface",
+          "hint": "interface baca dan tulis",
+          "cards": [
+            "Interface / Satu struct, dua interface"
+          ]
+        },
+        {
+          "label": "Menerima interface bawaan Go (misalnya http.Handler)",
+          "cards": [
+            "Interface / Interface standard library"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengisi struct",
+      "q": "Struct-nya punya logika saat dibuat?",
+      "options": [
+        {
+          "label": "Ya, ada validasi, nilai default, atau field private",
+          "cards": [
+            "Struct tanpa constructor / Constructor biasa"
+          ]
+        },
+        {
+          "label": "Tidak, Wire boleh mengisi field langsung",
+          "q": "Field mana yang diisi Wire?",
+          "options": [
+            {
+              "label": "Hanya beberapa field yang saya sebut",
+              "cards": [
+                "Struct tanpa constructor / wire.Struct, field disebut"
+              ]
+            },
+            {
+              "label": "Semua field, struct isinya dependency saja",
+              "cards": [
+                "Struct tanpa constructor / wire.Struct \"*\" ★"
+              ]
+            },
+            {
+              "label": "Hampir semua, kecuali field internal",
+              "cards": [
+                "Struct tanpa constructor / \"*\" + tag wire:\"-\""
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Constructor punya banyak parameter (5 atau lebih)",
+          "cards": [
+            "Struct tanpa constructor / Options struct"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memberi nilai tetap",
+      "q": "Nilainya dari mana?",
+      "options": [
+        {
+          "label": "Konstanta yang jelas",
+          "hint": "misalnya Timeout 5 detik",
+          "cards": [
+            "Nilai tetap / wire.Value ★"
+          ]
+        },
+        {
+          "label": "Dihitung dari env atau file",
+          "cards": [
+            "Nilai tetap / Provider fungsi"
+          ]
+        },
+        {
+          "label": "Baru diketahui saat program jalan",
+          "hint": "flag, config yang dibaca di main",
+          "cards": [
+            "Nilai tetap / Parameter injector"
+          ]
+        },
+        {
+          "label": "Nilai tetap untuk sebuah interface (misalnya os.Stdout)",
+          "cards": [
+            "Nilai tetap / wire.InterfaceValue"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memisah config atau dua nilai bertipe sama",
+      "q": "Masalahnya yang mana?",
+      "options": [
+        {
+          "label": "Config besar, bagian-bagiannya dipakai provider berbeda",
+          "q": "Mau mengambil berapa banyak?",
+          "options": [
+            {
+              "label": "Seluruh config diberikan apa adanya",
+              "hint": "untuk aplikasi sangat kecil",
+              "cards": [
+                "Bagian dari config / Seluruh *Config"
+              ]
+            },
+            {
+              "label": "Ambil beberapa field saja",
+              "hint": "cara standar",
+              "cards": [
+                "Bagian dari config / wire.FieldsOf ★"
+              ]
+            },
+            {
+              "label": "Field perlu diolah dulu",
+              "hint": "misalnya nilai default",
+              "cards": [
+                "Bagian dari config / Provider kecil per field"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Dua nilai bertipe sama (dua string, dua database)",
+          "q": "Nilainya seperti apa?",
+          "options": [
+            {
+              "label": "Mau lihat dulu errornya",
+              "cards": [
+                "Tipe yang sama / Dua parameter string (ditolak)"
+              ]
+            },
+            {
+              "label": "Nilai sederhana (string, int, durasi)",
+              "cards": [
+                "Tipe yang sama / Named type ★"
+              ]
+            },
+            {
+              "label": "Dua koneksi atau client bertipe sama",
+              "hint": "primary dan replica",
+              "cards": [
+                "Tipe yang sama / Struct pembungkus ★"
+              ]
+            },
+            {
+              "label": "Nilai yang selalu dipakai bersama",
+              "hint": "host dan port",
+              "cards": [
+                "Tipe yang sama / Satu struct options"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menjalankan Wire",
+      "q": "Mau melakukan apa?",
+      "options": [
+        {
+          "label": "Membuat file injector pertama",
+          "hint": "build tag, wire.go",
+          "cards": [
+            "Generate & cek / File injector dengan build tag ★"
+          ]
+        },
+        {
+          "label": "Menghasilkan kode wire_gen.go",
+          "q": "Berapa package yang dikerjakan?",
+          "options": [
+            {
+              "label": "Satu package saja",
+              "cards": [
+                "Generate & cek / wire"
+              ]
+            },
+            {
+              "label": "Banyak package (server, worker, CLI)",
+              "cards": [
+                "Generate & cek / wire ./..."
+              ]
+            },
+            {
+              "label": "Otomatis lewat go generate untuk seluruh proyek",
+              "cards": [
+                "Generate & cek / go generate ./... ★"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Mengecek graph",
+          "q": "Untuk apa cek-nya?",
+          "options": [
+            {
+              "label": "Cek cepat apakah graph masih benar",
+              "cards": [
+                "Generate & cek / wire check ./..."
+              ]
+            },
+            {
+              "label": "Di CI, gagal kalau wire_gen.go belum diperbarui",
+              "cards": [
+                "Generate & cek / wire diff ./... ★"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menguji kode",
+      "q": "Test-nya jenis apa?",
+      "options": [
+        {
+          "label": "Unit test biasa",
+          "hint": "tanpa Wire",
+          "cards": [
+            "Testing / Unit test langsung tanpa Wire ★"
+          ]
+        },
+        {
+          "label": "Test integrasi handler dan service dengan fake",
+          "cards": [
+            "Testing / Injector test dengan parameter"
+          ]
+        },
+        {
+          "label": "Banyak test memakai graph fake yang sama",
+          "cards": [
+            "Testing / Set test dengan Bind lain"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Tipe yang dipakai
 
 ```go

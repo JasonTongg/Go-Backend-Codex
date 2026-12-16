@@ -2,6 +2,334 @@ Ringkasan pola rate limiting untuk dicari cepat. Setiap bagian menampilkan beber
 
 Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redis_rate v10.0.1, golang.org/x/time v0.16.0, dan Fiber v2.52 ke Redis 7.0.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Menghitung request per jendela waktu (counter sederhana)",
+      "q": "Situasinya seperti apa?",
+      "options": [
+        {
+          "label": "Cara standar di Redis 7.0 ke atas",
+          "cards": [
+            "Fixed window di Redis / TxPipeline: Incr + ExpireNX ★"
+          ]
+        },
+        {
+          "label": "Redis lebih lama dari 7.0, atau logikanya perlu langkah tambahan",
+          "cards": [
+            "Fixed window di Redis / Lua: INCR + PEXPIRE saat n = 1"
+          ]
+        },
+        {
+          "label": "Kuota harus reset di jam tertentu (misalnya tiap hari jam 00:00)",
+          "cards": [
+            "Fixed window di Redis / Window mengikuti jam"
+          ]
+        },
+        {
+          "label": "Lihat cara menghitung yang salah supaya bisa dikenali",
+          "cards": [
+            "Fixed window di Redis / Incr lalu Expire terpisah (jangan)",
+            "Fixed window di Redis / Expire di setiap request (jangan)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menghitung dengan benar saat banyak request bersamaan",
+      "q": "Mau melihat apa?",
+      "options": [
+        {
+          "label": "Cara yang benar untuk counter biasa",
+          "cards": [
+            "Hitung tanpa race condition / Tambah dulu, baru bandingkan ★"
+          ]
+        },
+        {
+          "label": "Counter harus sama dengan request yang benar-benar diterima",
+          "cards": [
+            "Hitung tanpa race condition / Lua: cek lalu tambah dalam satu langkah"
+          ]
+        },
+        {
+          "label": "Pola yang salah dan kenapa gagal",
+          "cards": [
+            "Hitung tanpa race condition / Get lalu Incr (jangan)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Batas yang bergeser mengikuti waktu (sliding window)",
+      "q": "Prioritasnya apa?",
+      "options": [
+        {
+          "label": "Batas kecil yang harus tepat, jam server sinkron",
+          "cards": [
+            "Sliding window / Log di Sorted Set + ZRem saat ditolak ★"
+          ]
+        },
+        {
+          "label": "Server lebih dari satu dan jamnya tidak bisa dijamin sama",
+          "cards": [
+            "Sliding window / Log di Lua dengan jam Redis"
+          ]
+        },
+        {
+          "label": "Batas besar, traffic tinggi, selisih kecil boleh",
+          "cards": [
+            "Sliding window / Counter: 2 fixed window + perkiraan"
+          ]
+        },
+        {
+          "label": "Pola yang salah dan efek sampingnya",
+          "cards": [
+            "Sliding window / Log tanpa ZRem (jangan)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengizinkan lonjakan singkat atau mengalirkan dengan kecepatan rata",
+      "q": "Maunya yang mana?",
+      "options": [
+        {
+          "label": "Boleh melonjak sampai batas, rata-ratanya tetap dijaga",
+          "cards": [
+            "Token bucket dan leaky bucket / Token bucket di Redis (Lua) ★"
+          ]
+        },
+        {
+          "label": "Request masuk antrean dan keluar dengan kecepatan tetap",
+          "cards": [
+            "Token bucket dan leaky bucket / Leaky bucket: antrian dengan kecepatan tetap"
+          ]
+        },
+        {
+          "label": "Lonjakan sendiri dengan library redis_rate",
+          "cards": [
+            "Library redis_rate (GCRA) / Limit dengan Burst sendiri"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memakai library jadi (redis_rate)",
+      "q": "Perlu apa?",
+      "options": [
+        {
+          "label": "Pilihan awal yang paling sederhana",
+          "cards": [
+            "Library redis_rate (GCRA) / Allow dengan PerMinute ★"
+          ]
+        },
+        {
+          "label": "Satu request bisa bernilai lebih dari satu",
+          "cards": [
+            "Library redis_rate (GCRA) / AllowN: satu request bernilai n"
+          ]
+        },
+        {
+          "label": "Ambil sisa jatah yang masih ada",
+          "cards": [
+            "Library redis_rate (GCRA) / AllowAtMost: ambil yang tersisa"
+          ]
+        },
+        {
+          "label": "Buka blokir dan hapus hitungan lama",
+          "cards": [
+            "Library redis_rate (GCRA) / Reset: buka blokir"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membatasi di memori aplikasi tanpa Redis",
+      "q": "Request yang kelebihan mau diapakan?",
+      "options": [
+        {
+          "label": "Langsung ditolak atau dibuang",
+          "cards": [
+            "Di memori: golang.org/x/time/rate / Allow: langsung jawab ★"
+          ]
+        },
+        {
+          "label": "Ditunggu sampai boleh jalan",
+          "cards": [
+            "Di memori: golang.org/x/time/rate / Wait: tunggu sampai boleh"
+          ]
+        },
+        {
+          "label": "Hitung dulu berapa lama harus menunggu, lalu putuskan sendiri",
+          "cards": [
+            "Di memori: golang.org/x/time/rate / Reserve: tahu harus menunggu berapa lama"
+          ]
+        },
+        {
+          "label": "Menerjemahkan \"100 per menit\" menjadi pengaturan limiter",
+          "cards": [
+            "Di memori: golang.org/x/time/rate / rate.Every dan arti burst"
+          ]
+        },
+        {
+          "label": "Mengubah batas saat aplikasi berjalan",
+          "cards": [
+            "Di memori: golang.org/x/time/rate / SetLimit dan SetBurst saat berjalan"
+          ]
+        },
+        {
+          "label": "Satu limiter untuk setiap user atau IP",
+          "cards": [
+            "Di memori: golang.org/x/time/rate / Satu limiter per key + cleanup"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menentukan siapa yang dibatasi",
+      "q": "Mau mengurus apa?",
+      "options": [
+        {
+          "label": "Nama key dan jenis identitas",
+          "q": "Dibatasi berdasarkan apa?",
+          "options": [
+            {
+              "label": "Alamat IP, untuk endpoint publik",
+              "cards": [
+                "Identitas dan nama key / Per IP"
+              ]
+            },
+            {
+              "label": "User yang sudah login",
+              "cards": [
+                "Identitas dan nama key / Per user id ★"
+              ]
+            },
+            {
+              "label": "API key dengan paket berbeda",
+              "cards": [
+                "Identitas dan nama key / Per API key, beda paket"
+              ]
+            },
+            {
+              "label": "Login, OTP, atau reset password (cegah brute force)",
+              "cards": [
+                "Identitas dan nama key / Login: per IP dan per username"
+              ]
+            },
+            {
+              "label": "Batas yang berlaku untuk seluruh aplikasi",
+              "cards": [
+                "Identitas dan nama key / Satu key global"
+              ]
+            },
+            {
+              "label": "Kesalahan: satu key untuk semua endpoint",
+              "cards": [
+                "Identitas dan nama key / Satu key untuk semua endpoint (jangan)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Mendapat IP asli di belakang proxy",
+          "q": "Aplikasinya bagaimana?",
+          "options": [
+            {
+              "label": "Menerima request langsung dari internet, tanpa proxy",
+              "cards": [
+                "IP asli di belakang proxy / RemoteAddr langsung"
+              ]
+            },
+            {
+              "label": "net/http di belakang proxy atau load balancer",
+              "cards": [
+                "IP asli di belakang proxy / Paling kanan yang bukan proxy ★"
+              ]
+            },
+            {
+              "label": "Fiber di belakang proxy atau load balancer",
+              "cards": [
+                "IP asli di belakang proxy / Fiber: TrustedProxies + c.IPs() dari kanan ★"
+              ]
+            },
+            {
+              "label": "Cara yang tidak aman, supaya bisa dikenali",
+              "cards": [
+                "IP asli di belakang proxy / X-Forwarded-For paling kiri (jangan)",
+                "IP asli di belakang proxy / Fiber: ProxyHeader saja (jangan)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Merespons saat request ditolak atau Redis bermasalah",
+      "q": "Mau mengurus apa?",
+      "options": [
+        {
+          "label": "Memberi tahu client bahwa dia ditolak dan kapan boleh coba lagi",
+          "cards": [
+            "Respons saat ditolak dan saat Redis error / 429 + Retry-After ★"
+          ]
+        },
+        {
+          "label": "Memberi sisa jatah lewat header untuk developer API",
+          "cards": [
+            "Respons saat ditolak dan saat Redis error / Header X-RateLimit-*"
+          ]
+        },
+        {
+          "label": "Redis error, tapi aplikasi tetap melayani request",
+          "cards": [
+            "Respons saat ditolak dan saat Redis error / Redis error: fail open"
+          ]
+        },
+        {
+          "label": "Redis error, dan request harus ditolak (login, pembayaran)",
+          "cards": [
+            "Respons saat ditolak dan saat Redis error / Redis error: fail closed"
+          ]
+        },
+        {
+          "label": "Supaya limiter tidak memperlambat request saat Redis lambat",
+          "cards": [
+            "Respons saat ditolak dan saat Redis error / Timeout pendek untuk client limiter ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Memasang limiter ke aplikasi (middleware)",
+      "q": "Pakai framework apa?",
+      "options": [
+        {
+          "label": "Fiber, batas berbeda per endpoint",
+          "cards": [
+            "Memasang middleware / Fiber, per route ★"
+          ]
+        },
+        {
+          "label": "Fiber, satu batas kasar untuk semua route",
+          "cards": [
+            "Memasang middleware / Fiber, app.Use untuk semua route"
+          ]
+        },
+        {
+          "label": "net/http, chi, atau router berbasis http.Handler",
+          "cards": [
+            "Memasang middleware / net/http"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Setup yang dipakai
 
 ```go

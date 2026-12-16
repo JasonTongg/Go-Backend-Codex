@@ -3,6 +3,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { slug } from './docs.ts';
+import { cardKey } from './guide.ts';
 
 export type TocItem = { id: string; text: string; sub: boolean };
 
@@ -21,6 +22,9 @@ const INFO_ICON = svg('i-info', '<circle cx="12" cy="12" r="10"/><path d="M12 16
    shown on hover or keyboard/tap focus. A title with ★ marks the recommended version. */
 function versionGrid(g: HTMLElement) {
   const doc = g.ownerDocument;
+  /* the ## heading above this group names its cards for the guide (lib/guide.ts) */
+  let h2 = g.previousElementSibling;
+  while (h2 && h2.tagName !== 'H2') h2 = h2.previousElementSibling;
   const cards: HTMLElement[] = [];
   let card: HTMLElement | null = null,
     tip: HTMLElement | null = null,
@@ -36,6 +40,7 @@ function versionGrid(g: HTMLElement) {
       card = doc.createElement('div');
       card.className = 'vcard' + ((el.textContent || '').includes('★') ? ' rec' : '');
       card.tabIndex = 0;
+      card.dataset.key = cardKey(h2?.textContent || '', el.textContent || '');
       const head = doc.createElement('div');
       head.className = 'vhead';
       head.innerHTML = `<span>${el.innerHTML}</span>${INFO_ICON}`;
@@ -83,6 +88,14 @@ export function renderDoc(md: string, copyLabel: string): { html: string; toc: T
     w.className = 'tbl';
     tb.replaceWith(w);
     w.append(tb);
+  });
+  /* a cheat sheet's ```guide block becomes the "what are you looking for?" guide, built in the browser
+     by mountGuide (lib/guide.ts) from the JSON kept in data-guide */
+  root.querySelectorAll<HTMLElement>('pre>code.language-guide').forEach((code) => {
+    const g = doc.createElement('div');
+    g.className = 'guide';
+    g.dataset.guide = code.textContent || '';
+    code.parentElement!.replaceWith(g);
   });
   root.querySelectorAll<HTMLElement>('pre>code').forEach((code) => {
     const pre = code.parentElement!,

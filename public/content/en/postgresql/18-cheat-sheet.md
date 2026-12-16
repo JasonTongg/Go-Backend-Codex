@@ -2,6 +2,522 @@ A quick-lookup summary of PostgreSQL SQL syntax. Each section shows several synt
 
 Every result on this page was run on PostgreSQL 16 with the sample data below and the setting `TimeZone = 'Asia/Jakarta'`. Each card starts from this original data, so a card that changes data does not affect other cards. Results are written briefly as `-- result:` comments.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Creating and saving data",
+      "q": "What do you want to do?",
+      "options": [
+        {
+          "label": "Making an automatic ID column",
+          "q": "What kind of ID?",
+          "options": [
+            {
+              "label": "A sequential number, the old way",
+              "cards": [
+                "Automatic ID columns / SERIAL / BIGSERIAL"
+              ]
+            },
+            {
+              "label": "Standard SQL sequential number, no manual values",
+              "cards": [
+                "Automatic ID columns / IDENTITY ALWAYS ★"
+              ]
+            },
+            {
+              "label": "Standard SQL sequential number, manual values allowed",
+              "cards": [
+                "Automatic ID columns / IDENTITY BY DEFAULT"
+              ]
+            },
+            {
+              "label": "A unique random code",
+              "hint": "UUID",
+              "cards": [
+                "Automatic ID columns / UUID with gen_random_uuid()"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Saving new rows",
+          "q": "Where does the data come from?",
+          "options": [
+            {
+              "label": "Many rows written out directly",
+              "cards": [
+                "Insert and upsert / Many rows at once ★"
+              ]
+            },
+            {
+              "label": "From another query's result",
+              "cards": [
+                "Insert and upsert / INSERT … SELECT"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Saving, but the data may exist",
+          "q": "If it exists, what should happen?",
+          "options": [
+            {
+              "label": "Skip it, without an error",
+              "cards": [
+                "Insert and upsert / ON CONFLICT DO NOTHING"
+              ]
+            },
+            {
+              "label": "Update its values",
+              "q": "How should it update?",
+              "options": [
+                {
+                  "label": "The standard way",
+                  "hint": "Upsert",
+                  "cards": [
+                    "Insert and upsert / ON CONFLICT DO UPDATE ★"
+                  ]
+                },
+                {
+                  "label": "Only when something changed",
+                  "cards": [
+                    "Insert and upsert / Update only when it changed"
+                  ]
+                },
+                {
+                  "label": "Name the constraint that conflicts",
+                  "cards": [
+                    "Insert and upsert / ON CONFLICT ON CONSTRAINT"
+                  ]
+                },
+                {
+                  "label": "The table has a partial unique index",
+                  "cards": [
+                    "Insert and upsert / Upsert into a partial unique index"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Changing or deleting data",
+      "q": "What do you want to do?",
+      "options": [
+        {
+          "label": "Changing data",
+          "q": "How should it change?",
+          "options": [
+            {
+              "label": "Values come from another table",
+              "cards": [
+                "Update and delete / UPDATE … FROM ★"
+              ]
+            },
+            {
+              "label": "A different value per row in one query",
+              "cards": [
+                "Update and delete / UPDATE with CASE"
+              ]
+            },
+            {
+              "label": "Reducing stock without conflicts",
+              "hint": "Atomic",
+              "cards": [
+                "Update and delete / Reduce stock atomically ★"
+              ]
+            },
+            {
+              "label": "Seeing old and new values after the change",
+              "hint": "RETURNING",
+              "cards": [
+                "Update and delete / See the old and new values"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Deleting data",
+          "q": "How should it be deleted?",
+          "options": [
+            {
+              "label": "Based on data in another table",
+              "cards": [
+                "Update and delete / DELETE … USING"
+              ]
+            },
+            {
+              "label": "Moving data to another table while deleting",
+              "cards": [
+                "Update and delete / Move data with a writable CTE ★"
+              ]
+            },
+            {
+              "label": "Emptying the whole table",
+              "cards": [
+                "Update and delete / TRUNCATE vs DELETE"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Finding and filtering data",
+      "q": "What do you filter by?",
+      "options": [
+        {
+          "label": "Text or a list of values",
+          "q": "How do you search?",
+          "options": [
+            {
+              "label": "Text ignoring upper and lower case",
+              "cards": [
+                "Filtering with WHERE / ILIKE ★",
+                "Filtering with WHERE / lower() = lower()"
+              ]
+            },
+            {
+              "label": "Text matching a pattern",
+              "hint": "Regex",
+              "cards": [
+                "Filtering with WHERE / Regex ~*"
+              ]
+            },
+            {
+              "label": "A value matching any item in a list",
+              "cards": [
+                "Filtering with WHERE / = ANY(array) ★"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Empty values (NULL)",
+          "q": "What do you want to do?",
+          "options": [
+            {
+              "label": "Comparing two values that can be NULL",
+              "cards": [
+                "Filtering with WHERE / IS DISTINCT FROM"
+              ]
+            },
+            {
+              "label": "Replacing NULL, or turning a value into NULL",
+              "cards": [
+                "Filtering with WHERE / COALESCE and NULLIF"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Rows without a match",
+          "q": "Which way?",
+          "options": [
+            {
+              "label": "The recommended way",
+              "cards": [
+                "Rows without a match / NOT EXISTS ★"
+              ]
+            },
+            {
+              "label": "The JOIN way",
+              "cards": [
+                "Rows without a match / LEFT JOIN … IS NULL"
+              ]
+            },
+            {
+              "label": "The way that traps you with NULL",
+              "cards": [
+                "Rows without a match / NOT IN (the NULL trap)"
+              ]
+            },
+            {
+              "label": "The difference between two query results",
+              "cards": [
+                "Rows without a match / EXCEPT"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Dates and times",
+          "q": "What do you want to do?",
+          "options": [
+            {
+              "label": "Filtering a date range safely",
+              "cards": [
+                "Dates and times / Half-open range ★",
+                "Dates and times / ::date and BETWEEN"
+              ]
+            },
+            {
+              "label": "Summarising per month",
+              "cards": [
+                "Dates and times / date_trunc per month ★"
+              ]
+            },
+            {
+              "label": "Showing months with no data too",
+              "cards": [
+                "Dates and times / generate_series for empty months"
+              ]
+            },
+            {
+              "label": "Adding or subtracting time",
+              "cards": [
+                "Dates and times / Arithmetic with intervals"
+              ]
+            },
+            {
+              "label": "Confused about time zones",
+              "cards": [
+                "Dates and times / timestamptz vs timestamp"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "JSONB and arrays",
+          "q": "What do you want to do?",
+          "options": [
+            {
+              "label": "Reading values from JSONB",
+              "cards": [
+                "JSONB and arrays / ->, ->>, and #>>"
+              ]
+            },
+            {
+              "label": "Finding rows whose JSONB contains something",
+              "cards": [
+                "JSONB and arrays / @> (contains) ★",
+                "JSONB and arrays / ? (key exists)"
+              ]
+            },
+            {
+              "label": "Changing JSONB contents",
+              "cards": [
+                "JSONB and arrays / jsonb_set, ||, and -"
+              ]
+            },
+            {
+              "label": "Searching inside an array",
+              "cards": [
+                "JSONB and arrays / Searching arrays"
+              ]
+            },
+            {
+              "label": "Changing or unpacking an array",
+              "cards": [
+                "JSONB and arrays / Changing and expanding arrays"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Counting and summarising",
+      "q": "What do you want to do?",
+      "options": [
+        {
+          "label": "Counting and summing",
+          "q": "What kind of summary?",
+          "options": [
+            {
+              "label": "Counting rows or values",
+              "cards": [
+                "Aggregation / COUNT(*), COUNT(column), COUNT(DISTINCT)"
+              ]
+            },
+            {
+              "label": "A summary per group, then filter results",
+              "cards": [
+                "Aggregation / GROUP BY + HAVING"
+              ]
+            },
+            {
+              "label": "Several conditional numbers in one query",
+              "cards": [
+                "Aggregation / FILTER ★",
+                "Aggregation / SUM(CASE …)"
+              ]
+            },
+            {
+              "label": "Merging text or values from many rows",
+              "cards": [
+                "Aggregation / string_agg and array_agg"
+              ]
+            },
+            {
+              "label": "Plus subtotal and total rows",
+              "cards": [
+                "Aggregation / ROLLUP + GROUPING"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Taking the top rows per group",
+          "q": "How many rows per group?",
+          "options": [
+            {
+              "label": "Just one row",
+              "cards": [
+                "One or N rows per group / DISTINCT ON ★"
+              ]
+            },
+            {
+              "label": "Several rows, ranked with a number",
+              "cards": [
+                "One or N rows per group / ROW_NUMBER() ★"
+              ]
+            },
+            {
+              "label": "Several rows, with a subquery per group",
+              "cards": [
+                "One or N rows per group / LATERAL"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Splitting results into pages",
+      "q": "How big is the data?",
+      "options": [
+        {
+          "label": "Small, or you must jump to a given page",
+          "cards": [
+            "Pagination / LIMIT + OFFSET"
+          ]
+        },
+        {
+          "label": "Large, and ties at the page edge should appear too",
+          "cards": [
+            "Pagination / FETCH FIRST … WITH TIES"
+          ]
+        },
+        {
+          "label": "Large, with infinite scroll",
+          "hint": "Keyset",
+          "cards": [
+            "Pagination / Keyset with row comparison ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Writing step-by-step queries (CTE)",
+      "q": "What for?",
+      "options": [
+        {
+          "label": "Splitting a long query into tidy parts",
+          "cards": [
+            "CTE / Plain WITH ★"
+          ]
+        },
+        {
+          "label": "Controlling whether a part is computed once or inlined",
+          "cards": [
+            "CTE / MATERIALIZED / NOT MATERIALIZED"
+          ]
+        },
+        {
+          "label": "Hierarchical data, like a category tree",
+          "cards": [
+            "CTE / WITH RECURSIVE"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Locking rows and queues",
+      "q": "What is the lock for?",
+      "options": [
+        {
+          "label": "Read then change, without conflicts",
+          "cards": [
+            "Locks / FOR UPDATE"
+          ]
+        },
+        {
+          "label": "Don't want to wait long if locked",
+          "cards": [
+            "Locks / NOWAIT and lock_timeout"
+          ]
+        },
+        {
+          "label": "A job queue, skipping locked rows",
+          "cards": [
+            "Locks / SKIP LOCKED ★"
+          ]
+        },
+        {
+          "label": "Locking something that is not a row",
+          "cards": [
+            "Locks / Advisory lock"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Making queries faster",
+      "q": "What is the problem?",
+      "options": [
+        {
+          "label": "The query is slow and needs an index",
+          "q": "What is the index for?",
+          "options": [
+            {
+              "label": "Filtering and ordering on several columns",
+              "cards": [
+                "Indexes and EXPLAIN / Composite index ★"
+              ]
+            },
+            {
+              "label": "Only a subset of rows is searched often",
+              "cards": [
+                "Indexes and EXPLAIN / Partial index"
+              ]
+            },
+            {
+              "label": "Searching on a function result, such as lower()",
+              "cards": [
+                "Indexes and EXPLAIN / Expression index"
+              ]
+            },
+            {
+              "label": "You want to skip reading the table",
+              "cards": [
+                "Indexes and EXPLAIN / INCLUDE (covering index)"
+              ]
+            },
+            {
+              "label": "Searching inside a JSONB column",
+              "cards": [
+                "Indexes and EXPLAIN / GIN for JSONB"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "You want to know why a query is slow",
+          "cards": [
+            "Indexes and EXPLAIN / EXPLAIN ANALYZE ★"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Tables used
 
 ```sql

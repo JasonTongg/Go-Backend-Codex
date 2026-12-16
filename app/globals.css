@@ -306,6 +306,71 @@ body::after,
     }
   }
 
+  /* The cheat sheet guide (lib/guide.ts): questions with answer buttons that lead to a card */
+  .md .guide {
+    @apply my-6 rounded-[14px] border border-acc bg-[color:color-mix(in_srgb,var(--acc)_8%,var(--bg))] px-4 pt-[14px] pb-4;
+  }
+  .md .g-head {
+    @apply flex flex-wrap items-center gap-x-[10px] gap-y-1;
+  }
+  .md .g-step {
+    @apply rounded-full border border-acc bg-bg px-[9px] py-[2px] text-[12px] leading-[1.4] font-semibold text-acc-ink;
+  }
+  .md .g-q {
+    @apply font-display text-[17px] leading-[1.35] font-semibold text-ink;
+  }
+  .md .g-path {
+    @apply mt-[10px] flex flex-wrap items-center gap-x-[6px] gap-y-1 text-[13px];
+  }
+  .md .g-crumb {
+    @apply cursor-pointer rounded-[6px] border-0 bg-transparent px-1 py-[1px] font-sans text-[13px] text-acc-ink underline decoration-dotted underline-offset-[3px] hover:bg-bg;
+  }
+  .md .g-sep {
+    @apply text-mute;
+  }
+  .md .g-opts {
+    @apply mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-2;
+  }
+  .md .g-opt {
+    @apply flex cursor-pointer flex-col items-start gap-[2px] rounded-[10px] border border-line bg-bg px-3 py-[9px] text-left font-sans text-ink hover:border-acc focus-visible:border-acc;
+  }
+  .md .g-label {
+    @apply text-[14.5px] leading-[1.35] font-semibold;
+  }
+  .md .g-hint {
+    @apply text-[12.5px] leading-[1.4] text-mute;
+  }
+  .md .g-result {
+    @apply mt-3 flex flex-wrap gap-2;
+  }
+  .md .g-card {
+    @apply rounded-full border border-acc bg-bg px-3 py-1 text-[14px] font-semibold;
+  }
+  .md .g-foot {
+    @apply mt-3 flex flex-wrap gap-2;
+  }
+  .md .g-btn {
+    @apply inline-flex h-8 cursor-pointer items-center rounded-[8px] border border-line bg-bg px-3 font-sans text-[13px] font-semibold text-ink hover:border-acc hover:text-acc-ink;
+  }
+  /* the card the guide found: a thick outline that pulses twice */
+  .md .vcard.hit {
+    @apply border-acc outline-[3px] outline-offset-2 outline-acc outline-solid;
+    animation: hit-pulse 1.1s ease-out 2;
+  }
+  @keyframes hit-pulse {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc) 70%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 16px color-mix(in srgb, var(--acc) 0%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .md .vcard.hit {
+      animation: none;
+    }
+  }
+
   /* The opened card (components/Views.tsx): a dialog over the page, the code on top and the explanation
      below, in one scrolling area. Long lines wrap, so the code never needs sideways scrolling. */
   .vmodal {

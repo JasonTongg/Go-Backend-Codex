@@ -2,6 +2,470 @@ A quick-lookup summary of go-redis syntax. Each section shows several syntax ver
 
 Every result on this page was run with go-redis v9.24 against Redis 7.0.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Connecting to Redis and reading results",
+      "q": "Which one?",
+      "options": [
+        {
+          "label": "Create a client from host, password and options",
+          "cards": [
+            "Creating the client and reading results / Options directly ★"
+          ]
+        },
+        {
+          "label": "Create a client from one URL",
+          "cards": [
+            "Creating the client and reading results / From a URL"
+          ]
+        },
+        {
+          "label": "Read both value and error of a command",
+          "cards": [
+            "Creating the client and reading results / Result: value and error ★"
+          ]
+        },
+        {
+          "label": "I only need the value",
+          "cards": [
+            "Creating the client and reading results / Val: value only"
+          ]
+        },
+        {
+          "label": "I only want to know if it worked",
+          "cards": [
+            "Creating the client and reading results / Err: error only"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Storing and reading values",
+      "q": "Store or read?",
+      "options": [
+        {
+          "label": "Storing a value",
+          "q": "What rules apply?",
+          "options": [
+            {
+              "label": "Plain store, no time limit",
+              "cards": [
+                "Storing Strings (Set) / Without TTL"
+              ]
+            },
+            {
+              "label": "Expires by itself after a while",
+              "cards": [
+                "Storing Strings (Set) / With TTL ★"
+              ]
+            },
+            {
+              "label": "Only if the key is missing, such as a lock",
+              "cards": [
+                "Storing Strings (Set) / Only if missing (SetNX) ★"
+              ]
+            },
+            {
+              "label": "Only if the key already exists",
+              "cards": [
+                "Storing Strings (Set) / Only if it exists (SetXX)"
+              ]
+            },
+            {
+              "label": "Replace the value but keep the remaining time",
+              "cards": [
+                "Storing Strings (Set) / Replace the value, keep the TTL (KeepTTL)"
+              ]
+            },
+            {
+              "label": "Several rules combined",
+              "cards": [
+                "Storing Strings (Set) / All options at once (SetArgs)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Reading a value",
+          "q": "How should it be read?",
+          "options": [
+            {
+              "label": "One key, checking for a missing one",
+              "cards": [
+                "Reading Strings (Get) / Get + check redis.Nil ★"
+              ]
+            },
+            {
+              "label": "One key, straight as a number",
+              "cards": [
+                "Reading Strings (Get) / Straight to a number"
+              ]
+            },
+            {
+              "label": "Read it and delete it at once",
+              "cards": [
+                "Reading Strings (Get) / Read then delete (GetDel)"
+              ]
+            },
+            {
+              "label": "Read it and refresh its expiry",
+              "cards": [
+                "Reading Strings (Get) / Read and set the TTL (GetEx)"
+              ]
+            },
+            {
+              "label": "Many keys in one command",
+              "cards": [
+                "Reading Strings (Get) / Many keys at once (MGet)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Counting (counters)",
+      "q": "What do you count?",
+      "options": [
+        {
+          "label": "Add 1, such as a visit count",
+          "cards": [
+            "Counters / Add 1 (Incr) ★"
+          ]
+        },
+        {
+          "label": "Add or subtract a given number",
+          "cards": [
+            "Counters / Add or subtract n"
+          ]
+        },
+        {
+          "label": "Decimal numbers",
+          "cards": [
+            "Counters / Decimal numbers (IncrByFloat)"
+          ]
+        },
+        {
+          "label": "Limit requests per user in a time window",
+          "cards": [
+            "Counters / Counter per period (rate limit) ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Key lifetime, deleting and finding",
+      "q": "What do you want to do with keys?",
+      "options": [
+        {
+          "label": "Managing a key lifetime",
+          "q": "What about the time?",
+          "options": [
+            {
+              "label": "Set an expiry time",
+              "cards": [
+                "TTL and deleting keys / Set a TTL (Expire) ★"
+              ]
+            },
+            {
+              "label": "See the time left",
+              "cards": [
+                "TTL and deleting keys / Check remaining time (TTL)"
+              ]
+            },
+            {
+              "label": "Remove it so the key lasts forever",
+              "cards": [
+                "TTL and deleting keys / Remove the TTL (Persist)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Deleting or checking keys",
+          "q": "What do you want?",
+          "options": [
+            {
+              "label": "Delete a key",
+              "cards": [
+                "TTL and deleting keys / Delete (Del) ★"
+              ]
+            },
+            {
+              "label": "Delete a big key without stalling Redis",
+              "cards": [
+                "TTL and deleting keys / Delete without blocking Redis (Unlink)"
+              ]
+            },
+            {
+              "label": "Check whether a key exists",
+              "cards": [
+                "TTL and deleting keys / Check existence (Exists)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Finding keys by pattern",
+          "q": "How many keys are there?",
+          "options": [
+            {
+              "label": "Few, just for learning or debugging",
+              "cards": [
+                "Finding keys / Keys"
+              ]
+            },
+            {
+              "label": "Many, I handle the cursor myself",
+              "cards": [
+                "Finding keys / Scan with a cursor ★"
+              ]
+            },
+            {
+              "label": "Many, I want a simple loop",
+              "cards": [
+                "Finding keys / ScanIterator ★"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Storing an object with many fields (Hash)",
+      "q": "What do you want to do?",
+      "options": [
+        {
+          "label": "Save from field and value pairs",
+          "cards": [
+            "Hash / Field, value pairs"
+          ]
+        },
+        {
+          "label": "Save from a map",
+          "cards": [
+            "Hash / From a map"
+          ]
+        },
+        {
+          "label": "Save from a struct",
+          "cards": [
+            "Hash / From a struct ★"
+          ]
+        },
+        {
+          "label": "Read one field",
+          "cards": [
+            "Hash / One field (HGet)"
+          ]
+        },
+        {
+          "label": "Read all fields",
+          "cards": [
+            "Hash / All fields (HGetAll)"
+          ]
+        },
+        {
+          "label": "Read straight into a struct",
+          "cards": [
+            "Hash / Straight into a struct (Scan) ★"
+          ]
+        },
+        {
+          "label": "Add to a numeric field",
+          "cards": [
+            "Hash / Add to a field's number (HIncrBy)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Queues and lists (List)",
+      "q": "What is it for?",
+      "options": [
+        {
+          "label": "A normal queue, first in first out",
+          "cards": [
+            "List (queues) / Queue: RPush + LPop ★"
+          ]
+        },
+        {
+          "label": "A stack, last in first out",
+          "cards": [
+            "List (queues) / Stack: RPush + RPop"
+          ]
+        },
+        {
+          "label": "A worker waiting for new jobs",
+          "cards": [
+            "List (queues) / Worker waiting for jobs (BLPop) ★"
+          ]
+        },
+        {
+          "label": "Keeping only the latest N items",
+          "cards": [
+            "List (queues) / Keep the latest N: LPush + LTrim"
+          ]
+        },
+        {
+          "label": "A queue whose jobs survive a crashed worker",
+          "cards": [
+            "List (queues) / A queue that does not lose jobs (LMove)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Unique items and rankings (Set, Sorted Set)",
+      "q": "What do you want to do?",
+      "options": [
+        {
+          "label": "Keep a list of unique items",
+          "cards": [
+            "Set and Sorted Set / Add to a Set (SAdd)"
+          ]
+        },
+        {
+          "label": "Check whether something is in the list",
+          "cards": [
+            "Set and Sorted Set / Check a member (SIsMember) ★"
+          ]
+        },
+        {
+          "label": "See the whole unique list",
+          "cards": [
+            "Set and Sorted Set / All members (SMembers)"
+          ]
+        },
+        {
+          "label": "Build a leaderboard or ranking",
+          "cards": [
+            "Set and Sorted Set / Add to a Sorted Set (ZAdd) ★"
+          ]
+        },
+        {
+          "label": "Add to an existing score",
+          "cards": [
+            "Set and Sorted Set / Add to the score (ZIncrBy) ★"
+          ]
+        },
+        {
+          "label": "Only store a score if it is higher",
+          "cards": [
+            "Set and Sorted Set / Keep the highest score (ZAddGT)"
+          ]
+        },
+        {
+          "label": "See the top N",
+          "cards": [
+            "Set and Sorted Set / Top N (ZRevRangeWithScores) ★"
+          ]
+        },
+        {
+          "label": "See one member rank",
+          "cards": [
+            "Set and Sorted Set / Rank of one member (ZRevRank)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Running many commands together",
+      "q": "What is the goal?",
+      "options": [
+        {
+          "label": "Faster, fewer round trips to Redis",
+          "q": "How do you want to write it?",
+          "options": [
+            {
+              "label": "With a callback, the shortest",
+              "cards": [
+                "Pipeline and transaction / Pipelined ★"
+              ]
+            },
+            {
+              "label": "Build the pipeline myself and call Exec",
+              "cards": [
+                "Pipeline and transaction / Manual pipeline + Exec"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "All commands run together without interruption",
+          "cards": [
+            "Pipeline and transaction / TxPipelined (MULTI/EXEC)"
+          ]
+        },
+        {
+          "label": "Check a value first, then write if nobody changed it",
+          "cards": [
+            "Pipeline and transaction / Watch: check first, then write ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Sending messages and jobs (Pub/Sub, Stream)",
+      "q": "What kind of messages?",
+      "options": [
+        {
+          "label": "Live messages, not stored",
+          "q": "As which side?",
+          "options": [
+            {
+              "label": "The sender",
+              "cards": [
+                "Pub/Sub and Stream / Publish"
+              ]
+            },
+            {
+              "label": "The receiver",
+              "cards": [
+                "Pub/Sub and Stream / Subscribe + Channel() ★"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Jobs that are stored and must not be lost",
+          "q": "What do you want to do?",
+          "options": [
+            {
+              "label": "Send a job",
+              "cards": [
+                "Pub/Sub and Stream / Send a job to a Stream (XAdd) ★"
+              ]
+            },
+            {
+              "label": "Read jobs together with other workers without duplicates",
+              "cards": [
+                "Pub/Sub and Stream / Read as a consumer group (XReadGroup) ★"
+              ]
+            },
+            {
+              "label": "Report that a job is done",
+              "cards": [
+                "Pub/Sub and Stream / Acknowledge completion (XAck)"
+              ]
+            },
+            {
+              "label": "Read every message there is",
+              "cards": [
+                "Pub/Sub and Stream / Read every message (XRead)"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Setup used
 
 ```go

@@ -2,6 +2,363 @@ A quick-lookup summary of Viper syntax. Each section shows several versions of t
 
 Every result shown in the code comments comes from actually running the code with Viper v1.21.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Setting up Viper",
+      "q": "What are you building?",
+      "options": [
+        {
+          "label": "A real application, especially one with tests",
+          "cards": [
+            "Creating a config instance / Your own instance ★"
+          ]
+        },
+        {
+          "label": "A small script or CLI with a single main",
+          "cards": [
+            "Creating a config instance / Global instance"
+          ]
+        },
+        {
+          "label": "Needs special settings, such as the key separator",
+          "cards": [
+            "Creating a config instance / Instance with options"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Reading a config file",
+      "q": "What is the situation?",
+      "options": [
+        {
+          "label": "The file location is known",
+          "cards": [
+            "Reading config files / Direct path ★"
+          ]
+        },
+        {
+          "label": "The file may be in one of several folders",
+          "cards": [
+            "Reading config files / Search several folders"
+          ]
+        },
+        {
+          "label": "The file is allowed to be missing",
+          "cards": [
+            "Reading config files / Optional file"
+          ]
+        },
+        {
+          "label": "A file with no extension or an unknown one",
+          "cards": [
+            "Reading config files / Unknown extension"
+          ]
+        },
+        {
+          "label": "The config comes from text or an embedded file",
+          "cards": [
+            "Reading config files / From text or embed"
+          ]
+        },
+        {
+          "label": "Merging with more config",
+          "q": "Where does the extra config come from?",
+          "options": [
+            {
+              "label": "A second file, such as config.local.yaml",
+              "cards": [
+                "Reading config files / Merge a second file ★"
+              ]
+            },
+            {
+              "label": "Text",
+              "cards": [
+                "Reading config files / Merge from text"
+              ]
+            },
+            {
+              "label": "A map built by the program",
+              "cards": [
+                "Reading config files / Merge from a map"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Getting values",
+      "q": "What kind of value is it?",
+      "options": [
+        {
+          "label": "One value of a known type",
+          "cards": [
+            "Getting values / Typed getters ★"
+          ]
+        },
+        {
+          "label": "A duration or size, such as a timeout",
+          "cards": [
+            "Getting values / Durations and sizes"
+          ]
+        },
+        {
+          "label": "A list of values",
+          "cards": [
+            "Getting values / Lists (slices)"
+          ]
+        },
+        {
+          "label": "A value of unknown type",
+          "cards": [
+            "Getting values / Get: any type"
+          ]
+        },
+        {
+          "label": "A whole block of values, such as all the database settings",
+          "hint": "Sub",
+          "cards": [
+            "Getting values / One block with Sub ★"
+          ]
+        },
+        {
+          "label": "Check whether a key exists",
+          "cards": [
+            "Getting values / Check whether a key exists"
+          ]
+        },
+        {
+          "label": "See the whole config for debugging",
+          "cards": [
+            "Getting values / See everything"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Defaults and forced values",
+      "q": "Which one do you want?",
+      "options": [
+        {
+          "label": "A default for one key",
+          "cards": [
+            "Defaults and overrides / Default per key ★"
+          ]
+        },
+        {
+          "label": "Defaults for a whole block at once",
+          "cards": [
+            "Defaults and overrides / Default for a whole block"
+          ]
+        },
+        {
+          "label": "Force a value, for example in a test",
+          "cards": [
+            "Defaults and overrides / Set: force a value"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Environment variables and .env files",
+      "q": "What do you need?",
+      "options": [
+        {
+          "label": "Let every key be set from env vars",
+          "cards": [
+            "Environment variables / AutomaticEnv for every key ★"
+          ]
+        },
+        {
+          "label": "Only certain keys, with an automatic env name",
+          "cards": [
+            "Environment variables / BindEnv with an automatic name"
+          ]
+        },
+        {
+          "label": "Your own env var name, such as PORT",
+          "cards": [
+            "Environment variables / BindEnv with your own name ★"
+          ]
+        },
+        {
+          "label": "One key can come from several env var names",
+          "cards": [
+            "Environment variables / BindEnv with several names"
+          ]
+        },
+        {
+          "label": "Env vars whose value is empty",
+          "cards": [
+            "Environment variables / Empty env vars"
+          ]
+        },
+        {
+          "label": "Read a .env file as a config file",
+          "cards": [
+            ".env files / Read as a config file"
+          ]
+        },
+        {
+          "label": "Load a .env file into env vars",
+          "cards": [
+            ".env files / Loaded as env vars ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Loading config into a struct",
+      "q": "What do you need?",
+      "options": [
+        {
+          "label": "Load all the config into a struct",
+          "cards": [
+            "Unmarshalling into a struct / Unmarshal everything ★"
+          ]
+        },
+        {
+          "label": "Make sure env vars are picked up",
+          "cards": [
+            "Unmarshalling into a struct / Making env vars come through ★"
+          ]
+        },
+        {
+          "label": "Only one block is needed",
+          "cards": [
+            "Unmarshalling into a struct / Just one block"
+          ]
+        },
+        {
+          "label": "Reject mistyped keys",
+          "cards": [
+            "Unmarshalling into a struct / Reject unknown keys"
+          ]
+        },
+        {
+          "label": "Reuse the existing yaml tags",
+          "cards": [
+            "Unmarshalling into a struct / Using yaml tags"
+          ]
+        },
+        {
+          "label": "Fields of a special type such as time.Time",
+          "cards": [
+            "Unmarshalling into a struct / Extra decode hooks"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Command-line flags",
+      "q": "How are the flags set up?",
+      "options": [
+        {
+          "label": "One flag for one key",
+          "cards": [
+            "Command-line flags / One flag to one key ★"
+          ]
+        },
+        {
+          "label": "All flags at once",
+          "cards": [
+            "Command-line flags / All flags at once"
+          ]
+        },
+        {
+          "label": "The app uses Cobra",
+          "cards": [
+            "Command-line flags / With Cobra"
+          ]
+        },
+        {
+          "label": "Using Go's standard flag package",
+          "cards": [
+            "Command-line flags / Go's standard flags"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Writing and watching the config file",
+      "q": "What do you want to do?",
+      "options": [
+        {
+          "label": "Save changes into the file in use",
+          "cards": [
+            "Writing config to a file / Overwrite the file in use"
+          ]
+        },
+        {
+          "label": "Create the first file only if it is missing",
+          "cards": [
+            "Writing config to a file / Write only if missing ★"
+          ]
+        },
+        {
+          "label": "Write to another path, such as a backup",
+          "cards": [
+            "Writing config to a file / Write to another path"
+          ]
+        },
+        {
+          "label": "Print the config to an io.Writer",
+          "cards": [
+            "Writing config to a file / Write to an io.Writer"
+          ]
+        },
+        {
+          "label": "Notice that the file changed",
+          "cards": [
+            "Watching for file changes / Basic WatchConfig"
+          ]
+        },
+        {
+          "label": "Reload config without restarting the server",
+          "cards": [
+            "Watching for file changes / Safe reload ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Testing",
+      "q": "What do you want to test?",
+      "options": [
+        {
+          "label": "Code that loads config, using text",
+          "cards": [
+            "Testing / Config from text ★"
+          ]
+        },
+        {
+          "label": "A test that needs only a value or two",
+          "cards": [
+            "Testing / Force values with Set"
+          ]
+        },
+        {
+          "label": "Check that env vars override the file",
+          "cards": [
+            "Testing / Env vars in tests ★"
+          ]
+        },
+        {
+          "label": "Old code that uses the global instance",
+          "cards": [
+            "Testing / Global instance: Reset"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Config and structs used
 
 ```yaml

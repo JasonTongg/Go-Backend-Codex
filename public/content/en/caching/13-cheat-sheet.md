@@ -2,6 +2,388 @@ A quick-lookup summary of caching patterns. Each section shows several ways to s
 
 Every number on this page was measured with go-redis v9.24 against Redis 7.0. The database query is faked to take 100 ms.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Reading data from the cache",
+      "q": "Which one do you want?",
+      "options": [
+        {
+          "label": "Understand the three possible results of a read (found, missing, error)",
+          "cards": [
+            "Reading from the cache / Three results of Get ★"
+          ]
+        },
+        {
+          "label": "Write the cache flow by hand in one or two places",
+          "cards": [
+            "Reading from the cache / Manual cache-aside"
+          ]
+        },
+        {
+          "label": "One helper function for many kinds of data",
+          "cards": [
+            "Reading from the cache / Read-through: GetOrLoad helper ★"
+          ]
+        },
+        {
+          "label": "Use a ready-made library instead of writing the flow",
+          "cards": [
+            "Reading from the cache / go-redis/cache library (Once)"
+          ]
+        },
+        {
+          "label": "Keep the app working when Redis is slow or down",
+          "cards": [
+            "Reading from the cache / Short client timeouts ★",
+            "Reading from the cache / Fail when Redis errors (don't)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Changing data without leaving the cache stale",
+      "q": "What are you sorting out?",
+      "options": [
+        {
+          "label": "Choosing a write pattern",
+          "q": "What should the cache do after the data changes?",
+          "options": [
+            {
+              "label": "Just delete it and reload later (the standard way)",
+              "cards": [
+                "Write patterns / Delete on write ★"
+              ]
+            },
+            {
+              "label": "Fill it with the new value right away",
+              "cards": [
+                "Write patterns / Write-through"
+              ]
+            },
+            {
+              "label": "Data is written very often and may lose a little (counters, views)",
+              "cards": [
+                "Write patterns / Write-behind"
+              ]
+            },
+            {
+              "label": "Leave it alone, it may be late until the TTL ends",
+              "cards": [
+                "Write patterns / TTL only (write-around)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Order of the database and cache steps",
+          "q": "Which order do you want to see?",
+          "options": [
+            {
+              "label": "The safe order",
+              "cards": [
+                "Write order and races / Database first, then Del ★"
+              ]
+            },
+            {
+              "label": "The wrong order, so you can recognise it",
+              "cards": [
+                "Write order and races / Del first, then database (wrong)"
+              ]
+            },
+            {
+              "label": "Setting the new value in the cache after the database changes",
+              "cards": [
+                "Write order and races / Set on write (update)"
+              ]
+            },
+            {
+              "label": "Data is read often and must not stay stale until the TTL ends",
+              "cards": [
+                "Write order and races / Delayed double delete"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Naming the keys",
+      "q": "What kind of data is the key for?",
+      "options": [
+        {
+          "label": "Every key, as the basic rule",
+          "cards": [
+            "Key design / Prefix + version ★"
+          ]
+        },
+        {
+          "label": "The result is different for each user",
+          "cards": [
+            "Key design / Per-user data ★"
+          ]
+        },
+        {
+          "label": "A list with a few parameters (page, sort order)",
+          "cards": [
+            "Key design / List with parameters"
+          ]
+        },
+        {
+          "label": "A search with many free-form filters",
+          "cards": [
+            "Key design / Hash of the filter"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Removing many keys at once",
+      "q": "Do you already know the key names?",
+      "options": [
+        {
+          "label": "Yes, just a few known keys",
+          "cards": [
+            "Invalidating many keys / Del several keys"
+          ]
+        },
+        {
+          "label": "No, all lists and search results must count as stale",
+          "cards": [
+            "Invalidating many keys / Group version counter ★"
+          ]
+        },
+        {
+          "label": "An occasional cleanup by name pattern",
+          "cards": [
+            "Invalidating many keys / SCAN + UNLINK",
+            "Invalidating many keys / KEYS (don't)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Setting how long data lives (TTL)",
+      "q": "What kind of lifetime do you want?",
+      "options": [
+        {
+          "label": "A simple fixed lifetime",
+          "cards": [
+            "TTL / Fixed TTL"
+          ]
+        },
+        {
+          "label": "A slightly random lifetime so keys do not expire together",
+          "cards": [
+            "TTL / TTL + jitter ★"
+          ]
+        },
+        {
+          "label": "Extended every time it is used (sessions)",
+          "cards": [
+            "TTL / Sliding (GetEx)"
+          ]
+        },
+        {
+          "label": "No lifetime, and why that is dangerous",
+          "cards": [
+            "TTL / No TTL (don't)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Keeping the database from being overwhelmed",
+      "q": "What is the problem?",
+      "options": [
+        {
+          "label": "Many requests ask for the same data when its cache expires",
+          "q": "Which protection?",
+          "options": [
+            {
+              "label": "No protection, just to see the problem",
+              "cards": [
+                "Stampede / No protection"
+              ]
+            },
+            {
+              "label": "Merge identical requests inside one app (the simplest)",
+              "cards": [
+                "Stampede / singleflight ★"
+              ]
+            },
+            {
+              "label": "The same, but keeps working if the first request is cancelled",
+              "cards": [
+                "Stampede / singleflight + WithoutCancel ★"
+              ]
+            },
+            {
+              "label": "Only one instance across all servers may load",
+              "cards": [
+                "Stampede / SET NX lock (across instances)"
+              ]
+            },
+            {
+              "label": "Reload before it expires, for a few very hot keys",
+              "cards": [
+                "Stampede / Refresh-ahead"
+              ]
+            },
+            {
+              "label": "Reload early for many hot keys",
+              "cards": [
+                "Stampede / Probabilistic refresh (XFetch)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Requests keep asking for data that does not exist",
+          "q": "Where do you want to stop them?",
+          "options": [
+            {
+              "label": "Remember the \"not found\" answer for a short time",
+              "cards": [
+                "Penetration and avalanche / Cache \"not found\" ★"
+              ]
+            },
+            {
+              "label": "Reject IDs whose format is clearly wrong",
+              "cards": [
+                "Penetration and avalanche / Input validation ★"
+              ]
+            },
+            {
+              "label": "A huge number of random IDs",
+              "cards": [
+                "Penetration and avalanche / Bloom filter"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Many keys expire together or Redis just restarted",
+          "q": "How do you want to handle it?",
+          "options": [
+            {
+              "label": "Fill the cache ahead of time after a deploy or restart",
+              "cards": [
+                "Penetration and avalanche / Gradual warm-up"
+              ]
+            },
+            {
+              "label": "Queue the loads so the database is not flooded",
+              "cards": [
+                "Penetration and avalanche / Database queue"
+              ]
+            },
+            {
+              "label": "Stop keys expiring together with a randomised lifetime",
+              "cards": [
+                "TTL / TTL + jitter ★"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Making the cache faster in app memory",
+      "q": "What are you sorting out?",
+      "options": [
+        {
+          "label": "Keep a copy in app memory in front of Redis",
+          "cards": [
+            "Multi-level cache / L1 memory + L2 Redis ★"
+          ]
+        },
+        {
+          "label": "Copies on all instances must be refreshed too",
+          "cards": [
+            "Multi-level cache / L1 invalidation via Pub/Sub ★"
+          ]
+        },
+        {
+          "label": "Use a library that already has a local cache",
+          "cards": [
+            "Multi-level cache / go-redis/cache with LocalCache"
+          ]
+        },
+        {
+          "label": "One hot key overloads a single Redis node",
+          "cards": [
+            "Multi-level cache / Hot key copies"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Choosing how to store values",
+      "q": "What does the data look like?",
+      "options": [
+        {
+          "label": "The default choice for most data",
+          "cards": [
+            "Value format / JSON in a String ★"
+          ]
+        },
+        {
+          "label": "The same response for every user, sent as is",
+          "cards": [
+            "Value format / Ready-to-send JSON"
+          ]
+        },
+        {
+          "label": "An object whose fields change on their own often",
+          "cards": [
+            "Value format / Hash per field"
+          ]
+        },
+        {
+          "label": "Very high traffic and the data size must shrink",
+          "cards": [
+            "Value format / msgpack"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Handling a Redis that runs out of memory",
+      "q": "What is the Redis used for?",
+      "options": [
+        {
+          "label": "Holds important data, an error is better than silent loss",
+          "cards": [
+            "Memory and eviction / noeviction (default)"
+          ]
+        },
+        {
+          "label": "Cache only, drop what was used longest ago",
+          "cards": [
+            "Memory and eviction / allkeys-lru"
+          ]
+        },
+        {
+          "label": "Cache only, keep the most popular keys",
+          "cards": [
+            "Memory and eviction / allkeys-lfu ★"
+          ]
+        },
+        {
+          "label": "Shared between cache and important data",
+          "cards": [
+            "Memory and eviction / volatile-lru"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Setup used
 
 ```go

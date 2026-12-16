@@ -1,6 +1,7 @@
 /* Docs data: the manifest, the chapters, and small helpers shared by every view. */
 import type { CSSProperties } from 'react';
 import { T, type Lang } from './i18n.ts';
+import { dropGuide } from './guide.ts';
 
 export type ManifestPage = { id: string; title: string; file: string; file_en?: string };
 
@@ -140,7 +141,7 @@ export const initial = (c: Col, lang: Lang) =>
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export function plain(md: string) {
-  return md
+  return dropGuide(md)
     .replace(/```[a-z]*\n?/g, '')
     .replace(/^<\/?div[^>]*>$/gm, '')
     .replace(/[#*_`>|]/g, ' ')

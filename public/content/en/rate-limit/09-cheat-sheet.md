@@ -2,6 +2,334 @@ A quick-lookup summary of rate limiting patterns. Each section shows several way
 
 Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0.1, golang.org/x/time v0.16.0 and Fiber v2.52 against Redis 7.0.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Counting requests per time window (simple counter)",
+      "q": "What is your situation?",
+      "options": [
+        {
+          "label": "The standard way on Redis 7.0 or newer",
+          "cards": [
+            "Fixed window in Redis / TxPipeline: Incr + ExpireNX ★"
+          ]
+        },
+        {
+          "label": "Redis older than 7.0, or the logic needs extra steps",
+          "cards": [
+            "Fixed window in Redis / Lua: INCR + PEXPIRE when n = 1"
+          ]
+        },
+        {
+          "label": "The quota must reset at a set time (for example daily at 00:00)",
+          "cards": [
+            "Fixed window in Redis / Window aligned to the clock"
+          ]
+        },
+        {
+          "label": "See the wrong ways to count so you can recognise them",
+          "cards": [
+            "Fixed window in Redis / Incr, then Expire separately (avoid)",
+            "Fixed window in Redis / Expire on every request (avoid)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Counting correctly when many requests arrive together",
+      "q": "What do you want to see?",
+      "options": [
+        {
+          "label": "The right way for a normal counter",
+          "cards": [
+            "Counting without a race condition / Add first, then compare ★"
+          ]
+        },
+        {
+          "label": "The counter must equal the requests actually accepted",
+          "cards": [
+            "Counting without a race condition / Lua: check and add in one step"
+          ]
+        },
+        {
+          "label": "The wrong pattern and why it fails",
+          "cards": [
+            "Counting without a race condition / Get, then Incr (avoid)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "A limit that slides with time (sliding window)",
+      "q": "What matters most?",
+      "options": [
+        {
+          "label": "A small limit that must be exact, server clocks in sync",
+          "cards": [
+            "Sliding window / Log in a Sorted Set + ZRem when rejected ★"
+          ]
+        },
+        {
+          "label": "Several servers whose clocks cannot be trusted to agree",
+          "cards": [
+            "Sliding window / Log in Lua with the Redis clock"
+          ]
+        },
+        {
+          "label": "A big limit with high traffic, a small error is fine",
+          "cards": [
+            "Sliding window / Counter: 2 fixed windows + an estimate"
+          ]
+        },
+        {
+          "label": "The wrong pattern and its side effect",
+          "cards": [
+            "Sliding window / Log without ZRem (avoid)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Allowing short bursts or a steady flow",
+      "q": "Which do you want?",
+      "options": [
+        {
+          "label": "Bursts allowed up to a cap, with the average still held",
+          "cards": [
+            "Token bucket and leaky bucket / Token bucket in Redis (Lua) ★"
+          ]
+        },
+        {
+          "label": "Requests join a queue and leave at a fixed speed",
+          "cards": [
+            "Token bucket and leaky bucket / Leaky bucket: a queue at a fixed speed"
+          ]
+        },
+        {
+          "label": "Your own burst size with the redis_rate library",
+          "cards": [
+            "The redis_rate library (GCRA) / Limit with your own Burst"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Using a ready-made library (redis_rate)",
+      "q": "What do you need?",
+      "options": [
+        {
+          "label": "The simplest place to start",
+          "cards": [
+            "The redis_rate library (GCRA) / Allow with PerMinute ★"
+          ]
+        },
+        {
+          "label": "One request can be worth more than one",
+          "cards": [
+            "The redis_rate library (GCRA) / AllowN: one request worth n"
+          ]
+        },
+        {
+          "label": "Take whatever quota is left",
+          "cards": [
+            "The redis_rate library (GCRA) / AllowAtMost: take what is left"
+          ]
+        },
+        {
+          "label": "Unblock and clear the old count",
+          "cards": [
+            "The redis_rate library (GCRA) / Reset: unblock"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Limiting in app memory without Redis",
+      "q": "What should happen to the extra requests?",
+      "options": [
+        {
+          "label": "Reject or drop them right away",
+          "cards": [
+            "In memory: golang.org/x/time/rate / Allow: answer right away ★"
+          ]
+        },
+        {
+          "label": "Wait until they are allowed",
+          "cards": [
+            "In memory: golang.org/x/time/rate / Wait: wait until allowed"
+          ]
+        },
+        {
+          "label": "Find out the wait first, then decide yourself",
+          "cards": [
+            "In memory: golang.org/x/time/rate / Reserve: know how long to wait"
+          ]
+        },
+        {
+          "label": "Turning \"100 per minute\" into limiter settings",
+          "cards": [
+            "In memory: golang.org/x/time/rate / rate.Every and what burst means"
+          ]
+        },
+        {
+          "label": "Changing the limit while the app runs",
+          "cards": [
+            "In memory: golang.org/x/time/rate / SetLimit and SetBurst while running"
+          ]
+        },
+        {
+          "label": "One limiter for each user or IP",
+          "cards": [
+            "In memory: golang.org/x/time/rate / One limiter per key + cleanup"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Deciding who gets limited",
+      "q": "What are you sorting out?",
+      "options": [
+        {
+          "label": "Key names and identity types",
+          "q": "Limited by what?",
+          "options": [
+            {
+              "label": "IP address, for public endpoints",
+              "cards": [
+                "Identity and key names / Per IP"
+              ]
+            },
+            {
+              "label": "The logged-in user",
+              "cards": [
+                "Identity and key names / Per user id ★"
+              ]
+            },
+            {
+              "label": "An API key with different plans",
+              "cards": [
+                "Identity and key names / Per API key, by plan"
+              ]
+            },
+            {
+              "label": "Login, OTP or password reset (stop brute force)",
+              "cards": [
+                "Identity and key names / Login: per IP and per username"
+              ]
+            },
+            {
+              "label": "A limit that applies to the whole app",
+              "cards": [
+                "Identity and key names / One global key"
+              ]
+            },
+            {
+              "label": "The mistake: one key for every endpoint",
+              "cards": [
+                "Identity and key names / One key for every endpoint (avoid)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Getting the real IP behind a proxy",
+          "q": "How is the app set up?",
+          "options": [
+            {
+              "label": "Takes requests straight from the internet, no proxy",
+              "cards": [
+                "The real IP behind a proxy / RemoteAddr directly"
+              ]
+            },
+            {
+              "label": "net/http behind a proxy or load balancer",
+              "cards": [
+                "The real IP behind a proxy / Rightmost that is not a proxy ★"
+              ]
+            },
+            {
+              "label": "Fiber behind a proxy or load balancer",
+              "cards": [
+                "The real IP behind a proxy / Fiber: TrustedProxies + c.IPs() from the right ★"
+              ]
+            },
+            {
+              "label": "The unsafe ways, so you can recognise them",
+              "cards": [
+                "The real IP behind a proxy / Leftmost X-Forwarded-For (avoid)",
+                "The real IP behind a proxy / Fiber: ProxyHeader only (avoid)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Responding when a request is rejected or Redis fails",
+      "q": "What are you sorting out?",
+      "options": [
+        {
+          "label": "Telling the client it was rejected and when to retry",
+          "cards": [
+            "Responses when rejected and when Redis fails / 429 + Retry-After ★"
+          ]
+        },
+        {
+          "label": "Showing the remaining quota in headers for API developers",
+          "cards": [
+            "Responses when rejected and when Redis fails / X-RateLimit-* headers"
+          ]
+        },
+        {
+          "label": "Redis fails but the app keeps serving requests",
+          "cards": [
+            "Responses when rejected and when Redis fails / Redis error: fail open"
+          ]
+        },
+        {
+          "label": "Redis fails and requests must be refused (login, payments)",
+          "cards": [
+            "Responses when rejected and when Redis fails / Redis error: fail closed"
+          ]
+        },
+        {
+          "label": "Keeping the limiter from slowing requests when Redis is slow",
+          "cards": [
+            "Responses when rejected and when Redis fails / Short timeouts for the limiter's client ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Plugging the limiter into the app (middleware)",
+      "q": "Which framework?",
+      "options": [
+        {
+          "label": "Fiber, a different limit per endpoint",
+          "cards": [
+            "Installing the middleware / Fiber, per route ★"
+          ]
+        },
+        {
+          "label": "Fiber, one coarse limit for every route",
+          "cards": [
+            "Installing the middleware / Fiber, app.Use for every route"
+          ]
+        },
+        {
+          "label": "net/http, chi or any http.Handler router",
+          "cards": [
+            "Installing the middleware / net/http"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Setup used
 
 ```go

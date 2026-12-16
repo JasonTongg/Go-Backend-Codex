@@ -2,6 +2,412 @@ A quick-lookup summary of GORM syntax. Each section shows several syntax version
 
 All SQL on this page comes from GORM v1.31 with the PostgreSQL driver (`gorm.io/driver/postgres`), recorded while the queries ran on PostgreSQL 16. GORM turns every `?` you write into a PostgreSQL placeholder `$1`, `$2`, and so on. `LIMIT` and `OFFSET` numbers are sent as placeholders too.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Saving new data",
+      "q": "What does the data look like?",
+      "options": [
+        {
+          "label": "Just one row",
+          "hint": "INSERT one row",
+          "cards": [
+            "Create (INSERT) / One row ★"
+          ]
+        },
+        {
+          "label": "Many rows at once",
+          "cards": [
+            "Create (INSERT) / Many rows at once ★"
+          ]
+        },
+        {
+          "label": "A very large amount, cut into parts",
+          "cards": [
+            "Create (INSERT) / Split into batches"
+          ]
+        },
+        {
+          "label": "Only fill some columns",
+          "cards": [
+            "Create (INSERT) / Only some columns"
+          ]
+        },
+        {
+          "label": "Fill every column except a few",
+          "cards": [
+            "Create (INSERT) / All except some columns"
+          ]
+        },
+        {
+          "label": "The data is still a map",
+          "cards": [
+            "Create (INSERT) / From a map"
+          ]
+        },
+        {
+          "label": "The row may already exist",
+          "hint": "Create, upsert",
+          "q": "If it already exists, what then?",
+          "options": [
+            {
+              "label": "Just fetch it, do not duplicate",
+              "hint": "FirstOrCreate",
+              "cards": [
+                "Create (INSERT) / Get or create"
+              ]
+            },
+            {
+              "label": "Fetch and update it, or create if missing",
+              "cards": [
+                "Create (INSERT) / Get and update, or create"
+              ]
+            },
+            {
+              "label": "Overwrite with the new data",
+              "hint": "ON CONFLICT",
+              "cards": [
+                "Create (INSERT) / Upsert"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Getting one row",
+      "q": "What do you know about the row?",
+      "options": [
+        {
+          "label": "Its id",
+          "cards": [
+            "Get one row / By id ★"
+          ]
+        },
+        {
+          "label": "A condition, such as an email",
+          "cards": [
+            "Get one row / With a condition ★",
+            "Get one row / Condition inside First"
+          ]
+        },
+        {
+          "label": "No ordering needed",
+          "cards": [
+            "Get one row / Without ORDER BY"
+          ]
+        },
+        {
+          "label": "I want the last row",
+          "cards": [
+            "Get one row / The last row"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Finding many rows with conditions",
+      "q": "What kind of condition?",
+      "options": [
+        {
+          "label": "Write the condition myself with ?",
+          "cards": [
+            "Get many rows with conditions / String with ? ★"
+          ]
+        },
+        {
+          "label": "Match against a struct or a map",
+          "cards": [
+            "Get many rows with conditions / Struct",
+            "Get many rows with conditions / Map"
+          ]
+        },
+        {
+          "label": "The value is one of a list",
+          "cards": [
+            "Get many rows with conditions / IN",
+            "Get many rows with conditions / List of primary keys"
+          ]
+        },
+        {
+          "label": "Searching for similar text",
+          "cards": [
+            "Get many rows with conditions / ILIKE / LIKE"
+          ]
+        },
+        {
+          "label": "Any one of the conditions may match",
+          "cards": [
+            "Get many rows with conditions / OR"
+          ]
+        },
+        {
+          "label": "The opposite of a condition",
+          "cards": [
+            "Get many rows with conditions / NOT"
+          ]
+        },
+        {
+          "label": "Nested AND and OR together",
+          "cards": [
+            "Get many rows with conditions / Parentheses: AND (... OR ...)"
+          ]
+        },
+        {
+          "label": "Filters that may be empty, from user input",
+          "cards": [
+            "Get many rows with conditions / Optional filters ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Choosing columns and paging",
+      "q": "Which one?",
+      "options": [
+        {
+          "label": "Fetching only some columns",
+          "q": "Where should the result go?",
+          "options": [
+            {
+              "label": "Just list the column names",
+              "cards": [
+                "Choose columns (SELECT) / List the columns"
+              ]
+            },
+            {
+              "label": "In a small dedicated struct",
+              "cards": [
+                "Choose columns (SELECT) / Small struct ★"
+              ]
+            },
+            {
+              "label": "One column only, as a slice",
+              "cards": [
+                "Choose columns (SELECT) / One column into a slice ★"
+              ]
+            },
+            {
+              "label": "One column without duplicates",
+              "cards": [
+                "Choose columns (SELECT) / Without duplicates"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Splitting results into pages",
+          "q": "What kind of pages?",
+          "options": [
+            {
+              "label": "Numbered pages, jump to any page",
+              "hint": "LIMIT and OFFSET",
+              "cards": [
+                "Ordering and pagination / OFFSET ★"
+              ]
+            },
+            {
+              "label": "Endless scroll or very large data",
+              "cards": [
+                "Ordering and pagination / Keyset (cursor)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Counting and summarising data",
+      "q": "What do you want to count?",
+      "options": [
+        {
+          "label": "The number of rows",
+          "cards": [
+            "Count, Group, and aggregation / Count rows ★"
+          ]
+        },
+        {
+          "label": "A total or average per group",
+          "cards": [
+            "Count, Group, and aggregation / GROUP BY into a struct ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Getting data from related tables",
+      "q": "How should it be combined?",
+      "options": [
+        {
+          "label": "Fill the relation field with a separate query",
+          "hint": "Preload",
+          "q": "Does the relation need filtering?",
+          "options": [
+            {
+              "label": "No, take everything",
+              "cards": [
+                "Get related data / Preload ★"
+              ]
+            },
+            {
+              "label": "Yes, only some of it",
+              "cards": [
+                "Get related data / Preload with a condition"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Join the tables in one query",
+          "q": "What about rows with no relation?",
+          "options": [
+            {
+              "label": "Still show them",
+              "hint": "LEFT JOIN",
+              "cards": [
+                "Get related data / Joins ★"
+              ]
+            },
+            {
+              "label": "Leave them out",
+              "hint": "INNER JOIN",
+              "cards": [
+                "Get related data / InnerJoins"
+              ]
+            },
+            {
+              "label": "I write the JOIN myself",
+              "cards": [
+                "Get related data / Manual JOIN"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Changing data",
+      "q": "What do you want to change?",
+      "options": [
+        {
+          "label": "All columns of a loaded row",
+          "cards": [
+            "Update / Save: all columns"
+          ]
+        },
+        {
+          "label": "One column",
+          "cards": [
+            "Update / One column ★"
+          ]
+        },
+        {
+          "label": "Several columns",
+          "cards": [
+            "Update / Several columns from a struct",
+            "Update / Several columns from a map ★",
+            "Update / Struct + Select"
+          ]
+        },
+        {
+          "label": "Many rows at once by a condition",
+          "cards": [
+            "Update / By condition ★"
+          ]
+        },
+        {
+          "label": "The new value is computed from the old one",
+          "hint": "for example stock minus 1",
+          "cards": [
+            "Update / Compute in the database ★"
+          ]
+        },
+        {
+          "label": "Without touching updated_at",
+          "cards": [
+            "Update / Without updated_at"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Deleting data",
+      "q": "Which rows?",
+      "options": [
+        {
+          "label": "A row I already loaded",
+          "cards": [
+            "Delete / Delete a loaded row ★"
+          ]
+        },
+        {
+          "label": "One row by id",
+          "cards": [
+            "Delete / By id ★"
+          ]
+        },
+        {
+          "label": "Every row matching a condition",
+          "cards": [
+            "Delete / By condition"
+          ]
+        },
+        {
+          "label": "Include rows that are already deleted",
+          "cards": [
+            "Delete / Include deleted rows"
+          ]
+        },
+        {
+          "label": "Remove it from the table for good",
+          "cards": [
+            "Delete / Permanent delete"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Raw SQL and transactions",
+      "q": "What do you need?",
+      "options": [
+        {
+          "label": "Write my own SELECT",
+          "cards": [
+            "Raw SQL / SELECT into a struct ★"
+          ]
+        },
+        {
+          "label": "Write SQL with named parameters",
+          "cards": [
+            "Raw SQL / Named parameters"
+          ]
+        },
+        {
+          "label": "Run my own INSERT, UPDATE or DELETE",
+          "cards": [
+            "Raw SQL / INSERT / UPDATE / DELETE ★"
+          ]
+        },
+        {
+          "label": "Several steps must all succeed, automatic rollback",
+          "cards": [
+            "Transaction / Callback ★"
+          ]
+        },
+        {
+          "label": "Several steps, with commit and rollback done by hand",
+          "cards": [
+            "Transaction / Manual"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Models used
 
 ```go

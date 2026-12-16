@@ -2,6 +2,522 @@ Ringkasan syntax SQL PostgreSQL untuk dicari cepat. Setiap bagian menampilkan be
 
 Semua hasil di halaman ini sudah dijalankan di PostgreSQL 16 dengan data contoh di bawah dan setting `TimeZone = 'Asia/Jakarta'`. Setiap kartu dihitung dari data awal ini, jadi kartu yang mengubah data tidak memengaruhi kartu lain. Hasil ditulis singkat sebagai komentar `-- hasil:`.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Membuat dan menyimpan data",
+      "q": "Mau melakukan apa?",
+      "options": [
+        {
+          "label": "Membuat kolom ID otomatis",
+          "q": "ID-nya seperti apa?",
+          "options": [
+            {
+              "label": "Angka urut cara lama",
+              "cards": [
+                "Kolom ID otomatis / SERIAL / BIGSERIAL"
+              ]
+            },
+            {
+              "label": "Angka urut standar SQL, tidak boleh diisi manual",
+              "cards": [
+                "Kolom ID otomatis / IDENTITY ALWAYS ★"
+              ]
+            },
+            {
+              "label": "Angka urut standar SQL, boleh diisi manual",
+              "cards": [
+                "Kolom ID otomatis / IDENTITY BY DEFAULT"
+              ]
+            },
+            {
+              "label": "Kode acak yang unik",
+              "hint": "UUID",
+              "cards": [
+                "Kolom ID otomatis / UUID dengan gen_random_uuid()"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Menyimpan baris baru",
+          "q": "Datanya dari mana?",
+          "options": [
+            {
+              "label": "Banyak baris yang ditulis langsung",
+              "cards": [
+                "Insert dan upsert / Banyak baris sekaligus ★"
+              ]
+            },
+            {
+              "label": "Dari hasil query lain",
+              "cards": [
+                "Insert dan upsert / INSERT … SELECT"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Menyimpan, tapi datanya mungkin sudah ada",
+          "q": "Kalau sudah ada, mau diapakan?",
+          "options": [
+            {
+              "label": "Dilewati saja, tanpa error",
+              "cards": [
+                "Insert dan upsert / ON CONFLICT DO NOTHING"
+              ]
+            },
+            {
+              "label": "Nilainya diperbarui",
+              "q": "Perbaruinya bagaimana?",
+              "options": [
+                {
+                  "label": "Cara standar",
+                  "hint": "Upsert",
+                  "cards": [
+                    "Insert dan upsert / ON CONFLICT DO UPDATE ★"
+                  ]
+                },
+                {
+                  "label": "Hanya kalau ada yang berubah",
+                  "cards": [
+                    "Insert dan upsert / Update hanya kalau berubah"
+                  ]
+                },
+                {
+                  "label": "Konflik ditentukan lewat nama constraint",
+                  "cards": [
+                    "Insert dan upsert / ON CONFLICT ON CONSTRAINT"
+                  ]
+                },
+                {
+                  "label": "Tabelnya punya unique index sebagian",
+                  "cards": [
+                    "Insert dan upsert / Upsert ke partial unique index"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengubah atau menghapus data",
+      "q": "Mau melakukan apa?",
+      "options": [
+        {
+          "label": "Mengubah data",
+          "q": "Mengubahnya bagaimana?",
+          "options": [
+            {
+              "label": "Nilainya diambil dari tabel lain",
+              "cards": [
+                "Update dan delete / UPDATE … FROM ★"
+              ]
+            },
+            {
+              "label": "Nilai berbeda untuk tiap baris dalam satu query",
+              "cards": [
+                "Update dan delete / UPDATE dengan CASE"
+              ]
+            },
+            {
+              "label": "Mengurangi stok tanpa bentrok",
+              "hint": "Atomik",
+              "cards": [
+                "Update dan delete / Kurangi stok secara atomik ★"
+              ]
+            },
+            {
+              "label": "Melihat nilai lama dan baru setelah diubah",
+              "hint": "RETURNING",
+              "cards": [
+                "Update dan delete / Lihat nilai lama dan baru"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Menghapus data",
+          "q": "Menghapusnya bagaimana?",
+          "options": [
+            {
+              "label": "Berdasarkan data di tabel lain",
+              "cards": [
+                "Update dan delete / DELETE … USING"
+              ]
+            },
+            {
+              "label": "Memindahkan data ke tabel lain sambil menghapus",
+              "cards": [
+                "Update dan delete / Pindah data dengan writable CTE ★"
+              ]
+            },
+            {
+              "label": "Mengosongkan seluruh tabel",
+              "cards": [
+                "Update dan delete / TRUNCATE vs DELETE"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mencari dan memfilter data",
+      "q": "Memfilter berdasarkan apa?",
+      "options": [
+        {
+          "label": "Teks atau daftar nilai",
+          "q": "Mencarinya bagaimana?",
+          "options": [
+            {
+              "label": "Teks tanpa peduli huruf besar-kecil",
+              "cards": [
+                "Filter dengan WHERE / ILIKE ★",
+                "Filter dengan WHERE / lower() = lower()"
+              ]
+            },
+            {
+              "label": "Teks yang cocok dengan pola",
+              "hint": "Regex",
+              "cards": [
+                "Filter dengan WHERE / Regex ~*"
+              ]
+            },
+            {
+              "label": "Nilai yang cocok dengan salah satu isi daftar",
+              "cards": [
+                "Filter dengan WHERE / = ANY(array) ★"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Nilai kosong (NULL)",
+          "q": "Mau melakukan apa?",
+          "options": [
+            {
+              "label": "Membandingkan dua nilai yang bisa NULL",
+              "cards": [
+                "Filter dengan WHERE / IS DISTINCT FROM"
+              ]
+            },
+            {
+              "label": "Mengganti NULL, atau mengubah nilai jadi NULL",
+              "cards": [
+                "Filter dengan WHERE / COALESCE dan NULLIF"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Data yang tidak punya pasangan",
+          "q": "Mau cara yang mana?",
+          "options": [
+            {
+              "label": "Cara yang disarankan",
+              "cards": [
+                "Data yang tidak punya pasangan / NOT EXISTS ★"
+              ]
+            },
+            {
+              "label": "Cara dengan JOIN",
+              "cards": [
+                "Data yang tidak punya pasangan / LEFT JOIN … IS NULL"
+              ]
+            },
+            {
+              "label": "Cara yang menjebak karena NULL",
+              "cards": [
+                "Data yang tidak punya pasangan / NOT IN (jebakan NULL)"
+              ]
+            },
+            {
+              "label": "Selisih dua hasil query",
+              "cards": [
+                "Data yang tidak punya pasangan / EXCEPT"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Tanggal dan waktu",
+          "q": "Mau melakukan apa?",
+          "options": [
+            {
+              "label": "Memfilter rentang tanggal dengan aman",
+              "cards": [
+                "Tanggal dan waktu / Rentang setengah terbuka ★",
+                "Tanggal dan waktu / ::date dan BETWEEN"
+              ]
+            },
+            {
+              "label": "Merekap per bulan",
+              "cards": [
+                "Tanggal dan waktu / date_trunc per bulan ★"
+              ]
+            },
+            {
+              "label": "Menampilkan bulan yang kosong juga",
+              "cards": [
+                "Tanggal dan waktu / generate_series untuk bulan kosong"
+              ]
+            },
+            {
+              "label": "Menambah atau mengurangi waktu",
+              "cards": [
+                "Tanggal dan waktu / Hitung dengan interval"
+              ]
+            },
+            {
+              "label": "Bingung soal zona waktu",
+              "cards": [
+                "Tanggal dan waktu / timestamptz vs timestamp"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "JSONB dan array",
+          "q": "Mau melakukan apa?",
+          "options": [
+            {
+              "label": "Mengambil nilai dari JSONB",
+              "cards": [
+                "JSONB dan array / ->, ->>, dan #>>"
+              ]
+            },
+            {
+              "label": "Mencari baris yang JSONB-nya berisi sesuatu",
+              "cards": [
+                "JSONB dan array / @> (berisi) ★",
+                "JSONB dan array / ? (key ada)"
+              ]
+            },
+            {
+              "label": "Mengubah isi JSONB",
+              "cards": [
+                "JSONB dan array / jsonb_set, ||, dan -"
+              ]
+            },
+            {
+              "label": "Mencari di dalam array",
+              "cards": [
+                "JSONB dan array / Cari di array"
+              ]
+            },
+            {
+              "label": "Mengubah atau menguraikan array",
+              "cards": [
+                "JSONB dan array / Ubah dan uraikan array"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menghitung dan merekap",
+      "q": "Apa yang ingin dilakukan?",
+      "options": [
+        {
+          "label": "Menghitung dan merekap angka",
+          "q": "Rekapnya seperti apa?",
+          "options": [
+            {
+              "label": "Menghitung jumlah baris atau nilai",
+              "cards": [
+                "Agregasi / COUNT(*), COUNT(kolom), COUNT(DISTINCT)"
+              ]
+            },
+            {
+              "label": "Rekap per kelompok, lalu saring hasilnya",
+              "cards": [
+                "Agregasi / GROUP BY + HAVING"
+              ]
+            },
+            {
+              "label": "Beberapa angka bersyarat dalam satu query",
+              "cards": [
+                "Agregasi / FILTER ★",
+                "Agregasi / SUM(CASE …)"
+              ]
+            },
+            {
+              "label": "Menggabung teks atau nilai dari banyak baris",
+              "cards": [
+                "Agregasi / string_agg dan array_agg"
+              ]
+            },
+            {
+              "label": "Ditambah baris subtotal dan total",
+              "cards": [
+                "Agregasi / ROLLUP + GROUPING"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Mengambil baris teratas per kelompok",
+          "q": "Berapa baris per kelompok?",
+          "options": [
+            {
+              "label": "Satu baris saja",
+              "cards": [
+                "Satu atau N baris per kelompok / DISTINCT ON ★"
+              ]
+            },
+            {
+              "label": "Beberapa baris, urut dengan nomor",
+              "cards": [
+                "Satu atau N baris per kelompok / ROW_NUMBER() ★"
+              ]
+            },
+            {
+              "label": "Beberapa baris, dengan subquery per kelompok",
+              "cards": [
+                "Satu atau N baris per kelompok / LATERAL"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membagi hasil per halaman",
+      "q": "Datanya sebesar apa?",
+      "options": [
+        {
+          "label": "Kecil, atau perlu lompat ke halaman tertentu",
+          "cards": [
+            "Pagination / LIMIT + OFFSET"
+          ]
+        },
+        {
+          "label": "Besar, dan data seri di batas halaman ikut tampil",
+          "cards": [
+            "Pagination / FETCH FIRST … WITH TIES"
+          ]
+        },
+        {
+          "label": "Besar, dengan infinite scroll",
+          "hint": "Keyset",
+          "cards": [
+            "Pagination / Keyset dengan row comparison ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menulis query bertahap (CTE)",
+      "q": "Untuk apa?",
+      "options": [
+        {
+          "label": "Memecah query panjang jadi bagian yang rapi",
+          "cards": [
+            "CTE / WITH biasa ★"
+          ]
+        },
+        {
+          "label": "Mengatur apakah bagiannya dihitung sekali atau digabung",
+          "cards": [
+            "CTE / MATERIALIZED / NOT MATERIALIZED"
+          ]
+        },
+        {
+          "label": "Data berjenjang, seperti pohon kategori",
+          "cards": [
+            "CTE / WITH RECURSIVE"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengunci baris dan antrean",
+      "q": "Mengunci untuk apa?",
+      "options": [
+        {
+          "label": "Membaca lalu mengubah, tanpa bentrok",
+          "cards": [
+            "Lock / FOR UPDATE"
+          ]
+        },
+        {
+          "label": "Tidak mau menunggu lama kalau terkunci",
+          "cards": [
+            "Lock / NOWAIT dan lock_timeout"
+          ]
+        },
+        {
+          "label": "Antrean job, lewati baris yang sedang dikunci",
+          "cards": [
+            "Lock / SKIP LOCKED ★"
+          ]
+        },
+        {
+          "label": "Mengunci sesuatu yang bukan baris",
+          "cards": [
+            "Lock / Advisory lock"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mempercepat query",
+      "q": "Masalahnya apa?",
+      "options": [
+        {
+          "label": "Query lambat, perlu index",
+          "q": "Index untuk apa?",
+          "options": [
+            {
+              "label": "Filter dan urutan memakai beberapa kolom",
+              "cards": [
+                "Index dan EXPLAIN / Composite index ★"
+              ]
+            },
+            {
+              "label": "Hanya sebagian baris yang sering dicari",
+              "cards": [
+                "Index dan EXPLAIN / Partial index"
+              ]
+            },
+            {
+              "label": "Mencari dengan hasil fungsi, misalnya lower()",
+              "cards": [
+                "Index dan EXPLAIN / Expression index"
+              ]
+            },
+            {
+              "label": "Ingin tanpa membaca tabel",
+              "cards": [
+                "Index dan EXPLAIN / INCLUDE (covering index)"
+              ]
+            },
+            {
+              "label": "Mencari isi kolom JSONB",
+              "cards": [
+                "Index dan EXPLAIN / GIN untuk JSONB"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Ingin tahu kenapa query lambat",
+          "cards": [
+            "Index dan EXPLAIN / EXPLAIN ANALYZE ★"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Tabel yang dipakai
 
 ```sql

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { A, T, type Lang } from '@/lib/i18n';
 import { colShort, colTitle, groups, href, initial, norm, pageText, pgTitle, type Col, type Page } from '@/lib/docs';
 import { renderDoc } from '@/lib/markdown';
+import { mountGuide } from '@/lib/guide';
 import SearchBox from './SearchBox';
 import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark, RotateCw, X } from 'lucide-react';
 import { cx } from './cx';
@@ -234,6 +235,14 @@ export function DocPage({
     zoomFrom.current?.focus({ preventScroll: true });
   };
   useEffect(() => setZoom(null), [pg]);
+  /* the cheat sheet guide: questions that lead to a card, then scroll to it and highlight it */
+  useEffect(() => {
+    const page = body.current;
+    if (!doc || !page) return;
+    page.querySelectorAll<HTMLElement>('.guide').forEach((g) =>
+      mountGuide(g, page, { back: t.gBack, reset: t.gReset, found: t.gFound, again: t.gAgain, step: t.gStep }),
+    );
+  }, [doc, t]);
   /* While a card is open: Esc closes it, the page behind does not scroll, focus starts on Close */
   useEffect(() => {
     if (!zoom) return;

@@ -2,6 +2,434 @@ Ringkasan syntax validator untuk dicari cepat. Setiap bagian menampilkan beberap
 
 Semua hasil di halaman ini dijalankan dengan `github.com/go-playground/validator/v10` v10.30.6.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Menyiapkan validator dan memanggilnya",
+      "q": "Mau melakukan apa?",
+      "options": [
+        {
+          "label": "Membuat validator baru",
+          "q": "Pengaturan apa yang kamu butuhkan?",
+          "options": [
+            {
+              "label": "Cara standar untuk aplikasi baru",
+              "hint": "WithRequiredStructEnabled",
+              "cards": [
+                "Membuat validator / Dengan WithRequiredStructEnabled ★"
+              ]
+            },
+            {
+              "label": "Nama field di error mengikuti nama JSON",
+              "cards": [
+                "Membuat validator / Nama field mengikuti JSON ★"
+              ]
+            },
+            {
+              "label": "Ikut cek field berhuruf kecil",
+              "cards": [
+                "Membuat validator / Ikut cek field huruf kecil"
+              ]
+            },
+            {
+              "label": "Meneruskan kode lama tanpa pengaturan",
+              "cards": [
+                "Membuat validator / Tanpa option"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Memeriksa data",
+          "q": "Datanya berbentuk apa?",
+          "options": [
+            {
+              "label": "Body JSON dengan banyak field (struct)",
+              "cards": [
+                "Cara memanggil / Struct ★"
+              ]
+            },
+            {
+              "label": "Satu nilai, misalnya path parameter atau query string",
+              "cards": [
+                "Cara memanggil / Var ★"
+              ]
+            },
+            {
+              "label": "Dua nilai yang dibandingkan, datang terpisah",
+              "cards": [
+                "Cara memanggil / VarWithValue"
+              ]
+            },
+            {
+              "label": "Data dinamis berbentuk map, tanpa struct",
+              "cards": [
+                "Cara memanggil / Map tanpa struct"
+              ]
+            },
+            {
+              "label": "Aturan butuh data dari request atau database",
+              "cards": [
+                "Cara memanggil / Dengan context"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengecek hanya sebagian field",
+      "q": "Bagian mana yang mau dicek?",
+      "options": [
+        {
+          "label": "Semua field",
+          "cards": [
+            "Mengecek sebagian field / Semua field ★"
+          ]
+        },
+        {
+          "label": "Hanya beberapa field yang kusebutkan",
+          "hint": "Form bertahap",
+          "cards": [
+            "Mengecek sebagian field / Hanya field tertentu"
+          ]
+        },
+        {
+          "label": "Semua field kecuali beberapa",
+          "cards": [
+            "Mengecek sebagian field / Semua kecuali field tertentu"
+          ]
+        },
+        {
+          "label": "Dipilih oleh fungsi sesuai kondisi",
+          "cards": [
+            "Mengecek sebagian field / Ditentukan lewat fungsi"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menentukan field wajib atau boleh kosong",
+      "q": "Kasusnya seperti apa?",
+      "options": [
+        {
+          "label": "Field harus diisi",
+          "cards": [
+            "Wajib atau opsional / Wajib: required ★"
+          ]
+        },
+        {
+          "label": "Field opsional, tapi kalau diisi harus benar",
+          "cards": [
+            "Wajib atau opsional / Boleh kosong: omitempty ★"
+          ]
+        },
+        {
+          "label": "PATCH: tidak dikirim berarti jangan diubah",
+          "cards": [
+            "Wajib atau opsional / Pointer untuk PATCH: omitnil"
+          ]
+        },
+        {
+          "label": "Kosong dalam bentuk apa pun dianggap tidak diisi",
+          "cards": [
+            "Wajib atau opsional / Kosong dalam bentuk apa pun: omitzero"
+          ]
+        },
+        {
+          "label": "Nilai 0 atau false harus tetap sah",
+          "cards": [
+            "Wajib atau opsional / 0 dan false boleh: pointer + required"
+          ]
+        },
+        {
+          "label": "Wajib hanya dalam kondisi tertentu",
+          "q": "Syaratnya apa?",
+          "options": [
+            {
+              "label": "Wajib kalau field lain bernilai tertentu",
+              "cards": [
+                "Wajib dengan syarat / Wajib kalau nilai tertentu: required_if ★"
+              ]
+            },
+            {
+              "label": "Wajib kecuali field lain bernilai tertentu",
+              "cards": [
+                "Wajib dengan syarat / Wajib kecuali nilai tertentu: required_unless"
+              ]
+            },
+            {
+              "label": "Wajib kalau field lain diisi",
+              "cards": [
+                "Wajib dengan syarat / Wajib kalau field lain diisi: required_with"
+              ]
+            },
+            {
+              "label": "Minimal salah satu dari beberapa field harus diisi",
+              "cards": [
+                "Wajib dengan syarat / Minimal salah satu: required_without ★"
+              ]
+            },
+            {
+              "label": "Field harus kosong kalau kondisi tidak terpenuhi",
+              "cards": [
+                "Wajib dengan syarat / Harus kosong: excluded_unless"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membatasi isi field",
+      "q": "Apa yang mau dibatasi?",
+      "options": [
+        {
+          "label": "Panjang atau jumlah isi",
+          "q": "Yang mana?",
+          "options": [
+            {
+              "label": "Panjang teks dengan minimal dan maksimal",
+              "cards": [
+                "Panjang dan batas nilai / Panjang teks: min/max ★"
+              ]
+            },
+            {
+              "label": "Panjang teks harus tepat sekian",
+              "hint": "Kode pos, OTP",
+              "cards": [
+                "Panjang dan batas nilai / Panjang tepat: len"
+              ]
+            },
+            {
+              "label": "Jumlah isi sebuah slice",
+              "cards": [
+                "Panjang dan batas nilai / Jumlah isi slice"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Batas angka, misalnya umur atau harga",
+          "cards": [
+            "Panjang dan batas nilai / Batas angka: gte/lte ★"
+          ]
+        },
+        {
+          "label": "Hanya boleh salah satu dari pilihan tetap",
+          "cards": [
+            "Panjang dan batas nilai / Pilihan tetap: oneof ★"
+          ]
+        },
+        {
+          "label": "Format tertentu",
+          "q": "Formatnya apa?",
+          "options": [
+            {
+              "label": "Alamat email",
+              "cards": [
+                "Format / Email ★"
+              ]
+            },
+            {
+              "label": "Alamat website (URL)",
+              "cards": [
+                "Format / URL"
+              ]
+            },
+            {
+              "label": "UUID",
+              "cards": [
+                "Format / UUID"
+              ]
+            },
+            {
+              "label": "Angka yang masih berbentuk teks",
+              "cards": [
+                "Format / Angka dalam teks: number vs numeric"
+              ]
+            },
+            {
+              "label": "Tanggal dalam bentuk teks",
+              "cards": [
+                "Format / Tanggal: datetime"
+              ]
+            },
+            {
+              "label": "Nomor telepon internasional",
+              "hint": "e164",
+              "cards": [
+                "Format / Nomor telepon: e164"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membandingkan dengan field lain",
+      "q": "Perbandingannya bagaimana?",
+      "options": [
+        {
+          "label": "Harus sama, misalnya konfirmasi password",
+          "cards": [
+            "Membandingkan dengan field lain / Harus sama: eqfield ★"
+          ]
+        },
+        {
+          "label": "Harus lebih besar, misalnya tanggal akhir",
+          "cards": [
+            "Membandingkan dengan field lain / Lebih besar: gtfield ★"
+          ]
+        },
+        {
+          "label": "Harus berbeda, misalnya password baru",
+          "cards": [
+            "Membandingkan dengan field lain / Harus beda: nefield"
+          ]
+        },
+        {
+          "label": "Field yang dibandingkan ada di struct lain",
+          "cards": [
+            "Membandingkan dengan field lain / Field di struct lain: eqcsfield"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Data bertingkat, list, dan map",
+      "q": "Bentuk datanya apa?",
+      "options": [
+        {
+          "label": "Struct di dalam struct",
+          "cards": [
+            "Struct bertingkat, slice, dan map / Struct di dalam struct ★"
+          ]
+        },
+        {
+          "label": "Pointer ke struct yang boleh kosong",
+          "cards": [
+            "Struct bertingkat, slice, dan map / Pointer ke struct"
+          ]
+        },
+        {
+          "label": "List berisi struct, misalnya item pesanan",
+          "cards": [
+            "Struct bertingkat, slice, dan map / Slice berisi struct: dive ★"
+          ]
+        },
+        {
+          "label": "List struct tapi isinya tidak ikut dicek",
+          "hint": "Lupa dive",
+          "cards": [
+            "Struct bertingkat, slice, dan map / Slice berisi struct tanpa dive"
+          ]
+        },
+        {
+          "label": "List berisi teks, misalnya tag",
+          "cards": [
+            "Struct bertingkat, slice, dan map / Slice berisi teks"
+          ]
+        },
+        {
+          "label": "Map: cek value-nya saja",
+          "cards": [
+            "Struct bertingkat, slice, dan map / Map: cek setiap value"
+          ]
+        },
+        {
+          "label": "Map: cek key dan value",
+          "cards": [
+            "Struct bertingkat, slice, dan map / Map: cek key dan value"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membaca dan menampilkan error",
+      "q": "Mau melakukan apa dengan error-nya?",
+      "options": [
+        {
+          "label": "Mengambil daftar field yang gagal",
+          "cards": [
+            "Membaca error / errors.As ke ValidationErrors ★"
+          ]
+        },
+        {
+          "label": "Cara singkat untuk contoh atau test",
+          "cards": [
+            "Membaca error / Type assertion langsung"
+          ]
+        },
+        {
+          "label": "Membedakan bug program dari salah input user",
+          "hint": "Status HTTP",
+          "cards": [
+            "Membaca error / Membedakan bug dan salah input ★"
+          ]
+        },
+        {
+          "label": "Menunjukkan path lengkap untuk data bertingkat",
+          "cards": [
+            "Membaca error / Jalur lengkap untuk data bertingkat"
+          ]
+        },
+        {
+          "label": "Membuat pesan siap tampil untuk user",
+          "cards": [
+            "Membaca error / Pesan siap tampil: Translate"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Membuat aturan sendiri",
+      "q": "Aturannya seperti apa?",
+      "options": [
+        {
+          "label": "Memberi nama pendek untuk gabungan tag",
+          "cards": [
+            "Aturan sendiri / Alias: nama untuk gabungan tag"
+          ]
+        },
+        {
+          "label": "Tag baru untuk satu field",
+          "cards": [
+            "Aturan sendiri / Tag baru: RegisterValidation ★"
+          ]
+        },
+        {
+          "label": "Tag baru yang menerima parameter",
+          "cards": [
+            "Aturan sendiri / Tag baru dengan parameter"
+          ]
+        },
+        {
+          "label": "Aturan yang melibatkan beberapa field sekaligus",
+          "cards": [
+            "Aturan sendiri / Aturan untuk seluruh struct ★"
+          ]
+        },
+        {
+          "label": "Aturan yang butuh data dari request atau database",
+          "cards": [
+            "Aturan sendiri / Aturan yang butuh data request"
+          ]
+        },
+        {
+          "label": "Field bertipe pembungkus seperti sql.NullString",
+          "cards": [
+            "Aturan sendiri / Tipe pembungkus: RegisterCustomTypeFunc"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Struct dan variabel yang dipakai
 
 ```go

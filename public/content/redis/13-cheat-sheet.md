@@ -2,6 +2,470 @@ Ringkasan syntax go-redis untuk dicari cepat. Setiap bagian menampilkan beberapa
 
 Semua hasil di halaman ini sudah dijalankan dengan go-redis v9.24 ke Redis 7.0.
 
+```guide
+{
+  "q": "Mau cari kode untuk apa?",
+  "options": [
+    {
+      "label": "Terhubung ke Redis dan membaca hasil",
+      "q": "Mau yang mana?",
+      "options": [
+        {
+          "label": "Membuat client dari host, password, dan opsi lain",
+          "cards": [
+            "Membuat client dan membaca hasil / Options langsung ★"
+          ]
+        },
+        {
+          "label": "Membuat client dari satu alamat URL",
+          "cards": [
+            "Membuat client dan membaca hasil / Dari URL"
+          ]
+        },
+        {
+          "label": "Mengambil nilai dan error dari sebuah perintah",
+          "cards": [
+            "Membuat client dan membaca hasil / Result: nilai dan error ★"
+          ]
+        },
+        {
+          "label": "Hanya butuh nilainya",
+          "cards": [
+            "Membuat client dan membaca hasil / Val: nilai saja"
+          ]
+        },
+        {
+          "label": "Hanya mau tahu berhasil atau tidak",
+          "cards": [
+            "Membuat client dan membaca hasil / Err: error saja"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menyimpan dan mengambil nilai",
+      "q": "Mau menyimpan atau mengambil?",
+      "options": [
+        {
+          "label": "Menyimpan nilai",
+          "q": "Aturan penyimpanannya?",
+          "options": [
+            {
+              "label": "Simpan biasa, tanpa batas waktu",
+              "cards": [
+                "Menyimpan String (Set) / Tanpa TTL"
+              ]
+            },
+            {
+              "label": "Hilang otomatis setelah beberapa waktu",
+              "cards": [
+                "Menyimpan String (Set) / Dengan TTL ★"
+              ]
+            },
+            {
+              "label": "Hanya kalau key belum ada, misalnya lock",
+              "cards": [
+                "Menyimpan String (Set) / Hanya kalau belum ada (SetNX) ★"
+              ]
+            },
+            {
+              "label": "Hanya kalau key sudah ada",
+              "cards": [
+                "Menyimpan String (Set) / Hanya kalau sudah ada (SetXX)"
+              ]
+            },
+            {
+              "label": "Ganti nilai tapi sisa waktunya tetap",
+              "cards": [
+                "Menyimpan String (Set) / Ganti nilai, TTL tetap (KeepTTL)"
+              ]
+            },
+            {
+              "label": "Gabungan beberapa aturan sekaligus",
+              "cards": [
+                "Menyimpan String (Set) / Semua opsi sekaligus (SetArgs)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Mengambil nilai",
+          "q": "Mau diambil bagaimana?",
+          "options": [
+            {
+              "label": "Satu key, sambil cek kalau tidak ada",
+              "cards": [
+                "Mengambil String (Get) / Get + cek redis.Nil ★"
+              ]
+            },
+            {
+              "label": "Satu key, langsung dalam bentuk angka",
+              "cards": [
+                "Mengambil String (Get) / Langsung jadi angka"
+              ]
+            },
+            {
+              "label": "Ambil lalu langsung dihapus",
+              "cards": [
+                "Mengambil String (Get) / Ambil lalu hapus (GetDel)"
+              ]
+            },
+            {
+              "label": "Ambil sambil memperbarui waktu kedaluwarsa",
+              "cards": [
+                "Mengambil String (Get) / Ambil sambil atur TTL (GetEx)"
+              ]
+            },
+            {
+              "label": "Banyak key dalam satu perintah",
+              "cards": [
+                "Mengambil String (Get) / Banyak key sekaligus (MGet)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menghitung angka (counter)",
+      "q": "Menghitung apa?",
+      "options": [
+        {
+          "label": "Tambah 1, misalnya jumlah kunjungan",
+          "cards": [
+            "Counter angka / Tambah 1 (Incr) ★"
+          ]
+        },
+        {
+          "label": "Tambah atau kurangi dengan angka tertentu",
+          "cards": [
+            "Counter angka / Tambah atau kurangi n"
+          ]
+        },
+        {
+          "label": "Angka desimal",
+          "cards": [
+            "Counter angka / Angka desimal (IncrByFloat)"
+          ]
+        },
+        {
+          "label": "Membatasi jumlah request per user dalam satu periode",
+          "cards": [
+            "Counter angka / Counter per periode (rate limit) ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengatur umur key, menghapus, dan mencari",
+      "q": "Mau apa dengan key?",
+      "options": [
+        {
+          "label": "Mengatur umur key",
+          "q": "Mau apa dengan waktunya?",
+          "options": [
+            {
+              "label": "Pasang waktu kedaluwarsa",
+              "cards": [
+                "TTL dan menghapus key / Pasang TTL (Expire) ★"
+              ]
+            },
+            {
+              "label": "Lihat sisa waktunya",
+              "cards": [
+                "TTL dan menghapus key / Cek sisa waktu (TTL)"
+              ]
+            },
+            {
+              "label": "Buang waktunya agar key permanen",
+              "cards": [
+                "TTL dan menghapus key / Buang TTL (Persist)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Menghapus atau mengecek key",
+          "q": "Mau apa?",
+          "options": [
+            {
+              "label": "Hapus key",
+              "cards": [
+                "TTL dan menghapus key / Hapus (Del) ★"
+              ]
+            },
+            {
+              "label": "Hapus key besar tanpa membuat Redis tersendat",
+              "cards": [
+                "TTL dan menghapus key / Hapus tanpa menahan Redis (Unlink)"
+              ]
+            },
+            {
+              "label": "Cek apakah key ada",
+              "cards": [
+                "TTL dan menghapus key / Cek ada (Exists)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Mencari key dengan pola",
+          "q": "Berapa banyak key-nya?",
+          "options": [
+            {
+              "label": "Sedikit, hanya untuk belajar atau debug",
+              "cards": [
+                "Mencari key / Keys"
+              ]
+            },
+            {
+              "label": "Banyak, saya atur cursor sendiri",
+              "cards": [
+                "Mencari key / Scan dengan cursor ★"
+              ]
+            },
+            {
+              "label": "Banyak, saya mau loop yang sederhana",
+              "cards": [
+                "Mencari key / ScanIterator ★"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menyimpan objek dengan banyak field (Hash)",
+      "q": "Mau apa?",
+      "options": [
+        {
+          "label": "Simpan dari pasangan field dan nilai",
+          "cards": [
+            "Hash / Pasangan field, value"
+          ]
+        },
+        {
+          "label": "Simpan dari map",
+          "cards": [
+            "Hash / Dari map"
+          ]
+        },
+        {
+          "label": "Simpan dari struct",
+          "cards": [
+            "Hash / Dari struct ★"
+          ]
+        },
+        {
+          "label": "Baca satu field",
+          "cards": [
+            "Hash / Satu field (HGet)"
+          ]
+        },
+        {
+          "label": "Baca semua field",
+          "cards": [
+            "Hash / Semua field (HGetAll)"
+          ]
+        },
+        {
+          "label": "Baca langsung ke struct",
+          "cards": [
+            "Hash / Langsung ke struct (Scan) ★"
+          ]
+        },
+        {
+          "label": "Tambah angka di sebuah field",
+          "cards": [
+            "Hash / Tambah angka di field (HIncrBy)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Antrian dan daftar (List)",
+      "q": "Untuk keperluan apa?",
+      "options": [
+        {
+          "label": "Antrian biasa, yang masuk duluan keluar duluan",
+          "cards": [
+            "List (antrian) / Antrian: RPush + LPop ★"
+          ]
+        },
+        {
+          "label": "Tumpukan, yang masuk terakhir keluar duluan",
+          "cards": [
+            "List (antrian) / Stack: RPush + RPop"
+          ]
+        },
+        {
+          "label": "Worker yang menunggu job baru",
+          "cards": [
+            "List (antrian) / Worker menunggu job (BLPop) ★"
+          ]
+        },
+        {
+          "label": "Menyimpan N data terbaru saja",
+          "cards": [
+            "List (antrian) / Simpan N terbaru: LPush + LTrim"
+          ]
+        },
+        {
+          "label": "Antrian yang job-nya tidak hilang kalau worker mati",
+          "cards": [
+            "List (antrian) / Antrian yang tidak hilang (LMove)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Data unik dan peringkat (Set, Sorted Set)",
+      "q": "Mau apa?",
+      "options": [
+        {
+          "label": "Menyimpan daftar yang isinya unik",
+          "cards": [
+            "Set dan Sorted Set / Tambah ke Set (SAdd)"
+          ]
+        },
+        {
+          "label": "Cek apakah sesuatu ada di daftar",
+          "cards": [
+            "Set dan Sorted Set / Cek member (SIsMember) ★"
+          ]
+        },
+        {
+          "label": "Melihat seluruh isi daftar unik",
+          "cards": [
+            "Set dan Sorted Set / Semua member (SMembers)"
+          ]
+        },
+        {
+          "label": "Membuat leaderboard atau peringkat",
+          "cards": [
+            "Set dan Sorted Set / Tambah ke Sorted Set (ZAdd) ★"
+          ]
+        },
+        {
+          "label": "Menambah skor yang sudah ada",
+          "cards": [
+            "Set dan Sorted Set / Tambah score (ZIncrBy) ★"
+          ]
+        },
+        {
+          "label": "Hanya simpan skor kalau lebih tinggi",
+          "cards": [
+            "Set dan Sorted Set / Simpan skor tertinggi (ZAddGT)"
+          ]
+        },
+        {
+          "label": "Melihat N teratas",
+          "cards": [
+            "Set dan Sorted Set / Top N (ZRevRangeWithScores) ★"
+          ]
+        },
+        {
+          "label": "Melihat peringkat satu orang",
+          "cards": [
+            "Set dan Sorted Set / Peringkat satu member (ZRevRank)"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Menjalankan banyak perintah sekaligus",
+      "q": "Tujuannya apa?",
+      "options": [
+        {
+          "label": "Supaya lebih cepat, kurangi bolak-balik ke Redis",
+          "q": "Mau menulis dengan cara apa?",
+          "options": [
+            {
+              "label": "Pakai callback, paling ringkas",
+              "cards": [
+                "Pipeline dan transaction / Pipelined ★"
+              ]
+            },
+            {
+              "label": "Buat pipeline sendiri lalu Exec",
+              "cards": [
+                "Pipeline dan transaction / Pipeline manual + Exec"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Semua perintah jalan bersama tanpa disela",
+          "cards": [
+            "Pipeline dan transaction / TxPipelined (MULTI/EXEC)"
+          ]
+        },
+        {
+          "label": "Cek nilai dulu, lalu tulis kalau belum ada yang mengubahnya",
+          "cards": [
+            "Pipeline dan transaction / Watch: cek dulu, baru tulis ★"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Mengirim pesan dan job (Pub/Sub, Stream)",
+      "q": "Pesannya seperti apa?",
+      "options": [
+        {
+          "label": "Pesan langsung, tidak disimpan",
+          "q": "Sebagai apa?",
+          "options": [
+            {
+              "label": "Pengirim",
+              "cards": [
+                "Pub/Sub dan Stream / Publish"
+              ]
+            },
+            {
+              "label": "Penerima",
+              "cards": [
+                "Pub/Sub dan Stream / Subscribe + Channel() ★"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Job yang disimpan dan tidak boleh hilang",
+          "q": "Mau apa?",
+          "options": [
+            {
+              "label": "Mengirim job",
+              "cards": [
+                "Pub/Sub dan Stream / Kirim job ke Stream (XAdd) ★"
+              ]
+            },
+            {
+              "label": "Membaca job bersama worker lain tanpa dobel",
+              "cards": [
+                "Pub/Sub dan Stream / Baca sebagai consumer group (XReadGroup) ★"
+              ]
+            },
+            {
+              "label": "Memberi tahu job sudah selesai",
+              "cards": [
+                "Pub/Sub dan Stream / Konfirmasi selesai (XAck)"
+              ]
+            },
+            {
+              "label": "Membaca semua pesan yang ada",
+              "cards": [
+                "Pub/Sub dan Stream / Baca semua pesan (XRead)"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Setup yang dipakai
 
 ```go

@@ -2,6 +2,438 @@ A quick-lookup summary of JWT syntax with golang-jwt v5. Each section shows seve
 
 Every result on this page was run with golang-jwt v5.4.0 (Go 1.26), Fiber v2.52, and go-redis v9.24 against Redis 7.0.
 
+```guide
+{
+  "q": "What do you need code for?",
+  "options": [
+    {
+      "label": "Creating tokens",
+      "q": "Which part do you want to set up?",
+      "options": [
+        {
+          "label": "The token content (claims)",
+          "q": "What should the content look like?",
+          "options": [
+            {
+              "label": "Fixed fields that I define",
+              "hint": "struct + exp, iss, sub",
+              "cards": [
+                "Claims types / Struct + RegisteredClaims ★"
+              ]
+            },
+            {
+              "label": "Free-form fields that can vary",
+              "hint": "map",
+              "cards": [
+                "Claims types / MapClaims"
+              ]
+            },
+            {
+              "label": "Only the standard fields (exp, sub and the like)",
+              "cards": [
+                "Claims types / RegisteredClaims only"
+              ]
+            },
+            {
+              "label": "My own validation rules",
+              "cards": [
+                "Claims types / Struct + Validate method"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Signing key and algorithm",
+          "q": "Which key do you use?",
+          "options": [
+            {
+              "label": "One shared secret",
+              "hint": "HS256",
+              "cards": [
+                "Creating tokens: algorithms and keys / HS256 with a secret ★"
+              ]
+            },
+            {
+              "label": "An RSA key pair from a PEM file",
+              "hint": "RS256",
+              "cards": [
+                "Creating tokens: algorithms and keys / RS256 from a PEM file"
+              ]
+            },
+            {
+              "label": "An elliptic curve key (ECDSA)",
+              "hint": "ES256",
+              "cards": [
+                "Creating tokens: algorithms and keys / ES256 (ECDSA P-256)"
+              ]
+            },
+            {
+              "label": "An Ed25519 key",
+              "hint": "EdDSA",
+              "cards": [
+                "Creating tokens: algorithms and keys / EdDSA (Ed25519)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Checking incoming tokens",
+      "q": "How do you want to check?",
+      "options": [
+        {
+          "label": "Full check (signature and claims)",
+          "q": "How often is it used?",
+          "options": [
+            {
+              "label": "One call with options",
+              "hint": "the standard way",
+              "cards": [
+                "Verifying tokens / ParseWithClaims + options ★"
+              ]
+            },
+            {
+              "label": "Often, build the parser once and reuse it",
+              "cards": [
+                "Verifying tokens / Reusing NewParser"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Only reading the token",
+          "q": "What for?",
+          "options": [
+            {
+              "label": "Check the signature only, skip the claims",
+              "cards": [
+                "Verifying tokens / Without claim checks"
+              ]
+            },
+            {
+              "label": "Peek inside without verifying, debug only",
+              "cards": [
+                "Verifying tokens / ParseUnverified (debug only)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Rejecting unwanted algorithms",
+          "q": "Which approach?",
+          "options": [
+            {
+              "label": "List the allowed algorithms",
+              "hint": "the recommended way",
+              "cards": [
+                "Restricting the algorithm / WithValidMethods ★"
+              ]
+            },
+            {
+              "label": "Check the method type in keyFunc",
+              "cards": [
+                "Restricting the algorithm / Type check in keyFunc"
+              ]
+            },
+            {
+              "label": "See what happens with no restriction",
+              "hint": "dangerous, alg none",
+              "cards": [
+                "Restricting the algorithm / No restriction (dangerous)",
+                "Restricting the algorithm / alg none tokens"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Time rules, issuer and audience",
+      "q": "What do you want to check?",
+      "options": [
+        {
+          "label": "Time (expiry and start)",
+          "q": "What is the time problem?",
+          "options": [
+            {
+              "label": "Tokens must have an expiry",
+              "cards": [
+                "Time rules: exp, nbf, iat / WithExpirationRequired ★"
+              ]
+            },
+            {
+              "label": "Server clocks differ slightly",
+              "hint": "leeway",
+              "cards": [
+                "Time rules: exp, nbf, iat / WithLeeway"
+              ]
+            },
+            {
+              "label": "The token only becomes valid later",
+              "hint": "nbf",
+              "cards": [
+                "Time rules: exp, nbf, iat / Valid from later (nbf)"
+              ]
+            },
+            {
+              "label": "Check when the token was issued",
+              "hint": "iat",
+              "cards": [
+                "Time rules: exp, nbf, iat / WithIssuedAt"
+              ]
+            },
+            {
+              "label": "Fake the clock in tests",
+              "cards": [
+                "Time rules: exp, nbf, iat / WithTimeFunc (for tests)"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Who issued or receives the token",
+          "q": "Which one do you check?",
+          "options": [
+            {
+              "label": "The issuer must match",
+              "hint": "iss",
+              "cards": [
+                "Issuer and audience / WithIssuer"
+              ]
+            },
+            {
+              "label": "The token must be meant for my service",
+              "hint": "aud",
+              "cards": [
+                "Issuer and audience / WithAudience ★"
+              ]
+            },
+            {
+              "label": "The token must name every audience listed",
+              "cards": [
+                "Issuer and audience / WithAllAudiences"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Handling token errors",
+      "q": "What do you want to do with the error?",
+      "options": [
+        {
+          "label": "Tell the causes apart for the client response",
+          "hint": "expired, bad signature",
+          "cards": [
+            "Reading errors / Switch with errors.Is ★"
+          ]
+        },
+        {
+          "label": "Understand why a token counts as malformed",
+          "cards": [
+            "Reading errors / Causes of ErrTokenMalformed"
+          ]
+        },
+        {
+          "label": "Log the full message",
+          "cards": [
+            "Reading errors / Full message for the log"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Wiring it into the server (middleware)",
+      "q": "Which part are you building?",
+      "options": [
+        {
+          "label": "Reading the token from the request",
+          "q": "How is the token sent?",
+          "options": [
+            {
+              "label": "Authorization: Bearer header",
+              "cards": [
+                "Middleware / Authorization: Bearer header ★"
+              ]
+            },
+            {
+              "label": "A cookie",
+              "cards": [
+                "Middleware / From a cookie"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Using the result",
+          "q": "What for?",
+          "options": [
+            {
+              "label": "Read the user data in a handler",
+              "cards": [
+                "Middleware / Getting the claims in a handler"
+              ]
+            },
+            {
+              "label": "Restrict access by role",
+              "cards": [
+                "Middleware / Role check (RequireRole)"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Storing tokens on the client",
+      "q": "Which token are you storing?",
+      "options": [
+        {
+          "label": "The refresh token (long-lived)",
+          "hint": "HttpOnly cookie",
+          "cards": [
+            "Storing tokens on the client / Refresh token in an HttpOnly cookie ★"
+          ]
+        },
+        {
+          "label": "The access token (short-lived)",
+          "q": "Where should it live?",
+          "options": [
+            {
+              "label": "In memory, sent in a header",
+              "cards": [
+                "Storing tokens on the client / Access token in memory + header"
+              ]
+            },
+            {
+              "label": "In a cookie",
+              "cards": [
+                "Storing tokens on the client / Access token in a cookie"
+              ]
+            },
+            {
+              "label": "In localStorage",
+              "cards": [
+                "Storing tokens on the client / localStorage"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Delete the cookie at logout",
+          "cards": [
+            "Storing tokens on the client / Deleting the cookie at logout"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Refresh tokens",
+      "q": "Which problem is it?",
+      "options": [
+        {
+          "label": "No refresh token yet",
+          "q": "Where do you start?",
+          "options": [
+            {
+              "label": "One long access token, no refresh",
+              "cards": [
+                "Refresh tokens / One long access token"
+              ]
+            },
+            {
+              "label": "Create a random refresh token",
+              "cards": [
+                "Refresh tokens / Creating a random refresh token"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Exchanging a refresh token for a new access token",
+          "q": "How safe do you want it?",
+          "options": [
+            {
+              "label": "Simple, the refresh token is not replaced",
+              "cards": [
+                "Refresh tokens / Refresh without rotation"
+              ]
+            },
+            {
+              "label": "Replace the refresh token on every use",
+              "hint": "rotation",
+              "cards": [
+                "Refresh tokens / Rotation with GetDel ★"
+              ]
+            },
+            {
+              "label": "Rotation, plus detecting reuse of an old token",
+              "cards": [
+                "Refresh tokens / Rotation + reuse detection"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Logging out and revoking tokens",
+      "q": "What do you want to revoke?",
+      "options": [
+        {
+          "label": "One session, let the access token expire on its own",
+          "cards": [
+            "Logout and revoking tokens / Short access + delete the refresh token ★"
+          ]
+        },
+        {
+          "label": "One specific access token before it expires",
+          "hint": "jti denylist",
+          "cards": [
+            "Logout and revoking tokens / jti denylist"
+          ]
+        },
+        {
+          "label": "All tokens of one user at once",
+          "hint": "token version or delete refresh tokens",
+          "cards": [
+            "Logout and revoking tokens / Per-user token version",
+            "Logout and revoking tokens / Delete all of a user's refresh tokens"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Replacing the key (key rotation)",
+      "q": "How do you want to replace it?",
+      "options": [
+        {
+          "label": "Several active keys, chosen by kid",
+          "hint": "the standard way",
+          "cards": [
+            "Key rotation / kid + key map ★"
+          ]
+        },
+        {
+          "label": "Several keys at once, without kid",
+          "cards": [
+            "Key rotation / VerificationKeySet"
+          ]
+        },
+        {
+          "label": "Switch at once, old tokens become invalid",
+          "cards": [
+            "Key rotation / Replace the key at once"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ## Setup used
 
 ```go
