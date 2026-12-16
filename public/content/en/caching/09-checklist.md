@@ -156,3 +156,5 @@ A summary of the most common mistakes, with their effect and how to fix them:
 | Values of several MB | slow, fills the network | smaller parts, compress |
 | `noeviction` on a cache | writes fail when memory is full | `allkeys-lfu` |
 | Caching a query that is already fast | more code and stale data, no gain | measure first |
+
+A card version, with several ways to write each pattern and a recommendation of which to use, is in the [Cheat Sheet](#caching--cheat-sheet).

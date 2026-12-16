@@ -156,3 +156,5 @@ Ringkasan kesalahan yang paling sering terjadi, beserta akibat dan cara memperba
 | Nilai beberapa MB | lambat, jaringan penuh | pecah jadi bagian kecil, kompres |
 | `noeviction` di Redis cache | penulisan gagal saat memori penuh | `allkeys-lfu` |
 | Meng-cache query yang sudah cepat | kode bertambah dan data basi, tanpa manfaat | ukur dulu |
+
+Versi kartu, dengan beberapa cara menulis setiap pola dan rekomendasi cara yang dipakai, ada di [Cheat Sheet](#caching--cheat-sheet).

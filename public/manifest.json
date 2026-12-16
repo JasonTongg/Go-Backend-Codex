@@ -595,7 +595,7 @@
       "lang": "konsep",
       "color": "#7fe0b5",
       "colorInk": "#138a5c",
-      "summary": "Panduan caching secara umum dengan Go dan Redis: kapan dan apa yang di-cache, pola caching, cache-aside, desain key dan TTL, invalidasi, stampede/penetration/avalanche, cache berlapis, memori dan eviction, monitoring, testing, dan checklist, library go-redis/cache, serta template cache yang siap dipakai, termasuk versi lanjutan yang tahan stampede, penetration, avalanche, dan masalah memori.",
+      "summary": "Panduan caching secara umum dengan Go dan Redis: kapan dan apa yang di-cache, pola caching, cache-aside, desain key dan TTL, invalidasi, stampede/penetration/avalanche, cache berlapis, memori dan eviction, monitoring, testing, dan checklist, library go-redis/cache, template cache yang siap dipakai, termasuk versi lanjutan yang tahan stampede, penetration, avalanche, dan masalah memori, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "pages": [
         {
           "id": "pengantar",
@@ -668,12 +668,18 @@
           "title": "Template Cache Lanjutan",
           "file": "content/caching/12-template-lanjutan.md",
           "file_en": "content/en/caching/12-template-lanjutan.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/caching/13-cheat-sheet.md",
+          "file_en": "content/en/caching/13-cheat-sheet.md"
         }
       ],
       "short": "Kapan, apa, dan bagaimana meng-cache dengan benar: pola, invalidasi, dan jebakannya.",
       "en": {
         "short": "When, what, and how to cache correctly: patterns, invalidation, and the pitfalls.",
-        "summary": "A general guide to caching with Go and Redis: when and what to cache, caching patterns, cache-aside, key and TTL design, invalidation, stampede/penetration/avalanche, layered caches, memory and eviction, monitoring, testing, and a checklist, the go-redis/cache library, plus ready-to-use cache templates, including an advanced one that handles stampede, penetration, avalanche, and memory problems.",
+        "summary": "A general guide to caching with Go and Redis: when and what to cache, caching patterns, cache-aside, key and TTL design, invalidation, stampede/penetration/avalanche, layered caches, memory and eviction, monitoring, testing, and a checklist, the go-redis/cache library, ready-to-use cache templates, including an advanced one that handles stampede, penetration, avalanche, and memory problems, and a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "When & What to Cache",
           "pola": "Caching Patterns",
@@ -686,7 +692,8 @@
           "checklist": "Monitoring, Testing & Checklist",
           "template": "Cache Template",
           "template-lanjutan": "Advanced Cache Template",
-          "library": "go-redis/cache Library"
+          "library": "go-redis/cache Library",
+          "cheat-sheet": "Cheat Sheet"
         }
       }
     },
