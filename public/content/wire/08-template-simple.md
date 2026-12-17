@@ -10,7 +10,7 @@ toko-api/
 ├── repository/user_repository.go
 ├── service/user_service.go
 ├── controller/user_controller.go
-├── server.go
+├── router.go
 ├── injector.go      # ditulis sendiri
 ├── wire_gen.go      # hasil generate
 └── main.go
@@ -109,7 +109,7 @@ func NewUserService(repo *repository.UserRepository, rdb *redis.Client, validate
 package controller
 
 import (
-	"net/http"
+	"github.com/gofiber/fiber/v2"
 
 	"toko-api/service"
 )
@@ -122,31 +122,29 @@ func NewUserController(service *service.UserService) *UserController {
 	return &UserController{Service: service}
 }
 
-func (c *UserController) FindAll(w http.ResponseWriter, r *http.Request) {
-	w.Write([]byte("list user"))
+func (c *UserController) FindAll(ctx *fiber.Ctx) error {
+	return ctx.SendString("list user")
 }
 ```
 
 ```go
-// server.go
+// router.go
 package main
 
 import (
-	"net/http"
+	"github.com/gofiber/fiber/v2"
 
 	"toko-api/controller"
 )
 
-func NewRouter(user *controller.UserController) *http.ServeMux {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /users", user.FindAll)
-	return mux
-}
-
-func NewServer(mux *http.ServeMux) *http.Server {
-	return &http.Server{Addr: ":8080", Handler: mux}
+func NewRouter(user *controller.UserController) *fiber.App {
+	app := fiber.New()
+	app.Get("/users", user.FindAll)
+	return app
 }
 ```
+
+Di Fiber, `*fiber.App` sudah sekaligus router dan server: route didaftarkan di sana, dan server dijalankan dengan `app.Listen`. Jadi tidak perlu provider `NewServer` terpisah.
 
 ## Injector
 
@@ -159,8 +157,7 @@ Daftar semua provider di `wire.Build`. Urutannya bebas.
 package main
 
 import (
-	"net/http"
-
+	"github.com/gofiber/fiber/v2"
 	"github.com/google/wire"
 
 	"toko-api/config"
@@ -171,7 +168,7 @@ import (
 	"toko-api/validation"
 )
 
-func InitializeServer() *http.Server {
+func InitializeServer() *fiber.App {
 	wire.Build(
 		config.NewViper,
 		database.NewDB,
@@ -181,7 +178,6 @@ func InitializeServer() *http.Server {
 		service.NewUserService,
 		controller.NewUserController,
 		NewRouter,
-		NewServer,
 	)
 	return nil
 }
@@ -205,7 +201,7 @@ Hasil `wire_gen.go`:
 package main
 
 import (
-	"net/http"
+	"github.com/gofiber/fiber/v2"
 	"toko-api/config"
 	"toko-api/controller"
 	"toko-api/database"
@@ -216,7 +212,7 @@ import (
 
 // Injectors from injector.go:
 
-func InitializeServer() *http.Server {
+func InitializeServer() *fiber.App {
 	viper := config.NewViper()
 	db := database.NewDB(viper)
 	userRepository := repository.NewUserRepository(db)
@@ -224,24 +220,27 @@ func InitializeServer() *http.Server {
 	validate := validation.NewValidator()
 	userService := service.NewUserService(userRepository, client, validate)
 	userController := controller.NewUserController(userService)
-	serveMux := NewRouter(userController)
-	server := NewServer(serveMux)
-	return server
+	app := NewRouter(userController)
+	return app
 }
 ```
 
-Wire menyusun urutannya sendiri: viper dulu, lalu DB, repository, Redis, dan seterusnya. `viper` dibuat sekali, lalu dipakai oleh `NewDB` dan `NewRedis`.
+Wire menyusun urutannya sendiri: viper dulu, lalu DB, repository, Redis, dan seterusnya, sampai `NewRouter` yang menghasilkan `*fiber.App`. `viper` dibuat sekali, lalu dipakai oleh `NewDB` dan `NewRedis`. Nama variabel dipilih Wire dari nama tipenya (`*fiber.App` menjadi `app`).
 
 ## main.go
 
 ```go
 package main
 
+import "log"
+
 func main() {
-	server := InitializeServer()
-	server.ListenAndServe()
+	app := InitializeServer()
+	log.Fatal(app.Listen(":8080"))
 }
 ```
+
+Setelah server jalan, `GET /users` membalas status `200` dengan body `list user`.
 
 ## Menambah fitur baru
 
@@ -254,4 +253,4 @@ Misalnya fitur product:
 
 ## Kalau provider bisa gagal atau perlu ditutup
 
-Di aplikasi sungguhan, `NewDB` dan `NewRedis` biasanya mengembalikan `(X, func(), error)`. Kalau sudah begitu, return injector juga harus diganti menjadi `(*http.Server, func(), error)`. Penjelasannya ada di bab Error, Cleanup & Parameter Injector.
+Di aplikasi sungguhan, `NewDB` dan `NewRedis` biasanya mengembalikan `(X, func(), error)`. Kalau sudah begitu, return injector juga harus diganti menjadi `(*fiber.App, func(), error)`. Penjelasannya, termasuk cara mematikan server dengan rapi lewat `app.ShutdownWithContext`, ada di bab Error, Cleanup & Parameter Injector.

@@ -179,8 +179,8 @@ type RegisterRequest struct {
 The browser sends an `Accept-Language` header with the user's preferred languages, for example `id-ID,id;q=0.9,en;q=0.8` (ordered from most wanted). From that you can pick the matching translator:
 
 ```go
-func translatorFrom(r *http.Request) ut.Translator {
-	lang := r.Header.Get("Accept-Language") // "id-ID,id;q=0.9,en;q=0.8"
+func translatorFrom(c *fiber.Ctx) ut.Translator {
+	lang := c.Get("Accept-Language") // "id-ID,id;q=0.9,en;q=0.8"
 	trans, _ := uni.FindTranslator(strings.Split(strings.Split(lang, ",")[0], "-")[0])
 	return trans
 }
@@ -196,6 +196,45 @@ How it works with the example header above:
 ```
 
 `FindTranslator(locales...)` returns the first translator that matches. If none matches, the fallback is returned.
+
+### Using it in a handler
+
+In a Fiber handler, the header is read with `c.Get`. An example of using it:
+
+```go
+type LoginRequest struct {
+	Email string `json:"email" validate:"required,email"`
+}
+
+func login(c *fiber.Ctx) error {
+	var req LoginRequest
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "invalid body"})
+	}
+
+	var verrs validator.ValidationErrors
+	if errors.As(validate.Struct(req), &verrs) {
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
+			"errors": verrs.Translate(translatorFrom(c)),
+		})
+	}
+	return c.SendStatus(fiber.StatusOK)
+}
+```
+
+`c.BodyParser` only reads the body. Validation still uses our own `validate`, then the error messages are translated with the translator from `translatorFrom(c)`.
+
+Test results with the body `{"email":""}`:
+
+| `Accept-Language` header | Status | Response |
+| --- | --- | --- |
+| `id-ID,id;q=0.9,en;q=0.8` | 422 | `{"errors":{"LoginRequest.Email":"Email wajib diisi"}}` |
+| `en` | 422 | `{"errors":{"LoginRequest.Email":"Email is a required field"}}` |
+| not sent (fallback) | 422 | `{"errors":{"LoginRequest.Email":"Email is a required field"}}` |
+| `fr-FR,id;q=0.8` | 422 | `{"errors":{"LoginRequest.Email":"Email is a required field"}}` |
+
+- The name `Email` and the key `LoginRequest.Email` appear as they are because the setup above does not use `RegisterTagNameFunc` yet.
+- The last row shows the limit of `translatorFrom`: only the **first** language in the header is tried. `fr` is not supported, so it falls back to English right away, even though `id` comes second. The Full Template chapter has a version that tries every language in the header.
 
 ## Adding or overriding translations
 

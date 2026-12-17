@@ -219,7 +219,7 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
     },
     {
       "label": "Deciding who gets limited",
-      "hint": "key · RemoteAddr · X-Forwarded-For",
+      "hint": "key · c.ClientIP() · X-Forwarded-For",
       "q": "What are you sorting out?",
       "options": [
         {
@@ -273,33 +273,25 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
         },
         {
           "label": "Getting the real IP behind a proxy",
-          "hint": "RemoteAddr · X-Forwarded-For · SetTrustedProxies",
+          "hint": "c.ClientIP() · SetTrustedProxies",
           "q": "How is the app set up?",
           "options": [
             {
               "label": "Takes requests straight from the internet, no proxy",
-              "hint": "RemoteAddr · SetTrustedProxies(nil)",
+              "hint": "SetTrustedProxies(nil) · c.RemoteIP()",
               "cards": [
-                "The real IP behind a proxy / RemoteAddr directly",
                 "The real IP behind a proxy / Gin: no proxy, SetTrustedProxies(nil)"
               ]
             },
             {
-              "label": "net/http behind a proxy or load balancer",
-              "hint": "X-Forwarded-For dari kanan",
-              "cards": [
-                "The real IP behind a proxy / Rightmost that is not a proxy ★"
-              ]
-            },
-            {
-              "label": "Gin behind a proxy or load balancer",
+              "label": "Behind your own proxy or load balancer",
               "hint": "SetTrustedProxies + c.ClientIP()",
               "cards": [
                 "The real IP behind a proxy / Gin: SetTrustedProxies + c.ClientIP() ★"
               ]
             },
             {
-              "label": "Gin behind Cloudflare or a platform that writes its own IP header",
+              "label": "Behind Cloudflare or a platform that writes its own IP header",
               "hint": "TrustedPlatform · PlatformCloudflare",
               "cards": [
                 "The real IP behind a proxy / Gin: TrustedPlatform behind Cloudflare"
@@ -307,9 +299,8 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
             },
             {
               "label": "The unsafe ways, so you can recognise them",
-              "hint": "X-Forwarded-For kiri · gin.New() default",
+              "hint": "gin.New() · c.GetHeader(X-Forwarded-For)",
               "cards": [
-                "The real IP behind a proxy / Leftmost X-Forwarded-For (avoid)",
                 "The real IP behind a proxy / Gin: default trusts every proxy (avoid)"
               ]
             }
@@ -361,8 +352,8 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
     },
     {
       "label": "Plugging the limiter into the app (middleware)",
-      "hint": "router.Use · http.Handler · Allow",
-      "q": "Which framework?",
+      "hint": "router.Use · gin.HandlerFunc · Allow",
+      "q": "Which routes does it go on?",
       "options": [
         {
           "label": "Gin, a different limit per endpoint",
@@ -376,13 +367,6 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
           "hint": "router.Use",
           "cards": [
             "Installing the middleware / Gin, router.Use for every route"
-          ]
-        },
-        {
-          "label": "net/http, chi or any http.Handler router",
-          "hint": "func(http.Handler) http.Handler",
-          "cards": [
-            "Installing the middleware / net/http"
           ]
         }
       ]
@@ -1411,40 +1395,22 @@ res, err := limiter.Allow(
 
 **What it is for:** getting the correct client IP when the app sits behind a reverse proxy or load balancer, without it being spoofable through the `X-Forwarded-For` header.
 
-**Input:** `r` = `*http.Request` (or `c` = `*gin.Context`, `router` = `*gin.Engine`), `trusted` = `map[string]bool` with your proxies' IPs (for example `"10.0.0.2"`). The incoming header: `X-Forwarded-For: <whatever the client sent>, <real IP>`.
+**Input:** `c` = `*gin.Context`, `router` = `*gin.Engine`, your proxy's IP = `10.0.0.2`. The incoming header: `X-Forwarded-For: <whatever the client sent>, <real IP>`.
 
 <div class="versions">
 
-#### RemoteAddr directly
+#### Gin: no proxy, SetTrustedProxies(nil)
 
-`r.RemoteAddr` is the address actually connected to the app.
+`c.RemoteIP()` is the address actually connected to the app, without the port. `SetTrustedProxies(nil)` makes `c.ClientIP()` the same as it:
 
+- `router.SetTrustedProxies(nil)`: no proxy is trusted, so `c.ClientIP()` ignores `X-Forwarded-For` and `X-Real-IP`.
 - Without a proxy, this is the client IP and cannot be spoofed.
 - Behind a proxy, this is the proxy's IP. Every user appears to come from the same IP.
+- `SetTrustedProxies` returns an `error` when an IP or CIDR is invalid. For `nil` the error is always `nil`.
 
 **Use it when:** the app takes requests straight from the internet, with no proxy.
 
-**Watch out:** behind a proxy, every user shares one counter. Measured: after the first user used 5 requests (`PerMinute(5)`), a second user through the same proxy got **429** right away.
-
-```go
-host, _, err := net.SplitHostPort(
-	r.RemoteAddr,
-)
-// behind a proxy: host = 10.0.0.2 for every
-// user
-```
-
-#### Gin: no proxy, SetTrustedProxies(nil)
-
-The Gin version of using `RemoteAddr` directly:
-
-- `router.SetTrustedProxies(nil)`: no proxy is trusted, so `c.ClientIP()` ignores `X-Forwarded-For` and `X-Real-IP`.
-- `c.ClientIP()` is then the same as `c.RemoteIP()`, the connection IP without the port.
-- `SetTrustedProxies` returns an `error` when an IP or CIDR is invalid. For `nil` the error is always `nil`.
-
-**Use it when:** a Gin app takes requests straight from the internet, with no proxy.
-
-**Watch out:** without this line, Gin trusts every proxy (see the "default" card below). Behind a proxy, `nil` makes every user share the proxy's IP. Measured: from `198.51.100.5` with a fake `6.6.6.6` header, `c.ClientIP()` = `198.51.100.5`.
+**Watch out:** without this line, Gin trusts every proxy (see the "default" card below). Behind a proxy, every user shares one counter. Measured: from `198.51.100.5` with a fake `6.6.6.6` header, `c.ClientIP()` = `198.51.100.5`. Through the proxy `10.0.0.2`, after the first user used 5 requests (`PerMinute(5)`), a second user got **429** right away.
 
 ```go
 router := gin.New()
@@ -1453,67 +1419,8 @@ err := router.SetTrustedProxies(nil)
 key := "login:ip:" + c.ClientIP()
 // from 198.51.100.5, X-Forwarded-For:
 // 6.6.6.6 → c.ClientIP() = 198.51.100.5
-```
-
-#### Leftmost X-Forwarded-For (avoid)
-
-Takes the first IP from the header.
-
-- The left part of the header is written by the client before the request reaches your proxy.
-- The client can change it on every request, so every request gets a fresh counter.
-
-**Use it when:** never for rate limiting or security.
-
-**Watch out:** measured with `PerMinute(5)`: an attacker sent 20 requests with a random fake IP on the left of the header, and **20 of 20** passed.
-
-```go
-ip := strings.TrimSpace(
-	strings.Split(
-		r.Header.Get("X-Forwarded-For"),
-		",",
-	)[0],
-)
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7 →
-// ip = 1.2.77.9 (fake)
-```
-
-#### Rightmost that is not a proxy ★
-
-Trust the header only when the request comes from your own proxy, then read from the right:
-
-- If `RemoteAddr` is not a trusted proxy, ignore the header and use `RemoteAddr`.
-- Walk `X-Forwarded-For` from right to left, skipping your proxies' IPs.
-- The first IP that is not a proxy is the one your proxy added, so it can be trusted.
-
-**Use it when:** a `net/http` app behind a proxy or load balancer.
-
-**Watch out:** the `trusted` list must contain every proxy on the request path. Measured: the attacker with random fake IPs passed **5 of 20**. A direct request (not through the proxy) with a fake header also passed only 5.
-
-```go
-func clientIP(r *http.Request) string {
-	ip, _, _ := net.SplitHostPort(
-		r.RemoteAddr,
-	)
-	if !trusted[ip] {
-		// not through our proxy: ignore the
-		// header
-		return ip
-	}
-	parts := strings.Split(
-		r.Header.Get("X-Forwarded-For"),
-		",",
-	)
-	for i := len(parts) - 1; i >= 0; i-- {
-		if p := strings.TrimSpace(parts[i]);
-			p != "" &&
-			!trusted[p] {
-			return p
-		}
-	}
-	return ip
-}
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7
-// from 10.0.0.2 → 203.0.113.7
+// through a proxy: c.ClientIP() =
+// 10.0.0.2 for every user
 ```
 
 #### Gin: default trusts every proxy (avoid)
@@ -1521,12 +1428,13 @@ func clientIP(r *http.Request) string {
 `gin.New()` and `gin.Default()` without `SetTrustedProxies` trust **every** address as a proxy (`0.0.0.0/0` and `::/0`):
 
 - `c.ClientIP()` reads `X-Forwarded-For`, then `X-Real-IP`, with no setup at all.
-- Because every IP in the header counts as a proxy, Gin walks all the way to the **leftmost** IP, the part the client wrote.
+- Because every IP in the header counts as a proxy, Gin walks all the way to the **leftmost** IP, the part the client wrote before the request reached your proxy. The client can change it on every request, so every request gets a fresh counter.
+- Taking the leftmost part of `c.GetHeader("X-Forwarded-For")` yourself is just as unsafe.
 - In debug mode, `router.Run()` prints `[WARNING] You trusted all proxies, this is NOT safe.` The warning doesn't appear in release mode or when the server is started with `http.Server`.
 
 **Use it when:** never. Always call `SetTrustedProxies`.
 
-**Watch out:** measured on Gin v1.12.0: a direct request from `10.0.0.9` with `X-Forwarded-For: 6.6.6.6` gave `c.ClientIP()` = `6.6.6.6`. With `PerMinute(5)`, an attacker with random fake IPs passed **20 of 20**.
+**Watch out:** measured on Gin v1.12.0: a direct request from `10.0.0.9` with `X-Forwarded-For: 6.6.6.6` gave `c.ClientIP()` = `6.6.6.6`. With `PerMinute(5)`, an attacker with random fake IPs passed **20 of 20**, both with the default `c.ClientIP()` and with the leftmost part of `c.GetHeader("X-Forwarded-For")`.
 
 ```go
 router := gin.New()
@@ -1543,12 +1451,13 @@ key := "login:ip:" + c.ClientIP()
 List your own proxies, and Gin applies the "rightmost that isn't a proxy" rule itself:
 
 - `SetTrustedProxies([]string{...})`: proxy IPs or CIDRs (for example `"10.0.0.0/8"`). The header is only read when the connection comes from one of them.
-- `c.ClientIP()` walks `X-Forwarded-For` from the right, skips trusted proxies, and returns the first IP that isn't a proxy. No hand-written loop is needed as in Fiber.
+- If the connection does not come from a listed proxy, the header is ignored and `c.ClientIP()` = `c.RemoteIP()`.
+- `c.ClientIP()` walks `X-Forwarded-For` from the right, skips trusted proxies, and returns the first IP that isn't a proxy. Your proxy added that IP, so it can be trusted. No hand-written loop is needed.
 - `RemoteIPHeaders`: the headers to read, by default `X-Forwarded-For` then `X-Real-IP`. Limit it to the headers your proxy really writes.
 
-**Use it when:** a Gin app behind your own proxy or load balancer.
+**Use it when:** an app behind your own proxy or load balancer.
 
-**Watch out:** when `X-Forwarded-For` is empty or not a valid IP, Gin tries `X-Real-IP`. Measured: from the proxy with no `X-Forwarded-For` but with `X-Real-IP: 6.6.6.6` → `6.6.6.6`. With `RemoteIPHeaders` set to only `X-Forwarded-For` → `10.0.0.2`. The attacker with random fake IPs passed **5 of 20**.
+**Watch out:** the proxy list must contain every proxy on the request path. When `X-Forwarded-For` is empty or not a valid IP, Gin tries `X-Real-IP`. Measured: from the proxy with no `X-Forwarded-For` but with `X-Real-IP: 6.6.6.6` → `6.6.6.6`. With `RemoteIPHeaders` set to only `X-Forwarded-For` → `10.0.0.2`. The attacker with random fake IPs passed **5 of 20**. A direct request (not through the proxy) with a fake header also passed only 5.
 
 ```go
 router := gin.New()
@@ -1563,6 +1472,8 @@ key := "login:ip:" + c.ClientIP()
 // from 10.0.0.2, X-Forwarded-For:
 // 1.2.3.4, 203.0.113.7 →
 // c.ClientIP() = 203.0.113.7
+// direct from 198.51.100.5 → header
+// ignored, c.ClientIP() = 198.51.100.5
 ```
 
 #### Gin: TrustedPlatform behind Cloudflare
@@ -1641,7 +1552,7 @@ Extra headers so the client can slow down before it hits 429:
 
 **Use it when:** a public API used by other developers.
 
-**Watch out:** the `X-RateLimit-*` headers are not an official standard, and the meaning of `Reset` differs between APIs (seconds from now or a Unix time). Document it in your API docs. Gin (through `net/http`) sends header names in canonical form, for example `X-Ratelimit-Limit`. Header names are case-insensitive. Measured with `PerMinute(3)`: `Remaining` 2, 1, 0, 0 and `Reset` 20, 40, 60, 60.
+**Watch out:** the `X-RateLimit-*` headers are not an official standard, and the meaning of `Reset` differs between APIs (seconds from now or a Unix time). Document it in your API docs. Gin sends header names in canonical form, for example `X-Ratelimit-Limit`. Header names are case-insensitive. Measured with `PerMinute(3)`: `Remaining` 2, 1, 0, 0 and `Reset` 20, 40, 60, 60.
 
 ```go
 c.Header(
@@ -1751,7 +1662,7 @@ limiter := redis_rate.NewLimiter(limiterRdb)
 
 **What it is for:** running the rate limiter before the handler on every request, without repeating code in every handler.
 
-**Input:** `limiter` = `*redis_rate.Limiter`, `name` = limit name (for example `"login"`), `limit` = `redis_rate.Limit`, `next` = the next handler.
+**Input:** `limiter` = `*redis_rate.Limiter`, `name` = limit name (for example `"login"`), `limit` = `redis_rate.Limit`.
 
 <div class="versions">
 
@@ -1847,57 +1758,6 @@ router.GET("/a", handlerA)
 router.GET("/b", handlerB)
 // /a 200, /a 200, /b 200, /b 429,
 // /does-not-exist 429, /health 200
-```
-
-#### net/http
-
-The standard `net/http` middleware shape: a function that wraps an `http.Handler`.
-
-- `r.Context()` is used as the `ctx` for the limiter's Redis command.
-- `http.Error` writes status 429 with a text body.
-
-**Use it when:** `net/http`, chi, or any other router that uses `http.Handler`.
-
-**Watch out:** behind a proxy, replace the `RemoteAddr` IP with the `clientIP` function from the previous section. Measured with `PerMinute(2)`: the 3rd request got `429`, `Retry-After: 30` and the body `Too Many Requests`.
-
-```go
-func RateLimit(
-	limiter *redis_rate.Limiter,
-	limit redis_rate.Limit,
-	next http.Handler,
-) http.Handler {
-	return http.HandlerFunc(func(
-		w http.ResponseWriter,
-		r *http.Request,
-	) {
-		ip, _, _ := net.SplitHostPort(
-			r.RemoteAddr,
-		)
-		res, err := limiter.Allow(
-			r.Context(),
-			"api:ip:"+ip,
-			limit,
-		)
-		if err == nil && res.Allowed == 0 {
-			ra := math.Ceil(
-				res.RetryAfter.Seconds(),
-			)
-			w.Header().Set(
-				"Retry-After",
-				strconv.Itoa(int(ra)),
-			)
-			http.Error(
-				w,
-				"Too Many Requests",
-				http.StatusTooManyRequests,
-			)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-// PerMinute(2): 200, 200, 429 (Retry-After:
-// 30)
 ```
 
 </div>

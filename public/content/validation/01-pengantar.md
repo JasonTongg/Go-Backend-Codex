@@ -1,6 +1,6 @@
 **Validasi** artinya mengecek data dari user **sebelum** dipakai. Contohnya: nama tidak boleh kosong, email harus berformat email, umur minimal 17. Kalau datanya salah, langsung ditolak di awal, jadi kode setelahnya (simpan ke database, dll.) tidak perlu khawatir datanya aneh.
 
-Di Go, library yang paling sering dipakai untuk ini adalah `github.com/go-playground/validator/v10`. Framework Gin bahkan sudah memakainya di dalam.
+Di Go, library yang paling sering dipakai untuk ini adalah `github.com/go-playground/validator/v10`. Fiber v2 tidak membawa validator sendiri, jadi library ini dipasang terpisah dan dipanggil dari handler (contohnya di bagian akhir bab ini).
 
 ## Setup
 
@@ -120,14 +120,14 @@ Satu validator juga aman dipakai banyak request sekaligus, jadi tidak perlu memb
 
 ```go
 // SALAH: validator baru di setiap request
-func handler(w http.ResponseWriter, r *http.Request) {
+func handlerSalah(c *fiber.Ctx) error {
 	v := validator.New()
-	v.Struct(req)
+	return v.Struct(req)
 }
 
 // BENAR: pakai variabel yang sama
-func handler(w http.ResponseWriter, r *http.Request) {
-	validate.Struct(req)
+func handlerBenar(c *fiber.Ctx) error {
+	return validate.Struct(req)
 }
 ```
 
@@ -313,27 +313,30 @@ Tidak semua data dari user datang sebagai JSON. Kadang datanya ikut di **alamat 
 | `GET /users/42` | `id` = `"42"` |
 | `GET /products?page=2&search=mouse` | `page` = `"2"`, `search` = `"mouse"` |
 
-Di Go, nilai itu diambil satu per satu:
+Di handler Fiber, nilai itu diambil satu per satu:
 
 ```go
-id := r.PathValue("id")               // dari /users/{id}
-search := r.URL.Query().Get("search") // dari ?search=...
+id := c.Params("id")        // dari route /users/:id
+search := c.Query("search") // dari ?search=...
 ```
 
 Untuk mengecek **satu nilai** seperti ini, tidak perlu membuat struct. Pakai `validate.Var(nilai, "aturan")`. Aturannya sama persis dengan yang biasa ditulis di tag:
 
 ```go
-id := r.PathValue("id")
-if err := validate.Var(id, "required,numeric"); err != nil {
-	http.Error(w, "id harus angka", http.StatusBadRequest)
-	return
+// app.Get("/users/:id", getUser)
+func getUser(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if err := validate.Var(id, "required,numeric"); err != nil {
+		return c.Status(fiber.StatusBadRequest).SendString("id harus angka")
+	}
+	return c.JSON(fiber.Map{"id": id})
 }
 ```
 
 Hasilnya:
 
-- `GET /users/42`: lolos
-- `GET /users/abc`: ditolak, "id harus angka"
+- `GET /users/42`: lolos, status 200, `{"id":"42"}`
+- `GET /users/abc`: ditolak, status 400, `id harus angka`
 
 Bandingkan kalau harus pakai `Struct`. Kita terpaksa membuat struct khusus hanya untuk satu nilai:
 
@@ -342,10 +345,10 @@ Bandingkan kalau harus pakai `Struct`. Kita terpaksa membuat struct khusus hanya
 type GetUserParam struct {
 	ID string `validate:"required,numeric"`
 }
-validate.Struct(GetUserParam{ID: r.PathValue("id")})
+validate.Struct(GetUserParam{ID: c.Params("id")})
 
 // simpel: langsung cek nilainya
-validate.Var(r.PathValue("id"), "required,numeric")
+validate.Var(c.Params("id"), "required,numeric")
 ```
 
 `Var` bisa dipakai untuk variabel apa saja, bukan cuma dari URL:
@@ -432,7 +435,7 @@ validate.Var("root", "required,not_banned")           // <nil>, tanpa ctx daftar
 
 Baris terakhir menunjukkan bedanya: tanpa `Ctx`, daftar larangannya tidak ikut terkirim, jadi `root` lolos.
 
-Di handler HTTP, cukup ganti `validate.Struct(req)` menjadi `validate.StructCtx(r.Context(), req)`. Cara membuat aturan sendiri dijelaskan di bab Alias & Custom Validation.
+Di handler Fiber, cukup ganti `validate.Struct(req)` menjadi `validate.StructCtx(c.UserContext(), req)`. `c.UserContext()` adalah context milik request di Fiber v2. Kalau belum diisi middleware lewat `c.SetUserContext`, isinya `context.Background()`. Cara membuat aturan sendiri dijelaskan di bab Alias & Custom Validation.
 
 ## Ringkasan
 
@@ -441,12 +444,12 @@ Di handler HTTP, cukup ganti `validate.Struct(req)` menjadi `validate.StructCtx(
 | `Struct` | mengecek semua field di struct | `validate.Struct(req)` |
 | `Var` | mengecek satu nilai | `validate.Var(id, "required,numeric")` |
 | `VarWithValue` | membandingkan dua nilai | `validate.VarWithValue(confirm, pw, "eqfield")` |
-| `StructCtx` / `VarCtx` / `VarWithValueCtx` | sama seperti di atas, plus titip data lewat context | `validate.StructCtx(r.Context(), req)` |
+| `StructCtx` / `VarCtx` / `VarWithValueCtx` | sama seperti di atas, plus titip data lewat context | `validate.StructCtx(c.UserContext(), req)` |
 
 Contoh pemakaian dari tabel di atas:
 
 ```go
-ctx := r.Context() // context dari request HTTP
+ctx := c.UserContext() // context milik request di Fiber
 
 // setiap fungsi mengembalikan error; nil artinya lolos
 validate.Struct(req)                                  // semua field di struct
@@ -457,7 +460,7 @@ validate.VarCtx(ctx, id, "required,numeric")          // Var + context
 validate.VarWithValueCtx(ctx, confirm, pw, "eqfield") // VarWithValue + context
 ```
 
-## Contoh di HTTP handler
+## Contoh di handler Fiber
 
 Di API, urutannya selalu: **baca JSON → validasi → kalau lolos, baru diproses**.
 
@@ -469,40 +472,50 @@ type RegisterRequest struct {
 	Password string `json:"password" validate:"required,min=8"`
 }
 
-func register(w http.ResponseWriter, r *http.Request) {
+func register(c *fiber.Ctx) error {
 	var req RegisterRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "body bukan JSON yang valid", http.StatusBadRequest)
-		return
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).SendString("body bukan JSON yang valid")
 	}
 
 	if err := validate.Struct(req); err != nil {
-		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
-		return
+		return c.Status(fiber.StatusUnprocessableEntity).SendString(err.Error())
 	}
 
 	// data sudah valid: simpan ke database, dll.
-	w.WriteHeader(http.StatusCreated)
-	w.Write([]byte("registrasi berhasil\n"))
+	return c.Status(fiber.StatusCreated).SendString("registrasi berhasil\n")
 }
 
 func main() {
-	http.HandleFunc("POST /register", register)
-	http.ListenAndServe(":8080", nil)
+	app := fiber.New()
+	app.Post("/register", register)
+	log.Fatal(app.Listen(":8080"))
 }
 ```
+
+- `c.BodyParser(&req)` hanya **membaca** body ke struct. Fiber v2 tidak memvalidasi apa pun, jadi `validate.Struct(req)` dipanggil sendiri.
+- Handler Fiber mengembalikan `error`. Response dikirim lewat `c.Status(...).SendString(...)`, lalu hasilnya di-`return`.
 
 Coba kirim data yang salah:
 
 ```bash
-curl -X POST localhost:8080/register -d '{"name":"Jo","email":"jo@","age":15,"password":"123"}'
+curl -X POST localhost:8080/register -H 'Content-Type: application/json' -d '{"name":"Jo","email":"jo@","age":15,"password":"123"}'
 ```
 
 ```text
 Key: 'RegisterRequest.Name' Error:Field validation for 'Name' failed on the 'min' tag
 Key: 'RegisterRequest.Email' Error:Field validation for 'Email' failed on the 'email' tag
-...
+Key: 'RegisterRequest.Age' Error:Field validation for 'Age' failed on the 'gte' tag
+Key: 'RegisterRequest.Password' Error:Field validation for 'Password' failed on the 'min' tag
 ```
+
+Status `422`. Jangan lupa header `Content-Type: application/json`. `BodyParser` memilih cara membaca body dari header itu:
+
+| `Content-Type` | Hasil untuk body di atas |
+| --- | --- |
+| `application/json` | 422, error seperti di atas |
+| tidak dikirim | 400, `body bukan JSON yang valid` |
+| `application/x-www-form-urlencoded` (bawaan `curl -d`) | 422, tapi `name`, `email`, dan `password` gagal di `required` (`age` di `gte`), karena body dibaca sebagai form dan semua field kosong |
 
 Pesan bawaan ini cukup untuk belajar. Untuk API sungguhan, pesannya sebaiknya dirapikan jadi JSON (dibahas di bab Error Handling dan Pesan Error & Terjemahan).
 

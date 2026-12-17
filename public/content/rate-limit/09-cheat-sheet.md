@@ -219,7 +219,7 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Menentukan siapa yang dibatasi",
-      "hint": "key · RemoteAddr · X-Forwarded-For",
+      "hint": "key · c.IP() · X-Forwarded-For",
       "q": "Mau mengurus apa?",
       "options": [
         {
@@ -273,25 +273,18 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
         },
         {
           "label": "Mendapat IP asli di belakang proxy",
-          "hint": "RemoteAddr · X-Forwarded-For · TrustedProxies",
+          "hint": "c.IP() · c.IPs() · TrustedProxies",
           "q": "Aplikasinya bagaimana?",
           "options": [
             {
               "label": "Menerima request langsung dari internet, tanpa proxy",
-              "hint": "r.RemoteAddr · net.SplitHostPort",
+              "hint": "c.IP() · fiber.New()",
               "cards": [
-                "IP asli di belakang proxy / RemoteAddr langsung"
+                "IP asli di belakang proxy / c.IP() tanpa ProxyHeader"
               ]
             },
             {
-              "label": "net/http di belakang proxy atau load balancer",
-              "hint": "X-Forwarded-For dari kanan",
-              "cards": [
-                "IP asli di belakang proxy / Paling kanan yang bukan proxy ★"
-              ]
-            },
-            {
-              "label": "Fiber di belakang proxy atau load balancer",
+              "label": "Di belakang proxy atau load balancer milikmu",
               "hint": "TrustedProxies + c.IPs()",
               "cards": [
                 "IP asli di belakang proxy / Fiber: TrustedProxies + c.IPs() dari kanan ★"
@@ -299,7 +292,7 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
             },
             {
               "label": "Cara yang tidak aman, supaya bisa dikenali",
-              "hint": "X-Forwarded-For kiri · ProxyHeader",
+              "hint": "c.Get(HeaderXForwardedFor) · ProxyHeader",
               "cards": [
                 "IP asli di belakang proxy / X-Forwarded-For paling kiri (jangan)",
                 "IP asli di belakang proxy / Fiber: ProxyHeader saja (jangan)"
@@ -353,8 +346,8 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Memasang limiter ke aplikasi (middleware)",
-      "hint": "app.Use · http.Handler · Allow",
-      "q": "Pakai framework apa?",
+      "hint": "app.Use · fiber.Handler · Allow",
+      "q": "Dipasang di route mana?",
       "options": [
         {
           "label": "Fiber, batas berbeda per endpoint",
@@ -369,13 +362,6 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
           "cards": [
             "Memasang middleware / Fiber, app.Use untuk semua route"
           ]
-        },
-        {
-          "label": "net/http, chi, atau router berbasis http.Handler",
-          "hint": "func(http.Handler) http.Handler",
-          "cards": [
-            "Memasang middleware / net/http"
-          ]
         }
       ]
     }
@@ -389,8 +375,8 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
 import (
 	"context"
 	"math"
-	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-redis/redis_rate/v10"
@@ -1403,88 +1389,51 @@ res, err := limiter.Allow(
 
 **Kegunaan:** mengambil IP client yang benar saat aplikasi berada di belakang reverse proxy atau load balancer, tanpa bisa dipalsukan lewat header `X-Forwarded-For`.
 
-**Input:** `r` = `*http.Request` (atau `c` = `*fiber.Ctx`), `trusted` = `map[string]bool` berisi IP proxy milikmu (misalnya `"10.0.0.2"`). Header yang datang: `X-Forwarded-For: <isi dari client>, <IP asli>`.
+**Input:** `c` = `*fiber.Ctx`, `trusted` = `map[string]bool` berisi IP proxy milikmu (misalnya `"10.0.0.2"`). Header yang datang: `X-Forwarded-For: <isi dari client>, <IP asli>`.
 
 <div class="versions">
 
-#### RemoteAddr langsung
+#### c.IP() tanpa ProxyHeader
 
-`r.RemoteAddr` adalah alamat yang benar-benar terhubung ke aplikasi.
+Dengan `fiber.New()` biasa (`ProxyHeader` kosong), `c.IP()` adalah IP yang benar-benar terhubung ke aplikasi.
 
-- Tanpa proxy, ini IP client dan tidak bisa dipalsukan.
+- Header `X-Forwarded-For` diabaikan. Tanpa proxy, ini IP client dan tidak bisa dipalsukan.
 - Di belakang proxy, ini IP proxy. Semua user terlihat datang dari IP yang sama.
+- Nilainya sama dengan `c.Context().RemoteIP().String()`.
 
 **Pakai kalau:** aplikasi menerima request langsung dari internet, tanpa proxy.
 
-**Hati-hati:** di belakang proxy, semua user berbagi satu counter. Diukur: setelah user pertama memakai 5 request (`PerMinute(5)`), user kedua lewat proxy yang sama langsung mendapat **429**.
+**Hati-hati:** di belakang proxy, semua user berbagi satu counter. Diukur: request langsung dari `198.51.100.5` dengan `X-Forwarded-For: 6.6.6.6` memberi `c.IP()` = `198.51.100.5`. Lewat proxy `10.0.0.2`, setelah user pertama memakai 5 request (`PerMinute(5)`), user kedua langsung mendapat **429**.
 
 ```go
-host, _, err := net.SplitHostPort(
-	r.RemoteAddr,
-)
-// di belakang proxy: host = 10.0.0.2 untuk
+app := fiber.New()
+// ProxyHeader kosong: header diabaikan
+
+key := "login:ip:" + c.IP()
+// dari 198.51.100.5, X-Forwarded-For:
+// 6.6.6.6 → c.IP() = 198.51.100.5
+// lewat proxy: c.IP() = 10.0.0.2 untuk
 // semua user
 ```
 
 #### X-Forwarded-For paling kiri (jangan)
 
-Mengambil IP pertama dari header.
+Mengambil IP pertama dari header dengan `c.Get`.
 
 - Bagian kiri header ditulis oleh client sebelum request sampai ke proxy-mu.
 - Client bisa mengganti nilainya di setiap request, jadi setiap request mendapat counter baru.
 
 **Pakai kalau:** tidak pernah untuk rate limit atau keamanan.
 
-**Hati-hati:** diukur dengan `PerMinute(5)`: penyerang mengirim 20 request dengan IP palsu acak di bagian kiri header, dan **20 dari 20** lolos.
+**Hati-hati:** diukur dengan `PerMinute(5)`: penyerang mengirim 20 request lewat proxy dengan IP palsu acak di bagian kiri header, dan **20 dari 20** lolos.
 
 ```go
+xff := c.Get(fiber.HeaderXForwardedFor)
 ip := strings.TrimSpace(
-	strings.Split(
-		r.Header.Get("X-Forwarded-For"),
-		",",
-	)[0],
+	strings.Split(xff, ",")[0],
 )
 // X-Forwarded-For: 1.2.77.9, 203.0.113.7 →
 // ip = 1.2.77.9 (palsu)
-```
-
-#### Paling kanan yang bukan proxy ★
-
-Percaya header hanya kalau request datang dari proxy milikmu, lalu baca dari kanan:
-
-- Kalau `RemoteAddr` bukan proxy tepercaya, abaikan header dan pakai `RemoteAddr`.
-- Telusuri `X-Forwarded-For` dari kanan ke kiri, lewati IP proxy milikmu.
-- IP pertama yang bukan proxy adalah IP yang ditambahkan proxy-mu, jadi bisa dipercaya.
-
-**Pakai kalau:** aplikasi `net/http` di belakang proxy atau load balancer.
-
-**Hati-hati:** daftar `trusted` harus berisi semua proxy di jalur request. Diukur: penyerang dengan IP palsu acak lolos **5 dari 20**. Request langsung (bukan dari proxy) dengan header palsu juga hanya lolos 5.
-
-```go
-func clientIP(r *http.Request) string {
-	ip, _, _ := net.SplitHostPort(
-		r.RemoteAddr,
-	)
-	if !trusted[ip] {
-		// tidak lewat proxy kita: header
-		// diabaikan
-		return ip
-	}
-	parts := strings.Split(
-		r.Header.Get("X-Forwarded-For"),
-		",",
-	)
-	for i := len(parts) - 1; i >= 0; i-- {
-		if p := strings.TrimSpace(parts[i]);
-			p != "" &&
-			!trusted[p] {
-			return p
-		}
-	}
-	return ip
-}
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7
-// dari 10.0.0.2 → 203.0.113.7
 ```
 
 #### Fiber: ProxyHeader saja (jangan)
@@ -1509,15 +1458,16 @@ key := "login:ip:" + c.IP()
 
 #### Fiber: TrustedProxies + c.IPs() dari kanan ★
 
-Gabungkan pengecekan proxy dengan pembacaan dari kanan:
+Percaya header hanya kalau request datang dari proxy milikmu, lalu baca dari kanan:
 
-- `EnableTrustedProxyCheck` + `TrustedProxies`: header hanya dibaca kalau koneksi datang dari proxy di daftar. Kalau tidak, `c.IP()` kembali ke IP koneksi.
-- `c.IPs()` memecah `X-Forwarded-For` menjadi slice.
-- Telusuri dari kanan dan lewati proxy milikmu, sama seperti versi `net/http`.
+- `EnableTrustedProxyCheck` + `TrustedProxies`: `c.IP()` hanya membaca header kalau koneksi datang dari proxy di daftar. Kalau tidak, `c.IP()` kembali ke IP koneksi.
+- `c.Context().RemoteIP()` adalah IP koneksi. Kalau bukan proxy tepercaya, abaikan header dan pakai IP ini.
+- `c.IPs()` memecah `X-Forwarded-For` menjadi slice, tanpa memeriksa asal koneksi.
+- Telusuri dari kanan ke kiri dan lewati IP proxy milikmu. IP pertama yang bukan proxy adalah IP yang ditambahkan proxy-mu, jadi bisa dipercaya.
 
-**Pakai kalau:** aplikasi Fiber di belakang proxy atau load balancer.
+**Pakai kalau:** aplikasi di belakang proxy atau load balancer.
 
-**Hati-hati:** `TrustedProxies` saja tidak cukup, karena `c.IP()` tetap mengembalikan seluruh isi header saat koneksi datang dari proxy. Diukur: dengan proxy tepercaya, `c.IP()` = `"1.2.3.4, 203.0.113.7"`, sedangkan pembacaan dari kanan memberi `203.0.113.7`.
+**Hati-hati:** `trusted` dan `TrustedProxies` harus berisi semua proxy di jalur request. `TrustedProxies` saja tidak cukup, karena `c.IP()` tetap mengembalikan seluruh isi header saat koneksi datang dari proxy. Diukur: dengan proxy tepercaya, `c.IP()` = `"1.2.3.4, 203.0.113.7"`, sedangkan pembacaan dari kanan memberi `203.0.113.7`. Dengan `PerMinute(5)`, penyerang dengan IP palsu acak lolos **5 dari 20**. Request langsung (bukan dari proxy) dengan header palsu juga hanya lolos 5.
 
 ```go
 app := fiber.New(fiber.Config{
@@ -1538,11 +1488,13 @@ if trusted[ip] {
 }
 // X-Forwarded-For: 1.2.3.4, 203.0.113.7 →
 // ip = 203.0.113.7
+// langsung dari 198.51.100.5 → ip =
+// 198.51.100.5 (header diabaikan)
 ```
 
 </div>
 
-**Rekomendasi:** baca `X-Forwarded-For` hanya dari proxy tepercaya, dan ambil IP paling kanan yang bukan proxy-mu. Jangan pakai `c.IP()` mentah sebagai key. Detail di [Middleware](#rate-limit--middleware).
+**Rekomendasi:** tanpa proxy, `c.IP()` tanpa `ProxyHeader` sudah cukup. Di belakang proxy, baca `X-Forwarded-For` hanya dari proxy tepercaya, dan ambil IP paling kanan yang bukan proxy-mu. Jangan pakai `c.IP()` yang membaca `ProxyHeader` sebagai key. Detail di [Middleware](#rate-limit--middleware).
 
 ## Respons saat ditolak dan saat Redis error
 
@@ -1689,7 +1641,7 @@ limiter := redis_rate.NewLimiter(limiterRdb)
 
 **Kegunaan:** menjalankan rate limiter sebelum handler di setiap request, tanpa mengulang kode di setiap handler.
 
-**Input:** `limiter` = `*redis_rate.Limiter`, `name` = nama limit (misalnya `"login"`), `limit` = `redis_rate.Limit`, `next` = handler berikutnya.
+**Input:** `limiter` = `*redis_rate.Limiter`, `name` = nama limit (misalnya `"login"`), `limit` = `redis_rate.Limit`.
 
 <div class="versions">
 
@@ -1770,56 +1722,6 @@ app.Get("/a", handlerA)
 app.Get("/b", handlerB)
 // /a 200, /a 200, /b 200, /b 429,
 // /tidak-ada 429
-```
-
-#### net/http
-
-Bentuk middleware standar `net/http`: fungsi yang membungkus `http.Handler`.
-
-- `r.Context()` dipakai sebagai `ctx` untuk perintah Redis milik limiter.
-- `http.Error` menulis status 429 dengan body teks.
-
-**Pakai kalau:** `net/http`, chi, atau router lain yang memakai `http.Handler`.
-
-**Hati-hati:** di belakang proxy, ganti IP dari `RemoteAddr` dengan fungsi `clientIP` dari bagian sebelumnya. Diukur dengan `PerMinute(2)`: request ke-3 mendapat `429`, `Retry-After: 30`, dan body `Too Many Requests`.
-
-```go
-func RateLimit(
-	limiter *redis_rate.Limiter,
-	limit redis_rate.Limit,
-	next http.Handler,
-) http.Handler {
-	return http.HandlerFunc(func(
-		w http.ResponseWriter,
-		r *http.Request,
-	) {
-		ip, _, _ := net.SplitHostPort(
-			r.RemoteAddr,
-		)
-		res, err := limiter.Allow(
-			r.Context(),
-			"api:ip:"+ip,
-			limit,
-		)
-		if err == nil && res.Allowed == 0 {
-			w.Header().Set(
-				"Retry-After",
-				strconv.Itoa(int(math.Ceil(
-					res.RetryAfter.Seconds(),
-				))),
-			)
-			http.Error(
-				w,
-				"Too Many Requests",
-				http.StatusTooManyRequests,
-			)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-// PerMinute(2): 200, 200, 429 (Retry-After:
-// 30)
 ```
 
 </div>

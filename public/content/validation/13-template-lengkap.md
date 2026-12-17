@@ -1,12 +1,12 @@
 Bab ini berisi **template siap pakai** untuk validasi input di API. Isinya project kecil yang bisa langsung dijalankan:
 
 - package `validation` yang menyiapkan validator: nama field ikut tag `json`, pesan error dalam **dua bahasa** (Inggris dan Indonesia, fallback Inggris), aturan buatan sendiri, dan alias;
-- helper `BindJSON` yang membaca body JSON, memvalidasinya, lalu langsung membalas error dalam bahasa yang diminta lewat header `Accept-Language`;
+- helper `BindJSON` yang membaca body JSON dan memvalidasinya, plus `ErrorHandler` Fiber yang membalas error dalam bahasa yang diminta lewat header `Accept-Language`;
 - contoh request yang paling sering dipakai: data baru (create), struct di dalam struct (nested), daftar item (slice), dan update sebagian (PATCH).
 
 Kalau kamu cukup memakai satu bahasa dan tag bawaan saja, pakai bab Template Simple yang lebih pendek.
 
-Semua kode di bab ini sudah dijalankan dengan validator v10.30.6. Response yang ditampilkan adalah hasil asli dari `curl` (JSON-nya hanya dirapikan supaya mudah dibaca).
+Semua kode di bab ini sudah dijalankan dengan Fiber v2.52.9 dan validator v10.30.6. Response yang ditampilkan adalah hasil asli dari `curl` (JSON-nya hanya dirapikan supaya mudah dibaca).
 
 ## Struktur folder
 
@@ -14,7 +14,7 @@ Semua kode di bab ini sudah dijalankan dengan validator v10.30.6. Response yang 
 toko-api/
 ├── validation/
 │   ├── validation.go   ← setup validator + bahasa (cukup dibuat sekali)
-│   └── http.go         ← helper BindJSON dan WriteJSON
+│   └── fiber.go        ← BindJSON, ErrorHandler, dan StrictJSON
 ├── go.mod
 └── main.go             ← request struct + handler
 ```
@@ -22,10 +22,11 @@ toko-api/
 ## Setup
 
 ```bash
-go get github.com/go-playground/validator/v10 github.com/go-playground/locales github.com/go-playground/universal-translator
+go get github.com/gofiber/fiber/v2 github.com/go-playground/validator/v10 github.com/go-playground/locales github.com/go-playground/universal-translator
 ```
 
-- `validator`: library validasinya.
+- `fiber`: framework HTTP-nya (Fiber v2).
+- `validator`: library validasinya. Fiber v2 tidak membawa validator sendiri, jadi validasinya kita panggil sendiri.
 - `locales` dan `universal-translator`: dipakai untuk pesan error dalam bahasa Inggris dan Indonesia (lihat bab Pesan Error & Terjemahan).
 
 ## `validation/validation.go`
@@ -221,66 +222,84 @@ Hasil tes:
 | `fr-FR` (tidak didukung) | Inggris (fallback) |
 | `fr-FR,fr;q=0.9,id;q=0.8` | Indonesia (bahasa pertama yang didukung) |
 
-## `validation/http.go`
+## `validation/fiber.go`
 
 ```go
 package validation
 
 import (
+	"bytes"
 	"encoding/json"
-	"net/http"
+	"errors"
+
+	"github.com/go-playground/validator/v10"
+	"github.com/gofiber/fiber/v2"
 )
 
 // BindJSON membaca body JSON ke dst (harus pointer ke struct), lalu memvalidasinya.
-// Kalau gagal, response error langsung dikirim dan hasilnya false.
-func BindJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)) // body maksimal 1 MB
-	dec.DisallowUnknownFields()                                   // tolak field yang tidak dikenal
-	if err := dec.Decode(dst); err != nil {
-		WriteJSON(w, http.StatusBadRequest, map[string]any{
-			"message": "invalid JSON body",
-		})
-		return false
+// Kalau gagal, error-nya dikembalikan dan dibalas oleh ErrorHandler.
+func BindJSON(c *fiber.Ctx, dst any) error {
+	if !c.Is("json") { // Content-Type harus application/json
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
 	}
-
-	if err := V.StructCtx(r.Context(), dst); err != nil {
-		trans := Translator(r.Header.Get("Accept-Language"))
-		errs := Errors(err, trans)
-		if errs == nil { // bukan salah user, tapi bug di kode kita
-			WriteJSON(w, http.StatusInternalServerError, map[string]any{
-				"message": "internal server error",
-			})
-			return false
-		}
-		WriteJSON(w, http.StatusUnprocessableEntity, map[string]any{
-			"message": "validation failed",
-			"errors":  errs,
-		})
-		return false
+	if err := c.BodyParser(dst); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
 	}
-	return true
+	return V.StructCtx(c.UserContext(), dst)
 }
 
-// WriteJSON mengirim data sebagai JSON dengan status code tertentu.
-func WriteJSON(w http.ResponseWriter, status int, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(data)
+// ErrorHandler mengubah setiap error dari handler menjadi response JSON.
+func ErrorHandler(c *fiber.Ctx, err error) error {
+	var verrs validator.ValidationErrors
+	if errors.As(err, &verrs) { // isi request tidak lolos validasi
+		trans := Translator(c.Get(fiber.HeaderAcceptLanguage))
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
+			"message": "validation failed",
+			"errors":  Errors(err, trans),
+		})
+	}
+
+	var fe *fiber.Error
+	if errors.As(err, &fe) { // 400 dari BindJSON, 404, 413, dll.
+		return c.Status(fe.Code).JSON(fiber.Map{"message": fe.Message})
+	}
+
+	// bukan salah user, tapi bug di kode kita
+	return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+		"message": "internal server error",
+	})
+}
+
+// StrictJSON seperti json.Unmarshal, tapi menolak field yang tidak ada di struct.
+func StrictJSON(data []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
 }
 ```
 
-`BindJSON` membalas dengan tiga kemungkinan status code:
+Isi file ini:
+
+- **`BindJSON`** dipanggil di setiap handler. Pertama dicek header `Content-Type` dengan `c.Is("json")`, supaya hanya body JSON yang diterima. Lalu `c.BodyParser` membaca body ke `dst`. Semua error dari dua langkah ini diubah menjadi `fiber.NewError(400, ...)`. Terakhir `V.StructCtx` memvalidasi isinya. Error validasi dikembalikan apa adanya.
+- **`ErrorHandler`** dipasang sekali di `fiber.Config`. Handler Fiber mengembalikan `error`, dan semua error yang di-`return` dikirim ke fungsi ini. `errors.As` menentukan jenisnya: `validator.ValidationErrors` menjadi 422 dengan pesan dalam bahasa dari header `Accept-Language`, `*fiber.Error` memakai kode dan pesannya sendiri, sisanya 500.
+- **`StrictJSON`** dipasang di `fiber.Config{JSONDecoder}`. `BodyParser` memakai fungsi ini untuk membaca JSON. Bedanya dengan `json.Unmarshal` (bawaan Fiber): field yang tidak dikenal ditolak.
+
+Batas ukuran body tidak perlu ditulis di sini. Fiber sudah membatasinya lewat `fiber.Config{BodyLimit}`, dan body yang terlalu besar ditolak **sebelum** handler jalan.
+
+Kemungkinan status code yang dibalas:
 
 | Keadaan | Status | Artinya |
 | --- | --- | --- |
-| JSON rusak, ada field yang tidak dikenal, atau body lebih dari 1 MB | **400** Bad Request | bentuk request-nya salah |
+| JSON rusak, body kosong, ada field yang tidak dikenal, atau `Content-Type` bukan `application/json` | **400** Bad Request | bentuk request-nya salah |
+| body lebih dari 1 MB | **413** Request Entity Too Large | ditolak Fiber lewat `BodyLimit` |
 | JSON benar tapi isinya tidak lolos validasi | **422** Unprocessable Entity | isinya salah, daftar error ada di `errors` |
 | error yang bukan error validasi | **500** Internal Server Error | bug di kode kita, misalnya `dst` pointer ke map, bukan ke struct |
 
 Hal yang perlu diketahui:
 
-- Kalau hasilnya `false`, response sudah dikirim. Handler cukup `return`.
+- Kalau `BindJSON` mengembalikan error, handler cukup `return err`. Response-nya dibuat oleh `ErrorHandler`.
 - **Hanya pesan per field (`errors`) yang mengikuti bahasa.** `message` di level atas selalu bahasa Inggris (`validation failed`), karena biasanya hanya dibaca developer. Yang ditampilkan ke user adalah isi `errors`.
+- Route yang tidak ada (404) dan method yang salah (405) juga lewat `ErrorHandler`, jadi ikut berbentuk JSON, misalnya `{"message":"Cannot GET /nope"}`.
 
 ## `main.go`
 
@@ -289,7 +308,8 @@ package main
 
 import (
 	"log"
-	"net/http"
+
+	"github.com/gofiber/fiber/v2"
 
 	"toko-api/validation"
 )
@@ -326,50 +346,60 @@ type UpdateProfileRequest struct {
 
 // ---------- handler ----------
 
-func register(w http.ResponseWriter, r *http.Request) {
+func register(c *fiber.Ctx) error {
 	var req RegisterRequest
-	if !validation.BindJSON(w, r, &req) {
-		return
+	if err := validation.BindJSON(c, &req); err != nil {
+		return err
 	}
-	validation.WriteJSON(w, http.StatusCreated, map[string]any{"message": "user created", "username": req.Username})
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"message": "user created", "username": req.Username})
 }
 
-func createOrder(w http.ResponseWriter, r *http.Request) {
+func createOrder(c *fiber.Ctx) error {
 	var req CreateOrderRequest
-	if !validation.BindJSON(w, r, &req) {
-		return
+	if err := validation.BindJSON(c, &req); err != nil {
+		return err
 	}
-	validation.WriteJSON(w, http.StatusCreated, map[string]any{"message": "order created", "items": len(req.Items)})
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"message": "order created", "items": len(req.Items)})
 }
 
-func updateProfile(w http.ResponseWriter, r *http.Request) {
+func updateProfile(c *fiber.Ctx) error {
 	var req UpdateProfileRequest
-	if !validation.BindJSON(w, r, &req) {
-		return
+	if err := validation.BindJSON(c, &req); err != nil {
+		return err
 	}
-	validation.WriteJSON(w, http.StatusOK, map[string]any{"message": "profile updated"})
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{"message": "profile updated"})
 }
 
 func main() {
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /register", register)
-	mux.HandleFunc("POST /orders", createOrder)
-	mux.HandleFunc("PATCH /profile", updateProfile)
+	app := fiber.New(fiber.Config{
+		ErrorHandler: validation.ErrorHandler, // semua error dibalas sebagai JSON
+		JSONDecoder:  validation.StrictJSON,   // tolak field yang tidak dikenal
+		BodyLimit:    1 << 20,                 // body maksimal 1 MB
+	})
 
-	log.Println("listening on :8080")
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	app.Post("/register", register)
+	app.Post("/orders", createOrder)
+	app.Patch("/profile", updateProfile)
+
+	log.Fatal(app.Listen(":8080"))
 }
 ```
 
-Setiap handler polanya sama, cuma tiga baris:
+Setiap handler polanya sama, cuma empat baris:
 
 ```go
 var req RegisterRequest
-if !validation.BindJSON(w, r, &req) {
-	return
+if err := validation.BindJSON(c, &req); err != nil {
+	return err // ErrorHandler yang membalas 400 atau 422
 }
 // di sini req sudah pasti valid
 ```
+
+Tiga pengaturan di `fiber.Config` berlaku untuk seluruh aplikasi, jadi cukup ditulis sekali di `main`:
+
+- `ErrorHandler`: mengubah error dari handler menjadi JSON (400, 413, 422, 500).
+- `JSONDecoder`: fungsi yang dipakai `BodyParser` untuk membaca JSON. `StrictJSON` menolak field yang tidak dikenal.
+- `BodyLimit`: ukuran body maksimal. Kalau tidak diisi, bawaannya `fiber.DefaultBodyLimit` (4 MB).
 
 Arti tag di setiap request:
 
@@ -386,12 +416,12 @@ Arti tag di setiap request:
 go run .
 ```
 
-Lalu buka terminal lain dan kirim request dengan `curl`.
+Lalu buka terminal lain dan kirim request dengan `curl`. Setiap request menyertakan `-H 'Content-Type: application/json'`. Tanpa header itu, `curl -d` mengirim `Content-Type` form, dan `BindJSON` membalas 400.
 
 **Register berhasil:**
 
 ```bash
-curl -X POST localhost:8080/register -d '{"username":"jason_t","email":"jason@mail.com","password":"rahasia123","address":{"city":"Jakarta","zip_code":"12345"}}'
+curl -X POST localhost:8080/register -H 'Content-Type: application/json' -d '{"username":"jason_t","email":"jason@mail.com","password":"rahasia123","address":{"city":"Jakarta","zip_code":"12345"}}'
 ```
 
 ```json
@@ -406,7 +436,7 @@ Status `201`.
 **Register dengan banyak data salah, minta bahasa Indonesia:**
 
 ```bash
-curl -X POST localhost:8080/register -H 'Accept-Language: id' -d '{"username":"Jason!","email":"jason@","password":"abc","age":12,"address":{"city":"","zip_code":"12a"}}'
+curl -X POST localhost:8080/register -H 'Content-Type: application/json' -H 'Accept-Language: id' -d '{"username":"Jason!","email":"jason@","password":"abc","age":12,"address":{"city":"","zip_code":"12a"}}'
 ```
 
 ```json
@@ -428,7 +458,7 @@ Status `422`. Semua field yang salah dilaporkan sekaligus, termasuk field nested
 **Data yang sama, tanpa header `Accept-Language`:**
 
 ```bash
-curl -X POST localhost:8080/register -d '{"username":"Jason!","email":"jason@","password":"abc","age":12,"address":{"city":"","zip_code":"12a"}}'
+curl -X POST localhost:8080/register -H 'Content-Type: application/json' -d '{"username":"Jason!","email":"jason@","password":"abc","age":12,"address":{"city":"","zip_code":"12a"}}'
 ```
 
 ```json
@@ -464,7 +494,7 @@ Karena header tidak dikirim, pesan memakai fallback: bahasa Inggris. Hasilnya sa
 
 Status `422`. `password` memakai kalimat dari `addAlias`, bukan pesan teknis. `age` tidak muncul karena memakai `omitempty`.
 
-**JSON rusak** (`{"username":`) atau **field yang tidak dikenal** (`{"username":"jason_t","role":"admin"}`):
+**JSON rusak** (`{"username":`), **field yang tidak dikenal** (`{"username":"jason_t","role":"admin"}`), atau **tanpa header `Content-Type: application/json`**:
 
 ```json
 {
@@ -472,12 +502,22 @@ Status `422`. `password` memakai kalimat dari `addAlias`, bukan pesan teknis. `a
 }
 ```
 
-Status `400`. Field `role` ditolak karena `DisallowUnknownFields`. Ini mencegah orang menyelipkan field seperti `role` atau `is_admin`.
+Status `400`. Field `role` ditolak karena `StrictJSON` (dipasang di `fiber.Config{JSONDecoder}`) memakai `DisallowUnknownFields`. Ini mencegah orang menyelipkan field seperti `role` atau `is_admin`. Request tanpa `Content-Type` JSON ditolak oleh `c.Is("json")` di `BindJSON`, walaupun body-nya JSON yang benar.
+
+**Body lebih dari 1 MB:**
+
+```json
+{
+  "message": "Request Entity Too Large"
+}
+```
+
+Status `413`. Fiber menolaknya lewat `BodyLimit` sebelum handler jalan. Response-nya tetap JSON karena error ini juga lewat `ErrorHandler`.
 
 **Order dengan item yang salah, bahasa Indonesia:**
 
 ```bash
-curl -X POST localhost:8080/orders -H 'Accept-Language: id' -d '{"items":[{"product_id":1,"qty":2},{"product_id":0,"qty":500}]}'
+curl -X POST localhost:8080/orders -H 'Content-Type: application/json' -H 'Accept-Language: id' -d '{"items":[{"product_id":1,"qty":2},{"product_id":0,"qty":500}]}'
 ```
 
 ```json
@@ -503,7 +543,7 @@ Status `422`. Error menyebut item ke berapa yang salah: `items[1]` adalah item k
 **PATCH dengan isi yang salah, bahasa Indonesia:**
 
 ```bash
-curl -X PATCH localhost:8080/profile -H 'Accept-Language: id' -d '{"bio":"hi","website":"bukan-url"}'
+curl -X PATCH localhost:8080/profile -H 'Content-Type: application/json' -H 'Accept-Language: id' -d '{"bio":"hi","website":"bukan-url"}'
 ```
 
 ```json
@@ -576,7 +616,8 @@ Cek dulu apakah folder `translations/<bahasa>` ada di validator. Tidak semua bah
 
 ## Jebakan
 
-- **Selalu kirim pointer: `BindJSON(w, r, &req)`.** Kalau lupa `&`, hasilnya **selalu** 400 `invalid JSON body`, walaupun JSON-nya benar. Jadi bug di kode kita kelihatan seperti salah user. Sudah dites.
+- **Selalu kirim pointer: `BindJSON(c, &req)`.** Kalau lupa `&`, hasilnya **selalu** 400 `invalid JSON body`, walaupun JSON-nya benar. Jadi bug di kode kita kelihatan seperti salah user. Sudah dites.
+- **Pasang `ErrorHandler` di `fiber.Config`.** Tanpa itu, error dari `BindJSON` dibalas ErrorHandler bawaan Fiber: error validasi menjadi 500 dengan pesan teknis dalam teks biasa (sudah dites). Penjelasannya ada di bab Integrasi ke Framework Web.
 - **Setiap alias butuh pesan.** Karena itu template ini memakai `addAlias`, bukan `RegisterAlias` langsung.
 - **Pesan harus didaftarkan untuk setiap bahasa.** `addMessage` sudah melakukannya. Kalau kamu memanggil `V.RegisterTranslation` sendiri hanya untuk satu translator, bahasa lainnya akan menampilkan pesan teknis.
 - **Nilai `q` tidak dihitung.** `Translator` memakai urutan bahasa di header, bukan angka `q`. Browser selalu menulis bahasa yang paling diinginkan di depan, jadi ini aman untuk pemakaian biasa.
@@ -584,4 +625,3 @@ Cek dulu apakah folder `translations/<bahasa>` ada di validator. Tidak semua bah
 - **Pesan berhenti di aturan pertama yang gagal per field.** `zip_code: "12a"` hanya mendapat error `numeric`, tidak sekaligus `len`.
 - **Jangan buat validator baru di setiap request.** Validator menyimpan cache struct, jadi `validation.V` dibuat sekali di `init()` dan dipakai bersama. Begitu juga translator-nya.
 - **Validasi format bukan validasi bisnis.** Validator hanya mengecek bentuk data. Hal seperti "email sudah terdaftar" atau "stok cukup" dicek di service, karena butuh database.
-- **Pakai Gin?** Gin punya validator sendiri dan memakai tag `binding`. Cara memasang pengaturan template ini ke Gin ada di bab Integrasi HTTP, Gin, Echo & Fiber.

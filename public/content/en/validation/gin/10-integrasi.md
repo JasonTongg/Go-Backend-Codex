@@ -1,6 +1,6 @@
-This chapter shows how to plug the validator into a real application, both with Go's built-in `net/http` and with the Gin, Echo, and Fiber frameworks.
+This chapter shows how to plug the validator into a Gin application: a shared setup package, a handler with `ShouldBindJSON`, telling broken JSON apart from failed validation, using `validation.V` in Gin, the query string, path parameters, and cleaning up input.
 
-The pattern is the same in every framework:
+**What it is for:** every endpoint that takes input from a client, for example sign-up, login, checkout, or a filtered product list. They all use the same pattern:
 
 ```text
 read the JSON body → validate → failed? reply with the list of errors per field
@@ -8,6 +8,8 @@ read the JSON body → validate → failed? reply with the list of errors per fi
 ```
 
 ## Put the setup in one package
+
+**What it is for:** an application with many handlers that must all use the same rules, field names, and error messages.
 
 All the validator settings (JSON names, your own rules, aliases, translations) should live in **one place**. That way every handler uses the same validator, and the validator is created only once (see the Introduction & Setup chapter).
 
@@ -127,61 +129,11 @@ fmt.Println(validation.Errors(err))
 map[email:email harus berupa alamat email yang valid password:password wajib diisi, 8-72 karakter username:username hanya boleh huruf kecil, angka, dan _ (3-20 karakter)]
 ```
 
-## net/http (built into Go)
+## Gin handler: the `binding` tag and `ShouldBindJSON`
 
-```go
-type CreateUserRequest struct {
-	Name     string `json:"name" validate:"required,max=100"`
-	Email    string `json:"email" validate:"required,email"`
-	Password string `json:"password" validate:"password"`
-}
+**What it is for:** endpoints that take a JSON body, for example `POST /login` or `POST /users`.
 
-func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
-	var req CreateUserRequest
-
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid body"})
-		return
-	}
-
-	if err := validation.V.StructCtx(r.Context(), req); err != nil {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
-			"message": "validation failed",
-			"errors":  validation.Errors(err),
-		})
-		return
-	}
-
-	// continue to the service
-}
-```
-
-The steps in this handler:
-
-1. **Read the JSON body** into the `req` struct. Two extra safeguards:
-   - `http.MaxBytesReader(w, r.Body, 1<<20)` limits the body to at most 1 MB (`1<<20` = 1,048,576 bytes), so the server is not flooded by a huge body.
-   - `dec.DisallowUnknownFields()` rejects JSON that contains fields not in the struct.
-2. If the JSON is broken, reply with **400**.
-3. **Validate** with `StructCtx`. If it fails, reply with **422** and the list of errors from `validation.Errors`.
-4. If it passes, continue to the service.
-
-To avoid rewriting steps 1 and 3 in every handler, you can wrap them in a generic helper. `[T any]` means this function works for any request struct:
-
-```go
-func DecodeAndValidate[T any](r *http.Request) (T, error) {
-	var v T
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
-		return v, err
-	}
-	return v, validation.V.StructCtx(r.Context(), v)
-}
-```
-
-## Gin
-
-Gin already uses validator v10 inside. There are two differences from the previous section:
+Gin already uses validator v10 inside. There are two things to know from the start:
 
 - The tag name is **`binding`**, not `validate`.
 - `c.ShouldBindJSON(&req)` reads the JSON body **and** validates it right away. There is no separate `validate.Struct` step.
@@ -212,7 +164,7 @@ Things to know:
 
 - **Use `ShouldBind...`, not `Bind...`.** `ShouldBindJSON` returns an error and you decide the reply. `BindJSON` (without "Should") calls `c.AbortWithError(400, err)` right away, so the 400 status is locked in. If you call `c.JSON(422, ...)` after that, the status stays 400 and Gin prints `[WARNING] Headers were already written. Wanted to override status code 400 with 422`.
 - **The error from `ShouldBindJSON` can be one of two things:** an error because the JSON is broken (for example `unexpected EOF`, or `EOF` for an empty body), **or** `validator.ValidationErrors` because validation failed. `errors.As` tells them apart: reply 400 to the first and 422 to the second (see the Error Handling chapter).
-- **Gin does not reject unknown fields.** `{"email":"jo@mail.com","password":"rahasia123","role":"admin"}` still passes. To reject them like `DisallowUnknownFields` in `net/http`, set `binding.EnableDecoderDisallowUnknownFields = true` once in `main`. The setting applies to every `ShouldBindJSON`.
+- **Gin does not reject unknown fields.** `{"email":"jo@mail.com","password":"rahasia123","role":"admin"}` still passes. To reject them, set `binding.EnableDecoderDisallowUnknownFields = true` once in `main`. The setting applies to every `ShouldBindJSON`.
 - **Gin does not limit the body size.** If you need it, set `c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)` before `ShouldBindJSON`. A body that is too large becomes a normal JSON error (400).
 
 ### Gin's validator is not `validation.V`
@@ -295,7 +247,7 @@ func main() {
 }
 ```
 
-Now request structs use the `validate` tag, the same as with `net/http`:
+Now request structs use the `validate` tag:
 
 ```go
 type CreateUserRequest struct {
@@ -339,56 +291,13 @@ With `{"name":"","email":"jo@","password":"abc"}` the result is 422:
 
 The field names follow the `json` tag, the `password` rule is known, and the messages are in Indonesian.
 
-**Gotcha:** once `binding.Validator` is replaced, `binding:"..."` tags are **ignored**. The `LoginRequest` struct at the start of this section would let `{"email":"jo@","password":"abc"}` through with no error. So change every `binding` tag to `validate`.
-
-## Echo
-
-Echo does not ship its own validator. You plug one in through the `echo.Validator` interface, which just means creating a struct with a `Validate` method:
-
-```go
-type EchoValidator struct{ v *validator.Validate }
-
-func (ev *EchoValidator) Validate(i interface{}) error {
-	return ev.v.Struct(i)
-}
-
-e := echo.New()
-e.Validator = &EchoValidator{v: validation.V}
-
-func Create(c echo.Context) error {
-	var req CreateUserRequest
-	if err := c.Bind(&req); err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "invalid body")
-	}
-	if err := c.Validate(&req); err != nil {
-		return c.JSON(http.StatusUnprocessableEntity, map[string]any{"errors": validation.Errors(err)})
-	}
-	return c.NoContent(http.StatusCreated)
-}
-```
-
-Once it is set on `e.Validator`, you can call `c.Validate(&req)` in any handler.
-
-## Fiber
-
-Same as `net/http`: read the body first (`BodyParser`), then call the validator yourself.
-
-```go
-func Create(c *fiber.Ctx) error {
-	var req CreateUserRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "invalid body"})
-	}
-	if err := validation.V.Struct(req); err != nil {
-		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"errors": validation.Errors(err)})
-	}
-	return c.SendStatus(fiber.StatusCreated)
-}
-```
+**Gotcha:** once `binding.Validator` is replaced, `binding:"..."` tags are **ignored**. The `LoginRequest` struct in the Gin handler section would let `{"email":"jo@","password":"abc"}` through with no error. So change every `binding` tag to `validate`.
 
 ## Validating the query string and path parameters
 
-Data from the URL (for example `/products?page=2&sort=name`) can also be read into a struct with `c.ShouldBindQuery`. Two tags work together:
+**What it is for:** list pages with filters, sorting, and paging (`/products?page=2&sort=name`), or detail endpoints such as `/users/:id`.
+
+Data from the URL can also be read into a struct with `c.ShouldBindQuery`. Two tags work together:
 
 - the `form` tag: sets **which URL parameter** is read into that field
 - the `validate` tag (because `GinValidator` is plugged in; without it the tag is `binding`): the **rules** for that field
@@ -445,6 +354,8 @@ func GetUser(c *gin.Context) {
 
 ## Clean up input before validating
 
+**What it is for:** an email typed with stray spaces or capital letters by accident, a name with extra spaces, a voucher code that must be uppercase.
+
 The validator only **checks**, it does not change data. For example, `"  budi@example.com "` (with spaces at the front and back) fails the `email` rule because of the spaces. So clean it up before validating:
 
 ```go
@@ -487,6 +398,8 @@ Now `{"name":"  Budi ","email":"  Budi@Example.com "}` passes validation, and `r
 - Structs without a `Normalize` method are validated as usual.
 
 ## Keep request structs separate from database models
+
+**What it is for:** create and update endpoints for the same data, for example `POST /users` and `PATCH /users/:id`.
 
 ```go
 type CreateUserRequest struct { /* json + validate tags */ }

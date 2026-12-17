@@ -607,4 +607,4 @@ Cek dulu apakah folder `translations/<bahasa>` ada di validator. Tidak semua bah
 - **Jangan buat validator baru di setiap request.** Validator menyimpan cache struct, jadi `validation.V` dibuat sekali di `init()` dan dipakai bersama. Begitu juga translator-nya.
 - **Validasi format bukan validasi bisnis.** Validator hanya mengecek bentuk data. Hal seperti "email sudah terdaftar" atau "stok cukup" dicek di service, karena butuh database.
 - **Tag `binding` diabaikan.** Setelah `SetupGin`, Gin hanya membaca tag `validate`. Struct yang disalin dari dokumentasi Gin dengan `binding:"required"` akan lolos tanpa dicek (sudah dites). Ganti tag-nya jadi `validate`.
-- **Panggil `SetupGin` sebelum request pertama.** Taruh di awal `main`, sebelum route dibuat. Penjelasan lengkap soal validator Gin ada di bab Integrasi HTTP, Gin, Echo & Fiber.
+- **Panggil `SetupGin` sebelum request pertama.** Taruh di awal `main`, sebelum route dibuat. Penjelasan lengkap soal validator Gin ada di bab Integrasi ke Framework Web.

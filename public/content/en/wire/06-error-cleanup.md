@@ -7,6 +7,8 @@ Wire can handle both, as long as the provider uses the right return shape.
 
 ## Providers that return an error
 
+**What it is for:** providers that can fail while the app starts, such as opening a database connection (wrong password, host down), reading a config file, or loading a JWT key from a file.
+
 A provider that can fail just returns an `error` as its second value, like any normal Go function:
 
 ```go
@@ -25,37 +27,52 @@ func NewDB(cfg DatabaseConfig) (*sql.DB, error) {
 **Important rule:** if **even one** provider returns an error, **the injector must also return an error**. The logic: if an ingredient can fail to be made, then the finished product can fail to be made too.
 
 ```go
-func InitializeServer(cfg *Config) (*http.Server, error) {
-	wire.Build(NewDB, NewUserRepository, NewUserService, NewServer)
+func InitializeServer(dbCfg DatabaseConfig) (*fiber.App, error) {
+	wire.Build(NewDB, NewUserRepository, NewUserService, NewUserController, NewRouter)
 	return nil, nil
+}
+```
+
+- `dbCfg` is the database config that was read earlier (for example through Viper). Every injector parameter automatically becomes an ingredient for providers that need that type, so `NewDB` receives `dbCfg`.
+- The final product is the `*fiber.App` from `NewRouter`. In Fiber, `*fiber.App` is both the router and the server, so there is no need for a `NewServer` provider:
+
+```go
+func NewRouter(user *UserController) *fiber.App {
+	app := fiber.New()
+	app.Get("/users", user.FindAll)
+	return app
 }
 ```
 
 Wire automatically writes an `if err != nil` check after every provider that can fail:
 
 ```go
-func InitializeServer(cfg *Config) (*http.Server, error) {
-	db, err := NewDB(cfg.Database)
+func InitializeServer(dbCfg DatabaseConfig) (*fiber.App, error) {
+	db, err := NewDB(dbCfg)
 	if err != nil {
 		return nil, err
 	}
 	userRepository := NewUserRepository(db)
-	// ...
-	return server, nil
+	userService := NewUserService(userRepository)
+	userController := NewUserController(userService)
+	app := NewRouter(userController)
+	return app, nil
 }
 ```
 
 If you forget to give the injector an `error` return, Wire rejects it:
 
 ```text
-inject InitializeServer: provider for *sql.DB returns error but injection not allowed to fail
+inject InitializeServer: provider for *database/sql.DB returns error but injection not allowed to fail
 ```
 
-Meaning: "the `*sql.DB` provider can fail, but the injector isn't allowed to fail". The fix: add `error` to the injector's return.
+Meaning: "the `*sql.DB` provider can fail, but the injector isn't allowed to fail" (Wire writes the full type with its package path, `*database/sql.DB`). The fix: add `error` to the injector's return.
 
 **What about `panic`?** If a provider panics on failure (for example through a `PanicIfError(err)` helper), the injector indeed doesn't need to return an error. But the app will crash with a messy message. For new code, return the error instead.
 
 ## Cleanup function
+
+**What it is for:** closing the database connection, the Redis connection, log files, or a message queue consumer when the app stops, without having to remember each one in `main`.
 
 A **cleanup function** is a "tidy up" function that closes a resource. A provider that opens a resource can return this function as an extra value. It's like borrowing something and being handed a note on how to return it.
 
@@ -85,7 +102,7 @@ func NewRedis(cfg RedisConfig) (*redis.Client, func()) {
 The injector also returns a `func()`. This function combines every cleanup from every provider:
 
 ```go
-func InitializeApp(cfg *Config) (*App, func(), error) {
+func InitializeApp(dbCfg DatabaseConfig, redisCfg RedisConfig) (*App, func(), error) {
 	wire.Build(NewDB, NewRedis, NewUserRepository, NewApp)
 	return nil, nil, nil
 }
@@ -95,7 +112,7 @@ In `main`, call that cleanup with `defer`, so it runs automatically when `main` 
 
 ```go
 func main() {
-	app, cleanup, err := InitializeApp(cfg)
+	app, cleanup, err := InitializeApp(dbCfg, redisCfg)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -110,18 +127,18 @@ Cleanup rules:
 - **Its shape must be `func()`**: no parameters and no return.
 - **The order is the reverse of creation.** What was created last is closed first. Wire guarantees a provider's cleanup runs **before** the cleanup of its dependencies. Example: the repository is created after the DB, so the repository is tidied up first, then the DB is closed. That makes sense, because the repository still uses the DB.
 - **If a provider fails partway through**, Wire automatically calls the cleanup of every provider that **already** succeeded, then returns the error. So no resources leak.
-- **If any provider has a cleanup, the injector must return `func()`.** Otherwise Wire rejects it with the error `provider for *sql.DB returns cleanup but injection does not return cleanup function`.
+- **If any provider has a cleanup, the injector must return `func()`.** Otherwise Wire rejects it with the error `provider for *database/sql.DB returns cleanup but injection does not return cleanup function` (one line for every provider with a cleanup, so `NewRedis` is listed too).
 
 A snippet of the code Wire generates. Note the `if err != nil` block after `NewApp`: if `NewApp` fails, Redis (`cleanup2`) and the DB (`cleanup`) are closed before the error is returned:
 
 ```go
-func InitializeApp(cfg *Config) (*App, func(), error) {
-	db, cleanup, err := NewDB(cfg.Database)
+func InitializeApp(dbCfg DatabaseConfig, redisCfg RedisConfig) (*App, func(), error) {
+	db, cleanup, err := NewDB(dbCfg)
 	if err != nil {
 		return nil, nil, err
 	}
-	client, cleanup2 := NewRedis(cfg.Redis)
 	userRepository := NewUserRepository(db)
+	client, cleanup2 := NewRedis(redisCfg)
 	app, err := NewApp(userRepository, client)
 	if err != nil {
 		cleanup2()
@@ -136,6 +153,8 @@ func InitializeApp(cfg *Config) (*App, func(), error) {
 ```
 
 ## Allowed injector shapes
+
+**What it is for:** picking the right injector return, such as a small injector for tests (`T`) or the app's main injector that opens a database (`(T, func(), error)`).
 
 Pick the injector's return shape based on the providers it uses:
 
@@ -162,7 +181,7 @@ func InitializeRedis(cfg RedisConfig) (*redis.Client, func()) {
 }
 
 // (T, func(), error): NewDB can fail; NewDB and NewRedis have cleanups
-func InitializeApp(cfg *Config) (*App, func(), error) {
+func InitializeApp(dbCfg DatabaseConfig, redisCfg RedisConfig) (*App, func(), error) {
 	wire.Build(NewDB, NewRedis, NewUserRepository, NewApp)
 	return nil, nil, nil
 }
@@ -170,18 +189,22 @@ func InitializeApp(cfg *Config) (*App, func(), error) {
 
 ## Clean shutdown for an HTTP server
 
-**Graceful shutdown** means turning the server off politely: stop accepting new requests, wait for the requests in progress to finish, then stop. Wire's cleanup pairs well with this:
+**What it is for:** redeploying or restarting in Kubernetes without cutting off requests in progress, such as a checkout or payment being processed.
+
+**Graceful shutdown** means turning the server off politely: stop accepting new requests, wait for the requests in progress to finish, then stop. Wire's cleanup pairs well with this.
+
+Here the `InitializeServer` injector uses the `NewDB` version with a cleanup, so its return is `(*fiber.App, func(), error)`. Each part is explained below the code.
 
 ```go
 func main() {
-	srv, cleanup, err := InitializeServer(cfg)
+	app, cleanup, err := InitializeServer(dbCfg)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer cleanup()
 
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := app.Listen(":8080"); err != nil {
 			log.Fatal(err)
 		}
 	}()
@@ -192,31 +215,55 @@ func main() {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = srv.Shutdown(shutdownCtx) // wait for in-flight requests to finish, then cleanup closes the DB
+	_ = app.ShutdownWithContext(shutdownCtx) // wait for in-flight requests to finish, then cleanup closes the DB
 }
 ```
+
+- `app.Listen` keeps running while the server is alive, so it runs in a goroutine so that `main` can go on to wait for the signal.
+- `app.ShutdownWithContext` closes the listener (new requests are refused), then waits for the requests in progress to finish, at most until `shutdownCtx` runs out (10 seconds).
+- After shutdown, `app.Listen` returns `nil`, so checking `err != nil` is enough.
+
+Test result: a request that takes 2 seconds was running when Ctrl+C was pressed. That request still finished with status `200`, `ShutdownWithContext` returned only after it, and then `defer cleanup()` ran. A new request after shutdown was refused (`connection refused`).
 
 The flow:
 
 ```text
 server running → user presses Ctrl+C (or Kubernetes sends SIGTERM)
-→ srv.Shutdown: wait for running requests to finish (at most 10 seconds)
-→ main ends → defer cleanup() closes Redis and the DB
+→ app.ShutdownWithContext: wait for running requests to finish (at most 10 seconds)
+→ main ends → defer cleanup() closes the DB
 ```
 
 This order matters: the DB is closed only **after** all requests finish, so no request suddenly fails because its connection disappeared.
 
 ## Context as a parameter
 
+**What it is for:** pinging the database with a time limit while the app starts, so the app does not hang when the database does not answer.
+
 A `context.Context` can be passed as an injector parameter. Providers that need a context (for example, to ping the database with a time limit) receive it, just like any other injector parameter:
 
 ```go
 func NewDB(ctx context.Context, cfg DatabaseConfig) (*sql.DB, func(), error) {
-	// ... db.PingContext(ctx)
+	db, err := sql.Open("mysql", cfg.DSN)
+	if err != nil {
+		return nil, nil, err
+	}
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := db.PingContext(pingCtx); err != nil {
+		_ = db.Close()
+		return nil, nil, fmt.Errorf("ping database: %w", err)
+	}
+	return db, func() { _ = db.Close() }, nil
 }
 
-func InitializeApp(ctx context.Context, cfg *Config) (*App, func(), error) {
-	wire.Build(NewDB, NewApp)
+func InitializeApp(ctx context.Context, dbCfg DatabaseConfig, redisCfg RedisConfig) (*App, func(), error) {
+	wire.Build(NewDB, NewRedis, NewUserRepository, NewApp)
 	return nil, nil, nil
 }
+```
+
+In `wire_gen.go`, `ctx` is passed through as is:
+
+```go
+db, cleanup, err := NewDB(ctx, dbCfg)
 ```

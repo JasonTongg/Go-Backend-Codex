@@ -1424,7 +1424,7 @@ Handler mengambil claims yang dititipkan middleware lewat `c.Set`, dengan `c.Get
 
 - Versi `, ok` mengembalikan `nil, false` kalau middleware tidak terpasang.
 - Versi tanpa `, ok` **panic** di route tanpa middleware. `v.(*Claims)`: `interface conversion: interface {} is nil, not *main.Claims`. `c.MustGet("claims")`: `key claims does not exist`.
-- Beda dengan Fiber, panic ini tidak menghentikan server. Dengan `gin.New()` tanpa Recovery, `net/http` menangkap panic dan menutup koneksi: client tidak dapat respons (`EOF`), route lain tetap jalan. Dengan `gin.Default()` (sudah berisi `gin.Recovery()`): `500` dengan body kosong.
+- Panic ini tidak menghentikan server. Dengan `gin.New()` tanpa Recovery, `net/http` menangkap panic dan menutup koneksi: client tidak dapat respons (`EOF`), route lain tetap jalan. Dengan `gin.Default()` (sudah berisi `gin.Recovery()`): `500` dengan body kosong.
 
 **Pakai kalau:** setiap handler yang butuh ID user atau role.
 

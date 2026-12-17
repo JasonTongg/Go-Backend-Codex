@@ -605,4 +605,4 @@ First check that a `translations/<language>` folder exists in the validator. Not
 - **Don't create a new validator on every request.** The validator caches struct information, so `validation.V` is created once in `init()` and shared. The same goes for the translators.
 - **Format validation is not business validation.** The validator only checks the shape of the data. Things like "email already registered" or "enough stock" are checked in the service, because they need the database.
 - **`binding` tags are ignored.** After `SetupGin`, Gin only reads the `validate` tag. A struct copied from the Gin docs with `binding:"required"` passes without being checked (tested). Change the tag to `validate`.
-- **Call `SetupGin` before the first request.** Put it at the start of `main`, before creating the routes. The full explanation of Gin's validator is in the Integrating with net/http, Gin, Echo & Fiber chapter.
+- **Call `SetupGin` before the first request.** Put it at the start of `main`, before creating the routes. The full explanation of Gin's validator is in the Web Framework Integration chapter.

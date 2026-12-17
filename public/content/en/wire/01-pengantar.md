@@ -2,7 +2,7 @@ Wire (`github.com/google/wire`) is a tool for **dependency injection** (DI) in G
 
 If "dependency injection" is a new term, don't worry. The section below explains it from scratch.
 
-**Used for:** assembling an application with many layers (config → database → repository → service → controller → router → server) without writing that assembly code by hand.
+**Used for:** assembling an application with many layers (config → database → repository → service → controller → router `*fiber.App`) without writing that assembly code by hand.
 
 > **Project status:** Google has marked the `google/wire` repository as *no longer maintained*. The tool still works (the last version is v0.7.0) and is still widely used. Wire's output is plain Go code, so the application does not need Wire while it runs. If you stop using Wire one day, you just maintain `wire_gen.go` by hand like normal code.
 
@@ -47,10 +47,11 @@ func main() {
 	orderController := controller.NewOrderController(orderService)
 
 	router := app.NewRouter(userController, orderController)
-	server := app.NewServer(cfg, router)
-	server.ListenAndServe()
+	log.Fatal(router.Listen(cfg.Addr))
 }
 ```
+
+`app.NewRouter` registers every route and returns a `*fiber.App`. In Fiber, `*fiber.App` is both the router and the server, so it is started directly with `Listen`.
 
 Look at the order. `db` must be created before `userRepo`, `userRepo` before `userService`, and so on. It is like building with Lego: the bottom pieces go on first.
 
@@ -68,7 +69,7 @@ These four terms will keep coming up in the next chapters:
 | Term | Meaning (simple version) | Example |
 | --- | --- | --- |
 | **Provider** | a plain function that **makes one thing**. Its parameters are the things it needs (dependencies), its return is the thing it makes. Think of a "small factory". | `func NewUserService(repo UserRepository) *UserService` makes a `*UserService`, needs a `UserRepository` |
-| **Injector** | a function that produces the **finished product** (for example the server). You only write the function's "header" and the list of providers with `wire.Build(...)`. The function's **body** is written by Wire. | `func InitializeServer() *http.Server` |
+| **Injector** | a function that produces the **finished product** (for example the server). You only write the function's "header" and the list of providers with `wire.Build(...)`. The function's **body** is written by Wire. | `func InitializeServer() *fiber.App` |
 | **Provider set** | a **group of providers** bundled with `wire.NewSet(...)` so they can be reused. Think of one box holding several factories. | one set for all the user-related providers |
 | **Binding** | an **extra rule** for Wire, for example "if something needs interface `X`, give it `*Y`" (`wire.Bind`). | "whoever needs `UserRepository` gets `*UserRepositoryImpl`" |
 

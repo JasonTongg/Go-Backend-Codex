@@ -1,6 +1,6 @@
 **Validation** means checking user data **before** using it. For example: the name must not be empty, the email must look like an email, the age must be at least 17. If the data is wrong, it is rejected right away, so the code after it (saving to the database, etc.) does not have to worry about strange data.
 
-In Go, the most popular library for this is `github.com/go-playground/validator/v10`. The Gin framework even uses it internally.
+In Go, the most popular library for this is `github.com/go-playground/validator/v10`. Fiber v2 does not ship a validator, so this library is installed separately and called from your handlers (an example is at the end of this chapter).
 
 ## Setup
 
@@ -120,14 +120,14 @@ One validator is also safe to use from many requests at once, so you never need 
 
 ```go
 // WRONG: a new validator on every request
-func handler(w http.ResponseWriter, r *http.Request) {
+func wrongHandler(c *fiber.Ctx) error {
 	v := validator.New()
-	v.Struct(req)
+	return v.Struct(req)
 }
 
 // RIGHT: reuse the same variable
-func handler(w http.ResponseWriter, r *http.Request) {
-	validate.Struct(req)
+func rightHandler(c *fiber.Ctx) error {
+	return validate.Struct(req)
 }
 ```
 
@@ -313,27 +313,30 @@ Not all user data arrives as JSON. Sometimes it comes in the **URL**, and usuall
 | `GET /users/42` | `id` = `"42"` |
 | `GET /products?page=2&search=mouse` | `page` = `"2"`, `search` = `"mouse"` |
 
-In Go, those values are read one at a time:
+In a Fiber handler, those values are read one at a time:
 
 ```go
-id := r.PathValue("id")               // from /users/{id}
-search := r.URL.Query().Get("search") // from ?search=...
+id := c.Params("id")        // from the route /users/:id
+search := c.Query("search") // from ?search=...
 ```
 
 To check **one value** like this, you don't need a struct. Use `validate.Var(value, "rules")`. The rules are exactly the same as the ones you write in a tag:
 
 ```go
-id := r.PathValue("id")
-if err := validate.Var(id, "required,numeric"); err != nil {
-	http.Error(w, "id must be a number", http.StatusBadRequest)
-	return
+// app.Get("/users/:id", getUser)
+func getUser(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if err := validate.Var(id, "required,numeric"); err != nil {
+		return c.Status(fiber.StatusBadRequest).SendString("id must be a number")
+	}
+	return c.JSON(fiber.Map{"id": id})
 }
 ```
 
 Result:
 
-- `GET /users/42`: passes
-- `GET /users/abc`: rejected, "id must be a number"
+- `GET /users/42`: passes, status 200, `{"id":"42"}`
+- `GET /users/abc`: rejected, status 400, `id must be a number`
 
 Compare that with using `Struct`. You would have to create a struct just for one value:
 
@@ -342,10 +345,10 @@ Compare that with using `Struct`. You would have to create a struct just for one
 type GetUserParam struct {
 	ID string `validate:"required,numeric"`
 }
-validate.Struct(GetUserParam{ID: r.PathValue("id")})
+validate.Struct(GetUserParam{ID: c.Params("id")})
 
 // simple: check the value directly
-validate.Var(r.PathValue("id"), "required,numeric")
+validate.Var(c.Params("id"), "required,numeric")
 ```
 
 `Var` works on any variable, not just values from the URL:
@@ -432,7 +435,7 @@ validate.Var("root", "required,not_banned")           // <nil>, without ctx the 
 
 The last line shows the difference: without `Ctx`, the banned list is not passed along, so `root` passes.
 
-In an HTTP handler, just change `validate.Struct(req)` to `validate.StructCtx(r.Context(), req)`. How to write your own rules is in the Aliases & Custom Validation chapter.
+In a Fiber handler, just change `validate.Struct(req)` to `validate.StructCtx(c.UserContext(), req)`. `c.UserContext()` is the request's context in Fiber v2. If no middleware has set it through `c.SetUserContext`, it is `context.Background()`. How to write your own rules is in the Aliases & Custom Validation chapter.
 
 ## Summary
 
@@ -441,12 +444,12 @@ In an HTTP handler, just change `validate.Struct(req)` to `validate.StructCtx(r.
 | `Struct` | checking every field in a struct | `validate.Struct(req)` |
 | `Var` | checking a single value | `validate.Var(id, "required,numeric")` |
 | `VarWithValue` | comparing two values | `validate.VarWithValue(confirm, pw, "eqfield")` |
-| `StructCtx` / `VarCtx` / `VarWithValueCtx` | same as above, plus passing data through a context | `validate.StructCtx(r.Context(), req)` |
+| `StructCtx` / `VarCtx` / `VarWithValueCtx` | same as above, plus passing data through a context | `validate.StructCtx(c.UserContext(), req)` |
 
 Examples of the items in the table above:
 
 ```go
-ctx := r.Context() // context from the HTTP request
+ctx := c.UserContext() // the request's context in Fiber
 
 // each function returns an error; nil means it passed
 validate.Struct(req)                                  // every field in a struct
@@ -457,7 +460,7 @@ validate.VarCtx(ctx, id, "required,numeric")          // Var + context
 validate.VarWithValueCtx(ctx, confirm, pw, "eqfield") // VarWithValue + context
 ```
 
-## Example in an HTTP handler
+## Example in a Fiber handler
 
 In an API the order is always: **read the JSON → validate → only if it passes, process it**.
 
@@ -469,40 +472,50 @@ type RegisterRequest struct {
 	Password string `json:"password" validate:"required,min=8"`
 }
 
-func register(w http.ResponseWriter, r *http.Request) {
+func register(c *fiber.Ctx) error {
 	var req RegisterRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "body is not valid JSON", http.StatusBadRequest)
-		return
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).SendString("body is not valid JSON")
 	}
 
 	if err := validate.Struct(req); err != nil {
-		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
-		return
+		return c.Status(fiber.StatusUnprocessableEntity).SendString(err.Error())
 	}
 
 	// the data is valid: save to the database, etc.
-	w.WriteHeader(http.StatusCreated)
-	w.Write([]byte("registered\n"))
+	return c.Status(fiber.StatusCreated).SendString("registered\n")
 }
 
 func main() {
-	http.HandleFunc("POST /register", register)
-	http.ListenAndServe(":8080", nil)
+	app := fiber.New()
+	app.Post("/register", register)
+	log.Fatal(app.Listen(":8080"))
 }
 ```
+
+- `c.BodyParser(&req)` only **reads** the body into the struct. Fiber v2 does not validate anything, so we call `validate.Struct(req)` ourselves.
+- A Fiber handler returns an `error`. The response is sent with `c.Status(...).SendString(...)`, and its result is `return`ed.
 
 Try sending wrong data:
 
 ```bash
-curl -X POST localhost:8080/register -d '{"name":"Jo","email":"jo@","age":15,"password":"123"}'
+curl -X POST localhost:8080/register -H 'Content-Type: application/json' -d '{"name":"Jo","email":"jo@","age":15,"password":"123"}'
 ```
 
 ```text
 Key: 'RegisterRequest.Name' Error:Field validation for 'Name' failed on the 'min' tag
 Key: 'RegisterRequest.Email' Error:Field validation for 'Email' failed on the 'email' tag
-...
+Key: 'RegisterRequest.Age' Error:Field validation for 'Age' failed on the 'gte' tag
+Key: 'RegisterRequest.Password' Error:Field validation for 'Password' failed on the 'min' tag
 ```
+
+Status `422`. Don't forget the `Content-Type: application/json` header. `BodyParser` picks how to read the body from that header:
+
+| `Content-Type` | Result for the body above |
+| --- | --- |
+| `application/json` | 422, errors as above |
+| not sent | 400, `body is not valid JSON` |
+| `application/x-www-form-urlencoded` (the `curl -d` default) | 422, but `name`, `email`, and `password` fail on `required` (`age` on `gte`), because the body is read as a form and every field is empty |
 
 This default message is fine for learning. For a real API, the message should be tidied into JSON (covered in the Error Handling and Error Messages & Translation chapters).
 

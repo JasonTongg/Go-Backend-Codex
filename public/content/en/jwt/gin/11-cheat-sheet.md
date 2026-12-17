@@ -1426,7 +1426,7 @@ The handler takes the claims the middleware stored with `c.Set`, using `c.Get`. 
 
 - The `, ok` version returns `nil, false` when the middleware is not attached.
 - The version without `, ok` **panics** on a route without the middleware. `v.(*Claims)`: `interface conversion: interface {} is nil, not *main.Claims`. `c.MustGet("claims")`: `key claims does not exist`.
-- Unlike Fiber, the panic does not stop the server. With `gin.New()` and no Recovery, `net/http` catches the panic and closes the connection: the client gets no response (`EOF`), other routes keep working. With `gin.Default()` (which already has `gin.Recovery()`): `500` with an empty body.
+- The panic does not stop the server. With `gin.New()` and no Recovery, `net/http` catches the panic and closes the connection: the client gets no response (`EOF`), other routes keep working. With `gin.Default()` (which already has `gin.Recovery()`): `500` with an empty body.
 
 **Use it when:** every handler that needs the user ID or role.
 

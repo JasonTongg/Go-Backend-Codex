@@ -179,8 +179,8 @@ type RegisterRequest struct {
 Browser mengirim header `Accept-Language` yang berisi bahasa pilihan user, misalnya `id-ID,id;q=0.9,en;q=0.8` (urutan dari yang paling diinginkan). Dari situ kita bisa memilih translator yang sesuai:
 
 ```go
-func translatorFrom(r *http.Request) ut.Translator {
-	lang := r.Header.Get("Accept-Language") // "id-ID,id;q=0.9,en;q=0.8"
+func translatorFrom(c *fiber.Ctx) ut.Translator {
+	lang := c.Get("Accept-Language") // "id-ID,id;q=0.9,en;q=0.8"
 	trans, _ := uni.FindTranslator(strings.Split(strings.Split(lang, ",")[0], "-")[0])
 	return trans
 }
@@ -196,6 +196,45 @@ Cara kerjanya dengan contoh header di atas:
 ```
 
 `FindTranslator(locales...)` mengembalikan translator pertama yang cocok. Kalau tidak ada yang cocok, yang dikembalikan fallback.
+
+### Dipakai di handler
+
+Di handler Fiber, header dibaca dengan `c.Get`. Contoh pemakaiannya:
+
+```go
+type LoginRequest struct {
+	Email string `json:"email" validate:"required,email"`
+}
+
+func login(c *fiber.Ctx) error {
+	var req LoginRequest
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"message": "body tidak valid"})
+	}
+
+	var verrs validator.ValidationErrors
+	if errors.As(validate.Struct(req), &verrs) {
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
+			"errors": verrs.Translate(translatorFrom(c)),
+		})
+	}
+	return c.SendStatus(fiber.StatusOK)
+}
+```
+
+`c.BodyParser` hanya membaca body. Validasinya tetap memakai `validate` kita sendiri, lalu pesan error diterjemahkan dengan translator dari `translatorFrom(c)`.
+
+Hasil tes dengan body `{"email":""}`:
+
+| Header `Accept-Language` | Status | Response |
+| --- | --- | --- |
+| `id-ID,id;q=0.9,en;q=0.8` | 422 | `{"errors":{"LoginRequest.Email":"Email wajib diisi"}}` |
+| `en` | 422 | `{"errors":{"LoginRequest.Email":"Email is a required field"}}` |
+| tidak dikirim (fallback) | 422 | `{"errors":{"LoginRequest.Email":"Email is a required field"}}` |
+| `fr-FR,id;q=0.8` | 422 | `{"errors":{"LoginRequest.Email":"Email is a required field"}}` |
+
+- Nama `Email` dan key `LoginRequest.Email` muncul apa adanya karena setup di atas belum memakai `RegisterTagNameFunc`.
+- Baris terakhir menunjukkan batas `translatorFrom`: hanya bahasa **pertama** di header yang dicoba. `fr` tidak didukung, jadi langsung fallback ke Inggris, walaupun `id` ada di urutan kedua. Bab Template Lengkap punya versi yang mencoba semua bahasa di header.
 
 ## Menambah atau menimpa terjemahan
 

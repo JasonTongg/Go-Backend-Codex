@@ -2,7 +2,7 @@ Wire (`github.com/google/wire`) adalah tool untuk **dependency injection** (DI) 
 
 Kalau istilah "dependency injection" masih asing, tenang. Bagian di bawah menjelaskannya dari nol.
 
-**Dipakai untuk:** merakit aplikasi yang punya banyak lapisan (config → database → repository → service → controller → router → server) tanpa menulis kode perakitan itu dengan tangan.
+**Dipakai untuk:** merakit aplikasi yang punya banyak lapisan (config → database → repository → service → controller → router `*fiber.App`) tanpa menulis kode perakitan itu dengan tangan.
 
 > **Status proyek:** repository `google/wire` sudah ditandai *no longer maintained* (tidak dirawat lagi) oleh Google. Tool-nya tetap berfungsi (versi terakhir v0.7.0) dan masih banyak dipakai. Hasil Wire adalah kode Go biasa, jadi aplikasi tidak butuh Wire saat berjalan. Kalau suatu hari Wire tidak dipakai lagi, `wire_gen.go` tinggal dirawat manual seperti kode biasa.
 
@@ -47,10 +47,11 @@ func main() {
 	orderController := controller.NewOrderController(orderService)
 
 	router := app.NewRouter(userController, orderController)
-	server := app.NewServer(cfg, router)
-	server.ListenAndServe()
+	log.Fatal(router.Listen(cfg.Addr))
 }
 ```
+
+`app.NewRouter` mendaftarkan semua route lalu mengembalikan `*fiber.App`. Di Fiber, `*fiber.App` sudah sekaligus router dan server, jadi langsung dijalankan dengan `Listen`.
 
 Perhatikan urutannya. `db` harus dibuat sebelum `userRepo`, `userRepo` sebelum `userService`, dan seterusnya. Ini seperti menyusun lego: bagian bawah harus dipasang dulu.
 
@@ -68,7 +69,7 @@ Empat istilah ini akan muncul terus di bab-bab berikutnya:
 | Istilah | Artinya (versi sederhana) | Contoh |
 | --- | --- | --- |
 | **Provider** | fungsi biasa yang **membuat satu barang**. Parameternya adalah barang yang dibutuhkan (dependency), return-nya adalah barang yang dibuat. Bayangkan "pabrik kecil". | `func NewUserService(repo UserRepository) *UserService` membuat `*UserService`, butuh `UserRepository` |
-| **Injector** | fungsi yang menghasilkan **barang jadi** (misalnya server). Kamu hanya menulis "kepala" fungsinya dan daftar provider dengan `wire.Build(...)`. **Isi** fungsinya ditulis oleh Wire. | `func InitializeServer() *http.Server` |
+| **Injector** | fungsi yang menghasilkan **barang jadi** (misalnya server). Kamu hanya menulis "kepala" fungsinya dan daftar provider dengan `wire.Build(...)`. **Isi** fungsinya ditulis oleh Wire. | `func InitializeServer() *fiber.App` |
 | **Provider set** | **kumpulan provider** yang dikelompokkan dengan `wire.NewSet(...)`, supaya bisa dipakai ulang. Bayangkan satu kotak berisi beberapa pabrik. | satu set untuk semua provider bagian user |
 | **Binding** | **aturan tambahan** untuk Wire, misalnya "kalau ada yang butuh interface `X`, berikan `*Y`" (`wire.Bind`). | "yang butuh `UserRepository`, beri `*UserRepositoryImpl`" |
 

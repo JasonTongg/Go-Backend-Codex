@@ -190,7 +190,7 @@ func GetClaims(c *gin.Context) *auth.Claims {
 
 - `c.GetHeader("Authorization")` membaca header. `strings.CutPrefix` membuang awalan `"Bearer "`. Kalau awalannya tidak ada, `ok` bernilai `false`.
 - Token tidak ada atau tidak valid → `401 Unauthorized`. Header `WWW-Authenticate` memberi tahu client bahwa server mengharapkan token `Bearer`. `c.Header(...)` dipanggil **sebelum** `AbortWithStatusJSON`, karena `AbortWithStatusJSON` langsung menulis response.
-- Handler Gin tidak mengembalikan error, jadi tidak ada `return fiber.ErrUnauthorized`. Middleware menulis response sendiri dengan `c.AbortWithStatusJSON(...)`, dengan body yang sama seperti versi Fiber: `{"errors":"Unauthorized"}`.
+- Handler Gin tidak mengembalikan error. Middleware menulis response sendiri dengan `c.AbortWithStatusJSON(...)`, dengan body `{"errors":"Unauthorized"}`, format error yang sama dengan bagian lain API.
 - `return` setelah `Abort...` **wajib**. `c.Abort()` hanya menghentikan handler berikutnya, bukan fungsi yang sedang jalan. Tanpa `return`, sisa fungsi tetap jalan (misalnya `j.Parse` dipanggil dengan token kosong).
 - Token valid → claims dititipkan dengan `c.Set("claims", claims)`, lalu `c.Next()` meneruskan ke handler.
 - Di handler, `GetClaims(c).Subject` berisi ID user yang login. `c.MustGet` panic kalau key `"claims"` tidak ada, jadi `GetClaims` hanya dipakai di route yang dipasangi `NewJWT`.
@@ -234,10 +234,10 @@ if err != nil {
 return &model.UserResponse{ID: user.ID, Name: user.Name, Token: token}, nil
 ```
 
-**Error dari usecase.** Di Gin tidak ada `fiber.ErrInternalServerError` dan tidak ada `ErrorHandler` seperti di `fiber.Config`. Kalau project Gin-mu belum punya penggantinya, buat error yang membawa status HTTP (`internal/model/error.go`):
+**Error dari usecase.** Gin tidak punya error HTTP siap pakai (misalnya "401 Unauthorized" sebagai nilai error) dan tidak punya pengaturan error handler pusat. Kalau project Gin-mu belum punya, buat error yang membawa status HTTP (`internal/model/error.go`):
 
 ```go
-// HTTPError membawa status HTTP dari usecase ke error handler (pengganti *fiber.Error).
+// HTTPError membawa status HTTP dari usecase ke error handler.
 type HTTPError struct {
 	Code    int
 	Message string
@@ -291,9 +291,9 @@ func (c *UserController) Login(ctx *gin.Context) {
 }
 ```
 
-- `ctx.Request.Context()` menggantikan `ctx.UserContext()` milik Fiber.
+- `ctx.Request.Context()` adalah context milik request, jadi query ke database ikut batal kalau client memutus koneksi.
 - `ShouldBindJSON` sekaligus menjalankan validasi dari tag `binding:"..."` (bukan `validate:"..."`).
-- Hasilnya sama dengan Fiber: password salah → `401 {"errors":"Unauthorized"}`, body tidak lengkap → `400 {"errors":"Bad Request"}`.
+- Hasilnya: password salah → `401 {"errors":"Unauthorized"}`, body tidak lengkap → `400 {"errors":"Bad Request"}`.
 
 **Route:** login tanpa middleware, sisanya di group yang dilindungi:
 

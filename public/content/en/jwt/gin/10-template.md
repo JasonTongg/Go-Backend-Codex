@@ -190,7 +190,7 @@ func GetClaims(c *gin.Context) *auth.Claims {
 
 - `c.GetHeader("Authorization")` reads the header. `strings.CutPrefix` drops the `"Bearer "` prefix. If the prefix isn't there, `ok` is `false`.
 - No token or an invalid one → `401 Unauthorized`. The `WWW-Authenticate` header tells the client the server expects a `Bearer` token. `c.Header(...)` is called **before** `AbortWithStatusJSON`, because `AbortWithStatusJSON` writes the response right away.
-- Gin handlers don't return an error, so there is no `return fiber.ErrUnauthorized`. The middleware writes the response itself with `c.AbortWithStatusJSON(...)`, with the same body as the Fiber version: `{"errors":"Unauthorized"}`.
+- Gin handlers don't return an error. The middleware writes the response itself with `c.AbortWithStatusJSON(...)`, with the body `{"errors":"Unauthorized"}`, the same error format as the rest of the API.
 - The `return` after `Abort...` is **required**. `c.Abort()` only stops the handlers that come after, not the function that is running. Without `return`, the rest of the function still runs (for example `j.Parse` is called with an empty token).
 - A valid token → the claims are stored with `c.Set("claims", claims)`, then `c.Next()` passes the request to the handler.
 - In a handler, `GetClaims(c).Subject` is the logged-in user's ID. `c.MustGet` panics if the `"claims"` key is missing, so use `GetClaims` only on routes that have `NewJWT`.
@@ -234,10 +234,10 @@ if err != nil {
 return &model.UserResponse{ID: user.ID, Name: user.Name, Token: token}, nil
 ```
 
-**Errors from the use case.** Gin has no `fiber.ErrInternalServerError` and no `ErrorHandler` like the one in `fiber.Config`. If your Gin project doesn't have a replacement yet, create an error that carries an HTTP status (`internal/model/error.go`):
+**Errors from the use case.** Gin has no ready-made HTTP errors (such as "401 Unauthorized" as an error value) and no central error handler setting. If your Gin project doesn't have one yet, create an error that carries an HTTP status (`internal/model/error.go`):
 
 ```go
-// HTTPError carries an HTTP status from the use case to the error handler (replaces *fiber.Error).
+// HTTPError carries an HTTP status from the use case to the error handler.
 type HTTPError struct {
 	Code    int
 	Message string
@@ -291,9 +291,9 @@ func (c *UserController) Login(ctx *gin.Context) {
 }
 ```
 
-- `ctx.Request.Context()` replaces Fiber's `ctx.UserContext()`.
+- `ctx.Request.Context()` is the request's own context, so the database query is cancelled too when the client drops the connection.
 - `ShouldBindJSON` also runs the validation from the `binding:"..."` tags (not `validate:"..."`).
-- The result matches Fiber: a wrong password → `401 {"errors":"Unauthorized"}`, an incomplete body → `400 {"errors":"Bad Request"}`.
+- The result: a wrong password → `401 {"errors":"Unauthorized"}`, an incomplete body → `400 {"errors":"Bad Request"}`.
 
 **Routes:** login without the middleware, everything else in the protected group:
 

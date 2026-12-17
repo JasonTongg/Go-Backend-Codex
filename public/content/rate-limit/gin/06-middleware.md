@@ -41,9 +41,9 @@ Urutan untuk setiap request:
 5. Kalau ditolak (`res.Allowed == 0`): pasang `Retry-After` (detik, dibulatkan ke atas), lalu `c.AbortWithStatusJSON` menulis status `429` dan body JSON, dan menghentikan handler berikutnya.
 6. Kalau lolos: `c.Next()` meneruskan ke handler.
 
-Dua hal yang berbeda dari Fiber:
+Dua hal yang perlu diingat di Gin:
 
-- **Handler Gin tidak mengembalikan error.** Tidak ada `return fiber.ErrTooManyRequests`. Respons ditulis langsung di middleware.
+- **Handler Gin tidak mengembalikan error.** Respons ditulis langsung di middleware.
 - **`return` setelah `c.Abort*` tetap wajib.** `c.AbortWithStatusJSON` hanya mencegah handler **berikutnya** jalan. Fungsi yang sedang berjalan tetap lanjut sampai selesai. Tanpa `return`, baris di bawahnya tetap dieksekusi, misalnya header lain atau respons kedua ikut ditulis. Diukur: kode setelah `c.AbortWithStatus(429)` tetap jalan, sedangkan handler berikutnya tidak.
 
 Pemasangan, dengan batas berbeda per endpoint:
@@ -99,9 +99,9 @@ Nama header tertulis `X-Ratelimit-Remaining` karena `net/http` (dipakai Gin) men
 | `429 Too Many Requests` | kode HTTP standar untuk "terlalu banyak request" |
 | `Retry-After: 20` | client tahu kapan boleh mencoba lagi, tanpa menebak. Dengan 3 per menit, satu jatah kembali setiap 60 ÷ 3 = 20 detik |
 | `X-RateLimit-Remaining` | sisa kuota, supaya client bisa melambat sebelum kena 429 |
-| body `{"errors": ...}` | ditulis langsung oleh `c.AbortWithStatusJSON` di middleware. Gin tidak punya error handler pusat seperti Fiber, jadi pakai bentuk `gin.H{"errors": ...}` yang sama di semua handler supaya format error API seragam. Dengan `c.AbortWithStatus(429)` saja, body-nya **kosong** dan tanpa `Content-Type` |
+| body `{"errors": ...}` | ditulis langsung oleh `c.AbortWithStatusJSON` di middleware. Gin tidak punya error handler pusat bawaan, jadi pakai bentuk `gin.H{"errors": ...}` yang sama di semua handler supaya format error API seragam. Dengan `c.AbortWithStatus(429)` saja, body-nya **kosong** dan tanpa `Content-Type` |
 
-Mau satu tempat yang mengubah error menjadi JSON, seperti error handler di Fiber? Di Gin itu berupa middleware yang membaca `c.Errors` **setelah** `c.Next()`:
+Mau satu tempat yang mengubah semua error menjadi JSON? Di Gin itu berupa middleware yang membaca `c.Errors` **setelah** `c.Next()`:
 
 ```go
 // ErrorHandler mengubah error di c.Errors menjadi JSON, di satu tempat.
@@ -167,7 +167,7 @@ IP asli user ada di header `X-Forwarded-For`, yang ditambahkan oleh proxy. Tapi 
 - Baca header itu **hanya** kalau request memang datang dari proxy yang kamu percaya.
 - Ambil IP **paling kanan yang bukan milik proxy-mu**, bukan yang paling kiri.
 
-**Bahaya default Gin: semua proxy dipercaya.** Berbeda dengan Fiber, `c.ClientIP()` di Gin **sudah membaca** `X-Forwarded-For` dan `X-Real-IP` tanpa pengaturan apa pun. Karena semua alamat dianggap proxy tepercaya, Gin menelusuri header sampai ke IP **paling kiri**, yaitu bagian yang ditulis client. Hasil yang diukur di Gin v1.12.0 dengan `gin.New()` tanpa pengaturan:
+**Bahaya default Gin: semua proxy dipercaya.** `c.ClientIP()` di Gin **sudah membaca** `X-Forwarded-For` dan `X-Real-IP` tanpa pengaturan apa pun. Karena semua alamat dianggap proxy tepercaya, Gin menelusuri header sampai ke IP **paling kiri**, yaitu bagian yang ditulis client. Hasil yang diukur di Gin v1.12.0 dengan `gin.New()` tanpa pengaturan:
 
 | Koneksi dari | Header | `c.ClientIP()` |
 | --- | --- | --- |
@@ -201,7 +201,7 @@ router.TrustedPlatform = gin.PlatformCloudflare
 
 `SetTrustedProxies` mengembalikan error kalau ada IP atau CIDR yang tidak valid. Periksa error itu saat aplikasi start.
 
-Dengan daftar proxy yang benar, Gin sudah menjalankan aturan "paling kanan yang bukan proxy" sendiri: header ditelusuri dari kanan, IP proxy tepercaya dilewati, dan IP pertama yang bukan proxy dipakai. Tidak perlu loop buatan sendiri seperti di Fiber. Hasil yang diukur dengan `SetTrustedProxies([]string{"10.0.0.2"})`:
+Dengan daftar proxy yang benar, Gin sudah menjalankan aturan "paling kanan yang bukan proxy" sendiri: header ditelusuri dari kanan, IP proxy tepercaya dilewati, dan IP pertama yang bukan proxy dipakai. Tidak perlu menulis loop sendiri. Hasil yang diukur dengan `SetTrustedProxies([]string{"10.0.0.2"})`:
 
 | Koneksi dari | Header | `c.ClientIP()` |
 | --- | --- | --- |

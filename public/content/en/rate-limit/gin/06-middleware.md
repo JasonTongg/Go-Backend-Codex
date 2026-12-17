@@ -41,9 +41,9 @@ What happens for each request:
 5. If rejected (`res.Allowed == 0`): set `Retry-After` (seconds, rounded up), then `c.AbortWithStatusJSON` writes status `429` and a JSON body, and stops the handlers that come after.
 6. If allowed: `c.Next()` passes it on to the handler.
 
-Two things that differ from Fiber:
+Two things to remember in Gin:
 
-- **Gin handlers don't return an error.** There is no `return fiber.ErrTooManyRequests`. The response is written right in the middleware.
+- **Gin handlers don't return an error.** The response is written right in the middleware.
 - **You still need `return` after `c.Abort*`.** `c.AbortWithStatusJSON` only stops the **next** handlers from running. The current function keeps going to its end. Without `return`, the lines below it still run, so another header or a second response may be written. Measured: code after `c.AbortWithStatus(429)` still ran, while the next handler did not.
 
 Wiring it up, with a different limit per endpoint:
@@ -99,9 +99,9 @@ The header shows up as `X-Ratelimit-Remaining` because `net/http` (which Gin use
 | `429 Too Many Requests` | the standard HTTP code for "too many requests" |
 | `Retry-After: 20` | the client knows when to retry, without guessing. At 3 per minute, one slot comes back every 60 ÷ 3 = 20 seconds |
 | `X-RateLimit-Remaining` | quota left, so the client can slow down before it hits 429 |
-| body `{"errors": ...}` | written directly by `c.AbortWithStatusJSON` in the middleware. Gin has no central error handler like Fiber, so use the same `gin.H{"errors": ...}` shape in every handler to keep API errors in one format. With just `c.AbortWithStatus(429)`, the body is **empty** and there is no `Content-Type` |
+| body `{"errors": ...}` | written directly by `c.AbortWithStatusJSON` in the middleware. Gin has no built-in central error handler, so use the same `gin.H{"errors": ...}` shape in every handler to keep API errors in one format. With just `c.AbortWithStatus(429)`, the body is **empty** and there is no `Content-Type` |
 
-Want one place that turns errors into JSON, like Fiber's error handler? In Gin that is a middleware that reads `c.Errors` **after** `c.Next()`:
+Want one place that turns every error into JSON? In Gin that is a middleware that reads `c.Errors` **after** `c.Next()`:
 
 ```go
 // ErrorHandler turns the errors in c.Errors into JSON, in one place.
@@ -167,7 +167,7 @@ The user's real IP is in the `X-Forwarded-For` header, which the proxy adds. But
 - Read that header **only** when the request really comes from a proxy you trust.
 - Take the **rightmost IP that isn't one of your proxies**, not the leftmost.
 
-**Gin's dangerous default: every proxy is trusted.** Unlike Fiber, Gin's `c.ClientIP()` **already reads** `X-Forwarded-For` and `X-Real-IP` with no setup at all. Because every address counts as a trusted proxy, Gin walks the header all the way to the **leftmost** IP, which is the part the client wrote. Results measured on Gin v1.12.0 with a plain `gin.New()`:
+**Gin's dangerous default: every proxy is trusted.** Gin's `c.ClientIP()` **already reads** `X-Forwarded-For` and `X-Real-IP` with no setup at all. Because every address counts as a trusted proxy, Gin walks the header all the way to the **leftmost** IP, which is the part the client wrote. Results measured on Gin v1.12.0 with a plain `gin.New()`:
 
 | Connection from | Header | `c.ClientIP()` |
 | --- | --- | --- |
@@ -201,7 +201,7 @@ router.TrustedPlatform = gin.PlatformCloudflare
 
 `SetTrustedProxies` returns an error when an IP or CIDR is invalid. Check that error when the app starts.
 
-With the right proxy list, Gin already applies the "rightmost that isn't a proxy" rule itself: it walks the header from the right, skips trusted proxy IPs, and uses the first IP that isn't a proxy. No hand-written loop is needed as in Fiber. Results measured with `SetTrustedProxies([]string{"10.0.0.2"})`:
+With the right proxy list, Gin already applies the "rightmost that isn't a proxy" rule itself: it walks the header from the right, skips trusted proxy IPs, and uses the first IP that isn't a proxy. No hand-written loop is needed. Results measured with `SetTrustedProxies([]string{"10.0.0.2"})`:
 
 | Connection from | Header | `c.ClientIP()` |
 | --- | --- | --- |

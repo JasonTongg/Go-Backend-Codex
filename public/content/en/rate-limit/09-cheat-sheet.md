@@ -219,7 +219,7 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
     },
     {
       "label": "Deciding who gets limited",
-      "hint": "key · RemoteAddr · X-Forwarded-For",
+      "hint": "key · c.IP() · X-Forwarded-For",
       "q": "What are you sorting out?",
       "options": [
         {
@@ -273,25 +273,18 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
         },
         {
           "label": "Getting the real IP behind a proxy",
-          "hint": "RemoteAddr · X-Forwarded-For · TrustedProxies",
+          "hint": "c.IP() · c.IPs() · TrustedProxies",
           "q": "How is the app set up?",
           "options": [
             {
               "label": "Takes requests straight from the internet, no proxy",
-              "hint": "r.RemoteAddr · net.SplitHostPort",
+              "hint": "c.IP() · fiber.New()",
               "cards": [
-                "The real IP behind a proxy / RemoteAddr directly"
+                "The real IP behind a proxy / c.IP() without ProxyHeader"
               ]
             },
             {
-              "label": "net/http behind a proxy or load balancer",
-              "hint": "X-Forwarded-For dari kanan",
-              "cards": [
-                "The real IP behind a proxy / Rightmost that is not a proxy ★"
-              ]
-            },
-            {
-              "label": "Fiber behind a proxy or load balancer",
+              "label": "Behind your own proxy or load balancer",
               "hint": "TrustedProxies + c.IPs()",
               "cards": [
                 "The real IP behind a proxy / Fiber: TrustedProxies + c.IPs() from the right ★"
@@ -299,7 +292,7 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
             },
             {
               "label": "The unsafe ways, so you can recognise them",
-              "hint": "X-Forwarded-For kiri · ProxyHeader",
+              "hint": "c.Get(HeaderXForwardedFor) · ProxyHeader",
               "cards": [
                 "The real IP behind a proxy / Leftmost X-Forwarded-For (avoid)",
                 "The real IP behind a proxy / Fiber: ProxyHeader only (avoid)"
@@ -353,8 +346,8 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
     },
     {
       "label": "Plugging the limiter into the app (middleware)",
-      "hint": "app.Use · http.Handler · Allow",
-      "q": "Which framework?",
+      "hint": "app.Use · fiber.Handler · Allow",
+      "q": "Which routes does it go on?",
       "options": [
         {
           "label": "Fiber, a different limit per endpoint",
@@ -369,13 +362,6 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
           "cards": [
             "Installing the middleware / Fiber, app.Use for every route"
           ]
-        },
-        {
-          "label": "net/http, chi or any http.Handler router",
-          "hint": "func(http.Handler) http.Handler",
-          "cards": [
-            "Installing the middleware / net/http"
-          ]
         }
       ]
     }
@@ -389,8 +375,8 @@ Every result on this page was run with Go 1.26, go-redis v9.24, redis_rate v10.0
 import (
 	"context"
 	"math"
-	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-redis/redis_rate/v10"
@@ -1403,88 +1389,51 @@ res, err := limiter.Allow(
 
 **What it is for:** getting the correct client IP when the app sits behind a reverse proxy or load balancer, without it being spoofable through the `X-Forwarded-For` header.
 
-**Input:** `r` = `*http.Request` (or `c` = `*fiber.Ctx`), `trusted` = `map[string]bool` with your proxies' IPs (for example `"10.0.0.2"`). The incoming header: `X-Forwarded-For: <whatever the client sent>, <real IP>`.
+**Input:** `c` = `*fiber.Ctx`, `trusted` = `map[string]bool` with your proxies' IPs (for example `"10.0.0.2"`). The incoming header: `X-Forwarded-For: <whatever the client sent>, <real IP>`.
 
 <div class="versions">
 
-#### RemoteAddr directly
+#### c.IP() without ProxyHeader
 
-`r.RemoteAddr` is the address actually connected to the app.
+With a plain `fiber.New()` (`ProxyHeader` empty), `c.IP()` is the address actually connected to the app.
 
-- Without a proxy, this is the client IP and cannot be spoofed.
+- The `X-Forwarded-For` header is ignored. Without a proxy, this is the client IP and cannot be spoofed.
 - Behind a proxy, this is the proxy's IP. Every user appears to come from the same IP.
+- Its value is the same as `c.Context().RemoteIP().String()`.
 
 **Use it when:** the app takes requests straight from the internet, with no proxy.
 
-**Watch out:** behind a proxy, every user shares one counter. Measured: after the first user used 5 requests (`PerMinute(5)`), a second user through the same proxy got **429** right away.
+**Watch out:** behind a proxy, every user shares one counter. Measured: a direct request from `198.51.100.5` with `X-Forwarded-For: 6.6.6.6` gave `c.IP()` = `198.51.100.5`. Through the proxy `10.0.0.2`, after the first user used 5 requests (`PerMinute(5)`), a second user got **429** right away.
 
 ```go
-host, _, err := net.SplitHostPort(
-	r.RemoteAddr,
-)
-// behind a proxy: host = 10.0.0.2 for every
-// user
+app := fiber.New()
+// ProxyHeader empty: header is ignored
+
+key := "login:ip:" + c.IP()
+// from 198.51.100.5, X-Forwarded-For:
+// 6.6.6.6 → c.IP() = 198.51.100.5
+// through a proxy: c.IP() = 10.0.0.2 for
+// every user
 ```
 
 #### Leftmost X-Forwarded-For (avoid)
 
-Takes the first IP from the header.
+Takes the first IP from the header with `c.Get`.
 
 - The left part of the header is written by the client before the request reaches your proxy.
 - The client can change it on every request, so every request gets a fresh counter.
 
 **Use it when:** never for rate limiting or security.
 
-**Watch out:** measured with `PerMinute(5)`: an attacker sent 20 requests with a random fake IP on the left of the header, and **20 of 20** passed.
+**Watch out:** measured with `PerMinute(5)`: an attacker sent 20 requests through the proxy with a random fake IP on the left of the header, and **20 of 20** passed.
 
 ```go
+xff := c.Get(fiber.HeaderXForwardedFor)
 ip := strings.TrimSpace(
-	strings.Split(
-		r.Header.Get("X-Forwarded-For"),
-		",",
-	)[0],
+	strings.Split(xff, ",")[0],
 )
 // X-Forwarded-For: 1.2.77.9, 203.0.113.7 →
 // ip = 1.2.77.9 (fake)
-```
-
-#### Rightmost that is not a proxy ★
-
-Trust the header only when the request comes from your own proxy, then read from the right:
-
-- If `RemoteAddr` is not a trusted proxy, ignore the header and use `RemoteAddr`.
-- Walk `X-Forwarded-For` from right to left, skipping your proxies' IPs.
-- The first IP that is not a proxy is the one your proxy added, so it can be trusted.
-
-**Use it when:** a `net/http` app behind a proxy or load balancer.
-
-**Watch out:** the `trusted` list must contain every proxy on the request path. Measured: the attacker with random fake IPs passed **5 of 20**. A direct request (not through the proxy) with a fake header also passed only 5.
-
-```go
-func clientIP(r *http.Request) string {
-	ip, _, _ := net.SplitHostPort(
-		r.RemoteAddr,
-	)
-	if !trusted[ip] {
-		// not through our proxy: ignore the
-		// header
-		return ip
-	}
-	parts := strings.Split(
-		r.Header.Get("X-Forwarded-For"),
-		",",
-	)
-	for i := len(parts) - 1; i >= 0; i-- {
-		if p := strings.TrimSpace(parts[i]);
-			p != "" &&
-			!trusted[p] {
-			return p
-		}
-	}
-	return ip
-}
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7
-// from 10.0.0.2 → 203.0.113.7
 ```
 
 #### Fiber: ProxyHeader only (avoid)
@@ -1509,15 +1458,16 @@ key := "login:ip:" + c.IP()
 
 #### Fiber: TrustedProxies + c.IPs() from the right ★
 
-Combine the proxy check with reading from the right:
+Trust the header only when the request comes from your own proxy, then read from the right:
 
-- `EnableTrustedProxyCheck` + `TrustedProxies`: the header is only read when the connection comes from a listed proxy. Otherwise `c.IP()` falls back to the connection IP.
-- `c.IPs()` splits `X-Forwarded-For` into a slice.
-- Walk it from the right and skip your proxies, just like the `net/http` version.
+- `EnableTrustedProxyCheck` + `TrustedProxies`: `c.IP()` only reads the header when the connection comes from a listed proxy. Otherwise `c.IP()` falls back to the connection IP.
+- `c.Context().RemoteIP()` is the connection IP. If it is not a trusted proxy, ignore the header and use this IP.
+- `c.IPs()` splits `X-Forwarded-For` into a slice, without checking where the connection came from.
+- Walk it from right to left and skip your proxies' IPs. The first IP that is not a proxy is the one your proxy added, so it can be trusted.
 
-**Use it when:** a Fiber app behind a proxy or load balancer.
+**Use it when:** an app behind a proxy or load balancer.
 
-**Watch out:** `TrustedProxies` alone is not enough, because `c.IP()` still returns the whole header when the connection comes from a proxy. Measured: with a trusted proxy, `c.IP()` = `"1.2.3.4, 203.0.113.7"`, while reading from the right gave `203.0.113.7`.
+**Watch out:** `trusted` and `TrustedProxies` must contain every proxy on the request path. `TrustedProxies` alone is not enough, because `c.IP()` still returns the whole header when the connection comes from a proxy. Measured: with a trusted proxy, `c.IP()` = `"1.2.3.4, 203.0.113.7"`, while reading from the right gave `203.0.113.7`. With `PerMinute(5)`, an attacker with random fake IPs passed **5 of 20**. A direct request (not through the proxy) with a fake header also passed only 5.
 
 ```go
 app := fiber.New(fiber.Config{
@@ -1538,11 +1488,13 @@ if trusted[ip] {
 }
 // X-Forwarded-For: 1.2.3.4, 203.0.113.7 →
 // ip = 203.0.113.7
+// direct from 198.51.100.5 → ip =
+// 198.51.100.5 (header ignored)
 ```
 
 </div>
 
-**Recommendation:** read `X-Forwarded-For` only from trusted proxies, and take the rightmost IP that is not one of your proxies. Do not use raw `c.IP()` as a key. Details in [Middleware](#rate-limit--middleware).
+**Recommendation:** with no proxy, `c.IP()` without `ProxyHeader` is enough. Behind a proxy, read `X-Forwarded-For` only from trusted proxies, and take the rightmost IP that is not one of your proxies. Do not use a `c.IP()` that reads `ProxyHeader` as a key. Details in [Middleware](#rate-limit--middleware).
 
 ## Responses when rejected and when Redis fails
 
@@ -1689,7 +1641,7 @@ limiter := redis_rate.NewLimiter(limiterRdb)
 
 **What it is for:** running the rate limiter before the handler on every request, without repeating code in every handler.
 
-**Input:** `limiter` = `*redis_rate.Limiter`, `name` = limit name (for example `"login"`), `limit` = `redis_rate.Limit`, `next` = the next handler.
+**Input:** `limiter` = `*redis_rate.Limiter`, `name` = limit name (for example `"login"`), `limit` = `redis_rate.Limit`.
 
 <div class="versions">
 
@@ -1770,56 +1722,6 @@ app.Get("/a", handlerA)
 app.Get("/b", handlerB)
 // /a 200, /a 200, /b 200, /b 429,
 // /does-not-exist 429
-```
-
-#### net/http
-
-The standard `net/http` middleware shape: a function that wraps an `http.Handler`.
-
-- `r.Context()` is used as the `ctx` for the limiter's Redis command.
-- `http.Error` writes status 429 with a text body.
-
-**Use it when:** `net/http`, chi, or any other router that uses `http.Handler`.
-
-**Watch out:** behind a proxy, replace the `RemoteAddr` IP with the `clientIP` function from the previous section. Measured with `PerMinute(2)`: the 3rd request got `429`, `Retry-After: 30` and the body `Too Many Requests`.
-
-```go
-func RateLimit(
-	limiter *redis_rate.Limiter,
-	limit redis_rate.Limit,
-	next http.Handler,
-) http.Handler {
-	return http.HandlerFunc(func(
-		w http.ResponseWriter,
-		r *http.Request,
-	) {
-		ip, _, _ := net.SplitHostPort(
-			r.RemoteAddr,
-		)
-		res, err := limiter.Allow(
-			r.Context(),
-			"api:ip:"+ip,
-			limit,
-		)
-		if err == nil && res.Allowed == 0 {
-			w.Header().Set(
-				"Retry-After",
-				strconv.Itoa(int(math.Ceil(
-					res.RetryAfter.Seconds(),
-				))),
-			)
-			http.Error(
-				w,
-				"Too Many Requests",
-				http.StatusTooManyRequests,
-			)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-// PerMinute(2): 200, 200, 429 (Retry-After:
-// 30)
 ```
 
 </div>

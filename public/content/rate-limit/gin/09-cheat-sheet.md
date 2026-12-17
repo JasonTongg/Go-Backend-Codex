@@ -219,7 +219,7 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Menentukan siapa yang dibatasi",
-      "hint": "key · RemoteAddr · X-Forwarded-For",
+      "hint": "key · c.ClientIP() · X-Forwarded-For",
       "q": "Mau mengurus apa?",
       "options": [
         {
@@ -273,33 +273,25 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
         },
         {
           "label": "Mendapat IP asli di belakang proxy",
-          "hint": "RemoteAddr · X-Forwarded-For · SetTrustedProxies",
+          "hint": "c.ClientIP() · SetTrustedProxies",
           "q": "Aplikasinya bagaimana?",
           "options": [
             {
               "label": "Menerima request langsung dari internet, tanpa proxy",
-              "hint": "RemoteAddr · SetTrustedProxies(nil)",
+              "hint": "SetTrustedProxies(nil) · c.RemoteIP()",
               "cards": [
-                "IP asli di belakang proxy / RemoteAddr langsung",
                 "IP asli di belakang proxy / Gin: tanpa proxy, SetTrustedProxies(nil)"
               ]
             },
             {
-              "label": "net/http di belakang proxy atau load balancer",
-              "hint": "X-Forwarded-For dari kanan",
-              "cards": [
-                "IP asli di belakang proxy / Paling kanan yang bukan proxy ★"
-              ]
-            },
-            {
-              "label": "Gin di belakang proxy atau load balancer",
+              "label": "Di belakang proxy atau load balancer milikmu",
               "hint": "SetTrustedProxies + c.ClientIP()",
               "cards": [
                 "IP asli di belakang proxy / Gin: SetTrustedProxies + c.ClientIP() ★"
               ]
             },
             {
-              "label": "Gin di belakang Cloudflare atau platform yang menulis header IP sendiri",
+              "label": "Di belakang Cloudflare atau platform yang menulis header IP sendiri",
               "hint": "TrustedPlatform · PlatformCloudflare",
               "cards": [
                 "IP asli di belakang proxy / Gin: TrustedPlatform di belakang Cloudflare"
@@ -307,9 +299,8 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
             },
             {
               "label": "Cara yang tidak aman, supaya bisa dikenali",
-              "hint": "X-Forwarded-For kiri · gin.New() default",
+              "hint": "gin.New() · c.GetHeader(X-Forwarded-For)",
               "cards": [
-                "IP asli di belakang proxy / X-Forwarded-For paling kiri (jangan)",
                 "IP asli di belakang proxy / Gin: default percaya semua proxy (jangan)"
               ]
             }
@@ -361,8 +352,8 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
     },
     {
       "label": "Memasang limiter ke aplikasi (middleware)",
-      "hint": "router.Use · http.Handler · Allow",
-      "q": "Pakai framework apa?",
+      "hint": "router.Use · gin.HandlerFunc · Allow",
+      "q": "Dipasang di route mana?",
       "options": [
         {
           "label": "Gin, batas berbeda per endpoint",
@@ -376,13 +367,6 @@ Semua hasil di halaman ini sudah dijalankan dengan Go 1.26, go-redis v9.24, redi
           "hint": "router.Use",
           "cards": [
             "Memasang middleware / Gin, router.Use untuk semua route"
-          ]
-        },
-        {
-          "label": "net/http, chi, atau router berbasis http.Handler",
-          "hint": "func(http.Handler) http.Handler",
-          "cards": [
-            "Memasang middleware / net/http"
           ]
         }
       ]
@@ -1411,40 +1395,22 @@ res, err := limiter.Allow(
 
 **Kegunaan:** mengambil IP client yang benar saat aplikasi berada di belakang reverse proxy atau load balancer, tanpa bisa dipalsukan lewat header `X-Forwarded-For`.
 
-**Input:** `r` = `*http.Request` (atau `c` = `*gin.Context`, `router` = `*gin.Engine`), `trusted` = `map[string]bool` berisi IP proxy milikmu (misalnya `"10.0.0.2"`). Header yang datang: `X-Forwarded-For: <isi dari client>, <IP asli>`.
+**Input:** `c` = `*gin.Context`, `router` = `*gin.Engine`, IP proxy milikmu = `10.0.0.2`. Header yang datang: `X-Forwarded-For: <isi dari client>, <IP asli>`.
 
 <div class="versions">
 
-#### RemoteAddr langsung
+#### Gin: tanpa proxy, SetTrustedProxies(nil)
 
-`r.RemoteAddr` adalah alamat yang benar-benar terhubung ke aplikasi.
+`c.RemoteIP()` adalah IP yang benar-benar terhubung ke aplikasi, tanpa port. `SetTrustedProxies(nil)` membuat `c.ClientIP()` sama dengannya:
 
+- `router.SetTrustedProxies(nil)`: tidak ada proxy yang dipercaya, jadi `c.ClientIP()` mengabaikan `X-Forwarded-For` dan `X-Real-IP`.
 - Tanpa proxy, ini IP client dan tidak bisa dipalsukan.
 - Di belakang proxy, ini IP proxy. Semua user terlihat datang dari IP yang sama.
+- `SetTrustedProxies` mengembalikan `error` kalau ada IP atau CIDR yang tidak valid. Untuk `nil`, error-nya selalu `nil`.
 
 **Pakai kalau:** aplikasi menerima request langsung dari internet, tanpa proxy.
 
-**Hati-hati:** di belakang proxy, semua user berbagi satu counter. Diukur: setelah user pertama memakai 5 request (`PerMinute(5)`), user kedua lewat proxy yang sama langsung mendapat **429**.
-
-```go
-host, _, err := net.SplitHostPort(
-	r.RemoteAddr,
-)
-// di belakang proxy: host = 10.0.0.2 untuk
-// semua user
-```
-
-#### Gin: tanpa proxy, SetTrustedProxies(nil)
-
-Versi Gin dari `RemoteAddr` langsung:
-
-- `router.SetTrustedProxies(nil)`: tidak ada proxy yang dipercaya, jadi `c.ClientIP()` mengabaikan `X-Forwarded-For` dan `X-Real-IP`.
-- `c.ClientIP()` lalu sama dengan `c.RemoteIP()`, yaitu IP koneksi tanpa port.
-- `SetTrustedProxies` mengembalikan `error` kalau ada IP atau CIDR yang tidak valid. Untuk `nil`, error-nya selalu `nil`.
-
-**Pakai kalau:** aplikasi Gin menerima request langsung dari internet, tanpa proxy.
-
-**Hati-hati:** tanpa baris ini, Gin mempercayai semua proxy (lihat kartu "default" di bawah). Di belakang proxy, `nil` membuat semua user berbagi IP proxy. Diukur: dari `198.51.100.5` dengan header palsu `6.6.6.6`, `c.ClientIP()` = `198.51.100.5`.
+**Hati-hati:** tanpa baris ini, Gin mempercayai semua proxy (lihat kartu "default" di bawah). Di belakang proxy, semua user berbagi satu counter. Diukur: dari `198.51.100.5` dengan header palsu `6.6.6.6`, `c.ClientIP()` = `198.51.100.5`. Lewat proxy `10.0.0.2`, setelah user pertama memakai 5 request (`PerMinute(5)`), user kedua langsung mendapat **429**.
 
 ```go
 router := gin.New()
@@ -1453,67 +1419,8 @@ err := router.SetTrustedProxies(nil)
 key := "login:ip:" + c.ClientIP()
 // dari 198.51.100.5, X-Forwarded-For:
 // 6.6.6.6 → c.ClientIP() = 198.51.100.5
-```
-
-#### X-Forwarded-For paling kiri (jangan)
-
-Mengambil IP pertama dari header.
-
-- Bagian kiri header ditulis oleh client sebelum request sampai ke proxy-mu.
-- Client bisa mengganti nilainya di setiap request, jadi setiap request mendapat counter baru.
-
-**Pakai kalau:** tidak pernah untuk rate limit atau keamanan.
-
-**Hati-hati:** diukur dengan `PerMinute(5)`: penyerang mengirim 20 request dengan IP palsu acak di bagian kiri header, dan **20 dari 20** lolos.
-
-```go
-ip := strings.TrimSpace(
-	strings.Split(
-		r.Header.Get("X-Forwarded-For"),
-		",",
-	)[0],
-)
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7 →
-// ip = 1.2.77.9 (palsu)
-```
-
-#### Paling kanan yang bukan proxy ★
-
-Percaya header hanya kalau request datang dari proxy milikmu, lalu baca dari kanan:
-
-- Kalau `RemoteAddr` bukan proxy tepercaya, abaikan header dan pakai `RemoteAddr`.
-- Telusuri `X-Forwarded-For` dari kanan ke kiri, lewati IP proxy milikmu.
-- IP pertama yang bukan proxy adalah IP yang ditambahkan proxy-mu, jadi bisa dipercaya.
-
-**Pakai kalau:** aplikasi `net/http` di belakang proxy atau load balancer.
-
-**Hati-hati:** daftar `trusted` harus berisi semua proxy di jalur request. Diukur: penyerang dengan IP palsu acak lolos **5 dari 20**. Request langsung (bukan dari proxy) dengan header palsu juga hanya lolos 5.
-
-```go
-func clientIP(r *http.Request) string {
-	ip, _, _ := net.SplitHostPort(
-		r.RemoteAddr,
-	)
-	if !trusted[ip] {
-		// tidak lewat proxy kita: header
-		// diabaikan
-		return ip
-	}
-	parts := strings.Split(
-		r.Header.Get("X-Forwarded-For"),
-		",",
-	)
-	for i := len(parts) - 1; i >= 0; i-- {
-		if p := strings.TrimSpace(parts[i]);
-			p != "" &&
-			!trusted[p] {
-			return p
-		}
-	}
-	return ip
-}
-// X-Forwarded-For: 1.2.77.9, 203.0.113.7
-// dari 10.0.0.2 → 203.0.113.7
+// lewat proxy: c.ClientIP() = 10.0.0.2
+// untuk semua user
 ```
 
 #### Gin: default percaya semua proxy (jangan)
@@ -1521,12 +1428,13 @@ func clientIP(r *http.Request) string {
 `gin.New()` dan `gin.Default()` tanpa `SetTrustedProxies` mempercayai **semua** alamat sebagai proxy (`0.0.0.0/0` dan `::/0`):
 
 - `c.ClientIP()` langsung membaca `X-Forwarded-For`, lalu `X-Real-IP`, tanpa pengaturan apa pun.
-- Karena setiap IP di header dianggap proxy, Gin menelusuri sampai IP **paling kiri**, yaitu bagian yang ditulis client.
+- Karena setiap IP di header dianggap proxy, Gin menelusuri sampai IP **paling kiri**, yaitu bagian yang ditulis client sebelum request sampai ke proxy-mu. Client bisa menggantinya di setiap request, jadi setiap request mendapat counter baru.
+- Mengambil sendiri bagian paling kiri dari `c.GetHeader("X-Forwarded-For")` sama tidak amannya.
 - Dalam debug mode, `router.Run()` mencetak `[WARNING] You trusted all proxies, this is NOT safe.` Peringatan ini tidak muncul dalam release mode atau kalau server dijalankan lewat `http.Server`.
 
 **Pakai kalau:** tidak pernah. Selalu panggil `SetTrustedProxies`.
 
-**Hati-hati:** diukur di Gin v1.12.0: request langsung dari `10.0.0.9` dengan `X-Forwarded-For: 6.6.6.6` memberi `c.ClientIP()` = `6.6.6.6`. Dengan `PerMinute(5)`, penyerang dengan IP palsu acak lolos **20 dari 20**.
+**Hati-hati:** diukur di Gin v1.12.0: request langsung dari `10.0.0.9` dengan `X-Forwarded-For: 6.6.6.6` memberi `c.ClientIP()` = `6.6.6.6`. Dengan `PerMinute(5)`, penyerang dengan IP palsu acak lolos **20 dari 20**, baik lewat `c.ClientIP()` default maupun lewat bagian paling kiri `c.GetHeader("X-Forwarded-For")`.
 
 ```go
 router := gin.New()
@@ -1543,12 +1451,13 @@ key := "login:ip:" + c.ClientIP()
 Isi daftar proxy milikmu, lalu Gin menjalankan aturan "paling kanan yang bukan proxy" sendiri:
 
 - `SetTrustedProxies([]string{...})`: IP atau CIDR proxy (misalnya `"10.0.0.0/8"`). Header hanya dibaca kalau koneksi datang dari salah satunya.
-- `c.ClientIP()` menelusuri `X-Forwarded-For` dari kanan, melewati proxy tepercaya, dan mengembalikan IP pertama yang bukan proxy. Tidak perlu loop sendiri seperti di Fiber.
+- Kalau koneksi tidak datang dari proxy di daftar, header diabaikan dan `c.ClientIP()` = `c.RemoteIP()`.
+- `c.ClientIP()` menelusuri `X-Forwarded-For` dari kanan, melewati proxy tepercaya, dan mengembalikan IP pertama yang bukan proxy. IP itu ditambahkan proxy-mu, jadi bisa dipercaya. Tidak perlu menulis loop sendiri.
 - `RemoteIPHeaders`: header yang dibaca, default `X-Forwarded-For` lalu `X-Real-IP`. Batasi ke header yang benar-benar ditulis proxy-mu.
 
-**Pakai kalau:** aplikasi Gin di belakang proxy atau load balancer milikmu.
+**Pakai kalau:** aplikasi di belakang proxy atau load balancer milikmu.
 
-**Hati-hati:** kalau `X-Forwarded-For` kosong atau bukan IP valid, Gin mencoba `X-Real-IP`. Diukur: dari proxy tanpa `X-Forwarded-For` tapi dengan `X-Real-IP: 6.6.6.6` → `6.6.6.6`. Dengan `RemoteIPHeaders` hanya `X-Forwarded-For` → `10.0.0.2`. Penyerang dengan IP palsu acak lolos **5 dari 20**.
+**Hati-hati:** daftar proxy harus berisi semua proxy di jalur request. Kalau `X-Forwarded-For` kosong atau bukan IP valid, Gin mencoba `X-Real-IP`. Diukur: dari proxy tanpa `X-Forwarded-For` tapi dengan `X-Real-IP: 6.6.6.6` → `6.6.6.6`. Dengan `RemoteIPHeaders` hanya `X-Forwarded-For` → `10.0.0.2`. Penyerang dengan IP palsu acak lolos **5 dari 20**. Request langsung (bukan dari proxy) dengan header palsu juga hanya lolos 5.
 
 ```go
 router := gin.New()
@@ -1563,6 +1472,8 @@ key := "login:ip:" + c.ClientIP()
 // dari 10.0.0.2, X-Forwarded-For:
 // 1.2.3.4, 203.0.113.7 →
 // c.ClientIP() = 203.0.113.7
+// langsung dari 198.51.100.5 → header
+// diabaikan, c.ClientIP() = 198.51.100.5
 ```
 
 #### Gin: TrustedPlatform di belakang Cloudflare
@@ -1641,7 +1552,7 @@ Header tambahan supaya client bisa melambat sebelum kena 429:
 
 **Pakai kalau:** API publik yang dipakai developer lain.
 
-**Hati-hati:** header `X-RateLimit-*` bukan standar resmi, dan arti `Reset` berbeda-beda antar API (detik dari sekarang atau waktu Unix). Tulis artinya di dokumentasi API. Gin (lewat `net/http`) mengirim nama header dalam bentuk baku, misalnya `X-Ratelimit-Limit`. Nama header tidak membedakan huruf besar dan kecil. Diukur dengan `PerMinute(3)`: `Remaining` 2, 1, 0, 0 dan `Reset` 20, 40, 60, 60.
+**Hati-hati:** header `X-RateLimit-*` bukan standar resmi, dan arti `Reset` berbeda-beda antar API (detik dari sekarang atau waktu Unix). Tulis artinya di dokumentasi API. Gin mengirim nama header dalam bentuk baku, misalnya `X-Ratelimit-Limit`. Nama header tidak membedakan huruf besar dan kecil. Diukur dengan `PerMinute(3)`: `Remaining` 2, 1, 0, 0 dan `Reset` 20, 40, 60, 60.
 
 ```go
 c.Header(
@@ -1751,7 +1662,7 @@ limiter := redis_rate.NewLimiter(limiterRdb)
 
 **Kegunaan:** menjalankan rate limiter sebelum handler di setiap request, tanpa mengulang kode di setiap handler.
 
-**Input:** `limiter` = `*redis_rate.Limiter`, `name` = nama limit (misalnya `"login"`), `limit` = `redis_rate.Limit`, `next` = handler berikutnya.
+**Input:** `limiter` = `*redis_rate.Limiter`, `name` = nama limit (misalnya `"login"`), `limit` = `redis_rate.Limit`.
 
 <div class="versions">
 
@@ -1847,57 +1758,6 @@ router.GET("/a", handlerA)
 router.GET("/b", handlerB)
 // /a 200, /a 200, /b 200, /b 429,
 // /tidak-ada 429, /health 200
-```
-
-#### net/http
-
-Bentuk middleware standar `net/http`: fungsi yang membungkus `http.Handler`.
-
-- `r.Context()` dipakai sebagai `ctx` untuk perintah Redis milik limiter.
-- `http.Error` menulis status 429 dengan body teks.
-
-**Pakai kalau:** `net/http`, chi, atau router lain yang memakai `http.Handler`.
-
-**Hati-hati:** di belakang proxy, ganti IP dari `RemoteAddr` dengan fungsi `clientIP` dari bagian sebelumnya. Diukur dengan `PerMinute(2)`: request ke-3 mendapat `429`, `Retry-After: 30`, dan body `Too Many Requests`.
-
-```go
-func RateLimit(
-	limiter *redis_rate.Limiter,
-	limit redis_rate.Limit,
-	next http.Handler,
-) http.Handler {
-	return http.HandlerFunc(func(
-		w http.ResponseWriter,
-		r *http.Request,
-	) {
-		ip, _, _ := net.SplitHostPort(
-			r.RemoteAddr,
-		)
-		res, err := limiter.Allow(
-			r.Context(),
-			"api:ip:"+ip,
-			limit,
-		)
-		if err == nil && res.Allowed == 0 {
-			ra := math.Ceil(
-				res.RetryAfter.Seconds(),
-			)
-			w.Header().Set(
-				"Retry-After",
-				strconv.Itoa(int(ra)),
-			)
-			http.Error(
-				w,
-				"Too Many Requests",
-				http.StatusTooManyRequests,
-			)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-// PerMinute(2): 200, 200, 429 (Retry-After:
-// 30)
 ```
 
 </div>
