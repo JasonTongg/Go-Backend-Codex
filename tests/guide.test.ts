@@ -2,14 +2,19 @@
    and the Indonesian and English guides have the same tree. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { checkGuide, guideSource, mdCards } from '../lib/guide.ts';
 
 const pub = new URL('../public/', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('manifest.json', pub), 'utf8'));
 const sheets: { col: string; file: string; file_en: string }[] = [];
 for (const c of manifest.collections)
-  for (const p of c.pages) if (p.id === 'cheat-sheet') sheets.push({ col: c.id, file: p.file, file_en: p.file_en });
+  for (const p of c.pages)
+    if (p.id === 'cheat-sheet') {
+      sheets.push({ col: c.id, file: p.file, file_en: p.file_en });
+      /* the Gin copy (Fiber/Gin switch) is a cheat sheet of its own */
+      if (p.file_gin) sheets.push({ col: c.id + ' (gin)', file: p.file_gin, file_en: p.file_en_gin });
+    }
 
 for (const s of sheets) {
   test(`guide: ${s.col} cheat sheet`, () => {
@@ -33,3 +38,13 @@ for (const s of sheets) {
     assert.deepEqual(hints[1], hints[0], `${s.col}: the syntax keywords (hint) must be the same in ID and EN`);
   });
 }
+
+/* A chapter with a Gin copy has it in both languages, and the files exist */
+test('gin copies: both languages present', () => {
+  for (const c of manifest.collections)
+    for (const p of c.pages) {
+      if (!p.file_gin && !p.file_en_gin) continue;
+      assert.ok(p.file_gin && p.file_en_gin, `${c.id}/${p.id}: file_gin and file_en_gin go together`);
+      for (const f of [p.file_gin, p.file_en_gin]) assert.ok(existsSync(new URL(f, pub)), `${f} is missing`);
+    }
+});

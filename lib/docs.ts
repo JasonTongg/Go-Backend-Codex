@@ -3,7 +3,12 @@ import type { CSSProperties } from 'react';
 import { T, type Lang } from './i18n.ts';
 import { dropGuide } from './guide.ts';
 
-export type ManifestPage = { id: string; title: string; file: string; file_en?: string };
+/* file_gin / file_en_gin: the same chapter with Gin instead of Fiber, for pages with web code */
+export type ManifestPage = { id: string; title: string; file: string; file_en?: string; file_gin?: string; file_en_gin?: string };
+
+/* The web framework the examples use. Chapters without web code have one version for both. */
+export type Fw = 'fiber' | 'gin';
+export const hasGin = (p: ManifestPage) => !!p.file_gin;
 
 export type ManifestCol = {
   id: string;
@@ -69,7 +74,14 @@ export const colTitle = (c: Col, lang: Lang) => (lang === 'en' && c.en?.title) |
 export const colShort = (c: Col, lang: Lang) =>
   (lang === 'en' && (c.en?.short || c.en?.summary)) || c.short || c.summary || '';
 export const pgTitle = (p: Page, lang: Lang) => (lang === 'en' && p.col.en?.titles?.[p.id]) || p.title;
-const pgFile = (p: Page, lang: Lang) => (lang === 'en' && p.file_en ? p.file_en : p.file);
+const pgFile = (p: Page, lang: Lang, fw: Fw = 'fiber') =>
+  fw === 'gin' && p.file_gin
+    ? lang === 'en' && p.file_en_gin
+      ? p.file_en_gin
+      : p.file_gin
+    : lang === 'en' && p.file_en
+      ? p.file_en
+      : p.file;
 
 /* Routes live in the hash as plain names: #caching, #caching--pengantar */
 export const href = (c: string, p?: string) => '#' + c + (p ? '--' + p : '');
@@ -201,12 +213,14 @@ function getText(f: string) {
   return t;
 }
 
-/* One chapter's markdown in a language; an English page that is missing falls back to Indonesian.
+/* One chapter's markdown in a language and framework. A Gin copy that is missing falls back to the
+   Fiber chapter; an English page that is missing falls back to Indonesian.
    Throws when the chapter could not be loaded (the caller offers a retry). */
-export async function pageText(p: Page, lang: Lang): Promise<{ md: string; fallback: boolean }> {
-  const f = pgFile(p, lang);
+export async function pageText(p: Page, lang: Lang, fw: Fw = 'fiber'): Promise<{ md: string; fallback: boolean }> {
+  const f = pgFile(p, lang, fw);
   const md = await getText(f);
   if (md != null) return { md, fallback: false };
+  if (fw === 'gin' && p.file_gin) return pageText(p, lang, 'fiber');
   if (f === p.file) return { md: '', fallback: false };
   return { md: (await getText(p.file)) ?? '', fallback: true };
 }
@@ -244,15 +258,16 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>) {
    six at a time so the host is not flooded. A chapter that still fails is left out of search for now.
    Returns false when a newer call (another language) started meanwhile, so its result wins. */
 let loadGen = 0;
-export async function loadTexts(pages: Page[], lang: Lang) {
+export async function loadTexts(pages: Page[], lang: Lang, fw: Fw = 'fiber') {
   const gen = ++loadGen;
   await loadBundle(lang);
-  const got = await pool(pages, 6, (p) => pageText(p, lang).catch(() => ({ md: '', fallback: false })));
+  const got = await pool(pages, 6, (p) => pageText(p, lang, fw).catch(() => ({ md: '', fallback: false })));
   if (gen !== loadGen) return false;
   pages.forEach((p, i) => {
     const { md, fallback } = got[i];
     p.md = md;
     p.fallback = fallback;
+    p._secs = undefined; /* the ask engine's sections were cut from the old text */
     p.text = plain(md);
     p.heads = [...md.matchAll(/^#{2,3}\s+(.+)$/gm)].map((m) => m[1].replace(/[*`]/g, ''));
   });

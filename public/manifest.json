@@ -314,7 +314,9 @@
           "id": "integrasi",
           "title": "Integrasi HTTP, Gin, Echo & Fiber",
           "file": "content/validation/10-integrasi.md",
-          "file_en": "content/en/validation/10-integrasi.md"
+          "file_en": "content/en/validation/10-integrasi.md",
+          "file_gin": "content/validation/gin/10-integrasi.md",
+          "file_en_gin": "content/en/validation/gin/10-integrasi.md"
         },
         {
           "id": "ringkasan-kesalahan",
@@ -332,7 +334,9 @@
           "id": "template",
           "title": "Template Lengkap: Dua Bahasa & Aturan Sendiri",
           "file": "content/validation/13-template-lengkap.md",
-          "file_en": "content/en/validation/13-template-lengkap.md"
+          "file_en": "content/en/validation/13-template-lengkap.md",
+          "file_gin": "content/validation/gin/13-template-lengkap.md",
+          "file_en_gin": "content/en/validation/gin/13-template-lengkap.md"
         },
         {
           "id": "cheat-sheet",
@@ -637,7 +641,9 @@
           "id": "multi-level",
           "title": "Cache Berlapis (Lokal + Redis)",
           "file": "content/caching/07-multi-level.md",
-          "file_en": "content/en/caching/07-multi-level.md"
+          "file_en": "content/en/caching/07-multi-level.md",
+          "file_gin": "content/caching/gin/07-multi-level.md",
+          "file_en_gin": "content/en/caching/gin/07-multi-level.md"
         },
         {
           "id": "memori-eviction",
@@ -661,13 +667,17 @@
           "id": "template",
           "title": "Template Cache",
           "file": "content/caching/11-template.md",
-          "file_en": "content/en/caching/11-template.md"
+          "file_en": "content/en/caching/11-template.md",
+          "file_gin": "content/caching/gin/11-template.md",
+          "file_en_gin": "content/en/caching/gin/11-template.md"
         },
         {
           "id": "template-lanjutan",
           "title": "Template Cache Lanjutan",
           "file": "content/caching/12-template-lanjutan.md",
-          "file_en": "content/en/caching/12-template-lanjutan.md"
+          "file_en": "content/en/caching/12-template-lanjutan.md",
+          "file_gin": "content/caching/gin/12-template-lanjutan.md",
+          "file_en_gin": "content/en/caching/gin/12-template-lanjutan.md"
         },
         {
           "id": "cheat-sheet",
@@ -740,7 +750,9 @@
           "id": "middleware",
           "title": "Middleware HTTP & Respons 429",
           "file": "content/rate-limit/06-middleware.md",
-          "file_en": "content/en/rate-limit/06-middleware.md"
+          "file_en": "content/en/rate-limit/06-middleware.md",
+          "file_gin": "content/rate-limit/gin/06-middleware.md",
+          "file_en_gin": "content/en/rate-limit/gin/06-middleware.md"
         },
         {
           "id": "kesalahan-umum",
@@ -758,7 +770,9 @@
           "id": "cheat-sheet",
           "title": "Cheat Sheet",
           "file": "content/rate-limit/09-cheat-sheet.md",
-          "file_en": "content/en/rate-limit/09-cheat-sheet.md"
+          "file_en": "content/en/rate-limit/09-cheat-sheet.md",
+          "file_gin": "content/rate-limit/gin/09-cheat-sheet.md",
+          "file_en_gin": "content/en/rate-limit/gin/09-cheat-sheet.md"
         }
       ],
       "en": {
@@ -808,7 +822,9 @@
           "id": "middleware",
           "title": "Middleware",
           "file": "content/jwt/04-middleware.md",
-          "file_en": "content/en/jwt/04-middleware.md"
+          "file_en": "content/en/jwt/04-middleware.md",
+          "file_gin": "content/jwt/gin/04-middleware.md",
+          "file_en_gin": "content/en/jwt/gin/04-middleware.md"
         },
         {
           "id": "refresh-token",
@@ -820,7 +836,9 @@
           "id": "logout-revoke",
           "title": "Logout & Mencabut Token",
           "file": "content/jwt/06-logout-revoke.md",
-          "file_en": "content/en/jwt/06-logout-revoke.md"
+          "file_en": "content/en/jwt/06-logout-revoke.md",
+          "file_gin": "content/jwt/gin/06-logout-revoke.md",
+          "file_en_gin": "content/en/jwt/gin/06-logout-revoke.md"
         },
         {
           "id": "algoritma-kunci",
@@ -832,7 +850,9 @@
           "id": "penyimpanan-client",
           "title": "Menyimpan Token di Client",
           "file": "content/jwt/08-penyimpanan-client.md",
-          "file_en": "content/en/jwt/08-penyimpanan-client.md"
+          "file_en": "content/en/jwt/08-penyimpanan-client.md",
+          "file_gin": "content/jwt/gin/08-penyimpanan-client.md",
+          "file_en_gin": "content/en/jwt/gin/08-penyimpanan-client.md"
         },
         {
           "id": "checklist",
@@ -844,13 +864,17 @@
           "id": "template",
           "title": "Template JWT",
           "file": "content/jwt/10-template.md",
-          "file_en": "content/en/jwt/10-template.md"
+          "file_en": "content/en/jwt/10-template.md",
+          "file_gin": "content/jwt/gin/10-template.md",
+          "file_en_gin": "content/en/jwt/gin/10-template.md"
         },
         {
           "id": "cheat-sheet",
           "title": "Cheat Sheet",
           "file": "content/jwt/11-cheat-sheet.md",
-          "file_en": "content/en/jwt/11-cheat-sheet.md"
+          "file_en": "content/en/jwt/11-cheat-sheet.md",
+          "file_gin": "content/jwt/gin/11-cheat-sheet.md",
+          "file_en_gin": "content/en/jwt/gin/11-cheat-sheet.md"
         }
       ],
       "en": {

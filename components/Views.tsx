@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { A, T, type Lang } from '@/lib/i18n';
-import { colShort, colTitle, groups, href, initial, norm, pageText, pgTitle, type Col, type Page } from '@/lib/docs';
+import { colShort, colTitle, groups, hasGin, href, initial, norm, pageText, pgTitle, type Col, type Fw, type Page } from '@/lib/docs';
 import { renderDoc } from '@/lib/markdown';
 import { mountGuide } from '@/lib/guide';
 import SearchBox from './SearchBox';
@@ -169,9 +169,9 @@ const PN = 'block rounded-xl border border-line px-4 py-[14px] font-medium text-
 const PN_SMALL = 'flex items-center gap-1 text-[13px] font-normal text-mute';
 
 export function DocPage({
-  lang, pg, pages, pendingH, jumpTick,
+  lang, fw, pg, pages, pendingH, jumpTick,
 }: {
-  lang: Lang; pg: Page; pages: Page[]; pendingH: RefObject<string | null>; jumpTick: number;
+  lang: Lang; fw: Fw; pg: Page; pages: Page[]; pendingH: RefObject<string | null>; jumpTick: number;
 }) {
   const t = T[lang];
   const { split, toTop, side } = useContext(PaneCtx);
@@ -189,14 +189,14 @@ export function DocPage({
   useEffect(() => {
     let live = true;
     setFailed(null);
-    pageText(pg, lang).then(
+    pageText(pg, lang, fw).then(
       (r) => live && setSrc({ pg, ...r }),
       () => live && setFailed(pg),
     );
     return () => {
       live = false;
     };
-  }, [pg, lang, attempt]);
+  }, [pg, lang, fw, attempt]);
   const cur = src?.pg === pg ? src : null;
   const md = cur?.md ?? null;
   const doc = useMemo(() => (md == null ? null : renderDoc(md, t.copy)), [md, t.copy]);
@@ -206,9 +206,14 @@ export function DocPage({
   const zoomFrom = useRef<HTMLElement | null>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
 
-  /* Open at the top, or at the heading an ask answer pointed to */
+  /* Open at the top, or at the heading an ask answer pointed to. The same page coming back in another
+     language or framework (Fiber/Gin) keeps the reader where they were. */
+  const shown = useRef<{ pg: Page; tick: number } | null>(null);
   useEffect(() => {
     const want = pendingH.current;
+    const same = shown.current?.pg === pg && shown.current.tick === jumpTick;
+    if (doc) shown.current = { pg, tick: jumpTick };
+    if (same && doc && !want) return;
     if (want && doc) {
       pendingH.current = null;
       const h = [...(body.current?.querySelectorAll('h2,h3') || [])].find((x) => norm(x.textContent || '') === want);
@@ -324,6 +329,9 @@ export function DocPage({
         </div>
         <h1 className={H1}>{pgTitle(pg, lang)}</h1>
         {doc && cur?.fallback && <p className="mb-5 rounded-lg bg-brand-bg px-[14px] py-[10px] text-[14px] text-ink">{t.fallback}</p>}
+        {doc && hasGin(pg) && (
+          <p className="mb-5 rounded-lg border border-line px-[14px] py-[10px] text-[14px] text-mute">{t.fwNote(fw === 'gin' ? 'Gin' : 'Fiber')}</p>
+        )}
         {doc ? (
           <div className="md" ref={body} onClick={onBody} onKeyDown={onBodyKey} dangerouslySetInnerHTML={{ __html: doc.html }} />
         ) : (

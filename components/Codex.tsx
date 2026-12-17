@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { A, T, type Lang } from '@/lib/i18n';
 import {
   buildDocs, colTitle, groups, href, joinHash, loadManifest, loadTexts, pageText, parseHash, pgTitle, setNavigate, splitHash,
-  store, type Col, type Page,
+  store, type Col, type Fw, type Page,
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
 import AskPanel from './AskPanel';
@@ -80,6 +80,9 @@ const LANG_LABEL = 'relative flex-1 text-center font-sans text-[12px] leading-no
 
 export default function Codex() {
   const [lang, setLang] = useState<Lang>('id');
+  /* the web framework of the code examples (Fiber or Gin); fwRef lets start() read the saved one */
+  const [fw, setFw] = useState<Fw>('fiber');
+  const fwRef = useRef<Fw>('fiber');
   const [docs, setDocs] = useState<Docs | null>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -122,14 +125,17 @@ export default function Codex() {
     /* fetch the chapter in the URL before the rest, so it is not queued behind them */
     const { c, p } = parseHash('#' + splitHash(location.hash).l);
     const open = d.pages.find((x) => x.col.id === c && x.id === p);
-    if (open) await pageText(open, l).catch(() => {});
-    if (await loadTexts(d.pages, l)) setReady(true);
+    if (open) await pageText(open, l, fwRef.current).catch(() => {});
+    if (await loadTexts(d.pages, l, fwRef.current)) setReady(true);
   }, []);
 
   /* Boot: saved preferences, then start() */
   useEffect(() => {
     const l: Lang = store.get('lang') === 'en' ? 'en' : 'id';
     setLang(l);
+    const f: Fw = store.get('fw') === 'gin' ? 'gin' : 'fiber';
+    fwRef.current = f;
+    setFw(f);
     setDark(isDark());
     try {
       setOpenCols(new Set(JSON.parse(store.get('openCols') || '[]')));
@@ -291,8 +297,20 @@ export default function Codex() {
     /* the open chapter switches as soon as its own file arrives (DocPage loads it);
        search and ask wait for the full set in the new language */
     setReady(false);
-    if (pg) await pageText(pg, l).catch(() => {});
-    if (await loadTexts(docs.pages, l)) setReady(true);
+    if (pg) await pageText(pg, l, fw).catch(() => {});
+    if (await loadTexts(docs.pages, l, fw)) setReady(true);
+  };
+
+  /* Fiber or Gin: chapters with web code have a copy for each; the rest stay the same */
+  const switchFw = async () => {
+    const f: Fw = fw === 'gin' ? 'fiber' : 'gin';
+    store.set('fw', f);
+    fwRef.current = f;
+    setFw(f);
+    if (!docs) return;
+    setReady(false);
+    if (pg) await pageText(pg, lang, f).catch(() => {});
+    if (await loadTexts(docs.pages, lang, f)) setReady(true);
   };
 
   const switchTheme = () => {
@@ -334,7 +352,7 @@ export default function Codex() {
     const { c, p } = find(rt);
     if (failed) return <Retry text={t.err} label={t.retry} onRetry={() => start(lang)} />;
     if (!docs) return <p className={MSG}>{t.loading}</p>;
-    if (p) return <DocPage lang={lang} pg={p} pages={docs.pages} pendingH={pend} jumpTick={tick} />;
+    if (p) return <DocPage lang={lang} fw={fw} pg={p} pages={docs.pages} pendingH={pend} jumpTick={tick} />;
     if (c) return <Overview lang={lang} col={c} pages={docs.pages} />;
     return (
       <Home lang={lang} cols={docs.cols} pages={docs.pages} ready={ready} onAsk={openAsk} searchRef={side === 'L' ? homeSearch : undefined} />
@@ -435,6 +453,19 @@ export default function Codex() {
         >
           <Columns2 className="h-[18px] w-[18px]" aria-hidden />
           <span className="max-wide:hidden">{t.split}</span>
+        </button>
+        <button
+          className={cx(SWITCH, 'w-[92px] max-phone:w-[74px]', fw === 'gin' ? 'bg-brand-bg' : 'bg-hover')}
+          type="button"
+          role="switch"
+          aria-checked={fw === 'gin'}
+          aria-label={t.fwLabel}
+          title={t.fwLabel}
+          onClick={switchFw}
+        >
+          <span className={cx(KNOB, 'w-[44px] max-phone:w-[36px]', fw === 'gin' && 'translate-x-[42px] max-phone:translate-x-[32px]')} />
+          <b className={cx(LANG_LABEL, fw === 'fiber' ? 'text-brand' : 'text-mute')}>Fiber</b>
+          <b className={cx(LANG_LABEL, fw === 'gin' ? 'text-brand' : 'text-mute')}>Gin</b>
         </button>
         <button
           className={cx(SWITCH, 'w-20', lang === 'en' ? 'bg-brand-bg' : 'bg-hover')}
