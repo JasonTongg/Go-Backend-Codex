@@ -253,16 +253,16 @@
       "lang": "go",
       "color": "#ff9ccf",
       "colorInk": "#c2397f",
-      "summary": "Panduan umum validasi data di Go dengan go-playground/validator v10: syntax tag, Var dan Struct, daftar tag bawaan, slice/map/nested struct dengan dive, error handling untuk respons API, alias dan custom validation, validasi level struct dan custom type, pesan error dan terjemahan, integrasi ke framework web (Fiber atau Gin), ringkasan dan kesalahan umum, serta template siap pakai untuk API: versi simpel dan versi lengkap, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
+      "fw": "fiber",
+      "alt": "gin-validation",
+      "summary": "Panduan umum validasi data di Go dengan go-playground/validator v10: syntax tag, Var dan Struct, daftar tag bawaan, slice/map/nested struct dengan dive, error handling untuk respons API, alias dan custom validation, validasi level struct dan custom type, pesan error dan terjemahan, integrasi ke Fiber, ringkasan dan kesalahan umum, serta template siap pakai untuk API: versi simpel dan versi lengkap, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Memvalidasi input dengan go-playground/validator: tag, custom rule, pesan error, dan integrasi framework.",
       "pages": [
         {
           "id": "pengantar",
           "title": "Pengantar & Setup",
           "file": "content/validation/01-pengantar.md",
-          "file_en": "content/en/validation/01-pengantar.md",
-          "file_gin": "content/validation/gin/01-pengantar.md",
-          "file_en_gin": "content/en/validation/gin/01-pengantar.md"
+          "file_en": "content/en/validation/01-pengantar.md"
         },
         {
           "id": "syntax-tag",
@@ -310,17 +310,13 @@
           "id": "terjemahan",
           "title": "Pesan Error & Terjemahan",
           "file": "content/validation/09-terjemahan.md",
-          "file_en": "content/en/validation/09-terjemahan.md",
-          "file_gin": "content/validation/gin/09-terjemahan.md",
-          "file_en_gin": "content/en/validation/gin/09-terjemahan.md"
+          "file_en": "content/en/validation/09-terjemahan.md"
         },
         {
           "id": "integrasi",
           "title": "Integrasi ke Framework Web",
           "file": "content/validation/10-integrasi.md",
-          "file_en": "content/en/validation/10-integrasi.md",
-          "file_gin": "content/validation/gin/10-integrasi.md",
-          "file_en_gin": "content/en/validation/gin/10-integrasi.md"
+          "file_en": "content/en/validation/10-integrasi.md"
         },
         {
           "id": "ringkasan-kesalahan",
@@ -338,9 +334,7 @@
           "id": "template",
           "title": "Template Lengkap: Dua Bahasa & Aturan Sendiri",
           "file": "content/validation/13-template-lengkap.md",
-          "file_en": "content/en/validation/13-template-lengkap.md",
-          "file_gin": "content/validation/gin/13-template-lengkap.md",
-          "file_en_gin": "content/en/validation/gin/13-template-lengkap.md"
+          "file_en": "content/en/validation/13-template-lengkap.md"
         },
         {
           "id": "cheat-sheet",
@@ -351,7 +345,7 @@
       ],
       "en": {
         "short": "Validating input with go-playground/validator: tags, custom rules, error messages, and framework integration.",
-        "summary": "A general guide to validating data in Go with go-playground/validator v10: tag syntax, Var and Struct, the built-in tags, slices/maps/nested structs with dive, error handling for API responses, aliases and custom validation, struct-level validation and custom types, error messages and translation, integration with a web framework (Fiber or Gin), a summary with common mistakes, and ready-to-use API templates: a simple one and a full one, plus a syntax cheat sheet with several versions and recommendations.",
+        "summary": "A general guide to validating data in Go with go-playground/validator v10: tag syntax, Var and Struct, the built-in tags, slices/maps/nested structs with dive, error handling for API responses, aliases and custom validation, struct-level validation and custom types, error messages and translation, integration with Fiber, a summary with common mistakes, and ready-to-use API templates: a simple one and a full one, plus a syntax cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "Introduction & Setup",
           "syntax-tag": "Tag Syntax",
@@ -369,6 +363,103 @@
           "cheat-sheet": "Cheat Sheet"
         }
       }
+    },
+    {
+      "id": "gin-validation",
+      "title": "Gin Validation",
+      "lang": "go",
+      "color": "#8fe3d0",
+      "colorInk": "#0e7f6a",
+      "fw": "gin",
+      "alt": "validation",
+      "summary": "Validasi input dengan validator bawaan Gin: tag binding dan ShouldBind untuk JSON, query, path, header, dan form, aturan bawaan, slice/map/struct bertingkat dengan dive, error handling untuk respons API (400, 413, 422), aturan sendiri, pesan error dan terjemahan, field opsional dan PATCH, mengganti validator Gin, template API lengkap, serta cheat sheet dengan beberapa versi dan rekomendasinya.",
+      "short": "Validasi input dengan validator bawaan Gin: tag binding, ShouldBind, error API, aturan sendiri, dan terjemahan.",
+      "en": {
+        "title": "Gin Validation",
+        "short": "Validating input with Gin's built-in validator: the binding tag, ShouldBind, API errors, custom rules, and translation.",
+        "summary": "Validating input with Gin's built-in validator: the binding tag and ShouldBind for JSON, query, path, header and form, the built-in rules, slices/maps/nested structs with dive, error handling for API responses (400, 413, 422), custom rules, error messages and translation, optional fields and PATCH, replacing Gin's validator, a full API template, and a cheat sheet with several versions and recommendations.",
+        "titles": {
+          "pengantar": "Introduction & Setup",
+          "binding-sumber": "The binding Tag & Data Sources",
+          "tag-bawaan": "Built-in Rules",
+          "nested": "Slices, Maps & Nested Structs",
+          "error-handling": "Error Handling",
+          "custom": "Custom Rules",
+          "terjemahan": "Error Messages & Translation",
+          "opsional-patch": "Optional, Pointers & PATCH",
+          "validator-sendiri": "Replacing Gin's Validator",
+          "template": "Full Template",
+          "cheat-sheet": "Cheat Sheet"
+        }
+      },
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Pengantar & Setup",
+          "file": "content/gin-validation/01-pengantar.md",
+          "file_en": "content/en/gin-validation/01-pengantar.md"
+        },
+        {
+          "id": "binding-sumber",
+          "title": "Tag binding & Sumber Data",
+          "file": "content/gin-validation/02-binding-dan-sumber.md",
+          "file_en": "content/en/gin-validation/02-binding-dan-sumber.md"
+        },
+        {
+          "id": "tag-bawaan",
+          "title": "Aturan Bawaan",
+          "file": "content/gin-validation/03-tag-bawaan.md",
+          "file_en": "content/en/gin-validation/03-tag-bawaan.md"
+        },
+        {
+          "id": "nested",
+          "title": "Slice, Map & Struct Bertingkat",
+          "file": "content/gin-validation/04-nested.md",
+          "file_en": "content/en/gin-validation/04-nested.md"
+        },
+        {
+          "id": "error-handling",
+          "title": "Error Handling",
+          "file": "content/gin-validation/05-error-handling.md",
+          "file_en": "content/en/gin-validation/05-error-handling.md"
+        },
+        {
+          "id": "custom",
+          "title": "Aturan Sendiri",
+          "file": "content/gin-validation/06-custom.md",
+          "file_en": "content/en/gin-validation/06-custom.md"
+        },
+        {
+          "id": "terjemahan",
+          "title": "Pesan Error & Terjemahan",
+          "file": "content/gin-validation/07-terjemahan.md",
+          "file_en": "content/en/gin-validation/07-terjemahan.md"
+        },
+        {
+          "id": "opsional-patch",
+          "title": "Opsional, Pointer & PATCH",
+          "file": "content/gin-validation/08-opsional-patch.md",
+          "file_en": "content/en/gin-validation/08-opsional-patch.md"
+        },
+        {
+          "id": "validator-sendiri",
+          "title": "Mengganti Validator Gin",
+          "file": "content/gin-validation/09-validator-sendiri.md",
+          "file_en": "content/en/gin-validation/09-validator-sendiri.md"
+        },
+        {
+          "id": "template",
+          "title": "Template Lengkap",
+          "file": "content/gin-validation/10-template.md",
+          "file_en": "content/en/gin-validation/10-template.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/gin-validation/11-cheat-sheet.md",
+          "file_en": "content/en/gin-validation/11-cheat-sheet.md"
+        }
+      ]
     },
     {
       "id": "viper",

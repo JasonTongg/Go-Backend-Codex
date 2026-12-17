@@ -1,0 +1,489 @@
+Bab ini membahas dua hal. Pertama, cara menulis aturan di tag `binding`: simbol apa yang dipakai dan jebakannya. Kedua, dari mana data dibaca: body JSON, query string, path, header, atau form, lengkap dengan method `ShouldBind...` untuk masing-masing. Di akhir ada perbedaan `Bind` dan `ShouldBind`.
+
+Semua hasil di bab ini diukur dengan Gin v1.12.0 (validator v10.30.1). Handler contoh memakai bentuk balasan dari [bab Pengantar & Setup](#gin-validation--pengantar): 422 `{"errors": {...}}` untuk gagal validasi dan 400 `{"message": "..."}` untuk data yang tidak bisa dibaca. Isi `errors` di sini masih berupa `field Go → nama aturan` dari helper sementara `fieldTags`. Versi dengan pesan yang rapi ada di [bab Error Handling](#gin-validation--error-handling).
+
+## Bentuk tag `binding`
+
+**Kegunaan:** menulis semua aturan satu field dalam satu baris, misalnya "wajib dan harus email", "boleh kosong tapi kalau diisi minimal 3 huruf", atau "email atau nomor telepon".
+
+```go
+Field Type `binding:"aturan1,aturan2=param,aturan3|aturan4"`
+```
+
+| Simbol | Arti | Contoh |
+| --- | --- | --- |
+| `,` | **DAN**: semua aturan harus lolos, dicek dari kiri ke kanan | `required,email` |
+| `=` | memberi parameter ke aturan | `min=3` |
+| `\|` | **ATAU**: cukup salah satu yang lolos | `email\|e164` |
+| spasi di dalam parameter | pemisah kalau parameternya berisi beberapa nilai | `oneof=admin user guest` |
+| `omitempty` (di depan) | kalau kosong, lewati semua aturan sesudahnya | `omitempty,min=3` |
+| `-` | jangan cek field ini sama sekali | `binding:"-"` |
+| `0x2C` / `0x7C` | cara menulis karakter `,` / `\|` di dalam parameter | `excludesall=0x2C` |
+
+Contoh semua simbol dalam satu struct:
+
+```go
+type SignupForm struct {
+	Contact string `json:"contact" binding:"required,email|e164"`
+	Role    string `json:"role"    binding:"omitempty,oneof=admin user guest"`
+	Nick    string `json:"nick"    binding:"omitempty,min=3"`
+	Tags    string `json:"tags"    binding:"excludesall=0x2C"`
+}
+```
+
+| Body | Status | Hasil |
+| --- | --- | --- |
+| `{"contact":"budi@mail.com","tags":"a b"}` | 200 | lolos |
+| `{"contact":"+628123456789","role":"admin"}` | 200 | lolos (nomor telepon diterima lewat `e164`) |
+| `{"contact":"0812","role":"root","nick":"ab","tags":"a,b"}` | 422 | `{"Contact":"email\|e164","Nick":"min","Role":"oneof","Tags":"excludesall"}` |
+| `{"contact":"budi@mail.com","nick":""}` | 200 | lolos (`nick` kosong dilewati `omitempty`) |
+
+Dari tabel ini:
+
+- Kalau aturan ATAU gagal, nama aturannya dilaporkan utuh: `email|e164`.
+- `0x2C` adalah kode untuk karakter koma. Ditulis begitu karena `,` sudah berarti DAN. `"a,b"` ditolak, `"a b"` lolos.
+
+### Urutan aturan
+
+Aturan dicek dari kiri ke kanan. Begitu satu aturan gagal, field itu **berhenti dicek**, jadi satu field paling banyak menghasilkan satu error.
+
+Dengan `RegisterRequest` dari bab Pengantar, body `{"name":"","email":"","age":20,"password":""}` menghasilkan:
+
+```json
+{"errors":{"Email":"required","Name":"required","Password":"required"}}
+```
+
+`Name` gagal di `required`, bukan di `min=3`, karena `min` tidak sempat dicek. Karena itu `required` atau `omitempty` selalu ditaruh **paling depan**.
+
+### `-`: lewati field
+
+Untuk field biasa (string, angka), `binding:"-"` sama saja dengan tidak menulis tag `binding`. Bedanya terasa pada field bertipe **struct**. Gin selalu ikut mengecek aturan di dalam struct bertingkat, kecuali field itu diberi `-`:
+
+```go
+type Shipment struct {
+	From Address `json:"from"`
+	To   Address `json:"to" binding:"-"`
+}
+```
+
+Body `{}` menghasilkan error hanya dari `From`:
+
+```text
+Key: 'Shipment.From.City' Error:Field validation for 'City' failed on the 'required' tag
+Key: 'Shipment.From.ZipCode' Error:Field validation for 'ZipCode' failed on the 'required' tag
+```
+
+Aturan `City` dan `ZipCode` di dalam `To` tidak dicek sama sekali.
+
+### Tiga jebakan
+
+- **Jangan beri spasi setelah koma.** `binding:"required, email"` dibaca sebagai aturan `" email"` (dengan spasi di depan).
+- **Huruf besar dan kecil dibedakan.** `Required` tidak sama dengan `required`.
+- **Aturan yang tidak dikenal membuat panic, bukan error.** Validator tidak mengembalikan `err`, tapi langsung panic.
+
+Hasil tes dua jebakan pertama dengan `gin.Recovery()` terpasang:
+
+| Tag | Status | Pesan panic di log |
+| --- | --- | --- |
+| `binding:"required, email"` | 500 | `Undefined validation function ' email' on field 'Email'` |
+| `binding:"Required,email"` | 500 | `Undefined validation function 'Required' on field 'Email'` |
+
+Panic ini muncul saat struct itu **pertama kali divalidasi**, bukan saat program mulai. Program tetap bisa jalan, lalu endpoint-nya gagal saat dipanggil. Dengan `gin.New()` tanpa `Recovery`, client bahkan tidak mendapat balasan sama sekali (lihat bab Pengantar). Cara paling aman: setiap endpoint punya minimal satu test yang mengirim request sungguhan.
+
+## Tag nama dan tag aturan
+
+**Kegunaan:** membaca data dari tempat yang benar. Satu endpoint bisa mengambil ID dari path, filter dari query string, token dari header, dan data utama dari body.
+
+Setiap field butuh dua jenis tag:
+
+- **tag nama**: nama data di request yang dibaca ke field ini. Jenis tag-nya tergantung sumber data.
+- **tag `binding`**: aturan validasinya. Sama untuk semua sumber.
+
+| Sumber data | Method | Tag nama | Contoh request |
+| --- | --- | --- | --- |
+| body JSON | `ShouldBindJSON` | `json` | `{"email":"budi@mail.com"}` |
+| query string | `ShouldBindQuery` | `form` | `/products?page=2` |
+| path (route) | `ShouldBindUri` | `uri` | `/users/:id` |
+| header | `ShouldBindHeader` | `header` | `X-Request-ID: ...` |
+| form HTML / upload file | `ShouldBind` | `form` | `email=budi%40mail.com` |
+| otomatis menurut `Content-Type` | `ShouldBind` | `json` atau `form` | lihat bagian `ShouldBind` |
+
+Semua method di atas melakukan dua langkah yang sama: **isi struct dari request, lalu jalankan aturan `binding`**. Kalau langkah pertama gagal (misalnya `page=abc` tidak bisa jadi angka), langkah kedua tidak jalan dan error-nya bukan `validator.ValidationErrors`.
+
+Kalau tag nama tidak ditulis, Gin memakai **nama field Go apa adanya**. Contohnya untuk query:
+
+```go
+type SearchQuery struct {
+	Search string // tanpa tag form
+}
+```
+
+| URL | Isi `Search` |
+| --- | --- |
+| `/search?Search=kopi` | `"kopi"` |
+| `/search?search=kopi` | `""` (huruf kecil tidak cocok) |
+
+Jadi selalu tulis tag nama secara eksplisit.
+
+## Query string: `ShouldBindQuery` dan tag `form`
+
+**Kegunaan:** halaman daftar dengan paging, sort, dan filter, misalnya `/products?page=2&per_page=20&sort=-created_at&tag=promo`.
+
+```go
+type ListQuery struct {
+	Page    int      `form:"page"                json:"page"     binding:"omitempty,min=1"`
+	PerPage int      `form:"per_page,default=20" json:"per_page" binding:"min=1,max=100"`
+	Sort    string   `form:"sort"                json:"sort"     binding:"omitempty,oneof=name created_at -created_at"`
+	Tags    []string `form:"tag"                 json:"tags"     binding:"omitempty,max=3"`
+}
+
+func listProducts(c *gin.Context) {
+	var q ListQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		if tags := fieldTags(err); tags != nil {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"errors": tags})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, q)
+}
+```
+
+Isi tag `form` di sini:
+
+- `form:"page"`: parameter `page` di URL masuk ke `Page`. Teks `"2"` otomatis diubah menjadi angka `2`.
+- `form:"per_page,default=20"`: kalau `per_page` tidak dikirim atau kosong, isinya `20`. Nilai default dipasang **sebelum** validasi, jadi `min=1` di `PerPage` tidak pernah gagal karena parameter tidak dikirim.
+- `form:"tag"` pada slice: `?tag=promo&tag=baru` menjadi `["promo","baru"]`.
+
+Tag `json` hanya untuk balasan `c.JSON(..., q)` di contoh ini, tidak dipakai untuk membaca query.
+
+| URL | Status | Balasan |
+| --- | --- | --- |
+| `/products?page=2&per_page=50&sort=-created_at&tag=promo&tag=baru` | 200 | `{"page":2,"per_page":50,"sort":"-created_at","tags":["promo","baru"]}` |
+| `/products` | 200 | `{"page":0,"per_page":20,"sort":"","tags":null}` |
+| `/products?per_page=` | 200 | `{"page":0,"per_page":20,"sort":"","tags":null}` |
+| `/products?page=0&per_page=500&sort=price&tag=a&tag=b&tag=c&tag=d` | 422 | `{"errors":{"PerPage":"max","Sort":"oneof","Tags":"max"}}` |
+| `/products?page=abc` | 400 | `{"message":"strconv.ParseInt: parsing \"abc\": invalid syntax"}` |
+
+Dari tabel ini:
+
+- `page=0` lolos karena `omitempty`: angka `0` dianggap kosong.
+- `max=3` pada slice artinya maksimal 3 item. Empat `tag` ditolak.
+- `page=abc` dibalas 400, bukan 422. Teks `abc` gagal diubah jadi angka, jadi validasi tidak sempat jalan.
+
+### Tanggal di query
+
+Field `time.Time` butuh tag `time_format` berisi layout tanggal Go. Tambahkan `time_utc:"1"` supaya tanggal dibaca sebagai UTC. Tanpa tag itu, tanggal dibaca dengan zona waktu lokal server.
+
+```go
+type ReportQuery struct {
+	From time.Time `form:"from" time_format:"2006-01-02" time_utc:"1" binding:"required"`
+	To   time.Time `form:"to"   time_format:"2006-01-02" time_utc:"1" binding:"required,gtfield=From"`
+}
+```
+
+| URL | Status | Balasan |
+| --- | --- | --- |
+| `/reports?from=2026-01-01&to=2026-01-31` | 200 | `{"From":"2026-01-01T00:00:00Z","To":"2026-01-31T00:00:00Z"}` |
+| `/reports?from=2026-01-31&to=2026-01-01` | 422 | `{"errors":{"To":"gtfield"}}` |
+| `/reports?from=2026-01-31` | 422 | `{"errors":{"To":"required"}}` |
+| `/reports?from=31-01-2026&to=2026-02-01` | 400 | `{"message":"parsing time \"31-01-2026\" as \"2006-01-02\": cannot parse \"31-01-2026\" as \"2006\""}` |
+
+`gtfield=From` artinya `To` harus setelah `From`. Aturan pembanding antar field dibahas di [bab Aturan Bawaan](#gin-validation--tag-bawaan).
+
+## Path: `ShouldBindUri` dan tag `uri`
+
+**Kegunaan:** endpoint detail, ubah, atau hapus yang membawa ID di path, misalnya `GET /users/:id` atau `DELETE /orders/:id`.
+
+Nama di tag `uri` harus sama dengan nama parameter di route (`:id` → `uri:"id"`).
+
+```go
+type UserURI struct {
+	ID string `uri:"id" binding:"required,uuid"`
+}
+
+type OrderURI struct {
+	ID int `uri:"id" binding:"required,gt=0"`
+}
+
+// router.GET("/users/:id", ...)  → c.ShouldBindUri(&UserURI{})
+// router.GET("/orders/:id", ...) → c.ShouldBindUri(&OrderURI{})
+```
+
+| URL | Status | Balasan |
+| --- | --- | --- |
+| `/users/550e8400-e29b-41d4-a716-446655440000` | 200 | `{"ID":"550e8400-e29b-41d4-a716-446655440000"}` |
+| `/users/42` | 422 | `{"errors":{"ID":"uuid"}}` |
+| `/orders/42` | 200 | `{"ID":42}` |
+| `/orders/0` | 422 | `{"errors":{"ID":"required"}}` |
+| `/orders/abc` | 400 | `{"message":"strconv.ParseInt: parsing \"abc\": invalid syntax"}` |
+
+`/orders/0` gagal di `required`, bukan di `gt=0`, karena `0` adalah nilai kosong untuk `int`.
+
+Untuk path, banyak API memilih membalas **404** untuk semua ID yang tidak valid (baik 400 maupun 422), karena dari sisi client artinya sama: "data itu tidak ada". Contohnya ada di bagian Gabungan di bawah.
+
+## Header: `ShouldBindHeader` dan tag `header`
+
+**Kegunaan:** header wajib dari client, misalnya `X-Request-ID` untuk tracing, versi aplikasi, atau jenis client.
+
+```go
+type ClientHeader struct {
+	RequestID string `header:"X-Request-ID" binding:"required,uuid"`
+	Client    string `header:"X-Client"     binding:"omitempty,oneof=web android ios"`
+}
+```
+
+| Header yang dikirim | Status | Balasan |
+| --- | --- | --- |
+| `X-Request-ID: 550e8400-e29b-41d4-a716-446655440000`, `X-Client: android` | 200 | `{"RequestID":"550e8400-e29b-41d4-a716-446655440000","Client":"android"}` |
+| (tidak ada) | 422 | `{"errors":{"RequestID":"required"}}` |
+| `x-request-id: 550e8400-e29b-41d4-a716-446655440000`, `x-client: desktop` | 422 | `{"errors":{"Client":"oneof"}}` |
+
+Baris ketiga menunjukkan nama header **tidak membedakan huruf besar dan kecil**: `x-request-id` tetap terbaca. Gin menyamakan nama header sebelum dicocokkan.
+
+## `ShouldBind`: pilih otomatis menurut `Content-Type`
+
+**Kegunaan:** satu endpoint yang menerima JSON dari aplikasi mobile **dan** form HTML biasa dari website, misalnya `POST /login`.
+
+`ShouldBind` melihat method dan header `Content-Type`, lalu memilih cara membaca yang cocok. Struct-nya perlu tag `json` **dan** `form`:
+
+```go
+type LoginForm struct {
+	Email    string `form:"email"    json:"email"    binding:"required,email"`
+	Password string `form:"password" json:"password" binding:"required,min=8"`
+}
+```
+
+| Request | Dibaca sebagai | Status | Hasil |
+| --- | --- | --- | --- |
+| `POST`, `Content-Type: application/json`, body JSON | JSON | 200 | lolos |
+| `POST`, `Content-Type: application/x-www-form-urlencoded`, `email=budi%40mail.com&password=rahasia123` | form | 200 | lolos |
+| `GET /login?email=budi%40mail.com&password=rahasia123` (body JSON ikut dikirim) | query | 200 | lolos, body diabaikan |
+| `POST` tanpa `Content-Type`, body JSON | form | 422 | `{"Email":"required","Password":"required"}` |
+| `POST`, `Content-Type: text/plain`, body JSON | form | 422 | `{"Email":"required","Password":"required"}` |
+
+Dari tabel ini:
+
+- **Request `GET` selalu dibaca dari query string**, apa pun `Content-Type`-nya.
+- **`Content-Type` yang tidak dikenal atau kosong dibaca sebagai form.** Body JSON-nya tidak dibaca, jadi semua field kosong. Ini beda dengan `ShouldBindJSON` yang tidak peduli `Content-Type`.
+- **Lupa tag `form` membuat form selalu gagal.** Struct yang hanya punya tag `json` menerima form `email=...&password=...` dengan hasil 422 `{"Email":"required","Password":"required"}`, karena Gin mencari parameter bernama `Email` dan `Password` (nama field Go).
+
+Kalau endpoint hanya menerima JSON, pakai `ShouldBindJSON`. Lebih jelas dan tidak bergantung pada header dari client.
+
+## Form dan upload file
+
+**Kegunaan:** form upload foto profil, lampiran dokumen, atau bukti transfer.
+
+Body `multipart/form-data` dibaca dengan `ShouldBind`. File dibaca ke field bertipe `*multipart.FileHeader`, dan `required` memastikan file-nya ada:
+
+```go
+type AvatarForm struct {
+	Name   string                `form:"name"   binding:"required"`
+	Avatar *multipart.FileHeader `form:"avatar" binding:"required"`
+}
+
+func uploadAvatar(c *gin.Context) {
+	var form AvatarForm
+	if err := c.ShouldBind(&form); err != nil {
+		if tags := fieldTags(err); tags != nil {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"errors": tags})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"name":     form.Name,
+		"filename": form.Avatar.Filename,
+		"size":     form.Avatar.Size,
+	})
+}
+```
+
+```bash
+curl -X POST localhost:8080/avatar -F name=Budi -F avatar=@budi.png
+```
+
+| Isi form | Status | Balasan |
+| --- | --- | --- |
+| `name=Budi`, file `budi.png` (10 byte) | 200 | `{"filename":"budi.png","name":"Budi","size":10}` |
+| `name=Budi`, tanpa file | 422 | `{"errors":{"Avatar":"required"}}` |
+
+Validator hanya bisa mengecek **ada atau tidaknya** file. Ukuran dan jenis file (misalnya hanya PNG, maksimal 2 MB) dicek sendiri di handler dari `form.Avatar.Size` dan isi file-nya.
+
+## Gabungan: path, query, dan body sekaligus
+
+**Kegunaan:** endpoint seperti `POST /orders/:id/items?dry_run=true` yang mengambil ID dari path, opsi dari query, dan data dari body.
+
+Buat **satu struct untuk setiap sumber**, lalu bind satu per satu:
+
+```go
+type ItemURI struct {
+	OrderID int `uri:"id" binding:"required,gt=0"`
+}
+
+type ItemQuery struct {
+	DryRun bool `form:"dry_run"`
+}
+
+type AddItemRequest struct {
+	ProductID int `json:"product_id" binding:"required,gt=0"`
+	Qty       int `json:"qty"        binding:"required,min=1,max=99"`
+}
+
+// router.POST("/orders/:id/items", addItem)
+func addItem(c *gin.Context) {
+	var uri ItemURI
+	if err := c.ShouldBindUri(&uri); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "order tidak ditemukan"})
+		return
+	}
+
+	var q ItemQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	var item AddItemRequest
+	if err := c.ShouldBindJSON(&item); err != nil {
+		if tags := fieldTags(err); tags != nil {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"errors": tags})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{
+		"order_id": uri.OrderID,
+		"dry_run":  q.DryRun,
+		"item":     item,
+	})
+}
+```
+
+| Request | Status | Balasan |
+| --- | --- | --- |
+| `POST /orders/7/items?dry_run=true`, `{"product_id":10,"qty":2}` | 201 | `{"dry_run":true,"item":{"product_id":10,"qty":2},"order_id":7}` |
+| `POST /orders/0/items`, `{"product_id":10,"qty":2}` | 404 | `{"message":"order tidak ditemukan"}` |
+| `POST /orders/abc/items`, `{"product_id":10,"qty":2}` | 404 | `{"message":"order tidak ditemukan"}` |
+| `POST /orders/7/items?dry_run=maybe`, `{"product_id":10,"qty":2}` | 400 | `{"message":"strconv.ParseBool: parsing \"maybe\": invalid syntax"}` |
+| `POST /orders/7/items`, `{"product_id":10,"qty":0}` | 422 | `{"errors":{"Qty":"required"}}` |
+| `POST /orders/7/items`, `{"qty":100}` | 422 | `{"errors":{"ProductID":"required","Qty":"max"}}` |
+
+Kenapa tidak satu struct dengan tag `uri`, `form`, dan `json` sekaligus? Karena setiap `ShouldBind...` menjalankan **semua** aturan di struct. Saat `ShouldBindUri` jalan, field dari body masih kosong dan langsung gagal di `required`.
+
+## Membaca body dua kali: `ShouldBindBodyWith`
+
+**Kegunaan:** body yang bentuknya bisa beberapa macam, misalnya pembayaran dengan `type` kartu atau transfer, dan masing-masing punya field wajib sendiri.
+
+Body request hanya bisa dibaca **sekali**. `ShouldBindJSON` kedua di handler yang sama mendapat body yang sudah habis:
+
+```go
+type CardPayment struct {
+	Type string `json:"type" binding:"required,eq=card"`
+	Card string `json:"card" binding:"required,len=16"`
+}
+
+type TransferPayment struct {
+	Type string `json:"type" binding:"required,eq=transfer"`
+	Bank string `json:"bank" binding:"required"`
+}
+
+func twice(c *gin.Context) {
+	var card CardPayment
+	var transfer TransferPayment
+	err1 := c.ShouldBindJSON(&card)
+	err2 := c.ShouldBindJSON(&transfer) // body sudah habis dibaca
+	c.JSON(http.StatusOK, gin.H{"err1": fmt.Sprint(err1), "err2": fmt.Sprint(err2)})
+}
+```
+
+Dengan body `{"type":"transfer","bank":"BCA"}`, `err1` berisi error validasi `CardPayment` (wajar, karena ini transfer), tapi `err2` berisi `EOF`: body kosong, padahal datanya cocok untuk `TransferPayment`.
+
+`ShouldBindBodyWithJSON` menyimpan body di context saat pertama kali dibaca, lalu memakai salinan itu untuk panggilan berikutnya:
+
+```go
+func pay(c *gin.Context) {
+	var card CardPayment
+	if err := c.ShouldBindBodyWithJSON(&card); err == nil {
+		c.JSON(http.StatusOK, gin.H{"via": "card", "card": card.Card})
+		return
+	}
+
+	var transfer TransferPayment
+	if err := c.ShouldBindBodyWithJSON(&transfer); err == nil {
+		c.JSON(http.StatusOK, gin.H{"via": "transfer", "bank": transfer.Bank})
+		return
+	}
+
+	c.JSON(http.StatusUnprocessableEntity, gin.H{"message": "type harus card atau transfer"})
+}
+```
+
+| Body | Status | Balasan |
+| --- | --- | --- |
+| `{"type":"card","card":"4111111111111111"}` | 200 | `{"card":"4111111111111111","via":"card"}` |
+| `{"type":"transfer","bank":"BCA"}` | 200 | `{"bank":"BCA","via":"transfer"}` |
+| `{"type":"cash"}` | 422 | `{"message":"type harus card atau transfer"}` |
+
+`ShouldBindBodyWithJSON` sama dengan `ShouldBindBodyWith(&obj, binding.JSON)`. Ada juga versi XML, YAML, TOML, dan plain text. Kalau body hanya dibaca sekali, pakai `ShouldBindJSON` biasa karena tidak perlu menyalin body ke memori.
+
+## `Bind` vs `ShouldBind`
+
+**Kegunaan:** memilih method yang tidak mengunci status balasan, supaya kita bisa membalas 422 untuk gagal validasi dan 400 untuk body rusak.
+
+Setiap `ShouldBind...` punya kembaran tanpa "Should": `Bind`, `BindJSON`, `BindQuery`, `BindUri`, `BindHeader`, dan seterusnya. Bedanya:
+
+| | `ShouldBindJSON` | `BindJSON` |
+| --- | --- | --- |
+| Mengembalikan error | ya | ya |
+| Membalas sendiri saat gagal | tidak | ya: `c.AbortWithError(400, err)` |
+| Status saat body terlalu besar (`http.MaxBytesReader`) | kita yang menentukan | 413 |
+| Handler setelahnya (middleware berikutnya) | tetap jalan | dihentikan (`Abort`) |
+
+Masalahnya, `BindJSON` sudah menulis status 400 sebelum kita sempat memilih status lain:
+
+```go
+func registerWithBind(c *gin.Context) {
+	var req RegisterRequest
+	if err := c.BindJSON(&req); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"message": "validasi gagal"})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"name": req.Name})
+}
+```
+
+Dengan body `{"name":"Jo"}`, client menerima status **400** (bukan 422) dengan body `{"message":"validasi gagal"}`, dan di mode debug Gin mencetak:
+
+```text
+[GIN-debug] [WARNING] Headers were already written. Wanted to override status code 400 with 422
+```
+
+Kalau handler langsung `return` setelah `BindJSON` gagal, client menerima status 400 dengan **body kosong**. Error-nya hanya tersimpan di `c.Errors` untuk dibaca middleware.
+
+| Handler | Body | Status | Body balasan |
+| --- | --- | --- | --- |
+| `BindJSON` lalu `c.JSON(422, ...)` | `{"name":"Jo"}` | 400 | `{"message":"validasi gagal"}` |
+| `BindJSON` lalu `return` | `{"name":"Jo"}` | 400 | (kosong) |
+| `BindJSON` dengan `http.MaxBytesReader` 64 byte | body 211 byte | 413 | (kosong) |
+
+**Gampangnya:** pakai `ShouldBind...` di semua handler. `Bind...` hanya cocok kalau balasan 400 kosong memang sudah cukup, atau ada middleware yang membaca `c.Errors` untuk membuat balasannya.
+
+## Ringkasan
+
+| Sumber | Method | Tag nama | Catatan |
+| --- | --- | --- | --- |
+| body JSON | `ShouldBindJSON` | `json` | tidak peduli `Content-Type` |
+| query string | `ShouldBindQuery` | `form` | `default=...`, slice dari parameter berulang, `time_format` |
+| path | `ShouldBindUri` | `uri` | nama sama dengan `:param` di route |
+| header | `ShouldBindHeader` | `header` | nama tidak membedakan huruf besar/kecil |
+| form / upload | `ShouldBind` | `form` | file: `*multipart.FileHeader` |
+| otomatis | `ShouldBind` | `json` + `form` | `GET` → query; `Content-Type` tak dikenal → form |
+| body dua kali | `ShouldBindBodyWithJSON` | `json` | body disimpan di context |
+
+Bacaan berikutnya: daftar aturan yang bisa ditulis di tag `binding` ada di [bab Aturan Bawaan](#gin-validation--tag-bawaan).

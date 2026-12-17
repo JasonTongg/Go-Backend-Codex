@@ -1,0 +1,395 @@
+Client data is not always flat. Often there is an object inside an object (an address inside a profile), a list of things (items inside an order), or a map (stock per warehouse). This chapter explains how Gin checks nested data like that through the `binding` tag.
+
+Every result in this chapter was measured with Gin v1.12.0 and validator v10.30.1 (the version installed together with Gin), through `c.ShouldBindJSON` and `httptest`.
+
+The key is the `dive` tag (as in "dive into"):
+
+- tags **before** `dive` apply to the list (slice or map) as a whole
+- tags **after** `dive` apply to each of its elements
+
+```text
+Tags []string `binding:"max=5,dive,max=20"`
+                        ^^^^^      ^^^^^^
+                        the list   each element
+                        max 5      max 20 chars
+```
+
+## Structs used
+
+```go
+type Address struct {
+	City    string `json:"city" binding:"required"`
+	ZipCode string `json:"zip_code" binding:"required,numeric,len=5"`
+}
+
+type Item struct {
+	ProductID string `json:"product_id" binding:"required"`
+	Qty       int    `json:"qty" binding:"gte=1,lte=100"`
+}
+
+type CreateOrderRequest struct {
+	Items []Item `json:"items" binding:"required,min=1,max=50,dive"`
+}
+```
+
+The handler used for testing (the error response is still raw, it is cleaned up in the [Error Handling](#gin-validation--error-handling) chapter):
+
+```go
+func CreateOrder(c *gin.Context) {
+	var req CreateOrderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"items": len(req.Items)})
+}
+```
+
+Example: the second item has no `product_id` and its `qty` is 0:
+
+```json
+{"items":[{"product_id":"p1","qty":2},{"product_id":"","qty":0}]}
+```
+
+The response is `400`:
+
+```json
+{"error":"Key: 'CreateOrderRequest.Items[1].ProductID' Error:Field validation for 'ProductID' failed on the 'required' tag\nKey: 'CreateOrderRequest.Items[1].Qty' Error:Field validation for 'Qty' failed on the 'gte' tag"}
+```
+
+To keep things short, the result tables in this chapter write an error as the field path + the rule that failed, for example `Items[1].Qty` (`gte`). The path comes from `fe.Namespace()` with the struct name at the front removed. The names are still Go names (`Items`, `Qty`). The [Error Handling](#gin-validation--error-handling) chapter turns them into JSON names (`items[1].qty`) plus a readable message.
+
+## Structs inside structs (nested structs)
+
+**What it is for:** a profile form with a home address, a checkout with a shipping address and a billing address, company data with an office address. The content is a JSON object inside a JSON object.
+
+A field whose content is another struct is **automatically** checked, without any tag. For a pointer to a struct, `nil` (not sent or `null`) is skipped.
+
+```go
+type UpdateProfileRequest struct {
+	Name    string   `json:"name" binding:"required,min=3,max=100"`
+	Address Address  `json:"address"`                    // City & ZipCode are checked too
+	Office  *Address `json:"office"`                     // nil = skipped
+	Billing *Address `json:"billing" binding:"required"` // must be sent, then its content is checked
+}
+```
+
+Test results (every body contains `"name":"Budi"`, and `A` means the full address `{"city":"Bandung","zip_code":"40111"}`):
+
+| Body (besides `name`) | Result |
+| --- | --- |
+| `"address":A, "billing":A` | passes |
+| `"billing":A` (`address` not sent) | `Address.City` (`required`), `Address.ZipCode` (`required`) |
+| `"address":{"city":"","zip_code":"40a"}, "billing":A` | `Address.City` (`required`), `Address.ZipCode` (`numeric`) |
+| `"address":A` (`billing` not sent) | `Billing` (`required`) |
+| `"address":A, "billing":{}` | `Billing.City` (`required`), `Billing.ZipCode` (`required`) |
+| `"address":A, "billing":A, "office":{"city":"Jakarta"}` | `Office.ZipCode` (`required`) |
+| `"address":A, "billing":A, "office":null` | passes |
+
+What the table shows:
+
+- **A plain struct (not a pointer) is always checked**, even when it is not sent. If `address` is missing from the body, the `Address` field holds an empty struct, and `City` and `ZipCode` inside it fail `required`.
+- **A `nil` pointer is skipped.** `office` is not sent or is `null`, so it is not checked. As soon as `office` is sent, its content is checked as usual.
+- **Pointer + `required`** means the object must be sent, and then its content is checked too.
+- **Each field only reports the first rule that fails.** `"40a"` fails `numeric`, so `len=5` is not checked anymore.
+
+## `required` on a struct field: ignored by Gin's validator
+
+**What it is for:** making sure the client really sends an object, for example `billing` must be present at checkout, or `note` must be present even though its content is optional.
+
+In validator v10, the `required` tag on a plain struct field (not a pointer) only applies when the validator is created with the option `validator.WithRequiredStructEnabled()`. Gin does **not** use that option. In the Gin v1.12.0 source (`binding/default_validator.go`, function `lazyinit`), the validator is created with `validator.New()` and then `SetTagName("binding")`, with no options at all.
+
+As a result, `required` on a plain struct is simply skipped. An example with a struct whose fields are all optional:
+
+```go
+type Note struct {
+	Text string `json:"text" binding:"omitempty,max=10"`
+}
+
+type ProfileB struct {
+	Note Note `json:"note" binding:"required"` // required is IGNORED
+}
+
+type ProfileC struct {
+	Note *Note `json:"note" binding:"required"` // pointer: required applies
+}
+```
+
+| Body | `Note Note` + `required` | `Note *Note` + `required` |
+| --- | --- | --- |
+| `{}` | **passes** | `Note` (`required`) |
+| `{"note":{}}` | passes | passes |
+| `{"note":{"text":"x"}}` | passes | passes |
+
+If an object really must be sent, use **pointer + `required`**. The `WithRequiredStructEnabled` option cannot be turned on in Gin's validator (there is no method to change it after the validator is created). The only way to use it is to replace Gin's validator with your own, covered in the [Replacing Gin's Validator](#gin-validation--validator-sendiri) chapter.
+
+Other tags on a struct field, measured with `Address` (whose `City` and `ZipCode` are `required`):
+
+| Field | `{}` | `{"address":{"city":"Bandung"}}` |
+| --- | --- | --- |
+| `Address Address` (no tag) | `Address.City` (`required`), `Address.ZipCode` (`required`) | `Address.ZipCode` (`required`) |
+| `Address Address` + `required` | same as no tag | `Address.ZipCode` (`required`) |
+| `Address Address` + `omitempty` | **passes** (empty struct is skipped) | `Address.ZipCode` (`required`) |
+| `Address *Address` (no tag) | passes | `Address.ZipCode` (`required`) |
+| `Address *Address` + `omitempty` | passes | `Address.ZipCode` (`required`) |
+| `Address Address` + `-` | passes | passes (not checked at all) |
+
+**Recommendation:** required object → `*Address` + `binding:"required"`. Optional object → `*Address` with no tag (or `omitempty`). Avoid `required` on a plain struct, because it looks like it works when it does not.
+
+## Slices of structs
+
+**What it is for:** items in an order, passengers in a ticket booking, rows in an import form. The content is an array of JSON objects.
+
+```go
+type CreateOrderRequest struct {
+	Items []Item `json:"items" binding:"required,min=1,max=50,dive"`
+}
+```
+
+How to read `required,min=1,max=50,dive` from left to right:
+
+1. `required`: the slice must not be `nil` (not sent or `null`).
+2. `min=1,max=50`: 1 to 50 items.
+3. `dive`: after this, check each item one by one.
+4. Each element is an `Item` struct, so the tags inside `Item` (`ProductID` and `Qty`) are used.
+
+Test results:
+
+| Body | Result |
+| --- | --- |
+| `{}` | `Items` (`required`) |
+| `{"items":null}` | `Items` (`required`) |
+| `{"items":[]}` | `Items` (`min`) |
+| `{"items":[{"product_id":"p1","qty":2},{"product_id":"","qty":0}]}` | `Items[1].ProductID` (`required`), `Items[1].Qty` (`gte`) |
+| `{"items":[{"product_id":"p1","qty":101}]}` | `Items[0].Qty` (`lte`) |
+| 50 valid items | passes |
+| 51 valid items | `Items` (`max`) |
+
+Field names in errors use the position (index, starting at 0): `Items[1].Qty` means `Qty` in the second item.
+
+**Pitfall 1: a slice of structs needs `dive`.** Without `dive`, the structs inside the slice are **not checked at all**. This differs from a plain struct field (previous section), which is checked automatically.
+
+```go
+type OrderNoDive struct {
+	Items []Item `json:"items" binding:"required,min=1"` // forgot dive
+}
+```
+
+With this struct, `{"items":[{"product_id":"","qty":0}]}` **passes**, even though `product_id` is empty and `qty` is 0.
+
+**Pitfall 2: `required` on a slice only rejects `nil`.** An empty array `[]` still passes `required`. With `binding:"required,dive"` (no `min=1`), the body `{"items":[]}` passes. If there must be at least 1 item, add `min=1` before `dive`.
+
+### Limiting the number of items
+
+`max=50` limits the number of items, but the check only runs **after** the whole body has been read into the struct. If a client sends 1 million items, all of them are read into memory first, and only then rejected by `max`. That is why `max` on a slice should be paired with a body size limit (`413`), covered in the [Error Handling](#gin-validation--error-handling) chapter.
+
+## Slices of plain values
+
+**What it is for:** article tags, a list of invitation emails, a list of IDs to delete at once.
+
+For a slice of strings or numbers, the tags after `dive` apply directly to each value:
+
+```go
+type CreatePostRequest struct {
+	Tags []string `json:"tags" binding:"omitempty,max=5,unique,dive,required,max=20"`
+}
+```
+
+| Part | Applies to | Meaning |
+| --- | --- | --- |
+| `omitempty` | the slice | not sent = not checked |
+| `max=5` | the slice | at most 5 tags |
+| `unique` | the slice | no duplicate tags |
+| `dive` | (separator) | start checking each element |
+| `required` | each string | must not be an empty string |
+| `max=20` | each string | at most 20 characters |
+
+Test results:
+
+| Body | Result |
+| --- | --- |
+| `{}` | passes |
+| `{"tags":["go","gin"]}` | passes |
+| `{"tags":["go","go"]}` | `Tags` (`unique`) |
+| `{"tags":["go","","validation-in-gin-framework"]}` | `Tags[1]` (`required`), `Tags[2]` (`max`) |
+| `{"tags":["a","b","c","d","e","f"]}` | `Tags` (`max`) |
+
+`max` appears twice with different meanings: `max=5` before `dive` counts the tags, `max=20` after `dive` counts the length of each tag.
+
+## unique: no duplicates
+
+**What it is for:** one product may not appear twice in one order, invitation emails may not be duplicated.
+
+For a slice of structs, `unique=FieldName` checks one specific field. The field name is the Go name (`ProductID`), not the JSON name:
+
+```go
+type CreateOrderUniqueRequest struct {
+	Items []Item `json:"items" binding:"required,min=1,max=50,unique=ProductID,dive"`
+}
+```
+
+| Body | Result |
+| --- | --- |
+| `{"items":[{"product_id":"p1","qty":1},{"product_id":"p1","qty":2}]}` | `Items` (`unique`) |
+
+The error is reported on `Items` (the slice), not on a specific item. For a plain slice (`[]string`), just `unique` without a parameter is enough, like `Tags` in the previous section.
+
+## Pointers inside a slice
+
+**What it is for:** APIs that receive `null` inside an array and need to reject it clearly.
+
+```go
+type CreateOrderPtrRequest struct {
+	Items []*Item `json:"items" binding:"required,min=1,dive,required"`
+}
+```
+
+The second `required` (after `dive`) applies to each pointer: it must not be `nil`. If it is not `nil`, the `Item` content is then checked as usual.
+
+| Body | Result |
+| --- | --- |
+| `{"items":[null,{"product_id":"p1","qty":0}]}` | `Items[0]` (`required`), `Items[1].Qty` (`gte`) |
+| `{"items":[{"product_id":"p1","qty":1}]}` | passes |
+
+For most APIs, `[]Item` (not pointers) is enough. A `null` inside `[]Item` is read as an empty `Item`, which then fails the rules of `Item`: `{"items":[null,{"product_id":"p1","qty":1}]}` gives `Items[0].ProductID` (`required`), `Items[0].Qty` (`gte`).
+
+## Maps
+
+**What it is for:** stock per warehouse (`{"jkt01": 5}`), price per variant, free-form labels on a resource. The content is a JSON object whose keys are not fixed.
+
+In a map, you can check only the values, or both keys and values. The `keys ... endkeys` part holds the rules for keys:
+
+```go
+type UpdateStockRequest struct {
+	Stock map[string]int `json:"stock" binding:"required,min=1,dive,keys,alphanum,max=8,endkeys,gte=0"`
+}
+```
+
+```text
+required,min=1 , dive , keys , alphanum,max=8 , endkeys , gte=0
+└ for the map ┘         └─ rules for the KEY ────────┘   └ for the VALUE
+```
+
+| Part | Applies to | Meaning |
+| --- | --- | --- |
+| `required` | the map | must not be `nil` (not sent) |
+| `min=1` | the map | at least 1 entry |
+| `dive` | (separator) | start checking each map entry |
+| `keys` | (opener) | "the tags after this are for the key" |
+| `alphanum,max=8` | each key | letters and digits only, at most 8 characters |
+| `endkeys` | (closer) | "key rules end here" |
+| `gte=0` | each value | stock may not be negative |
+
+Test results:
+
+| Body | Result |
+| --- | --- |
+| `{"stock":{"jkt01":5,"bdg":0}}` | passes |
+| `{}` | `Stock` (`required`) |
+| `{"stock":{}}` | `Stock` (`min`) |
+| `{"stock":{"jkt-1":5}}` | `Stock[jkt-1]` (`alphanum`) |
+| `{"stock":{"surabaya01":5}}` | `Stock[surabaya01]` (`max`) |
+| `{"stock":{"bdg":-1}}` | `Stock[bdg]` (`gte`) |
+
+Field names in errors use the key: `Stock[bdg]`.
+
+**Pitfall 1: without `dive`, the meaning changes completely.** Tags written without `dive` apply to the map itself. For a map, `gt=0` means "the number of entries is greater than 0", not "each value is greater than 0":
+
+```go
+type StockNoDive struct {
+	Stock map[string]int `json:"stock" binding:"required,gt=0"`
+}
+```
+
+| Body | Result |
+| --- | --- |
+| `{"stock":{"bdg":-1}}` | **passes** (1 entry, and 1 > 0) |
+| `{"stock":{}}` | `Stock` (`gt`) |
+
+**Pitfall 2: `keys` must come right after `dive`.** Otherwise the validator **panics** on the first request that uses that struct:
+
+```go
+type StockKeysNoDive struct {
+	Stock map[string]int `json:"stock" binding:"keys,alphanum,endkeys"` // wrong: no dive
+}
+```
+
+The panic message is `'keys' tag must be immediately preceded by the 'dive' tag`. With the Recovery middleware (included in `gin.Default()`), the client gets `500` with an empty body. Without Recovery, the server closes the connection without any response (curl prints `Empty reply from server`). This mistake only shows up when the endpoint is called, so test every endpoint at least once.
+
+### Maps of structs
+
+When the value is a struct, `dive` makes each struct be checked with its own tags:
+
+```go
+type SetPricesRequest struct {
+	Prices map[string]Item `json:"prices" binding:"required,dive"`
+}
+```
+
+| Body | Result |
+| --- | --- |
+| `{"prices":{"promo":{"product_id":"","qty":0}}}` | `Prices[promo].ProductID` (`required`), `Prices[promo].Qty` (`gte`) |
+
+## More than one level deep
+
+**What it is for:** a seat map (rows and columns), a table from a spreadsheet, a matrix. Rarely used.
+
+Each level whose content should be checked needs its own `dive`:
+
+```go
+type SeatMapRequest struct {
+	Rows [][]int `json:"rows" binding:"min=1,dive,min=1,dive,gte=0"`
+}
+```
+
+| Tag | Applies to |
+| --- | --- |
+| `min=1` (first) | the outer slice `[][]int`: at least 1 row |
+| `min=1` (second) | each row `[]int`: at least 1 seat |
+| `gte=0` | each number |
+
+| Body | Result |
+| --- | --- |
+| `{"rows":[[1,0],[],[2,-1]]}` | `Rows[1]` (`min`), `Rows[2][1]` (`gte`) |
+| `{"rows":[]}` | `Rows` (`min`) |
+
+## A JSON array as the body
+
+**What it is for:** bulk endpoints, for example `POST /items/bulk` that accepts `[{...}, {...}]` directly without a wrapping object.
+
+Gin can read a JSON array directly into a slice:
+
+```go
+func BulkCreateItems(c *gin.Context) {
+	var items []Item
+	if err := c.ShouldBindJSON(&items); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"items": len(items)})
+}
+```
+
+Gin's validator checks each element of the slice one by one (in the source: `ValidateStruct` with `case reflect.Slice, reflect.Array`). But the result differs from usual:
+
+- The error type is `binding.SliceValidationError`, **not** `validator.ValidationErrors`. So `errors.As(err, &verrs)` returns `false`, and helpers that look for `ValidationErrors` (like `FieldErrors` in the [Error Handling](#gin-validation--error-handling) chapter) do not recognise it.
+- The numbers `[0]`, `[1]` in the error message are the **order of the errors**, not the item numbers.
+- There is no place to write the slice rules (`min=1`, `max=50`), because there is no field to tag. `[]` passes.
+
+Example: the first item is valid, the second and third are not:
+
+```json
+[{"product_id":"p1","qty":1},{"product_id":"","qty":0},{"product_id":"p3","qty":0}]
+```
+
+The response is `400`:
+
+```json
+{"error":"[0]: Key: 'Item.ProductID' Error:Field validation for 'ProductID' failed on the 'required' tag\nKey: 'Item.Qty' Error:Field validation for 'Qty' failed on the 'gte' tag\n[1]: Key: 'Item.Qty' Error:Field validation for 'Qty' failed on the 'gte' tag"}
+```
+
+`[0]` here is the **second** item (index 1), and `[1]` is the **third** item (index 2). The first item has no error, so it is not counted.
+
+**Recommendation:** wrap the array in an object, `{"items": [...]}`, and bind it to `CreateOrderRequest`. The result is a regular `ValidationErrors`, the item numbers are correct (`Items[1].Qty`), and `min=1,max=50` can be applied.
+
+**In short:** a struct inside a struct is checked automatically (use a pointer if it may be left out, pointer + `required` if it must be sent). Slices and maps only have their contents checked when there is a `dive`. `required` on a plain struct does not apply in Gin.

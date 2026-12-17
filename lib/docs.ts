@@ -9,6 +9,11 @@ export type ManifestPage = { id: string; title: string; file: string; file_en?: 
 /* The web framework the examples use. Chapters without web code have one version for both. */
 export type Fw = 'fiber' | 'gin';
 export const hasGin = (p: ManifestPage) => !!p.file_gin;
+/* The collections and pages listed for the chosen framework (home, menus, search, ask) */
+export const forFw = (cols: Col[], pages: Page[], fw: Fw) => ({
+  cols: cols.filter((c) => !c.fw || c.fw === fw),
+  pages: pages.filter((p) => !p.col.fw || p.col.fw === fw),
+});
 
 export type ManifestCol = {
   id: string;
@@ -20,6 +25,10 @@ export type ManifestCol = {
   summary?: string;
   short?: string;
   en?: { title?: string; short?: string; summary?: string; titles?: Record<string, string> };
+  /* shown only with this web framework selected (Fiber/Gin switch); alt = the collection that takes its
+     place with the other framework, opened instead when the reader switches */
+  fw?: Fw;
+  alt?: string;
   pages: ManifestPage[];
 };
 

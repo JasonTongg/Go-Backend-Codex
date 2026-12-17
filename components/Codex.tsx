@@ -4,7 +4,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { A, T, type Lang } from '@/lib/i18n';
 import {
-  buildDocs, colTitle, groups, href, joinHash, loadManifest, loadTexts, pageText, parseHash, pgTitle, setNavigate, splitHash,
+  buildDocs, colTitle, forFw, groups, href, joinHash, loadManifest, loadTexts, pageText, parseHash, pgTitle, setNavigate, splitHash,
   store, type Col, type Fw, type Page,
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
@@ -205,6 +205,8 @@ export default function Codex() {
   /* the active panel drives the sidebar highlight, the site colour, the tab title and Tanya's "this page" */
   const route = act === 'R' ? routeR : routeL;
   const { c: col, p: pg } = find(route);
+  /* what the home page, menus, search and ask list: collections tied to the other framework are left out */
+  const shown = useMemo(() => (docs ? forFw(docs.cols, docs.pages, fw) : null), [docs, fw]);
 
   const pick = useCallback((p: Side) => {
     activeRef.current = p;
@@ -308,6 +310,17 @@ export default function Codex() {
     fwRef.current = f;
     setFw(f);
     if (!docs) return;
+    /* a panel showing a collection of the other framework moves to the collection that replaces it,
+       on the page with the same id when there is one */
+    const swap = (h: string) => {
+      const { c, p } = find(parseHash('#' + h));
+      if (!c?.fw || c.fw === f || !c.alt) return h;
+      const to = docs.pages.find((x) => x.col.id === c.alt && x.id === p?.id);
+      return href(c.alt, to?.id).slice(1);
+    };
+    const nl = swap(hashL),
+      nr = hashR === null ? null : swap(hashR);
+    if (nl !== hashL || nr !== hashR) location.hash = joinHash(nl, nr);
     setReady(false);
     if (pg) await pageText(pg, lang, f).catch(() => {});
     if (await loadTexts(docs.pages, lang, f)) setReady(true);
@@ -355,7 +368,7 @@ export default function Codex() {
     if (p) return <DocPage lang={lang} fw={fw} pg={p} pages={docs.pages} pendingH={pend} jumpTick={tick} />;
     if (c) return <Overview lang={lang} col={c} pages={docs.pages} />;
     return (
-      <Home lang={lang} cols={docs.cols} pages={docs.pages} ready={ready} onAsk={openAsk} searchRef={side === 'L' ? homeSearch : undefined} />
+      <Home lang={lang} cols={shown!.cols} pages={shown!.pages} ready={ready} onAsk={openAsk} searchRef={side === 'L' ? homeSearch : undefined} />
     );
   };
 
@@ -373,10 +386,10 @@ export default function Codex() {
         onChange={(e) => go('#' + e.target.value, side)}
       >
         <option value="">{t.home}</option>
-        {docs?.cols.map((c) => (
+        {shown?.cols.map((c) => (
           <optgroup key={c.id} label={colTitle(c, lang)}>
             <option value={c.id}>{t.chList}</option>
-            {docs.pages.filter((x) => x.col === c).map((x) => (
+            {shown.pages.filter((x) => x.col === c).map((x) => (
               <option key={x.id} value={c.id + '--' + x.id}>
                 {String(x.n).padStart(2, '0') + '. ' + pgTitle(x, lang)}
               </option>
@@ -429,7 +442,7 @@ export default function Codex() {
           <Menu className="h-[18px] w-[18px]" aria-hidden />
         </button>
         <Logo />
-        <SearchBox lang={lang} pages={docs?.pages || []} ready={ready} placeholder={t.ph} where="top" inputRef={topSearch} />
+        <SearchBox lang={lang} pages={shown?.pages || []} ready={ready} placeholder={t.ph} where="top" inputRef={topSearch} />
         <button
           className="inline-flex h-10 flex-none cursor-pointer items-center gap-[6px] rounded-[9px] border border-line bg-bg px-3 font-sans text-[14px] leading-[normal] font-semibold text-ink hover:border-brand hover:text-brand max-phone:px-[10px] max-narrow:h-9 max-narrow:px-2"
           type="button"
@@ -518,7 +531,7 @@ export default function Codex() {
                 <House className="h-4 w-4" aria-hidden />
                 {t.home}
               </a>
-              {groups(docs.cols, lang).map((g) => (
+              {groups(shown!.cols, lang).map((g) => (
                 <Fragment key={g.key}>
                   <p className="mx-2 mt-[18px] mb-[2px] font-sans text-[11px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase">{g.name}</p>
                   {g.cols.map((c) => (
@@ -587,8 +600,8 @@ export default function Codex() {
           lang={lang}
           open={askOpen}
           ready={ready}
-          pages={docs.pages}
-          cols={docs.cols}
+          pages={shown!.pages}
+          cols={shown!.cols}
           here={route}
           onClose={() => setAskOpen(false)}
           onGo={goFromAsk}
