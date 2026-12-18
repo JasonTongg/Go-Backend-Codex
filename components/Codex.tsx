@@ -457,7 +457,7 @@ export default function Codex() {
 
   return (
     <>
-      <header className="topbar sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg/75 backdrop-blur-md pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px] max-narrow:gap-1 max-narrow:pr-[max(10px,env(safe-area-inset-right,0px))] max-narrow:pl-[max(10px,env(safe-area-inset-left,0px))]">
+      <header className="topbar sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg/75 backdrop-blur-md pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px] max-narrow:gap-1 max-narrow:pr-[max(8px,env(safe-area-inset-right,0px))] max-narrow:pl-[max(8px,env(safe-area-inset-left,0px))]">
         <button
           className="hidden h-10 w-10 flex-none cursor-pointer place-items-center rounded-[9px] border border-line bg-bg hover:border-brand hover:text-brand max-tablet:grid max-narrow:h-9 max-narrow:w-9"
           type="button"
@@ -480,7 +480,7 @@ export default function Codex() {
         </button>
         <button
           className={cx(
-            'inline-flex h-10 flex-none cursor-pointer items-center gap-[6px] rounded-[9px] border px-3 font-sans text-[14px] leading-[normal] font-semibold hover:border-brand hover:text-brand max-tablet:hidden',
+            'inline-flex h-10 flex-none cursor-pointer items-center gap-[6px] rounded-[9px] border px-3 font-sans text-[14px] leading-[normal] font-semibold hover:border-brand hover:text-brand max-phone:px-[10px] max-narrow:h-9 max-narrow:px-2',
             split ? 'border-brand bg-brand-bg text-brand' : 'border-line bg-bg text-ink',
           )}
           type="button"
