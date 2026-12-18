@@ -24,11 +24,23 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
    so dark mode and the Fiber colours do not flash */
 const themeScript = `try{var d=document.documentElement,t=localStorage.getItem('theme');if(t==='light'||t==='dark')d.dataset.theme=t;if(localStorage.getItem('framework')==='fiber')d.dataset.fw='fiber'}catch(e){}`;
 
+/* Vercel Web Analytics without the npm package: Vercel serves the script at /_vercel/insights/script.js
+   once Analytics is enabled for the project. Vercel sets VERCEL=1 during its builds, so the tag is left out
+   of local and claude.ai artifact builds, where that path does not exist. */
+const onVercel = process.env.VERCEL === '1';
+const vaQueue = `window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="id" suppressHydrationWarning className={`${inter.variable} ${interTight.variable} ${mono.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {onVercel && (
+          <>
+            <script dangerouslySetInnerHTML={{ __html: vaQueue }} />
+            <script defer src="/_vercel/insights/script.js" />
+          </>
+        )}
       </head>
       <body>{children}</body>
     </html>
