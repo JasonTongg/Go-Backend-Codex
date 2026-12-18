@@ -194,8 +194,8 @@ body::after,
 }
 
 /* ── Gin theme ───────────────────────────────────────────────────────────────────────────────────
-   Gin (the default) looks different from Fiber's soft pastels: deep jewel colours with white text on
-   fills, gradients, rounded corners, soft coloured shadows, navy code blocks, and the cheat sheet guide
+   Gin (the default) uses the same colour for each collection as Fiber, in a darker shade, with its own
+   style: white text on fills, gradients, rounded corners, soft coloured shadows, navy code blocks, and the cheat sheet guide
    as a solid coloured panel. Collection colours come from the manifest (colorGin / colorInkGin /
    colorDkGin). Scoped to :root:not([data-fw='fiber']); data-fw is set before first paint (layout.tsx)
    and by Codex.tsx. Unlayered on purpose: these beat the layered component and utility rules, so hover
@@ -203,23 +203,23 @@ body::after,
 :root:not([data-fw='fiber']) :is(.col-tile, .md .g-icon, .md .g-fab-icon, .md .g-card, .md .g-btn.primary, .md .g-opt:hover .g-num) {
   color: var(--on-acc, #111);
 }
-/* the header's multi-colour stripe, in Gin's deep palette colours (the same in light and dark mode) */
+/* the header's multi-colour stripe: Fiber's stripe colours in their darker Gin shades (same in light and dark mode) */
 :root:not([data-fw='fiber']) .topbar::after {
   background: linear-gradient(
     90deg,
-    #0f7a4f 0% 17%,
-    #2346b8 17% 33%,
-    #9b1f7d 33% 50%,
-    #a8500a 50% 67%,
-    #5b3cc4 67% 83%,
-    #0e7468 83% 100%
+    #1d7a98 0% 20%,
+    #d03a28 20% 36%,
+    #436bdb 36% 52%,
+    #1f8156 52% 68%,
+    #8056df 68% 84%,
+    #a76020 84% 100%
   );
 }
 
 :root:not([data-fw='fiber']) {
-  --theme: #0f7a4f;
-  --theme-ink: #0f7a4f;
-  --theme-dk: #5fd9a0;
+  --theme: #1d7a98;
+  --theme-ink: #1d7a98;
+  --theme-dk: #7fd3ee;
   --on-acc: #fff;
   --bg: light-dark(#f5f6f8, #0a0d14);
   --ink: light-dark(#0f1420, #e8ebf2);
@@ -227,8 +227,8 @@ body::after,
   --line: light-dark(#dfe3ea, #1f2635);
   --code: #0f1522;
   --hover: light-dark(#eceff4, #121827);
-  --glow-2: light-dark(rgb(35 70 184 / 0.12), rgb(35 70 184 / 0.18));
-  --glow-3: light-dark(rgb(155 31 125 / 0.08), rgb(155 31 125 / 0.14));
+  --glow-2: light-dark(rgb(128 86 223 / 0.12), rgb(128 86 223 / 0.18));
+  --glow-3: light-dark(rgb(208 58 40 / 0.08), rgb(208 58 40 / 0.14));
 }
 :root:not([data-fw='fiber']) :is(h1, h2, .md h3) {
   font-weight: 750;

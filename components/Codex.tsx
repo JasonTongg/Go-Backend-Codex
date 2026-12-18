@@ -272,7 +272,7 @@ export default function Codex() {
 
   /* The site colour follows the open collection: logo, switches, buttons, links and the main background
      glow all read --theme / --theme-ink (see globals.css). On the home page it goes back to the default of
-     the framework: data-fw picks it in globals.css (emerald for Gin, sky for Fiber). col is painted in place
+     the framework: data-fw picks it in globals.css (dark sky for Gin, sky for Fiber). col is painted in place
      by switchFw, so fw is a dependency too. */
   useEffect(() => {
     document.documentElement.dataset.fw = fw;
