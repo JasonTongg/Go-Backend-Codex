@@ -312,14 +312,19 @@ export default function Codex() {
     if (!docs) return;
     /* a panel showing a collection of the other framework moves to the collection that replaces it,
        on the page with the same id when there is one */
+    /* null = the collection only exists for the other framework and has no counterpart */
     const swap = (h: string) => {
       const { c, p } = find(parseHash('#' + h));
-      if (!c?.fw || c.fw === f || !c.alt) return h;
+      if (!c?.fw || c.fw === f) return h;
+      if (!c.alt) return null;
       const to = docs.pages.find((x) => x.col.id === c.alt && x.id === p?.id);
       return href(c.alt, to?.id).slice(1);
     };
-    const nl = swap(hashL),
-      nr = hashR === null ? null : swap(hashR);
+    const sl = swap(hashL),
+      sr = hashR === null ? null : swap(hashR);
+    /* left without a counterpart: the right pane moves over, or home; right without one: close it */
+    const nl = sl ?? (hashR === null ? '' : sr ?? ''),
+      nr = sl === null ? null : sr;
     if (nl !== hashL || nr !== hashR) location.hash = joinHash(nl, nr);
     setReady(false);
     if (pg) await pageText(pg, lang, f).catch(() => {});
