@@ -15,7 +15,17 @@ const num = (n: number) => String(n).padStart(2, '0');
 /* Where a view is shown: the whole window, or one panel of the split view. A panel scrolls on its own,
    so "go to the top" scrolls that panel, and a chapter drops its side table of contents to save room. */
 export type PaneInfo = { split: boolean; toTop: () => void; side: 'L' | 'R' };
-export const PaneCtx = createContext<PaneInfo>({ split: false, toTop: () => window.scrollTo(0, 0), side: 'L' });
+/* Effects must return nothing or a cleanup function: React calls whatever comes back when the component
+   unmounts. Inside the claude.ai artifact frame window.scrollTo is wrapped and returns a value, so an
+   effect written as `() => toTop()` crashed with "h is not a function" on leaving the page. Keep effect
+   bodies in braces. */
+export const PaneCtx = createContext<PaneInfo>({
+  split: false,
+  toTop: () => {
+    window.scrollTo(0, 0);
+  },
+  side: 'L',
+});
 
 /* The reading position carried across a layout switch (split view on or off), so the chapter you were
    reading reopens where you were instead of at the top: the block at the top of the screen and how far
@@ -84,7 +94,9 @@ export function Home({
 }) {
   const t = T[lang];
   const { toTop } = useContext(PaneCtx);
-  useEffect(() => toTop(), [toTop]);
+  useEffect(() => {
+    toTop();
+  }, [toTop]);
   return (
     <>
       <section className="mx-auto mt-6 mb-12 max-w-[1040px]">
@@ -135,7 +147,9 @@ export function Home({
 export function Overview({ lang, col, pages }: { lang: Lang; col: Col; pages: Page[] }) {
   const t = T[lang];
   const { split, toTop } = useContext(PaneCtx);
-  useEffect(() => toTop(), [col.id, toTop]);
+  useEffect(() => {
+    toTop();
+  }, [col.id, toTop]);
   return (
     <div className={split ? DOC_PANE : DOC} style={col.style}>
       <article>
@@ -239,7 +253,9 @@ export function DocPage({
     setZoom(null);
     zoomFrom.current?.focus({ preventScroll: true });
   };
-  useEffect(() => setZoom(null), [pg]);
+  useEffect(() => {
+    setZoom(null);
+  }, [pg]);
   /* the cheat sheet guide: questions that lead to a card, then scroll to it and highlight it */
   useEffect(() => {
     const page = body.current;

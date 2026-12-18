@@ -237,7 +237,9 @@ export default function Codex() {
     },
     [pick],
   );
-  useEffect(() => setNavigate(go), [go]);
+  useEffect(() => {
+    setNavigate(go);
+  }, [go]);
 
   /* In split view every in-app link opens in the panel it sits in; links outside the panels (sidebar,
      logo, top search) open in the active panel. Links that handle themselves are marked and skipped. */
@@ -294,7 +296,9 @@ export default function Codex() {
   }, [col, fw]);
 
   /* Every navigation closes the phone drawer */
-  useEffect(() => setDrawer(false), [hash]);
+  useEffect(() => {
+    setDrawer(false);
+  }, [hash]);
 
   /* while the phone drawer is open the page behind it does not scroll */
   useEffect(() => {

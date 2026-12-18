@@ -29,7 +29,9 @@ export default function PageError({ error, reset }: { error: Error; reset: () =>
     'page: ' + (typeof location === 'undefined' ? '' : location.hash || '/'),
     'browser: ' + (typeof navigator === 'undefined' ? '' : navigator.userAgent),
   ].join('\n');
-  useEffect(() => console.error(error), [error]);
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
 
   useEffect(() => {
     if (!chunk) return;
