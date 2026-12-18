@@ -22,7 +22,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 
 /* Apply the saved theme and framework (Fiber/Gin palette, key FW_KEY in Codex.tsx) before first paint,
    so dark mode and the Fiber colours do not flash */
-const themeScript = `try{var d=document.documentElement,t=localStorage.getItem('theme');if(t==='light'||t==='dark')d.dataset.theme=t;if(localStorage.getItem('framework')==='fiber')d.dataset.fw='fiber'}catch(e){}`;
+const themeScript = `try{var d=document.documentElement,t=localStorage.getItem('theme');if(t==='light'||t==='dark')d.dataset.theme=t;if(localStorage.getItem('framework')==='fiber')d.dataset.fw='fiber';d.dataset.gs=localStorage.getItem('ginStyle')||'deep'}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

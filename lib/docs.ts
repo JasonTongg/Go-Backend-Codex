@@ -1,5 +1,6 @@
 /* Docs data: the manifest, the chapters, and small helpers shared by every view. */
 import type { CSSProperties } from 'react';
+import { GIN_PALETTES, type GinStyle, type Tone } from './ginStyles.ts';
 import { T, type Lang } from './i18n.ts';
 import { dropGuide } from './guide.ts';
 
@@ -35,9 +36,9 @@ export type ManifestCol = {
   pages: ManifestPage[];
 };
 
-/* tone = [pastel, ink]: the collection's fill colour and its darker text shade, for the current
-   framework; tones holds both, paint() switches between them */
-export type Col = ManifestCol & { style: CSSProperties; tone: [string, string]; tones: Record<Fw, [string, string]> };
+/* tone = [fill, text on light, text on dark (defaults to the fill)] for the current framework and Gin
+   style; tones holds the Fiber and Gin (manifest) ones, paint() switches */
+export type Col = ManifestCol & { style: CSSProperties; tone: Tone; tones: Record<Fw, Tone> };
 
 export type Section = {
   h: string;
@@ -67,8 +68,8 @@ const PALETTE: [string, string][] = [
 ];
 const COLORS: Record<string, [string, string]> = { redis: ['#ff9b8f', '#d23c30'], gorm: ['#93b0ff', '#2f5fe0'] };
 
-const toneStyle = ([pc, ink]: [string, string]) =>
-  ({ '--acc': pc, '--acc-ink': `light-dark(${ink},${pc})` }) as CSSProperties;
+const toneStyle = ([pc, ink, dk]: Tone) =>
+  ({ '--acc': pc, '--acc-ink': `light-dark(${ink},${dk || pc})` }) as CSSProperties;
 
 /* Each collection keeps its own tab colour; --acc and --acc-ink drive the CSS.
    Fiber and Gin each have a palette: a collection without Gin colours keeps its Fiber ones. */
@@ -93,9 +94,9 @@ export function buildDocs(collections: ManifestCol[], fw: Fw = 'fiber'): { cols:
 
 /* Switches every collection to the framework's palette. In place, because pages point at their
    collection object; the caller re-renders (setFw). */
-export function paint(cols: Col[], fw: Fw) {
+export function paint(cols: Col[], fw: Fw, gs: GinStyle = 'bold') {
   for (const c of cols) {
-    c.tone = c.tones[fw];
+    c.tone = fw === 'fiber' || gs === 'bold' ? c.tones[fw] : GIN_PALETTES[gs][c.id] || c.tones.gin;
     c.style = toneStyle(c.tone);
   }
 }

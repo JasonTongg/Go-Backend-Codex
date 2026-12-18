@@ -7,6 +7,7 @@ import {
   buildDocs, colTitle, forFw, paint, groups, href, joinHash, loadManifest, loadTexts, pageText, parseHash, pgTitle, setNavigate, splitHash,
   store, type Col, type Fw, type Page,
 } from '@/lib/docs';
+import { GIN_STYLES, GS_KEY, GS_LABEL, type GinStyle } from '@/lib/ginStyles';
 import SearchBox from './SearchBox';
 import AskPanel from './AskPanel';
 import { DocPage, Home, MSG, Overview, PaneCtx, Retry, saveSpot } from './Views';
@@ -86,6 +87,9 @@ export default function Codex() {
   /* the web framework of the code examples (Gin by default, or Fiber); fwRef lets start() read the saved one */
   const [fw, setFw] = useState<Fw>('gin');
   const fwRef = useRef<Fw>('gin');
+  /* TEMPORARY Gin style picker (lib/ginStyles.ts) */
+  const [gs, setGs] = useState<GinStyle>('deep');
+  const gsRef = useRef<GinStyle>('deep');
   const [docs, setDocs] = useState<Docs | null>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -118,6 +122,7 @@ export default function Codex() {
       return;
     }
     const d = buildDocs(man.collections, fwRef.current);
+    paint(d.cols, fwRef.current, gsRef.current);
     setDocs(d);
     /* loaded fine: allow app/error.tsx one automatic reload again after a future update */
     try {
@@ -140,6 +145,11 @@ export default function Codex() {
     const f: Fw = store.get(FW_KEY) === 'fiber' ? 'fiber' : 'gin';
     fwRef.current = f;
     setFw(f);
+    const g = store.get(GS_KEY) as GinStyle | null;
+    if (g && (GIN_STYLES as readonly string[]).includes(g)) {
+      gsRef.current = g;
+      setGs(g);
+    }
     setDark(isDark());
     try {
       setOpenCols(new Set(JSON.parse(store.get('openCols') || '[]')));
@@ -276,15 +286,18 @@ export default function Codex() {
      by switchFw, so fw is a dependency too. */
   useEffect(() => {
     document.documentElement.dataset.fw = fw;
+    document.documentElement.dataset.gs = gs;
     const s = document.documentElement.style;
     if (col) {
       s.setProperty('--theme', col.tone[0]);
       s.setProperty('--theme-ink', col.tone[1]);
+      s.setProperty('--theme-dk', col.tone[2] || col.tone[0]);
     } else {
       s.removeProperty('--theme');
       s.removeProperty('--theme-ink');
+      s.removeProperty('--theme-dk');
     }
-  }, [col, fw]);
+  }, [col, fw, gs]);
 
   /* Every navigation closes the phone drawer */
   useEffect(() => setDrawer(false), [hash]);
@@ -311,11 +324,18 @@ export default function Codex() {
   };
 
   /* Fiber or Gin: chapters with web code have a copy for each; the rest stay the same */
+  const pickGs = (g: GinStyle) => {
+    store.set(GS_KEY, g);
+    gsRef.current = g;
+    if (docs) paint(docs.cols, fw, g);
+    setGs(g);
+  };
+
   const switchFw = async () => {
     const f: Fw = fw === 'gin' ? 'fiber' : 'gin';
     store.set(FW_KEY, f);
     fwRef.current = f;
-    if (docs) paint(docs.cols, f);
+    if (docs) paint(docs.cols, f, gs);
     setFw(f);
     if (!docs) return;
     /* a panel showing a collection of the other framework moves to the collection that replaces it,
@@ -445,7 +465,31 @@ export default function Codex() {
 
   return (
     <>
-      <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg/75 backdrop-blur-md pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px] max-narrow:gap-1 max-narrow:pr-[max(10px,env(safe-area-inset-right,0px))] max-narrow:pl-[max(10px,env(safe-area-inset-left,0px))]">
+      {/* TEMPORARY: pick a Gin look to compare (lib/ginStyles.ts) */}
+      {fw === 'gin' && (
+        <div
+          className="fixed bottom-[64px] left-4 z-50 flex max-w-[calc(100vw-32px)] flex-wrap items-center gap-1 rounded-xl border border-line bg-bg p-1 text-[13px] shadow-[0_8px_24px_var(--shadow)]"
+          role="radiogroup"
+          aria-label="Gaya Gin"
+        >
+          <span className="px-2 font-semibold text-mute">Gaya Gin</span>
+          {GIN_STYLES.map((g) => (
+            <button
+              key={g}
+              role="radio"
+              aria-checked={gs === g}
+              onClick={() => pickGs(g)}
+              className={cx(
+                'h-8 cursor-pointer rounded-lg border-0 px-3 font-semibold',
+                gs === g ? 'bg-brand text-bg' : 'bg-transparent text-ink hover:bg-hover',
+              )}
+            >
+              {GS_LABEL[g]}
+            </button>
+          ))}
+        </div>
+      )}
+      <header className="topbar sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg/75 backdrop-blur-md pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px] max-narrow:gap-1 max-narrow:pr-[max(10px,env(safe-area-inset-right,0px))] max-narrow:pl-[max(10px,env(safe-area-inset-left,0px))]">
         <button
           className="hidden h-10 w-10 flex-none cursor-pointer place-items-center rounded-[9px] border border-line bg-bg hover:border-brand hover:text-brand max-tablet:grid max-narrow:h-9 max-narrow:w-9"
           type="button"
