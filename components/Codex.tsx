@@ -522,23 +522,11 @@ export default function Codex() {
             drawer ? 'max-tablet:translate-x-0' : 'max-tablet:-translate-x-[105%]',
           )}
         >
-          {/* Fiber or Gin: first thing in the sidebar so the choice is easy to see.
-              TEMPORARY: the four looks of FwSwitch, labelled, so the reader can pick one. */}
-          {(
-            [
-              ['cards', 'A · Kartu + ikon'],
-              ['pill', 'B · Pill geser'],
-              ['tabs', 'C · Tab bergaris'],
-              ['card', 'D · Kartu framework aktif'],
-            ] as const
-          ).map(([look, name]) => (
-            <div key={look} className="mb-4">
-              <p className="mx-2 mt-0 mb-[6px] font-sans text-[11px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase">
-                {name}
-              </p>
-              <FwSwitch look={look} fw={fw} lang={lang} label={t.fwHead} onPick={(f) => f !== fw && switchFw()} />
-            </div>
-          ))}
+          {/* Fiber or Gin: first thing in the sidebar so the choice is easy to see */}
+          <p className="mx-2 mt-0 mb-[6px] font-sans text-[11px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase">{t.fwHead}</p>
+          <div className="mb-4">
+            <FwSwitch fw={fw} label={t.fwHead} onPick={(f) => f !== fw && switchFw()} />
+          </div>
           {docs && (
             <>
               <a
