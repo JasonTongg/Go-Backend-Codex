@@ -195,7 +195,7 @@ body::after,
 
 /* ── Gin theme ───────────────────────────────────────────────────────────────────────────────────
    Gin (the default) uses the same colour for each collection as Fiber, in a darker shade, with its own
-   style: white text on fills, gradients, rounded corners, soft coloured shadows, navy code blocks, and the cheat sheet guide
+   style: white text on fills, gradients, rounded corners, soft coloured shadows, code blocks light in light mode and navy in dark mode, and the cheat sheet guide
    as a solid coloured panel. Collection colours come from the manifest (colorGin / colorInkGin /
    colorDkGin). Scoped to :root:not([data-fw='fiber']); data-fw is set before first paint (layout.tsx)
    and by Codex.tsx. Unlayered on purpose: these beat the layered component and utility rules, so hover
@@ -225,7 +225,8 @@ body::after,
   --ink: light-dark(#0f1420, #e8ebf2);
   --mute: light-dark(#566074, #9aa4b8);
   --line: light-dark(#dfe3ea, #1f2635);
-  --code: #0f1522;
+  /* code blocks: light in light mode, navy in dark mode */
+  --code: light-dark(#f3f5f9, #0f1522);
   --hover: light-dark(#eceff4, #121827);
   --glow-2: light-dark(rgb(128 86 223 / 0.12), rgb(128 86 223 / 0.18));
   --glow-3: light-dark(rgb(208 58 40 / 0.08), rgb(208 58 40 / 0.14));
@@ -249,17 +250,10 @@ body::after,
   background: color-mix(in srgb, var(--acc) 8%, var(--bg));
 }
 :root:not([data-fw='fiber']) :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) {
-  color: #e6e9f0;
-  border: 0;
+  border: 1px solid var(--line);
   border-top: 4px solid var(--acc);
   border-radius: 14px;
-  box-shadow: 0 14px 30px -16px rgb(10 13 20 / 0.7);
-}
-:root:not([data-fw='fiber']) :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) code {
-  color-scheme: dark;
-}
-:root:not([data-fw='fiber']) .md .lang-tag {
-  color: #8a94a8;
+  box-shadow: 0 14px 30px -18px light-dark(rgb(10 13 20 / 0.35), rgb(10 13 20 / 0.7));
 }
 :root:not([data-fw='fiber']) .md .tbl {
   border-radius: 12px;
