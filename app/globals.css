@@ -203,10 +203,17 @@ body::after,
 :root:not([data-fw='fiber']) :is(.col-tile, .md .g-icon, .md .g-fab-icon, .md .g-card, .md .g-btn.primary, .md .g-opt:hover .g-num) {
   color: var(--on-acc, #111);
 }
-/* the header's pastel stripe becomes the current colour */
+/* the header's multi-colour stripe, in Gin's deep colours (lighter shades in dark mode) */
 :root:not([data-fw='fiber']) .topbar::after {
-  background: var(--brand);
-  height: 2px;
+  background: linear-gradient(
+    90deg,
+    light-dark(#0f7a4f, #5fd9a0) 0% 17%,
+    light-dark(#2346b8, #8fb0ff) 17% 33%,
+    light-dark(#9b1f7d, #f08ad8) 33% 50%,
+    light-dark(#a8500a, #f8b866) 50% 67%,
+    light-dark(#5b3cc4, #b4a2ff) 67% 83%,
+    light-dark(#0e7468, #5fd6c6) 83% 100%
+  );
 }
 
 :root:not([data-fw='fiber']) {
