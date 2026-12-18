@@ -4,8 +4,8 @@
       "id": "redis",
       "title": "Golang Redis",
       "lang": "go",
-      "colorGin": "#c3b0ff",
-      "colorInkGin": "#6142c4",
+      "colorGin": "#9b7bff",
+      "colorInkGin": "#5531d6",
       "summary": "Catatan belajar Redis dengan Go (go-redis v9): setup client, tipe data String, List, Set, Sorted Set, Hash, Geo, dan HyperLogLog, pipeline dan transaction, Stream dengan consumer group, Pub/Sub, ringkasan perintah, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "pages": [
         {
@@ -112,8 +112,8 @@
       "id": "gorm",
       "title": "Golang GORM",
       "lang": "go",
-      "colorGin": "#f4a989",
-      "colorInkGin": "#a5471d",
+      "colorGin": "#ff7a45",
+      "colorInkGin": "#b23f0d",
       "summary": "Catatan belajar GORM v1.31 dengan MySQL: urutan method, koneksi, model dan tag, raw SQL, CRUD, transaction, relasi, Preload dan Joins, Association, aggregation, context, scopes, migrator, hooks, package clause (upsert, RETURNING, locking), perbedaan implementasi di MySQL dan PostgreSQL, kesalahan umum, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "pages": [
         {
@@ -255,8 +255,8 @@
       "id": "gin",
       "title": "Golang Gin",
       "lang": "go",
-      "color": "#86e0a8",
-      "colorInk": "#16794a",
+      "color": "#22d47e",
+      "colorInk": "#0b6e3e",
       "fw": "gin",
       "summary": "Membangun REST API dengan Gin dari awal sampai siap produksi: setup dan mode, routing dan group, membaca request, response JSON dan file, middleware, context dan goroutine, error handling terpusat, upload dan file statis, server dengan timeout dan graceful shutdown, testing, struktur proyek, template API lengkap, serta cheat sheet dengan beberapa versi dan rekomendasinya.",
       "short": "Membangun REST API dengan Gin: routing, request, response, middleware, error handling, server, dan testing.",
@@ -482,8 +482,8 @@
       "id": "gin-validation",
       "title": "Gin Validation",
       "lang": "go",
-      "color": "#f7c47a",
-      "colorInk": "#8f5800",
+      "color": "#ffb21e",
+      "colorInk": "#8a5600",
       "fw": "gin",
       "alt": "validation",
       "summary": "Validasi input dengan validator bawaan Gin: tag binding dan ShouldBind untuk JSON, query, path, header, dan form, aturan bawaan, slice/map/struct bertingkat dengan dive, error handling untuk respons API (400, 413, 422), aturan sendiri, pesan error dan terjemahan, field opsional dan PATCH, mengganti validator Gin, template API lengkap, serta cheat sheet dengan beberapa versi dan rekomendasinya.",
@@ -581,8 +581,8 @@
       "lang": "go",
       "color": "#ffd966",
       "colorInk": "#a07800",
-      "colorGin": "#7fd9cc",
-      "colorInkGin": "#0c7366",
+      "colorGin": "#19c9b3",
+      "colorInkGin": "#07705f",
       "summary": "Panduan umum konfigurasi aplikasi Go dengan Viper v1.21: membaca file YAML/JSON/TOML/.env, mengambil nilai per tipe, default dan urutan prioritas, environment variable, unmarshal ke struct, flag pflag/Cobra, menulis dan memantau config, pola pemakaian, kesalahan umum, ringkasan method, serta template siap pakai: versi simpel (YAML + .env) dan versi gabungan (YAML, TOML, JSON, dan .env), serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Membaca config dari file, env var, dan flag, lalu memuatnya ke struct.",
       "pages": [
@@ -677,8 +677,8 @@
       "lang": "go",
       "color": "#7fd3ee",
       "colorInk": "#0b7f9e",
-      "colorGin": "#ffa3b8",
-      "colorInkGin": "#b5304f",
+      "colorGin": "#ff5c8a",
+      "colorInkGin": "#c01f52",
       "summary": "Panduan umum dependency injection di Go dengan Google Wire v0.7: konsep provider dan injector, generate wire_gen.go, provider set, wire.Bind untuk interface, wire.Struct, wire.Value, wire.FieldsOf, provider dengan error dan cleanup, tipe kembar, pesan error, testing, ringkasan syntax, serta template simple cara merakit Viper, GORM, Redis, validator, repository, service, dan controller, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Merakit dependency aplikasi secara otomatis dengan code generation.",
       "pages": [
@@ -765,8 +765,8 @@
       "lang": "go",
       "color": "#f2b0ff",
       "colorInk": "#9b3db0",
-      "colorGin": "#bfdc87",
-      "colorInkGin": "#527a16",
+      "colorGin": "#a6d930",
+      "colorInkGin": "#4d6e00",
       "summary": "Pointer di Go dari nol, dijelaskan pelan-pelan dengan contoh yang dijalankan: arti & dan *, pointer di parameter dan return, kenapa Go selalu menyalin, kapan pakai pointer dan kapan tidak, serta slice dan map.",
       "pages": [
         {
@@ -820,8 +820,8 @@
       "lang": "konsep",
       "color": "#7fe0b5",
       "colorInk": "#138a5c",
-      "colorGin": "#a3b8ff",
-      "colorInkGin": "#3550c4",
+      "colorGin": "#5b8cff",
+      "colorInkGin": "#2445c7",
       "summary": "Panduan caching secara umum dengan Go dan Redis: kapan dan apa yang di-cache, pola caching, cache-aside, desain key dan TTL, invalidasi, stampede/penetration/avalanche, cache berlapis, memori dan eviction, monitoring, testing, dan checklist, library go-redis/cache, template cache yang siap dipakai, termasuk versi lanjutan yang tahan stampede, penetration, avalanche, dan masalah memori, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "pages": [
         {
@@ -936,8 +936,8 @@
       "lang": "konsep",
       "color": "#ffb877",
       "colorInk": "#c06a10",
-      "colorGin": "#8ccdf5",
-      "colorInkGin": "#1868a0",
+      "colorGin": "#23b4f0",
+      "colorInkGin": "#0a6796",
       "summary": "Panduan umum rate limiting dengan Go dan Redis: kenapa dan apa yang dibatasi, desain key, fixed window, sliding window log dan counter, token bucket dan leaky bucket, library redis_rate (GCRA), middleware HTTP dan respons 429, fail open atau fail closed, kesalahan umum, testing dan checklist, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Membatasi request per user, IP, atau API key dengan Redis: algoritma, middleware, dan jebakannya.",
       "pages": [
@@ -1022,8 +1022,8 @@
       "lang": "konsep",
       "color": "#bfa2ff",
       "colorInk": "#7a4fd6",
-      "colorGin": "#ecd776",
-      "colorInkGin": "#7d6a00",
+      "colorGin": "#f5d000",
+      "colorInkGin": "#7a6500",
       "summary": "Panduan umum JWT dengan Go (golang-jwt v5): struktur token, membuat dan memverifikasi token, middleware, access dan refresh token, logout dan pencabutan token dengan Redis, algoritma dan rotasi kunci, penyimpanan token di client, checklist keamanan, template JWT yang siap dipakai, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "Membuat, memverifikasi, dan mencabut JWT dengan aman.",
       "pages": [
@@ -1128,8 +1128,8 @@
       "lang": "database",
       "color": "#c6e77b",
       "colorInk": "#5a7a10",
-      "colorGin": "#f3a6dc",
-      "colorInkGin": "#a3307f",
+      "colorGin": "#f25cd0",
+      "colorInkGin": "#a0207f",
       "summary": "Panduan umum MySQL 8: database dan tipe data, DDL, CRUD, select dan fungsi bawaan, aggregate, constraint dan index, relasi dan join, subquery, CTE, window function, JSON, transaksi dan locking, view, stored procedure dan function, trigger dan event, user dan EXPLAIN, ringkasan syntax, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "SQL lengkap dengan MySQL 8, dari CRUD sampai window function dan transaksi.",
       "pages": [
@@ -1266,8 +1266,8 @@
       "lang": "database",
       "color": "#b8c2d6",
       "colorInk": "#475a7d",
-      "colorGin": "#cdbfb0",
-      "colorInkGin": "#6b5a45",
+      "colorGin": "#a7adb4",
+      "colorInkGin": "#4a5058",
       "summary": "Panduan umum PostgreSQL 16–18 dengan susunan yang sama seperti catatan MySQL, plus perbedaannya: schema dan psql, identity dan sequence, RETURNING dan ON CONFLICT, ILIKE dan DISTINCT ON, FILTER, index GIN/partial/expression dan fulltext, LATERAL dan array, generate_series dan writable CTE, JSONB, MVCC dan locking, PL/pgSQL, trigger dan pg_cron, role dan pg_hba.conf, EXPLAIN, bab khusus fitur yang hanya ada di PostgreSQL, tabel perbandingan MySQL vs PostgreSQL, serta cheat sheet syntax dengan beberapa versi dan rekomendasinya.",
       "short": "SQL dengan PostgreSQL: materi yang sama dengan MySQL, plus semua perbedaan syntax dan fiturnya.",
       "pages": [
@@ -1411,8 +1411,8 @@
       "lang": "database",
       "color": "#ffb3a7",
       "colorInk": "#b8432f",
-      "colorGin": "#dba8f0",
-      "colorInkGin": "#873a9e",
+      "colorGin": "#c46bff",
+      "colorInkGin": "#7d2cc0",
       "summary": "Kumpulan trik dan jebakan query dari latihan soal, masing-masing dengan solusi MySQL 8, PostgreSQL, dan GORM (PostgreSQL): LEFT JOIN dan COUNT, filter di ON, hitungan bersyarat, pembagian integer, persentase, nilai tertinggi ke-N dan data yang seri, top-N dan satu baris per kelompok, running total, NOT EXISTS, LIKE dan huruf besar-kecil, posisi NULL saat mengurutkan, laporan per bulan tanpa tanggal bolong, filter tanggal yang memakai index, composite index dan index foreign key, keyset pagination, atomic update, RETURNING, upsert, hapus duplikat, cek hasil sebelum commit, serta kebiasaan kecil.",
       "short": "Trik dan jebakan query, masing-masing dengan solusi MySQL, PostgreSQL, dan GORM.",
       "en": {

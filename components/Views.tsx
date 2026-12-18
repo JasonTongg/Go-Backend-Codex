@@ -110,11 +110,11 @@ export function Home({
             {g.cols.map((col) => (
               <a
                 key={col.id}
-                className="group relative flex min-h-[190px] flex-col overflow-hidden rounded-[14px] border border-[color:color-mix(in_srgb,var(--acc)_45%,var(--line))] bg-[color:color-mix(in_srgb,var(--acc)_9%,var(--bg))] p-6 text-ink no-underline transition-[border-color,translate] duration-150 before:absolute before:inset-x-0 before:top-0 before:h-[6px] before:bg-acc hover:-translate-y-[2px] hover:border-acc hover:shadow-[0_8px_24px_color-mix(in_srgb,var(--acc)_35%,transparent)] motion-reduce:transition-none"
+                className="col-card group relative flex min-h-[190px] flex-col overflow-hidden rounded-[14px] border border-[color:color-mix(in_srgb,var(--acc)_45%,var(--line))] bg-[color:color-mix(in_srgb,var(--acc)_9%,var(--bg))] p-6 text-ink no-underline transition-[border-color,translate] duration-150 before:absolute before:inset-x-0 before:top-0 before:h-[6px] before:bg-acc hover:-translate-y-[2px] hover:border-acc hover:shadow-[0_8px_24px_color-mix(in_srgb,var(--acc)_35%,transparent)] motion-reduce:transition-none"
                 style={col.style}
                 href={href(col.id)}
               >
-                <span className="mb-4 grid h-11 w-11 place-items-center rounded-[11px] bg-acc font-display text-[18px] leading-none font-bold text-tile-ink">
+                <span className="col-tile mb-4 grid h-11 w-11 place-items-center rounded-[11px] bg-acc font-display text-[18px] leading-none font-bold text-tile-ink">
                   {initial(col, lang)}
                 </span>
                 <h2 className="mt-0 mb-[6px] font-display text-[22px] leading-[1.2] font-semibold">{colTitle(col, lang)}</h2>

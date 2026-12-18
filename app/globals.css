@@ -158,15 +158,6 @@
   --glow-2: light-dark(rgb(191 162 255 / 0.2), rgb(191 162 255 / 0.14));
   --glow-3: light-dark(rgb(255 155 143 / 0.16), rgb(255 155 143 / 0.1));
 }
-/* Gin (the default) has its own palette: jade brand on the home page, amber and teal glows.
-   data-fw is set before first paint (layout.tsx) and by Codex.tsx; Fiber keeps the sky defaults above.
-   An open collection still wins: Codex.tsx sets --theme inline. */
-:root:not([data-fw='fiber']) {
-  --theme: #86e0a8;
-  --theme-ink: #16794a;
-  --glow-2: light-dark(rgb(247 196 122 / 0.22), rgb(247 196 122 / 0.12));
-  --glow-3: light-dark(rgb(127 217 204 / 0.2), rgb(127 217 204 / 0.12));
-}
 :root[data-theme='light'] {
   color-scheme: light;
 }
@@ -199,6 +190,268 @@ body::after,
   background-size: 100% 100vh;
   background-position: left bottom;
   background-repeat: no-repeat;
+}
+
+/* ── Gin theme ───────────────────────────────────────────────────────────────────────────────────
+   Gin (the default) is a different look from Fiber's soft pastels: vivid colours with black text,
+   black outlines, hard offset shadows instead of soft ones, a flat paper ground with a dot grid instead
+   of glows, dark code blocks and heavier headings.
+   Scoped to :root:not([data-fw='fiber']); data-fw is set before first paint (layout.tsx) and by
+   Codex.tsx. Collection colours come from the manifest (colorGin). This block is unlayered, so it beats
+   the layered component and utility rules: the hover and focus states it changes are restated here.
+   --gin-shadow is written out in each rule because var(--acc) must resolve on the element itself
+   (each collection sets its own --acc). */
+:root:not([data-fw='fiber']) {
+  --theme: #22d47e;
+  --theme-ink: #0b6e3e;
+  --bg: light-dark(#f4f1ea, #0b0f0d);
+  --ink: light-dark(#14140f, #f1efe8);
+  --mute: light-dark(#59564c, #a4a79d);
+  --line: light-dark(#cdc5b3, #2f3530);
+  --code: #16171b;
+  --hover: light-dark(#e9e4d6, #161b18);
+  --mark: light-dark(#ffe14d, #6b5a00);
+  --sb: light-dark(#14140f, #4a504b);
+  --glow-1: transparent;
+  --glow-2: transparent;
+  --glow-3: transparent;
+}
+:root:not([data-fw='fiber']) body::after,
+:root:not([data-fw='fiber']) .page-glow {
+  background-image: radial-gradient(circle, light-dark(rgb(20 20 15 / 0.14), rgb(241 239 232 / 0.07)) 1px, transparent 1.4px);
+  background-size: 22px 22px;
+  background-repeat: repeat;
+  background-attachment: fixed;
+}
+:root:not([data-fw='fiber']) h1,
+:root:not([data-fw='fiber']) h2,
+:root:not([data-fw='fiber']) .md h3 {
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+/* the h2 bar becomes an outlined square block */
+:root:not([data-fw='fiber']) .md h2::before {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  border: 2px solid var(--ink);
+}
+:root:not([data-fw='fiber']) .md :not(pre) > code {
+  border-color: var(--ink);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--acc) 30%, var(--bg));
+}
+:root:not([data-fw='fiber']) .md blockquote {
+  border-radius: 0;
+  border-left: 6px solid var(--acc);
+  background: color-mix(in srgb, var(--acc) 16%, var(--bg));
+}
+
+/* code: always a dark block; color-scheme on <code> makes the highlight colours pick their dark shades */
+:root:not([data-fw='fiber']) .md .pre pre,
+:root:not([data-fw='fiber']) .vbox-code .pre pre {
+  color: #e9ebef;
+  border: 2px solid var(--ink);
+  border-top: 6px solid var(--acc);
+  border-radius: 6px;
+  box-shadow: 4px 4px 0 light-dark(#14140f, var(--acc));
+}
+:root:not([data-fw='fiber']) .md .pre pre code,
+:root:not([data-fw='fiber']) .vbox-code .pre pre code {
+  color-scheme: dark;
+}
+:root:not([data-fw='fiber']) .md .lang-tag {
+  color: #9ba1ac;
+}
+:root:not([data-fw='fiber']) .md .copy {
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+/* ask answers' code blocks are dark too */
+:root:not([data-fw='fiber']) .md.answer pre {
+  color: #e9ebef;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+}
+:root:not([data-fw='fiber']) .md.answer pre code {
+  color-scheme: dark;
+}
+/* hover states the borders above replaced */
+:root:not([data-fw='fiber']) .md .copy:hover,
+:root:not([data-fw='fiber']) .vclose:hover,
+:root:not([data-fw='fiber']) .md .g-crumb:hover,
+:root:not([data-fw='fiber']) .md .g-btn:hover {
+  background: color-mix(in srgb, var(--acc) 35%, var(--bg));
+}
+
+/* tables */
+:root:not([data-fw='fiber']) .md .tbl {
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+}
+:root:not([data-fw='fiber']) .md .tbl th {
+  background: var(--acc);
+  color: #14140f;
+  font-weight: 800;
+  border-bottom: 2px solid var(--ink);
+}
+
+/* cheat sheet cards */
+:root:not([data-fw='fiber']) .md .vcard {
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 4px 4px 0 light-dark(#14140f, var(--acc));
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+:root:not([data-fw='fiber']) .md .vcard:hover,
+:root:not([data-fw='fiber']) .md .vcard:focus-visible {
+  border-color: var(--ink);
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 light-dark(#14140f, var(--acc));
+}
+:root:not([data-fw='fiber']) .md .vcard.rec {
+  background: color-mix(in srgb, var(--acc) 24%, var(--bg));
+}
+:root:not([data-fw='fiber']) .md .vhead {
+  font-weight: 800;
+}
+:root:not([data-fw='fiber']) .md .vcard .pre pre {
+  border: 0;
+  border-top: 2px solid var(--ink);
+  border-radius: 0 0 4px 4px;
+  box-shadow: none;
+}
+:root:not([data-fw='fiber']) .md .vtip,
+:root:not([data-fw='fiber']) .vbox {
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 6px 6px 0 light-dark(#14140f, var(--acc));
+}
+:root:not([data-fw='fiber']) .vclose {
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-fw='fiber']) .md .vcard {
+    transition: none;
+  }
+  :root:not([data-fw='fiber']) .md .vcard:hover,
+  :root:not([data-fw='fiber']) .md .vcard:focus-visible {
+    transform: none;
+  }
+}
+
+/* the cheat sheet guide and its floating button */
+:root:not([data-fw='fiber']) .md .g-body {
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--acc) 22%, var(--bg));
+  box-shadow: 6px 6px 0 light-dark(#14140f, var(--acc));
+}
+:root:not([data-fw='fiber']) .md .g-icon,
+:root:not([data-fw='fiber']) .md .g-fab-icon {
+  border: 2px solid #14140f;
+  border-radius: 6px;
+  box-shadow: none;
+}
+:root:not([data-fw='fiber']) .md .g-q {
+  font-weight: 800;
+}
+:root:not([data-fw='fiber']) .md .g-opt {
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--bg);
+}
+:root:not([data-fw='fiber']) .md .g-opt:hover,
+:root:not([data-fw='fiber']) .md .g-opt:focus-visible {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--acc) 30%, var(--bg));
+  translate: none;
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 light-dark(#14140f, var(--acc));
+}
+:root:not([data-fw='fiber']) .md .g-panel .g-opt:hover {
+  transform: none;
+  box-shadow: none;
+}
+:root:not([data-fw='fiber']) .md .g-num {
+  border: 2px solid #14140f;
+  border-radius: 4px;
+  background: var(--acc);
+  color: #14140f;
+}
+:root:not([data-fw='fiber']) .md .g-hint,
+:root:not([data-fw='fiber']) .md .g-step {
+  font-weight: 700;
+}
+:root:not([data-fw='fiber']) .md .g-crumb,
+:root:not([data-fw='fiber']) .md .g-btn {
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+}
+:root:not([data-fw='fiber']) .md .g-btn.primary,
+:root:not([data-fw='fiber']) .md .g-card {
+  border: 2px solid #14140f;
+  border-radius: 4px;
+  background: var(--acc);
+  color: #14140f;
+  font-weight: 800;
+}
+:root:not([data-fw='fiber']) .md .g-fab,
+:root:not([data-fw='fiber']) .md .g-panel {
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 5px 5px 0 light-dark(#14140f, var(--acc));
+}
+:root:not([data-fw='fiber']) .md .g-fab {
+  background: color-mix(in srgb, var(--acc) 24%, var(--bg));
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-fw='fiber']) .md .g-opt:hover,
+  :root:not([data-fw='fiber']) .md .g-opt:focus-visible {
+    transform: none;
+  }
+}
+
+/* home page collection cards (.col-card in components/Views.tsx) */
+:root:not([data-fw='fiber']) .col-card {
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 5px 5px 0 light-dark(#14140f, var(--acc));
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+:root:not([data-fw='fiber']) .col-card::before {
+  height: 12px;
+  border-bottom: 2px solid var(--ink);
+}
+:root:not([data-fw='fiber']) .col-card:hover,
+:root:not([data-fw='fiber']) .col-card:focus-visible {
+  border-color: var(--ink);
+  translate: none;
+  transform: translate(-3px, -3px);
+  box-shadow: 8px 8px 0 light-dark(#14140f, var(--acc));
+}
+:root:not([data-fw='fiber']) .col-tile {
+  border: 2px solid #14140f;
+  border-radius: 6px;
+  font-weight: 900;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-fw='fiber']) .col-card {
+    transition: none;
+  }
+  :root:not([data-fw='fiber']) .col-card:hover,
+  :root:not([data-fw='fiber']) .col-card:focus-visible {
+    transform: none;
+  }
 }
 
 /* no colour fade for people who ask for less motion */
