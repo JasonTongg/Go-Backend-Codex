@@ -782,15 +782,16 @@ body::after,
   background: transparent;
   padding: 0;
 }
-/* hover docs in the project code (components/SymTip.tsx): a dotted underline marks a name with docs */
+/* hover docs in the project code (components/SymTip.tsx): nearly every name has docs, so the names are
+   not underlined all the time; the one under the pointer is underlined and tinted */
 .pj-code .sym {
   cursor: help;
   border-radius: 3px;
-  text-decoration: underline dotted color-mix(in srgb, var(--acc) 65%, transparent);
-  text-underline-offset: 3px;
 }
 .pj-code .sym:hover {
   background: color-mix(in srgb, var(--acc) 18%, transparent);
+  text-decoration: underline dotted color-mix(in srgb, var(--acc) 75%, transparent);
+  text-underline-offset: 3px;
 }
 .pj-tip code.hljs {
   background: transparent;

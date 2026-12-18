@@ -1753,7 +1753,7 @@
       ],
       "kind": "project",
       "root": "shop",
-      "symbols": "content/gin-project.symbols.json"
+      "symbols": "content/gin-project.symbols.{lang}.json"
     }
   ]
 }

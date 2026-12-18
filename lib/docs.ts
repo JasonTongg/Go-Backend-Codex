@@ -32,7 +32,7 @@ export type ManifestCol = {
   kind?: 'project';
   /* the project's folder name shown at the top of the file list */
   root?: string;
-  /* project only: hover docs for its code (see Symbols in lib/project.ts) */
+  /* project only: hover docs for its code, one file per language: {lang} is replaced (see Symbols in lib/project.ts) */
   symbols?: string;
   summary?: string;
   short?: string;

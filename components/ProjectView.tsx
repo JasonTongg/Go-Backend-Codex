@@ -60,14 +60,15 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
     toTop();
   }, [cur, toTop]);
 
-  /* hover docs for the code: loaded once, when the project is first opened */
-  const [syms, setSyms] = useState<Symbols | null>(null);
+  /* hover docs for the code, in the language of the code shown: loaded when the project is opened */
+  const symLang: Lang = src?.fb ? 'id' : lang;
+  const [syms, setSyms] = useState<{ lang: Lang; d: Symbols } | null>(null);
   useEffect(() => {
     if (!col.symbols) return;
     let live = true;
-    loadJson<Symbols>(col.symbols).then(
+    loadJson<Symbols>(col.symbols.replace('{lang}', symLang)).then(
       (d) => {
-        if (live) setSyms(d);
+        if (live) setSyms({ lang: symLang, d });
       },
       () => {
         /* no hover docs: the code still shows */
@@ -76,11 +77,12 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
     return () => {
       live = false;
     };
-  }, [col.symbols]);
-  const tip = useSymTip({ symbols: syms?.symbols ?? null, lang, colId: col.id, pages, style: col.style });
+  }, [col.symbols, symLang]);
+  const symData = syms?.lang === symLang ? syms.d : null;
+  const tip = useSymTip({ symbols: symData?.symbols ?? null, lang, colId: col.id, pages, style: col.style });
 
   const md = src?.pg === cur ? src.md : null;
-  const refs = (src?.pg === cur && syms?.refs[cur.id]?.[src.fb ? 'id' : lang]) || null;
+  const refs = (src?.pg === cur && symData?.refs[cur.id]) || null;
   const isMd = /\.md$/i.test(cur.title);
   const file = useMemo(() => {
     if (md == null) return null;

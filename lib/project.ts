@@ -36,23 +36,26 @@ export function splitFile(md: string) {
 }
 
 
-/* Hover docs for a project's code (content/<collection>.symbols.json, built from the real Go type
-   checker): each symbol's signature, parameters and results, explained in both languages, and per page
-   and language the places it is used: [line (1-based), column (0-based, UTF-16), length, symbol key]. */
-export type SymPart = { name: string; type: string; id: string; en: string };
+/* Hover docs for a project's code (content/<collection>.symbols.<lang>.json, built by scripts/symbols from
+   the real Go type checker): every name in the code with its signature, parameters and results, explained
+   in that language, and per page the places each is used: [line (1-based), column (0-based, UTF-16),
+   length, symbol key]. `cat` says where a name comes from: Go builtin, a library, the project itself,
+   an imported package, or a parameter / local variable. */
+export type SymPart = { name: string; type: string; d: string };
 export type Sym = {
+  name: string;
   pkg: string;
-  kind: 'func' | 'method' | 'type' | 'const' | 'var';
+  kind: 'func' | 'method' | 'type' | 'const' | 'var' | 'field' | 'pkg' | 'param' | 'local';
+  cat: 'builtin' | 'lib' | 'own' | 'pkg' | 'param' | 'local';
   sig: string;
-  id: string;
-  en: string;
+  d: string;
   params: SymPart[];
   returns: SymPart[];
   /* for the project's own symbols: the page (file) that declares it */
   decl?: string;
 };
 export type SymRef = [line: number, col: number, len: number, key: string];
-export type Symbols = { symbols: Record<string, Sym>; refs: Record<string, Partial<Record<'id' | 'en', SymRef[]>>> };
+export type Symbols = { symbols: Record<string, Sym>; refs: Record<string, SymRef[]> };
 
 /* Wraps each referenced name in highlighted code (highlight.js HTML) in <span class="sym" data-k="key">.
    Positions count characters of the code text: tags are skipped and an entity such as &lt; is one
@@ -76,7 +79,7 @@ export function markSymbols(html: string, refs: SymRef[]): string {
     if (!left) {
       const r = starts.get(line + ':' + col);
       if (r) {
-        out += '<span class="sym" data-k="' + r[3].replace(/[^\w.\-/]/g, '') + '">';
+        out += '<span class="sym" data-k="' + r[3].replace(/[^\w.\-/:#]/g, '') + '">';
         left = r[2];
       }
     }

@@ -142,7 +142,7 @@ function TipBox({
       {p.name && <code className="font-mono text-[12.5px] font-semibold text-ink">{p.name} </code>}
       <code className="font-mono text-[12.5px] text-acc-ink">{p.type}</code>
       <span className="text-mute"> — </span>
-      {p[lang]}
+      {p.d}
     </li>
   );
   const head = 'mt-3 mb-0 font-sans text-[11px] font-semibold tracking-[.08em] text-mute uppercase';
@@ -166,7 +166,7 @@ function TipBox({
         </pre>
       </div>
       <div className="px-3 pt-2 pb-3">
-        <p className="m-0 leading-[1.5]">{sym[lang]}</p>
+        <p className="m-0 leading-[1.5]">{sym.d}</p>
         {fn && (
           <>
             <p className={head}>{t.symParams}</p>
