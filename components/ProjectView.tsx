@@ -108,21 +108,26 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
     }, 1500);
   };
 
-  const row = 'flex w-full cursor-pointer items-center gap-[6px] rounded-md py-[5px] pr-2 text-left text-[14px] leading-[1.3] whitespace-nowrap no-underline';
-  const renderNodes = (ns: TreeNode<Page>[], depth: number) =>
+  /* buttons carry no browser look here: the site leaves Tailwind's preflight out, so reset them inline */
+  const row =
+    'flex h-[30px] w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left font-sans text-[14px] leading-none whitespace-nowrap no-underline transition-colors duration-100 motion-reduce:transition-none';
+  const renderNodes = (ns: TreeNode<Page>[]) =>
     ns.map((n) => {
-      const pad = { paddingLeft: 6 + depth * 14 };
       if (n.pg) {
         const on = n.pg === cur;
         return (
           <a
             key={n.path}
             href={href(col.id, n.pg.id)}
-            style={pad}
             aria-current={on ? 'page' : undefined}
-            className={cx(row, on ? 'bg-acc/26 font-semibold text-acc-ink' : 'text-ink hover:bg-hover')}
+            className={cx(
+              row,
+              'relative pl-[26px]',
+              on
+                ? 'bg-acc/22 font-semibold text-acc-ink before:absolute before:inset-y-[6px] before:left-[6px] before:w-[3px] before:rounded-full before:bg-acc'
+                : 'text-ink/85 hover:bg-hover hover:text-ink',
+            )}
           >
-            <span className="w-4 flex-none" />
             <FileIcon name={n.name} />
             <span className="truncate">{n.name}</span>
           </a>
@@ -131,8 +136,11 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
       const isOpen = open.has(n.path);
       return (
         <div key={n.path}>
-          <button type="button" style={pad} className={cx(row, 'text-ink hover:bg-hover')} aria-expanded={isOpen} onClick={() => toggle(n.path)}>
-            {isOpen ? <ChevronDown className="h-4 w-4 flex-none text-mute" aria-hidden /> : <ChevronRight className="h-4 w-4 flex-none text-mute" aria-hidden />}
+          <button type="button" className={cx(row, 'font-medium text-ink hover:bg-hover')} aria-expanded={isOpen} onClick={() => toggle(n.path)}>
+            <ChevronRight
+              className={cx('h-[14px] w-[14px] flex-none text-mute transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-90')}
+              aria-hidden
+            />
             {isOpen ? (
               <FolderOpen className="h-4 w-4 flex-none text-[color:var(--pj-folder)]" aria-hidden />
             ) : (
@@ -140,7 +148,8 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
             )}
             <span className="truncate">{n.name}</span>
           </button>
-          {isOpen && renderNodes(n.kids, depth + 1)}
+          {/* children hang off a thin guide line, like an editor's indent guides */}
+          {isOpen && <div className="ml-[14px] border-l border-line pl-[6px]">{renderNodes(n.kids)}</div>}
         </div>
       );
     });
@@ -166,20 +175,23 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
             type="button"
             aria-expanded={list}
             onClick={() => setList((v) => !v)}
-            className={cx('flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left text-[14px] font-semibold text-ink', fold + 'hidden')}
+            className={cx('flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-4 py-3 text-left font-sans text-[14px] font-semibold text-ink hover:bg-hover', fold + 'hidden')}
           >
             <Folder className="h-4 w-4 flex-none text-[color:var(--pj-folder)]" aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{t.fileList}</span>
-            <span className="font-mono text-[12px] font-normal text-mute">{pages.length}</span>
-            {list ? <ChevronDown className="h-4 w-4 flex-none text-mute" aria-hidden /> : <ChevronRight className="h-4 w-4 flex-none text-mute" aria-hidden />}
+            <span className="flex-none">{t.fileList}</span>
+            {/* while folded, say which file is open */}
+            <span className="min-w-0 flex-1 truncate font-mono text-[12px] font-normal text-mute">{list ? '' : cur.title}</span>
+            <span className="rounded-full bg-[color:color-mix(in_srgb,var(--acc)_14%,var(--bg))] px-2 py-[2px] font-mono text-[11px] font-semibold text-acc-ink">{pages.length}</span>
+            <ChevronDown className={cx('h-4 w-4 flex-none text-mute transition-transform duration-150 motion-reduce:transition-none', !list && '-rotate-90')} aria-hidden />
           </button>
           <div className={cx(!list && 'hidden', fold + 'block')}>
-            <div className={cx('flex items-center gap-2 border-b border-line bg-[color:color-mix(in_srgb,var(--acc)_8%,var(--bg))] px-4 py-[10px] font-mono text-[13px] font-semibold text-ink', split ? 'border-t' : 'max-wide:border-t')}>
-              <FolderOpen className="h-4 w-4 flex-none text-[color:var(--pj-folder)]" aria-hidden />
-              {root}
+            <div className={cx('flex items-center gap-2 border-b border-line px-4 py-[10px] text-[11px] font-semibold tracking-[.08em] text-mute uppercase', split ? 'border-t' : 'max-wide:border-t')}>
+              <FolderOpen className="h-[14px] w-[14px] flex-none text-[color:var(--pj-folder)]" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{root}</span>
+              <span className="font-mono tracking-normal normal-case">{t.files(pages.length)}</span>
             </div>
-            <nav aria-label={t.fileList} className="max-h-[calc(100vh_-_200px)] overflow-auto p-2">
-              {renderNodes(nodes, 0)}
+            <nav aria-label={t.fileList} className="max-h-[calc(100vh_-_200px)] overflow-auto p-[6px]">
+              {renderNodes(nodes)}
             </nav>
           </div>
         </aside>
