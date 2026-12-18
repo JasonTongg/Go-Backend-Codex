@@ -20,8 +20,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
-/* Apply the saved theme before first paint so dark mode does not flash */
-const themeScript = `try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}`;
+/* Apply the saved theme and framework (Fiber/Gin palette, key FW_KEY in Codex.tsx) before first paint,
+   so dark mode and the Fiber colours do not flash */
+const themeScript = `try{var d=document.documentElement,t=localStorage.getItem('theme');if(t==='light'||t==='dark')d.dataset.theme=t;if(localStorage.getItem('framework')==='fiber')d.dataset.fw='fiber'}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -158,6 +158,15 @@
   --glow-2: light-dark(rgb(191 162 255 / 0.2), rgb(191 162 255 / 0.14));
   --glow-3: light-dark(rgb(255 155 143 / 0.16), rgb(255 155 143 / 0.1));
 }
+/* Gin (the default) has its own palette: jade brand on the home page, amber and teal glows.
+   data-fw is set before first paint (layout.tsx) and by Codex.tsx; Fiber keeps the sky defaults above.
+   An open collection still wins: Codex.tsx sets --theme inline. */
+:root:not([data-fw='fiber']) {
+  --theme: #86e0a8;
+  --theme-ink: #16794a;
+  --glow-2: light-dark(rgb(247 196 122 / 0.22), rgb(247 196 122 / 0.12));
+  --glow-3: light-dark(rgb(127 217 204 / 0.2), rgb(127 217 204 / 0.12));
+}
 :root[data-theme='light'] {
   color-scheme: light;
 }

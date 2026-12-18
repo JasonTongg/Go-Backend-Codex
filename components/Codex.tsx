@@ -4,7 +4,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { A, T, type Lang } from '@/lib/i18n';
 import {
-  buildDocs, colTitle, forFw, groups, href, joinHash, loadManifest, loadTexts, pageText, parseHash, pgTitle, setNavigate, splitHash,
+  buildDocs, colTitle, forFw, paint, groups, href, joinHash, loadManifest, loadTexts, pageText, parseHash, pgTitle, setNavigate, splitHash,
   store, type Col, type Fw, type Page,
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
@@ -78,11 +78,14 @@ const KNOB =
   'absolute top-[3px] left-[3px] grid h-[26px] place-items-center rounded-full bg-bg text-brand shadow-[0_1px_3px_var(--shadow)] transition-[translate] duration-200 motion-reduce:transition-none';
 const LANG_LABEL = 'relative flex-1 text-center font-sans text-[12px] leading-none font-semibold transition-colors duration-200';
 
+/* localStorage key of the Fiber/Gin choice; layout.tsx reads it too, before first paint */
+export const FW_KEY = 'framework';
+
 export default function Codex() {
   const [lang, setLang] = useState<Lang>('id');
-  /* the web framework of the code examples (Fiber or Gin); fwRef lets start() read the saved one */
-  const [fw, setFw] = useState<Fw>('fiber');
-  const fwRef = useRef<Fw>('fiber');
+  /* the web framework of the code examples (Gin by default, or Fiber); fwRef lets start() read the saved one */
+  const [fw, setFw] = useState<Fw>('gin');
+  const fwRef = useRef<Fw>('gin');
   const [docs, setDocs] = useState<Docs | null>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -114,7 +117,7 @@ export default function Codex() {
       setFailed(true);
       return;
     }
-    const d = buildDocs(man.collections);
+    const d = buildDocs(man.collections, fwRef.current);
     setDocs(d);
     /* loaded fine: allow app/error.tsx one automatic reload again after a future update */
     try {
@@ -133,7 +136,8 @@ export default function Codex() {
   useEffect(() => {
     const l: Lang = store.get('lang') === 'en' ? 'en' : 'id';
     setLang(l);
-    const f: Fw = store.get('fw') === 'gin' ? 'gin' : 'fiber';
+    /* key renamed from 'fw' when Gin became the default, so every reader starts on Gin once */
+    const f: Fw = store.get(FW_KEY) === 'fiber' ? 'fiber' : 'gin';
     fwRef.current = f;
     setFw(f);
     setDark(isDark());
@@ -267,8 +271,11 @@ export default function Codex() {
   };
 
   /* The site colour follows the open collection: logo, switches, buttons, links and the main background
-     glow all read --theme / --theme-ink (see globals.css). On the home page it goes back to the default sky. */
+     glow all read --theme / --theme-ink (see globals.css). On the home page it goes back to the default of
+     the framework: data-fw picks it in globals.css (jade for Gin, sky for Fiber). col is painted in place
+     by switchFw, so fw is a dependency too. */
   useEffect(() => {
+    document.documentElement.dataset.fw = fw;
     const s = document.documentElement.style;
     if (col) {
       s.setProperty('--theme', col.tone[0]);
@@ -277,7 +284,7 @@ export default function Codex() {
       s.removeProperty('--theme');
       s.removeProperty('--theme-ink');
     }
-  }, [col]);
+  }, [col, fw]);
 
   /* Every navigation closes the phone drawer */
   useEffect(() => setDrawer(false), [hash]);
@@ -306,8 +313,9 @@ export default function Codex() {
   /* Fiber or Gin: chapters with web code have a copy for each; the rest stay the same */
   const switchFw = async () => {
     const f: Fw = fw === 'gin' ? 'fiber' : 'gin';
-    store.set('fw', f);
+    store.set(FW_KEY, f);
     fwRef.current = f;
+    if (docs) paint(docs.cols, f);
     setFw(f);
     if (!docs) return;
     /* a panel showing a collection of the other framework moves to the collection that replaces it,
