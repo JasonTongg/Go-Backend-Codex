@@ -1,14 +1,14 @@
 'use client';
-/* An example project: a folder-and-file sidebar on the left, the open file on the right (a code box with
-   line numbers, then its explanation). Each page of a `kind: 'project'` collection is one file: its title is
+/* An example project, sized to the screen: a folder-and-file list on the left, the open file on the right
+   (a code box with line numbers; its explanation opens from a button). Each page of a `kind: 'project'` collection is one file: its title is
    the path, its markdown holds the explanation and one code block (the file itself). Markdown files
    (README.md, docs/*.md) are shown rendered. Opening a file is a normal link (#collection--page), so it
    works with back/forward, search and split view. Up to 1180px wide (where the site sidebar takes
    room) and in split view, the file list folds into a button. */
 import { useContext, useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { Check, ChevronDown, ChevronRight, Copy, FileCode, FileText, Folder, FolderOpen, Settings } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, ChevronRight, Copy, FileCode, FileText, Folder, FolderOpen, Settings, X } from 'lucide-react';
 import { T, type Lang } from '@/lib/i18n';
-import { colTitle, href, pageText, type Col, type Fw, type Page } from '@/lib/docs';
+import { href, pageText, type Col, type Fw, type Page } from '@/lib/docs';
 import { highlightCode, renderDoc } from '@/lib/markdown';
 import { folders, splitFile, tree, type Node as TreeNode } from '@/lib/project';
 import { PaneCtx } from './Views';
@@ -32,6 +32,8 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
   /* the file list when folded (up to 1180px, or split view); always shown otherwise.
      It stays open while you move between files: only its own button closes it. */
   const [list, setList] = useState(false);
+  /* the explanation panel: closed until asked for; stays as chosen while moving between files */
+  const [notes, setNotes] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const [src, setSrc] = useState<{ pg: Page; md: string } | null>(null);
@@ -155,95 +157,130 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
     });
 
   const root = col.root || col.id;
-  /* in split view each panel is narrow, so the file list always folds into its button there */
-  const fold = split ? '' : 'min-[1181px]:';
+  /* Wide screens (over 1180px, one panel) keep the file list beside the code; narrower ones and split
+     view fold it into the toolbar button, opening as a panel over the code. */
+  const wideOnly = split ? 'hidden' : 'hidden min-[1181px]:flex';
+  const narrowOnly = split ? 'flex' : 'flex min-[1181px]:hidden';
+  /* Fill the screen exactly, so only the code (or the file list) scrolls, never the page.
+     One panel: window minus top bar 60, main padding 16+16, footer 44. Split: the panel minus its bar 50
+     and padding 24+40 (and the 52px tabs up to 1180px). */
+  const height = split
+    ? 'h-[calc(100dvh_-_220px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))] max-wide:h-[calc(100dvh_-_272px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))]'
+    : 'h-[calc(100dvh_-_136px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))]';
+
+  const treeBox = (
+    <>
+      <div className="flex flex-none items-center gap-2 border-b border-line px-4 py-[10px] text-[11px] font-semibold tracking-[.08em] text-mute uppercase">
+        <FolderOpen className="h-[14px] w-[14px] flex-none text-[color:var(--pj-folder)]" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">{root}</span>
+        <span className="font-mono tracking-normal normal-case">{t.files(pages.length)}</span>
+      </div>
+      <nav aria-label={t.fileList} className="min-h-0 flex-1 overflow-auto p-[6px]">
+        {renderNodes(nodes)}
+      </nav>
+    </>
+  );
+  const tool = 'inline-flex h-8 flex-none cursor-pointer items-center gap-[6px] rounded-[7px] border px-[10px] font-sans text-[13px] leading-none';
 
   return (
-    <div className="pj mx-auto max-w-[1180px]" style={col.style}>
-      <div className="mb-2 flex items-center gap-2 text-[14px] text-mute">
-        <a className="font-semibold text-acc-ink no-underline" href="#">
-          {t.home}
-        </a>
-      </div>
-      <h1 className="mt-0 mb-2 font-display text-[clamp(28px,3.6vw,38px)] leading-[1.1] font-semibold tracking-[-0.02em]">{colTitle(col, lang)}</h1>
-      <p className="mt-0 mb-6 text-[15px] text-mute">{t.files(pages.length)}</p>
+    <div className={cx('pj mx-auto flex min-h-[360px] max-w-[1400px] gap-4', height)} style={col.style}>
+      {/* folders and files, beside the code on wide screens */}
+      <aside className={cx(BOX, wideOnly, 'w-[260px] flex-none flex-col overflow-hidden')}>{treeBox}</aside>
 
-      <div className={cx('grid gap-5', split ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[260px_minmax(0,1fr)] max-wide:grid-cols-[minmax(0,1fr)]')}>
-        {/* folders and files */}
-        <aside className={cx(BOX, 'self-start overflow-hidden', !split && 'min-[1181px]:sticky min-[1181px]:top-[76px]')}>
+      {/* the open file */}
+      <section className={cx(BOX, 'relative flex min-w-0 flex-1 flex-col overflow-hidden border-t-[3px] border-t-acc')}>
+        <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
+          {/* narrow: the path is also the button that opens the file list */}
           <button
             type="button"
             aria-expanded={list}
+            title={t.fileList}
             onClick={() => setList((v) => !v)}
-            className={cx('flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-4 py-3 text-left font-sans text-[14px] font-semibold text-ink hover:bg-hover', fold + 'hidden')}
+            className={cx(
+              narrowOnly,
+              'h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[7px] border border-line px-[10px] text-left font-sans',
+              list ? 'bg-acc/22 text-acc-ink' : 'bg-transparent text-ink hover:bg-hover',
+            )}
           >
             <Folder className="h-4 w-4 flex-none text-[color:var(--pj-folder)]" aria-hidden />
-            <span className="flex-none">{t.fileList}</span>
-            {/* while folded, say which file is open */}
-            <span className="min-w-0 flex-1 truncate font-mono text-[12px] font-normal text-mute">{list ? '' : cur.title}</span>
-            <span className="rounded-full bg-[color:color-mix(in_srgb,var(--acc)_14%,var(--bg))] px-2 py-[2px] font-mono text-[11px] font-semibold text-acc-ink">{pages.length}</span>
-            <ChevronDown className={cx('h-4 w-4 flex-none text-mute transition-transform duration-150 motion-reduce:transition-none', !list && '-rotate-90')} aria-hidden />
+            <span className="min-w-0 flex-1 truncate font-mono text-[13px]">{cur.title}</span>
+            <ChevronDown className={cx('h-4 w-4 flex-none text-mute transition-transform duration-150 motion-reduce:transition-none', list && 'rotate-180')} aria-hidden />
           </button>
-          <div className={cx(!list && 'hidden', fold + 'block')}>
-            <div className={cx('flex items-center gap-2 border-b border-line px-4 py-[10px] text-[11px] font-semibold tracking-[.08em] text-mute uppercase', split ? 'border-t' : 'max-wide:border-t')}>
-              <FolderOpen className="h-[14px] w-[14px] flex-none text-[color:var(--pj-folder)]" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{root}</span>
-              <span className="font-mono tracking-normal normal-case">{t.files(pages.length)}</span>
-            </div>
-            <nav aria-label={t.fileList} className="max-h-[calc(100vh_-_200px)] overflow-auto p-[6px]">
-              {renderNodes(nodes)}
-            </nav>
-          </div>
-        </aside>
+          <span className={cx(wideOnly, 'min-w-0 flex-1 items-center gap-2')}>
+            <FileIcon name={cur.title} />
+            <span className="truncate font-mono text-[13px] text-ink">{cur.title}</span>
+          </span>
+          {file?.note && (
+            <button
+              type="button"
+              aria-pressed={notes}
+              title={t.explain}
+              onClick={() => setNotes((v) => !v)}
+              className={cx(tool, notes ? 'border-acc bg-acc text-white' : 'border-line bg-bg text-ink hover:border-acc hover:text-acc-ink')}
+            >
+              <BookOpen className="h-[14px] w-[14px]" aria-hidden />
+              <span className="max-phone:hidden">{t.explain}</span>
+            </button>
+          )}
+          {file?.code && (
+            <button type="button" title={t.copy} onClick={copyCode} className={cx(tool, 'border-line bg-bg text-ink hover:border-acc hover:text-acc-ink')}>
+              {copied ? <Check className="h-[14px] w-[14px] text-acc-ink" aria-hidden /> : <Copy className="h-[14px] w-[14px]" aria-hidden />}
+              <span className="max-phone:hidden">{copied ? t.copied : t.copy}</span>
+            </button>
+          )}
+        </div>
 
-        {/* the open file */}
-        <section className="min-w-0">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {/* narrow: the file list opens over the code and stays open until its button closes it */}
+          {list && (
+            <div className={cx(narrowOnly, 'absolute inset-y-0 left-0 z-10 w-[min(300px,88%)] flex-col border-r border-line bg-bg shadow-[8px_0_24px_-10px_rgb(0_0_0/0.35)]')}>
+              {treeBox}
+            </div>
+          )}
+
           {!file ? (
             <p className="m-0 p-5 text-[14px] text-mute">{failed ? t.pageErr : t.loadingPage}</p>
           ) : file.preview ? (
-            <div className={cx(BOX, 'px-[clamp(18px,3vw,32px)] py-5')}>
-              <div className="mb-4 flex items-center gap-2 border-b border-line pb-3 font-mono text-[13px] text-mute">
-                <FileIcon name={cur.title} />
-                {cur.title}
-              </div>
-              <div className="md" onClick={onMdClick} dangerouslySetInnerHTML={{ __html: file.preview }} />
+            <div key={cur.id} className="min-h-0 flex-1 overflow-auto px-[clamp(16px,3vw,32px)] py-5">
+              <div className="md mx-auto max-w-[820px]" onClick={onMdClick} dangerouslySetInnerHTML={{ __html: file.preview }} />
             </div>
           ) : (
             <>
-              <div className={cx(BOX, 'overflow-hidden border-t-[3px] border-t-acc')}>
-                <div className="flex items-center gap-2 border-b border-line px-4 py-[9px]">
-                  <FileIcon name={cur.title} />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">{cur.title}</span>
-                  <button
-                    type="button"
-                    onClick={copyCode}
-                    className="inline-flex h-7 flex-none cursor-pointer items-center gap-[5px] rounded-[7px] border border-line bg-bg px-[9px] text-[12px] leading-none hover:border-acc hover:text-acc-ink"
-                  >
-                    {copied ? <Check className="h-[13px] w-[13px] text-acc-ink" aria-hidden /> : <Copy className="h-[13px] w-[13px]" aria-hidden />}
-                    {copied ? t.copied : t.copy}
-                  </button>
-                </div>
-                <div key={cur.id} className="pj-code max-h-[75vh] overflow-auto bg-code font-mono text-[13.5px] leading-[1.6]">
-                  <div className="flex min-w-max py-3">
-                    <pre aria-hidden className="sticky left-0 m-0 flex-none border-r border-line bg-code pr-3 pl-4 text-right text-mute/70 select-none">
-                      {Array.from({ length: file.lines }, (_, i) => i + 1).join('\n')}
-                    </pre>
-                    <pre className="m-0 pr-6 pl-4">
-                      <code className="hljs" dangerouslySetInnerHTML={{ __html: file.html }} />
-                    </pre>
-                  </div>
+              <div key={cur.id} className={cx('pj-code min-h-0 flex-1 overflow-auto bg-code font-mono text-[13.5px] leading-[1.6]', notes && 'max-phone:hidden')}>
+                <div className="flex min-w-max py-3">
+                  <pre aria-hidden className="sticky left-0 m-0 flex-none border-r border-line bg-code pr-3 pl-4 text-right text-mute/70 select-none">
+                    {Array.from({ length: file.lines }, (_, i) => i + 1).join('\n')}
+                  </pre>
+                  <pre className="m-0 pr-6 pl-4">
+                    <code className="hljs" dangerouslySetInnerHTML={{ __html: file.html }} />
+                  </pre>
                 </div>
               </div>
-              {file.note && (
-                <div className="mt-6">
-                  <h2 className="mt-0 mb-2 font-display text-[20px] font-semibold">{t.explain}</h2>
-                  <div className="md" onClick={onMdClick} dangerouslySetInnerHTML={{ __html: file.note }} />
+              {/* the explanation: only after a click on its button; under the code, or in its place on phones */}
+              {notes && file.note && (
+                <div className="flex h-[48%] min-h-[160px] flex-none flex-col border-t-2 border-acc max-phone:h-auto max-phone:flex-1 max-phone:border-t-0">
+                  <div className="flex flex-none items-center gap-2 px-4 pt-3 pb-1">
+                    <BookOpen className="h-4 w-4 flex-none text-acc-ink" aria-hidden />
+                    <b className="flex-1 font-display text-[15px]">{t.explain}</b>
+                    <button
+                      type="button"
+                      aria-label={t.gClose}
+                      title={t.gClose}
+                      onClick={() => setNotes(false)}
+                      className="grid h-7 w-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-mute hover:bg-hover hover:text-ink"
+                    >
+                      <X className="h-4 w-4" aria-hidden />
+                    </button>
+                  </div>
+                  <div key={cur.id} className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+                    <div className="md text-[15px]" onClick={onMdClick} dangerouslySetInnerHTML={{ __html: file.note }} />
+                  </div>
                 </div>
               )}
             </>
           )}
-        </section>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

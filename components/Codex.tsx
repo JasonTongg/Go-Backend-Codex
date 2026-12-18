@@ -651,7 +651,15 @@ export default function Codex() {
             </Pane>
           </main>
         ) : (
-          <main className="pt-8 pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pb-[calc(40px_+_44px_+_env(safe-area-inset-bottom,0px))] pl-[max(5vw,16px)]">
+          <main
+            className={cx(
+              'pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pl-[max(5vw,16px)]',
+              /* an example project fills the screen (components/ProjectView.tsx), so keep the padding small */
+              find(routeL).c?.kind === 'project'
+                ? 'pt-4 pb-[calc(16px_+_44px_+_env(safe-area-inset-bottom,0px))] max-phone:pr-[max(8px,env(safe-area-inset-right,0px))] max-phone:pl-2'
+                : 'pt-8 pb-[calc(40px_+_44px_+_env(safe-area-inset-bottom,0px))]',
+            )}
+          >
             {view(routeL, pendL, jumpTick.L, 'L')}
           </main>
         )}
