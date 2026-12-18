@@ -29,7 +29,8 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
   const nodes = useMemo(() => tree(pages), [pages]);
   const cur = pg || pages.find((p) => /^readme\.md$/i.test(p.title)) || pages[0];
   const [open, setOpen] = useState<Set<string>>(() => new Set(folders(nodes)));
-  /* the file list when folded (up to 1180px, or split view); always shown otherwise */
+  /* the file list when folded (up to 1180px, or split view); always shown otherwise.
+     It stays open while you move between files: only its own button closes it. */
   const [list, setList] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -39,7 +40,6 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
     let live = true;
     setFailed(false);
     setCopied(false);
-    setList(false);
     pageText(cur, lang, fw).then(
       (r) => {
         if (live) setSrc({ pg: cur, md: r.md });
