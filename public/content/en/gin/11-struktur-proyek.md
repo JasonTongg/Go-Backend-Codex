@@ -270,7 +270,7 @@ The patterns used:
 - `TaskHandler` holds its dependency (`svc`). Methods like `h.Get` match `gin.HandlerFunc`, so they can be attached to a route directly: `v1.GET("/tasks/:id", h.Task.Get)`.
 - The `TaskService` interface is written in the handler package, again on the consumer side. In handler tests we just build a fake service.
 - The handler passes `c.Request.Context()` to the service, not `c` itself.
-- Bad input (id not a number, invalid JSON) is answered with `400` right in the handler. Validation details are in [Gin Validation](#gin-validation--pengantar).
+- Bad input (id not a number, invalid JSON) is answered with `400` right in the handler. Validation details are in [Golang Gin Validation](#gin-validation--pengantar).
 
 ## Where errors are mapped to HTTP statuses
 

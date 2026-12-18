@@ -744,7 +744,7 @@ c.JSON(200, gin.H{
 - The `binding` tag runs validation.
 - The `Should...` versions return the error and **do not** write a response; the `Bind...` versions reply 400 straight away.
 
-**Use when:** input with many fields or rules. The full rules are in [Gin Validation](#gin-validation--pengantar).
+**Use when:** input with many fields or rules. The full rules are in [Golang Gin Validation](#gin-validation--pengantar).
 
 **Watch out:** a number field that is not sent is `0`, not "missing"; use a pointer (`*int`) when you must tell them apart.
 
@@ -809,7 +809,7 @@ r.GET("/ip", func(c *gin.Context) {
 
 </div>
 
-**Recommendation:** convert parameters with `strconv` and reply 400 when wrong, and bind multi-field input to a struct. Details in [Reading the Request](#gin--request) and [Gin Validation](#gin-validation--pengantar).
+**Recommendation:** convert parameters with `strconv` and reply 400 when wrong, and bind multi-field input to a struct. Details in [Reading the Request](#gin--request) and [Golang Gin Validation](#gin-validation--pengantar).
 
 ## Response
 
@@ -1387,7 +1387,7 @@ func toStatus(err error) int {
 
 </div>
 
-**Recommendation:** handlers call `c.Error(err)` and `return`, and one middleware maps errors to JSON. Details in [Error Handling](#gin--error-handling); validation errors in [Gin Validation](#gin-validation--error-handling).
+**Recommendation:** handlers call `c.Error(err)` and `return`, and one middleware maps errors to JSON. Details in [Error Handling](#gin--error-handling); validation errors in [Golang Gin Validation](#gin-validation--error-handling).
 
 ## Uploads, files, and static
 

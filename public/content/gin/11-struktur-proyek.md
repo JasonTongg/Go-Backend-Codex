@@ -270,7 +270,7 @@ Pola yang dipakai:
 - `TaskHandler` menyimpan dependency-nya (`svc`). Method seperti `h.Get` cocok dengan `gin.HandlerFunc`, jadi bisa langsung dipasang ke route: `v1.GET("/tasks/:id", h.Task.Get)`.
 - Interface `TaskService` ditulis di package handler, lagi-lagi di sisi pemakai. Di tes handler, kita cukup membuat fake service.
 - Handler memakai `c.Request.Context()` saat memanggil service, bukan `c` itu sendiri.
-- Input yang salah (id bukan angka, JSON tidak valid) dijawab `400` langsung di handler. Detail validasi ada di [Gin Validation](#gin-validation--pengantar).
+- Input yang salah (id bukan angka, JSON tidak valid) dijawab `400` langsung di handler. Detail validasi ada di [Golang Gin Validation](#gin-validation--pengantar).
 
 ## Di mana error dipetakan ke status HTTP
 

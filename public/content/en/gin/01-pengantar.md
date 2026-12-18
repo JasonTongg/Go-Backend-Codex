@@ -215,7 +215,7 @@ This collection takes us from the first server to a production-ready API. The or
 
 Topics that already have their own collection are not repeated at length here:
 
-- input validation and the `binding` tag: [Gin Validation](#gin-validation--pengantar)
+- input validation and the `binding` tag: [Golang Gin Validation](#gin-validation--pengantar)
 - JWT authentication: [JWT Middleware](#jwt--middleware)
 - request limiting: [Rate Limit Middleware](#rate-limit--middleware)
 - caching: [Caching](#caching--pengantar)

@@ -483,7 +483,7 @@
     },
     {
       "id": "gin-validation",
-      "title": "Gin Validation",
+      "title": "Golang Gin Validation",
       "lang": "go",
       "color": "#a8500a",
       "colorInk": "#a8500a",
@@ -493,7 +493,7 @@
       "summary": "Validasi input dengan validator bawaan Gin: tag binding dan ShouldBind untuk JSON, query, path, header, dan form, aturan bawaan, slice/map/struct bertingkat dengan dive, error handling untuk respons API (400, 413, 422), aturan sendiri, pesan error dan terjemahan, field opsional dan PATCH, mengganti validator Gin, template API lengkap, serta cheat sheet dengan beberapa versi dan rekomendasinya.",
       "short": "Validasi input dengan validator bawaan Gin: tag binding, ShouldBind, error API, aturan sendiri, dan terjemahan.",
       "en": {
-        "title": "Gin Validation",
+        "title": "Golang Gin Validation",
         "short": "Validating input with Gin's built-in validator: the binding tag, ShouldBind, API errors, custom rules, and translation.",
         "summary": "Validating input with Gin's built-in validator: the binding tag and ShouldBind for JSON, query, path, header and form, the built-in rules, slices/maps/nested structs with dive, error handling for API responses (400, 413, 422), custom rules, error messages and translation, optional fields and PATCH, replacing Gin's validator, a full API template, and a cheat sheet with several versions and recommendations.",
         "titles": {

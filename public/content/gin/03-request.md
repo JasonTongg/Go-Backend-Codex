@@ -241,7 +241,7 @@ r.GET("/n/:id", func(c *gin.Context) {
 | `GET /n/7` | 200 | `{"ID":7}` |
 | `GET /n/x` | 400 | `{"error":"invalid id"}` |
 
-Pada contoh terakhir, `err.Error()` aslinya berbunyi `strconv.ParseInt: parsing "x": invalid syntax`. Itu pesan internal Go, jadi jangan dikirim mentah ke client. Cara membuat pesan error validasi yang rapi per field ada di [Gin Validation: Error Handling](#gin-validation--error-handling). Daftar tag `binding` lengkap ada di [Gin Validation: Pengantar](#gin-validation--pengantar), dan sumber data yang berbeda (query, uri, header, form) di [Gin Validation: Binding & Sumber](#gin-validation--binding-sumber).
+Pada contoh terakhir, `err.Error()` aslinya berbunyi `strconv.ParseInt: parsing "x": invalid syntax`. Itu pesan internal Go, jadi jangan dikirim mentah ke client. Cara membuat pesan error validasi yang rapi per field ada di [Golang Gin Validation: Error Handling](#gin-validation--error-handling). Daftar tag `binding` lengkap ada di [Golang Gin Validation: Pengantar](#gin-validation--pengantar), dan sumber data yang berbeda (query, uri, header, form) di [Golang Gin Validation: Binding & Sumber](#gin-validation--binding-sumber).
 
 ## Body mentah dengan GetRawData
 

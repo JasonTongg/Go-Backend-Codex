@@ -744,7 +744,7 @@ c.JSON(200, gin.H{
 - Tag `binding` menjalankan validasi.
 - Versi `Should...` mengembalikan error dan **tidak** menulis response; versi `Bind...` langsung membalas 400.
 
-**Pakai kalau:** input yang punya banyak field atau aturan. Aturan lengkap ada di [Validasi Gin](#gin-validation--pengantar).
+**Pakai kalau:** input yang punya banyak field atau aturan. Aturan lengkap ada di [Golang Gin Validation](#gin-validation--pengantar).
 
 **Hati-hati:** field angka yang tidak dikirim bernilai `0`, bukan "tidak ada"; pakai pointer (`*int`) kalau perlu membedakannya.
 
@@ -809,7 +809,7 @@ r.GET("/ip", func(c *gin.Context) {
 
 </div>
 
-**Rekomendasi:** ubah parameter dengan `strconv` dan balas 400 kalau salah, dan bind input yang banyak field ke struct. Detail di [Membaca Request](#gin--request) dan [Validasi Gin](#gin-validation--pengantar).
+**Rekomendasi:** ubah parameter dengan `strconv` dan balas 400 kalau salah, dan bind input yang banyak field ke struct. Detail di [Membaca Request](#gin--request) dan [Golang Gin Validation](#gin-validation--pengantar).
 
 ## Response
 
@@ -1387,7 +1387,7 @@ func toStatus(err error) int {
 
 </div>
 
-**Rekomendasi:** handler memanggil `c.Error(err)` lalu `return`, dan satu middleware yang memetakan error ke JSON. Detail di [Error Handling](#gin--error-handling); error validasi di [Validasi Gin](#gin-validation--error-handling).
+**Rekomendasi:** handler memanggil `c.Error(err)` lalu `return`, dan satu middleware yang memetakan error ke JSON. Detail di [Error Handling](#gin--error-handling); error validasi di [Golang Gin Validation](#gin-validation--error-handling).
 
 ## Upload, file, dan static
 

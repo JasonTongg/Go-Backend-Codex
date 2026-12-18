@@ -77,7 +77,7 @@ type Page struct {
 }
 ```
 
-Tag `binding` dipakai `ShouldBindJSON` dan `ShouldBindQuery`; tag `form` dipakai untuk query string. Aturan lengkapnya ada di [Validasi Gin](#gin-validation--tag-bawaan). Catatan: `required` pada `Price` berarti angka `0` ditolak (nilai nol dianggap kosong), jadi `gt=0` hanya menolak angka negatif.
+Tag `binding` dipakai `ShouldBindJSON` dan `ShouldBindQuery`; tag `form` dipakai untuk query string. Aturan lengkapnya ada di [Golang Gin Validation](#gin-validation--tag-bawaan). Catatan: `required` pada `Price` berarti angka `0` ditolak (nilai nol dianggap kosong), jadi `gt=0` hanya menolak angka negatif.
 
 ## `store.go`
 
@@ -300,7 +300,7 @@ func ErrorHandler(log *slog.Logger) gin.HandlerFunc {
 - error yang tidak dikenal menjadi `500` dengan pesan umum; isi aslinya hanya masuk log, bersama request ID;
 - `SetupValidator` membuat nama field di error mengikuti `json`/`form`, dipanggil sekali di `main` dan di `TestMain`.
 
-Bahasan lengkap ada di bab [Error Handling](#gin--error-handling); untuk error validasi yang lebih rinci lihat [Validasi Gin: Error Handling](#gin-validation--error-handling).
+Bahasan lengkap ada di bab [Error Handling](#gin--error-handling); untuk error validasi yang lebih rinci lihat [Golang Gin Validation: Error Handling](#gin-validation--error-handling).
 
 ## `middleware.go`
 
@@ -933,7 +933,7 @@ Server menerima `SIGTERM`, lalu menulis `shutting down` dan `bye` dan keluar den
 
 - Setiap response, termasuk 404 dan 405, membawa `X-Request-Id`, dan `request_id` di body error sama dengan yang di header. Itu sebabnya log dan keluhan user bisa dicocokkan.
 - Semua error punya bentuk sama: `{"error": {"code", "message", "request_id", "fields"?}}`. Client cukup satu parser.
-- Error validasi memakai `422` dengan `fields`; JSON yang rusak memakai `400`. Pembagian ini dijelaskan di [Validasi Gin](#gin-validation--error-handling).
+- Error validasi memakai `422` dengan `fields`; JSON yang rusak memakai `400`. Pembagian ini dijelaskan di [Golang Gin Validation](#gin-validation--error-handling).
 - Pesan `500` tidak pernah berisi isi error asli. Tes `TestPanicRecovered` memastikan teks panic (`oops`) tidak muncul di body.
 - Di log, `path` berisi pola route (`/api/v1/products/:id`), bukan URL asli. Untuk 404, 405, dan preflight yang tidak cocok dengan route, `c.FullPath()` kosong (`""`).
 

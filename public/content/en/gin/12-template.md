@@ -77,7 +77,7 @@ type Page struct {
 }
 ```
 
-The `binding` tag is used by `ShouldBindJSON` and `ShouldBindQuery`; the `form` tag is used for the query string. The full rules are in [Gin Validation](#gin-validation--tag-bawaan). Note: `required` on `Price` means `0` is rejected (a zero value counts as empty), so `gt=0` only rejects negative numbers.
+The `binding` tag is used by `ShouldBindJSON` and `ShouldBindQuery`; the `form` tag is used for the query string. The full rules are in [Golang Gin Validation](#gin-validation--tag-bawaan). Note: `required` on `Price` means `0` is rejected (a zero value counts as empty), so `gt=0` only rejects negative numbers.
 
 ## `store.go`
 
@@ -300,7 +300,7 @@ func ErrorHandler(log *slog.Logger) gin.HandlerFunc {
 - an unknown error becomes `500` with a generic message; the real content only goes to the log, together with the request ID;
 - `SetupValidator` makes field names in errors follow `json`/`form`; it is called once in `main` and in `TestMain`.
 
-Full discussion in [Error Handling](#gin--error-handling); for more detailed validation errors see [Gin Validation: Error Handling](#gin-validation--error-handling).
+Full discussion in [Error Handling](#gin--error-handling); for more detailed validation errors see [Golang Gin Validation: Error Handling](#gin-validation--error-handling).
 
 ## `middleware.go`
 
@@ -933,7 +933,7 @@ The server receives `SIGTERM`, writes `shutting down` and `bye`, and exits norma
 
 - Every response, including 404 and 405, carries `X-Request-Id`, and `request_id` in the error body equals the header. That is how logs and a user's complaint can be matched.
 - All errors have the same shape: `{"error": {"code", "message", "request_id", "fields"?}}`. A client needs only one parser.
-- Validation errors use `422` with `fields`; broken JSON uses `400`. This split is explained in [Gin Validation](#gin-validation--error-handling).
+- Validation errors use `422` with `fields`; broken JSON uses `400`. This split is explained in [Golang Gin Validation](#gin-validation--error-handling).
 - A `500` message never contains the real error. The `TestPanicRecovered` test makes sure the panic text (`oops`) does not appear in the body.
 - In the log, `path` holds the route pattern (`/api/v1/products/:id`), not the real URL. For 404, 405, and preflights that match no route, `c.FullPath()` is empty (`""`).
 

@@ -215,7 +215,7 @@ Koleksi ini membawa kita dari server pertama sampai API yang siap production. Ur
 
 Topik yang sudah punya koleksi sendiri tidak diulang panjang di sini:
 
-- validasi input dan tag `binding`: [Gin Validation](#gin-validation--pengantar)
+- validasi input dan tag `binding`: [Golang Gin Validation](#gin-validation--pengantar)
 - autentikasi JWT: [JWT Middleware](#jwt--middleware)
 - pembatasan request: [Rate Limit Middleware](#rate-limit--middleware)
 - caching: [Caching](#caching--pengantar)
