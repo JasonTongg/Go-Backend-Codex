@@ -8,12 +8,12 @@
       "colorInk": "#187e6f",
       "colorDk": "#7fe8d8",
       "fw": "gin",
-      "summary": "Membangun REST API dengan Gin dari awal sampai siap produksi: setup dan mode, routing dan group, membaca request, response JSON dan file, middleware, context dan goroutine, error handling terpusat, upload dan file statis, server dengan timeout dan graceful shutdown, testing, struktur proyek, template API lengkap, serta cheat sheet dengan beberapa versi dan rekomendasinya.",
+      "summary": "Membangun REST API dengan Gin dari awal sampai siap produksi: setup dan mode, routing dan group, membaca request, response JSON dan file, middleware, context dan goroutine, error handling terpusat, upload dan file statis, server dengan timeout dan graceful shutdown, testing, struktur proyek, template API lengkap, contoh project utuh (Gin, validation, Viper, Wire, GORM + PostgreSQL, Redis cache, rate limit, JWT), serta cheat sheet dengan beberapa versi dan rekomendasinya.",
       "short": "Membangun REST API dengan Gin: routing, request, response, middleware, error handling, server, dan testing.",
       "en": {
         "title": "Golang Gin",
         "short": "Building REST APIs with Gin: routing, requests, responses, middleware, error handling, the server, and testing.",
-        "summary": "Building a REST API with Gin from scratch to production: setup and modes, routing and groups, reading requests, JSON and file responses, middleware, context and goroutines, central error handling, uploads and static files, a server with timeouts and graceful shutdown, testing, project structure, a full API template, and a cheat sheet with several versions and recommendations.",
+        "summary": "Building a REST API with Gin from scratch to production: setup and modes, routing and groups, reading requests, JSON and file responses, middleware, context and goroutines, central error handling, uploads and static files, a server with timeouts and graceful shutdown, testing, project structure, a full API template, a complete example project (Gin, validation, Viper, Wire, GORM + PostgreSQL, Redis cache, rate limiting, JWT), and a cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "Introduction & Setup",
           "routing": "Routing",
@@ -27,7 +27,8 @@
           "testing": "Testing",
           "struktur-proyek": "Project Structure",
           "template": "Full Template",
-          "cheat-sheet": "Cheat Sheet"
+          "cheat-sheet": "Cheat Sheet",
+          "contoh-project": "Example Project"
         }
       },
       "pages": [
@@ -102,6 +103,12 @@
           "title": "Template Lengkap",
           "file": "content/gin/12-template.md",
           "file_en": "content/en/gin/12-template.md"
+        },
+        {
+          "id": "contoh-project",
+          "title": "Contoh Project",
+          "file": "content/gin/14-contoh-project.md",
+          "file_en": "content/en/gin/14-contoh-project.md"
         },
         {
           "id": "cheat-sheet",
