@@ -40,19 +40,22 @@ export function splitFile(md: string) {
    the real Go type checker): every name in the code with its signature, parameters and results, explained
    in that language, and per page the places each is used: [line (1-based), column (0-based, UTF-16),
    length, symbol key]. `cat` says where a name comes from: Go builtin, a library, the project itself,
-   an imported package, or a parameter / local variable. */
+   an imported package, a parameter / local variable, or a struct tag (its key, the name in its value, each
+   option). */
 export type SymPart = { name: string; type: string; d: string };
 export type Sym = {
   name: string;
   pkg: string;
-  kind: 'func' | 'method' | 'type' | 'const' | 'var' | 'field' | 'pkg' | 'param' | 'local';
-  cat: 'builtin' | 'lib' | 'own' | 'pkg' | 'param' | 'local';
+  kind: 'func' | 'method' | 'type' | 'const' | 'var' | 'field' | 'pkg' | 'param' | 'local' | 'tag' | 'tagname' | 'tagopt';
+  cat: 'builtin' | 'lib' | 'own' | 'pkg' | 'param' | 'local' | 'tag';
   sig: string;
   d: string;
   params: SymPart[];
   returns: SymPart[];
   /* for the project's own symbols: the page (file) that declares it */
   decl?: string;
+  /* struct tag options with a value (min=8, size:254): the value, which has its own reference */
+  param?: string;
 };
 export type SymRef = [line: number, col: number, len: number, key: string];
 export type Symbols = { symbols: Record<string, Sym>; refs: Record<string, SymRef[]> };
@@ -67,21 +70,32 @@ export function markSymbols(html: string, refs: SymRef[]): string {
   let out = '',
     line = 1,
     col = 0,
-    left = 0; // characters still inside the open span
+    left = 0, // characters still inside the open span
+    open = '', // its opening tag, to reopen it after a highlight.js tag inside the name
+    reopen = false;
   for (let i = 0; i < html.length; ) {
     const ch = html[i];
     if (ch === '<') {
       const end = html.indexOf('>', i);
-      out += html.slice(i, end + 1);
+      const tag = html.slice(i, end + 1);
+      /* a highlight.js tag inside a name: close the span around it and reopen it, so tags stay nested */
+      if (left && !reopen) out += '</span>';
+      out += tag;
+      reopen = left > 0;
       i = end + 1;
       continue;
     }
     if (!left) {
       const r = starts.get(line + ':' + col);
       if (r) {
-        out += '<span class="sym" data-k="' + r[3].replace(/[^\w.\-/:#]/g, '') + '">';
+        open = '<span class="sym" data-k="' + r[3].replace(/[^\w.\-/:#]/g, '') + '">';
+        out += open;
         left = r[2];
       }
+    }
+    if (reopen) {
+      out += open;
+      reopen = false;
     }
     let unit = ch;
     if (ch === '&') {

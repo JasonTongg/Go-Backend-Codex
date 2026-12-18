@@ -56,6 +56,19 @@ type Sym struct {
 	Tag     string  `json:"tag,omitempty"`   // fields: the struct tag
 }
 
+// Tag is one struct tag literal (the raw string, backticks included) and the field it belongs to.
+type Tag struct {
+	File  string `json:"file"`
+	Line  int    `json:"line"`
+	Col   int    `json:"col"` // 1-based byte column of the opening backtick
+	Raw   string `json:"raw"`
+	Pkg   string `json:"pkg"`
+	Owner string `json:"owner"`
+	Field string `json:"field"`
+	Type  string `json:"type"`  // the field's type
+	Under string `json:"under"` // its underlying type: string, int64, struct{...}
+}
+
 type Ref struct {
 	File string `json:"file"`
 	Line int    `json:"line"`
@@ -111,6 +124,7 @@ func main() {
 	})
 	syms := map[string]*Sym{}
 	var refs, skipped []Ref
+	var tagList []Tag
 	for _, p := range mine {
 		var files []*ast.File
 		for _, g := range p.GoFiles {
@@ -138,6 +152,30 @@ func main() {
 			pos := fset.Position(id.Pos())
 			rel, _ := filepath.Rel(dir, pos.Filename)
 			skipped = append(skipped, Ref{File: rel, Line: pos.Line, Col: pos.Column, Len: len(id.Name), Key: id.Name, Why: why})
+		}
+		// struct tags: every field with a tag, in named struct types
+		for _, f := range files {
+			ast.Inspect(f, func(n ast.Node) bool {
+				ts, ok := n.(*ast.TypeSpec)
+				if !ok {
+					return true
+				}
+				st, ok := ts.Type.(*ast.StructType)
+				if !ok {
+					return true
+				}
+				for _, fl := range st.Fields.List {
+					if fl.Tag == nil || len(fl.Names) == 0 {
+						continue
+					}
+					pos := fset.Position(fl.Tag.Pos())
+					rel, _ := filepath.Rel(dir, pos.Filename)
+					t := info.Defs[fl.Names[0]].Type()
+					tagList = append(tagList, Tag{File: rel, Line: pos.Line, Col: pos.Column, Raw: fl.Tag.Value, Pkg: pkg.Path(),
+						Owner: ts.Name.Name, Field: fl.Names[0].Name, Type: types.TypeString(t, q), Under: types.TypeString(t.Underlying(), q)})
+				}
+				return true
+			})
 		}
 		for _, f := range files {
 			// the package clause names the package being written
@@ -197,7 +235,7 @@ func main() {
 	}
 	sortRefs(refs)
 	sortRefs(skipped)
-	json.NewEncoder(os.Stdout).Encode(map[string]any{"symbols": syms, "refs": refs, "skipped": skipped})
+	json.NewEncoder(os.Stdout).Encode(map[string]any{"symbols": syms, "refs": refs, "skipped": skipped, "tags": tagList})
 }
 
 // localKeys names every parameter and local variable by its function: pkg.Func.name, or

@@ -97,7 +97,9 @@ test('project symbols: every use points at a documented symbol, at the right pla
         const lines = codeOf(c, p.id, lang).split('\n');
         for (const [line, col, len, key] of refs) {
           assert.ok(d.symbols[key], `${p.title}: unknown symbol ${key}`);
-          assert.equal(lines[line - 1]?.slice(col, col + len), d.symbols[key].name, `${p.title} (${lang}) ${line}:${col} should be ${key}`);
+          const at = lines[line - 1]?.slice(col, col + len);
+          const s = d.symbols[key];
+          assert.ok(at === s.name || at === s.param, `${p.title} (${lang}) ${line}:${col} is "${at}", should be ${key}`);
         }
       }
     }
@@ -121,7 +123,7 @@ test('project symbols: every name in the code has a popup (except _), counted by
         }
         assert.equal(at.size, (d.refs[p.id] ?? []).length, `${p.title}: two references at one place`);
       }
-      const refs = Object.values(d.refs).reduce((n, r) => n + r.length, 0);
+      const refs = Object.values(d.refs).reduce((n, r) => n + r.filter((x) => d.symbols[x[3]].cat !== 'tag').length, 0);
       assert.equal(names, refs, `${lang}: names in the code vs references`);
       for (const cat of ['builtin', 'lib', 'own', 'pkg', 'param', 'local']) assert.ok(byCat[cat] > 0, `${lang}: no ${cat} names`);
     }
@@ -133,6 +135,11 @@ test('project symbols: markSymbols wraps exactly each name in the highlighted co
     markSymbols('a &amp; <span class="x">Foo</span>.Bar\nzz Baz', [[1, 4, 3, 'p.Foo'], [1, 8, 3, 'p.T.Bar'], [2, 3, 3, 'pkg:x/y']]),
     'a &amp; <span class="x"><span class="sym" data-k="p.Foo">Foo</span></span>.<span class="sym" data-k="p.T.Bar">Bar</span>\nzz <span class="sym" data-k="pkg:x/y">Baz</span>',
   );
+  /* a name split by highlight.js tags is wrapped in pieces, each still a whole span */
+  assert.equal(
+    markSymbols('<span class="s">`json:&quot;pr</span><span class="t">ice&quot;`</span>', [[1, 7, 5, 'tag:m.P.Price.json']]),
+    '<span class="s">`json:&quot;<span class="sym" data-k="tag:m.P.Price.json">pr</span></span><span class="t"><span class="sym" data-k="tag:m.P.Price.json">ice</span>&quot;`</span>',
+  );
   const text = (h: string) => h.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
   for (const c of withSyms) {
     for (const lang of langs) {
@@ -143,7 +150,7 @@ test('project symbols: markSymbols wraps exactly each name in the highlighted co
         assert.equal(text(out), code, `${id} (${lang}): code text changed`);
         const spans = [...out.matchAll(/<span class="sym" data-k="([^"]+)">((?:(?!<span class="sym").)*?)<\/span>/gs)];
         assert.equal(spans.length, refs.length, `${id} (${lang}): every reference becomes one span`);
-        for (const m of spans) assert.equal(text(m[2]), d.symbols[m[1]].name, `${id} (${lang}): span text`);
+        for (const m of spans) assert.ok([d.symbols[m[1]].name, d.symbols[m[1]].param].includes(text(m[2])), `${id} (${lang}): span text`);
       }
     }
   }
@@ -157,6 +164,60 @@ test('project symbols: the sources in examples/ (used to rebuild the docs) match
         const file = readFileSync(new URL(lang + '/' + p.title, src), 'utf8');
         assert.equal(codeOf(c, p.id, lang), file.replace(/\n$/, ''), `examples/gin-project/${lang}/${p.title} differs from its page`);
       }
+    }
+  }
+});
+
+/* Struct tags: parsed like reflect.StructTag. Every key, the name in each value and every option (with its
+   value: min=8 -> "min" and "8") must have its own popup. */
+function tagPieces(raw: string, key: string, value: string, voff: number): [string, number][] {
+  const [sep, eq] = key === 'gorm' ? [';', ':'] : [',', '='];
+  const out: [string, number][] = [];
+  let at = voff;
+  value.split(sep).forEach((p, n) => {
+    if (p) {
+      if (n === 0 && ['json', 'uri', 'form', 'mapstructure'].includes(key)) out.push([p, at]);
+      else {
+        const i = p.indexOf(eq);
+        if (i < 0) out.push([p, at]);
+        else out.push([p.slice(0, i), at], [p.slice(i + 1), at + i + 1]);
+      }
+    }
+    at += p.length + 1;
+  });
+  return out;
+}
+
+test('project symbols: every struct tag key, name and option has its own popup, with words', () => {
+  for (const c of withSyms) {
+    for (const lang of langs) {
+      const d = symsOf(c, lang);
+      let pieces = 0;
+      const keys = new Set<string>(), opts = new Set<string>();
+      for (const p of c.pages.filter((x) => x.title.endsWith('.go'))) {
+        const at = new Map((d.refs[p.id] ?? []).map((r) => [r[0] + ':' + r[1], r]));
+        codeOf(c, p.id, lang).split('\n').forEach((text, li) => {
+          for (const m of text.matchAll(/`[^`]*`/g)) {
+            const raw = m[0], base = m.index!;
+            for (const t of raw.matchAll(/(\w+):"([^"]*)"/g)) {
+              const key = t[1], koff = t.index!, voff = koff + key.length + 2;
+              keys.add(key);
+              for (const [piece, off] of [[key, koff] as [string, number], ...tagPieces(raw, key, t[2], voff)]) {
+                const r = at.get(li + 1 + ':' + (base + off));
+                assert.ok(r, `${p.title} (${lang}) ${li + 1}: "${piece}" in ${raw} has no popup`);
+                assert.equal(text.slice(r[1], r[1] + r[2]), piece);
+                const s = d.symbols[r[3]];
+                assert.equal(s.cat, 'tag');
+                assert.ok(s.d.length > 20, `${r[3]}: no words`);
+                if (s.kind === 'tagopt') opts.add(key + ' ' + s.name);
+                pieces++;
+              }
+            }
+          }
+        });
+      }
+      assert.equal(pieces, Object.values(d.refs).reduce((n, r) => n + r.filter((x) => d.symbols[x[3]].cat === 'tag').length, 0), `${lang}: tag pieces vs tag references`);
+      assert.ok(keys.size >= 6 && opts.size >= 10, `${lang}: tags found ${[...keys]} ${[...opts]}`);
     }
   }
 });

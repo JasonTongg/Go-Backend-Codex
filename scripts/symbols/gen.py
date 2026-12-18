@@ -12,13 +12,15 @@ when a symbol has no words, or when the number of parameter/result texts does no
 Usage (from the repo root, with a Go toolchain and the modules in the module cache):
   python3 scripts/symbols/gen.py
 """
-import collections, json, os, subprocess, sys, importlib.util
+import collections, json, os, re, subprocess, sys, importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 spec = importlib.util.spec_from_file_location('text', os.path.join(HERE, 'text.py'))
 tx = importlib.util.module_from_spec(spec); spec.loader.exec_module(tx)
 T, BUILTIN_SIG = tx.T, tx.BUILTIN_SIG
+spec = importlib.util.spec_from_file_location('tags', os.path.join(HERE, 'tags.py'))
+tg = importlib.util.module_from_spec(spec); spec.loader.exec_module(tg)
 
 man = json.load(open(os.path.join(REPO, 'public/manifest.json')))
 col = [c for c in man['collections'] if c['id'] == 'gin-project'][0]
@@ -112,11 +114,49 @@ for lang in ('id', 'en'):
         line = open(os.path.join(src, r['file']), encoding='utf-8').read().split('\n')[r['line'] - 1]
         col16 = len(line.encode('utf-8')[:r['col'] - 1].decode('utf-8').encode('utf-16-le')) // 2
         byPage.setdefault(page_of[r['file']], []).append([r['line'], col16, r['len'], names[r['key']]])
+    # struct tags: the key, the name in the value, every option and its parameter
+    i = 0 if lang == 'id' else 1
+    sections = {t['type'].split('.')[-1]: v for t in a['tags'] if t['owner'] == 'Config'
+                for k, _, v, _ in tg.parse(t['raw']) if k == 'mapstructure'}
+    tagRefs = 0
+    for t in a['tags']:
+        line = open(os.path.join(src, t['file']), encoding='utf-8').read().split('\n')[t['line'] - 1]
+        base = len(line.encode('utf-8')[:t['col'] - 1].decode('utf-8').encode('utf-16-le')) // 2
+        pkgName = t['pkg'].split('/')[-1]
+        where = f"{pkgName}.{t['owner']}.{t['field']}"
+        sig = f"{t['field']} {t['type']} {t['raw']}"
+        try:
+            for key, koff, value, voff in tg.parse(t['raw']):
+                kk = 'tag:' + key
+                if kk not in symbols:
+                    symbols[kk] = {'name': key, 'pkg': tg.LIB[key], 'kind': 'tag', 'cat': 'tag', 'sig': tg.EXAMPLE[key],
+                                   'd': tg.key_words(key)[i], 'params': [], 'returns': []}
+                byPage.setdefault(page_of[t['file']], []).append([t['line'], base + koff, len(key), kk]); tagRefs += 1
+                ps = tg.parts(key, value, voff)
+                name = next((p[1] for p in ps if p[0] == 'name'), '')
+                for role, text, off, opt, param in ps:
+                    if role == 'name':
+                        sk = f'tag:{where}.{key}'
+                        symbols[sk] = {'name': text, 'pkg': tg.LIB[key], 'kind': 'tagname', 'cat': 'tag', 'sig': sig,
+                                       'd': tg.name_words(key, t, text, sections)[i], 'params': [], 'returns': []}
+                    else:
+                        sk = f"tag:{where}.{key}.{re.sub(r'[^0-9A-Za-z]', '_', opt)}"
+                        e = {'name': opt, 'pkg': tg.LIB[key], 'kind': 'tagopt', 'cat': 'tag', 'sig': sig,
+                             'd': tg.opt_words(key, opt, param, t, name)[i], 'params': [], 'returns': []}
+                        if param:
+                            e['param'] = param
+                        symbols[sk] = e
+                    byPage[page_of[t['file']]].append([t['line'], base + off, len(text), sk]); tagRefs += 1
+        except KeyError as err:
+            problems.append(f'{lang}: {err}')
+    for v in byPage.values():
+        v.sort()
     out[lang] = {'symbols': dict(sorted(symbols.items())), 'refs': byPage}
     stats[lang] = {
         'refs': dict(collections.Counter(syms[r['key']]['cat'] for r in refs)),
         'symbols': dict(collections.Counter(s['cat'] for s in symbols.values())),
         'skipped': dict(collections.Counter(r['why'] for r in skipped)),
+        'tag refs': tagRefs,
     }
 unused = sorted(set(T) - set().union(*(o['symbols'].keys() for o in out.values())))
 if unused:
