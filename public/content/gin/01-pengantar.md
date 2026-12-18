@@ -203,6 +203,7 @@ Koleksi ini membawa kita dari server pertama sampai API yang siap production. Ur
 | [Routing](#gin--routing) | method, path param, group, 404/405 |
 | [Membaca Request](#gin--request) | param, query, header, cookie, form, body, IP client |
 | [Response](#gin--response) | JSON, string, file, cookie, redirect, stream |
+| [Header: Kegunaan Request & Response](#gin--header) | kenapa client dan server saling mengirim header, ETag, Location, Retry-After |
 | [Middleware](#gin--middleware) | Next/Abort, urutan, data antar handler, CORS, logger |
 | [Context, Goroutine & Timeout](#gin--context) | context request, timeout, `c.Copy()` |
 | [Error Handling](#gin--error-handling) | satu tempat memetakan error ke status code |

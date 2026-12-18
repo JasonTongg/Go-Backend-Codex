@@ -215,6 +215,7 @@ This collection takes us from the first server to an API that is ready for produ
 | [Routing](#fiber--routing) | methods, params, constraints, groups, 404/405 |
 | [Reading the Request](#fiber--request) | params, query, headers, cookies, forms, body, client IP, the Ctx value trap |
 | [Response](#fiber--response) | JSON, string, file, cookie, redirect, stream |
+| [Headers: What They Are For](#fiber--header) | why client and server send each other headers, ETag, Location, Retry-After |
 | [Middleware](#fiber--middleware) | `Next`, order, `Locals`, logger, recover, CORS |
 | [Context, Goroutines & Timeouts](#fiber--context) | `UserContext`, timeouts, safe goroutines |
 | [Error Handling](#fiber--error-handling) | one `ErrorHandler` maps errors to status codes |

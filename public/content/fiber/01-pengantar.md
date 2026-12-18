@@ -215,6 +215,7 @@ Koleksi ini membawa kita dari server pertama sampai API yang siap production. Ur
 | [Routing](#fiber--routing) | method, param, constraint, group, 404/405 |
 | [Membaca Request](#fiber--request) | param, query, header, cookie, form, body, IP client, jebakan nilai Ctx |
 | [Response](#fiber--response) | JSON, string, file, cookie, redirect, stream |
+| [Header: Kegunaan Request & Response](#fiber--header) | kenapa client dan server saling mengirim header, ETag, Location, Retry-After |
 | [Middleware](#fiber--middleware) | `Next`, urutan, `Locals`, logger, recover, CORS |
 | [Context, Goroutine & Timeout](#fiber--context) | `UserContext`, timeout, goroutine yang aman |
 | [Error Handling](#fiber--error-handling) | satu `ErrorHandler` memetakan error ke status code |

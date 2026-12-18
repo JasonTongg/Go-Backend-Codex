@@ -203,6 +203,7 @@ This collection takes us from the first server to a production-ready API. The or
 | [Routing](#gin--routing) | methods, path params, groups, 404/405 |
 | [Reading the Request](#gin--request) | params, query, headers, cookies, forms, body, client IP |
 | [Response](#gin--response) | JSON, string, files, cookies, redirects, streaming |
+| [Headers: What They Are For](#gin--header) | why client and server send each other headers, ETag, Location, Retry-After |
 | [Middleware](#gin--middleware) | Next/Abort, order, passing data between handlers, CORS, logger |
 | [Context, Goroutines & Timeouts](#gin--context) | the request context, timeouts, `c.Copy()` |
 | [Error Handling](#gin--error-handling) | one place that maps errors to status codes |
