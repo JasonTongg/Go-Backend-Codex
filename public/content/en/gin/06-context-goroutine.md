@@ -6,12 +6,15 @@ All results were measured with Gin v1.12.0. Tables and output come from `httptes
 
 **What it is for:** calling a database, an HTTP client, or Redis so the query also stops when the client has closed the connection or time is up, instead of running on for nothing.
 
-| | `c` (`*gin.Context`) | `c.Request.Context()` |
+| | `c` (`*gin.Context`) | `c.Request.Context()` (`context.Context`) |
 | --- | --- | --- |
-| Type | Gin's own, reused between requests | the standard Go `context.Context` |
-| Cancelled when the client leaves | no | yes |
-| Safe to use in a goroutine | no (needs `c.Copy()`) | yes |
-| Used for | params, query, body, `c.JSON`, `c.Set` | `db.QueryContext`, `http.NewRequestWithContext`, `redis.Get(ctx, ...)` |
+| Owned by | Gin; one object per request that is **reused** for the next request | standard Go (package `context`); created by `net/http` for each request |
+| Job | the handler's toolkit: read input, send the response, control the middleware flow, keep values between middleware | the signal "this request is still wanted, or already cancelled", plus a time limit |
+| Typical use | `c.Param`, `c.Query`, `c.ShouldBindJSON`, `c.JSON`, `c.Set`/`c.Get`, `c.Next`, `c.Abort` | passed to services, the DB, Redis, HTTP calls: `db.WithContext(ctx)`, `rdb.Get(ctx, key)`, `http.NewRequestWithContext(ctx, ...)` |
+| Used in layer | only handlers and middleware | passed down to the lower layers (service, repository, client) |
+| When it is cancelled | never, with the default settings (`c.Done()` is always `nil`, see below) | automatically when the client disconnects or the handler returns, or when a timeout you set runs out |
+| Safe in a goroutine | no, the object is reused by another request (use `c.Copy()`) | yes, but it is cancelled as soon as the request ends |
+| How to get it | the handler parameter: `func(c *gin.Context)` | `ctx := c.Request.Context()` |
 
 The rule: **functions in the lower layers (repository, service, client) take a `context.Context`, not a `*gin.Context`.** The handler that calls them:
 

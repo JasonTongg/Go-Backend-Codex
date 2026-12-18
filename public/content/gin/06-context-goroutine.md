@@ -6,12 +6,15 @@ Semua hasil diukur dengan Gin v1.12.0. Tabel dan output berasal dari `httptest`,
 
 **Kegunaan:** memanggil database, HTTP client, atau Redis supaya query ikut berhenti kalau client sudah menutup koneksi atau waktunya habis, bukan terus jalan sia-sia.
 
-| | `c` (`*gin.Context`) | `c.Request.Context()` |
+| | `c` (`*gin.Context`) | `c.Request.Context()` (`context.Context`) |
 | --- | --- | --- |
-| Tipe | milik Gin, dipakai ulang antar request | `context.Context` standar Go |
-| Dibatalkan saat client pergi | tidak | ya |
-| Aman dipakai di goroutine | tidak (harus `c.Copy()`) | ya |
-| Dipakai untuk | param, query, body, `c.JSON`, `c.Set` | `db.QueryContext`, `http.NewRequestWithContext`, `redis.Get(ctx, ...)` |
+| Milik siapa | Gin; satu objek per request yang **dipakai ulang** untuk request berikutnya | standar Go (package `context`); dibuat `net/http` untuk tiap request |
+| Tugas | alat kerja handler: membaca input, mengirim response, mengatur alur middleware, menyimpan nilai antar middleware | sinyal "request ini masih berlaku atau sudah batal", ditambah batas waktu |
+| Contoh pakai | `c.Param`, `c.Query`, `c.ShouldBindJSON`, `c.JSON`, `c.Set`/`c.Get`, `c.Next`, `c.Abort` | dikirim ke service, DB, Redis, HTTP call: `db.WithContext(ctx)`, `rdb.Get(ctx, key)`, `http.NewRequestWithContext(ctx, ...)` |
+| Dipakai di lapisan | hanya handler dan middleware | diteruskan sampai lapisan bawah (service, repository, client) |
+| Kapan batal | tidak pernah pada pengaturan bawaan (`c.Done()` selalu `nil`, lihat di bawah) | otomatis saat client memutus koneksi atau handler selesai, atau saat timeout yang kamu pasang habis |
+| Aman dipakai di goroutine | tidak, objeknya dipakai request lain (pakai `c.Copy()`) | ya, tapi ikut batal begitu request selesai |
+| Cara mengakses | parameter handler: `func(c *gin.Context)` | `ctx := c.Request.Context()` |
 
 Aturannya: **fungsi di lapisan bawah (repository, service, client) menerima `context.Context`, bukan `*gin.Context`.** Handler yang memanggilnya:
 
