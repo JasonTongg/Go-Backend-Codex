@@ -193,10 +193,13 @@ body::after,
   background-repeat: no-repeat;
 }
 
-/* ── Gin styles (TEMPORARY: five candidates, picked with the "Gaya Gin" bar; see lib/ginStyles.ts) ──
-   Each is scoped to :root:not([data-fw='fiber'])[data-gs='<style>']. data-gs is set before first paint
-   (layout.tsx) and by Codex.tsx. Unlayered on purpose: these beat the layered component and utility
-   rules, so hover and focus states they change are restated. --on-acc is the text colour on a fill. */
+/* ── Gin theme ───────────────────────────────────────────────────────────────────────────────────
+   Gin (the default) looks different from Fiber's soft pastels: deep jewel colours with white text on
+   fills, gradients, rounded corners, soft coloured shadows, navy code blocks, and the cheat sheet guide
+   as a solid coloured panel. Collection colours come from the manifest (colorGin / colorInkGin /
+   colorDkGin). Scoped to :root:not([data-fw='fiber']); data-fw is set before first paint (layout.tsx)
+   and by Codex.tsx. Unlayered on purpose: these beat the layered component and utility rules, so hover
+   and focus states they change are restated. --on-acc is the text colour on a fill. */
 :root:not([data-fw='fiber']) :is(.col-tile, .md .g-icon, .md .g-fab-icon, .md .g-card, .md .g-btn.primary, .md .g-opt:hover .g-num) {
   color: var(--on-acc, #111);
 }
@@ -206,8 +209,7 @@ body::after,
   height: 2px;
 }
 
-/* ── Gin style: deep (elegan gelap) — deep jewel colours, white text on fills, soft shadows, gradients */
-:root:not([data-fw='fiber'])[data-gs='deep'] {
+:root:not([data-fw='fiber']) {
   --theme: #0f7a4f;
   --theme-ink: #0f7a4f;
   --theme-dk: #5fd9a0;
@@ -221,45 +223,45 @@ body::after,
   --glow-2: light-dark(rgb(35 70 184 / 0.12), rgb(35 70 184 / 0.18));
   --glow-3: light-dark(rgb(155 31 125 / 0.08), rgb(155 31 125 / 0.14));
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] :is(h1, h2, .md h3) {
+:root:not([data-fw='fiber']) :is(h1, h2, .md h3) {
   font-weight: 750;
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md h2::before {
+:root:not([data-fw='fiber']) .md h2::before {
   width: 6px;
   height: 24px;
   background: linear-gradient(var(--acc), color-mix(in srgb, var(--acc) 50%, #000));
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md :not(pre) > code {
+:root:not([data-fw='fiber']) .md :not(pre) > code {
   border: 0;
   background: color-mix(in srgb, var(--acc) 12%, var(--bg));
   color: var(--acc-ink);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md blockquote {
+:root:not([data-fw='fiber']) .md blockquote {
   border-left: 4px solid var(--acc);
   border-radius: 0 12px 12px 0;
   background: color-mix(in srgb, var(--acc) 8%, var(--bg));
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) {
+:root:not([data-fw='fiber']) :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) {
   color: #e6e9f0;
   border: 0;
   border-top: 4px solid var(--acc);
   border-radius: 14px;
   box-shadow: 0 14px 30px -16px rgb(10 13 20 / 0.7);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) code {
+:root:not([data-fw='fiber']) :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) code {
   color-scheme: dark;
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .lang-tag {
+:root:not([data-fw='fiber']) .md .lang-tag {
   color: #8a94a8;
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .tbl {
+:root:not([data-fw='fiber']) .md .tbl {
   border-radius: 12px;
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .tbl th {
+:root:not([data-fw='fiber']) .md .tbl th {
   background: var(--acc);
   color: #fff;
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .col-card {
+:root:not([data-fw='fiber']) .col-card {
   border: 0;
   border-radius: 18px;
   background: light-dark(#fff, #111725);
@@ -267,39 +269,39 @@ body::after,
     0 0 0 1px var(--line),
     0 16px 34px -20px color-mix(in srgb, var(--acc) 80%, transparent);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .col-card::before {
+:root:not([data-fw='fiber']) .col-card::before {
   height: 8px;
   background: linear-gradient(90deg, var(--acc), color-mix(in srgb, var(--acc) 50%, #000));
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .col-card:hover {
+:root:not([data-fw='fiber']) .col-card:hover {
   box-shadow:
     0 0 0 1px var(--acc),
     0 22px 40px -18px color-mix(in srgb, var(--acc) 90%, transparent);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .col-tile {
+:root:not([data-fw='fiber']) .col-tile {
   border-radius: 12px;
   background: linear-gradient(135deg, var(--acc), color-mix(in srgb, var(--acc) 55%, #000));
   box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--acc) 80%, transparent);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .vcard {
+:root:not([data-fw='fiber']) .md .vcard {
   border-radius: 12px;
   background: light-dark(#fff, #111725);
   box-shadow: 0 10px 24px -18px rgb(10 13 20 / 0.6);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .vcard:hover,
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .vcard:focus-visible {
+:root:not([data-fw='fiber']) .md .vcard:hover,
+:root:not([data-fw='fiber']) .md .vcard:focus-visible {
   box-shadow: 0 14px 30px -16px color-mix(in srgb, var(--acc) 80%, transparent);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .vcard .pre pre {
+:root:not([data-fw='fiber']) .md .vcard .pre pre {
   border-top: 0;
   border-radius: 0 0 12px 12px;
   box-shadow: none;
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .vcard.rec {
+:root:not([data-fw='fiber']) .md .vcard.rec {
   background: color-mix(in srgb, var(--acc) 7%, light-dark(#fff, #111725));
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .vtip,
-:root:not([data-fw='fiber'])[data-gs='deep'] .vbox {
+:root:not([data-fw='fiber']) .md .vtip,
+:root:not([data-fw='fiber']) .vbox {
   border: 0;
   border-radius: 16px;
   box-shadow:
@@ -307,682 +309,58 @@ body::after,
     0 24px 50px -20px rgb(0 0 0 / 0.5);
 }
 /* the guide becomes a deep coloured panel with white text */
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body {
+:root:not([data-fw='fiber']) .md .g-body {
   border: 0;
   border-radius: 20px;
   color: #fff;
   background: linear-gradient(140deg, var(--acc), color-mix(in srgb, var(--acc) 45%, #000));
   box-shadow: 0 20px 40px -20px color-mix(in srgb, var(--acc) 90%, transparent);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body :is(.g-q, .g-label, .g-arrow, .g-crumb, .g-btn) {
+:root:not([data-fw='fiber']) .md .g-body :is(.g-q, .g-label, .g-arrow, .g-crumb, .g-btn) {
   color: #fff;
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body :is(.g-step, .g-hint, .g-sep) {
+:root:not([data-fw='fiber']) .md .g-body :is(.g-step, .g-hint, .g-sep) {
   color: rgb(255 255 255 / 0.78);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body .g-icon {
+:root:not([data-fw='fiber']) .md .g-body .g-icon {
   background: rgb(255 255 255 / 0.18);
   box-shadow: none;
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body :is(.g-opt, .g-crumb, .g-btn) {
+:root:not([data-fw='fiber']) .md .g-body :is(.g-opt, .g-crumb, .g-btn) {
   border-color: rgb(255 255 255 / 0.28);
   background: rgb(255 255 255 / 0.1);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body .g-opt:hover,
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body .g-opt:focus-visible {
+:root:not([data-fw='fiber']) .md .g-body .g-opt:hover,
+:root:not([data-fw='fiber']) .md .g-body .g-opt:focus-visible {
   border-color: #fff;
   background: rgb(255 255 255 / 0.2);
   box-shadow: 0 10px 20px -12px rgb(0 0 0 / 0.5);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body .g-num,
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body .g-opt:hover .g-num {
+:root:not([data-fw='fiber']) .md .g-body .g-num,
+:root:not([data-fw='fiber']) .md .g-body .g-opt:hover .g-num {
   background: rgb(255 255 255 / 0.22);
   color: #fff;
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-body :is(.g-card, .g-btn.primary) {
+:root:not([data-fw='fiber']) .md .g-body :is(.g-card, .g-btn.primary) {
   border-color: #fff;
   background: #fff;
   color: var(--acc);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-fab {
+:root:not([data-fw='fiber']) .md .g-fab {
   border: 0;
   border-radius: 18px;
   color: #fff;
   background: linear-gradient(140deg, var(--acc), color-mix(in srgb, var(--acc) 45%, #000));
   box-shadow: 0 16px 36px -14px color-mix(in srgb, var(--acc) 90%, transparent);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-fab .g-fab-sub {
+:root:not([data-fw='fiber']) .md .g-fab .g-fab-sub {
   color: rgb(255 255 255 / 0.8);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-fab .g-fab-icon {
+:root:not([data-fw='fiber']) .md .g-fab .g-fab-icon {
   background: rgb(255 255 255 / 0.18);
 }
-:root:not([data-fw='fiber'])[data-gs='deep'] .md .g-panel {
+:root:not([data-fw='fiber']) .md .g-panel {
   border-radius: 18px;
-}
-
-/* ── Gin style: solid (modern) — strong flat colours, white text on fills, white ground, thin grey lines */
-:root:not([data-fw='fiber'])[data-gs='solid'] {
-  --theme: #15803d;
-  --theme-ink: #15803d;
-  --theme-dk: #4ade80;
-  --on-acc: #fff;
-  --bg: light-dark(#ffffff, #0b0b0c);
-  --ink: light-dark(#0a0a0a, #f4f4f5);
-  --mute: light-dark(#52525b, #a1a1aa);
-  --line: light-dark(#e4e4e7, #27272a);
-  --code: light-dark(#fafafa, #141416);
-  --hover: light-dark(#f4f4f5, #18181b);
-  --glow-1: transparent;
-  --glow-2: transparent;
-  --glow-3: transparent;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] :is(h1, h2, .md h3) {
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md h2::before {
-  width: 4px;
-  height: 20px;
-  border-radius: 0;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md :not(pre) > code {
-  border-radius: 4px;
-  background: var(--hover);
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md blockquote {
-  border-left: 3px solid var(--acc);
-  border-radius: 0;
-  background: transparent;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] :is(.md .pre pre, .vbox-code .pre pre) {
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--acc);
-  border-radius: 8px;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .tbl {
-  border-radius: 8px;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .tbl th {
-  background: var(--code);
-  border-bottom: 2px solid var(--acc);
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .col-card {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .col-card::before {
-  display: none;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .col-card:hover {
-  border-color: var(--acc);
-  translate: none;
-  box-shadow: 0 0 0 1px var(--acc);
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .col-tile {
-  border-radius: 8px;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .vcard {
-  border-radius: 8px;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .vcard:hover,
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .vcard:focus-visible {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 1px var(--acc);
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .vcard.rec {
-  border-color: var(--acc);
-  background: color-mix(in srgb, var(--acc) 4%, var(--bg));
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .vcard .pre pre {
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0 0 8px 8px;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .vtip,
-:root:not([data-fw='fiber'])[data-gs='solid'] .vbox {
-  border-color: var(--line);
-  border-radius: 10px;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .g-body {
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--acc);
-  border-radius: 12px;
-  background: var(--bg);
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] :is(.md .g-icon, .md .g-fab-icon) {
-  border-radius: 8px;
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .g-opt {
-  border-color: var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .g-opt:hover,
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .g-opt:focus-visible {
-  border-color: var(--acc);
-  background: color-mix(in srgb, var(--acc) 5%, var(--bg));
-  translate: none;
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .g-num {
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--acc) 12%, var(--bg));
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] :is(.md .g-btn, .md .g-crumb) {
-  border-color: var(--line);
-  border-radius: 6px;
-  background: var(--bg);
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] :is(.md .g-btn.primary, .md .g-card) {
-  border-color: var(--acc);
-  border-radius: 6px;
-  background: var(--acc);
-}
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .g-fab,
-:root:not([data-fw='fiber'])[data-gs='solid'] .md .g-panel {
-  border-color: var(--line);
-  border-radius: 12px;
-  background: var(--bg);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
-}
-
-/* ── Gin style: earthy (hangat) — muted heavy earth colours, warm cream ground, serif headings, like a printed book */
-:root:not([data-fw='fiber'])[data-gs='earthy'] {
-  --theme: #4f6b2c;
-  --theme-ink: #4f6b2c;
-  --theme-dk: #b5cc8a;
-  --on-acc: #fff;
-  --bg: light-dark(#f5efe3, #16130f);
-  --ink: light-dark(#2a2118, #efe6d6);
-  --mute: light-dark(#75695a, #a99c88);
-  --line: light-dark(#e0d4bd, #2e2820);
-  --code: light-dark(#2a231b, #0f0c09);
-  --hover: light-dark(#ede4d2, #1f1a14);
-  --glow-2: light-dark(rgb(168 121 26 / 0.14), rgb(168 121 26 / 0.1));
-  --glow-3: light-dark(rgb(168 73 43 / 0.1), rgb(168 73 43 / 0.08));
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] :is(h1, h2, .md h3, .md .vhead, .md .g-q, .md .g-fab-title) {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md h2::before {
-  width: 18px;
-  height: 3px;
-  border-radius: 0;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md :not(pre) > code {
-  border: 0;
-  border-radius: 3px;
-  background: light-dark(#ece2cf, #241e17);
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md blockquote {
-  border-left: 3px solid var(--acc);
-  border-radius: 0;
-  background: transparent;
-  font-style: italic;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) {
-  color: #efe6d6;
-  border: 0;
-  border-left: 4px solid var(--acc);
-  border-radius: 4px;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) code {
-  color-scheme: dark;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .lang-tag {
-  color: #a99c88;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .tbl {
-  border-radius: 4px;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .tbl th {
-  background: color-mix(in srgb, var(--acc) 18%, var(--bg));
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .col-card {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: light-dark(#fbf7ef, #1c1813);
-  box-shadow:
-    0 1px 0 var(--line),
-    0 8px 18px -12px rgb(60 40 20 / 0.4);
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .col-card::before {
-  height: 4px;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .col-card:hover {
-  border-color: var(--acc);
-  box-shadow:
-    0 1px 0 var(--line),
-    0 12px 24px -12px rgb(60 40 20 / 0.5);
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .col-tile {
-  border-radius: 4px;
-  font-family: Georgia, 'Times New Roman', serif;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .vcard {
-  border-radius: 4px;
-  background: light-dark(#fbf7ef, #1c1813);
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .vcard .pre pre {
-  border: 0;
-  border-radius: 0 0 4px 4px;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .vcard.rec {
-  background: color-mix(in srgb, var(--acc) 8%, light-dark(#fbf7ef, #1c1813));
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .vtip,
-:root:not([data-fw='fiber'])[data-gs='earthy'] .vbox {
-  border-radius: 6px;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .g-body {
-  border: 1px solid var(--line);
-  border-top: 4px solid var(--acc);
-  border-radius: 6px;
-  background: light-dark(#efe5d2, #1f1a14);
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] :is(.md .g-icon, .md .g-fab-icon, .md .g-num, .md .g-card, .md .g-btn, .md .g-crumb) {
-  border-radius: 4px;
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .g-opt {
-  border-color: var(--line);
-  border-radius: 4px;
-  background: light-dark(#fbf7ef, #1c1813);
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .g-opt:hover,
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .g-opt:focus-visible {
-  border-color: var(--acc);
-  background: color-mix(in srgb, var(--acc) 10%, light-dark(#fbf7ef, #1c1813));
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] :is(.md .g-btn.primary, .md .g-card) {
-  border-color: var(--acc);
-  background: var(--acc);
-}
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .g-fab,
-:root:not([data-fw='fiber'])[data-gs='earthy'] .md .g-panel {
-  border-color: var(--line);
-  border-radius: 6px;
-  background: light-dark(#fbf7ef, #1c1813);
-  box-shadow: 0 10px 24px -10px rgb(60 40 20 / 0.45);
-}
-
-/* ── Gin style: mono (monokrom) — black, white and grey with one Gin green, code font for headings */
-:root:not([data-fw='fiber'])[data-gs='mono'] {
-  --theme: #18a957;
-  --theme-ink: #0a7a3c;
-  --theme-dk: #3ddc84;
-  --on-acc: #0a0a0a;
-  --bg: light-dark(#fafafa, #0a0a0a);
-  --ink: light-dark(#0a0a0a, #ededed);
-  --mute: light-dark(#666666, #8f8f8f);
-  --line: light-dark(#e3e3e3, #222222);
-  --code: #0a0a0a;
-  --hover: light-dark(#f0f0f0, #151515);
-  --glow-1: transparent;
-  --glow-2: transparent;
-  --glow-3: transparent;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] :is(h1, h2, .md h3, .md .vhead, .md .g-q, .md .g-fab-title) {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md h2::before {
-  content: '#';
-  width: auto;
-  height: auto;
-  border-radius: 0;
-  background: none;
-  color: var(--acc-ink);
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md :not(pre) > code {
-  border-radius: 0;
-  background: var(--hover);
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md blockquote {
-  border-left: 2px solid var(--acc);
-  border-radius: 0;
-  background: transparent;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) {
-  color: #ededed;
-  border: 1px solid #262626;
-  border-top: 1px solid #262626;
-  border-radius: 0;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] :is(.md .pre pre, .vbox-code .pre pre, .md.answer pre) code {
-  color-scheme: dark;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .lang-tag {
-  color: #8f8f8f;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .tbl {
-  border-radius: 0;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .tbl th {
-  background: var(--hover);
-  font-family: var(--font-mono);
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .col-card {
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: var(--bg);
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .col-card::before {
-  height: 2px;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .col-card:hover {
-  border-color: var(--acc);
-  translate: none;
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .col-tile {
-  border-radius: 0;
-  font-family: var(--font-mono);
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] :is(.md .vcard, .md .vtip, .vbox, .md .g-body, .md .g-opt, .md .g-icon, .md .g-fab-icon, .md .g-num, .md .g-card, .md .g-btn, .md .g-crumb, .md .g-fab, .md .g-panel) {
-  border-radius: 0;
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .vcard:hover,
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .vcard:focus-visible {
-  border-color: var(--acc);
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .vcard .pre pre {
-  border: 0;
-  border-top: 1px solid #262626;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .g-body {
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--acc);
-  background: var(--bg);
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .g-opt {
-  border-color: var(--line);
-  background: var(--bg);
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .g-opt:hover,
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .g-opt:focus-visible {
-  border-color: var(--acc);
-  background: var(--hover);
-  translate: none;
-}
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .g-fab,
-:root:not([data-fw='fiber'])[data-gs='mono'] .md .g-panel {
-  border-color: var(--line);
-  background: var(--bg);
-}
-
-/* ── Gin style: bold ──────────────────────────────────────────────────────────────────────────────
-   A different look from Fiber's soft pastels: vivid colours with black text,
-   black outlines, hard offset shadows instead of soft ones, a flat paper ground with a dot grid instead
-   of glows, dark code blocks and heavier headings.
-   Scoped to :root:not([data-fw='fiber'])[data-gs='bold']; data-fw is set before first paint (layout.tsx) and by
-   Codex.tsx. Collection colours come from the manifest (colorGin). This block is unlayered, so it beats
-   the layered component and utility rules: the hover and focus states it changes are restated here.
-   --gin-shadow is written out in each rule because var(--acc) must resolve on the element itself
-   (each collection sets its own --acc). */
-:root:not([data-fw='fiber'])[data-gs='bold'] {
-  --theme: #22d47e;
-  --theme-ink: #0b6e3e;
-  --bg: light-dark(#f4f1ea, #0b0f0d);
-  --ink: light-dark(#14140f, #f1efe8);
-  --mute: light-dark(#59564c, #a4a79d);
-  --line: light-dark(#cdc5b3, #2f3530);
-  --code: #16171b;
-  --hover: light-dark(#e9e4d6, #161b18);
-  --mark: light-dark(#ffe14d, #6b5a00);
-  --sb: light-dark(#14140f, #4a504b);
-  --glow-1: transparent;
-  --glow-2: transparent;
-  --glow-3: transparent;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] body::after,
-:root:not([data-fw='fiber'])[data-gs='bold'] .page-glow {
-  background-image: radial-gradient(circle, light-dark(rgb(20 20 15 / 0.14), rgb(241 239 232 / 0.07)) 1px, transparent 1.4px);
-  background-size: 22px 22px;
-  background-repeat: repeat;
-  background-attachment: fixed;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] h1,
-:root:not([data-fw='fiber'])[data-gs='bold'] h2,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md h3 {
-  font-weight: 800;
-  letter-spacing: -0.015em;
-}
-/* the h2 bar becomes an outlined square block */
-:root:not([data-fw='fiber'])[data-gs='bold'] .md h2::before {
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  border: 2px solid var(--ink);
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md :not(pre) > code {
-  border-color: var(--ink);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--acc) 30%, var(--bg));
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md blockquote {
-  border-radius: 0;
-  border-left: 6px solid var(--acc);
-  background: color-mix(in srgb, var(--acc) 16%, var(--bg));
-}
-
-/* code: always a dark block; color-scheme on <code> makes the highlight colours pick their dark shades */
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .pre pre,
-:root:not([data-fw='fiber'])[data-gs='bold'] .vbox-code .pre pre {
-  color: #e9ebef;
-  border: 2px solid var(--ink);
-  border-top: 6px solid var(--acc);
-  border-radius: 6px;
-  box-shadow: 4px 4px 0 light-dark(#14140f, var(--acc));
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .pre pre code,
-:root:not([data-fw='fiber'])[data-gs='bold'] .vbox-code .pre pre code {
-  color-scheme: dark;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .lang-tag {
-  color: #9ba1ac;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .copy {
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  font-weight: 700;
-}
-
-/* ask answers' code blocks are dark too */
-:root:not([data-fw='fiber'])[data-gs='bold'] .md.answer pre {
-  color: #e9ebef;
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md.answer pre code {
-  color-scheme: dark;
-}
-/* hover states the borders above replaced */
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .copy:hover,
-:root:not([data-fw='fiber'])[data-gs='bold'] .vclose:hover,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-crumb:hover,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-btn:hover {
-  background: color-mix(in srgb, var(--acc) 35%, var(--bg));
-}
-
-/* tables */
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .tbl {
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .tbl th {
-  background: var(--acc);
-  color: #14140f;
-  font-weight: 800;
-  border-bottom: 2px solid var(--ink);
-}
-
-/* cheat sheet cards */
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .vcard {
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  box-shadow: 4px 4px 0 light-dark(#14140f, var(--acc));
-  transition:
-    transform 0.12s,
-    box-shadow 0.12s;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .vcard:hover,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .vcard:focus-visible {
-  border-color: var(--ink);
-  transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0 light-dark(#14140f, var(--acc));
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .vcard.rec {
-  background: color-mix(in srgb, var(--acc) 24%, var(--bg));
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .vhead {
-  font-weight: 800;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .vcard .pre pre {
-  border: 0;
-  border-top: 2px solid var(--ink);
-  border-radius: 0 0 4px 4px;
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .vtip,
-:root:not([data-fw='fiber'])[data-gs='bold'] .vbox {
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  box-shadow: 6px 6px 0 light-dark(#14140f, var(--acc));
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .vclose {
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-}
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-fw='fiber'])[data-gs='bold'] .md .vcard {
-    transition: none;
-  }
-  :root:not([data-fw='fiber'])[data-gs='bold'] .md .vcard:hover,
-  :root:not([data-fw='fiber'])[data-gs='bold'] .md .vcard:focus-visible {
-    transform: none;
-  }
-}
-
-/* the cheat sheet guide and its floating button */
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-body {
-  border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--acc) 22%, var(--bg));
-  box-shadow: 6px 6px 0 light-dark(#14140f, var(--acc));
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-icon,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-fab-icon {
-  border: 2px solid #14140f;
-  border-radius: 6px;
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-q {
-  font-weight: 800;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-opt {
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  background: var(--bg);
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-opt:hover,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-opt:focus-visible {
-  border-color: var(--ink);
-  background: color-mix(in srgb, var(--acc) 30%, var(--bg));
-  translate: none;
-  transform: translate(-2px, -2px);
-  box-shadow: 4px 4px 0 light-dark(#14140f, var(--acc));
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-panel .g-opt:hover {
-  transform: none;
-  box-shadow: none;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-num {
-  border: 2px solid #14140f;
-  border-radius: 4px;
-  background: var(--acc);
-  color: #14140f;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-hint,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-step {
-  font-weight: 700;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-crumb,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-btn {
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-btn.primary,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-card {
-  border: 2px solid #14140f;
-  border-radius: 4px;
-  background: var(--acc);
-  color: #14140f;
-  font-weight: 800;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-fab,
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-panel {
-  border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: var(--bg);
-  box-shadow: 5px 5px 0 light-dark(#14140f, var(--acc));
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .md .g-fab {
-  background: color-mix(in srgb, var(--acc) 24%, var(--bg));
-}
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-fw='fiber'])[data-gs='bold'] .md .g-opt:hover,
-  :root:not([data-fw='fiber'])[data-gs='bold'] .md .g-opt:focus-visible {
-    transform: none;
-  }
-}
-
-/* home page collection cards (.col-card in components/Views.tsx) */
-:root:not([data-fw='fiber'])[data-gs='bold'] .col-card {
-  border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: var(--bg);
-  box-shadow: 5px 5px 0 light-dark(#14140f, var(--acc));
-  transition:
-    transform 0.12s,
-    box-shadow 0.12s;
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .col-card::before {
-  height: 12px;
-  border-bottom: 2px solid var(--ink);
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .col-card:hover,
-:root:not([data-fw='fiber'])[data-gs='bold'] .col-card:focus-visible {
-  border-color: var(--ink);
-  translate: none;
-  transform: translate(-3px, -3px);
-  box-shadow: 8px 8px 0 light-dark(#14140f, var(--acc));
-}
-:root:not([data-fw='fiber'])[data-gs='bold'] .col-tile {
-  border: 2px solid #14140f;
-  border-radius: 6px;
-  font-weight: 900;
-}
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-fw='fiber'])[data-gs='bold'] .col-card {
-    transition: none;
-  }
-  :root:not([data-fw='fiber'])[data-gs='bold'] .col-card:hover,
-  :root:not([data-fw='fiber'])[data-gs='bold'] .col-card:focus-visible {
-    transform: none;
-  }
 }
 
 /* no colour fade for people who ask for less motion */

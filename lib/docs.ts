@@ -1,6 +1,5 @@
 /* Docs data: the manifest, the chapters, and small helpers shared by every view. */
 import type { CSSProperties } from 'react';
-import { GIN_PALETTES, type GinStyle, type Tone } from './ginStyles.ts';
 import { T, type Lang } from './i18n.ts';
 import { dropGuide } from './guide.ts';
 
@@ -22,9 +21,12 @@ export type ManifestCol = {
   lang?: string;
   color?: string;
   colorInk?: string;
-  /* the collection's colours in Gin mode; Gin has its own palette (see paint) */
+  /* colorDk: text colour on a dark background when the fill is too dark for it (defaults to color) */
+  colorDk?: string;
+  /* the collection's colours in Gin mode: Gin has its own deeper palette (see paint) */
   colorGin?: string;
   colorInkGin?: string;
+  colorDkGin?: string;
   icon?: string;
   summary?: string;
   short?: string;
@@ -36,8 +38,9 @@ export type ManifestCol = {
   pages: ManifestPage[];
 };
 
-/* tone = [fill, text on light, text on dark (defaults to the fill)] for the current framework and Gin
-   style; tones holds the Fiber and Gin (manifest) ones, paint() switches */
+/* tone = [fill, text on light, text on dark (defaults to the fill)] for the current framework;
+   tones holds the Fiber and Gin ones, paint() switches */
+export type Tone = [string, string, string?];
 export type Col = ManifestCol & { style: CSSProperties; tone: Tone; tones: Record<Fw, Tone> };
 
 export type Section = {
@@ -76,10 +79,10 @@ const toneStyle = ([pc, ink, dk]: Tone) =>
 export function buildDocs(collections: ManifestCol[], fw: Fw = 'fiber'): { cols: Col[]; pages: Page[] } {
   let k = 0;
   const cols: Col[] = collections.map((c) => {
-    const fiber: [string, string] = c.color
-      ? [c.color, c.colorInk || c.color]
+    const fiber: Tone = c.color
+      ? [c.color, c.colorInk || c.color, c.colorDk]
       : COLORS[c.id] || PALETTE[k++ % PALETTE.length];
-    const gin: [string, string] = c.colorGin ? [c.colorGin, c.colorInkGin || c.colorGin] : fiber;
+    const gin: Tone = c.colorGin ? [c.colorGin, c.colorInkGin || c.colorGin, c.colorDkGin] : fiber;
     const tones = { fiber, gin };
     return { ...c, tones, tone: tones[fw], style: toneStyle(tones[fw]) };
   });
@@ -94,9 +97,9 @@ export function buildDocs(collections: ManifestCol[], fw: Fw = 'fiber'): { cols:
 
 /* Switches every collection to the framework's palette. In place, because pages point at their
    collection object; the caller re-renders (setFw). */
-export function paint(cols: Col[], fw: Fw, gs: GinStyle = 'bold') {
+export function paint(cols: Col[], fw: Fw) {
   for (const c of cols) {
-    c.tone = fw === 'fiber' || gs === 'bold' ? c.tones[fw] : GIN_PALETTES[gs][c.id] || c.tones.gin;
+    c.tone = c.tones[fw];
     c.style = toneStyle(c.tone);
   }
 }
