@@ -32,6 +32,8 @@ export type ManifestCol = {
   kind?: 'project';
   /* the project's folder name shown at the top of the file list */
   root?: string;
+  /* project only: hover docs for its code (see Symbols in lib/project.ts) */
+  symbols?: string;
   summary?: string;
   short?: string;
   en?: { title?: string; short?: string; summary?: string; titles?: Record<string, string> };
@@ -222,6 +224,13 @@ async function fetchRetry(url: string, tries = 4): Promise<Response> {
     }
   }
   throw last;
+}
+
+/* A JSON file under content/, loaded once and shared. Throws when it cannot be loaded. */
+export async function loadJson<T>(f: string): Promise<T> {
+  const t = await getText(f);
+  if (t == null) throw new Error(f + ': 404');
+  return JSON.parse(t) as T;
 }
 
 /* The collection list. Throws when it cannot be loaded even after retrying. */

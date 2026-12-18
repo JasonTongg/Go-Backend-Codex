@@ -782,3 +782,17 @@ body::after,
   background: transparent;
   padding: 0;
 }
+/* hover docs in the project code (components/SymTip.tsx): a dotted underline marks a name with docs */
+.pj-code .sym {
+  cursor: help;
+  border-radius: 3px;
+  text-decoration: underline dotted color-mix(in srgb, var(--acc) 65%, transparent);
+  text-underline-offset: 3px;
+}
+.pj-code .sym:hover {
+  background: color-mix(in srgb, var(--acc) 18%, transparent);
+}
+.pj-tip code.hljs {
+  background: transparent;
+  padding: 0;
+}

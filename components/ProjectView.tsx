@@ -8,9 +8,10 @@
 import { useContext, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { BookOpen, Check, ChevronDown, ChevronRight, Copy, FileCode, FileText, Folder, FolderOpen, Settings, X } from 'lucide-react';
 import { T, type Lang } from '@/lib/i18n';
-import { href, pageText, type Col, type Fw, type Page } from '@/lib/docs';
+import { href, loadJson, pageText, type Col, type Fw, type Page } from '@/lib/docs';
 import { highlightCode, renderDoc } from '@/lib/markdown';
-import { folders, splitFile, tree, type Node as TreeNode } from '@/lib/project';
+import { folders, markSymbols, splitFile, tree, type Node as TreeNode, type Symbols } from '@/lib/project';
+import { useSymTip } from './SymTip';
 import { PaneCtx } from './Views';
 import { cx } from './cx';
 
@@ -36,7 +37,8 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
   const [notes, setNotes] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const [src, setSrc] = useState<{ pg: Page; md: string } | null>(null);
+  /* `fb`: the English file was missing and the Indonesian one is shown, so use its symbol positions */
+  const [src, setSrc] = useState<{ pg: Page; md: string; fb: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
@@ -44,7 +46,7 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
     setCopied(false);
     pageText(cur, lang, fw).then(
       (r) => {
-        if (live) setSrc({ pg: cur, md: r.md });
+        if (live) setSrc({ pg: cur, md: r.md, fb: r.fallback });
       },
       () => {
         if (live) setFailed(true);
@@ -58,7 +60,27 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
     toTop();
   }, [cur, toTop]);
 
+  /* hover docs for the code: loaded once, when the project is first opened */
+  const [syms, setSyms] = useState<Symbols | null>(null);
+  useEffect(() => {
+    if (!col.symbols) return;
+    let live = true;
+    loadJson<Symbols>(col.symbols).then(
+      (d) => {
+        if (live) setSyms(d);
+      },
+      () => {
+        /* no hover docs: the code still shows */
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [col.symbols]);
+  const tip = useSymTip({ symbols: syms?.symbols ?? null, lang, colId: col.id, pages, style: col.style });
+
   const md = src?.pg === cur ? src.md : null;
+  const refs = (src?.pg === cur && syms?.refs[cur.id]?.[src.fb ? 'id' : lang]) || null;
   const isMd = /\.md$/i.test(cur.title);
   const file = useMemo(() => {
     if (md == null) return null;
@@ -67,12 +89,12 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
     const code = f.code.replace(/\n$/, '');
     return {
       preview: '',
-      html: highlightCode(code, f.lang),
+      html: refs ? markSymbols(highlightCode(code, f.lang), refs) : highlightCode(code, f.lang),
       lines: code.split('\n').length,
       note: f.note ? renderDoc(f.note, t.copy).html : '',
       code,
     };
-  }, [md, isMd, t.copy]);
+  }, [md, isMd, t.copy, refs]);
 
   const toggle = (path: string) =>
     setOpen((s) => {
@@ -246,7 +268,11 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
             </div>
           ) : (
             <>
-              <div key={cur.id} className={cx('pj-code min-h-0 flex-1 overflow-auto bg-code font-mono text-[13.5px] leading-[1.6]', notes && 'max-phone:hidden')}>
+              <div
+                key={cur.id}
+                {...tip.bind}
+                className={cx('pj-code min-h-0 flex-1 overflow-auto bg-code font-mono text-[13.5px] leading-[1.6]', notes && 'max-phone:hidden')}
+              >
                 <div className="flex min-w-max py-3">
                   <pre aria-hidden className="sticky left-0 m-0 flex-none border-r border-line bg-code pr-3 pl-4 text-right text-mute/70 select-none">
                     {Array.from({ length: file.lines }, (_, i) => i + 1).join('\n')}
@@ -256,6 +282,11 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
                   </pre>
                 </div>
               </div>
+              {refs && refs.length > 0 && (
+                <p className={cx('m-0 flex-none truncate border-t border-line px-4 py-[5px] font-sans text-[12px] text-mute', notes && 'max-phone:hidden')}>
+                  {t.symHint}
+                </p>
+              )}
               {/* the explanation: only after a click on its button; under the code, or in its place on phones */}
               {notes && file.note && (
                 <div className="flex h-[48%] min-h-[160px] flex-none flex-col border-t-2 border-acc max-phone:h-auto max-phone:flex-1 max-phone:border-t-0">
@@ -281,6 +312,7 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
           )}
         </div>
       </section>
+      {tip.node}
     </div>
   );
 }

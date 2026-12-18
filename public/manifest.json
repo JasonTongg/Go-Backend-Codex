@@ -1752,7 +1752,8 @@
         }
       ],
       "kind": "project",
-      "root": "shop"
+      "root": "shop",
+      "symbols": "content/gin-project.symbols.json"
     }
   ]
 }

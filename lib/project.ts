@@ -35,3 +35,63 @@ export function splitFile(md: string) {
   return { lang: m[1], code: m[2], note: (md.slice(0, m.index) + md.slice(m.index! + m[0].length)).trim() };
 }
 
+
+/* Hover docs for a project's code (content/<collection>.symbols.json, built from the real Go type
+   checker): each symbol's signature, parameters and results, explained in both languages, and per page
+   and language the places it is used: [line (1-based), column (0-based, UTF-16), length, symbol key]. */
+export type SymPart = { name: string; type: string; id: string; en: string };
+export type Sym = {
+  pkg: string;
+  kind: 'func' | 'method' | 'type' | 'const' | 'var';
+  sig: string;
+  id: string;
+  en: string;
+  params: SymPart[];
+  returns: SymPart[];
+  /* for the project's own symbols: the page (file) that declares it */
+  decl?: string;
+};
+export type SymRef = [line: number, col: number, len: number, key: string];
+export type Symbols = { symbols: Record<string, Sym>; refs: Record<string, Partial<Record<'id' | 'en', SymRef[]>>> };
+
+/* Wraps each referenced name in highlighted code (highlight.js HTML) in <span class="sym" data-k="key">.
+   Positions count characters of the code text: tags are skipped and an entity such as &lt; is one
+   character. A name never crosses a highlight.js tag, so the span sits inside one text run. */
+export function markSymbols(html: string, refs: SymRef[]): string {
+  if (!refs.length) return html;
+  const starts = new Map<string, SymRef>();
+  for (const r of refs) starts.set(r[0] + ':' + r[1], r);
+  let out = '',
+    line = 1,
+    col = 0,
+    left = 0; // characters still inside the open span
+  for (let i = 0; i < html.length; ) {
+    const ch = html[i];
+    if (ch === '<') {
+      const end = html.indexOf('>', i);
+      out += html.slice(i, end + 1);
+      i = end + 1;
+      continue;
+    }
+    if (!left) {
+      const r = starts.get(line + ':' + col);
+      if (r) {
+        out += '<span class="sym" data-k="' + r[3].replace(/[^\w.\-/]/g, '') + '">';
+        left = r[2];
+      }
+    }
+    let unit = ch;
+    if (ch === '&') {
+      const end = html.indexOf(';', i);
+      unit = html.slice(i, end + 1);
+    }
+    out += unit;
+    i += unit.length;
+    if (ch === '\n') {
+      line++;
+      col = 0;
+    } else col++;
+    if (left && !--left) out += '</span>';
+  }
+  return out;
+}
