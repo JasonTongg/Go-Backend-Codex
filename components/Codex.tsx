@@ -25,10 +25,15 @@ const PANE_BTN =
 
 /* One panel of the split view. It scrolls on its own; clicking or typing in it makes it the active panel,
    the one the sidebar, the top search and Tanya open pages in. On a tablet or phone the two panels stack. */
+/* TEMP (preview): how split view looks on a phone or tablet. 'tab' = one panel at a time with tabs,
+   'half' = two panels stacked, each half the screen and scrolling on its own. */
+type Mob = 'tab' | 'half';
+const MOB_KEY = 'split-mobile';
+
 function Pane({
-  side, active, label, onActive, bar, children,
+  side, active, label, onActive, bar, mob, children,
 }: {
-  side: Side; active: boolean; label: string; onActive: () => void; bar: ReactNode; children: ReactNode;
+  side: Side; active: boolean; label: string; onActive: () => void; bar: ReactNode; mob: Mob; children: ReactNode;
 }) {
   const box = useRef<HTMLElement>(null);
   const toTop = useCallback(() => {
@@ -48,13 +53,23 @@ function Pane({
       onFocusCapture={onActive}
       className={cx(
         'h-[calc(100vh_-_104px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))] min-w-0 scroll-mt-[60px] overflow-auto',
-        'max-tablet:h-auto max-tablet:overflow-visible',
-        side === 'L' && 'border-r border-line max-tablet:border-r-0 max-tablet:border-b',
+        side === 'L' && 'border-r border-line max-tablet:border-r-0',
+        /* phone/tablet: both panels share one cell; the hidden one keeps its scroll position (visibility, not display) */
+        mob === 'tab' &&
+          cx(
+            'max-tablet:col-start-1 max-tablet:row-start-2 max-tablet:h-[calc(100dvh_-_104px_-_88px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))]',
+            !active && 'max-tablet:invisible max-tablet:pointer-events-none',
+          ),
+        mob === 'half' &&
+          cx(
+            'max-tablet:h-[calc((100dvh_-_104px_-_36px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))/2)]',
+            side === 'L' && 'max-tablet:border-b-2 max-tablet:border-b-line',
+          ),
       )}
     >
       <div
         className={cx(
-          'sticky top-0 z-10 flex items-center gap-2 border-b-2 bg-bg/85 px-3 py-2 backdrop-blur-md max-tablet:top-[calc(60px_+_env(safe-area-inset-top,0px))]',
+          'sticky top-0 z-10 flex items-center gap-2 border-b-2 bg-bg/85 px-3 py-2 backdrop-blur-md',
           active ? 'border-brand' : 'border-line',
         )}
       >
@@ -97,6 +112,10 @@ export default function Codex() {
   const [openCols, setOpenCols] = useState<Set<string>>(new Set());
   const [jumpTick, setJumpTick] = useState({ L: 0, R: 0 });
   const [active, setActive] = useState<Side>('L');
+  const [mob, setMob] = useState<Mob>('tab');
+  useEffect(() => {
+    if (store.get(MOB_KEY) === 'half') setMob('half');
+  }, []);
   const activeRef = useRef<Side>('L');
   /* a heading to scroll to once a chapter opens, one per panel */
   const pendL = useRef<string | null>(null);
@@ -445,6 +464,11 @@ export default function Codex() {
     const { c, p } = find(rt);
     return p ? p.col.id + '--' + p.id : c ? c.id : '';
   };
+  /* the short name on a phone tab */
+  const tabTitle = (rt: Route) => {
+    const { c, p } = find(rt);
+    return p ? pgTitle(p, lang) : c ? colTitle(c, lang) : t.home;
+  };
 
   return (
     <>
@@ -589,10 +613,52 @@ export default function Codex() {
         />
         {split ? (
           <main className="grid min-w-0 grid-cols-2 pr-[env(safe-area-inset-right,0px)] pb-[calc(44px_+_env(safe-area-inset-bottom,0px))] max-tablet:grid-cols-1">
-            <Pane side="L" active={act === 'L'} label={t.paneL} onActive={() => pick('L')} bar={paneBar('L', menuValue(routeL))}>
+            {/* TEMP (preview): pick the phone layout to compare; tabs show only in the 'tab' layout */}
+            <div className="col-span-2 hidden flex-col border-b border-line bg-bg max-tablet:col-span-1 max-tablet:flex">
+              <div className="flex h-9 items-center gap-2 px-3 text-[12px] text-mute">
+                <span>Coba tampilan HP:</span>
+                {(['tab', 'half'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      store.set(MOB_KEY, m);
+                      setMob(m);
+                    }}
+                    className={cx(
+                      'h-7 cursor-pointer rounded-full border px-3 font-semibold',
+                      mob === m ? 'border-brand bg-brand-bg text-brand' : 'border-line text-ink',
+                    )}
+                  >
+                    {m === 'tab' ? 'Tab' : 'Atas-bawah 50/50'}
+                  </button>
+                ))}
+              </div>
+              {mob === 'tab' && (
+                <div className="grid h-[52px] grid-cols-2 gap-1 px-2 pb-2" role="tablist">
+                  {(['L', 'R'] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      role="tab"
+                      aria-selected={act === s}
+                      onClick={() => pick(s)}
+                      className={cx(
+                        'min-w-0 cursor-pointer rounded-[9px] border-2 px-2 text-left text-[13px] leading-tight',
+                        act === s ? 'border-brand bg-brand-bg text-ink' : 'border-line bg-bg text-mute',
+                      )}
+                    >
+                      <b className="block text-[10px] tracking-wide uppercase">{s === 'L' ? t.paneL : t.paneR}</b>
+                      <span className="block truncate font-semibold">{tabTitle(s === 'L' ? routeL : routeR)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <Pane side="L" active={act === 'L'} label={t.paneL} onActive={() => pick('L')} bar={paneBar('L', menuValue(routeL))} mob={mob}>
               {view(routeL, pendL, jumpTick.L, 'L')}
             </Pane>
-            <Pane side="R" active={act === 'R'} label={t.paneR} onActive={() => pick('R')} bar={paneBar('R', menuValue(routeR))}>
+            <Pane side="R" active={act === 'R'} label={t.paneR} onActive={() => pick('R')} bar={paneBar('R', menuValue(routeR))} mob={mob}>
               {view(routeR, pendR, jumpTick.R, 'R')}
             </Pane>
           </main>
