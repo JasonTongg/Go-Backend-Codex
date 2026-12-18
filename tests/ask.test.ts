@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildDocs, type ManifestCol } from '../lib/docs.ts';
+import { buildDocs, forFw, type ManifestCol } from '../lib/docs.ts';
 import { retrieve } from '../lib/ask.ts';
 import type { Lang } from '../lib/i18n.ts';
 
@@ -15,7 +15,8 @@ const cases: [Lang, string, string | string[], string?][] = JSON.parse(readFileS
 function docsFor(lang: Lang) {
   const d = buildDocs(manifest.collections);
   for (const p of d.pages) p.md = read(lang === 'en' && p.file_en ? p.file_en : p.file);
-  return { lang, ...d };
+  /* The panel only searches the framework being shown; these cases were written for Fiber. */
+  return { lang, ...forFw(d.cols, d.pages, 'fiber') };
 }
 const ctx = { id: docsFor('id'), en: docsFor('en') };
 

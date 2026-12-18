@@ -109,6 +109,118 @@
           "file": "content/gin/13-cheat-sheet.md",
           "file_en": "content/en/gin/13-cheat-sheet.md"
         }
+      ],
+      "alt": "fiber"
+    },
+    {
+      "id": "fiber",
+      "title": "Golang Fiber",
+      "lang": "go",
+      "color": "#7fe8d8",
+      "colorInk": "#0f7a6c",
+      "fw": "fiber",
+      "alt": "gin",
+      "summary": "Membangun REST API dengan Fiber dari awal sampai siap produksi: setup dan konfigurasi, routing dan group, membaca request (dan jebakan nilai ctx di fasthttp), response JSON dan file, middleware bawaan dan buatan sendiri, context dan goroutine, error handling terpusat lewat ErrorHandler, upload dan file statis, server dengan timeout dan graceful shutdown, testing dengan app.Test, struktur proyek, template API lengkap, serta cheat sheet dengan beberapa versi dan rekomendasinya.",
+      "short": "Membangun REST API dengan Fiber: routing, request, response, middleware, error handling, server, dan testing.",
+      "en": {
+        "title": "Golang Fiber",
+        "short": "Building REST APIs with Fiber: routing, requests, responses, middleware, error handling, the server, and testing.",
+        "summary": "Building a REST API with Fiber from scratch to production: setup and config, routing and groups, reading requests (and the fasthttp ctx-value pitfall), JSON and file responses, built-in and custom middleware, context and goroutines, central error handling with ErrorHandler, uploads and static files, a server with timeouts and graceful shutdown, testing with app.Test, project structure, a full API template, and a cheat sheet with several versions and recommendations.",
+        "titles": {
+          "pengantar": "Introduction & Setup",
+          "routing": "Routing",
+          "request": "Reading the Request",
+          "response": "Response",
+          "middleware": "Middleware",
+          "context": "Context, Goroutines & Timeouts",
+          "error-handling": "Error Handling",
+          "file-static": "Uploads, Files & Static",
+          "server": "Server, Graceful Shutdown & Config",
+          "testing": "Testing",
+          "struktur-proyek": "Project Structure",
+          "template": "Full Template",
+          "cheat-sheet": "Cheat Sheet"
+        }
+      },
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Pengantar & Setup",
+          "file": "content/fiber/01-pengantar.md",
+          "file_en": "content/en/fiber/01-pengantar.md"
+        },
+        {
+          "id": "routing",
+          "title": "Routing",
+          "file": "content/fiber/02-routing.md",
+          "file_en": "content/en/fiber/02-routing.md"
+        },
+        {
+          "id": "request",
+          "title": "Membaca Request",
+          "file": "content/fiber/03-request.md",
+          "file_en": "content/en/fiber/03-request.md"
+        },
+        {
+          "id": "response",
+          "title": "Response",
+          "file": "content/fiber/04-response.md",
+          "file_en": "content/en/fiber/04-response.md"
+        },
+        {
+          "id": "middleware",
+          "title": "Middleware",
+          "file": "content/fiber/05-middleware.md",
+          "file_en": "content/en/fiber/05-middleware.md"
+        },
+        {
+          "id": "context",
+          "title": "Context, Goroutine & Timeout",
+          "file": "content/fiber/06-context-goroutine.md",
+          "file_en": "content/en/fiber/06-context-goroutine.md"
+        },
+        {
+          "id": "error-handling",
+          "title": "Error Handling",
+          "file": "content/fiber/07-error-handling.md",
+          "file_en": "content/en/fiber/07-error-handling.md"
+        },
+        {
+          "id": "file-static",
+          "title": "Upload, File & Static",
+          "file": "content/fiber/08-file-static.md",
+          "file_en": "content/en/fiber/08-file-static.md"
+        },
+        {
+          "id": "server",
+          "title": "Server, Graceful Shutdown & Konfigurasi",
+          "file": "content/fiber/09-server.md",
+          "file_en": "content/en/fiber/09-server.md"
+        },
+        {
+          "id": "testing",
+          "title": "Testing",
+          "file": "content/fiber/10-testing.md",
+          "file_en": "content/en/fiber/10-testing.md"
+        },
+        {
+          "id": "struktur-proyek",
+          "title": "Struktur Proyek",
+          "file": "content/fiber/11-struktur-proyek.md",
+          "file_en": "content/en/fiber/11-struktur-proyek.md"
+        },
+        {
+          "id": "template",
+          "title": "Template Lengkap",
+          "file": "content/fiber/12-template.md",
+          "file_en": "content/en/fiber/12-template.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/fiber/13-cheat-sheet.md",
+          "file_en": "content/en/fiber/13-cheat-sheet.md"
+        }
       ]
     },
     {
