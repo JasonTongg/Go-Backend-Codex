@@ -163,6 +163,7 @@ const LANGS: Record<string, string | { id: string; en: string }> = {
   php: 'PHP', csharp: 'C#', dotnet: '.NET', ruby: 'Ruby', sql: 'SQL', db: 'Database', devops: 'DevOps', general: '',
   konsep: { id: 'Konsep Backend', en: 'Backend Concepts' },
   concept: { id: 'Konsep Backend', en: 'Backend Concepts' },
+  project: { id: 'Contoh Project', en: 'Example Projects' },
 };
 function langName(l: string, lang: Lang) {
   const v = LANGS[l];
@@ -170,7 +171,7 @@ function langName(l: string, lang: Lang) {
   return v || (l ? l.charAt(0).toUpperCase() + l.slice(1) : '') || T[lang].general;
 }
 
-/* Sidebar and home groups: Go, Konsep Backend, Database */
+/* Sidebar and home groups: Go, Konsep Backend, Database, Contoh Project */
 export function groups(cols: Col[], lang: Lang) {
   const m = new Map<string, Col[]>();
   cols.forEach((c) => {
