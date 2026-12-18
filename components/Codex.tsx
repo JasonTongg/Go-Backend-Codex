@@ -558,7 +558,23 @@ export default function Codex() {
               {groups(shown!.cols, lang).map((g) => (
                 <Fragment key={g.key}>
                   <p className="mx-2 mt-[18px] mb-[2px] font-sans text-[11px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase">{g.name}</p>
-                  {g.cols.map((c) => (
+                  {g.cols.map((c) =>
+                    c.kind === 'project' ? (
+                      /* A project opens straight into its editor view; files are picked there, not here */
+                      <a
+                        key={c.id}
+                        href={href(c.id)}
+                        style={c.style}
+                        className={cx(
+                          'mt-[6px] flex items-center gap-[10px] rounded-lg p-2 font-sans text-[14px] leading-[1.3] font-semibold no-underline',
+                          c.id === route.c ? 'bg-acc/26 text-acc-ink' : 'text-ink hover:bg-hover',
+                        )}
+                      >
+                        <i className="ml-[22px] h-[10px] w-[10px] flex-none rounded-[2px] bg-acc" />
+                        {colTitle(c, lang)}
+                        <span className="ml-auto font-mono text-[12px] leading-[normal] font-normal text-mute">{c.pages.length}</span>
+                      </a>
+                    ) : (
                     <details
                       key={c.id}
                       className="group mt-[6px]"
@@ -593,7 +609,8 @@ export default function Codex() {
                         })}
                       </ol>
                     </details>
-                  ))}
+                    ),
+                  )}
                 </Fragment>
               ))}
             </>
