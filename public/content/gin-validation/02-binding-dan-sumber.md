@@ -376,6 +376,119 @@ func addItem(c *gin.Context) {
 
 Kenapa tidak satu struct dengan tag `uri`, `form`, dan `json` sekaligus? Karena setiap `ShouldBind...` menjalankan **semua** aturan di struct. Saat `ShouldBindUri` jalan, field dari body masih kosong dan langsung gagal di `required`.
 
+### Satu request, empat sumber
+
+**Kegunaan:** melihat dengan jelas **bagian request mana dibaca oleh method mana**. Contoh ini memakai keempat sumber sekaligus: path, query string, header, dan body JSON.
+
+Request yang dikirim client:
+
+```http
+PUT /users/7?notify=true&tag=go&tag=sql
+X-Request-Id: abc-123
+Content-Type: application/json
+
+{"name":"Ann","address":{"city":"Jakarta"}}
+```
+
+Satu struct untuk setiap sumber, lalu bind satu per satu:
+
+```go
+type UserURI struct {
+	ID int `uri:"id" binding:"required,min=1"`
+}
+
+type UserQuery struct {
+	Notify bool     `form:"notify"`
+	Tags   []string `form:"tag"`
+	Page   int      `form:"page,default=1"`
+}
+
+type UserHeader struct {
+	RequestID string `header:"X-Request-Id"`
+}
+
+type UpdateUserRequest struct {
+	Name    string `json:"name" binding:"required"`
+	Address struct {
+		City string `json:"city"`
+	} `json:"address"`
+}
+
+// router.PUT("/users/:id", updateUser)
+func updateUser(c *gin.Context) {
+	var uri UserURI
+	if err := c.ShouldBindUri(&uri); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "user tidak ditemukan"})
+		return
+	}
+
+	var q UserQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	var h UserHeader
+	if err := c.ShouldBindHeader(&h); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	var body UpdateUserRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		if tags := fieldTags(err); tags != nil {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"errors": tags})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"id":         uri.ID,
+		"notify":     q.Notify,
+		"tags":       q.Tags,
+		"page":       q.Page,
+		"request_id": h.RequestID,
+		"name":       body.Name,
+		"city":       body.Address.City,
+	})
+}
+```
+
+Bagian request yang dibaca setiap method, dan isi struct sesudahnya:
+
+| Method | Bagian request yang dibaca | Isi struct sesudah bind |
+| --- | --- | --- |
+| `ShouldBindUri(&uri)` | `7` dari `/users/7`, cocok dengan `:id` di route | `UserURI{ID: 7}` |
+| `ShouldBindQuery(&q)` | `notify=true&tag=go&tag=sql` (sesudah `?`) | `UserQuery{Notify: true, Tags: ["go","sql"], Page: 1}` |
+| `ShouldBindHeader(&h)` | baris `X-Request-Id: abc-123` | `UserHeader{RequestID: "abc-123"}` |
+| `ShouldBindJSON(&body)` | body `{"name":"Ann","address":{"city":"Jakarta"}}` | `Name: "Ann"`, `Address.City: "Jakarta"` |
+
+Setiap method **hanya melihat bagiannya sendiri**: `ShouldBindQuery` tidak membaca body, `ShouldBindJSON` tidak membaca URL, dan `ShouldBindUri` hanya membaca parameter yang ditulis dengan `:` di route. `Page` berisi `1` karena `page` tidak dikirim, jadi `default=1` dipakai.
+
+Hasil untuk beberapa variasi request (semua dengan `Content-Type: application/json`):
+
+| Request | Status | Balasan |
+| --- | --- | --- |
+| request di atas | 200 | `{"city":"Jakarta","id":7,"name":"Ann","notify":true,"page":1,"request_id":"abc-123","tags":["go","sql"]}` |
+| `PUT /users/7`, tanpa header, `{"name":"Ann"}` | 200 | `{"city":"","id":7,"name":"Ann","notify":false,"page":1,"request_id":"","tags":null}` |
+| `PUT /users/7?page=3`, `x-request-id: abc-123`, `{"name":"Ann","age":30}` | 200 | `{"city":"","id":7,"name":"Ann","notify":false,"page":3,"request_id":"abc-123","tags":null}` |
+| `PUT /users/abc`, `{"name":"Ann"}` | 404 | `{"message":"user tidak ditemukan"}` |
+| `PUT /users/0`, `{"name":"Ann"}` | 404 | `{"message":"user tidak ditemukan"}` |
+| `PUT /users/7?notify=maybe`, `{"name":"Ann"}` | 400 | `{"message":"strconv.ParseBool: parsing \"maybe\": invalid syntax"}` |
+| `PUT /users/7`, `{"address":{"city":"Jakarta"}}` | 422 | `{"errors":{"Name":"required"}}` |
+| `PUT /users/7`, body kosong | 400 | `{"message":"EOF"}` |
+
+Dari tabel ini:
+
+- **Yang tidak dikirim tidak dianggap error**, kecuali field-nya punya `binding:"required"`. Header yang hilang membuat `request_id` kosong, dan `tag` yang hilang membuat `tags` jadi `null`.
+- **Nilai default hanya dipakai kalau parameternya tidak dikirim.** `?page=3` tetap menghasilkan `3`.
+- **Nama header tidak membedakan huruf besar dan kecil.** `x-request-id` tetap masuk ke `RequestID`.
+- **Field JSON yang tidak ada di struct diabaikan.** `"age":30` tidak membuat error.
+- **Teks yang tidak bisa diubah ke tipe field** (`abc` ke `int`, `maybe` ke `bool`) gagal sebelum validasi, jadi error-nya bukan error validasi. `/users/0` gagal di aturan `required` karena `0` adalah nilai kosong untuk `int`.
+- **Body kosong** membuat `ShouldBindJSON` gagal dengan `EOF`.
+
 ## Membaca body dua kali: `ShouldBindBodyWith`
 
 **Kegunaan:** body yang bentuknya bisa beberapa macam, misalnya pembayaran dengan `type` kartu atau transfer, dan masing-masing punya field wajib sendiri.

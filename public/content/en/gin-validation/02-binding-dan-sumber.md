@@ -376,6 +376,119 @@ func addItem(c *gin.Context) {
 
 Why not one struct with `uri`, `form`, and `json` tags together? Because every `ShouldBind...` runs **all** the rules in the struct. When `ShouldBindUri` runs, the body fields are still empty and fail `required` immediately.
 
+### One request, four sources
+
+**Use it for:** seeing clearly **which part of the request is read by which method**. This example uses all four sources at once: path, query string, header, and JSON body.
+
+The request the client sends:
+
+```http
+PUT /users/7?notify=true&tag=go&tag=sql
+X-Request-Id: abc-123
+Content-Type: application/json
+
+{"name":"Ann","address":{"city":"Jakarta"}}
+```
+
+One struct per source, then bind them one by one:
+
+```go
+type UserURI struct {
+	ID int `uri:"id" binding:"required,min=1"`
+}
+
+type UserQuery struct {
+	Notify bool     `form:"notify"`
+	Tags   []string `form:"tag"`
+	Page   int      `form:"page,default=1"`
+}
+
+type UserHeader struct {
+	RequestID string `header:"X-Request-Id"`
+}
+
+type UpdateUserRequest struct {
+	Name    string `json:"name" binding:"required"`
+	Address struct {
+		City string `json:"city"`
+	} `json:"address"`
+}
+
+// router.PUT("/users/:id", updateUser)
+func updateUser(c *gin.Context) {
+	var uri UserURI
+	if err := c.ShouldBindUri(&uri); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "user not found"})
+		return
+	}
+
+	var q UserQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	var h UserHeader
+	if err := c.ShouldBindHeader(&h); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	var body UpdateUserRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		if tags := fieldTags(err); tags != nil {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"errors": tags})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"id":         uri.ID,
+		"notify":     q.Notify,
+		"tags":       q.Tags,
+		"page":       q.Page,
+		"request_id": h.RequestID,
+		"name":       body.Name,
+		"city":       body.Address.City,
+	})
+}
+```
+
+The part of the request each method reads, and what the struct holds afterwards:
+
+| Method | Part of the request it reads | Struct after binding |
+| --- | --- | --- |
+| `ShouldBindUri(&uri)` | `7` from `/users/7`, matched to `:id` in the route | `UserURI{ID: 7}` |
+| `ShouldBindQuery(&q)` | `notify=true&tag=go&tag=sql` (after `?`) | `UserQuery{Notify: true, Tags: ["go","sql"], Page: 1}` |
+| `ShouldBindHeader(&h)` | the line `X-Request-Id: abc-123` | `UserHeader{RequestID: "abc-123"}` |
+| `ShouldBindJSON(&body)` | the body `{"name":"Ann","address":{"city":"Jakarta"}}` | `Name: "Ann"`, `Address.City: "Jakarta"` |
+
+Each method **only looks at its own part**: `ShouldBindQuery` does not read the body, `ShouldBindJSON` does not read the URL, and `ShouldBindUri` only reads the parameters written with `:` in the route. `Page` is `1` because `page` was not sent, so `default=1` applies.
+
+Results for a few request variations (all with `Content-Type: application/json`):
+
+| Request | Status | Response |
+| --- | --- | --- |
+| the request above | 200 | `{"city":"Jakarta","id":7,"name":"Ann","notify":true,"page":1,"request_id":"abc-123","tags":["go","sql"]}` |
+| `PUT /users/7`, no header, `{"name":"Ann"}` | 200 | `{"city":"","id":7,"name":"Ann","notify":false,"page":1,"request_id":"","tags":null}` |
+| `PUT /users/7?page=3`, `x-request-id: abc-123`, `{"name":"Ann","age":30}` | 200 | `{"city":"","id":7,"name":"Ann","notify":false,"page":3,"request_id":"abc-123","tags":null}` |
+| `PUT /users/abc`, `{"name":"Ann"}` | 404 | `{"message":"user not found"}` |
+| `PUT /users/0`, `{"name":"Ann"}` | 404 | `{"message":"user not found"}` |
+| `PUT /users/7?notify=maybe`, `{"name":"Ann"}` | 400 | `{"message":"strconv.ParseBool: parsing \"maybe\": invalid syntax"}` |
+| `PUT /users/7`, `{"address":{"city":"Jakarta"}}` | 422 | `{"errors":{"Name":"required"}}` |
+| `PUT /users/7`, empty body | 400 | `{"message":"EOF"}` |
+
+From this table:
+
+- **Anything not sent is not an error**, unless the field has `binding:"required"`. A missing header leaves `request_id` empty, and a missing `tag` makes `tags` `null`.
+- **A default is only used when the parameter is not sent.** `?page=3` still gives `3`.
+- **Header names ignore upper and lower case.** `x-request-id` still lands in `RequestID`.
+- **JSON fields that are not in the struct are ignored.** `"age":30` causes no error.
+- **Text that cannot become the field's type** (`abc` to `int`, `maybe` to `bool`) fails before validation, so the error is not a validation error. `/users/0` fails the `required` rule because `0` is the empty value for `int`.
+- **An empty body** makes `ShouldBindJSON` fail with `EOF`.
+
 ## Reading the body twice: `ShouldBindBodyWith`
 
 **What it is for:** bodies that can have several shapes, such as a payment whose `type` is card or transfer, each with its own required fields.
