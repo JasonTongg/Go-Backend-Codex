@@ -1,40 +1,3 @@
-Bab ini berisi konfigurasi (Viper) dan model data (GORM). Semua bagian lain bergantung pada keduanya.
-
-## `config.yaml`
-
-**Kegunaan:** nilai bawaan yang aman disimpan di Git: port, timeout, TTL cache, batas rate limit. **Rahasia tidak ditulis di sini.** `database.dsn` dan `jwt.secret` sengaja dikosongkan dan harus datang dari environment variable (`APP_DATABASE_DSN`, `APP_JWT_SECRET`). Kunci yang kosong tetap ditulis di file supaya Viper mengenalnya saat `Unmarshal` (lihat [Env](#viper--env)).
-
-```yaml
-server:
-  addr: ":8080"
-  mode: release
-  read_timeout: 5s
-  write_timeout: 10s
-  shutdown_timeout: 10s
-
-database:
-  dsn: "" # wajib, isi lewat APP_DATABASE_DSN
-
-redis:
-  addr: localhost:6379
-  password: ""
-  db: 0
-
-jwt:
-  secret: "" # wajib, isi lewat APP_JWT_SECRET
-  issuer: shop-api
-  ttl: 15m
-
-cache:
-  product_ttl: 5m
-
-rate_limit:
-  api_per_minute: 60
-  login_per_minute: 5
-```
-
-## `internal/config/config.go`
-
 **Kegunaan:** satu tempat yang membaca konfigurasi, lalu memberikannya sebagai struct bertipe. Bagian lain tidak pernah memanggil Viper langsung. Aturannya: file dibaca dulu, lalu environment variable `APP_...` menimpanya (`jwt.secret` menjadi `APP_JWT_SECRET`, lewat `SetEnvKeyReplacer`). `validate()` membuat aplikasi **gagal saat start** jika secret kosong atau terlalu pendek, bukan gagal diam-diam nanti. Penjelasan: [Pengantar Viper](#viper--pengantar), [Env](#viper--env), [Unmarshal](#viper--unmarshal).
 
 ```go
@@ -125,44 +88,5 @@ func (c *Config) validate() error {
 		errs = append(errs, errors.New("jwt.ttl must be positive"))
 	}
 	return errors.Join(errs...)
-}
-```
-
-## `internal/model/model.go`
-
-**Kegunaan:** bentuk data dan **error domain**. Tag `gorm` menentukan kolom dan index (`uniqueIndex` pada email), tag `json` menentukan apa yang dikirim ke client. `PasswordHash` memakai `json:"-"` supaya hash tidak pernah ikut terkirim. Error seperti `ErrNotFound` dikembalikan oleh repository dan service, lalu diubah menjadi status code di satu tempat saja (`ErrorHandler`). Lihat [Model & Tag](#gorm--model-tag).
-
-```go
-package model
-
-import (
-	"errors"
-	"time"
-)
-
-// Error domain. Layer bawah mengembalikannya, middleware error
-// memetakannya ke status code.
-var (
-	ErrNotFound           = errors.New("not found")
-	ErrEmailTaken         = errors.New("email already registered")
-	ErrInvalidCredentials = errors.New("invalid email or password")
-	ErrUnauthorized       = errors.New("unauthorized")
-	ErrTooManyRequests    = errors.New("too many requests")
-)
-
-type User struct {
-	ID           uint      `gorm:"primaryKey" json:"id"`
-	Email        string    `gorm:"size:254;uniqueIndex;not null" json:"email"`
-	PasswordHash string    `gorm:"size:60;not null" json:"-"`
-	CreatedAt    time.Time `json:"created_at"`
-}
-
-type Product struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	Name      string    `gorm:"size:100;not null" json:"name"`
-	Price     int64     `gorm:"not null" json:"price"`
-	Stock     int       `gorm:"not null;default:0" json:"stock"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
 }
 ```

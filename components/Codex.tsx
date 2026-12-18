@@ -13,6 +13,7 @@ import { DocPage, Home, MSG, Overview, PaneCtx, Retry, saveSpot } from './Views'
 import { ArrowLeftRight, Columns2, House, Menu, MessageCircleQuestionMark, Moon, Sun, X } from 'lucide-react';
 import { Logo } from './Logo';
 import { FwSwitch } from './FwSwitch';
+import { ProjectView } from './ProjectView';
 import Credit from './Credit';
 import { cx } from './cx';
 
@@ -389,6 +390,8 @@ export default function Codex() {
     const { c, p } = find(rt);
     if (failed) return <Retry text={t.err} label={t.retry} onRetry={() => start(lang)} />;
     if (!docs) return <p className={MSG}>{t.loading}</p>;
+    if (c?.kind === 'project')
+      return <ProjectView lang={lang} fw={fw} col={c} pages={docs.pages.filter((x) => x.col === c)} pg={p} />;
     if (p) return <DocPage lang={lang} fw={fw} pg={p} pages={docs.pages} pendingH={pend} jumpTick={tick} />;
     if (c) return <Overview lang={lang} col={c} pages={docs.pages} />;
     return (

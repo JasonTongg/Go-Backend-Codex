@@ -79,6 +79,18 @@ function highlight(code: HTMLElement) {
   return m?.[1];
 }
 
+/* One source file for the project viewer: highlighted HTML (escaped plain text if the language is unknown). */
+export function highlightCode(code: string, lang: string): string {
+  if (lang && hljs.getLanguage(lang)) {
+    try {
+      return hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
+    } catch {
+      /* fall through to plain text */
+    }
+  }
+  return code.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+}
+
 /* A chapter: scrollable tables, highlighted code with a language tag and a Copy button, ids on headings. */
 export function renderDoc(md: string, copyLabel: string): { html: string; toc: TocItem[] } {
   const root = parse(md);

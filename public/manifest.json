@@ -1621,59 +1621,124 @@
         "short": "A shop API with Gin, validation, Viper, Wire, GORM + PostgreSQL, Redis (cache + rate limit), and JWT.",
         "summary": "One small runnable project that combines the material in Go Backend Codex: a shop API with register, login, and products. It uses Gin, binding tags for validation, Viper for config, Wire for dependency injection, GORM + PostgreSQL, Redis for cache-aside and rate limiting, and JWT + bcrypt. Every file is shown in full, with real results from trying it with curl.",
         "titles": {
-          "gambaran": "Overview & Structure",
-          "config-model": "Config & Model",
-          "repository": "Repository & Connections",
-          "service": "Service: Auth & Cache",
-          "http": "Middleware, Handler & Server",
-          "wire-main": "Wire & main",
-          "menjalankan": "Running & Trying It"
+          "readme-md": "README.md",
+          "docs-curl-md": "docs/curl.md",
+          "go-mod": "go.mod",
+          "config-yaml": "config.yaml",
+          "internal-config-config-go": "internal/config/config.go",
+          "internal-model-model-go": "internal/model/model.go",
+          "internal-repository-repository-go": "internal/repository/repository.go",
+          "internal-platform-platform-go": "internal/platform/platform.go",
+          "internal-service-service-go": "internal/service/service.go",
+          "internal-middleware-middleware-go": "internal/middleware/middleware.go",
+          "internal-handler-handler-go": "internal/handler/handler.go",
+          "internal-server-server-go": "internal/server/server.go",
+          "internal-di-app-go": "internal/di/app.go",
+          "internal-di-wire-go": "internal/di/wire.go",
+          "internal-di-wire-gen-go": "internal/di/wire_gen.go",
+          "cmd-api-main-go": "cmd/api/main.go"
         }
       },
       "pages": [
         {
-          "id": "gambaran",
-          "title": "Gambaran & Struktur",
-          "file": "content/gin-project/01-gambaran.md",
-          "file_en": "content/en/gin-project/01-gambaran.md"
+          "id": "readme-md",
+          "title": "README.md",
+          "file": "content/gin-project/readme-md.md",
+          "file_en": "content/en/gin-project/readme-md.md"
         },
         {
-          "id": "config-model",
-          "title": "Config & Model",
-          "file": "content/gin-project/02-config-model.md",
-          "file_en": "content/en/gin-project/02-config-model.md"
+          "id": "docs-curl-md",
+          "title": "docs/curl.md",
+          "file": "content/gin-project/docs-curl-md.md",
+          "file_en": "content/en/gin-project/docs-curl-md.md"
         },
         {
-          "id": "repository",
-          "title": "Repository & Koneksi",
-          "file": "content/gin-project/03-repository.md",
-          "file_en": "content/en/gin-project/03-repository.md"
+          "id": "go-mod",
+          "title": "go.mod",
+          "file": "content/gin-project/go-mod.md",
+          "file_en": "content/en/gin-project/go-mod.md"
         },
         {
-          "id": "service",
-          "title": "Service: Auth & Cache",
-          "file": "content/gin-project/04-service.md",
-          "file_en": "content/en/gin-project/04-service.md"
+          "id": "config-yaml",
+          "title": "config.yaml",
+          "file": "content/gin-project/config-yaml.md",
+          "file_en": "content/en/gin-project/config-yaml.md"
         },
         {
-          "id": "http",
-          "title": "Middleware, Handler & Server",
-          "file": "content/gin-project/05-http.md",
-          "file_en": "content/en/gin-project/05-http.md"
+          "id": "internal-config-config-go",
+          "title": "internal/config/config.go",
+          "file": "content/gin-project/internal-config-config-go.md",
+          "file_en": "content/en/gin-project/internal-config-config-go.md"
         },
         {
-          "id": "wire-main",
-          "title": "Wire & main",
-          "file": "content/gin-project/06-wire-main.md",
-          "file_en": "content/en/gin-project/06-wire-main.md"
+          "id": "internal-model-model-go",
+          "title": "internal/model/model.go",
+          "file": "content/gin-project/internal-model-model-go.md",
+          "file_en": "content/en/gin-project/internal-model-model-go.md"
         },
         {
-          "id": "menjalankan",
-          "title": "Menjalankan & Mencoba",
-          "file": "content/gin-project/07-menjalankan.md",
-          "file_en": "content/en/gin-project/07-menjalankan.md"
+          "id": "internal-repository-repository-go",
+          "title": "internal/repository/repository.go",
+          "file": "content/gin-project/internal-repository-repository-go.md",
+          "file_en": "content/en/gin-project/internal-repository-repository-go.md"
+        },
+        {
+          "id": "internal-platform-platform-go",
+          "title": "internal/platform/platform.go",
+          "file": "content/gin-project/internal-platform-platform-go.md",
+          "file_en": "content/en/gin-project/internal-platform-platform-go.md"
+        },
+        {
+          "id": "internal-service-service-go",
+          "title": "internal/service/service.go",
+          "file": "content/gin-project/internal-service-service-go.md",
+          "file_en": "content/en/gin-project/internal-service-service-go.md"
+        },
+        {
+          "id": "internal-middleware-middleware-go",
+          "title": "internal/middleware/middleware.go",
+          "file": "content/gin-project/internal-middleware-middleware-go.md",
+          "file_en": "content/en/gin-project/internal-middleware-middleware-go.md"
+        },
+        {
+          "id": "internal-handler-handler-go",
+          "title": "internal/handler/handler.go",
+          "file": "content/gin-project/internal-handler-handler-go.md",
+          "file_en": "content/en/gin-project/internal-handler-handler-go.md"
+        },
+        {
+          "id": "internal-server-server-go",
+          "title": "internal/server/server.go",
+          "file": "content/gin-project/internal-server-server-go.md",
+          "file_en": "content/en/gin-project/internal-server-server-go.md"
+        },
+        {
+          "id": "internal-di-app-go",
+          "title": "internal/di/app.go",
+          "file": "content/gin-project/internal-di-app-go.md",
+          "file_en": "content/en/gin-project/internal-di-app-go.md"
+        },
+        {
+          "id": "internal-di-wire-go",
+          "title": "internal/di/wire.go",
+          "file": "content/gin-project/internal-di-wire-go.md",
+          "file_en": "content/en/gin-project/internal-di-wire-go.md"
+        },
+        {
+          "id": "internal-di-wire-gen-go",
+          "title": "internal/di/wire_gen.go",
+          "file": "content/gin-project/internal-di-wire-gen-go.md",
+          "file_en": "content/en/gin-project/internal-di-wire-gen-go.md"
+        },
+        {
+          "id": "cmd-api-main-go",
+          "title": "cmd/api/main.go",
+          "file": "content/gin-project/cmd-api-main-go.md",
+          "file_en": "content/en/gin-project/cmd-api-main-go.md"
         }
-      ]
+      ],
+      "kind": "project",
+      "root": "shop"
     }
   ]
 }

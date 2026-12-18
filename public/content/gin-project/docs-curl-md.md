@@ -1,62 +1,4 @@
-Bab ini menunjukkan cara menjalankan project, hasil asli saat dicoba dengan `curl`, dan apa yang perlu diubah sebelum dipakai di production.
-
-## Cara menjalankan
-
-Yang dibutuhkan: Go 1.26, **PostgreSQL 16** dan **Redis** yang bisa dijangkau dari mesin Anda, dan database kosong bernama `shop`.
-
-**1. Siapkan module.**
-
-```bash
-go mod init example.com/shop
-go get github.com/gin-gonic/gin@v1.12.0 \
-       github.com/spf13/viper@v1.21.0 \
-       github.com/google/wire@v0.7.0 \
-       gorm.io/gorm@v1.31.2 \
-       gorm.io/driver/postgres@v1.6.3 \
-       github.com/redis/go-redis/v9@v9.24.1 \
-       github.com/go-redis/redis_rate/v10@v10.0.1 \
-       github.com/golang-jwt/jwt/v5@v5.3.1 \
-       golang.org/x/crypto
-go mod tidy
-```
-
-**2. Buat `wire_gen.go`** (sekali, dan ulangi setiap provider berubah). Jika belum punya perintah `wire`: `go install github.com/google/wire/cmd/wire@v0.7.0`.
-
-```bash
-cd internal/di && wire && cd ../..
-```
-
-**3. Isi environment variable.** Hanya dua yang wajib. Sisanya sudah punya nilai di `config.yaml`.
-
-| Variable | Wajib | Contoh |
-|---|---|---|
-| `APP_DATABASE_DSN` | ya | `host=localhost port=5432 user=shop password=rahasia dbname=shop sslmode=disable` |
-| `APP_JWT_SECRET` | ya, minimal 32 karakter | hasil `openssl rand -hex 32` |
-| `APP_REDIS_ADDR` | tidak | `localhost:6379` (bawaan) |
-| `APP_SERVER_ADDR` | tidak | `:8080` (bawaan) |
-
-```bash
-export APP_DATABASE_DSN="host=localhost port=5432 user=shop password=rahasia dbname=shop sslmode=disable"
-export APP_JWT_SECRET="$(openssl rand -hex 32)"
-```
-
-**4. Jalankan** dari folder yang berisi `config.yaml`, karena `main.go` membaca `config.yaml` dari folder kerja.
-
-```bash
-go run ./cmd/api
-```
-
-```text
-INFO listening addr=:8080
-```
-
-Jika secret kosong, aplikasi langsung berhenti dengan pesan yang jelas:
-
-```text
-ERROR fatal err="jwt.secret (APP_JWT_SECRET) must be at least 32 characters"
-```
-
-## Mencoba dengan curl
+Hasil asli saat project ini dicoba dengan `curl`, langkah demi langkah. Cara menjalankannya ada di [README.md](#gin-project--readme-md).
 
 Semua output di bawah adalah hasil asli dari binary yang berjalan, dengan database kosong di awal. Header `Date`, `Content-Length`, dan `Content-Type` dihilangkan supaya singkat. Header `X-RateLimit-*` ditulis `X-Ratelimit-*` oleh Go karena nama header dinormalkan. Token JWT dipendekkan menjadi `eyJ...`.
 
@@ -295,20 +237,10 @@ Jika PostgreSQL atau Redis tidak bisa dijangkau, statusnya `503` dan bagian yang
 INFO shutting down
 ```
 
-### Hal yang bisa dilihat dari output
+## Hal yang bisa dilihat dari output
 
 - Satu bentuk error untuk semua kegagalan: `{"error": {"code", "message", "fields"?}}`. Client cukup satu parser.
 - `404` untuk data yang tidak ada dan `409` untuk email kembar datang dari error domain, bukan dari handler.
 - Redis menyimpan hitungan rate limit dengan awalan `rate:` (key `rate:shop:rl:login:::1`, karena `curl` ke `localhost` memakai IPv6). Key cache ada di bawah `shop:product...`, dan setelah ada tulisan, versi daftar naik (`shop:products:list:v4:...` menjadi `v5`).
 - GORM secara bawaan mencetak `record not found` sebagai error di log untuk setiap `First` yang tidak menemukan data. Padahal itu `404` biasa, jadi `platform.go` mematikan logger GORM dan membiarkan `ErrorHandler` yang mencatat error sungguhan.
 
-## Yang perlu diubah untuk production
-
-- **Migration, bukan `AutoMigrate`.** Skema database dikelola dengan file migration yang punya versi ([PostgreSQL: Tabel](#postgresql--tabel), [Koneksi GORM](#gorm--koneksi)).
-- **Rahasia dari secret manager.** `APP_JWT_SECRET` dan password database jangan ditulis di file atau di riwayat shell ([Env](#viper--env)).
-- **Token lebih pendek + refresh token, dan cara mencabut token.** Access token berlaku 15 menit dan tidak bisa dicabut sebelum habis. Tambahkan refresh token dan daftar cabut jika dibutuhkan ([Refresh Token](#jwt--refresh-token), [Logout & Revoke](#jwt--logout-revoke)).
-- **Reverse proxy dan IP client.** Rate limit per IP hanya benar jika `ClientIP()` benar. Isi `SetTrustedProxies` dengan proxy Anda ([Server](#gin--server), [Kesalahan Umum Rate Limit](#rate-limit--kesalahan-umum)).
-- **TLS.** Jalankan lewat HTTPS, langsung atau di balik proxy ([Server](#gin--server)).
-- **Cache yang lebih rapi.** Pertimbangkan perlindungan cache stampede pada data yang sangat sering dibaca ([Masalah Klasik Caching](#caching--masalah-klasik)).
-- **Tes.** Tambahkan tes handler dengan `httptest` dan repository palsu ([Testing](#gin--testing)).
-- **Log dan monitoring.** Tambahkan log request dan metrik. Bab ini sengaja tidak memuatnya agar tetap pendek.

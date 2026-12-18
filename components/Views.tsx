@@ -132,7 +132,7 @@ export function Home({
                 <h2 className="mt-0 mb-[6px] font-display text-[22px] leading-[1.2] font-semibold">{colTitle(col, lang)}</h2>
                 <p className="m-0 text-[15px] leading-[1.5] text-mute">{colShort(col, lang)}</p>
                 <span className="mt-auto flex items-center gap-1 pt-5 text-[14px] font-semibold text-acc-ink">
-                  {t.ch(col.pages.length)}
+                  {col.kind === 'project' ? t.files(col.pages.length) : t.ch(col.pages.length)}
                   <ArrowRight className="h-4 w-4 transition-[translate] duration-150 group-hover:translate-x-[3px] motion-reduce:transition-none" aria-hidden />
                 </span>
               </a>

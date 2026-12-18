@@ -1,7 +1,3 @@
-This chapter holds the business rules: register and login with bcrypt and JWT, and products with cache-aside in Redis.
-
-## `internal/service/service.go`
-
 **What it is for:** business rules. There are two services.
 
 **`AuthService`**

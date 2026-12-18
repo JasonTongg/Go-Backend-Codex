@@ -9,7 +9,7 @@ What it uses, all of it really run:
 - **Redis** for cache-aside on products and **redis_rate** for per-IP rate limiting;
 - **JWT** (HS256) for login and **bcrypt** for passwords.
 
-All code in this collection was built and run with Go 1.26, `gofmt` and `go vet` are clean, and `wire` produces exactly the same file when run again. The status codes, headers, and JSON in the [Running & Trying It](#gin-project--menjalankan) chapter are real results from `curl` against the running binary with a real PostgreSQL 16 and Redis.
+All code in this collection was built and run with Go 1.26, `gofmt` and `go vet` are clean, and `wire` produces exactly the same file when run again. The status codes, headers, and JSON in [docs/curl.md](#gin-project--docs-curl-md) are real results from `curl` against the running binary with a real PostgreSQL 16 and Redis.
 
 ## The big picture
 
@@ -88,4 +88,71 @@ shop/
 
 Dependencies point one way: `handler` uses `service`, `service` uses `repository`, and only `di` knows everything. How to split a project like this is covered in [Project Structure](#gin--struktur-proyek).
 
-Every file is shown **in full** in the following chapters, from the lowest level (config) to the top (main).
+Click a file in the **Explorer** panel to see its code. Each file's explanation is in the **Explanation** panel under the code. Suggested reading order: from the lowest level (`config.yaml`, `config.go`) up to the top (`cmd/api/main.go`).
+
+## How to run
+
+You need: Go 1.26, a **PostgreSQL 16** and a **Redis** that you can reach from your machine, and an empty database named `shop`.
+
+**1. Set up the module.**
+
+```bash
+go mod init example.com/shop
+go get github.com/gin-gonic/gin@v1.12.0 \
+       github.com/spf13/viper@v1.21.0 \
+       github.com/google/wire@v0.7.0 \
+       gorm.io/gorm@v1.31.2 \
+       gorm.io/driver/postgres@v1.6.3 \
+       github.com/redis/go-redis/v9@v9.24.1 \
+       github.com/go-redis/redis_rate/v10@v10.0.1 \
+       github.com/golang-jwt/jwt/v5@v5.3.1 \
+       golang.org/x/crypto
+go mod tidy
+```
+
+**2. Generate `wire_gen.go`** (once, and again whenever a provider changes). If you do not have the `wire` command yet: `go install github.com/google/wire/cmd/wire@v0.7.0`.
+
+```bash
+cd internal/di && wire && cd ../..
+```
+
+**3. Set the environment variables.** Only two are required. The rest already have values in `config.yaml`.
+
+| Variable | Required | Example |
+|---|---|---|
+| `APP_DATABASE_DSN` | yes | `host=localhost port=5432 user=shop password=secret dbname=shop sslmode=disable` |
+| `APP_JWT_SECRET` | yes, at least 32 characters | the output of `openssl rand -hex 32` |
+| `APP_REDIS_ADDR` | no | `localhost:6379` (default) |
+| `APP_SERVER_ADDR` | no | `:8080` (default) |
+
+```bash
+export APP_DATABASE_DSN="host=localhost port=5432 user=shop password=secret dbname=shop sslmode=disable"
+export APP_JWT_SECRET="$(openssl rand -hex 32)"
+```
+
+**4. Run it** from the folder that contains `config.yaml`, because `main.go` reads `config.yaml` from the working directory.
+
+```bash
+go run ./cmd/api
+```
+
+```text
+INFO listening addr=:8080
+```
+
+If the secret is empty, the app stops right away with a clear message:
+
+```text
+ERROR fatal err="jwt.secret (APP_JWT_SECRET) must be at least 32 characters"
+```
+
+## What to change for production
+
+- **Migrations, not `AutoMigrate`.** Manage the database schema with versioned migration files ([PostgreSQL: Tables](#postgresql--tabel), [GORM Connection](#gorm--koneksi)).
+- **Secrets from a secret manager.** Do not write `APP_JWT_SECRET` or the database password in a file or in your shell history ([Env](#viper--env)).
+- **Shorter tokens + refresh tokens, and a way to revoke.** The access token lasts 15 minutes and cannot be revoked before it expires. Add refresh tokens and a revoke list if you need them ([Refresh Token](#jwt--refresh-token), [Logout & Revoke](#jwt--logout-revoke)).
+- **Reverse proxy and the client IP.** A per-IP rate limit is only right if `ClientIP()` is right. Fill `SetTrustedProxies` with your proxies ([Server](#gin--server), [Common Rate Limit Mistakes](#rate-limit--kesalahan-umum)).
+- **TLS.** Serve over HTTPS, directly or behind a proxy ([Server](#gin--server)).
+- **A more careful cache.** Consider cache stampede protection for data that is read very often ([Classic Caching Problems](#caching--masalah-klasik)).
+- **Tests.** Add handler tests with `httptest` and a fake repository ([Testing](#gin--testing)).
+- **Logs and monitoring.** Add request logs and metrics. This chapter leaves them out on purpose to stay short.

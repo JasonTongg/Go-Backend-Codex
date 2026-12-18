@@ -770,3 +770,30 @@ body::after,
     @apply text-hl-attr;
   }
 }
+
+/* Example project viewer (components/ProjectView.tsx): colours of a code editor, light and dark */
+.vs {
+  --vs-bg: light-dark(#ffffff, #1e1e1e);
+  --vs-side: light-dark(#f3f3f3, #252526);
+  --vs-act: light-dark(#f8f8f8, #333333);
+  --vs-bar: light-dark(#dddddd, #323233);
+  --vs-tabs: light-dark(#ececec, #252526);
+  --vs-line: light-dark(#e3e3e3, #2b2b2b);
+  --vs-ink: light-dark(#3b3b3b, #cccccc);
+  --vs-ink-hi: light-dark(#1f1f1f, #ffffff);
+  --vs-mute: light-dark(#6f6f6f, #8b8b8b);
+  --vs-hover: light-dark(#e8e8e8, #2a2d2e);
+  --vs-sel: light-dark(#dbe4f5, #37373d);
+  --vs-gutter: light-dark(#8c8c8c, #6e7681);
+  --vs-go: light-dark(#0088a8, #00add8);
+  --vs-folder: light-dark(#b8873a, #dcb67a);
+  --vs-md: light-dark(#3b82b6, #519aba);
+  --vs-cfg: light-dark(#7b5bc4, #a074c4);
+}
+.vs-code code.hljs {
+  background: transparent;
+  padding: 0;
+}
+.vs .vs-note {
+  font-size: 14.5px;
+}

@@ -1,40 +1,3 @@
-This chapter holds the configuration (Viper) and the data models (GORM). Every other part depends on these two.
-
-## `config.yaml`
-
-**What it is for:** defaults that are safe to keep in Git: port, timeouts, cache TTL, rate limits. **Secrets are not written here.** `database.dsn` and `jwt.secret` are left empty on purpose and must come from environment variables (`APP_DATABASE_DSN`, `APP_JWT_SECRET`). Empty keys are still written in the file so that Viper knows them during `Unmarshal` (see [Env](#viper--env)).
-
-```yaml
-server:
-  addr: ":8080"
-  mode: release
-  read_timeout: 5s
-  write_timeout: 10s
-  shutdown_timeout: 10s
-
-database:
-  dsn: "" # required, set it with APP_DATABASE_DSN
-
-redis:
-  addr: localhost:6379
-  password: ""
-  db: 0
-
-jwt:
-  secret: "" # required, set it with APP_JWT_SECRET
-  issuer: shop-api
-  ttl: 15m
-
-cache:
-  product_ttl: 5m
-
-rate_limit:
-  api_per_minute: 60
-  login_per_minute: 5
-```
-
-## `internal/config/config.go`
-
 **What it is for:** the one place that reads configuration and hands it out as typed structs. No other code calls Viper directly. The rule: the file is read first, then `APP_...` environment variables override it (`jwt.secret` becomes `APP_JWT_SECRET`, through `SetEnvKeyReplacer`). `validate()` makes the app **fail at startup** if the secret is empty or too short, instead of failing quietly later. See [Viper Introduction](#viper--pengantar), [Env](#viper--env), [Unmarshal](#viper--unmarshal).
 
 ```go
@@ -125,44 +88,5 @@ func (c *Config) validate() error {
 		errs = append(errs, errors.New("jwt.ttl must be positive"))
 	}
 	return errors.Join(errs...)
-}
-```
-
-## `internal/model/model.go`
-
-**What it is for:** the shape of the data and the **domain errors**. `gorm` tags define columns and indexes (`uniqueIndex` on email), `json` tags define what is sent to the client. `PasswordHash` uses `json:"-"` so the hash is never sent. Errors such as `ErrNotFound` are returned by the repository and the service, and turned into status codes in one place only (`ErrorHandler`). See [Model & Tags](#gorm--model-tag).
-
-```go
-package model
-
-import (
-	"errors"
-	"time"
-)
-
-// Domain errors. Lower layers return them, the error middleware
-// maps them to status codes.
-var (
-	ErrNotFound           = errors.New("not found")
-	ErrEmailTaken         = errors.New("email already registered")
-	ErrInvalidCredentials = errors.New("invalid email or password")
-	ErrUnauthorized       = errors.New("unauthorized")
-	ErrTooManyRequests    = errors.New("too many requests")
-)
-
-type User struct {
-	ID           uint      `gorm:"primaryKey" json:"id"`
-	Email        string    `gorm:"size:254;uniqueIndex;not null" json:"email"`
-	PasswordHash string    `gorm:"size:60;not null" json:"-"`
-	CreatedAt    time.Time `json:"created_at"`
-}
-
-type Product struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	Name      string    `gorm:"size:100;not null" json:"name"`
-	Price     int64     `gorm:"not null" json:"price"`
-	Stock     int       `gorm:"not null;default:0" json:"stock"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
 }
 ```

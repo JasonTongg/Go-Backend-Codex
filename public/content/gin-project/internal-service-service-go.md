@@ -1,7 +1,3 @@
-Bab ini berisi aturan bisnis: register dan login dengan bcrypt dan JWT, serta produk dengan cache-aside di Redis.
-
-## `internal/service/service.go`
-
 **Kegunaan:** aturan bisnis. Ada dua service.
 
 **`AuthService`**
