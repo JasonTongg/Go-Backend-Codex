@@ -12,6 +12,7 @@ import AskPanel from './AskPanel';
 import { DocPage, Home, MSG, Overview, PaneCtx, Retry, saveSpot } from './Views';
 import { ArrowLeftRight, Columns2, House, Menu, MessageCircleQuestionMark, Moon, Sun, X } from 'lucide-react';
 import { Logo } from './Logo';
+import { FwSwitch } from './FwSwitch';
 import Credit from './Credit';
 import { cx } from './cx';
 
@@ -521,26 +522,23 @@ export default function Codex() {
             drawer ? 'max-tablet:translate-x-0' : 'max-tablet:-translate-x-[105%]',
           )}
         >
-          {/* Fiber or Gin: first thing in the sidebar so the choice is easy to see. Two segments, the active
-              one filled with the brand colour. */}
-          <p className="mx-2 mt-0 mb-[6px] font-sans text-[11px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase">{t.fwHead}</p>
-          <div className="mx-1 mb-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-hover p-1" role="radiogroup" aria-label={t.fwLabel}>
-            {(['fiber', 'gin'] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                role="radio"
-                aria-checked={fw === f}
-                onClick={() => fw !== f && switchFw()}
-                className={cx(
-                  'h-9 cursor-pointer rounded-lg border-0 font-sans text-[14px] font-bold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none',
-                  fw === f ? 'bg-brand text-bg shadow-[0_2px_8px_var(--shadow)]' : 'bg-transparent text-mute hover:bg-bg hover:text-ink',
-                )}
-              >
-                {f === 'fiber' ? 'Fiber' : 'Gin'}
-              </button>
-            ))}
-          </div>
+          {/* Fiber or Gin: first thing in the sidebar so the choice is easy to see.
+              TEMPORARY: the four looks of FwSwitch, labelled, so the reader can pick one. */}
+          {(
+            [
+              ['cards', 'A · Kartu + ikon'],
+              ['pill', 'B · Pill geser'],
+              ['tabs', 'C · Tab bergaris'],
+              ['card', 'D · Kartu framework aktif'],
+            ] as const
+          ).map(([look, name]) => (
+            <div key={look} className="mb-4">
+              <p className="mx-2 mt-0 mb-[6px] font-sans text-[11px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase">
+                {name}
+              </p>
+              <FwSwitch look={look} fw={fw} lang={lang} label={t.fwHead} onPick={(f) => f !== fw && switchFw()} />
+            </div>
+          ))}
           {docs && (
             <>
               <a
