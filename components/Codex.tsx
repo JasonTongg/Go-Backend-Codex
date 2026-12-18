@@ -49,11 +49,11 @@ function Pane({
       onFocusCapture={onActive}
       className={cx(
         'h-[calc(100vh_-_104px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))] min-w-0 scroll-mt-[60px] overflow-auto',
-        side === 'L' && 'border-r border-line max-tablet:border-r-0',
-        /* phone/tablet: both panels share one cell under the tabs; the hidden one keeps its scroll position
-           (visibility, not display) */
-        'max-tablet:col-start-1 max-tablet:row-start-2 max-tablet:h-[calc(100dvh_-_104px_-_52px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))]',
-        !active && 'max-tablet:invisible max-tablet:pointer-events-none',
+        side === 'L' && 'border-r border-line max-wide:border-r-0',
+        /* up to 1180px two columns would be too narrow (the sidebar takes 320px): both panels share one cell
+           under the tabs; the hidden one keeps its scroll position (visibility, not display) */
+        'max-wide:col-start-1 max-wide:row-start-2 max-wide:h-[calc(100dvh_-_104px_-_52px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))]',
+        !active && 'max-wide:invisible max-wide:pointer-events-none',
       )}
     >
       <div
@@ -476,7 +476,7 @@ export default function Codex() {
           onClick={openAsk}
         >
           <MessageCircleQuestionMark className="h-[18px] w-[18px]" aria-hidden />
-          <span className="max-phone:hidden">{a.btn}</span>
+          <span className="max-[760px]:hidden">{a.btn}</span>
         </button>
         <button
           className={cx(
@@ -597,9 +597,9 @@ export default function Codex() {
           onClick={() => setDrawer(false)}
         />
         {split ? (
-          <main className="grid min-w-0 grid-cols-2 pr-[env(safe-area-inset-right,0px)] pb-[calc(44px_+_env(safe-area-inset-bottom,0px))] max-tablet:grid-cols-1">
-            {/* phone/tablet: tabs to switch between the two panels */}
-            <div className="col-span-2 hidden border-b border-line bg-bg max-tablet:col-span-1 max-tablet:block">
+          <main className="grid min-w-0 grid-cols-2 pr-[env(safe-area-inset-right,0px)] pb-[calc(44px_+_env(safe-area-inset-bottom,0px))] max-wide:grid-cols-1">
+            {/* up to 1180px: tabs to switch between the two panels */}
+            <div className="col-span-2 hidden border-b border-line bg-bg max-wide:col-span-1 max-wide:block">
               <div className="grid h-[52px] grid-cols-2 gap-1.5 p-1.5" role="tablist">
                 {(['L', 'R'] as const).map((s) => (
                   <button

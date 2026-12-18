@@ -95,7 +95,7 @@ export default function SearchBox({ lang, pages, ready, placeholder, where, inpu
         className={cx(
           'w-full rounded-[9px] border border-line bg-bg pr-11 pl-[38px] font-sans text-[16px] leading-[normal] text-ink',
           'focus:outline-2 focus:outline-offset-[-1px] focus:outline-brand',
-          top ? 'h-10 max-phone:pr-[10px]' : 'h-12',
+          top ? 'h-10 max-tablet:pr-[10px]' : 'h-12',
         )}
         onChange={(e) => {
           setQ(e.target.value);
@@ -124,7 +124,7 @@ export default function SearchBox({ lang, pages, ready, placeholder, where, inpu
         }}
       />
       {top && (
-        <kbd className="absolute top-[9px] right-[10px] rounded-[5px] border border-line px-[6px] py-[2px] font-mono text-[12px] leading-[normal] text-mute max-phone:hidden">
+        <kbd className="absolute top-[9px] right-[10px] rounded-[5px] border border-line px-[6px] py-[2px] font-mono text-[12px] leading-[normal] text-mute max-tablet:hidden">
           /
         </kbd>
       )}
