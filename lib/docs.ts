@@ -30,7 +30,7 @@ export type ManifestCol = {
   icon?: string;
   /* 'project': an example project shown as a read-only code editor; each page is one file, its title the path */
   kind?: 'project';
-  /* the project's folder name shown at the top of the explorer */
+  /* the project's folder name shown at the top of the file list */
   root?: string;
   summary?: string;
   short?: string;
