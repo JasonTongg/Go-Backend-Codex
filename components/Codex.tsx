@@ -24,16 +24,12 @@ const PANE_BTN =
   'grid h-8 w-8 flex-none cursor-pointer place-items-center rounded-[7px] border border-line bg-bg text-mute hover:border-brand hover:text-brand';
 
 /* One panel of the split view. It scrolls on its own; clicking or typing in it makes it the active panel,
-   the one the sidebar, the top search and Tanya open pages in. On a tablet or phone the two panels stack. */
-/* TEMP (preview): how split view looks on a phone or tablet. 'tab' = one panel at a time with tabs,
-   'half' = two panels stacked, each half the screen and scrolling on its own. */
-type Mob = 'tab' | 'half';
-const MOB_KEY = 'split-mobile';
-
+   the one the sidebar, the top search and Tanya open pages in. On a tablet or phone only the active panel
+   shows, with tabs above to switch; both stay mounted so each keeps its scroll position. */
 function Pane({
-  side, active, label, onActive, bar, mob, children,
+  side, active, label, onActive, bar, children,
 }: {
-  side: Side; active: boolean; label: string; onActive: () => void; bar: ReactNode; mob: Mob; children: ReactNode;
+  side: Side; active: boolean; label: string; onActive: () => void; bar: ReactNode; children: ReactNode;
 }) {
   const box = useRef<HTMLElement>(null);
   const toTop = useCallback(() => {
@@ -54,17 +50,10 @@ function Pane({
       className={cx(
         'h-[calc(100vh_-_104px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))] min-w-0 scroll-mt-[60px] overflow-auto',
         side === 'L' && 'border-r border-line max-tablet:border-r-0',
-        /* phone/tablet: both panels share one cell; the hidden one keeps its scroll position (visibility, not display) */
-        mob === 'tab' &&
-          cx(
-            'max-tablet:col-start-1 max-tablet:row-start-2 max-tablet:h-[calc(100dvh_-_104px_-_88px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))]',
-            !active && 'max-tablet:invisible max-tablet:pointer-events-none',
-          ),
-        mob === 'half' &&
-          cx(
-            'max-tablet:h-[calc((100dvh_-_104px_-_36px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))/2)]',
-            side === 'L' && 'max-tablet:border-b-2 max-tablet:border-b-line',
-          ),
+        /* phone/tablet: both panels share one cell under the tabs; the hidden one keeps its scroll position
+           (visibility, not display) */
+        'max-tablet:col-start-1 max-tablet:row-start-2 max-tablet:h-[calc(100dvh_-_104px_-_52px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))]',
+        !active && 'max-tablet:invisible max-tablet:pointer-events-none',
       )}
     >
       <div
@@ -112,10 +101,6 @@ export default function Codex() {
   const [openCols, setOpenCols] = useState<Set<string>>(new Set());
   const [jumpTick, setJumpTick] = useState({ L: 0, R: 0 });
   const [active, setActive] = useState<Side>('L');
-  const [mob, setMob] = useState<Mob>('tab');
-  useEffect(() => {
-    if (store.get(MOB_KEY) === 'half') setMob('half');
-  }, []);
   const activeRef = useRef<Side>('L');
   /* a heading to scroll to once a chapter opens, one per panel */
   const pendL = useRef<string | null>(null);
@@ -613,52 +598,31 @@ export default function Codex() {
         />
         {split ? (
           <main className="grid min-w-0 grid-cols-2 pr-[env(safe-area-inset-right,0px)] pb-[calc(44px_+_env(safe-area-inset-bottom,0px))] max-tablet:grid-cols-1">
-            {/* TEMP (preview): pick the phone layout to compare; tabs show only in the 'tab' layout */}
-            <div className="col-span-2 hidden flex-col border-b border-line bg-bg max-tablet:col-span-1 max-tablet:flex">
-              <div className="flex h-9 items-center gap-2 px-3 text-[12px] text-mute">
-                <span>Coba tampilan HP:</span>
-                {(['tab', 'half'] as const).map((m) => (
+            {/* phone/tablet: tabs to switch between the two panels */}
+            <div className="col-span-2 hidden border-b border-line bg-bg max-tablet:col-span-1 max-tablet:block">
+              <div className="grid h-[52px] grid-cols-2 gap-1.5 p-1.5" role="tablist">
+                {(['L', 'R'] as const).map((s) => (
                   <button
-                    key={m}
+                    key={s}
                     type="button"
-                    onClick={() => {
-                      store.set(MOB_KEY, m);
-                      setMob(m);
-                    }}
+                    role="tab"
+                    aria-selected={act === s}
+                    onClick={() => pick(s)}
                     className={cx(
-                      'h-7 cursor-pointer rounded-full border px-3 font-semibold',
-                      mob === m ? 'border-brand bg-brand-bg text-brand' : 'border-line text-ink',
+                      'min-w-0 cursor-pointer rounded-[9px] border-2 px-2 text-left text-[13px] leading-tight',
+                      act === s ? 'border-brand bg-brand-bg text-ink' : 'border-line bg-bg text-mute',
                     )}
                   >
-                    {m === 'tab' ? 'Tab' : 'Atas-bawah 50/50'}
+                    <b className="block text-[10px] tracking-wide uppercase">{s === 'L' ? t.paneL : t.paneR}</b>
+                    <span className="block truncate font-semibold">{tabTitle(s === 'L' ? routeL : routeR)}</span>
                   </button>
                 ))}
               </div>
-              {mob === 'tab' && (
-                <div className="grid h-[52px] grid-cols-2 gap-1 px-2 pb-2" role="tablist">
-                  {(['L', 'R'] as const).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      role="tab"
-                      aria-selected={act === s}
-                      onClick={() => pick(s)}
-                      className={cx(
-                        'min-w-0 cursor-pointer rounded-[9px] border-2 px-2 text-left text-[13px] leading-tight',
-                        act === s ? 'border-brand bg-brand-bg text-ink' : 'border-line bg-bg text-mute',
-                      )}
-                    >
-                      <b className="block text-[10px] tracking-wide uppercase">{s === 'L' ? t.paneL : t.paneR}</b>
-                      <span className="block truncate font-semibold">{tabTitle(s === 'L' ? routeL : routeR)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-            <Pane side="L" active={act === 'L'} label={t.paneL} onActive={() => pick('L')} bar={paneBar('L', menuValue(routeL))} mob={mob}>
+            <Pane side="L" active={act === 'L'} label={t.paneL} onActive={() => pick('L')} bar={paneBar('L', menuValue(routeL))}>
               {view(routeL, pendL, jumpTick.L, 'L')}
             </Pane>
-            <Pane side="R" active={act === 'R'} label={t.paneR} onActive={() => pick('R')} bar={paneBar('R', menuValue(routeR))} mob={mob}>
+            <Pane side="R" active={act === 'R'} label={t.paneR} onActive={() => pick('R')} bar={paneBar('R', menuValue(routeR))}>
               {view(routeR, pendR, jumpTick.R, 'R')}
             </Pane>
           </main>
