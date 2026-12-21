@@ -79,6 +79,11 @@ function highlight(code: HTMLElement) {
   return m?.[1];
 }
 
+/* A line of inline markdown (a slide title with `code`, say) as safe HTML */
+export function renderInline(md: string): string {
+  return DOMPurify.sanitize(marked.parseInline(md, { gfm: true, async: false }) as string);
+}
+
 /* One source file for the project viewer: highlighted HTML (escaped plain text if the language is unknown). */
 export function highlightCode(code: string, lang: string): string {
   if (lang && hljs.getLanguage(lang)) {

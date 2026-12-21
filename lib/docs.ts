@@ -4,7 +4,8 @@ import { T, type Lang } from './i18n.ts';
 import { dropGuide } from './guide.ts';
 
 /* file_gin / file_en_gin: the same chapter with Gin instead of Fiber, for pages with web code */
-export type ManifestPage = { id: string; title: string; file: string; file_en?: string; file_gin?: string; file_en_gin?: string };
+/* `slides`: shown one slide per `## ` heading (lib/slides.ts, components/SlideDeck.tsx) instead of one long page */
+export type ManifestPage = { id: string; title: string; file: string; file_en?: string; file_gin?: string; file_en_gin?: string; slides?: boolean };
 
 /* The web framework the examples use. Chapters without web code have one version for both. */
 export type Fw = 'fiber' | 'gin';

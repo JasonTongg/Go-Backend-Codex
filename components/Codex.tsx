@@ -40,7 +40,7 @@ function Pane({
     /* stacked panels scroll with the window: bring this panel's top back into view if it went above */
     if (el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().top < 0) el.scrollIntoView();
   }, []);
-  const ctx = useMemo(() => ({ split: true, toTop, side }), [toTop, side]);
+  const ctx = useMemo(() => ({ split: true, toTop, side, active }), [toTop, side, active]);
   return (
     <section
       ref={box}
@@ -654,8 +654,8 @@ export default function Codex() {
           <main
             className={cx(
               'pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pl-[max(5vw,16px)]',
-              /* an example project fills the screen (components/ProjectView.tsx), so keep the padding small */
-              find(routeL).c?.kind === 'project'
+              /* an example project and a slide chapter fill the screen (ProjectView, SlideDeck): small padding */
+              find(routeL).c?.kind === 'project' || find(routeL).p?.slides
                 ? 'pt-4 pb-[calc(16px_+_44px_+_env(safe-area-inset-bottom,0px))] max-phone:pr-[max(8px,env(safe-area-inset-right,0px))] max-phone:pl-2'
                 : 'pt-8 pb-[calc(40px_+_44px_+_env(safe-area-inset-bottom,0px))]',
             )}

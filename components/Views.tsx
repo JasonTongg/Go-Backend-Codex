@@ -9,12 +9,14 @@ import { mountGuide } from '@/lib/guide';
 import SearchBox from './SearchBox';
 import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark, RotateCw, X } from 'lucide-react';
 import { cx } from './cx';
+import { SlideDeck } from './SlideDeck';
 
 const num = (n: number) => String(n).padStart(2, '0');
 
 /* Where a view is shown: the whole window, or one panel of the split view. A panel scrolls on its own,
    so "go to the top" scrolls that panel, and a chapter drops its side table of contents to save room. */
-export type PaneInfo = { split: boolean; toTop: () => void; side: 'L' | 'R' };
+/* `active`: the panel that has focus in split view (keys such as a slide deck's ← → act there only) */
+export type PaneInfo = { split: boolean; toTop: () => void; side: 'L' | 'R'; active?: boolean };
 /* Effects must return nothing or a cleanup function: React calls whatever comes back when the component
    unmounts. Inside the claude.ai artifact frame window.scrollTo is wrapped and returns a value, so an
    effect written as `() => toTop()` crashed with "h is not a function" on leaving the page. Keep effect
@@ -188,7 +190,7 @@ export function DocPage({
   lang: Lang; fw: Fw; pg: Page; pages: Page[]; pendingH: RefObject<string | null>; jumpTick: number;
 }) {
   const t = T[lang];
-  const { split, toTop, side } = useContext(PaneCtx);
+  const { split, toTop, side, active = true } = useContext(PaneCtx);
   const col = pg.col,
     list = pages.filter((x) => x.col === col),
     i = list.indexOf(pg),
@@ -213,7 +215,8 @@ export function DocPage({
   }, [pg, lang, fw, attempt]);
   const cur = src?.pg === pg ? src : null;
   const md = cur?.md ?? null;
-  const doc = useMemo(() => (md == null ? null : renderDoc(md, t.copy)), [md, t.copy]);
+  /* a slide chapter renders one slide at a time itself (SlideDeck), not the whole page here */
+  const doc = useMemo(() => (md == null || pg.slides ? null : renderDoc(md, t.copy)), [md, t.copy, pg.slides]);
   const body = useRef<HTMLDivElement>(null);
   /* A cheat sheet card opened large: its title, code and explanation, copied from the rendered card */
   const [zoom, setZoom] = useState<{ head: string; code: string; tip: string } | null>(null);
@@ -330,6 +333,25 @@ export function DocPage({
       behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
     });
   };
+
+  /* a chapter marked "slides" in the manifest: one ## section at a time (components/SlideDeck.tsx) */
+  if (pg.slides)
+    return (
+      <SlideDeck
+        lang={lang}
+        fw={fw}
+        pg={pg}
+        list={list}
+        md={md}
+        fallback={!!cur?.fallback}
+        failed={failed === pg}
+        onRetry={() => setAttempt((n) => n + 1)}
+        pendingH={pendingH}
+        jumpTick={jumpTick}
+        split={split}
+        active={active}
+      />
+    );
 
   return (
     <div className={split ? DOC_PANE : DOC} style={col.style}>
