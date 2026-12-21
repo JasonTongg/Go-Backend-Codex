@@ -213,6 +213,7 @@ This collection takes us from the first server to a production-ready API. The or
 | [Project Structure](#gin--struktur-proyek) | handler, service, repository |
 | [Full Template](#gin--template) | a complete REST API you can run |
 | [Cheat Sheet](#gin--cheat-sheet) | a summary of every chapter |
+| [From Zero to a Proper API](#gin--dari-nol) | slides: from the simplest API to PostgreSQL, Redis, Viper, and Wire |
 
 Topics that already have their own collection are not repeated at length here:
 

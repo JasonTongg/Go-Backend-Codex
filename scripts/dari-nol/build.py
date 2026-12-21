@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Builds the Gin "Dari Nol sampai API Proper" slides from templates plus the tested code.
+
+    python3 scripts/dari-nol/build.py
+
+Templates: scripts/dari-nol/slides.id.md and slides.en.md. A line that is only a directive is replaced:
+
+    @@code step03/main.go@@            the whole file, as a fenced block
+    @@code step03/main.go 1-31@@       only lines 1..31
+    @@diff step01/main.go step02/main.go@@          unified diff between two files
+    @@diff step05/main.go step06/x.go n=3@@         with 3 lines of context (default 2)
+
+Paths are relative to examples/gin-dari-nol (the code every step was run and tested with).
+The English page gets the same code with its comments translated through comments.en.json; a comment
+without a translation stops the build, so the two pages can't drift apart.
+"""
+import difflib
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SRC = os.path.join(ROOT, 'examples', 'gin-dari-nol')
+sys.path.insert(0, HERE)
+from codecomments import split_comment  # noqa: E402
+
+EN = json.load(open(os.path.join(HERE, 'comments.en.json'), encoding='utf-8'))
+KEEP = ('go:', '+build', 'Code generated', 'Injectors from')
+used = set()
+
+
+def lang_of(path):
+    if path.endswith('.go'):
+        return 'go'
+    if path.endswith('.yaml'):
+        return 'yaml'
+    return 'text'
+
+
+def translate(line, lang):
+    if lang == 'text':
+        return line
+    code, com = split_comment(line, lang)
+    if not com:
+        return line
+    mark = '//' if lang == 'go' else '#'
+    text = com[len(mark):].strip()
+    if text.startswith(KEEP):
+        return line
+    if text not in EN:
+        sys.exit(f'no English for comment: {text!r}')
+    used.add(text)
+    return code + mark + ' ' + EN[text]
+
+
+def read(path, en):
+    full = os.path.join(SRC, path)
+    if not os.path.exists(full):
+        sys.exit(f'missing file: {path}')
+    lines = open(full, encoding='utf-8').read().rstrip('\n').split('\n')
+    if en:
+        lines = [translate(x, lang_of(path)) for x in lines]
+    return lines
+
+
+def code_block(args, en):
+    path = args[0]
+    lines = read(path, en)
+    if len(args) > 1:
+        a, b = map(int, args[1].split('-'))
+        if not (1 <= a <= b <= len(lines)):
+            sys.exit(f'bad range {args[1]} for {path} ({len(lines)} lines)')
+        lines = lines[a - 1:b]
+    return ['```' + lang_of(path)] + lines + ['```']
+
+
+def diff_block(args, en):
+    old, new = args[0], args[1]
+    n = 2
+    for extra in args[2:]:
+        if extra.startswith('n='):
+            n = int(extra[2:])
+    a, b = read(old, en), read(new, en)
+    out, hunks = [], 0
+    for line in difflib.unified_diff(a, b, n=n, lineterm=''):
+        if line.startswith('---') or line.startswith('+++'):
+            continue
+        if line.startswith('@@'):
+            hunks += 1
+            if hunks > 1:
+                out.append('@@ ... @@')
+            continue
+        out.append(line)
+    if not out:
+        sys.exit(f'no difference between {old} and {new}')
+    return ['```diff'] + out + ['```']
+
+
+def build(lang):
+    src = os.path.join(HERE, f'slides.{lang}.md')
+    out = []
+    for line in open(src, encoding='utf-8').read().split('\n'):
+        m = re.fullmatch(r'@@(code|diff) (.+?)@@', line.strip())
+        if not m:
+            out.append(line)
+            continue
+        args = m.group(2).split()
+        fn = code_block if m.group(1) == 'code' else diff_block
+        out.extend(fn(args, lang == 'en'))
+    dest = os.path.join(ROOT, 'public', 'content', *(['en'] if lang == 'en' else []), 'gin', '14-dari-nol.md')
+    text = '\n'.join(out).rstrip('\n') + '\n'
+    open(dest, 'w', encoding='utf-8').write(text)
+    slides = sum(1 for x in text.split('\n') if x.startswith('## '))
+    print(f'{os.path.relpath(dest, ROOT)}: {slides + 1} slides')
+
+
+build('id')
+build('en')
+unused = set(EN) - used
+if unused:
+    print('unused translations (fine if the code moved on):', *sorted(unused), sep='\n  ')
