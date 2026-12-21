@@ -38,14 +38,47 @@ func main() {
 
 After `c.Next()` we can read the outcome: `c.Writer.Status()` (the status that was sent), `c.Writer.Size()` (number of body bytes), and `c.Errors` (see the [Error Handling chapter](#gin--error-handling)).
 
-**Watch out: headers cannot be added after `c.Next()`.** Once the handler has written the body, the headers are already sent. Calling `c.Header(...)` afterwards has no effect:
+### Pitfall: a header set after `c.Next()`
+
+Because there is code "after the handler", it is tempting to send the measured time to the client as a header:
+
+```go
+start := time.Now()
+c.Next()
+c.Header("X-Response-Time", time.Since(start).String()) // never reaches the client
+```
+
+This compiles and raises no error, but the header is **not sent**. The reason is the order of an HTTP response: the status and headers always go out first, then the body. Once the body has started, the headers can no longer change.
+
+Gin has a single rule: **the status and headers are sent when the body is first written. If nothing has written a body by the time the chain ends, Gin sends them at the end.**
+
+| What the handler calls | Writes a body? | When the status and headers are sent |
+| --- | --- | --- |
+| `c.String(...)`, `c.JSON(...)` | yes | right then, just before the body |
+| `c.Status(...)`, `c.Header(...)` | no | not yet, only recorded |
+| (the middleware and handler chain ends) | | if not sent yet, sent now |
+
+So the outcome depends on the handler, not on `c.Next()`:
+
+**The handler uses `c.String(200, "a")`:**
+
+1. The middleware calls `c.Next()`.
+2. The handler writes the body. Gin sends the status and headers **at that moment**, then the body.
+3. Back in the middleware, `c.Header("X-Late", "1")` is called. The headers already went out in step 2, so `X-Late` is **missing** from the response.
+
+**The handler only uses `c.Status(200)`:**
+
+1. The middleware calls `c.Next()`.
+2. The handler only records the status. Nothing is sent yet.
+3. Back in the middleware, `c.Header("X-Late", "1")` is still recorded in time.
+4. The chain ends. Gin sends the status and headers now, so `X-Late` is **present** in the response.
 
 | Handler | `X-Late` set after `c.Next()` |
 | --- | --- |
 | `c.String(200, "a")` | missing from the response |
-| `c.Status(200)` | present (the header is only sent at the very end) |
+| `c.Status(200)` | present |
 
-So a header that depends on the handler's result cannot be set from a middleware. Set the headers you already know **before** `c.Next()`.
+Almost every handler writes a body (`c.JSON`, `c.String`), so in practice treat it as **headers cannot be added after `c.Next()`**. Set the headers you already know **before** `c.Next()` (for example `X-Request-Id` in the [Request ID](#gin--middleware) section). Values only known once the handler is done, such as the processing time, status, or body size, belong in the log, like the `Timing` example above.
 
 ## Order: global, group, route
 
@@ -177,53 +210,117 @@ func RequestID() gin.HandlerFunc {
 
 Accepting an ID from the client means its content is not trusted. If that ID ends up in the log, limit its length and characters here.
 
-## A hand-written CORS
+## CORS with gin-contrib/cors
 
-**What it is for:** letting a frontend on another domain (for example `https://app.example.com`) call this API from the browser. Without CORS headers, the browser blocks the response even though the server answered.
+**What it is for:** letting a frontend on another domain call this API from the browser. For example, a React frontend on `http://localhost:3000` or `https://app.example.com` calling a Gin API on `https://api.example.com`. Without CORS headers, the browser blocks the response even though the server answered.
 
-For a normal request, adding `Access-Control-Allow-Origin` is enough. For a "non-simple" request (method `PUT`/`DELETE`, an `Authorization` header, or a JSON body), the browser first sends a **preflight**: an `OPTIONS` request with an `Access-Control-Request-Method` header. The server must answer that preflight without running the handler.
+### How CORS works, briefly
 
-```go
-func CORS(origins ...string) gin.HandlerFunc {
-	allowed := make(map[string]bool, len(origins))
-	for _, o := range origins {
-		allowed[o] = true
-	}
-	return func(c *gin.Context) {
-		origin := c.GetHeader("Origin")
-		if origin == "" || !allowed[origin] {
-			c.Next() // not from a browser, or origin not allowed
-			return
-		}
-		h := c.Writer.Header()
-		h.Set("Access-Control-Allow-Origin", origin)
-		h.Add("Vary", "Origin")
+The browser only lets JavaScript read responses from the **same origin**. An origin is the protocol, domain, and port together. So `http://localhost:3000` and `http://localhost:8080` are different origins because the ports differ.
 
-		isPreflight := c.Request.Method == http.MethodOptions &&
-			c.GetHeader("Access-Control-Request-Method") != ""
-		if isPreflight {
-			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
-			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-			h.Set("Access-Control-Max-Age", "600")
-			c.AbortWithStatus(http.StatusNoContent)
-			return
-		}
-		c.Next()
-	}
-}
+When a frontend calls another origin, the browser adds an `Origin` header (for example `Origin: https://app.example.com`). The server must answer with the permission header `Access-Control-Allow-Origin`. If that permission is missing, the browser hides the response from JavaScript.
+
+For requests that are "not simple" (`PUT`/`PATCH`/`DELETE`, an `Authorization` header, or a JSON body), the browser first sends a **preflight**: an `OPTIONS` request that asks for permission. The real request is only sent if the preflight is allowed.
+
+| Step | What the browser sends | Server reply |
+| --- | --- | --- |
+| 1. Preflight | `OPTIONS /api/items`<br>`Origin: https://app.example.com`<br>`Access-Control-Request-Method: POST`<br>`Access-Control-Request-Headers: authorization, content-type` | `204` + `Access-Control-Allow-Origin`, `Allow-Methods`, `Allow-Headers` |
+| 2. Real request | `POST /api/items` + token + JSON body | `201` + `Access-Control-Allow-Origin` |
+
+CORS only applies in the browser. curl, Postman, mobile apps, and other servers do not know about CORS. That is why CORS is **not** API security: for that, still use login (JWT) and rate limiting.
+
+### Install the library
+
+There is no need to write a CORS middleware yourself. Use `github.com/gin-contrib/cors`, the official library from the gin-contrib organization:
+
+```bash
+go get github.com/gin-contrib/cors
 ```
 
-(Add `"net/http"` to the imports.) The allowed origins are written out explicitly. Do not reflect any `Origin` back into `Allow-Origin` if the API uses cookies or credentials.
+The example below was tested with gin-contrib/cors **v1.7.9** and Gin v1.12.0. Versions v1.7.10 and later require Go 1.26.10 or newer. If your Go is older, use `go get github.com/gin-contrib/cors@v1.7.9`.
 
-Results with `CORS("https://app.example.com")` on a router that only has `GET /items`:
+```go
+import (
+	"time"
 
-| Request | Status | Response headers |
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+)
+
+router := gin.New()
+router.Use(cors.New(cors.Config{
+	AllowOrigins:     []string{"https://app.example.com", "http://localhost:3000"},
+	AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+	AllowHeaders:     []string{"Authorization", "Content-Type"},
+	ExposeHeaders:    []string{"X-Request-ID"},
+	AllowCredentials: true,
+	MaxAge:           10 * time.Minute,
+}))
+
+api := router.Group("/api", AuthMiddleware()) // login goes AFTER CORS
+api.GET("/items", listItems)
+api.POST("/items", createItem)
+```
+
+What each field means and the header it produces:
+
+| Field | Value in the example | Response header | What it tells the browser |
+| --- | --- | --- | --- |
+| `AllowOrigins` | `https://app.example.com`, `http://localhost:3000` | `Access-Control-Allow-Origin` | which websites may read the response |
+| `AllowMethods` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `Access-Control-Allow-Methods` | which methods may be used (answered in the preflight) |
+| `AllowHeaders` | `Authorization`, `Content-Type` | `Access-Control-Allow-Headers` | which headers the frontend may send, such as a token |
+| `ExposeHeaders` | `X-Request-ID` | `Access-Control-Expose-Headers` | which response headers JavaScript may **read**. Without it, JavaScript can only read basic headers such as `Content-Type` |
+| `AllowCredentials` | `true` | `Access-Control-Allow-Credentials: true` | cookies or login may be sent along |
+| `MaxAge` | `10 * time.Minute` | `Access-Control-Max-Age: 600` | the preflight result is kept for 600 seconds, so the browser does not ask again on every request |
+
+The library also adds `Vary: Origin` automatically. That header tells caches (a CDN or proxy) that the response differs by `Origin`, so a response for one origin is not served to another.
+
+### Test results
+
+The router above, with an `AuthMiddleware` that rejects requests without an `Authorization` header:
+
+| Request | Status | CORS headers in the response |
 | --- | --- | --- |
-| `GET /items`, `Origin: https://app.example.com` | 200 | `Access-Control-Allow-Origin: https://app.example.com`, `Vary: Origin` |
-| `GET /items`, `Origin: https://evil.com` | 200 | no CORS headers (the browser will block it) |
-| `OPTIONS /items` + `Access-Control-Request-Method: POST` | 204 | `Allow-Origin`, `Allow-Methods`, `Allow-Headers`, `Max-Age: 600` |
+| `GET /api/items`, `Origin: https://app.example.com`, with token | 200 | `Allow-Origin: https://app.example.com`, `Allow-Credentials: true`, `Expose-Headers: X-Request-Id`, `Vary: Origin` |
+| `GET /api/items`, `Origin: https://evil.com`, with token | 403 | none, empty body |
+| `GET /api/items` without `Origin` (curl, Postman), with token | 200 | none (not needed) |
+| `OPTIONS /api/items`, `Origin: https://app.example.com`, `Access-Control-Request-Method: POST` | 204 | `Allow-Origin`, `Allow-Methods: GET,POST,PUT,PATCH,DELETE`, `Allow-Headers: Authorization,Content-Type`, `Allow-Credentials: true`, `Max-Age: 600` |
+| `OPTIONS /api/items`, `Origin: https://evil.com`, `Access-Control-Request-Method: POST` | 403 | none |
+| `GET /api/items`, `Origin: https://app.example.com`, **without** token | 401 | `Allow-Origin` is still there |
 
-The preflight succeeds even though there is no `OPTIONS /items` route at all. The reason is that global middleware also runs for requests that have no route (see the order section above), and CORS answers it first. That is why CORS must be installed **globally** (`router.Use`), not on a group: a preflight carries no `Authorization`, so it has to be answered before the login middleware.
+What to notice in that table:
+
+- **An origin that is not on the list gets 403 right away**, and the handler does not run. Requests from curl or Postman carry no `Origin`, so they work as usual.
+- **The preflight gets 204 even though we never wrote an `OPTIONS /api/items` route.** Global middleware also runs for requests that have no route (see the order section above), and CORS answers first.
+- **The 401 response still carries the CORS header.** So the frontend's JavaScript can read the 401 error and, for example, send the user to the login page. Without the header, the frontend only sees "CORS error" and cannot tell why.
+
+### It must be global, before login
+
+Results for an `OPTIONS /api/items` preflight from an allowed origin, with `cors.New` in different places:
+
+| Where `cors.New(...)` is | Preflight status |
+| --- | --- |
+| `router.Use(...)` (global), before the login group | 204 |
+| inside the `/api` group (`router.Group("/api", cors.New(...))`) | 404 |
+
+If CORS is on a group, the preflight ends in 404. The reason is that group middleware only runs when a route matches, and there is no `OPTIONS /api/items` route. On top of that, a preflight carries no `Authorization` header. If the login middleware runs first, the preflight is rejected with 401. So install CORS with `router.Use` and put it before the login middleware.
+
+### Common mistakes
+
+1. **`cors.Default()` is only for learning.** It allows **every** origin (`Access-Control-Allow-Origin: *`). In production, list the origins one by one.
+2. **`AllowAllOrigins: true` (or `AllowOrigins: []string{"*"}`) together with `AllowCredentials: true` is not rejected by the library**, but the browser rejects it. The test produced `Allow-Origin: *` together with `Allow-Credentials: true`, and the browser refuses the response to a request that carries cookies or login when `Allow-Origin` is `*`. If you need credentials, name the origins.
+3. **`cors.New(cors.Config{})` with no origin at all panics** when the server starts, with the message `conflict settings: all origins disabled`. Fill in at least `AllowOrigins`.
+4. **Take the origin list from config**, for example through [Viper](#viper--pengantar), so development (`http://localhost:3000`) and production (`https://app.example.com`) can differ without changing code:
+
+```go
+router.Use(cors.New(cors.Config{
+	AllowOrigins: cfg.CORS.Origins, // from config.yaml or an environment variable
+	AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+	AllowHeaders: []string{"Authorization", "Content-Type"},
+}))
+```
+
+If the origin rules are more complex, for example every subdomain `*.example.com` or a list stored in a database, use the `AllowOriginFunc` field. It holds a `func(origin string) bool` that decides which origins are allowed.
 
 ## Your own logger
 
@@ -303,7 +400,11 @@ router.Use(
 	gin.Recovery(),      // outermost: catches panics from everything inside
 	RequestID(),         // ID ready before the log line is written
 	Logger(log),
-	CORS("https://app.example.com"),
+	cors.New(cors.Config{ // CORS before login, see the CORS section above
+		AllowOrigins: []string{"https://app.example.com"},
+		AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+		AllowHeaders: []string{"Authorization", "Content-Type"},
+	}),
 )
 
 api := router.Group("/api")

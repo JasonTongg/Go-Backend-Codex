@@ -38,14 +38,47 @@ func main() {
 
 Setelah `c.Next()` kita bisa membaca hasilnya: `c.Writer.Status()` (status yang dikirim), `c.Writer.Size()` (jumlah byte body), dan `c.Errors` (lihat [bab Error Handling](#gin--error-handling)).
 
-**Hati-hati: header tidak bisa ditambah sesudah `c.Next()`.** Begitu handler menulis body, header sudah terkirim. Memanggil `c.Header(...)` sesudahnya tidak berpengaruh:
+### Jebakan: header yang dipasang sesudah `c.Next()`
+
+Karena ada kode "sesudah handler", wajar kalau terpikir untuk mengirim hasil ukur waktu ke client sebagai header:
+
+```go
+start := time.Now()
+c.Next()
+c.Header("X-Response-Time", time.Since(start).String()) // tidak sampai ke client
+```
+
+Kode ini lolos compile dan tidak error, tetapi header-nya **tidak ikut terkirim**. Alasannya ada pada urutan response HTTP: status dan header selalu dikirim lebih dulu, baru body. Begitu body mulai dikirim, header tidak bisa diubah lagi.
+
+Aturan Gin hanya satu: **status dan header dikirim saat body pertama kali ditulis. Kalau sampai rantai selesai tidak ada body yang ditulis, Gin mengirimnya di akhir.**
+
+| Yang dipanggil handler | Menulis body? | Kapan status dan header dikirim |
+| --- | --- | --- |
+| `c.String(...)`, `c.JSON(...)` | ya | saat itu juga, tepat sebelum body |
+| `c.Status(...)`, `c.Header(...)` | tidak | belum dikirim, hanya dicatat |
+| (rantai middleware dan handler selesai) | | kalau belum terkirim, dikirim sekarang |
+
+Jadi hasilnya bergantung pada handler, bukan pada `c.Next()`:
+
+**Handler memakai `c.String(200, "a")`:**
+
+1. Middleware memanggil `c.Next()`.
+2. Handler menulis body. Gin mengirim status dan header **saat itu**, lalu body.
+3. Kembali ke middleware, `c.Header("X-Late", "1")` dipanggil. Header sudah terkirim di langkah 2, jadi `X-Late` **tidak ada** di response.
+
+**Handler hanya memakai `c.Status(200)`:**
+
+1. Middleware memanggil `c.Next()`.
+2. Handler hanya mencatat status. Belum ada yang dikirim.
+3. Kembali ke middleware, `c.Header("X-Late", "1")` masih sempat dicatat.
+4. Rantai selesai. Gin mengirim status dan header sekarang, jadi `X-Late` **ada** di response.
 
 | Handler | Hasil `X-Late` yang dipasang sesudah `c.Next()` |
 | --- | --- |
 | `c.String(200, "a")` | tidak ada di response |
-| `c.Status(200)` | ada (header baru dikirim di akhir) |
+| `c.Status(200)` | ada |
 
-Jadi header yang bergantung pada hasil handler tidak bisa dipasang dari middleware. Pasang header yang sudah diketahui **sebelum** `c.Next()`.
+Hampir semua handler menulis body (`c.JSON`, `c.String`), jadi di praktiknya anggap saja **header tidak bisa ditambah sesudah `c.Next()`**. Pasang header yang sudah diketahui **sebelum** `c.Next()` (contohnya `X-Request-Id` di bagian [Request ID](#gin--middleware)). Nilai yang baru diketahui setelah handler selesai, seperti waktu proses, status, atau ukuran body, cukup dicatat ke log seperti contoh `Timing` di atas.
 
 ## Urutan: global, group, route
 
@@ -177,53 +210,117 @@ func RequestID() gin.HandlerFunc {
 
 Menerima ID dari client berarti isinya tidak dipercaya. Kalau ID itu masuk ke log, batasi panjang dan karakternya di sini.
 
-## CORS buatan sendiri
+## CORS dengan gin-contrib/cors
 
-**Kegunaan:** mengizinkan frontend di domain lain (misalnya `https://app.example.com`) memanggil API ini dari browser. Tanpa header CORS, browser memblokir response walau server sudah menjawab.
+**Kegunaan:** mengizinkan frontend di domain lain memanggil API ini dari browser. Contohnya frontend React di `http://localhost:3000` atau `https://app.example.com` yang memanggil API Gin di `https://api.example.com`. Tanpa header CORS, browser memblokir response walau server sudah menjawab.
 
-Untuk request biasa, cukup tambahkan `Access-Control-Allow-Origin`. Untuk request yang "tidak sederhana" (method `PUT`/`DELETE`, header `Authorization`, atau body JSON), browser lebih dulu mengirim **preflight**: request `OPTIONS` dengan header `Access-Control-Request-Method`. Server harus menjawab preflight itu tanpa menjalankan handler.
+### Cara kerja CORS secara singkat
 
-```go
-func CORS(origins ...string) gin.HandlerFunc {
-	allowed := make(map[string]bool, len(origins))
-	for _, o := range origins {
-		allowed[o] = true
-	}
-	return func(c *gin.Context) {
-		origin := c.GetHeader("Origin")
-		if origin == "" || !allowed[origin] {
-			c.Next() // bukan dari browser, atau origin tidak diizinkan
-			return
-		}
-		h := c.Writer.Header()
-		h.Set("Access-Control-Allow-Origin", origin)
-		h.Add("Vary", "Origin")
+Browser hanya mengizinkan JavaScript membaca response dari **origin yang sama**. Origin adalah gabungan protokol, domain, dan port. Jadi `http://localhost:3000` dan `http://localhost:8080` dianggap berbeda karena port-nya beda.
 
-		isPreflight := c.Request.Method == http.MethodOptions &&
-			c.GetHeader("Access-Control-Request-Method") != ""
-		if isPreflight {
-			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
-			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-			h.Set("Access-Control-Max-Age", "600")
-			c.AbortWithStatus(http.StatusNoContent)
-			return
-		}
-		c.Next()
-	}
-}
+Saat frontend memanggil origin lain, browser menyertakan header `Origin` (misalnya `Origin: https://app.example.com`). Server harus membalas dengan header izin `Access-Control-Allow-Origin`. Kalau izin itu tidak ada, browser menyembunyikan response dari JavaScript.
+
+Untuk request yang "tidak sederhana" (method `PUT`/`PATCH`/`DELETE`, header `Authorization`, atau body JSON), browser lebih dulu mengirim **preflight**: request `OPTIONS` yang bertanya izin. Request asli baru dikirim kalau preflight diizinkan.
+
+| Urutan | Yang dikirim browser | Balasan server |
+| --- | --- | --- |
+| 1. Preflight | `OPTIONS /api/items`<br>`Origin: https://app.example.com`<br>`Access-Control-Request-Method: POST`<br>`Access-Control-Request-Headers: authorization, content-type` | `204` + `Access-Control-Allow-Origin`, `Allow-Methods`, `Allow-Headers` |
+| 2. Request asli | `POST /api/items` + token + body JSON | `201` + `Access-Control-Allow-Origin` |
+
+CORS hanya berlaku di browser. curl, Postman, aplikasi mobile, dan server lain tidak mengenal CORS. Karena itu CORS **bukan** pengaman API: untuk itu tetap pakai login (JWT) dan rate limit.
+
+### Pasang library-nya
+
+Tidak perlu menulis middleware CORS sendiri. Pakai `github.com/gin-contrib/cors`, library resmi dari organisasi gin-contrib:
+
+```bash
+go get github.com/gin-contrib/cors
 ```
 
-(Tambahkan `"net/http"` ke import.) Daftar origin yang diizinkan ditulis eksplisit. Jangan memantulkan `Origin` apa saja ke `Allow-Origin` kalau API memakai cookie atau credentials.
+Contoh di bawah dites dengan gin-contrib/cors **v1.7.9** dan Gin v1.12.0. Versi v1.7.10 ke atas meminta Go 1.26.10 atau lebih baru. Kalau Go-mu lebih lama, pakai `go get github.com/gin-contrib/cors@v1.7.9`.
 
-Hasil percobaan dengan `CORS("https://app.example.com")` di router yang hanya punya `GET /items`:
+```go
+import (
+	"time"
 
-| Request | Status | Header response |
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+)
+
+router := gin.New()
+router.Use(cors.New(cors.Config{
+	AllowOrigins:     []string{"https://app.example.com", "http://localhost:3000"},
+	AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+	AllowHeaders:     []string{"Authorization", "Content-Type"},
+	ExposeHeaders:    []string{"X-Request-ID"},
+	AllowCredentials: true,
+	MaxAge:           10 * time.Minute,
+}))
+
+api := router.Group("/api", AuthMiddleware()) // login dipasang SESUDAH CORS
+api.GET("/items", listItems)
+api.POST("/items", createItem)
+```
+
+Arti setiap field dan header yang dihasilkannya:
+
+| Field | Isi di contoh | Header response | Artinya untuk browser |
+| --- | --- | --- | --- |
+| `AllowOrigins` | `https://app.example.com`, `http://localhost:3000` | `Access-Control-Allow-Origin` | website mana yang boleh membaca response |
+| `AllowMethods` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `Access-Control-Allow-Methods` | method yang boleh dipakai (dijawab saat preflight) |
+| `AllowHeaders` | `Authorization`, `Content-Type` | `Access-Control-Allow-Headers` | header yang boleh dikirim frontend, misalnya token |
+| `ExposeHeaders` | `X-Request-ID` | `Access-Control-Expose-Headers` | header response yang boleh **dibaca** JavaScript. Tanpa ini, JavaScript hanya bisa membaca header dasar seperti `Content-Type` |
+| `AllowCredentials` | `true` | `Access-Control-Allow-Credentials: true` | cookie atau login boleh ikut terkirim |
+| `MaxAge` | `10 * time.Minute` | `Access-Control-Max-Age: 600` | hasil preflight disimpan 600 detik, jadi browser tidak bertanya ulang setiap request |
+
+Library ini juga otomatis menambahkan `Vary: Origin`. Header itu memberi tahu cache (CDN atau proxy) bahwa isi response berbeda tergantung `Origin`, jadi response untuk satu origin tidak diberikan ke origin lain.
+
+### Hasil percobaan
+
+Router di atas, dengan `AuthMiddleware` yang menolak request tanpa header `Authorization`:
+
+| Request | Status | Header CORS di response |
 | --- | --- | --- |
-| `GET /items`, `Origin: https://app.example.com` | 200 | `Access-Control-Allow-Origin: https://app.example.com`, `Vary: Origin` |
-| `GET /items`, `Origin: https://evil.com` | 200 | tidak ada header CORS (browser yang akan memblokir) |
-| `OPTIONS /items` + `Access-Control-Request-Method: POST` | 204 | `Allow-Origin`, `Allow-Methods`, `Allow-Headers`, `Max-Age: 600` |
+| `GET /api/items`, `Origin: https://app.example.com`, dengan token | 200 | `Allow-Origin: https://app.example.com`, `Allow-Credentials: true`, `Expose-Headers: X-Request-Id`, `Vary: Origin` |
+| `GET /api/items`, `Origin: https://evil.com`, dengan token | 403 | tidak ada, body kosong |
+| `GET /api/items` tanpa `Origin` (curl, Postman), dengan token | 200 | tidak ada (memang tidak perlu) |
+| `OPTIONS /api/items`, `Origin: https://app.example.com`, `Access-Control-Request-Method: POST` | 204 | `Allow-Origin`, `Allow-Methods: GET,POST,PUT,PATCH,DELETE`, `Allow-Headers: Authorization,Content-Type`, `Allow-Credentials: true`, `Max-Age: 600` |
+| `OPTIONS /api/items`, `Origin: https://evil.com`, `Access-Control-Request-Method: POST` | 403 | tidak ada |
+| `GET /api/items`, `Origin: https://app.example.com`, **tanpa** token | 401 | `Allow-Origin` tetap ada |
 
-Preflight berhasil walau tidak ada route `OPTIONS /items` sama sekali. Sebabnya middleware global ikut jalan di request yang tidak punya route (lihat bagian urutan di atas), dan CORS menjawabnya lebih dulu. Karena itu CORS wajib dipasang secara **global** (`router.Use`), bukan di grup: preflight tidak membawa `Authorization`, jadi harus dijawab sebelum middleware login.
+Yang perlu diperhatikan dari tabel itu:
+
+- **Origin yang tidak ada di daftar langsung dibalas 403** dan handler tidak dijalankan. Request dari curl atau Postman tidak membawa `Origin`, jadi tetap jalan normal.
+- **Preflight dijawab 204 walau kita tidak pernah menulis route `OPTIONS /api/items`.** Middleware global ikut jalan di request yang tidak punya route (lihat bagian urutan di atas), dan CORS menjawabnya lebih dulu.
+- **Response 401 tetap membawa header CORS.** Karena itu JavaScript di frontend bisa membaca error 401 dan, misalnya, mengarahkan pengguna ke halaman login. Kalau header-nya tidak ada, frontend hanya melihat "CORS error" tanpa tahu sebabnya.
+
+### Harus dipasang global, sebelum login
+
+Hasil percobaan untuk preflight `OPTIONS /api/items` dari origin yang diizinkan, dengan posisi `cors.New` yang berbeda:
+
+| Posisi `cors.New(...)` | Status preflight |
+| --- | --- |
+| `router.Use(...)` (global), sebelum grup login | 204 |
+| di dalam grup `/api` (`router.Group("/api", cors.New(...))`) | 404 |
+
+Kalau CORS dipasang di grup, preflight berakhir 404. Sebabnya middleware grup hanya jalan kalau ada route yang cocok, sedangkan route `OPTIONS /api/items` tidak ada. Selain itu, preflight tidak membawa header `Authorization`. Kalau middleware login jalan lebih dulu, preflight akan ditolak 401. Jadi pasang CORS dengan `router.Use` dan letakkan sebelum middleware login.
+
+### Hal yang sering salah
+
+1. **`cors.Default()` hanya untuk belajar.** Fungsi itu mengizinkan **semua** origin (`Access-Control-Allow-Origin: *`). Di production, tulis daftar origin satu per satu.
+2. **`AllowAllOrigins: true` (atau `AllowOrigins: []string{"*"}`) bersama `AllowCredentials: true` tidak ditolak oleh library**, tapi akan ditolak browser. Hasil percobaannya adalah header `Allow-Origin: *` bersama `Allow-Credentials: true`, dan browser menolak response untuk request yang membawa cookie atau login kalau `Allow-Origin`-nya `*`. Kalau butuh credentials, sebutkan origin-nya.
+3. **`cors.New(cors.Config{})` tanpa origin sama sekali langsung panic** saat server start dengan pesan `conflict settings: all origins disabled`. Isi minimal `AllowOrigins`.
+4. **Daftar origin sebaiknya diambil dari config**, misalnya lewat [Viper](#viper--pengantar), supaya development (`http://localhost:3000`) dan production (`https://app.example.com`) bisa berbeda tanpa mengubah kode:
+
+```go
+router.Use(cors.New(cors.Config{
+	AllowOrigins: cfg.CORS.Origins, // dari config.yaml atau environment variable
+	AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+	AllowHeaders: []string{"Authorization", "Content-Type"},
+}))
+```
+
+Kalau aturan origin-nya lebih rumit, misalnya semua subdomain `*.example.com` atau daftar yang disimpan di database, gunakan field `AllowOriginFunc`. Field itu berisi fungsi `func(origin string) bool` yang memutuskan origin mana yang boleh.
 
 ## Logger sendiri
 
@@ -303,7 +400,11 @@ router.Use(
 	gin.Recovery(),      // paling luar: tangkap panic dari semua yang di dalam
 	RequestID(),         // ID siap sebelum log ditulis
 	Logger(log),
-	CORS("https://app.example.com"),
+	cors.New(cors.Config{ // CORS sebelum login, lihat bagian CORS di atas
+		AllowOrigins: []string{"https://app.example.com"},
+		AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+		AllowHeaders: []string{"Authorization", "Content-Type"},
+	}),
 )
 
 api := router.Group("/api")
