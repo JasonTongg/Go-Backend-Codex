@@ -47,6 +47,103 @@ Other measured facts:
 - Error types: `ErrorTypePrivate` (default), `ErrorTypePublic`, `ErrorTypeBind` (set by `c.Bind...` when it fails), and `ErrorTypeRender`. The type can be changed with `.SetType(...)`, and extra data is attached with `.SetMeta(...)`.
 - `c.AbortWithError(418, err)` equals `AbortWithStatus(418)` plus `c.Error(err)`: the status is sent, the body is empty, and the error is recorded in `c.Errors`. Contrary to what one might expect, it does not write the error message to the client.
 
+### Using `c.Errors`: log them all, answer once
+
+**What it is for:** one request can hit more than one error. For example, Redis is down (a small error, the request still goes on to the database), and then the product is not in the database (a big error). Every error should be logged, but the client only needs one answer.
+
+The handler records each error with `c.Error`. A small error does not stop the handler, while a big one is followed by `return`:
+
+```go
+router.GET("/products/:id", func(c *gin.Context) {
+	id := c.Param("id")
+	if err := readCache(id); err != nil {
+		c.Error(err) // small error: the cache failed, carry on to the database
+	}
+	product, err := findProduct(id)
+	if err != nil {
+		c.Error(err) // big error: stop
+		return
+	}
+	c.JSON(http.StatusOK, product)
+})
+```
+
+The middleware reads `c.Errors` **after** `c.Next()`, that is, after the handler has finished:
+
+```go
+func ErrorMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Next() // 1. run the handler first
+
+		// 2. log EVERY error
+		for _, e := range c.Errors {
+			log.Printf("error di %s: %v", c.FullPath(), e.Err)
+		}
+
+		// 3. if the handler already wrote a response, or there is no error, we are done
+		if c.Writer.Written() || len(c.Errors) == 0 {
+			return
+		}
+
+		// 4. answer the client based on the LAST error
+		last := c.Errors.Last()
+		if errors.Is(last, ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": last.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+	}
+}
+
+router.Use(ErrorMiddleware())
+```
+
+Test data: Redis fails for products `2` and `3`, and product `3` is not in the database. (The program's messages are in Indonesian: `produk tidak ditemukan` means "product not found".)
+
+| Request | Contents of `c.Errors` | Log | Response |
+| --- | --- | --- | --- |
+| `GET /products/1` | empty | none | `200 {"id":"1","name":"Kopi"}` |
+| `GET /products/2` | `redis: connection refused` | 1 line | `200 {"id":"2","name":"Kopi"}` |
+| `GET /products/3` | `redis: connection refused`, `produk tidak ditemukan` | 2 lines | `404 {"error":"produk tidak ditemukan"}` |
+
+Three things to notice in that table:
+
+- **Product `2` still gets 200.** The cache error is logged, but the handler already wrote its own response, so step 3 stops the middleware before it writes anything.
+- **Product `3` has two errors.** Both are logged through `range c.Errors`, but the client gets only one answer from `c.Errors.Last()`, the error that made the handler stop.
+- **`errors.Is` works directly on a `*gin.Error`**, because `*gin.Error` wraps the original error.
+
+### Choosing errors for the client with `ByType`
+
+**What it is for:** separating messages that are safe to show the client from technical messages that belong only in the log, such as messages from the database.
+
+Mark errors the client may see with `.SetType(gin.ErrorTypePublic)`. Errors without a mark have the type `ErrorTypePrivate`:
+
+```go
+router.Use(func(c *gin.Context) {
+	c.Next()
+	if len(c.Errors) == 0 {
+		return
+	}
+	for _, e := range c.Errors.ByType(gin.ErrorTypePrivate) {
+		log.Printf("private: %v", e.Err) // technical messages go to the log only
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"errors": c.Errors.ByType(gin.ErrorTypePublic).Errors()})
+})
+
+router.POST("/register", func(c *gin.Context) {
+	c.Error(errors.New("email sudah dipakai")).SetType(gin.ErrorTypePublic)    // "email already taken"
+	c.Error(errors.New("username terlalu pendek")).SetType(gin.ErrorTypePublic) // "username too short"
+	c.Error(errors.New(`pq: duplicate key value violates unique constraint "users_email_key"`)) // private
+})
+```
+
+| What was measured | Result |
+| --- | --- |
+| Response | `400 {"errors":["email sudah dipakai","username terlalu pendek"]}` |
+| Log | `private: pq: duplicate key value violates unique constraint "users_email_key"` |
+
+The PostgreSQL message never reaches the client. In a real project, the cleaner pattern is your own error type (`AppError`) as in the next section, plus one central middleware that maps it to a status code.
+
 ## Domain errors and `AppError`
 
 **What it is for:** services and repositories do not know what HTTP is. They return plain errors ("not found", "already exists"), and the HTTP layer decides that these become `404` or `409`.

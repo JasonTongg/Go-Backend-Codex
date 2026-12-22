@@ -47,6 +47,103 @@ Hal-hal lain yang terukur:
 - Tipe error: `ErrorTypePrivate` (bawaan), `ErrorTypePublic`, `ErrorTypeBind` (dipasang oleh `c.Bind...` saat gagal), dan `ErrorTypeRender`. Tipe bisa diubah dengan `.SetType(...)`, dan data tambahan dipasang dengan `.SetMeta(...)`.
 - `c.AbortWithError(418, err)` sama dengan `AbortWithStatus(418)` ditambah `c.Error(err)`: status terkirim, body kosong, dan error tercatat di `c.Errors`. Berbeda dengan dugaan, ia tidak menulis pesan error ke client.
 
+### Contoh pemakaian `c.Errors`: catat semua, jawab satu
+
+**Kegunaan:** satu request bisa mengalami lebih dari satu error. Contohnya Redis mati (error kecil, request tetap lanjut ke database), lalu produknya tidak ada di database (error besar). Semua error perlu masuk log, tapi client cukup menerima satu jawaban.
+
+Handler mencatat setiap error dengan `c.Error`. Error kecil tidak menghentikan handler, sedangkan error besar diikuti `return`:
+
+```go
+router.GET("/products/:id", func(c *gin.Context) {
+	id := c.Param("id")
+	if err := readCache(id); err != nil {
+		c.Error(err) // error kecil: cache gagal, tetap lanjut ke database
+	}
+	product, err := findProduct(id)
+	if err != nil {
+		c.Error(err) // error besar: berhenti
+		return
+	}
+	c.JSON(http.StatusOK, product)
+})
+```
+
+Middleware membaca `c.Errors` **sesudah** `c.Next()`, yaitu sesudah handler selesai:
+
+```go
+func ErrorMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Next() // 1. jalankan handler dulu
+
+		// 2. catat SEMUA error ke log
+		for _, e := range c.Errors {
+			log.Printf("error di %s: %v", c.FullPath(), e.Err)
+		}
+
+		// 3. kalau handler sudah menulis response atau tidak ada error, selesai
+		if c.Writer.Written() || len(c.Errors) == 0 {
+			return
+		}
+
+		// 4. jawab client berdasarkan error TERAKHIR
+		last := c.Errors.Last()
+		if errors.Is(last, ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": last.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+	}
+}
+
+router.Use(ErrorMiddleware())
+```
+
+Data percobaan: Redis gagal untuk produk `2` dan `3`, dan produk `3` tidak ada di database.
+
+| Request | Isi `c.Errors` | Log | Response |
+| --- | --- | --- | --- |
+| `GET /products/1` | kosong | tidak ada | `200 {"id":"1","name":"Kopi"}` |
+| `GET /products/2` | `redis: connection refused` | 1 baris | `200 {"id":"2","name":"Kopi"}` |
+| `GET /products/3` | `redis: connection refused`, `produk tidak ditemukan` | 2 baris | `404 {"error":"produk tidak ditemukan"}` |
+
+Ada tiga hal yang perlu diperhatikan dari tabel itu:
+
+- **Produk `2` tetap mendapat 200.** Error cache tercatat di log, tapi handler sudah menulis response sendiri, jadi langkah 3 menghentikan middleware sebelum menulis apa pun.
+- **Produk `3` punya dua error.** Keduanya masuk log lewat `range c.Errors`, tapi client hanya menerima satu jawaban dari `c.Errors.Last()`, yaitu error yang membuat handler berhenti.
+- **`errors.Is` bisa dipakai langsung pada `*gin.Error`**, karena `*gin.Error` membungkus error aslinya.
+
+### Memilih error untuk client dengan `ByType`
+
+**Kegunaan:** memisahkan pesan yang aman ditampilkan ke client dari pesan teknis yang hanya boleh masuk log, misalnya pesan dari database.
+
+Tandai error yang boleh dilihat client dengan `.SetType(gin.ErrorTypePublic)`. Error tanpa tanda bertipe `ErrorTypePrivate`:
+
+```go
+router.Use(func(c *gin.Context) {
+	c.Next()
+	if len(c.Errors) == 0 {
+		return
+	}
+	for _, e := range c.Errors.ByType(gin.ErrorTypePrivate) {
+		log.Printf("private: %v", e.Err) // pesan teknis hanya ke log
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"errors": c.Errors.ByType(gin.ErrorTypePublic).Errors()})
+})
+
+router.POST("/register", func(c *gin.Context) {
+	c.Error(errors.New("email sudah dipakai")).SetType(gin.ErrorTypePublic)
+	c.Error(errors.New("username terlalu pendek")).SetType(gin.ErrorTypePublic)
+	c.Error(errors.New(`pq: duplicate key value violates unique constraint "users_email_key"`)) // private
+})
+```
+
+| Yang diukur | Hasil |
+| --- | --- |
+| Response | `400 {"errors":["email sudah dipakai","username terlalu pendek"]}` |
+| Log | `private: pq: duplicate key value violates unique constraint "users_email_key"` |
+
+Pesan dari PostgreSQL tidak pernah sampai ke client. Di project sungguhan, pola yang lebih rapi adalah memakai tipe error sendiri (`AppError`) seperti di bagian berikutnya, lalu satu middleware terpusat yang memetakannya ke status code.
+
 ## Error domain dan `AppError`
 
 **Kegunaan:** service dan repository tidak tahu apa itu HTTP. Mereka mengembalikan error biasa ("tidak ditemukan", "sudah ada"), dan lapisan HTTP yang memutuskan itu jadi `404` atau `409`.
