@@ -440,4 +440,4 @@ Middleware that already has its own chapter:
 - Limiting the number of requests per client: [Rate Limit Middleware](#rate-limit--middleware).
 - Input validation is not done in a middleware, but in the handler using `go-playground/validator`: [Validation](#validation--pengantar).
 
-Next: [Context, Goroutines & Timeouts](#fiber--context) explains how to use `c` safely outside the handler.
+Next: [Request Flow & Goroutines](#fiber--alur-request) explains how one request travels through middleware, handler, usecase, and repository.

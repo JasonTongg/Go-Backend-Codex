@@ -205,6 +205,7 @@ Koleksi ini membawa kita dari server pertama sampai API yang siap production. Ur
 | [Response](#gin--response) | JSON, string, file, cookie, redirect, stream |
 | [Header: Kegunaan Request & Response](#gin--header) | kenapa client dan server saling mengirim header, ETag, Location, Retry-After |
 | [Middleware](#gin--middleware) | Next/Abort, urutan, data antar handler, CORS, logger |
+| [Alur Request & Goroutine](#gin--alur-request) | satu request satu goroutine, alur handler → usecase → repository, kenapa `ctx` diteruskan |
 | [Context, Goroutine & Timeout](#gin--context) | context request, timeout, `c.Copy()` |
 | [Error Handling](#gin--error-handling) | satu tempat memetakan error ke status code |
 | [Upload, File & Static](#gin--file-static) | upload, file statis, embed |

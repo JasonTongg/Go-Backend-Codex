@@ -217,6 +217,7 @@ This collection takes us from the first server to an API that is ready for produ
 | [Response](#fiber--response) | JSON, string, file, cookie, redirect, stream |
 | [Headers: What They Are For](#fiber--header) | why client and server send each other headers, ETag, Location, Retry-After |
 | [Middleware](#fiber--middleware) | `Next`, order, `Locals`, logger, recover, CORS |
+| [Request Flow & Goroutines](#fiber--alur-request) | one request, one goroutine, the handler → usecase → repository flow, why `ctx` is passed along |
 | [Context, Goroutines & Timeouts](#fiber--context) | `UserContext`, timeouts, safe goroutines |
 | [Error Handling](#fiber--error-handling) | one `ErrorHandler` maps errors to status codes |
 | [Uploads, Files & Static](#fiber--file-static) | uploads, static files, embed |

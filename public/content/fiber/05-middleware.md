@@ -440,4 +440,4 @@ Middleware yang sudah punya bab sendiri:
 - Membatasi jumlah request per client: [Rate Limit Middleware](#rate-limit--middleware).
 - Validasi input tidak dikerjakan di middleware, tetapi di handler memakai `go-playground/validator`: [Validasi](#validation--pengantar).
 
-Selanjutnya: [Context, Goroutine & Timeout](#fiber--context) membahas cara memakai `c` dengan aman di luar handler.
+Selanjutnya: [Alur Request & Goroutine](#fiber--alur-request) membahas bagaimana satu request berjalan dari middleware, handler, usecase, sampai repository.

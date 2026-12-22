@@ -451,4 +451,4 @@ Middleware that already has its own chapter:
 - Limiting the number of requests per client: [Rate Limit Middleware](#rate-limit--middleware).
 - Input validation is not done in middleware but in the handler with `binding` tags: [Validation](#gin-validation--pengantar).
 
-Next: [Context, Goroutines & Timeouts](#gin--context) explains how to use `c` safely outside the handler.
+Next: [Request Flow & Goroutines](#gin--alur-request) explains how one request travels through middleware, handler, usecase, and repository.

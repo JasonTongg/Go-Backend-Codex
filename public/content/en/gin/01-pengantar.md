@@ -205,6 +205,7 @@ This collection takes us from the first server to a production-ready API. The or
 | [Response](#gin--response) | JSON, string, files, cookies, redirects, streaming |
 | [Headers: What They Are For](#gin--header) | why client and server send each other headers, ETag, Location, Retry-After |
 | [Middleware](#gin--middleware) | Next/Abort, order, passing data between handlers, CORS, logger |
+| [Request Flow & Goroutines](#gin--alur-request) | one request, one goroutine, the handler → usecase → repository flow, why `ctx` is passed along |
 | [Context, Goroutines & Timeouts](#gin--context) | the request context, timeouts, `c.Copy()` |
 | [Error Handling](#gin--error-handling) | one place that maps errors to status codes |
 | [Uploads, Files & Static](#gin--file-static) | uploads, static files, embed |

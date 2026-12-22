@@ -451,4 +451,4 @@ Middleware yang sudah punya bab sendiri:
 - Membatasi jumlah request per client: [Rate Limit Middleware](#rate-limit--middleware).
 - Validasi input tidak dikerjakan di middleware, tetapi di handler dengan tag `binding`: [Validasi](#gin-validation--pengantar).
 
-Selanjutnya: [Context, Goroutine & Timeout](#gin--context) membahas cara memakai `c` dengan aman di luar handler.
+Selanjutnya: [Alur Request & Goroutine](#gin--alur-request) membahas bagaimana satu request berjalan dari middleware, handler, usecase, sampai repository.

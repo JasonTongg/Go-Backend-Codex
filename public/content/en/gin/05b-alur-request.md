@@ -1,0 +1,319 @@
+This chapter answers one question: **when a user calls the API, what happens from the handler down to the repository, and where do goroutines come in?** It goes slowly, and every result comes from an experiment that was actually run.
+
+All results were measured with Gin v1.12.0 and Go 1.26, using a real server on `:8080` called with `curl`. The database and Redis are faked with `time.Sleep` and `select`, so the numbers are easy to read. All code snippets come from the same program.
+
+## Why the flow matters
+
+**What it is for:**
+
+- writing safe handlers, without worrying that one user's data gets mixed up with another's.
+- understanding why one slow query does not freeze the API for everyone.
+- understanding why the usecase and the repository always take `ctx` as their first parameter.
+- understanding why `c` must not be used inside `go func()`.
+
+A **goroutine** is a lightweight "worker" in Go. One program can run many goroutines at the same time. To keep it simple, picture the API server as a restaurant:
+
+| In the restaurant | In the API server |
+| --- | --- |
+| a customer comes in and orders | a user calls the API (one request) |
+| one waiter serves one customer from start to finish | one goroutine serves one request from start to finish |
+| the waiter waits for the food from the kitchen | the goroutine waits for the database or Redis to answer |
+| while one waiter waits, the other waiters keep working | while one goroutine waits, other goroutines keep running |
+| calling an extra waiter for a side job | `go func()` inside the handler |
+| the order ticket; if the customer leaves, the order is crossed out | `ctx` (`c.Request.Context()`) |
+
+## One request = one goroutine
+
+**What it is for:** knowing that we **do not need to write `go`** for the API to serve many users at once. The server already does it for us.
+
+Gin runs on top of `net/http`. For every new connection, `net/http` starts a new goroutine and runs the Gin router in it. Our middleware and handlers run inside that goroutine.
+
+To see this, we need the goroutine number. Go deliberately has no function for it, so we read it from the text of `runtime.Stack`:
+
+```go
+// gid reads the goroutine number. ONLY for learning, never use it in production code.
+func gid() int {
+	buf := make([]byte, 64)
+	buf = buf[:runtime.Stack(buf, false)] // contains: "goroutine 21 [running]: ..."
+	buf = bytes.TrimPrefix(buf, []byte("goroutine "))
+	n, _ := strconv.Atoi(string(buf[:bytes.IndexByte(buf, ' ')]))
+	return n
+}
+```
+
+> `gid()` is only a learning aid. Do not use it in production code, and never write program logic that depends on goroutine numbers.
+
+The test handler:
+
+```go
+router.GET("/hello", func(c *gin.Context) {
+	fmt.Printf("user %s dilayani goroutine #%d\n", c.Query("user"), gid())
+	time.Sleep(50 * time.Millisecond) // pretend to work
+	c.String(200, "halo "+c.Query("user"))
+})
+```
+
+Three users call at the same time:
+
+```bash
+curl "localhost:8080/hello?user=A" & curl "localhost:8080/hello?user=B" & curl "localhost:8080/hello?user=C" & wait
+```
+
+| User | Served by goroutine |
+| --- | --- |
+| A | #10 |
+| B | #8 |
+| C | #9 |
+
+Three users, three goroutines. The numbers are not in order; what matters is that they are **different**. Two more experiments:
+
+| Experiment | Goroutine |
+| --- | --- |
+| 3 more users (D, E, F), each on a new connection | #50, #52, #51 (new goroutines) |
+| 3 requests in a row over **one** connection (`curl` with 3 URLs at once, G, H, I) | #19, #19, #19 |
+
+To be precise, `net/http` starts a goroutine **per connection**. A reused (keep-alive) connection is served by the same goroutine, and the requests on it are handled one at a time: G finishes first, then H. So one goroutine still works on only one request at a time.
+
+## Inside one goroutine, everything runs in order
+
+**What it is for:** reading code from top to bottom with confidence. Middleware, handler, usecase, and repository are **not** separate goroutines. They are just ordinary functions calling each other, like one waiter who takes the order, walks to the kitchen, and then brings the food.
+
+The test program (`gid()` is the same as above; the printed text stays in Indonesian so it matches the output):
+
+```go
+type Repository struct{}
+
+func (Repository) Find(ctx context.Context, id string) (string, error) {
+	fmt.Printf("repository  #%d  query DB id=%s\n", gid(), id)
+	start := time.Now()
+	select {
+	case <-time.After(200 * time.Millisecond): // pretend the DB query takes 200 ms
+		fmt.Printf("repository  #%d  DB selesai setelah %v\n", gid(), time.Since(start).Round(time.Millisecond))
+		return "produk-" + id, nil
+	case <-ctx.Done(): // request cancelled or time is up
+		fmt.Printf("repository  #%d  berhenti setelah %v: %v\n", gid(), time.Since(start).Round(time.Millisecond), ctx.Err())
+		return "", ctx.Err()
+	}
+}
+
+type Usecase struct{ repo Repository }
+
+func (u Usecase) Get(ctx context.Context, id string) (string, error) {
+	fmt.Printf("usecase     #%d  cek Redis id=%s\n", gid(), id)
+	time.Sleep(2 * time.Millisecond) // pretend Redis takes 2 ms
+	if id == "2" {
+		return "produk-2 (cache)", nil // cache hit, no need to go to the DB
+	}
+	return u.repo.Find(ctx, id)
+}
+
+func main() {
+	uc := Usecase{}
+	router := gin.New()
+
+	router.Use(func(c *gin.Context) {
+		fmt.Printf("middleware  #%d  %s\n", gid(), c.Request.URL.Path)
+		c.Next()
+	})
+
+	router.GET("/products/:id", func(c *gin.Context) {
+		fmt.Printf("handler     #%d  id=%s\n", gid(), c.Param("id"))
+		p, err := uc.Get(c.Request.Context(), c.Param("id"))
+		if err != nil {
+			c.JSON(500, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(200, gin.H{"product": p})
+		fmt.Printf("handler     #%d  JSON terkirim id=%s\n", gid(), c.Param("id"))
+	})
+
+	router.Run(":8080")
+}
+```
+
+Result of `curl localhost:8080/products/1`, server log:
+
+```text
+middleware  #23  /products/1
+handler     #23  id=1
+usecase     #23  cek Redis id=1
+repository  #23  query DB id=1
+repository  #23  DB selesai setelah 209ms
+handler     #23  JSON terkirim id=1
+```
+
+Every layer prints the same number: **#23**. The flow:
+
+```text
+goroutine #23 (User A, GET /products/1)
+├─ middleware   → c.Next()
+├─ handler      → uc.Get(ctx, "1")
+├─ usecase      → check Redis (wait) → u.repo.Find(ctx, "1")
+├─ repository   → query DB (wait 200 ms)
+└─ back up: repository → usecase → handler → send JSON → done
+```
+
+| Question | Answer |
+| --- | --- |
+| Does the usecase have its own goroutine? | no, the handler calls it in the same goroutine |
+| Does the handler wait for the repository to finish? | yes, just like calling an ordinary function |
+| How does the DB result reach the handler? | through `return`: repository to usecase, usecase to handler |
+
+## While one request waits for the database, other users are still served
+
+**What it is for:** understanding why one slow query does not freeze the whole API. While goroutine A waits for the database, Go runs other goroutines.
+
+Experiment: user A asks for product 1 (not in the cache, must go to the DB for 200 ms). About 5 ms later, user B asks for product 2 (in the cache).
+
+```bash
+curl localhost:8080/products/1 & sleep 0.005; curl localhost:8080/products/2 & wait
+```
+
+Server log:
+
+```text
+middleware  #36  /products/1
+handler     #36  id=1
+usecase     #36  cek Redis id=1
+repository  #36  query DB id=1
+middleware  #38  /products/2
+handler     #38  id=2
+usecase     #38  cek Redis id=2
+handler     #38  JSON terkirim id=2
+repository  #36  DB selesai setelah 205ms
+handler     #36  JSON terkirim id=1
+```
+
+The timeline:
+
+| Time | Goroutine #36 (User A) | Goroutine #38 (User B) |
+| --- | --- | --- |
+| 0 ms | comes in, checks Redis: not there | |
+| about 2 ms | starts the DB query, **waiting** | |
+| about 5 ms | still waiting for the DB | comes in, checks Redis: found |
+| about 8 ms | still waiting for the DB | sends JSON, **done** |
+| about 205 ms | DB answers, sends JSON, done | |
+
+The time each client sees (`curl -w '%{time_total}'`):
+
+| User | Data from | Total time |
+| --- | --- | --- |
+| A | database | about 200 ms |
+| B | cache | about 3 ms |
+
+B does not wait for A. Second experiment: three users ask for product 1 at the same time, so all three must go to the DB.
+
+| User | Goroutine | Total time |
+| --- | --- | --- |
+| A | #13 | about 200 ms |
+| B | #14 | about 200 ms |
+| C | #16 | about 200 ms |
+
+If the server served them one by one, the third user would wait 600 ms. Because each user has their own goroutine, all three wait for the DB **at the same time** and all finish in about 200 ms.
+
+This is no excuse to leave a query slow. A waiting goroutine stays alive until the query is done. How to stop it is covered in the `ctx` section below.
+
+## `go func()` = calling an extra waiter
+
+**What it is for:** side jobs the user does not need to wait for, such as sending a confirmation email or writing an audit log.
+
+The request goroutine is created by the server. `go func()` is an **extra** goroutine we create ourselves:
+
+```go
+router.GET("/checkout", func(c *gin.Context) {
+	email := c.Query("email") // take the data while still in the handler
+	fmt.Printf("handler     #%d  simpan order\n", gid())
+
+	go func() { // extra goroutine
+		fmt.Printf("go func()   #%d  mulai kirim email\n", gid())
+		time.Sleep(100 * time.Millisecond) // pretend to send an email
+		fmt.Printf("go func()   #%d  email terkirim ke %s\n", gid(), email)
+	}()
+
+	c.JSON(202, gin.H{"status": "diterima"})
+	fmt.Printf("handler     #%d  selesai (return)\n", gid())
+})
+```
+
+Result of `curl "localhost:8080/checkout?email=a@x.com"`, server log:
+
+```text
+handler     #43  simpan order
+handler     #43  selesai (return)
+go func()   #45  mulai kirim email
+go func()   #45  email terkirim ke a@x.com
+```
+
+| Measured | Result |
+| --- | --- |
+| client receives `202 {"status":"diterima"}` | under 1 ms |
+| goroutine number of `go func()` | #45, different from the request goroutine (#43) |
+| email sent | about 100 ms later, **after** the handler has finished and the client already has its answer |
+
+The extra waiter keeps working even though the main waiter is done. That is why, inside `go func()`:
+
+| Do not use | Use |
+| --- | --- |
+| `c`, because once the handler finishes `c` is used by another request | a plain variable taken before `go` (like `email`), or `c.Copy()` |
+| `c.Request.Context()`, because it is cancelled as soon as the handler finishes | `context.WithoutCancel(...)` then `context.WithTimeout` |
+| `gin.Recovery()` as protection, because it only guards the request goroutine | your own `defer recover()` |
+
+Details and experiments are in [Context, Goroutines & Timeouts](#gin--context).
+
+## Why `ctx` is passed through every layer
+
+**What it is for:** stopping work that no longer has a purpose. If the user closes the app or the connection drops, the database query stops too, so the goroutine is freed quickly.
+
+In the restaurant, the waiter carries the order ticket all the way to the kitchen. If the customer leaves, the ticket is crossed out and the kitchen stops cooking. If the ticket never reaches the kitchen, the kitchen does not know and keeps cooking.
+
+In code, `ctx` is created in the handler (`c.Request.Context()`), passed to the usecase, then to the repository. The repository checks it through `ctx.Done()`:
+
+```go
+select {
+case <-time.After(200 * time.Millisecond): // pretend the DB query takes 200 ms
+	return "produk-" + id, nil
+case <-ctx.Done(): // request cancelled or time is up
+	return "", ctx.Err()
+}
+```
+
+In real code, the library does this check for you, as long as you pass `ctx`: `db.WithContext(ctx)` in GORM, `rdb.Get(ctx, key)` in go-redis.
+
+Experiment: `curl -m 0.05 localhost:8080/products/1`, so the client gives up after 50 ms. Server log:
+
+```text
+middleware  #41  /products/1
+handler     #41  id=1
+usecase     #41  cek Redis id=1
+repository  #41  query DB id=1
+repository  #41  berhenti setelah 50ms: context canceled
+```
+
+| Side | Result |
+| --- | --- |
+| client (`curl`) | exits with code 28 (timeout) after 50 ms |
+| repository | stops after 50 ms with `context canceled`, does not wait 200 ms |
+
+The cancellation flow:
+
+```text
+client leaves (50 ms)
+└─ net/http cancels c.Request.Context()
+   └─ the same ctx is held by handler → usecase → repository
+      └─ repository: ctx.Done() is closed → return context canceled
+```
+
+There are two conditions: every layer passes on **the same `ctx`**, and the slow calls actually use it. A function that uses `time.Sleep` or a query without a context does not stop. The same `ctx` also carries a per-request time limit when we add a timeout middleware. Both are covered with experiments in [Context, Goroutines & Timeouts](#gin--context).
+
+## Summary
+
+| Question | Answer |
+| --- | --- |
+| Who creates the goroutine for a request? | `net/http` (underneath Gin), automatically, one goroutine per connection |
+| How many goroutines for one request? | one, from the middleware until the response is sent |
+| Are handler, usecase, and repository separate goroutines? | no, they are ordinary functions called in the same goroutine |
+| Does a slow DB make other users wait? | no, other goroutines keep running (B finished in about 3 ms while A waited 200 ms for the DB) |
+| What is `go func()` for? | side jobs the client does not wait for; it keeps running after the request ends |
+| What is `ctx` for? | the "cancelled" signal and the time limit, passed down to the repository so the query stops too |
+
+Next: [Context, Goroutines & Timeouts](#gin--context) covers how to give each request a time limit and how to use `go func()` safely (`c.Copy()`, `context.WithoutCancel`).
