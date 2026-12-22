@@ -275,18 +275,52 @@ What each field means and the header it produces:
 
 The library also adds `Vary: Origin` automatically. That header tells caches (a CDN or proxy) that the response differs by `Origin`, so a response for one origin is not served to another.
 
+### CORS does not require a token
+
+In the example above, every request to `/api/items` passes **two different guards**, in order:
+
+```text
+request → [1. CORS] → [2. AuthMiddleware] → handler
+```
+
+| Guard | Installed with | What it checks | If it fails |
+| --- | --- | --- | --- |
+| 1. CORS | `router.Use(cors.New(...))` | the `Origin` header: is the calling website on the list | 403 |
+| 2. Login | `router.Group("/api", AuthMiddleware())` | the `Authorization` header: is there a token | 401 |
+
+CORS only looks at "which website this request comes from". It never checks a token. What requires a token is `AuthMiddleware()` on the `/api` group.
+
+The field `AllowHeaders: []string{"Authorization", ...}` is often mistaken for "a token is required". It does not mean that. It is only a **permission** from the server to the browser: the frontend **may** include an `Authorization` header. Without that permission, the browser forbids the frontend from sending a token to our API.
+
+| | `AllowHeaders: Authorization` (CORS) | `AuthMiddleware()` |
+| --- | --- | --- |
+| Nature | permission | requirement |
+| Meaning | the frontend **may** send a token | the request **must** carry a token |
+| If it is missing | the browser forbids the frontend from sending a token | every request gets through without a token |
+
+If your API has no login, install CORS without a login group. Requests from allowed origins get 200 right away, with no token. `Authorization` in `AllowHeaders` and `AllowCredentials` can be removed too, because there is no token or cookie to send:
+
+```go
+router.Use(cors.New(cors.Config{
+	AllowOrigins: []string{"https://app.example.com"},
+	AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+	AllowHeaders: []string{"Content-Type"},
+}))
+router.GET("/api/items", listItems) // no login
+```
+
 ### Test results
 
-The router above, with an `AuthMiddleware` that rejects requests without an `Authorization` header:
+The example router above uses `AuthMiddleware`, so most requests below are **given a token on purpose** so they get past guard 2. That way what you see is the effect of CORS alone. The last column shows which guard decided the result.
 
-| Request | Status | CORS headers in the response |
-| --- | --- | --- |
-| `GET /api/items`, `Origin: https://app.example.com`, with token | 200 | `Allow-Origin: https://app.example.com`, `Allow-Credentials: true`, `Expose-Headers: X-Request-Id`, `Vary: Origin` |
-| `GET /api/items`, `Origin: https://evil.com`, with token | 403 | none, empty body |
-| `GET /api/items` without `Origin` (curl, Postman), with token | 200 | none (not needed) |
-| `OPTIONS /api/items`, `Origin: https://app.example.com`, `Access-Control-Request-Method: POST` | 204 | `Allow-Origin`, `Allow-Methods: GET,POST,PUT,PATCH,DELETE`, `Allow-Headers: Authorization,Content-Type`, `Allow-Credentials: true`, `Max-Age: 600` |
-| `OPTIONS /api/items`, `Origin: https://evil.com`, `Access-Control-Request-Method: POST` | 403 | none |
-| `GET /api/items`, `Origin: https://app.example.com`, **without** token | 401 | `Allow-Origin` is still there |
+| Request | Status | CORS headers in the response | Decided by |
+| --- | --- | --- | --- |
+| `GET /api/items`, `Origin: https://app.example.com`, with token | 200 | `Allow-Origin: https://app.example.com`, `Allow-Credentials: true`, `Expose-Headers: X-Request-Id`, `Vary: Origin` | CORS passes, login passes, handler runs |
+| `GET /api/items`, `Origin: https://evil.com`, with token | 403 | none, empty body | **CORS** rejects, login never runs |
+| `GET /api/items` without `Origin` (curl, Postman), with token | 200 | none (not needed) | CORS is skipped because it is not a browser, login passes |
+| `OPTIONS /api/items`, `Origin: https://app.example.com`, `Access-Control-Request-Method: POST` | 204 | `Allow-Origin`, `Allow-Methods: GET,POST,PUT,PATCH,DELETE`, `Allow-Headers: Authorization,Content-Type`, `Allow-Credentials: true`, `Max-Age: 600` | **CORS** answers right away, login does not run |
+| `OPTIONS /api/items`, `Origin: https://evil.com`, `Access-Control-Request-Method: POST` | 403 | none | **CORS** rejects |
+| `GET /api/items`, `Origin: https://app.example.com`, **without** token | 401 | `Allow-Origin` is still there | CORS passes, **login** rejects |
 
 What to notice in that table:
 

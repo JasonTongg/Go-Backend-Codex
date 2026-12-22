@@ -275,18 +275,52 @@ Arti setiap field dan header yang dihasilkannya:
 
 Library ini juga otomatis menambahkan `Vary: Origin`. Header itu memberi tahu cache (CDN atau proxy) bahwa isi response berbeda tergantung `Origin`, jadi response untuk satu origin tidak diberikan ke origin lain.
 
+### CORS tidak mewajibkan token
+
+Di contoh di atas, setiap request ke `/api/items` melewati **dua penjaga** yang berbeda, berurutan:
+
+```text
+request → [1. CORS] → [2. AuthMiddleware] → handler
+```
+
+| Penjaga | Dipasang lewat | Yang dicek | Kalau gagal |
+| --- | --- | --- | --- |
+| 1. CORS | `router.Use(cors.New(...))` | header `Origin`: website asalnya ada di daftar atau tidak | 403 |
+| 2. Login | `router.Group("/api", AuthMiddleware())` | header `Authorization`: ada token atau tidak | 401 |
+
+CORS hanya melihat "request ini datang dari website mana". CORS sama sekali tidak memeriksa token. Yang mewajibkan token adalah `AuthMiddleware()` di grup `/api`.
+
+Field `AllowHeaders: []string{"Authorization", ...}` sering disangka "wajib kirim token". Artinya bukan itu. Field itu hanya **izin** dari server ke browser: frontend **boleh** menyertakan header `Authorization`. Tanpa izin itu, browser melarang frontend mengirim token ke API kita.
+
+| | `AllowHeaders: Authorization` (CORS) | `AuthMiddleware()` |
+| --- | --- | --- |
+| Sifatnya | izin | kewajiban |
+| Artinya | frontend **boleh** mengirim token | request **harus** membawa token |
+| Kalau tidak dipasang | browser melarang frontend mengirim token | semua request lolos tanpa token |
+
+Kalau API-mu tidak memakai login, cukup pasang CORS tanpa grup login. Request dari origin yang diizinkan langsung mendapat 200 tanpa token. `Authorization` di `AllowHeaders` dan `AllowCredentials` juga boleh dihapus, karena tidak ada token atau cookie yang perlu dikirim:
+
+```go
+router.Use(cors.New(cors.Config{
+	AllowOrigins: []string{"https://app.example.com"},
+	AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
+	AllowHeaders: []string{"Content-Type"},
+}))
+router.GET("/api/items", listItems) // tanpa login
+```
+
 ### Hasil percobaan
 
-Router di atas, dengan `AuthMiddleware` yang menolak request tanpa header `Authorization`:
+Router contoh di atas memakai `AuthMiddleware`, jadi sebagian besar request di bawah **sengaja diberi token** supaya lolos penjaga ke-2. Dengan begitu yang terlihat murni efek CORS. Kolom terakhir menunjukkan penjaga mana yang memutuskan hasilnya.
 
-| Request | Status | Header CORS di response |
-| --- | --- | --- |
-| `GET /api/items`, `Origin: https://app.example.com`, dengan token | 200 | `Allow-Origin: https://app.example.com`, `Allow-Credentials: true`, `Expose-Headers: X-Request-Id`, `Vary: Origin` |
-| `GET /api/items`, `Origin: https://evil.com`, dengan token | 403 | tidak ada, body kosong |
-| `GET /api/items` tanpa `Origin` (curl, Postman), dengan token | 200 | tidak ada (memang tidak perlu) |
-| `OPTIONS /api/items`, `Origin: https://app.example.com`, `Access-Control-Request-Method: POST` | 204 | `Allow-Origin`, `Allow-Methods: GET,POST,PUT,PATCH,DELETE`, `Allow-Headers: Authorization,Content-Type`, `Allow-Credentials: true`, `Max-Age: 600` |
-| `OPTIONS /api/items`, `Origin: https://evil.com`, `Access-Control-Request-Method: POST` | 403 | tidak ada |
-| `GET /api/items`, `Origin: https://app.example.com`, **tanpa** token | 401 | `Allow-Origin` tetap ada |
+| Request | Status | Header CORS di response | Yang memutuskan |
+| --- | --- | --- | --- |
+| `GET /api/items`, `Origin: https://app.example.com`, dengan token | 200 | `Allow-Origin: https://app.example.com`, `Allow-Credentials: true`, `Expose-Headers: X-Request-Id`, `Vary: Origin` | CORS lolos, login lolos, handler jalan |
+| `GET /api/items`, `Origin: https://evil.com`, dengan token | 403 | tidak ada, body kosong | **CORS** menolak, login tidak pernah dijalankan |
+| `GET /api/items` tanpa `Origin` (curl, Postman), dengan token | 200 | tidak ada (memang tidak perlu) | CORS dilewati karena bukan dari browser, login lolos |
+| `OPTIONS /api/items`, `Origin: https://app.example.com`, `Access-Control-Request-Method: POST` | 204 | `Allow-Origin`, `Allow-Methods: GET,POST,PUT,PATCH,DELETE`, `Allow-Headers: Authorization,Content-Type`, `Allow-Credentials: true`, `Max-Age: 600` | **CORS** langsung menjawab, login tidak dijalankan |
+| `OPTIONS /api/items`, `Origin: https://evil.com`, `Access-Control-Request-Method: POST` | 403 | tidak ada | **CORS** menolak |
+| `GET /api/items`, `Origin: https://app.example.com`, **tanpa** token | 401 | `Allow-Origin` tetap ada | CORS lolos, **login** menolak |
 
 Yang perlu diperhatikan dari tabel itu:
 

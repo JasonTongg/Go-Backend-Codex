@@ -228,39 +228,159 @@ router.POST("/orders", func(c *gin.Context) {
 
 `func sendReceipt(reqID, email string)` mudah dites dan tidak bergantung pada Gin. Pakai `c.Copy()` hanya kalau kode di goroutine memang butuh `*gin.Context` (misalnya memanggil fungsi yang menerimanya).
 
+### Kenapa `c.String` di handler aman, tapi `c` di goroutine tidak?
+
+Masalahnya bukan pada method tertentu (`Query`, `String`, `JSON`, dan seterusnya). Masalahnya ada pada **kapan** baris itu dijalankan. Di contoh `/bad`:
+
+| Baris | Kapan jalan | `c` masih milik request ini? |
+| --- | --- | --- |
+| `c.String(200, "ok")` | sekarang, sebelum handler selesai | ya |
+| `c.Query("id")` di dalam `go func()` | 50 ms kemudian, sesudah handler selesai | belum tentu, mungkin sudah dipakai request lain |
+
+Urutan waktunya:
+
+| Waktu | Yang terjadi |
+| --- | --- |
+| 0 ms | request `/bad?id=1` masuk, Gin memberikan `c` |
+| 0 ms | goroutine dibuat, tapi isinya belum jalan (masih tidur 50 ms) |
+| 0 ms | `c.String(200, "ok")` jalan, `c` masih milik request ini |
+| 0 ms | handler selesai, Gin mengambil kembali `c` ke pool |
+| 10 ms | request lain `?id=2` masuk, Gin memberikan **objek `c` yang sama** dengan isi baru |
+| 50 ms | goroutine bangun, `c.Query("id")` membaca `2` |
+
+Bayangkan `c` sebagai nampan di restoran. Begitu kamu selesai, nampan langsung dipakai untuk pelanggan berikutnya. Teman yang baru melihat nampan itu belakangan akan melihat pesanan orang lain. `c.Copy()` sama dengan memotret isi nampan sebelum nampan itu diambil.
+
+Aturannya berlaku untuk **semua** method `c`. Kebalikan dari contoh di atas juga berlaku: `c.Query` langsung di handler aman, sedangkan `c.String` di dalam `go func()` bermasalah.
+
+> Selama masih di dalam handler (belum `return`), `c` boleh dipakai sebebasnya. Di dalam `go func()`, jangan pakai `c`.
+
+### Kalau tidak pakai `c`, pakai apa?
+
+| Goroutine butuh | Pakai |
+| --- | --- |
+| data request (id, email, user ID) | **variabel biasa** yang diambil sebelum `go`, cara yang paling disarankan |
+| fungsi yang parameternya `*gin.Context` | `cp := c.Copy()`, hanya untuk membaca |
+| `ctx` untuk database, Redis, atau HTTP client | context baru: `context.WithoutCancel(c.Request.Context())` atau `context.Background()`, ditambah `context.WithTimeout`. Jangan pakai `c.Request.Context()` langsung karena ikut batal begitu request selesai (lihat bagian berikutnya) |
+| mengirim response ke client | **tidak bisa**. Response harus dikirim di handler, bukan di goroutine |
+
+Contoh yang menggabungkan semuanya: data diambil ke variabel, response dikirim di handler, dan goroutine memakai context baru untuk menyimpan cache di Redis:
+
+```go
+router.GET("/products/:id", func(c *gin.Context) {
+	id := c.Param("id")            // 1. ambil data selagi masih di handler
+	product := findProduct(id)
+	data, _ := json.Marshal(product) // disimpan sebagai JSON
+
+	c.JSON(http.StatusOK, product) // 2. response dikirim di handler
+
+	go func() {                    // 3. goroutine hanya memakai variabel biasa
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		rdb.Set(ctx, "product:"+id, data, 10*time.Minute)
+	}()
+})
+```
+
 ## Pekerjaan sesudah response
 
-**Kegunaan:** membalas `202 Accepted` secepatnya, lalu mengerjakan hal berat (kirim email, resize gambar) di belakang.
+**Kegunaan:** membalas client secepatnya, lalu mengerjakan hal berat di belakang. Contohnya user checkout: order disimpan, lalu server harus mengirim email konfirmasi yang butuh sekitar 2 detik.
 
-Masalahnya: context request **dibatalkan begitu handler selesai** dan response terkirim. Kalau goroutine memakai `c.Request.Context()` langsung untuk memanggil database atau HTTP client, kerjanya ikut terputus. Go 1.21 menyediakan `context.WithoutCancel`: context baru yang tetap membawa nilainya (request ID dan lain-lain) tetapi tidak ikut dibatalkan.
+| Cara | Yang dirasakan user |
+| --- | --- |
+| kirim email dulu, baru balas | menunggu 2 detik |
+| balas dulu, email dikirim di goroutine | langsung dapat jawaban |
+
+Untuk cara kedua, handler membalas `202 Accepted` ("permintaan diterima, sedang diproses"), lalu pekerjaan berat dijalankan di goroutine.
+
+### Masalahnya: context request ikut mati
+
+`sendEmail` butuh `ctx` untuk memanggil API email atau database. Kalau goroutine memakai `c.Request.Context()`, pekerjaannya gagal:
+
+```go
+router.POST("/bad", func(c *gin.Context) {
+	ctx := c.Request.Context()
+	c.JSON(http.StatusAccepted, gin.H{"status": "diterima"})
+	go func() {
+		time.Sleep(5 * time.Millisecond)
+		sendEmail(ctx, "...") // ❌ ctx sudah batal
+	}()
+})
+```
+
+Context request **dibatalkan begitu handler selesai**, walaupun client tidak membatalkan apa pun:
+
+| Waktu | Yang terjadi |
+| --- | --- |
+| 0 ms | handler membalas `202`, lalu selesai |
+| 0 ms | context request dibatalkan |
+| 5 ms | goroutine mulai bekerja, tapi `ctx.Err()` sudah `context canceled`, jadi panggilan database atau HTTP langsung gagal |
+
+Percobaan dengan server sungguhan (`httptest.NewServer`) mencetak `ctx.Err() = context canceled` di goroutine 5 ms sesudah response diterima client.
+
+### Solusinya: `context.WithoutCancel` + batas waktu sendiri
+
+Go 1.21 menyediakan `context.WithoutCancel`: context baru yang **tidak ikut batal** saat request selesai.
 
 ```go
 router.POST("/orders", func(c *gin.Context) {
-	reqID := c.GetString("request_id")
-	parent := context.WithoutCancel(c.Request.Context()) // lepas dari pembatalan request
+	reqID := c.GetString("request_id")                   // 1. ambil data
+	parent := context.WithoutCancel(c.Request.Context()) // 2. ctx yang tidak ikut batal
 
-	c.JSON(http.StatusAccepted, gin.H{"status": "diterima"})
+	c.JSON(http.StatusAccepted, gin.H{"status": "diterima"}) // 3. balas client
 
 	go func() {
-		ctx, cancel := context.WithTimeout(parent, 2*time.Second) // tetap beri batas sendiri
+		ctx, cancel := context.WithTimeout(parent, 2*time.Second) // 4. batas waktu sendiri
 		defer cancel()
 		sendEmail(ctx, reqID)
 	}()
 })
 ```
 
-Percobaan: client membatalkan request setelah menerima response.
+| Langkah | Kenapa |
+| --- | --- |
+| 1. `reqID` diambil di handler | jangan pakai `c` di dalam `go func()` (lihat bagian goroutine di atas) |
+| 2. `WithoutCancel` dibuat di handler | alasannya sama, karena `c.Request` ada di dalam `c`. Context baru ini tidak ikut batal |
+| 3. balas client | user langsung dapat jawaban |
+| 4. `WithTimeout` di goroutine | supaya pekerjaan tidak menggantung selamanya kalau server email lambat |
+
+Hasil percobaan:
 
 | Yang diukur | Hasil |
 | --- | --- |
 | Response ke client | `202 {"status":"diterima"}` |
-| `ctx.Err()` di goroutine, sesudah client membatalkan | `nil` (kerja tetap lanjut) |
+| `ctx.Err()` di goroutine `/bad` (memakai `c.Request.Context()`) | `context canceled` |
+| `ctx.Err()` di goroutine `/orders` (memakai `WithoutCancel`) | `nil`, pekerjaan tetap lanjut |
+| `ctx.Err()` di goroutine `/orders`, sesudah client membatalkan koneksi | `nil` |
 
-Tiga catatan:
+### `context.Background()` atau `context.WithoutCancel`?
 
-- Beri **batas waktu sendiri** (`WithTimeout`) pada context baru, kalau tidak, kerja bisa menggantung selamanya.
-- Goroutine seperti ini tidak ikut `srv.Shutdown`. Saat server dimatikan, kerja yang sedang jalan bisa terputus. Untuk pekerjaan yang tidak boleh hilang, kirim ke antrean (misalnya lewat message broker) dan kerjakan di worker terpisah. Shutdown yang rapi dibahas di [bab Server & Graceful Shutdown](#gin--server).
-- Tangkap panic di goroutine sendiri (`defer recover()`): `gin.Recovery()` hanya melindungi goroutine request, bukan goroutine yang kita buat.
+Keduanya sama-sama tidak ikut batal. Bedanya ada pada nilai yang dibawa:
+
+| | `context.Background()` | `context.WithoutCancel(c.Request.Context())` |
+| --- | --- | --- |
+| Ikut batal saat request selesai? | tidak | tidak |
+| Membawa nilai yang disimpan di context request (lewat `context.WithValue`, misalnya request ID atau trace)? | tidak, kosong | ya |
+
+Nilai yang disimpan dengan `c.Set` **tidak** ada di `c.Request.Context()`, jadi `WithoutCancel` juga tidak membawanya. Itu sebabnya `reqID` di contoh diambil dengan `c.GetString` dan dikirim sebagai parameter. Kalau tidak ada nilai yang disimpan di context request, kedua cara itu sama saja.
+
+### Tiga hal yang wajib diperhatikan
+
+1. **Selalu pakai `WithTimeout`.** Tanpa batas waktu, goroutine bisa menggantung selamanya.
+2. **Goroutine bisa hilang saat server dimatikan.** Goroutine seperti ini tidak ikut ditunggu `srv.Shutdown`. Kalau server di-restart sebelum email terkirim, pekerjaannya hilang. Untuk pekerjaan yang **tidak boleh hilang** (pembayaran, invoice), jangan pakai goroutine. Simpan ke antrean (misalnya Kafka atau Redis queue), lalu kerjakan di worker terpisah. Shutdown yang rapi dibahas di [bab Server & Graceful Shutdown](#gin--server).
+3. **Pasang `recover` sendiri di goroutine.** `gin.Recovery()` hanya melindungi goroutine request. Kalau goroutine buatanmu panic tanpa `recover`, **seluruh server mati**:
+
+```go
+go func() {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Println("panic di goroutine:", r)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	sendEmail(ctx, reqID)
+}()
+```
 
 ## Ringkasan
 

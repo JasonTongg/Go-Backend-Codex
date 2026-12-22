@@ -228,39 +228,159 @@ router.POST("/orders", func(c *gin.Context) {
 
 `func sendReceipt(reqID, email string)` is easy to test and does not depend on Gin. Use `c.Copy()` only when the code in the goroutine really needs a `*gin.Context` (for example it calls a function that takes one).
 
+### Why is `c.String` in the handler safe, but `c` in a goroutine is not?
+
+The problem is not a particular method (`Query`, `String`, `JSON`, and so on). The problem is **when** the line runs. In the `/bad` example:
+
+| Line | When it runs | Does `c` still belong to this request? |
+| --- | --- | --- |
+| `c.String(200, "ok")` | now, before the handler finishes | yes |
+| `c.Query("id")` inside `go func()` | 50 ms later, after the handler has finished | not necessarily, another request may already be using it |
+
+The timeline:
+
+| Time | What happens |
+| --- | --- |
+| 0 ms | request `/bad?id=1` arrives, Gin hands out `c` |
+| 0 ms | the goroutine is created, but its body has not run yet (it sleeps 50 ms) |
+| 0 ms | `c.String(200, "ok")` runs, `c` still belongs to this request |
+| 0 ms | the handler finishes, Gin takes `c` back into the pool |
+| 10 ms | another request `?id=2` arrives, Gin hands out **the same `c` object** with new contents |
+| 50 ms | the goroutine wakes up, `c.Query("id")` reads `2` |
+
+Think of `c` as a tray in a restaurant. As soon as you are done, the tray is used for the next customer. A friend who looks at the tray later sees someone else's order. `c.Copy()` is like taking a photo of the tray before it is taken away.
+
+The rule applies to **every** method of `c`. The reverse of the example above is also true: `c.Query` directly in the handler is safe, and `c.String` inside `go func()` is the problem.
+
+> While you are still inside the handler (before `return`), use `c` freely. Inside `go func()`, do not use `c`.
+
+### If not `c`, then what?
+
+| The goroutine needs | Use |
+| --- | --- |
+| request data (id, email, user ID) | **plain variables** taken before `go`, the recommended way |
+| a function whose parameter is `*gin.Context` | `cp := c.Copy()`, read-only |
+| a `ctx` for the database, Redis, or an HTTP client | a new context: `context.WithoutCancel(c.Request.Context())` or `context.Background()`, plus `context.WithTimeout`. Do not use `c.Request.Context()` directly, because it is canceled as soon as the request ends (see the next section) |
+| sending a response to the client | **not possible**. The response must be sent in the handler, not in the goroutine |
+
+An example that combines all of them: data is taken into variables, the response is sent in the handler, and the goroutine uses a new context to store a cache entry in Redis:
+
+```go
+router.GET("/products/:id", func(c *gin.Context) {
+	id := c.Param("id")            // 1. take the data while still in the handler
+	product := findProduct(id)
+	data, _ := json.Marshal(product) // stored as JSON
+
+	c.JSON(http.StatusOK, product) // 2. the response is sent in the handler
+
+	go func() {                    // 3. the goroutine only uses plain variables
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		rdb.Set(ctx, "product:"+id, data, 10*time.Minute)
+	}()
+})
+```
+
 ## Work after the response
 
-**What it is for:** answering `202 Accepted` as soon as possible, then doing the heavy work (sending email, resizing an image) in the background.
+**What it is for:** answering the client as soon as possible, then doing the heavy work in the background. For example, a user checks out: the order is saved, and then the server has to send a confirmation email that takes about 2 seconds.
 
-The problem: the request context is **cancelled as soon as the handler finishes** and the response is sent. If a goroutine uses `c.Request.Context()` directly to call a database or an HTTP client, its work is cut off too. Go 1.21 provides `context.WithoutCancel`: a new context that still carries the values (request ID and so on) but is not cancelled along with the request.
+| Approach | What the user feels |
+| --- | --- |
+| send the email first, then reply | waits 2 seconds |
+| reply first, send the email in a goroutine | gets an answer right away |
+
+For the second approach, the handler replies `202 Accepted` ("request received, being processed"), and the heavy work runs in a goroutine.
+
+### The problem: the request context dies too
+
+`sendEmail` needs a `ctx` to call an email API or a database. If the goroutine uses `c.Request.Context()`, the work fails:
+
+```go
+router.POST("/bad", func(c *gin.Context) {
+	ctx := c.Request.Context()
+	c.JSON(http.StatusAccepted, gin.H{"status": "accepted"})
+	go func() {
+		time.Sleep(5 * time.Millisecond)
+		sendEmail(ctx, "...") // ❌ ctx is already canceled
+	}()
+})
+```
+
+The request context is **canceled as soon as the handler finishes**, even if the client cancels nothing:
+
+| Time | What happens |
+| --- | --- |
+| 0 ms | the handler replies `202` and finishes |
+| 0 ms | the request context is canceled |
+| 5 ms | the goroutine starts working, but `ctx.Err()` is already `context canceled`, so a database or HTTP call fails right away |
+
+An experiment with a real server (`httptest.NewServer`) printed `ctx.Err() = context canceled` in the goroutine 5 ms after the client received the response.
+
+### The fix: `context.WithoutCancel` + your own time limit
+
+Go 1.21 provides `context.WithoutCancel`: a new context that is **not canceled** when the request ends.
 
 ```go
 router.POST("/orders", func(c *gin.Context) {
-	reqID := c.GetString("request_id")
-	parent := context.WithoutCancel(c.Request.Context()) // detach from the request's cancellation
+	reqID := c.GetString("request_id")                   // 1. take the data
+	parent := context.WithoutCancel(c.Request.Context()) // 2. a ctx that is not canceled
 
-	c.JSON(http.StatusAccepted, gin.H{"status": "accepted"})
+	c.JSON(http.StatusAccepted, gin.H{"status": "accepted"}) // 3. reply to the client
 
 	go func() {
-		ctx, cancel := context.WithTimeout(parent, 2*time.Second) // still set our own limit
+		ctx, cancel := context.WithTimeout(parent, 2*time.Second) // 4. our own time limit
 		defer cancel()
 		sendEmail(ctx, reqID)
 	}()
 })
 ```
 
-Experiment: the client cancels the request after receiving the response.
+| Step | Why |
+| --- | --- |
+| 1. `reqID` is taken in the handler | do not use `c` inside `go func()` (see the goroutine section above) |
+| 2. `WithoutCancel` is created in the handler | same reason, since `c.Request` lives inside `c`. This new context is not canceled |
+| 3. reply to the client | the user gets an answer right away |
+| 4. `WithTimeout` in the goroutine | so the work does not hang forever if the email server is slow |
+
+Experiment results:
 
 | What was measured | Result |
 | --- | --- |
 | Response to the client | `202 {"status":"accepted"}` |
-| `ctx.Err()` in the goroutine, after the client cancelled | `nil` (the work carries on) |
+| `ctx.Err()` in the `/bad` goroutine (using `c.Request.Context()`) | `context canceled` |
+| `ctx.Err()` in the `/orders` goroutine (using `WithoutCancel`) | `nil`, the work carries on |
+| `ctx.Err()` in the `/orders` goroutine, after the client cancelled the connection | `nil` |
 
-Three notes:
+### `context.Background()` or `context.WithoutCancel`?
 
-- Give the new context **its own time limit** (`WithTimeout`), otherwise the work can hang forever.
-- A goroutine like this is not covered by `srv.Shutdown`. When the server is stopped, work in progress can be cut off. For work that must not be lost, send it to a queue (for example through a message broker) and process it in a separate worker. A clean shutdown is covered in the [Server & Graceful Shutdown chapter](#gin--server).
-- Catch panics in your own goroutines (`defer recover()`): `gin.Recovery()` only protects the request's goroutine, not goroutines we create.
+Neither is canceled with the request. The difference is the values they carry:
+
+| | `context.Background()` | `context.WithoutCancel(c.Request.Context())` |
+| --- | --- | --- |
+| Canceled when the request ends? | no | no |
+| Carries values stored in the request context (through `context.WithValue`, such as a request ID or a trace)? | no, empty | yes |
+
+Values stored with `c.Set` are **not** in `c.Request.Context()`, so `WithoutCancel` does not carry them either. That is why `reqID` in the example is read with `c.GetString` and passed as a parameter. If nothing is stored in the request context, the two are the same.
+
+### Three things you must watch
+
+1. **Always use `WithTimeout`.** Without a time limit, the goroutine can hang forever.
+2. **The goroutine can be lost when the server stops.** A goroutine like this is not waited for by `srv.Shutdown`. If the server restarts before the email is sent, the work is lost. For work that **must not be lost** (payments, invoices), do not use a goroutine. Put it in a queue (for example Kafka or a Redis queue) and process it in a separate worker. A clean shutdown is covered in the [Server & Graceful Shutdown chapter](#gin--server).
+3. **Add your own `recover` in the goroutine.** `gin.Recovery()` only protects the request's goroutine. If your own goroutine panics without `recover`, **the whole server dies**:
+
+```go
+go func() {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Println("panic in goroutine:", r)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	sendEmail(ctx, reqID)
+}()
+```
 
 ## Summary
 
