@@ -148,25 +148,55 @@ Pesan dari PostgreSQL tidak pernah sampai ke client. Di project sungguhan, pola 
 
 **Kegunaan:** service dan repository tidak tahu apa itu HTTP. Mereka mengembalikan error biasa ("tidak ditemukan", "sudah ada"), dan lapisan HTTP yang memutuskan itu jadi `404` atau `409`.
 
-Dua cara menyatakan error yang bisa dikenali:
+### Masalahnya
+
+User meminta `GET /products/99`, padahal produk 99 tidak ada:
+
+```text
+handler → service → repository → database: "tidak ada data"
+```
+
+Repository tahu datanya tidak ada, tapi repository **tidak boleh** menulis `c.JSON(404, ...)`. Tugasnya hanya mengurus database. Jadi repository cukup **mengembalikan error**, lalu lapisan HTTP yang memutuskan "ini artinya 404".
+
+Pertanyaannya: bagaimana lapisan HTTP tahu error itu artinya "tidak ditemukan", dan bukan "database mati"? Ada dua cara: **sentinel error** dan **`AppError`**.
+
+### Cara 1: sentinel error, yaitu error yang diberi nama
+
+Sentinel adalah error dengan **nama tetap** yang dibuat sekali dengan `errors.New`:
 
 ```go
-package main
+var ErrNotFound = errors.New("not found")
+```
 
-import "errors"
+Repository mengembalikannya, lalu lapisan HTTP **mengenalinya** dengan `errors.Is`:
 
-// 1. Sentinel error: dibuat di service/repository, dibungkus dengan %w.
-var (
-	ErrNotFound = errors.New("not found")
-	ErrConflict = errors.New("conflict")
-)
+```go
+if errors.Is(err, ErrNotFound) {
+	// jawab 404
+}
+```
 
-// 2. AppError: error yang sudah tahu status dan kodenya.
+Sentinel itu seperti **label di kotak**: repository menempelkan label "NOT FOUND", dan lapisan HTTP membaca labelnya.
+
+Kalau ingin menambah keterangan, bungkus dengan `%w`. Pesannya bertambah panjang, tapi labelnya tetap ada di dalam:
+
+| Cara membuat error | `errors.Is(err, ErrNotFound)` |
+| --- | --- |
+| `return ErrNotFound` | `true` |
+| `fmt.Errorf("cari produk %d: %w", id, ErrNotFound)` | `true`, labelnya ikut terbungkus |
+| `fmt.Errorf("cari produk %d: %v", id, ErrNotFound)` | `false`, hanya teksnya yang disalin |
+| `errors.New("not found")` (error baru dengan teks sama) | `false`, objeknya berbeda |
+
+### Cara 2: `AppError`, yaitu error yang membawa status sendiri
+
+Sentinel hanya berupa label, jadi lapisan HTTP tetap harus punya daftar "label ini berarti status sekian". `AppError` adalah error yang **sudah membawa jawabannya sendiri**: status, kode, dan pesan.
+
+```go
 type AppError struct {
-	Status  int
-	Code    string
-	Message string
-	Err     error // penyebab asli, hanya untuk log
+	Status  int    // status HTTP, misalnya 409
+	Code    string // kode untuk dibaca program client, misalnya "email_taken"
+	Message string // pesan untuk dibaca manusia
+	Err     error  // penyebab asli, hanya untuk log
 }
 
 func (e *AppError) Error() string {
@@ -179,7 +209,181 @@ func (e *AppError) Error() string {
 func (e *AppError) Unwrap() error { return e.Err }
 ```
 
-Sentinel dipakai di lapisan bawah dengan konteks tambahan: `fmt.Errorf("find product %s: %w", id, ErrNotFound)`. `AppError` dipakai untuk kasus yang spesifik di lapisan HTTP, misalnya aturan yang hanya berlaku di endpoint tertentu. Kalau butuh status khusus, `AppError` menang atas sentinel (lihat urutan di tabel pemetaan di bawah).
+- `Error()` wajib ada. Tanpa method ini, `AppError` tidak dianggap `error` oleh Go dan tidak bisa dikembalikan dari fungsi yang return `error`.
+- `Unwrap()` membuat `errors.Is` dan `errors.As` bisa melihat error yang ada di dalam `Err`.
+
+Lapisan HTTP membacanya dengan `errors.As`, yang artinya: "apakah error ini (atau yang dibungkusnya) bertipe `*AppError`? Kalau iya, ambilkan isinya."
+
+```go
+var appErr *AppError
+if errors.As(err, &appErr) {
+	// jawab dengan appErr.Status, appErr.Code, appErr.Message
+}
+```
+
+Kalau sentinel itu label, `AppError` itu **surat lengkap**: "status 409, kode `email_taken`, pesan: email sudah terdaftar".
+
+### Kapan pakai yang mana?
+
+| | Sentinel (`ErrNotFound`) | `AppError` |
+| --- | --- | --- |
+| Isinya | hanya label | status, kode, dan pesan |
+| Cara mengenali | `errors.Is` | `errors.As` |
+| Cocok untuk | error umum dari repository atau service: tidak ditemukan, sudah ada | aturan bisnis dengan kode dan pesan sendiri, misalnya `email_taken` atau `stock_empty` |
+| Tahu soal HTTP? | tidak | ya, membawa status |
+
+Kalau satu error cocok dengan keduanya (misalnya `AppError` yang membungkus `ErrConflict`), `AppError` yang menang. Urutannya ada di tabel pemetaan pada bagian berikutnya.
+
+### Didefinisikan di mana, dipakai di mana
+
+Di project yang memakai lapisan handler, service, dan repository, error **didefinisikan di bawah**, **dibuat** di repository dan service, lalu **dibaca** di satu middleware:
+
+```text
+internal/
+├── model/
+│   └── errors.go        ← 1. definisi sentinel (errors.New)
+├── apperror/
+│   └── apperror.go      ← 2. definisi type AppError
+├── repository/
+│   └── product.go       ← 3. membuat ErrNotFound
+├── service/
+│   └── user.go          ← 4. meneruskan error atau membuat AppError
+├── handler/
+│   └── product.go       ← 5. cukup c.Error(err); return
+└── middleware/
+    └── error.go         ← 6. membaca error lalu menulis JSON
+```
+
+**1. `internal/model/errors.go`**: definisi sentinel. Semua lapisan boleh import `model`, jadi semuanya memakai `ErrNotFound` yang sama persis.
+
+```go
+package model
+
+import "errors"
+
+var (
+	ErrNotFound = errors.New("not found")
+	ErrConflict = errors.New("conflict")
+)
+```
+
+**2. `internal/apperror/apperror.go`**: definisi `AppError` (isi `Error()` dan `Unwrap()` seperti di atas), ditambah helper supaya service tidak perlu menulis struct panjang. Package-nya terpisah supaya service dan middleware bisa sama-sama import tanpa saling bergantung.
+
+```go
+package apperror
+
+type AppError struct {
+	Status  int
+	Code    string
+	Message string
+	Err     error
+}
+
+// Error() dan Unwrap() seperti di atas
+
+func New(status int, code, message string) *AppError {
+	return &AppError{Status: status, Code: code, Message: message}
+}
+```
+
+**3. `internal/repository/product.go`**: mengganti error milik GORM dengan error milik kita, supaya lapisan di atas tidak perlu tahu GORM.
+
+```go
+func (r *ProductRepository) FindByID(ctx context.Context, id int64) (model.Product, error) {
+	var p model.Product
+	err := r.db.WithContext(ctx).First(&p, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return p, model.ErrNotFound // error GORM diganti error kita
+	}
+	return p, err // error lain (misalnya koneksi putus) diteruskan apa adanya
+}
+```
+
+**4. `internal/service/user.go`**: meneruskan error dari repository, atau membuat `AppError` untuk aturan bisnis.
+
+```go
+func (s *UserService) Register(ctx context.Context, email string) error {
+	exists, err := s.repo.EmailExists(ctx, email)
+	if err != nil {
+		return err // error database: teruskan saja
+	}
+	if exists {
+		return apperror.New(http.StatusConflict, "email_taken", "email sudah terdaftar")
+	}
+	// ... simpan user
+	return nil
+}
+
+func (s *ProductService) Get(ctx context.Context, id int64) (model.Product, error) {
+	return s.repo.FindByID(ctx, id) // model.ErrNotFound diteruskan apa adanya
+}
+```
+
+**5. `internal/handler/product.go`**: handler tidak perlu tahu error itu 404 atau 500.
+
+```go
+func (h *ProductHandler) Get(c *gin.Context) {
+	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	p, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		c.Error(err) // catat saja
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+```
+
+**6. `internal/middleware/error.go`**: satu tempat yang menerjemahkan error menjadi response. Versi singkatnya:
+
+```go
+func ErrorHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Next()
+		if len(c.Errors) == 0 || c.Writer.Written() {
+			return
+		}
+		err := c.Errors.Last().Err
+
+		var appErr *apperror.AppError
+		switch {
+		case errors.As(err, &appErr): // AppError: sudah membawa status sendiri
+			c.JSON(appErr.Status, gin.H{"error": gin.H{"code": appErr.Code, "message": appErr.Message}})
+		case errors.Is(err, model.ErrNotFound): // sentinel
+			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "not_found", "message": "data tidak ditemukan"}})
+		default: // selain itu: detail hanya masuk log
+			log.Println("internal error:", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "internal", "message": "something went wrong"}})
+		}
+	}
+}
+```
+
+Versi lengkapnya, dengan `ErrConflict`, timeout, error binding, dan log `slog`, ada di bagian berikutnya. Contoh di sana ditulis dalam satu file `package main` supaya ringkas, jadi namanya `AppError` dan `ErrNotFound`. Di project berlapis, namanya menjadi `apperror.AppError` dan `model.ErrNotFound`.
+
+Siapa import siapa:
+
+| Package | Import | Tugas soal error |
+| --- | --- | --- |
+| `model` | `errors` | **definisi** sentinel |
+| `apperror` | (tidak ada) | **definisi** `AppError` |
+| `repository` | `model` | **membuat** `model.ErrNotFound` dari error GORM |
+| `service` | `model`, `apperror` | **meneruskan** error, atau **membuat** `AppError` |
+| `handler` | `service` | **mencatat** dengan `c.Error(err)` |
+| `middleware` | `model`, `apperror` | **membaca** error dan menulis JSON |
+
+`model` dan `apperror` tidak import package project lain, jadi tidak akan terjadi *import cycle*.
+
+Hasil percobaan dengan susunan di atas (repository palsu yang meniru `First` GORM: hanya produk `1` yang ada, dan email `budi@mail.com` sudah terdaftar):
+
+| Request | Jalur error | Status | Body |
+| --- | --- | --- | --- |
+| `GET /products/1` | tidak ada error | 200 | `{"id":1,"name":"Kopi"}` |
+| `GET /products/99` | repository: `gorm.ErrRecordNotFound` → `model.ErrNotFound` → middleware `errors.Is` | 404 | `{"error":{"code":"not_found","message":"data tidak ditemukan"}}` |
+| `POST /register` `email=budi@mail.com` | service: `apperror.New(409, ...)` → middleware `errors.As` | 409 | `{"error":{"code":"email_taken","message":"email sudah terdaftar"}}` |
+| `POST /register` `email=ani@mail.com` | tidak ada error | 201 | `{"status":"ok"}` |
+| `GET /products/1` saat database mati | repository: error koneksi diteruskan → middleware `default` | 500 | `{"error":{"code":"internal","message":"something went wrong"}}` |
+
+Pada baris terakhir, pesan asli `dial tcp 127.0.0.1:5432: connect: connection refused` hanya muncul di log, tidak pernah dikirim ke client.
 
 ## Middleware error terpusat
 

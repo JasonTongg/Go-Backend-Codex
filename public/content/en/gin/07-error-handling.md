@@ -146,27 +146,57 @@ The PostgreSQL message never reaches the client. In a real project, the cleaner 
 
 ## Domain errors and `AppError`
 
-**What it is for:** services and repositories do not know what HTTP is. They return plain errors ("not found", "already exists"), and the HTTP layer decides that these become `404` or `409`.
+**What it is for:** services and repositories know nothing about HTTP. They return plain errors ("not found", "already exists"), and the HTTP layer decides whether that becomes `404` or `409`.
 
-Two ways to express an error that can be recognized:
+### The problem
+
+A user requests `GET /products/99`, but product 99 does not exist:
+
+```text
+handler → service → repository → database: "no rows"
+```
+
+The repository knows the data is missing, but the repository **must not** write `c.JSON(404, ...)`. Its only job is the database. So the repository just **returns an error**, and the HTTP layer decides "this means 404".
+
+The question is: how does the HTTP layer know the error means "not found" and not "the database is down"? There are two ways: **sentinel errors** and **`AppError`**.
+
+### Way 1: sentinel errors, errors with a name
+
+A sentinel is an error with a **fixed name**, created once with `errors.New`:
 
 ```go
-package main
+var ErrNotFound = errors.New("not found")
+```
 
-import "errors"
+The repository returns it, and the HTTP layer **recognizes** it with `errors.Is`:
 
-// 1. Sentinel errors: created in the service/repository, wrapped with %w.
-var (
-	ErrNotFound = errors.New("not found")
-	ErrConflict = errors.New("conflict")
-)
+```go
+if errors.Is(err, ErrNotFound) {
+	// answer 404
+}
+```
 
-// 2. AppError: an error that already knows its status and code.
+A sentinel is like **a label on a box**: the repository sticks on a "NOT FOUND" label, and the HTTP layer reads the label.
+
+To add details, wrap it with `%w`. The message gets longer, but the label is still inside:
+
+| How the error is made | `errors.Is(err, ErrNotFound)` |
+| --- | --- |
+| `return ErrNotFound` | `true` |
+| `fmt.Errorf("find product %d: %w", id, ErrNotFound)` | `true`, the label is wrapped along |
+| `fmt.Errorf("find product %d: %v", id, ErrNotFound)` | `false`, only the text is copied |
+| `errors.New("not found")` (a new error with the same text) | `false`, it is a different object |
+
+### Way 2: `AppError`, an error that carries its own status
+
+A sentinel is only a label, so the HTTP layer still needs a list of "this label means that status". `AppError` is an error that **already carries its own answer**: status, code, and message.
+
+```go
 type AppError struct {
-	Status  int
-	Code    string
-	Message string
-	Err     error // the original cause, for the log only
+	Status  int    // HTTP status, for example 409
+	Code    string // code for client programs, for example "email_taken"
+	Message string // message for humans
+	Err     error  // the original cause, for the log only
 }
 
 func (e *AppError) Error() string {
@@ -179,7 +209,181 @@ func (e *AppError) Error() string {
 func (e *AppError) Unwrap() error { return e.Err }
 ```
 
-Sentinels are used in the lower layers with extra context: `fmt.Errorf("find product %s: %w", id, ErrNotFound)`. `AppError` is used for specific cases in the HTTP layer, for example a rule that only applies to one endpoint. When a custom status is needed, `AppError` wins over a sentinel (see the order in the mapping table below).
+- `Error()` is required. Without it, Go does not treat `AppError` as an `error`, and it cannot be returned from a function that returns `error`.
+- `Unwrap()` lets `errors.Is` and `errors.As` see the error inside `Err`.
+
+The HTTP layer reads it with `errors.As`, which means: "is this error (or anything it wraps) a `*AppError`? If so, give me its contents."
+
+```go
+var appErr *AppError
+if errors.As(err, &appErr) {
+	// answer with appErr.Status, appErr.Code, appErr.Message
+}
+```
+
+If a sentinel is a label, an `AppError` is **a full letter**: "status 409, code `email_taken`, message: email already registered".
+
+### Which one to use?
+
+| | Sentinel (`ErrNotFound`) | `AppError` |
+| --- | --- | --- |
+| Contents | only a label | status, code, and message |
+| How to recognize | `errors.Is` | `errors.As` |
+| Good for | common errors from the repository or service: not found, already exists | business rules with their own code and message, such as `email_taken` or `stock_empty` |
+| Knows about HTTP? | no | yes, it carries a status |
+
+If one error matches both (for example an `AppError` that wraps `ErrConflict`), `AppError` wins. The order is in the mapping table in the next section.
+
+### Where they are defined and where they are used
+
+In a project with handler, service, and repository layers, errors are **defined at the bottom**, **created** in the repository and service, and **read** in one middleware:
+
+```text
+internal/
+├── model/
+│   └── errors.go        ← 1. sentinel definitions (errors.New)
+├── apperror/
+│   └── apperror.go      ← 2. the AppError type
+├── repository/
+│   └── product.go       ← 3. creates ErrNotFound
+├── service/
+│   └── user.go          ← 4. passes errors on or creates an AppError
+├── handler/
+│   └── product.go       ← 5. just c.Error(err); return
+└── middleware/
+    └── error.go         ← 6. reads the error and writes JSON
+```
+
+**1. `internal/model/errors.go`**: the sentinel definitions. Every layer may import `model`, so they all use the exact same `ErrNotFound`.
+
+```go
+package model
+
+import "errors"
+
+var (
+	ErrNotFound = errors.New("not found")
+	ErrConflict = errors.New("conflict")
+)
+```
+
+**2. `internal/apperror/apperror.go`**: the `AppError` definition (with `Error()` and `Unwrap()` as above), plus a helper so the service does not have to write a long struct. It is a separate package so the service and the middleware can both import it without depending on each other.
+
+```go
+package apperror
+
+type AppError struct {
+	Status  int
+	Code    string
+	Message string
+	Err     error
+}
+
+// Error() and Unwrap() as above
+
+func New(status int, code, message string) *AppError {
+	return &AppError{Status: status, Code: code, Message: message}
+}
+```
+
+**3. `internal/repository/product.go`**: replaces GORM's error with our own, so the layers above do not need to know about GORM.
+
+```go
+func (r *ProductRepository) FindByID(ctx context.Context, id int64) (model.Product, error) {
+	var p model.Product
+	err := r.db.WithContext(ctx).First(&p, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return p, model.ErrNotFound // GORM's error replaced by ours
+	}
+	return p, err // other errors (such as a lost connection) are passed on as they are
+}
+```
+
+**4. `internal/service/user.go`**: passes on errors from the repository, or creates an `AppError` for a business rule.
+
+```go
+func (s *UserService) Register(ctx context.Context, email string) error {
+	exists, err := s.repo.EmailExists(ctx, email)
+	if err != nil {
+		return err // database error: just pass it on
+	}
+	if exists {
+		return apperror.New(http.StatusConflict, "email_taken", "email sudah terdaftar")
+	}
+	// ... save the user
+	return nil
+}
+
+func (s *ProductService) Get(ctx context.Context, id int64) (model.Product, error) {
+	return s.repo.FindByID(ctx, id) // model.ErrNotFound is passed on as it is
+}
+```
+
+**5. `internal/handler/product.go`**: the handler does not need to know whether the error is a 404 or a 500.
+
+```go
+func (h *ProductHandler) Get(c *gin.Context) {
+	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	p, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		c.Error(err) // just record it
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+```
+
+**6. `internal/middleware/error.go`**: the one place that turns errors into responses. The short version:
+
+```go
+func ErrorHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Next()
+		if len(c.Errors) == 0 || c.Writer.Written() {
+			return
+		}
+		err := c.Errors.Last().Err
+
+		var appErr *apperror.AppError
+		switch {
+		case errors.As(err, &appErr): // AppError: already carries its own status
+			c.JSON(appErr.Status, gin.H{"error": gin.H{"code": appErr.Code, "message": appErr.Message}})
+		case errors.Is(err, model.ErrNotFound): // sentinel
+			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "not_found", "message": "data tidak ditemukan"}})
+		default: // anything else: details go to the log only
+			log.Println("internal error:", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "internal", "message": "something went wrong"}})
+		}
+	}
+}
+```
+
+The full version, with `ErrConflict`, timeouts, binding errors, and `slog` logging, is in the next section. The examples there are written in a single `package main` file to keep them short, so the names are `AppError` and `ErrNotFound`. In a layered project they become `apperror.AppError` and `model.ErrNotFound`.
+
+Who imports whom:
+
+| Package | Imports | Job regarding errors |
+| --- | --- | --- |
+| `model` | `errors` | **defines** sentinels |
+| `apperror` | (nothing) | **defines** `AppError` |
+| `repository` | `model` | **creates** `model.ErrNotFound` from GORM's error |
+| `service` | `model`, `apperror` | **passes on** errors, or **creates** an `AppError` |
+| `handler` | `service` | **records** with `c.Error(err)` |
+| `middleware` | `model`, `apperror` | **reads** the error and writes JSON |
+
+`model` and `apperror` import no other package of the project, so an *import cycle* cannot happen.
+
+Test results with the layout above (a fake repository that mimics GORM's `First`: only product `1` exists, and the email `budi@mail.com` is already registered; the program's messages are in Indonesian, `data tidak ditemukan` means "data not found" and `email sudah terdaftar` means "email already registered"):
+
+| Request | Error path | Status | Body |
+| --- | --- | --- | --- |
+| `GET /products/1` | no error | 200 | `{"id":1,"name":"Kopi"}` |
+| `GET /products/99` | repository: `gorm.ErrRecordNotFound` → `model.ErrNotFound` → middleware `errors.Is` | 404 | `{"error":{"code":"not_found","message":"data tidak ditemukan"}}` |
+| `POST /register` `email=budi@mail.com` | service: `apperror.New(409, ...)` → middleware `errors.As` | 409 | `{"error":{"code":"email_taken","message":"email sudah terdaftar"}}` |
+| `POST /register` `email=ani@mail.com` | no error | 201 | `{"status":"ok"}` |
+| `GET /products/1` while the database is down | repository: connection error passed on → middleware `default` | 500 | `{"error":{"code":"internal","message":"something went wrong"}}` |
+
+In the last row, the original message `dial tcp 127.0.0.1:5432: connect: connection refused` appears only in the log and is never sent to the client.
 
 ## A central error middleware
 
