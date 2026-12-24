@@ -224,6 +224,60 @@ type OrderURI struct {
 
 Untuk path, banyak API memilih membalas **404** untuk semua ID yang tidak valid (baik 400 maupun 422), karena dari sisi client artinya sama: "data itu tidak ada". Contohnya ada di bagian Gabungan di bawah.
 
+## `uri` atau `form`?
+
+**Kegunaan:** memilih tag yang benar saat ID atau nilai lain bisa datang dari URL. Keduanya terlihat "membaca URL", tetapi bagian URL yang dibaca berbeda.
+
+```text
+POST /orders/42?id=99
+     └───┬────┘ └─┬─┘
+       path     query string
+
+body (form):  id=7
+```
+
+| Tag | Membaca dari | Contoh | Method |
+| --- | --- | --- | --- |
+| `uri` | **path**, bagian yang ada di route (`:id`) | `/orders/`**`42`** | `ShouldBindUri` |
+| `form` | **query string**, bagian setelah `?` | `/orders/42?`**`id=99`** | `ShouldBindQuery` |
+| `form` | **body form** dari form HTML (`application/x-www-form-urlencoded` atau upload file) | body **`id=7`** | `ShouldBind` |
+
+Nama `form` memang menyesatkan. Nama itu berasal dari form HTML, tetapi di Go query string dan body form disimpan di tempat yang sama (`Request.Form`), jadi Gin memakai satu tag untuk keduanya. Hanya `uri` yang membaca path.
+
+Percobaan: route `/orders/:id` dengan dua struct berikut, dibaca dengan tiga method.
+
+```go
+type ByURI struct {
+	ID int `uri:"id"`
+}
+
+type ByForm struct {
+	ID int `form:"id"`
+}
+```
+
+| Request | `ShouldBindUri` (`uri`) | `ShouldBindQuery` (`form`) | `ShouldBind` (`form`) |
+| --- | --- | --- | --- |
+| `GET /orders/42` | 42 | 0 | 0 |
+| `GET /orders/42?id=99` | 42 | 99 | 99 |
+| `POST /orders/42`, body `id=7` | 42 | 0 | 7 |
+| `POST /orders/42?id=99`, body `id=7` | 42 | 99 | 7 |
+
+Dari tabel ini:
+
+- `uri` selalu `42`. Ia hanya melihat `/orders/42`, sedangkan `?id=99` dan body tidak dibaca.
+- `ShouldBindQuery` hanya membaca bagian setelah `?`. Di `/orders/42` tanpa `?id=...` hasilnya `0`, walaupun path berisi `42`.
+- `ShouldBind` dengan tag `form` membaca query dan body. Kalau keduanya ada, nilai dari body yang dipakai (`7`, bukan `99`).
+
+| Datanya ada di | Contoh | Tag dan method |
+| --- | --- | --- |
+| route, sebagai penunjuk data | `GET /users/:id`, `DELETE /orders/:id` | `uri` + `ShouldBindUri` |
+| filter atau paging | `/products?page=2&sort=name` | `form` + `ShouldBindQuery` |
+| form HTML atau upload | form login, upload avatar | `form` + `ShouldBind` |
+| body JSON | `{"name":"Kopi"}` | `json` + `ShouldBindJSON` |
+
+Cara mudah mengingatnya: ada titik dua (`:id`) di route, pakai `uri`. Ada tanda tanya (`?`) atau form HTML, pakai `form`.
+
 ## Header: `ShouldBindHeader` dan tag `header`
 
 **Kegunaan:** header wajib dari client, misalnya `X-Request-ID` untuk tracing, versi aplikasi, atau jenis client.

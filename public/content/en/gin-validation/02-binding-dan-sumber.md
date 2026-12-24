@@ -224,6 +224,60 @@ type OrderURI struct {
 
 For paths, many APIs choose to reply **404** for every invalid ID (both 400 and 422), because for the client it means the same thing: "that data does not exist". There is an example in the Combining section below.
 
+## `uri` or `form`?
+
+**What it is for:** picking the right tag when an ID or another value can come from the URL. Both look like they "read the URL", but they read different parts of it.
+
+```text
+POST /orders/42?id=99
+     └───┬────┘ └─┬─┘
+       path     query string
+
+body (form):  id=7
+```
+
+| Tag | Reads from | Example | Method |
+| --- | --- | --- | --- |
+| `uri` | the **path**, the part declared in the route (`:id`) | `/orders/`**`42`** | `ShouldBindUri` |
+| `form` | the **query string**, the part after `?` | `/orders/42?`**`id=99`** | `ShouldBindQuery` |
+| `form` | the **form body** from an HTML form (`application/x-www-form-urlencoded` or a file upload) | body **`id=7`** | `ShouldBind` |
+
+The name `form` is misleading. It comes from HTML forms, but in Go the query string and the form body are stored in the same place (`Request.Form`), so Gin uses one tag for both. Only `uri` reads the path.
+
+Experiment: the route `/orders/:id` with the two structs below, read with three methods.
+
+```go
+type ByURI struct {
+	ID int `uri:"id"`
+}
+
+type ByForm struct {
+	ID int `form:"id"`
+}
+```
+
+| Request | `ShouldBindUri` (`uri`) | `ShouldBindQuery` (`form`) | `ShouldBind` (`form`) |
+| --- | --- | --- | --- |
+| `GET /orders/42` | 42 | 0 | 0 |
+| `GET /orders/42?id=99` | 42 | 99 | 99 |
+| `POST /orders/42`, body `id=7` | 42 | 0 | 7 |
+| `POST /orders/42?id=99`, body `id=7` | 42 | 99 | 7 |
+
+From this table:
+
+- `uri` is always `42`. It only looks at `/orders/42`; `?id=99` and the body are not read.
+- `ShouldBindQuery` only reads the part after `?`. For `/orders/42` without `?id=...` the result is `0`, even though the path contains `42`.
+- `ShouldBind` with the `form` tag reads both the query and the body. When both are present, the body value wins (`7`, not `99`).
+
+| The data is in | Example | Tag and method |
+| --- | --- | --- |
+| the route, pointing at a record | `GET /users/:id`, `DELETE /orders/:id` | `uri` + `ShouldBindUri` |
+| filters or paging | `/products?page=2&sort=name` | `form` + `ShouldBindQuery` |
+| an HTML form or upload | login form, avatar upload | `form` + `ShouldBind` |
+| a JSON body | `{"name":"Kopi"}` | `json` + `ShouldBindJSON` |
+
+An easy way to remember: a colon (`:id`) in the route means `uri`. A question mark (`?`) or an HTML form means `form`.
+
 ## Headers: `ShouldBindHeader` and the `header` tag
 
 **What it is for:** headers the client must send, such as `X-Request-ID` for tracing, the app version, or the client type.
