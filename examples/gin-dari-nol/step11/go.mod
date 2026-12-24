@@ -5,8 +5,6 @@ go 1.26.0
 require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-playground/validator/v10 v10.30.1
-	github.com/go-redis/redis_rate/v10 v10.0.1
-	github.com/google/wire v0.7.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/spf13/viper v1.21.0
 	gorm.io/driver/postgres v1.6.3

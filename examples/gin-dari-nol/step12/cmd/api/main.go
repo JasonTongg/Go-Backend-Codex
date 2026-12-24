@@ -2,16 +2,19 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 
 	"toko/internal/config"
-	"toko/internal/di"
+	"toko/internal/handler"
+	"toko/internal/middleware"
+	"toko/internal/model"
+	"toko/internal/repository"
+	"toko/internal/service"
 )
 
 func main() {
@@ -19,31 +22,29 @@ func main() {
 	if err != nil {
 		log.Fatalf("config: %v", err)
 	}
-	srv, cleanup, err := di.InitializeServer(cfg) // dibuat oleh Wire
+	gin.SetMode(cfg.Server.Mode)
+
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
 	if err != nil {
-		log.Fatalf("init: %v", err)
+		log.Fatalf("open database: %v", err)
 	}
-	defer cleanup() // tutup Redis lalu database
-
-	// ctx batal saat Ctrl+C (SIGINT) atau saat platform mematikan app (SIGTERM)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	go func() {
-		log.Printf("listening on %s", srv.Addr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("listen: %v", err)
-		}
-	}()
-
-	<-ctx.Done() // tunggu sinyal berhenti
-	log.Println("shutting down...")
-
-	// berhenti menerima request baru, tunggu yang sedang berjalan (maks. 10 detik)
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("shutdown: %v", err)
+	// buat tabel products dari struct Product (cukup untuk belajar)
+	if err := db.AutoMigrate(&model.Product{}); err != nil {
+		log.Fatalf("migrate: %v", err)
 	}
-	log.Println("server stopped")
+
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		log.Fatalf("redis: %v", err)
+	}
+
+	repo := repository.NewGorm(db)
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New() // kosong, tanpa middleware bawaan
+	// urutan sama dengan gin.Default(): Logger dulu, lalu Recovery
+	r.Use(middleware.Logger(), gin.Recovery())
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
 }

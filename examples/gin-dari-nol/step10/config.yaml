@@ -3,9 +3,3 @@ server:
   mode: debug # debug atau release
 database:
   dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
-redis:
-  addr: "localhost:6379"
-cache:
-  ttl: 60s # berapa lama satu produk disimpan di Redis
-rate:
-  per_minute: 60 # batas request per IP per menit

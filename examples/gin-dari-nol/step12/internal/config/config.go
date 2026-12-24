@@ -15,7 +15,6 @@ type Config struct {
 	Database DatabaseConfig `mapstructure:"database"`
 	Redis    RedisConfig    `mapstructure:"redis"`
 	Cache    CacheConfig    `mapstructure:"cache"`
-	Rate     RateConfig     `mapstructure:"rate"`
 }
 
 type ServerConfig struct {
@@ -33,10 +32,6 @@ type RedisConfig struct {
 
 type CacheConfig struct {
 	TTL time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
-}
-
-type RateConfig struct {
-	PerMinute int `mapstructure:"per_minute"`
 }
 
 // Load membaca file config, lalu env APP_... menimpa nilai yang sama.

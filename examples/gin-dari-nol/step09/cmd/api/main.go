@@ -1,15 +1,13 @@
 package main
 
 import (
-	"context"
 	"log"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"toko/internal/config"
 	"toko/internal/handler"
 	"toko/internal/model"
 	"toko/internal/repository"
@@ -17,13 +15,12 @@ import (
 )
 
 func main() {
-	cfg, err := config.Load("config.yaml")
-	if err != nil {
-		log.Fatalf("config: %v", err)
+	// alamat database dari env DATABASE_URL; kalau kosong, pakai default lokal
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
 	}
-	gin.SetMode(cfg.Server.Mode)
-
-	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		log.Fatalf("open database: %v", err)
 	}
@@ -32,16 +29,11 @@ func main() {
 		log.Fatalf("migrate: %v", err)
 	}
 
-	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
-	if err := rdb.Ping(context.Background()).Err(); err != nil {
-		log.Fatalf("redis: %v", err)
-	}
-
-	repo := repository.NewGorm(db)
-	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	repo := repository.NewGorm(db) // satu-satunya rakitan yang berganti
+	svc := service.NewProductService(repo)
 	h := handler.NewProductHandler(svc)
 
 	r := gin.Default()
 	h.Register(r)
-	r.Run(cfg.Server.Addr)
+	r.Run(":8080")
 }

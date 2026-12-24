@@ -214,7 +214,7 @@ Koleksi ini membawa kita dari server pertama sampai API yang siap production. Ur
 | [Struktur Proyek](#gin--struktur-proyek) | handler, service, repository |
 | [Template Lengkap](#gin--template) | REST API utuh yang bisa dijalankan |
 | [Cheat Sheet](#gin--cheat-sheet) | ringkasan semua bab |
-| [Dari Nol sampai API Proper](#gin--dari-nol) | slide: dari API paling sederhana sampai PostgreSQL, Redis, Viper, dan Wire |
+| [Dari Nol sampai API Proper](#gin--dari-nol) | slide 25 langkah: dari API paling sederhana sampai PostgreSQL, Redis, Viper, middleware, error handling terpusat, CORS, JWT, timeout, Wire, dan testing |
 
 Topik yang sudah punya koleksi sendiri tidak diulang panjang di sini:
 

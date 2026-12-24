@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/spf13/viper"
 )
@@ -13,9 +12,6 @@ import (
 type Config struct {
 	Server   ServerConfig   `mapstructure:"server"`
 	Database DatabaseConfig `mapstructure:"database"`
-	Redis    RedisConfig    `mapstructure:"redis"`
-	Cache    CacheConfig    `mapstructure:"cache"`
-	Rate     RateConfig     `mapstructure:"rate"`
 }
 
 type ServerConfig struct {
@@ -25,18 +21,6 @@ type ServerConfig struct {
 
 type DatabaseConfig struct {
 	DSN string `mapstructure:"dsn"`
-}
-
-type RedisConfig struct {
-	Addr string `mapstructure:"addr"`
-}
-
-type CacheConfig struct {
-	TTL time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
-}
-
-type RateConfig struct {
-	PerMinute int `mapstructure:"per_minute"`
 }
 
 // Load membaca file config, lalu env APP_... menimpa nilai yang sama.

@@ -1,0 +1,18 @@
+server:
+  addr: ":8080"
+  mode: debug # debug atau release
+  request_timeout: 5s # batas waktu satu request
+database:
+  dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+redis:
+  addr: "localhost:6379"
+cache:
+  ttl: 60s # berapa lama satu produk disimpan di Redis
+cors:
+  origins: # website (frontend) yang boleh memanggil API ini dari browser
+    - "http://localhost:3000"
+rate:
+  per_minute: 60 # batas request per IP per menit
+auth:
+  secret: "ganti-dengan-rahasia-panjang" # di production isi lewat env APP_AUTH_SECRET
+  token_ttl: 15m # token berlaku 15 menit
