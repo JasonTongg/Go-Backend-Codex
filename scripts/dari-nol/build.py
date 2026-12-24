@@ -9,6 +9,7 @@ Templates: scripts/dari-nol/slides.id.md and slides.en.md. A line that is only a
     @@code step03/main.go 1-31@@       only lines 1..31
     @@diff step01/main.go step02/main.go@@          unified diff between two files
     @@diff step05/main.go step06/x.go n=3@@         with 3 lines of context (default 2)
+    @@diff step03/main.go step04/main.go hunks=1-4@@   only hunks 1..4 (split a long diff over slides)
 
 Paths are relative to examples/gin-dari-nol (the code every step was run and tested with).
 The English page gets the same code with its comments translated through comments.en.json; a comment
@@ -78,23 +79,33 @@ def code_block(args, en):
 
 def diff_block(args, en):
     old, new = args[0], args[1]
-    n = 2
+    n, pick = 2, None
     for extra in args[2:]:
         if extra.startswith('n='):
             n = int(extra[2:])
+        elif extra.startswith('hunks='):
+            pick = tuple(map(int, extra[6:].split('-')))
     a, b = read(old, en), read(new, en)
-    out, hunks = [], 0
+    hunks = []
     for line in difflib.unified_diff(a, b, n=n, lineterm=''):
         if line.startswith('---') or line.startswith('+++'):
             continue
         if line.startswith('@@'):
-            hunks += 1
-            if hunks > 1:
-                out.append('@@ ... @@')
+            hunks.append([])
             continue
-        out.append(line)
-    if not out:
+        hunks[-1].append(line)
+    if not hunks:
         sys.exit(f'no difference between {old} and {new}')
+    if pick:
+        lo, hi = pick if len(pick) == 2 else (pick[0], pick[0])
+        if not (1 <= lo <= hi <= len(hunks)):
+            sys.exit(f'bad hunks {lo}-{hi} for {old} -> {new} ({len(hunks)} hunks)')
+        hunks = hunks[lo - 1:hi]
+    out = []
+    for i, h in enumerate(hunks):
+        if i:
+            out.append('@@ ... @@')
+        out.extend(h)
     return ['```diff'] + out + ['```']
 
 

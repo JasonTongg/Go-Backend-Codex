@@ -1,16 +1,36 @@
-Di slide ini kita membangun **satu API toko** (data produk) dari nol, lalu memperbaikinya sedikit demi sedikit sampai siap dipakai sungguhan. Setiap langkah hanya menambah **satu hal baru**, jadi kamu selalu tahu kenapa sebuah baris kode ada.
+Di slide ini kita membuat **satu API toko** dari nol. API ini menyimpan data produk, misalnya Kopi seharga 20000. Kita mulai dari versi yang sangat sederhana, lalu memperbaikinya sedikit demi sedikit. Di akhir, API-nya siap dipakai sungguhan.
+
+Setiap langkah hanya menambah **satu hal baru**. Jadi kamu selalu tahu kenapa sebuah baris kode ada.
 
 Setiap langkah punya pola yang sama:
 
 1. **Masalah:** apa yang kurang dari versi sebelumnya.
-2. **Perubahan:** kode baru, atau `diff` (baris `+` ditambah, baris `-` dihapus).
-3. **Jalankan dan coba:** perintah untuk mengecek, output aslinya, dan bagian mana dari output itu yang membuktikan kodenya bekerja.
-4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat output-nya, lalu tentukan apa yang ditambah di langkah berikutnya.
+2. **Perubahan:** kode baru, atau `diff`. Di `diff`, baris berawalan `+` adalah baris yang ditambah, dan baris berawalan `-` adalah baris yang dihapus.
+3. **Jalankan dan coba:** perintah untuk mengecek, hasil aslinya, dan bagian mana dari hasil itu yang membuktikan kodenya bekerja.
+4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
 5. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
 
-Semua kode di slide ini sudah dijalankan dan semua response adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/gin-dari-nol/step01` sampai `step30` di repo docs ini.
+Semua kode di slide ini sudah dijalankan, dan semua hasil yang ditampilkan adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/gin-dari-nol/step01` sampai `step30` di repo docs ini.
 
 Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
+
+## Kata-kata yang sering muncul
+
+Bayangkan sebuah restoran. Kamu (pembeli) memesan ke pelayan, pelayan meneruskan ke dapur, lalu membawa pesananmu kembali. API bekerja dengan cara yang mirip.
+
+| Istilah | Artinya | Di restoran |
+| --- | --- | --- |
+| **server** | program yang menunggu permintaan lalu menjawabnya | restorannya |
+| **client** | program yang mengirim permintaan, misalnya browser, aplikasi HP, atau `curl` | pembeli |
+| **request** | permintaan dari client ke server | pesanan |
+| **response** | jawaban dari server ke client | makanan yang diantar |
+| **API** | daftar permintaan yang bisa dilayani server, beserta bentuk jawabannya | menu |
+| **endpoint** / **route** | satu alamat yang bisa diminta, misalnya `GET /products` | satu menu di daftar |
+| **handler** | fungsi yang dijalankan untuk satu route | koki yang memasak menu itu |
+| **JSON** | format teks untuk mengirim data, contohnya `{"name":"Kopi","price":20000}` | bahasa yang dipakai di nota |
+| **status code** | angka di response yang memberi tahu hasilnya: `200` berhasil, `404` tidak ditemukan, `400` permintaan salah, `500` server error | "pesanan siap" atau "menu habis" |
+
+`curl` adalah program di terminal untuk mengirim request. Kita memakainya sebagai client di sepanjang slide ini.
 
 ## Peta perjalanan
 
@@ -47,11 +67,15 @@ Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
 | 29 | `http.Server` + graceful shutdown | server aman di production |
 | 30 | Testing dengan `httptest` | perilaku API dicek otomatis, tanpa database |
 
-Yang kamu butuhkan: Go 1.26 ke atas dan curl. PostgreSQL dan Redis baru dipakai mulai langkah 9 dan 11. Langkah 1 sampai 11 membangun API-nya, langkah 12 sampai 30 membuatnya siap dipakai sungguhan.
+Banyak istilah di tabel ini mungkin belum kamu kenal. Tidak apa-apa: setiap istilah dijelaskan saat pertama kali dipakai.
+
+Yang kamu butuhkan: Go 1.26 ke atas dan curl. PostgreSQL (database) baru dipakai mulai langkah 9, dan Redis mulai langkah 11. Langkah 1 sampai 11 membangun API-nya. Langkah 12 sampai 30 membuatnya siap dipakai sungguhan. Catatan: beberapa output di slide ini memakai port 15433 (PostgreSQL) dan 16390 (Redis), karena percobaannya dijalankan di database terpisah. Di komputermu, pakai port bawaan 5432 dan 6379 seperti di `config.yaml`.
 
 ## Langkah 1: API paling sederhana
 
-**Kegunaan:** melihat bahwa Go tanpa library apa pun sudah bisa menjadi web server. Ini titik nol yang akan kita perbaiki terus.
+Di langkah ini kamu akan membuat server pertama yang menjawab `GET /ping` dengan `{"message":"pong"}`.
+
+**Kegunaan:** melihat bahwa Go saja, tanpa **library** tambahan (kode siap pakai buatan orang lain), sudah bisa menjadi web server. Ini titik nol yang akan kita perbaiki terus.
 
 Buat folder project, lalu file `main.go`:
 
@@ -60,13 +84,18 @@ mkdir toko && cd toko
 go mod init toko
 ```
 
+`go mod init toko` membuat file `go.mod`. File ini menandai folder sebagai satu project Go (disebut **module**) bernama `toko`.
+
 @@code step01/main.go@@
 
-`http.HandleFunc` mendaftarkan fungsi untuk satu route. Fungsi itu menerima `w` (tempat menulis response) dan `r` (request dari client).
+- `http.HandleFunc("GET /ping", ...)` mendaftarkan **route**: "kalau ada `GET` ke `/ping`, jalankan fungsi ini". Fungsi itu adalah **handler**.
+- Handler menerima `w` (tempat menulis response) dan `r` (isi request dari client).
+- `w.Header().Set(...)` memberi tahu client bahwa isinya JSON. `json.NewEncoder(w).Encode(...)` menulis JSON-nya.
+- `http.ListenAndServe(":8080", nil)` menyalakan server di **port** 8080. Port adalah nomor "pintu" di komputer tempat server menunggu request.
 
 ## Langkah 1: jalankan dan coba
 
-Jalankan server di satu terminal, lalu kirim request dari terminal lain. `-i` membuat curl ikut mencetak status dan header response:
+Jalankan server di satu terminal. Server akan terus berjalan sampai kamu menekan Ctrl+C. Lalu kirim request dari terminal lain. Opsi `-i` membuat curl ikut mencetak status dan **header** response. Header adalah keterangan tambahan di atas isi response:
 
 ```bash
 go run .
@@ -87,10 +116,12 @@ Cara membaca output ini:
 | Bagian | Artinya |
 | --- | --- |
 | `200 OK` | route ditemukan dan handler berjalan tanpa error |
-| `Content-Type: application/json` | client tahu body-nya JSON. Header ini kita tulis sendiri |
-| `{"message":"pong"}` | body dari `json.NewEncoder(w).Encode(...)` |
+| `Content-Type: application/json` | client tahu isinya JSON. Header ini kita tulis sendiri |
+| `{"message":"pong"}` | **body** (isi utama response), dari `json.NewEncoder(w).Encode(...)` |
 
-`curl -i -X POST localhost:8080/ping` menjawab `405 Method Not Allowed`, karena route-nya hanya untuk `GET`.
+Perhatikan baris pertama: `200 OK` dan body `{"message":"pong"}` adalah tanda server kita bekerja.
+
+**Method** adalah jenis permintaan: `GET` untuk membaca, `POST` untuk menambah, dan seterusnya. Opsi `-X POST` mengganti method-nya. `curl -i -X POST localhost:8080/ping` menjawab `405 Method Not Allowed`, karena route kita hanya untuk `GET`.
 
 ## Langkah 1: tapi masih ada kekurangan
 
@@ -102,7 +133,7 @@ Lihat terminal server setelah dua request tadi:
 
 Hanya ada satu baris dari `log.Println` kita. **Request tidak tercatat sama sekali.** Kalau ada client yang mendapat error, kita tidak akan tahu.
 
-Kekurangan kedua: semuanya kita tulis sendiri, jadi mudah lupa. Untuk percobaan, baris `w.Header().Set(...)` kami hapus sementara, lalu `curl -i` lagi:
+Kekurangan kedua: semuanya kita tulis sendiri, jadi mudah lupa. Sebagai percobaan, baris `w.Header().Set(...)` kami hapus sementara, lalu `curl -i` lagi:
 
 ```text
 HTTP/1.1 200 OK
@@ -113,7 +144,7 @@ Content-Type: text/plain; charset=utf-8
 {"message":"pong"}
 ```
 
-Body-nya tetap JSON, tapi Go menebak `text/plain`. Client yang membaca header akan mengira isinya teks biasa. Nanti path parameter, validasi, dan middleware juga harus ditulis sendiri.
+Perhatikan baris `Content-Type: text/plain`. Body-nya tetap JSON, tapi Go menebak isinya teks biasa. Client yang membaca header akan salah paham. Fitur lain yang nanti kita butuhkan juga harus ditulis sendiri: path parameter, validasi, dan middleware (semuanya dijelaskan di langkah-langkah berikutnya).
 
 Di langkah 2 kita pakai **Gin**: JSON cukup satu baris `c.JSON(...)`, header-nya diisi otomatis, dan setiap request tercatat di log.
 
@@ -121,19 +152,24 @@ Di langkah 2 kita pakai **Gin**: JSON cukup satu baris `c.JSON(...)`, header-nya
 
 ## Langkah 2: pindah ke Gin
 
-**Masalah:** di langkah 1, setiap handler menulis header dan meng-encode JSON sendiri.
+Di langkah ini kamu akan mengganti kode langkah 1 dengan **Gin**, framework web paling populer di Go.
 
-Gin mengurus itu dengan satu baris `c.JSON(...)`. Pasang dulu:
+**Masalah:** di langkah 1, setiap handler harus menulis header dan mengubah data menjadi JSON sendiri.
+
+**Framework** adalah library besar yang sudah menyediakan kerangka kerja, jadi kita tinggal mengisi bagian yang penting. Gin mengurus header dan JSON dengan satu baris `c.JSON(...)`. Pasang dulu:
 
 ```bash
 go get github.com/gin-gonic/gin
 ```
 
+`go get` mengunduh library dan mencatatnya di `go.mod`.
+
 @@diff step01/main.go step02/main.go n=20@@
 
-- `gin.Default()` membuat router yang sudah memasang **Logger** (mencatat setiap request) dan **Recovery** (panic tidak mematikan server).
-- `gin.H` hanyalah `map[string]any`, singkatan untuk membuat JSON.
-- `r.Run(":8080")` menjalankan server.
+- `gin.Default()` membuat **router**, yaitu bagian yang mencocokkan setiap request dengan handler-nya. Router ini sudah memasang dua fitur bawaan: **Logger** (mencatat setiap request) dan **Recovery** (kalau kode kita **panic**, yaitu crash di tengah jalan, server tidak ikut mati).
+- `r.GET("/ping", ...)` mendaftarkan route. Handler di Gin menerima satu parameter `c *gin.Context`, yang berisi request dan alat untuk menjawabnya.
+- `c.JSON(http.StatusOK, gin.H{...})` mengirim status 200 dan body JSON. `gin.H` hanyalah `map[string]any`, singkatan untuk membuat JSON.
+- `r.Run(":8080")` menyalakan server di port 8080.
 
 ## Langkah 2: jalankan dan coba
 
@@ -154,6 +190,8 @@ Di terminal, Logger dari `gin.Default()` mencatat setiap request:
 [GIN] 2026/12/21 - 09:05:19 | 200 |  167.6µs |             ::1 | GET      "/ping"
 [GIN] 2026/12/21 - 09:05:19 | 404 |    483ns |             ::1 | POST     "/ping"
 ```
+
+Cara membaca satu baris log: waktu, status, lama proses, alamat client (`::1` artinya komputer kamu sendiri), method, lalu path.
 
 Dua hal yang membuktikan pindah ke Gin berhasil:
 
@@ -177,43 +215,79 @@ Content-Length: 18
 404 page not found
 ```
 
-Log Gin mencatatnya sebagai `| 404 | ... | GET "/products"`. Toko butuh daftar produk yang bisa dibaca, ditambah, diubah, dan dihapus. Itu yang kita buat di langkah 3.
+Perhatikan `404 Not Found`: route `/products` belum ada. Log Gin juga mencatatnya sebagai `| 404 | ... | GET "/products"`. Toko butuh daftar produk yang bisa dibaca, ditambah, diubah, dan dihapus. Itu yang kita buat di langkah 3.
 
 **Sekarang API kita bisa** melakukan hal yang sama dengan kode lebih pendek, plus log dan perlindungan dari panic.
 
-## Langkah 3: CRUD produk di memori (1/4)
+## Langkah 3: CRUD produk di memori (1/5)
 
-**Masalah:** `/ping` tidak berguna untuk toko. Kita butuh daftar produk yang bisa dibaca, ditambah, diubah, dan dihapus (CRUD).
+Di langkah ini kamu akan membuat lima route untuk mengelola produk.
+
+**Masalah:** `/ping` tidak berguna untuk toko. Kita butuh daftar produk yang bisa dibaca, ditambah, diubah, dan dihapus. Empat kegiatan ini disingkat **CRUD** (Create, Read, Update, Delete).
+
+| Istilah baru | Artinya |
+| --- | --- |
+| **struct** | wadah berisi beberapa data bernama, misalnya `Product` berisi `ID`, `Name`, `Price` |
+| **slice** | daftar data di Go, misalnya `[]Product` adalah daftar produk |
+| **memori** | tempat program menyimpan data selama program berjalan. Isinya hilang saat program berhenti |
+| **path parameter** | bagian alamat yang berubah-ubah, misalnya `2` di `/products/2` |
 
 Untuk sekarang data disimpan di **slice** di memori. Database menyusul di langkah 9.
 
+## Langkah 3: CRUD produk di memori (2/5)
+
+Struct `Product`, data awal, dan daftar route:
+
 @@code step03/main.go 1-31@@
 
-Tag `json:"id"` menentukan nama key di JSON. Setiap route ditulis dengan method-nya sendiri: `GET`, `POST`, `PUT`, `DELETE`. Bagian `:id` adalah **path parameter**, misalnya `/products/2`.
+- Tulisan `` `json:"id"` `` di samping field disebut **struct tag**. Tag ini menentukan nama key di JSON (`id`, bukan `ID`).
+- Setiap route ditulis dengan method-nya sendiri: `GET` (baca), `POST` (tambah), `PUT` (ubah), `DELETE` (hapus).
+- Bagian `:id` di route adalah tempat path parameter. `/products/2` akan cocok dengan `/products/:id`, dengan `id` bernilai `2`.
 
-## Langkah 3: CRUD produk di memori (2/4)
+## Langkah 3: CRUD produk di memori (3/5)
 
 Daftar produk dan fungsi bantu untuk mencari satu produk:
 
 @@code step03/main.go 33-60@@
 
-- `c.Query("q")` membaca query string `?q=...`. Kalau tidak ada, hasilnya string kosong, dan semua produk cocok.
-- `c.Param("id")` membaca path parameter. Nilainya selalu string, jadi diubah ke angka dengan `strconv.ParseInt`.
+- `c.Query("q")` membaca **query string**, yaitu bagian setelah `?` di alamat, misalnya `?q=ko`. Kalau tidak ada, hasilnya string kosong, dan semua produk cocok.
+- `c.Param("id")` membaca path parameter. Nilainya selalu teks (string), jadi diubah ke angka dengan `strconv.ParseInt`.
+- Kalau id bukan angka, `findIndex` langsung menjawab 400. Kalau produknya tidak ada, ia menjawab 404.
 
-## Langkah 3: CRUD produk di memori (3/4)
+## Langkah 3: CRUD produk di memori (4/5)
 
 @@code step03/main.go 62-80@@
 
-- `c.ShouldBindJSON(&p)` membaca body JSON ke struct `p`.
+- `c.ShouldBindJSON(&p)` membaca body JSON dari request lalu mengisinya ke struct `p`. Tanda `&` artinya "isi variabel `p` ini langsung", bukan salinannya.
+- `p.ID = nextID`: id ditentukan server, bukan client.
 - Produk baru dibalas dengan status **201 Created**, bukan 200. Status yang tepat membantu client tahu apa yang terjadi.
 
-## Langkah 3: CRUD produk di memori (4/4)
+## Langkah 3: CRUD produk di memori (5/5)
 
 @@code step03/main.go 82-104@@
 
-`c.Status(http.StatusNoContent)` mengirim **204** tanpa body: "berhasil, tidak ada yang perlu dikirim balik".
+- `updateProduct` membaca body, mencari produknya, lalu menimpa data lama dengan yang baru.
+- `deleteProduct` membuang produk dari slice.
+- `c.Status(http.StatusNoContent)` mengirim **204** tanpa body: "berhasil, tidak ada yang perlu dikirim balik".
 
-## Langkah 3: jalankan dan coba
+## Langkah 3: jalankan dan coba (1/2)
+
+Jalankan `go run .`, lalu kirim request dari terminal lain. Contoh curl untuk POST:
+
+```bash
+curl -i -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Susu","price":18000}'
+```
+
+- `-X POST` memilih method POST.
+- `-H '...'` menambah header. Di sini kita bilang ke server: "body yang saya kirim adalah JSON".
+- `-d '...'` adalah body yang dikirim, yaitu produk baru.
+- Tanda `\` di akhir baris artinya perintahnya masih bersambung ke baris berikutnya.
+
+Request lain di slide berikutnya dikirim dengan cara yang sama. Untuk `GET`, cukup `curl -i localhost:8080/products`.
+
+## Langkah 3: jalankan dan coba (2/2)
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -227,19 +301,15 @@ Daftar produk dan fungsi bantu untuk mencari satu produk:
 | `DELETE /products/2` | 404 | `{"error":"product not found"}` |
 | `POST /products` `{"name":"","price":-5}` | 201 | `{"id":4,"name":"","price":-5}` |
 
-Contoh curl untuk POST:
+Yang membuktikan CRUD bekerja:
 
-```bash
-curl -i -X POST localhost:8080/products \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Susu","price":18000}'
-```
-
-Yang membuktikan CRUD bekerja: POST menjawab 201 dengan id baru (`3`), PUT mengubah produk yang sama, lalu `DELETE /products/2` pertama menjawab 204 dan yang kedua 404, karena produknya memang sudah terhapus.
+- POST menjawab 201 dengan id baru (`3`).
+- PUT mengubah produk yang sama (id tetap `3`).
+- `DELETE /products/2` pertama menjawab 204, dan yang kedua 404, karena produknya memang sudah terhapus.
 
 ## Langkah 3: tapi masih ada kekurangan
 
-Pertama, lihat baris terakhir tabel tadi: `{"name":"","price":-5}` disimpan dengan **201**.
+Pertama, lihat baris terakhir tabel tadi: produk tanpa nama dengan harga minus, `{"name":"","price":-5}`, tetap disimpan dengan **201**.
 
 Kedua, coba restart server. Tambah Susu, matikan server dengan Ctrl+C, jalankan lagi, lalu baca ulang:
 
@@ -261,11 +331,15 @@ Ketiga, yang paling berbahaya: kalau banyak request datang bersamaan, data bisa 
 
 **Sekarang API kita bisa** CRUD produk, tapi datanya belum aman.
 
-## Langkah 4: masalah data race
+## Langkah 4: masalah data race (1/2)
 
-**Masalah:** Gin menjalankan setiap request di **goroutine** sendiri, jadi banyak request bisa jalan **bersamaan**. Di langkah 3, semuanya membaca dan menulis `products` dan `nextID` yang sama tanpa pengaman.
+Di langkah ini kamu akan melihat data rusak saat banyak request datang sekaligus, lalu memperbaikinya dengan kunci.
 
-Kita buktikan dengan race detector bawaan Go. Jalankan server dengan `-race`, lalu kirim 50 POST sekaligus dari terminal lain:
+**Masalah:** Gin menjalankan setiap request di **goroutine** sendiri. Goroutine adalah "pekerja" kecil di Go yang bisa jalan bersamaan dengan pekerja lain. Jadi banyak request bisa diproses **bersamaan**. Di langkah 3, semuanya membaca dan menulis `products` dan `nextID` yang sama tanpa pengaman.
+
+Kalau dua goroutine mengubah data yang sama pada saat yang sama, hasilnya bisa kacau. Ini disebut **data race**. Bayangkan dua kasir menulis di satu buku nota yang sama di baris yang sama.
+
+Kita buktikan dengan **race detector**, alat bawaan Go yang mendeteksi data race. Jalankan server dengan `-race`, lalu kirim 50 POST sekaligus dari terminal lain:
 
 ```bash
 go run -race .
@@ -277,6 +351,11 @@ done; wait
 curl -s localhost:8080/products | jq length
 ```
 
+- Tanda `&` di akhir baris curl menjalankan request di latar belakang, jadi ke-50 request terkirim hampir bersamaan. `wait` menunggu semuanya selesai.
+- `jq length` menghitung jumlah produk di JSON. `jq` adalah program kecil untuk membaca JSON di terminal (perlu dipasang terpisah).
+
+## Langkah 4: masalah data race (2/2)
+
 Seharusnya ada 2 + 50 = **52** produk. Hasil di mesin kami (angkanya bisa berbeda setiap kali dicoba):
 
 | Versi | `jq length` | Peringatan `WARNING: DATA RACE` di log |
@@ -284,21 +363,33 @@ Seharusnya ada 2 + 50 = **52** produk. Hasil di mesin kami (angkanya bisa berbed
 | Langkah 3 (tanpa pengaman) | 44 | 7 |
 | Langkah 4 (dengan mutex) | 52 | 0 |
 
-Di langkah 3, **8 produk hilang** tanpa satu pun error. Dua request membaca `nextID` yang sama, lalu saling menimpa saat `append`.
+Perhatikan baris langkah 3: hanya 44 produk, dan ada 7 peringatan. Artinya **8 produk hilang** tanpa satu pun error di response. Penyebabnya: dua request membaca `nextID` yang sama, lalu saling menimpa saat `append`.
 
-## Langkah 4: pasang sync.RWMutex
+## Langkah 4: pasang sync.RWMutex (1/2)
 
-`sync.RWMutex` adalah kunci: hanya satu goroutine yang boleh **menulis** dalam satu waktu, tetapi banyak goroutine boleh **membaca** bersamaan.
+Solusinya adalah **mutex** (singkatan dari *mutual exclusion*), yaitu kunci untuk data. Seperti kunci kamar pas di toko baju: selama satu orang di dalam, yang lain menunggu di luar.
 
-@@diff step03/main.go step04/main.go n=1@@
+`sync.RWMutex` adalah mutex dengan dua jenis kunci: hanya satu goroutine yang boleh **menulis** dalam satu waktu, tetapi banyak goroutine boleh **membaca** bersamaan.
 
-- `RLock`/`RUnlock` untuk handler yang hanya membaca (`list`, `get`).
+@@diff step03/main.go step04/main.go n=1 hunks=1-4@@
+
+- `mu` adalah kunci untuk `products` dan `nextID`.
+- `RLock`/`RUnlock` untuk handler yang hanya membaca, misalnya `list`.
+- `findIndex` tidak mengunci sendiri. Yang memanggilnya harus sudah memegang `mu`.
+
+## Langkah 4: pasang sync.RWMutex (2/2)
+
+Handler lainnya:
+
+@@diff step03/main.go step04/main.go n=1 hunks=5-8@@
+
+- `get` hanya membaca, jadi memakai `RLock`/`RUnlock`.
 - `Lock`/`Unlock` untuk handler yang mengubah data (`create`, `update`, `delete`).
-- `defer` memastikan kunci dibuka walaupun fungsi berhenti di tengah (misalnya `return` setelah 404).
+- `defer` artinya "jalankan ini saat fungsi selesai". Jadi kunci pasti dibuka walaupun fungsi berhenti di tengah (misalnya `return` setelah 404).
 
 ## Langkah 4: jalankan dan coba
 
-Ulangi percobaan yang sama persis (`go run -race .` lalu 50 POST bersamaan) dengan kode langkah 4:
+Ulangi percobaan yang sama persis (`go run -race .` lalu 50 POST bersamaan) dengan kode langkah 4. Hasil `jq length`:
 
 ```text
 52
@@ -311,7 +402,7 @@ Log server tidak berisi satu pun `WARNING: DATA RACE`. Dua hal ini buktinya:
 
 ## Langkah 4: tapi masih ada kekurangan
 
-Data sudah aman dari race, tapi isinya masih bisa sampah. Masih dengan kode langkah 4:
+Data sudah aman dari race, tapi isinya masih bisa berisi data yang tidak masuk akal. Masih dengan kode langkah 4:
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
@@ -319,52 +410,65 @@ curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
 curl -s -w ' [%{http_code}]\n' localhost:8080/products
 ```
 
-`-w ' [%{http_code}]\n'` membuat curl mencetak status setelah body.
+`-s` membuat curl tidak mencetak keterangan proses. `-w ' [%{http_code}]\n'` membuat curl mencetak status di akhir, di dalam kurung siku.
 
 ```text
 {"id":3,"name":"","price":-5} [201]
 [{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000},{"id":3,"name":"","price":-5}] [200]
 ```
 
-- Produk tanpa nama dengan harga −5 diterima, lalu ikut tampil di daftar produk untuk semua orang.
-- Error juga hanya berupa teks: `{"error":"product not found"}`, `{"error":"invalid JSON body"}`. Client tidak punya kode yang bisa diperiksa program, dan tidak tahu field mana yang salah.
+- Perhatikan `[201]` di baris pertama: produk tanpa nama dengan harga −5 diterima. Di baris kedua, produk itu ikut tampil di daftar produk untuk semua orang.
+- Error juga hanya berupa teks: `{"error":"product not found"}`, `{"error":"invalid JSON body"}`. Tidak ada kode error yang bisa diperiksa oleh program client. Client juga tidak tahu field mana yang salah.
 
-Di langkah 5 kita tambahkan **validasi input** dan satu bentuk error untuk semua response.
+Di langkah 5 kita tambahkan **validasi input** (pemeriksaan isi data sebelum disimpan) dan satu bentuk error untuk semua response.
 
 **Sekarang API kita bisa** melayani banyak request bersamaan tanpa kehilangan data.
 
-## Langkah 5: validasi input (1/3)
+## Langkah 5: validasi input (1/4)
 
-**Masalah:** di langkah 3, `{"name":"","price":-5}` tetap disimpan. Selain itu, error dikirim sebagai string biasa, jadi client sulit membedakan jenis error.
+Di langkah ini kamu akan menolak input yang salah, dan membuat semua error punya bentuk yang sama.
+
+**Masalah:** di langkah 3, `{"name":"","price":-5}` tetap disimpan. Selain itu, error dikirim sebagai teks biasa, jadi client sulit membedakan jenis error.
 
 Solusinya ada dua:
 
-1. Struct **khusus input** dengan tag `binding`. Gin memeriksanya otomatis saat `ShouldBindJSON` atau `ShouldBindQuery`.
-2. Satu **bentuk error** untuk semua response: `{"error": {"code", "message"}}`.
+1. Struct **khusus input**, dengan tag `binding` yang berisi aturan. Gin memeriksa aturan itu otomatis saat `ShouldBindJSON` (untuk body) atau `ShouldBindQuery` (untuk query string).
+2. Satu **bentuk error** untuk semua response: `{"error": {"code", "message"}}`. `code` adalah kode pendek untuk dibaca program, `message` adalah pesan untuk dibaca manusia.
 
 @@code step05/main.go 20-30@@
 
 - `binding:"required,min=2,max=100"`: nama wajib ada, panjangnya 2 sampai 100 karakter.
 - `binding:"required,gt=0"`: harga wajib ada dan harus lebih besar dari 0.
-- `form:"limit,default=10"`: `?limit=` dibaca dari query string, dan bernilai 10 kalau tidak dikirim.
+- `form:"limit,default=10"`: `?limit=` dibaca dari query string, dan bernilai 10 kalau tidak dikirim. `limit` adalah jumlah maksimal produk yang dikembalikan.
 
 Client tidak bisa lagi mengirim `id`, karena field itu tidak ada di `ProductInput`.
 
-## Langkah 5: validasi input (2/3)
+## Langkah 5: validasi input (2/4)
 
 Dua fungsi bantu untuk mengirim error:
 
 @@code step05/main.go 48-71@@
 
-`validator.ValidationErrors` berisi satu `FieldError` per aturan yang gagal. Dari situ kita ambil nama field dan aturannya, lalu kirim ke client sebagai `fields`.
+- `fail` mengirim error dengan bentuk `{"error": {"code", "message"}}`. Semua error memakai fungsi ini.
+- `failBind` dipakai kalau `ShouldBind...` gagal. Ada dua kemungkinan: JSON-nya rusak (jawab `bad_request`), atau aturan `binding` tidak terpenuhi (jawab `validation_failed`).
+- Untuk kemungkinan kedua, errornya bertipe `validator.ValidationErrors`, berisi satu `FieldError` per aturan yang gagal. Dari situ kita ambil nama field dan aturannya, lalu kirim ke client sebagai `fields`.
 
-## Langkah 5: validasi input (3/3)
+## Langkah 5: validasi input (3/4)
 
-Handler `create` dan `update` sekarang membaca `ProductInput`, lalu menyusun `Product` sendiri:
+Handler `create` sekarang membaca `ProductInput`, lalu menyusun `Product` sendiri:
 
-@@code step05/main.go 122-151@@
+@@code step05/main.go 122-134@@
 
-`strings.TrimSpace` membuang spasi di awal dan akhir nama. `listProducts` memakai `ShouldBindQuery(&q)` dengan cara yang sama, dan `findIndex` memakai `fail(...)` untuk 400 dan 404.
+- Kalau `ShouldBindJSON` gagal, handler memanggil `failBind` lalu berhenti (`return`). Data tidak disimpan.
+- `strings.TrimSpace` membuang spasi di awal dan akhir nama.
+
+## Langkah 5: validasi input (4/4)
+
+Handler `update` memakai cara yang sama:
+
+@@code step05/main.go 136-151@@
+
+- `listProducts` memakai `ShouldBindQuery(&q)` dengan cara yang sama, dan `findIndex` memakai `fail(...)` untuk 400 dan 404.
 
 ## Langkah 5: jalankan dan coba
 
@@ -378,13 +482,15 @@ Handler `create` dan `update` sekarang membaca `ProductInput`, lalu menyusun `Pr
 | `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}}` |
 | `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 
+Cara membaca baris pertama: `fields` berisi `"name":"required"` (nama wajib diisi) dan `"price":"gt=0"` (harga harus lebih dari 0). Jadi client tahu persis field mana yang salah.
+
 Perhatikan `price: 0` gagal di aturan `required`, bukan `gt=0`. Untuk angka, `required` menolak nilai nol. Daftar aturan lengkap ada di [Golang Gin Validation](#gin-validation--pengantar).
 
-Bandingkan dengan langkah 4: input `{"name":"","price":-5}` yang dulu 201 sekarang **400**, dan `fields` menyebut field mana yang salah beserta aturannya. Input yang benar tetap 201.
+Bandingkan dengan langkah 4: input `{"name":"","price":-5}` yang dulu 201 sekarang **400**. Input yang benar tetap 201, dan spasi di `"  Susu  "` sudah dibuang.
 
 ## Langkah 5: tapi masih ada kekurangan
 
-Semua response sudah benar. Kekurangannya ada di **kode**. Cari baris yang menyentuh slice `products` secara langsung:
+Semua response sudah benar. Kekurangannya ada di **kode**. Kita pakai `grep`, perintah untuk mencari teks di file, untuk menemukan baris yang menyentuh slice `products` secara langsung (`-n` ikut mencetak nomor baris):
 
 ```bash
 grep -nE 'range products|products\[i\]|append\(products' main.go
@@ -401,23 +507,28 @@ grep -nE 'range products|products\[i\]|append\(products' main.go
 160:	products = append(products[:i], products[i+1:]...)
 ```
 
-Delapan baris, tersebar di **enam fungsi** (`listProducts`, `findIndex`, `getProduct`, `createProduct`, `updateProduct`, `deleteProduct`), ditambah `mu.Lock` di lima tempat. Kalau data pindah ke PostgreSQL (langkah 9), semua fungsi itu harus ditulis ulang. Route, aturan bisnis, dan penyimpanan juga bercampur di satu file 162 baris.
+Angka di depan setiap baris adalah nomor barisnya. Ada delapan baris, tersebar di **enam fungsi** (`listProducts`, `findIndex`, `getProduct`, `createProduct`, `updateProduct`, `deleteProduct`). Ditambah lagi `mu.Lock` di lima tempat.
 
-Di langkah 6 sampai 8 kita pisahkan kode itu menjadi lapisan, mulai dari penyimpanan data.
+- Kalau data pindah ke PostgreSQL (langkah 9), semua fungsi itu harus ditulis ulang.
+- Route, **aturan bisnis** (aturan toko, misalnya "nama produk dirapikan dulu"), dan penyimpanan data bercampur di satu file 162 baris.
+
+Di langkah 6 sampai 8 kita pisahkan kode itu menjadi beberapa lapisan, mulai dari penyimpanan data.
 
 **Sekarang API kita bisa** menolak input yang salah dan selalu membalas error dengan bentuk yang sama.
 
 ## Langkah 6: memecah main.go, mulai dari data
 
+Di langkah ini kamu akan memindahkan penyimpanan data keluar dari `main.go`, ke folder sendiri.
+
 **Masalah:** `main.go` sekarang 162 baris dan mencampur semuanya: route, aturan bisnis, dan penyimpanan data. Seperti yang terlihat dari `grep` tadi, kalau data pindah ke PostgreSQL, hampir semua fungsi harus ditulis ulang.
 
-Kita akan memecahnya menjadi **tiga lapisan**, masing-masing dengan satu tugas:
+Kita akan memecahnya menjadi **tiga lapisan**, masing-masing dengan satu tugas. Seperti restoran: pelayan, koki, dan gudang punya tugas masing-masing.
 
-| Lapisan | Tugas | Tidak boleh tahu soal |
-| --- | --- | --- |
-| `handler` | baca request, kirim response | database |
-| `service` | aturan bisnis (misalnya merapikan nama) | HTTP dan Gin |
-| `repository` | simpan dan ambil data | HTTP dan aturan bisnis |
+| Lapisan | Tugas | Tidak boleh tahu soal | Di restoran |
+| --- | --- | --- | --- |
+| `handler` | baca request, kirim response | database | pelayan |
+| `service` | aturan bisnis (misalnya merapikan nama) | HTTP dan Gin | koki |
+| `repository` | simpan dan ambil data | HTTP dan aturan bisnis | gudang |
 
 Supaya mudah diikuti, kita pindahkan satu lapisan per langkah. Setelah setiap langkah, API tetap jalan dengan response yang sama:
 
@@ -439,7 +550,9 @@ toko/
         └── memory.go          penyimpanan di memori (slice + mutex dari langkah 5)
 ```
 
-Folder `internal/` hanya bisa di-import dari dalam module `toko` sendiri. Package-nya di-import dengan nama module di depan: `toko/internal/model`.
+- Di Go, satu folder berisi file `.go` disebut **package**. `model` dan `repository` adalah dua package baru.
+- Folder `internal/` hanya bisa di-import (dipakai) dari dalam module `toko` sendiri.
+- Package di-import dengan nama module di depan: `toko/internal/model`.
 
 ## Langkah 6: model
 
@@ -447,33 +560,47 @@ Semua struct pindah ke satu package, ditambah satu error bersama:
 
 @@code step06/internal/model/product.go@@
 
-`ErrNotFound` adalah cara repository memberi tahu "produk tidak ada" tanpa tahu soal HTTP. Nanti `main.go` yang mengubahnya menjadi 404.
+- Isinya sama dengan struct di langkah 5, hanya pindah tempat.
+- `ErrNotFound` adalah error yang sudah disiapkan sejak awal, dengan nama tetap. Repository memakainya untuk bilang "produk tidak ada" tanpa tahu soal HTTP. Nanti `main.go` yang mengubahnya menjadi 404.
 
 ## Langkah 6: repository sebagai interface
 
 @@code step06/internal/repository/product.go@@
 
-Inilah kunci pemecahan ini. **Kode yang memakai repository hanya mengenal interface ini.** Di langkah 9, kita cukup membuat implementasi baru untuk PostgreSQL, tanpa mengubah kode pemakainya.
+**Interface** adalah daftar kemampuan, tanpa isi kodenya. Seperti lowongan kerja "bisa menyimpan dan mencari produk": siapa pun yang bisa melakukan lima hal ini boleh dipakai. Setiap kemampuan disebut **method**, yaitu fungsi yang menempel pada sebuah tipe.
 
-Setiap method menerima `ctx context.Context`. Isinya `c.Request.Context()` dari handler, supaya query bisa dibatalkan kalau client sudah pergi. Penjelasan lengkapnya ada di [Golang Gin: Context & Goroutine](#gin--context).
+Inilah kunci pemecahan ini. **Kode yang memakai repository hanya mengenal interface ini.** Di langkah 9, kita cukup membuat implementasi baru (kode yang benar-benar mengerjakan lima method itu) untuk PostgreSQL, tanpa mengubah kode pemakainya.
 
-## Langkah 6: repository memori (1/3)
+Setiap method menerima `ctx context.Context`. **Context** adalah "catatan" yang ikut dibawa selama satu request. Salah satu isinya: tanda bahwa client sudah pergi. Handler mengisinya dengan `c.Request.Context()`, supaya query bisa dibatalkan kalau client sudah pergi. Penjelasan lengkapnya ada di [Golang Gin: Context & Goroutine](#gin--context).
 
-Isi slice dan mutex dari langkah 5 pindah ke sini. Bedanya, sekarang keduanya menjadi field struct, bukan variabel global:
+## Langkah 6: repository memori (1/4)
+
+Isi slice dan mutex dari langkah 5 pindah ke sini. Bedanya, sekarang keduanya menjadi **field** (isi) struct `memoryRepo`, bukan **variabel global** (variabel di luar fungsi yang bisa dipakai dan diubah dari mana saja):
 
 @@code step06/internal/repository/memory.go 1-24@@
 
-`NewMemory` mengembalikan tipe interface `ProductRepository`, jadi pemakainya tidak perlu tahu struct `memoryRepo`.
+- `NewMemory` membuat repository baru. Hasilnya bertipe interface `ProductRepository`, jadi pemakainya tidak perlu tahu struct `memoryRepo`.
 
-## Langkah 6: repository memori (2/3)
+## Langkah 6: repository memori (2/4)
 
-@@code step06/internal/repository/memory.go 25-59@@
+@@code step06/internal/repository/memory.go 25-39@@
 
-## Langkah 6: repository memori (3/3)
+- `func (r *memoryRepo) List(...)` adalah method `List` milik `memoryRepo`. Isinya sama dengan `listProducts` di langkah 5, tapi memakai `r.mu` dan `r.products`.
+- `List` memakai kunci baca (`RLock`), lalu berhenti saat jumlah hasil sudah sama dengan `limit`.
+
+## Langkah 6: repository memori (3/4)
+
+@@code step06/internal/repository/memory.go 41-59@@
+
+- `index` mencari posisi produk di slice, atau `-1` kalau tidak ada.
+- `Get` mengembalikan `model.ErrNotFound` kalau produknya tidak ada.
+
+## Langkah 6: repository memori (4/4)
 
 @@code step06/internal/repository/memory.go 61-90@@
 
-Repository mengembalikan **error**, bukan mengirim response. Ia tidak tahu soal Gin sama sekali.
+- `Create`, `Update`, dan `Delete` memakai kunci tulis (`Lock`), sama seperti langkah 4.
+- Repository mengembalikan **error**, bukan mengirim response. Ia tidak tahu soal Gin sama sekali.
 
 ## Langkah 6: main.go memakai repository (1/3)
 
@@ -481,7 +608,8 @@ Variabel global `mu`, `products`, dan `nextID` diganti satu variabel `repo`:
 
 @@code step06/main.go 1-27@@
 
-Struct tidak lagi ditulis di `main.go`. Namanya sekarang diawali nama package: `model.Product`, `model.ProductInput`, `model.ListQuery`.
+- `var repo = repository.NewMemory()` membuat repository memori. Semua handler memakai `repo` ini.
+- Struct tidak lagi ditulis di `main.go`. Namanya sekarang diawali nama package: `model.Product`, `model.ProductInput`, `model.ListQuery`.
 
 ## Langkah 6: main.go memakai repository (2/3)
 
@@ -491,14 +619,21 @@ Dua fungsi bantu baru, di samping `fail` dan `failBind` yang tidak berubah:
 
 @@code step06/main.go 78-86@@
 
-- `failErr` adalah satu-satunya tempat yang mengubah error dari repository menjadi status HTTP: `ErrNotFound` menjadi 404, error lain menjadi 500. Detail error 500 hanya dicatat lewat `c.Error`, karena bisa berisi informasi internal.
+- `failErr` adalah satu-satunya tempat yang mengubah error dari repository menjadi status HTTP: `ErrNotFound` menjadi 404, error lain menjadi 500. `errors.Is` memeriksa "apakah error ini `ErrNotFound`?".
+- Untuk error 500, detailnya hanya dicatat lewat `c.Error`, tidak dikirim ke client, karena bisa berisi informasi internal server.
 - `paramID` menggantikan `findIndex`. Ia hanya membaca id. Mencari produk sekarang tugas repository.
 
 ## Langkah 6: main.go memakai repository (3/3)
 
 @@code step06/main.go 88-113@@
 
-Pola setiap handler sama: baca input, panggil `repo`, lalu ubah hasilnya menjadi response. Handler tidak lagi memegang mutex. `listProducts`, `updateProduct`, dan `deleteProduct` berubah dengan cara yang sama.
+Pola setiap handler sama:
+
+1. Baca input (`paramID` atau `ShouldBindJSON`).
+2. Panggil `repo` (`repo.Get`, `repo.Create`).
+3. Ubah hasilnya menjadi response. Kalau ada error, serahkan ke `failErr`.
+
+Handler tidak lagi memegang mutex. `listProducts`, `updateProduct`, dan `deleteProduct` berubah dengan cara yang sama.
 
 ## Langkah 6: jalankan dan coba
 
@@ -516,7 +651,7 @@ go run .
 | `DELETE /products/2` | 204 | (kosong) |
 | `DELETE /products/2` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 
-Response-nya sama persis dengan langkah 5. Memang begitu tujuannya: kita merapikan struktur **tanpa mengubah perilaku**. `DELETE /products/2` yang kedua menjawab 404, jadi repository benar-benar menghapus produknya.
+Response-nya sama persis dengan langkah 5. Memang begitu tujuannya: kita merapikan susunan kode **tanpa mengubah perilaku**. Perhatikan `DELETE /products/2` yang kedua menjawab 404: repository benar-benar menghapus produknya.
 
 ## Langkah 6: tapi masih ada kekurangan
 
@@ -531,7 +666,10 @@ grep -n 'TrimSpace' main.go
 125:	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
 ```
 
-Aturan yang sama ditulis **dua kali**, di dalam handler HTTP `createProduct` (baris 101-113) dan `updateProduct` (baris 115-131). Kalau aturannya berubah, kita harus ingat mengubah keduanya. Aturan ini juga tidak bisa dipakai tanpa Gin.
+Ada dua baris hasil. Artinya aturan yang sama ditulis **dua kali**: di handler `createProduct` (baris 101-113) dan `updateProduct` (baris 115-131).
+
+- Kalau aturannya berubah, kita harus ingat mengubah keduanya.
+- Aturan ini juga tidak bisa dipakai tanpa Gin, karena letaknya di dalam handler.
 
 Di langkah 7 aturan bisnis pindah ke lapisan **service**.
 
@@ -539,25 +677,40 @@ Di langkah 7 aturan bisnis pindah ke lapisan **service**.
 
 ## Langkah 7: service
 
+Di langkah ini kamu akan memindahkan aturan bisnis dari handler ke lapisan **service**.
+
 **Masalah:** handler `createProduct` dan `updateProduct` masih memegang aturan bisnis: merapikan nama dengan `strings.TrimSpace`, lalu menyusun `model.Product`. Aturan seperti ini tidak ada hubungannya dengan HTTP, dan nanti akan bertambah (misalnya cache Redis di langkah 11).
 
 Aturan bisnis pindah ke lapisan baru, `internal/service/product.go`:
 
 @@code step07/internal/service/product.go 1-26@@
 
-Service menerima repository lewat parameter `NewProductService`, bukan membuatnya sendiri. Pola ini disebut **dependency injection**. Kita akan terus memakainya, sampai rakitan seluruh aplikasi di langkah 27 dan 28.
+- `ProductService` menyimpan repository di field `repo`.
+- `List` dan `Get` cukup meneruskan permintaan ke repository.
+
+Service menerima repository lewat parameter `NewProductService`, bukan membuatnya sendiri. Pola ini disebut **dependency injection**: barang yang dibutuhkan (dependency) diberikan dari luar. Seperti koki yang menerima bahan dari gudang, bukan menanam sayur sendiri. Kita akan terus memakai pola ini, sampai rakitan seluruh aplikasi di langkah 27 dan 28.
 
 ## Langkah 7: service (2/2)
 
 @@code step07/internal/service/product.go 28-46@@
 
+- `strings.TrimSpace` sekarang ada di sini, di `Create` dan `Update`. Kalau aturannya berubah, cukup ubah di service.
+- Service mengembalikan produk dan error. Ia tidak mengirim response.
+
 Sekarang service masih tipis, karena hanya merapikan nama lalu meneruskan ke repository. Itu tidak apa-apa. Di langkah 11, logika cache Redis akan masuk ke sini.
 
-## Langkah 7: main.go memakai service
+## Langkah 7: main.go memakai service (1/2)
 
-@@diff step06/main.go step07/main.go n=1@@
+@@diff step06/main.go step07/main.go n=1 hunks=1-4@@
 
+- Baris `-` adalah kode lama, baris `+` adalah kode baru.
 - `repo` diganti `svc`. Repository dibuat lalu langsung diberikan ke service.
+- Handler sekarang memanggil `svc.List` dan `svc.Get`, bukan `repo.List` dan `repo.Get`.
+
+## Langkah 7: main.go memakai service (2/2)
+
+@@diff step06/main.go step07/main.go n=1 hunks=5-7@@
+
 - `strings.TrimSpace` dan penyusunan `model.Product` hilang dari handler. Handler hanya membaca input, memanggil service, lalu mengirim response.
 
 ## Langkah 7: jalankan dan coba
@@ -573,9 +726,11 @@ go run .
 | `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 | `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}}` |
 
-Spasi di nama `"  Susu  "` tetap dibuang (`"Susu"` di response), sekarang oleh service. `grep -n 'TrimSpace' main.go` tidak menemukan apa-apa lagi.
+Perhatikan baris pertama: spasi di nama `"  Susu  "` tetap dibuang (`"Susu"` di response). Bedanya, sekarang service yang membuangnya. `grep -n 'TrimSpace' main.go` tidak menemukan apa-apa lagi.
 
 ## Langkah 7: tapi masih ada kekurangan
+
+Cari variabel `svc`, lalu hitung jumlah baris `main.go` dengan `wc -l`:
 
 ```bash
 grep -n 'var svc' main.go
@@ -587,7 +742,7 @@ wc -l main.go
 144 main.go
 ```
 
-- `svc` adalah **variabel global**, dibuat saat program mulai dan selalu memakai repository memori. Lima handler memakainya langsung (`svc.List`, `svc.Get`, ...). Untuk mengetes handler dengan data lain, atau memakai PostgreSQL nanti, baris itu harus diubah.
+- Baris 18: `svc` adalah **variabel global**. Ia dibuat saat program mulai dan selalu memakai repository memori. Lima handler memakainya langsung (`svc.List`, `svc.Get`, ...). Untuk mengetes handler dengan data lain, atau memakai PostgreSQL nanti, baris itu harus diubah.
 - `main.go` masih 144 baris: route, lima handler, dan fungsi bantu error ada di satu file.
 
 Di langkah 8 handler pindah ke package sendiri, dan service diberikan lewat parameter, bukan variabel global.
@@ -596,29 +751,40 @@ Di langkah 8 handler pindah ke package sendiri, dan service diberikan lewat para
 
 ## Langkah 8: package handler
 
-**Masalah:** `main.go` masih berisi semua handler, ditambah variabel global `svc`. Variabel global bisa diubah dari mana saja, dan sulit diganti dengan yang lain (misalnya saat testing).
+Di langkah ini kamu akan memindahkan handler ke package sendiri, sehingga `main.go` tinggal merakit.
+
+**Masalah:** `main.go` masih berisi semua handler, ditambah variabel global `svc`. Variabel global bisa diubah dari mana saja, dan sulit diganti dengan yang lain (misalnya saat **testing**, yaitu mengecek kode secara otomatis).
 
 Handler pindah ke `internal/handler/product.go`, sebagai **method** dari struct `ProductHandler`. Service tidak lagi global, tapi disimpan di field `svc`:
 
 @@code step08/internal/handler/product.go 1-30@@
 
-`r.Group("/products")` membuat awalan bersama, jadi route di dalamnya cukup ditulis `""` dan `"/:id"`.
+- `NewProductHandler(svc)` menerima service dari luar (dependency injection lagi).
+- `Register` memasang semua route produk ke router.
+- `r.Group("/products")` membuat awalan bersama, jadi route di dalamnya cukup ditulis `""` dan `"/:id"`.
 
 ## Langkah 8: handler menjadi method
 
 @@code step08/internal/handler/product.go 46-71@@
 
-Isinya sama dengan langkah 7. Bedanya hanya dua: fungsi menjadi method `(h *ProductHandler)`, dan `svc` menjadi `h.svc`. Handler `list`, `update`, dan `delete` berubah dengan cara yang sama.
+Isinya sama dengan langkah 7. Bedanya hanya dua:
+
+- Fungsi menjadi method. Tulisan `(h *ProductHandler)` sebelum nama fungsi artinya "method ini milik `ProductHandler`, dan di dalamnya ia disebut `h`". Tanda `*` artinya method ini memakai handler yang asli, bukan salinannya.
+- `svc` menjadi `h.svc`, yaitu service yang disimpan di handler.
+
+Handler `list`, `update`, dan `delete` berubah dengan cara yang sama.
 
 `fail`, `failBind`, `failErr`, dan `paramID` pindah apa adanya ke `internal/handler/response.go`.
 
 ## Langkah 8: main.go tinggal merakit
 
-`main.go` pindah ke `cmd/api/main.go`. Isinya tinggal merakit lapisan dari bawah ke atas:
+`main.go` pindah ke `cmd/api/main.go`. Isinya tinggal merakit lapisan dari bawah ke atas: repository dulu, lalu service yang memakai repository, lalu handler yang memakai service.
 
 @@code step08/cmd/api/main.go@@
 
-Folder `cmd/` adalah kebiasaan di project Go: setiap program yang bisa dijalankan punya folder sendiri di dalamnya. Struktur sekarang:
+## Langkah 8: struktur folder sekarang
+
+Folder `cmd/` adalah kebiasaan di project Go: setiap program yang bisa dijalankan punya folder sendiri di dalamnya. Struktur sekarang (tulisan di kanan adalah keterangan, bukan bagian dari nama file):
 
 ```text
 toko/
@@ -647,7 +813,7 @@ go run ./cmd/api
 | `POST /products` `{"name":"","price":-5}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}` |
 | `POST /products` `{"name":"  Susu  ","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
 
-Masih sama persis dengan langkah 5. Tiga langkah terakhir hanya memindahkan kode. Perhatikan perintahnya sekarang `go run ./cmd/api`, karena `main.go` sudah pindah folder.
+Hasilnya masih sama persis dengan langkah 5. Tiga langkah terakhir memang hanya memindahkan kode. Perhatikan perintahnya sekarang `go run ./cmd/api`, karena `main.go` sudah pindah folder.
 
 ## Langkah 8: tapi masih ada kekurangan
 
@@ -667,17 +833,28 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
 {"error":{"code":"not_found","message":"product not found"}} [404]
 ```
 
-Produk 3 ada sebelum restart, lalu 404 setelahnya. Data juga tidak bisa dipakai bersama: kalau kita menjalankan dua server, masing-masing punya slice sendiri.
+Perhatikan dua baris terakhir: produk 3 ada sebelum restart (`[200]`), lalu `[404]` setelahnya. Data juga tidak bisa dipakai bersama: kalau kita menjalankan dua server, masing-masing punya slice sendiri.
 
-Di langkah 9 kita tambahkan **PostgreSQL**. Berkat interface `ProductRepository`, cukup satu file repository baru.
+Di langkah 9 kita tambahkan **PostgreSQL**, sebuah **database** (program khusus untuk menyimpan data secara permanen di disk). Berkat interface `ProductRepository`, cukup satu file repository baru.
 
 **Sekarang API kita bisa** dirakit di satu tempat, dengan setiap lapisan di package-nya sendiri.
 
 ## Langkah 9: PostgreSQL + GORM
 
+Di langkah ini kamu akan menyimpan produk di database PostgreSQL, sehingga data tidak hilang saat server mati.
+
 **Masalah:** seperti percobaan di akhir langkah 8, data di memori hilang setiap kali server di-restart, dan tidak bisa dipakai bersama oleh lebih dari satu server.
 
-Siapkan database `toko` dengan user `toko` (jalankan sebagai superuser PostgreSQL, misalnya `postgres`):
+| Istilah baru | Artinya |
+| --- | --- |
+| **tabel**, **kolom**, **baris** | database menyimpan data seperti spreadsheet: satu tabel `products`, kolom `id`/`name`/`price`, satu baris per produk |
+| **SQL** | bahasa untuk meminta data ke database, misalnya `SELECT * FROM products` |
+| **ORM** | library yang menerjemahkan struct Go menjadi SQL, jadi kita tidak perlu menulis SQL sendiri. **GORM** adalah ORM paling populer di Go |
+| **driver** | penghubung antara GORM dan satu jenis database (di sini PostgreSQL) |
+
+## Langkah 9: menyiapkan database
+
+Siapkan database `toko` dengan user `toko`. Jalankan perintah SQL ini sebagai **superuser** PostgreSQL (user admin yang boleh membuat user dan database baru, misalnya `postgres`):
 
 ```sql
 CREATE USER toko WITH PASSWORD 'toko';
@@ -694,31 +871,56 @@ Di `model`, `Product` mendapat tag `gorm` supaya GORM tahu bentuk kolomnya:
 
 @@diff step08/internal/model/product.go step09/internal/model/product.go@@
 
+- `primaryKey`: `ID` adalah kolom penanda unik setiap baris.
+- `size:100;not null`: nama paling panjang 100 karakter dan tidak boleh kosong (`null`).
+
 ## Langkah 9: repository GORM (1/3)
 
 File baru `internal/repository/gorm.go`, implementasi kedua dari interface yang sama:
 
 @@code step09/internal/repository/gorm.go 1-30@@
 
-`Where("name ILIKE ?", ...)`: tanda `?` diisi GORM dengan aman, jadi tidak ada SQL injection. `ILIKE` adalah `LIKE` yang tidak membedakan huruf besar/kecil di PostgreSQL.
+- `NewGorm(db)` menerima koneksi database dari luar, sama seperti `NewMemory` tapi untuk PostgreSQL.
+- `WithContext(ctx)`: query ikut batal kalau request-nya batal.
+- `Where("name ILIKE ?", ...)`: tanda `?` diisi GORM dengan aman. Jadi tidak ada **SQL injection**, yaitu serangan dengan menyisipkan perintah SQL lewat input.
+- `ILIKE` adalah `LIKE` (mencari teks yang mirip) yang tidak membedakan huruf besar/kecil di PostgreSQL.
 
 ## Langkah 9: repository GORM (2/3)
 
 @@code step09/internal/repository/gorm.go 32-43@@
 
-`First(&p, id)` mengembalikan `gorm.ErrRecordNotFound` kalau tidak ada. Error itu kita terjemahkan menjadi `model.ErrNotFound`, supaya handler tetap bisa membalas 404.
+- `First(&p, id)` mengambil satu produk dengan id itu. Kalau tidak ada, hasilnya error `gorm.ErrRecordNotFound`.
+- Error itu kita terjemahkan menjadi `model.ErrNotFound`, supaya handler tetap bisa membalas 404.
+- `Create(p)` menyimpan produk. GORM mengisi `p.ID` dengan id dari database.
 
 ## Langkah 9: repository GORM (3/3)
 
 @@code step09/internal/repository/gorm.go 45-65@@
 
-`RowsAffected == 0` berarti tidak ada baris dengan id itu, jadi kita kembalikan `ErrNotFound`.
+- `RowsAffected` adalah jumlah baris yang berubah atau terhapus.
+- `RowsAffected == 0` berarti tidak ada baris dengan id itu, jadi kita kembalikan `ErrNotFound`.
 
-## Langkah 9: main.go dan yang tidak berubah
+## Langkah 9: main.go membuka database (1/2)
 
-@@diff step08/cmd/api/main.go step09/cmd/api/main.go@@
+Import baru di `main.go`:
 
-Bandingkan seluruh folder langkah 8 dan 9 dengan `diff -rq`:
+@@diff step08/cmd/api/main.go step09/cmd/api/main.go hunks=1@@
+
+- `gorm.io/gorm` adalah GORM, dan `gorm.io/driver/postgres` adalah **driver**: penghubung GORM ke PostgreSQL.
+- `log` dan `os` dipakai di slide berikutnya.
+
+## Langkah 9: main.go membuka database (2/2)
+
+@@diff step08/cmd/api/main.go step09/cmd/api/main.go hunks=2@@
+
+- `dsn` adalah **DSN** (*data source name*): satu baris teks berisi alamat database, user, password, dan nama database.
+- `os.Getenv("DATABASE_URL")` membaca **env** (*environment variable*), yaitu pengaturan yang diberikan dari luar program saat dijalankan. Kalau kosong, kita pakai alamat lokal.
+- `gorm.Open` membuka koneksi ke database.
+- `db.AutoMigrate(&model.Product{})` membuat tabel `products` dari struct `Product` kalau tabelnya belum ada. Perubahan bentuk tabel seperti ini disebut **migration**.
+
+## Langkah 9: yang tidak berubah
+
+Bandingkan seluruh folder langkah 8 dan 9 dengan `diff -rq` (perintah yang hanya menyebut file mana yang berbeda):
 
 ```text
 Files step08/cmd/api/main.go and step09/cmd/api/main.go differ
@@ -728,7 +930,7 @@ Files step08/internal/model/product.go and step09/internal/model/product.go diff
 Only in step09/internal/repository: gorm.go
 ```
 
-`handler` dan `service` **tidak berubah satu baris pun**. Inilah hasil dari interface di langkah 6.
+Perhatikan: tidak ada satu pun file di `handler/` atau `service/` dalam daftar itu. Artinya `handler` dan `service` **tidak berubah satu baris pun**. Inilah hasil dari interface di langkah 6.
 
 ## Langkah 9: jalankan dan coba
 
@@ -736,7 +938,7 @@ Only in step09/internal/repository: gorm.go
 go run ./cmd/api
 ```
 
-Kalau database kamu tidak di `localhost:5432`, isi env `DATABASE_URL` dengan alamatnya. Tabelnya kosong di awal:
+PostgreSQL harus sudah berjalan. Kalau database kamu tidak di `localhost:5432` (5432 adalah port bawaan PostgreSQL), isi env `DATABASE_URL` dengan alamatnya. Tabelnya kosong di awal:
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -751,7 +953,7 @@ Matikan server dengan Ctrl+C, jalankan lagi, lalu baca ulang:
 | --- | --- | --- |
 | `GET /products` | 200 | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
 
-Tabel yang dibuat `AutoMigrate`, dilihat dengan `\d products` di psql:
+Tabel yang dibuat `AutoMigrate`, dilihat dengan perintah `\d products` di `psql` (program terminal untuk PostgreSQL):
 
 | Column | Type | Nullable | Default |
 | --- | --- | --- | --- |
@@ -759,11 +961,15 @@ Tabel yang dibuat `AutoMigrate`, dilihat dengan `\d products` di psql:
 | `name` | `character varying(100)` | not null | |
 | `price` | `bigint` | not null | |
 
-Bukti datanya benar-benar di PostgreSQL, bukan di memori: tabel kosong di awal (tidak ada Kopi dan Teh bawaan), dan setelah restart Kopi dan Teh **masih ada**. Di langkah 8, produk yang sama hilang.
+Bukti datanya benar-benar di PostgreSQL, bukan di memori:
+
+- Tabel kosong di awal (`[]`), karena tidak ada lagi Kopi dan Teh bawaan.
+- Setelah restart, Kopi dan Teh **masih ada**. Di langkah 8, produk yang sama hilang.
+- Tiga kolom di tabel sama dengan tiga field `Product`.
 
 ## Langkah 9: tapi masih ada kekurangan
 
-Pengaturan server masih tertulis di kode:
+Pengaturan server (alamat database dan port) masih tertulis di kode:
 
 ```bash
 grep -n 'postgres://\|Run(' cmd/api/main.go
@@ -785,7 +991,9 @@ PORT=9090 go run ./cmd/api
 [GIN-debug] [ERROR] listen tcp :8080: bind: address already in use
 ```
 
-`PORT` diabaikan. Server tetap mencoba `:8080`, gagal, lalu keluar. Alamat database memang bisa diganti lewat `DATABASE_URL`, tapi itu `os.Getenv` yang kita tulis sendiri. Setiap pengaturan baru (Redis, TTL cache, dan seterusnya) butuh kode seperti itu lagi.
+Perhatikan baris kedua: `address already in use` artinya port 8080 sudah dipakai server pertama. `PORT` diabaikan. Server tetap mencoba `:8080`, gagal, lalu keluar.
+
+Alamat database memang bisa diganti lewat `DATABASE_URL`, tapi itu `os.Getenv` yang kita tulis sendiri. Setiap pengaturan baru (Redis, lama cache, dan seterusnya) butuh kode seperti itu lagi.
 
 Di langkah 10 semua pengaturan pindah ke `config.yaml`, dan setiap nilainya bisa ditimpa env.
 
@@ -793,35 +1001,44 @@ Di langkah 10 semua pengaturan pindah ke `config.yaml`, dan setiap nilainya bisa
 
 ## Langkah 10: konfigurasi dengan Viper
 
-**Masalah:** alamat database dan port masih ditulis di kode. Untuk mengganti port saja kita harus mengubah kode lalu build ulang. Setiap lingkungan (laptop, staging, production) juga butuh nilai yang berbeda.
+Di langkah ini kamu akan memindahkan semua pengaturan dari kode ke file `config.yaml`.
 
-Solusinya: semua pengaturan dipindah ke `config.yaml`, dan setiap nilai bisa ditimpa env tanpa mengubah file.
+**Masalah:** alamat database dan port masih ditulis di kode. Untuk mengganti port saja kita harus mengubah kode lalu build ulang. Setiap lingkungan juga butuh nilai yang berbeda: laptop kamu, **staging** (server percobaan sebelum rilis), dan **production** (server asli yang dipakai pembeli).
+
+Solusinya: semua pengaturan dipindah ke `config.yaml`, dan setiap nilai bisa ditimpa env tanpa mengubah file. Kita pakai **Viper**, library untuk membaca pengaturan dari file dan env.
 
 ```bash
 go get github.com/spf13/viper
 ```
 
-`config.yaml` di folder utama project:
+`config.yaml` di folder utama project. **YAML** adalah format file pengaturan yang mudah dibaca: setiap baris berisi `nama: nilai`, dan jarak di depan baris menunjukkan kelompoknya:
 
 @@code step10/config.yaml@@
+
+`mode: debug` membuat Gin mencetak info tambahan untuk belajar. Di production, isi dengan `release`.
 
 ## Langkah 10: package config (1/2)
 
 @@code step10/internal/config/config.go 1-24@@
 
-Bentuk struct mengikuti bentuk `config.yaml`: `server.addr` menjadi `cfg.Server.Addr`.
+- Bentuk struct mengikuti bentuk `config.yaml`: `server.addr` menjadi `cfg.Server.Addr`.
+- Tag `mapstructure:"..."` memberi tahu Viper nama key di `config.yaml` untuk setiap field.
 
 ## Langkah 10: package config (2/2)
 
 @@code step10/internal/config/config.go 26-42@@
 
-`SetEnvKeyReplacer` mengubah titik menjadi garis bawah, jadi key `database.dsn` bisa ditimpa env `APP_DATABASE_DSN`.
+- `SetConfigFile` dan `ReadInConfig` membaca file `config.yaml`.
+- `SetEnvPrefix("APP")` dan `AutomaticEnv()`: env yang diawali `APP_` menimpa nilai di file.
+- `SetEnvKeyReplacer` mengubah titik menjadi garis bawah, jadi key `database.dsn` bisa ditimpa env `APP_DATABASE_DSN`.
+- `Unmarshal(&cfg)` mengisi struct `Config` dengan semua nilai itu.
 
 ## Langkah 10: main.go
 
 @@diff step09/cmd/api/main.go step10/cmd/api/main.go n=1@@
 
-`os.Getenv` dan DSN bawaan di kode hilang. Semua nilai datang dari `cfg`.
+- `config.Load("config.yaml")` membaca pengaturan. Kalau gagal, server berhenti dengan pesan error.
+- `os.Getenv` dan DSN bawaan di kode hilang. Semua nilai datang dari `cfg`.
 
 ## Langkah 10: jalankan dan coba
 
@@ -836,11 +1053,19 @@ APP_SERVER_ADDR=:9090 go run ./cmd/api  # port ditimpa env, tanpa mengubah file
 | `APP_SERVER_ADDR=:9090`, `GET :9090/products` | 200, dan log Gin: `Listening and serving HTTP on :9090` |
 | Dijalankan dari folder tanpa `config.yaml` | berhenti dengan `config: read config: open config.yaml: no such file or directory` |
 
-Error di baris terakhir itu disengaja. Lebih baik server menolak jalan dengan pesan jelas daripada jalan dengan pengaturan yang salah.
+Yang membuktikan config bekerja:
+
+- Baris kedua: log Gin menyebut `:9090`. Port berganti tanpa mengubah kode atau file.
+- Baris terakhir: tanpa `config.yaml`, server menolak jalan. Ini disengaja. Lebih baik server berhenti dengan pesan jelas daripada jalan dengan pengaturan yang salah.
 
 ## Langkah 10: tapi masih ada kekurangan
 
-Setiap `GET /products/1` membaca tabel di PostgreSQL, walaupun datanya sama. Kita hitung dengan statistik bawaan PostgreSQL. Jalankan query ini di psql, kirim 100 request, tunggu sekitar 10 detik (PostgreSQL memperbarui angkanya tidak langsung), lalu jalankan query yang sama lagi:
+Setiap `GET /products/1` membaca tabel di PostgreSQL, walaupun datanya sama. Kita hitung dengan statistik bawaan PostgreSQL, yang mencatat berapa kali tabel dibaca. Caranya:
+
+1. Jalankan query di bawah di psql.
+2. Kirim 100 request.
+3. Tunggu sekitar 10 detik (PostgreSQL memperbarui angkanya tidak langsung).
+4. Jalankan query yang sama lagi.
 
 ```sql
 SELECT seq_scan + coalesce(idx_scan, 0) AS total_reads FROM pg_stat_user_tables WHERE relname = 'products';
@@ -855,7 +1080,7 @@ for i in $(seq 100); do curl -s -o /dev/null localhost:8080/products/1; done
 | sebelum | 261 |
 | sesudah 100 GET | 361 |
 
-Naik tepat **100**: satu bacaan database untuk setiap request. Produk jarang berubah, tapi yang membacanya bisa ribuan per detik, dan semuanya membebani database.
+Perhatikan selisihnya: naik tepat **100**, artinya satu bacaan database untuk setiap request. Produk jarang berubah, tapi yang membacanya bisa ribuan per detik, dan semuanya membebani database.
 
 Di langkah 11 kita simpan produk di **Redis**, supaya request berikutnya tidak perlu ke database.
 
@@ -863,9 +1088,22 @@ Di langkah 11 kita simpan produk di **Redis**, supaya request berikutnya tidak p
 
 ## Langkah 11: cache Redis
 
+Di langkah ini kamu akan menyimpan salinan produk di Redis, supaya GET berikutnya tidak perlu ke database.
+
 **Masalah:** setiap `GET /products/:id` selalu bertanya ke database. Padahal produk jarang berubah, sementara yang membacanya bisa sangat banyak.
 
-Kita pakai pola **cache-aside**:
+| Istilah baru | Artinya |
+| --- | --- |
+| **cache** | tempat menyimpan salinan data yang sering diminta, supaya bisa diambil lebih cepat. Seperti menu favorit yang sudah disiapkan di etalase, jadi tidak perlu ke gudang |
+| **Redis** | database kecil yang menyimpan data di memori, jadi sangat cepat. Cocok untuk cache |
+| **key** | nama untuk satu data di Redis, misalnya `product:1` |
+| **HIT** / **MISS** | HIT: data ditemukan di cache. MISS: tidak ada di cache, jadi harus ke database |
+| **TTL** (*time to live*) | berapa lama data disimpan di cache sebelum dihapus otomatis |
+| **data basi** | salinan di cache yang sudah tidak sama dengan data asli di database |
+
+## Langkah 11: pola cache-aside
+
+Kita pakai pola **cache-aside** ("cache di samping database"):
 
 1. Cek Redis dengan key `product:<id>`.
 2. Kalau ada (**HIT**), langsung kirim, tanpa ke database.
@@ -876,47 +1114,58 @@ Kita pakai pola **cache-aside**:
 go get github.com/redis/go-redis/v9
 ```
 
-Tambahan config:
+Tambahan config: alamat Redis, dan TTL cache:
 
 @@diff step10/config.yaml step11/config.yaml@@
 
 Penjelasan lengkap pola cache ada di [Konsep Caching](#caching--pengantar).
 
-## Langkah 11: config dan service (1/3)
+## Langkah 11: config
 
-`config.go` mendapat dua struct baru:
+`config.go` mendapat dua struct baru, sesuai dua bagian baru di `config.yaml`:
 
 @@diff step10/internal/config/config.go step11/internal/config/config.go@@
 
-Service sekarang memegang client Redis:
+## Langkah 11: service (1/3)
+
+Service sekarang memegang client Redis (penghubung ke Redis) dan pengaturan cache:
 
 @@code step11/internal/service/product.go 18-31@@
+
+`cacheKey(1)` menghasilkan key `"product:1"`.
 
 ## Langkah 11: service (2/3)
 
 @@code step11/internal/service/product.go 37-61@@
 
+- Bagian atas: coba ambil dari Redis. Kalau berhasil, ubah JSON-nya kembali menjadi `Product` (`json.Unmarshal`) lalu kembalikan dengan `hit = true`.
 - `redis.Nil` bukan error sungguhan, artinya "key belum ada".
 - Kalau Redis mati atau lambat, kita hanya mencatat log lalu tetap mengambil dari database. **Cache tidak boleh membuat API ikut mati.**
+- Bagian bawah: ambil dari database, ubah menjadi JSON (`json.Marshal`), lalu simpan ke Redis dengan TTL (`s.cfg.TTL`).
 - `Get` sekarang mengembalikan `hit` juga, supaya handler bisa memberi tahu client.
 
 ## Langkah 11: service (3/3)
 
 @@code step11/internal/service/product.go 63-93@@
 
-Setelah update atau delete berhasil di database, key cache dihapus. GET berikutnya akan MISS lalu membaca data terbaru.
+- `forget` menghapus key cache satu produk.
+- Setelah update atau delete berhasil di database, `forget` dipanggil. GET berikutnya akan MISS lalu membaca data terbaru.
 
-## Langkah 11: handler dan main.go
+## Langkah 11: handler
 
-Handler `get` menambahkan header `X-Cache`:
+Handler `get` menambahkan header `X-Cache` berisi `HIT` atau `MISS`, supaya kita bisa melihat dari mana datanya:
 
 @@diff step10/internal/handler/product.go step11/internal/handler/product.go@@
+
+## Langkah 11: main.go
 
 Di `main.go`, client Redis dibuat lalu diteruskan ke service:
 
 @@diff step10/cmd/api/main.go step11/cmd/api/main.go@@
 
-## Langkah 11: jalankan dan coba
+## Langkah 11: jalankan dan coba (1/2)
+
+Jalankan Redis dan PostgreSQL, lalu `go run ./cmd/api`. Header `X-Cache` terlihat kalau curl memakai `-i`.
 
 | Request | Status | `X-Cache` | Response |
 | --- | --- | --- | --- |
@@ -926,7 +1175,14 @@ Di `main.go`, client Redis dibuat lalu diteruskan ke service:
 | `GET /products/1` | 200 | `MISS` | `{"id":1,"name":"Kopi Susu","price":25000}` |
 | `GET /products/1` | 200 | `HIT` | `{"id":1,"name":"Kopi Susu","price":25000}` |
 
-Isi Redis setelah GET pertama, dilihat dengan `redis-cli`:
+Cara membaca hasilnya:
+
+- `MISS` lalu `HIT` untuk request yang sama: request pertama mengisi Redis, request kedua dijawab dari Redis.
+- Setelah PUT, `MISS` lagi dengan data baru: key lama sudah dihapus, jadi tidak ada data basi.
+
+## Langkah 11: jalankan dan coba (2/2)
+
+Isi Redis setelah GET pertama, dilihat dengan `redis-cli` (program terminal untuk Redis):
 
 | Perintah | Hasil |
 | --- | --- |
@@ -934,17 +1190,17 @@ Isi Redis setelah GET pertama, dilihat dengan `redis-cli`:
 | `TTL product:1` | `60` |
 | `EXISTS product:1` (setelah PUT) | `0` |
 
+- `GET product:1` menunjukkan JSON produk yang disimpan di Redis.
+- `TTL product:1` = `60`: sisa waktu simpan dalam detik.
+- `EXISTS product:1` = `0` setelah PUT: key-nya sudah dihapus.
+
 Lalu Redis kami matikan. `GET /products/2` tetap membalas **200** dengan `X-Cache: MISS`, dan log mencatat:
 
 ```text
 cache get product:2: dial tcp 127.0.0.1:16390: connect: connection refused
 ```
 
-Cara membaca hasilnya:
-
-- `MISS` lalu `HIT` untuk request yang sama: request pertama mengisi Redis, request kedua dijawab dari Redis.
-- Setelah PUT, `MISS` lagi dengan data baru: key lama sudah dihapus, jadi tidak ada data basi.
-- Redis mati tapi status tetap 200: cache hanya mempercepat, bukan syarat.
+`connection refused` artinya Redis tidak bisa dihubungi. Tapi status tetap 200: cache hanya mempercepat, bukan syarat.
 
 ## Langkah 11: database jadi lebih ringan
 
@@ -955,7 +1211,7 @@ Percobaan hitung bacaan dari langkah 10, diulang dengan kode langkah 11 (Redis d
 | langkah 10 | 261 | 361 | 100 |
 | langkah 11 | 362 | 363 | 1 |
 
-Hanya request pertama (`MISS`) yang membaca database. 99 request lainnya dijawab Redis.
+Perhatikan kolom "Naik": dari 100 menjadi 1. Hanya request pertama (`MISS`) yang membaca database. 99 request lainnya dijawab Redis.
 
 ## Langkah 11: tapi masih ada kekurangan
 
@@ -971,11 +1227,13 @@ UPDATE products SET price = 30000 WHERE id = 1;
 | tepat setelah UPDATE | `HIT` | `{"id":1,"name":"Kopi","price":20000}`, harga lama |
 | 60 detik kemudian | `MISS` | `{"id":1,"name":"Kopi","price":30000}` |
 
-Data dari cache bisa **basi** paling lama selama TTL. Ini harga yang kita terima untuk kecepatan, dan TTL membatasinya 60 detik. Aturannya: ubah data lewat API. Kalau data harus selalu tepat, perkecil TTL-nya.
+Perhatikan baris kedua: harga di database sudah 30000, tapi API masih menjawab 20000 dari cache. Data dari cache bisa **basi** paling lama selama TTL.
+
+Ini harga yang kita terima untuk kecepatan, dan TTL membatasinya 60 detik. Aturannya: ubah data lewat API. Kalau data harus selalu tepat, perkecil TTL-nya.
 
 ## Langkah 11: log yang tidak bisa diatur
 
-Kekurangan yang akan kita perbaiki ada di log. Ini log Gin untuk tiga GET di atas (`MISS`, `HIT`, `HIT`):
+Kekurangan yang akan kita perbaiki ada di log. Ini log Gin untuk tiga GET (`MISS`, `HIT`, `HIT`):
 
 ```text
 [GIN] 2026/12/24 - 11:05:53 | 200 |   4.66ms |             ::1 | GET      "/products/1"
@@ -983,13 +1241,19 @@ Kekurangan yang akan kita perbaiki ada di log. Ini log Gin untuk tiga GET di ata
 [GIN] 2026/12/24 - 11:05:53 | 200 | 351.304µs |             ::1 | GET      "/products/1"
 ```
 
-Log ini dibuat middleware `Logger` yang dipasang `gin.Default()`. Bentuknya tetap: kita tidak bisa menambah informasi (misalnya ID request) atau mengubah formatnya, karena kita belum tahu cara kerja middleware.
+Perhatikan kolom lama proses: request pertama (`MISS`) 4.66ms, dua request berikutnya (`HIT`) di bawah 0.5ms.
+
+Log ini dibuat `Logger` yang dipasang `gin.Default()`. Bentuknya tetap: kita tidak bisa menambah informasi (misalnya ID request) atau mengubah formatnya. Untuk itu kita perlu paham **middleware**, yang dibahas di langkah berikutnya.
 
 Di langkah 12 kita tulis middleware logger sendiri.
 
 **Sekarang API kita bisa** melayani GET produk dari Redis, dan tetap jalan walaupun Redis mati.
 
 ## Langkah 12: middleware pertama kita
+
+Di langkah ini kamu akan menulis middleware pertamamu: pencatat log sendiri.
+
+**Middleware** adalah kode yang dijalankan untuk setiap request, sebelum dan sesudah handler. Seperti satpam di pintu restoran: setiap tamu lewat satpam dulu sebelum bertemu pelayan, dan lewat lagi saat pulang.
 
 **Kegunaan:** middleware menaruh kode yang sama untuk **semua** request di satu tempat. Contohnya mencatat log, memberi ID ke request, atau menolak request. Handler tidak perlu tahu apa-apa soal itu.
 
@@ -998,6 +1262,8 @@ Di langkah 12 kita tulis middleware logger sendiri.
 Di langkah ini kita menulis **logger sendiri** yang paling sederhana, dengan `log.Printf` biasa:
 
 @@code step12/internal/middleware/logger.go 10-19@@
+
+Komentar 1, 2, 3 di kode menunjukkan urutan jalannya. Penjelasannya ada di slide berikutnya.
 
 ## Langkah 12: cara kerja `c.Next()`
 
@@ -1009,7 +1275,7 @@ Middleware adalah fungsi `func(c *gin.Context)`, sama seperti handler. Bedanya a
 | `c.Next()` | jalankan middleware berikutnya dan handler | handler produk bekerja |
 | kode **sesudah** `c.Next()` | saat handler sudah selesai | status dan lama proses sudah diketahui |
 
-Karena itu `c.Writer.Status()` hanya berguna **sesudah** `c.Next()`. Sebelum handler jalan, statusnya belum ada.
+Karena itu `c.Writer.Status()` (status response) hanya berguna **sesudah** `c.Next()`. Sebelum handler jalan, statusnya belum ada. `time.Since(start)` menghitung lama proses sejak jam mulai.
 
 ## Langkah 12: memasang middleware
 
@@ -1022,7 +1288,9 @@ Di `main.go`, `gin.Default()` diganti `gin.New()` (router kosong), lalu middlewa
 | `gin.Default()` | `gin.Logger()` + `gin.Recovery()` |
 | `gin.New()` | tidak ada, kita pasang sendiri |
 
-Urutan di `r.Use` penting: yang dipasang lebih dulu berada di **luar**. `Logger` di luar `Recovery`, jadi request yang panic tetap tercatat (dengan status 500). `r.Use` juga harus dipanggil **sebelum** route didaftarkan.
+- `r.Use(...)` memasang middleware untuk semua route.
+- Urutan di `r.Use` penting: yang dipasang lebih dulu berada di **luar**, seperti lapisan bawang. `Logger` di luar `Recovery`, jadi request yang panic tetap tercatat (dengan status 500).
+- `r.Use` juga harus dipanggil **sebelum** route didaftarkan.
 
 ## Langkah 12: jalankan dan coba
 
@@ -1042,7 +1310,8 @@ Log di terminal server, satu baris per request:
 2026/12/23 17:22:30 GET /nope -> 404 (784ns)
 ```
 
-`GET /nope` juga tercatat walaupun route-nya tidak ada. Middleware global ikut jalan untuk request 404.
+- Setiap baris berisi method, path, status setelah tanda `->`, dan lama proses. Inilah format yang kita tulis di `log.Printf`.
+- `GET /nope` juga tercatat walaupun route-nya tidak ada. Middleware yang dipasang dengan `r.Use` (middleware global) ikut jalan untuk request 404.
 
 Penjelasan lengkap ada di [Golang Gin: Middleware](#gin--middleware).
 
@@ -1062,7 +1331,7 @@ Log server (baris log GORM disembunyikan):
 2026/12/24 11:07:10 GET /products/99 -> 404 (868.5µs)
 ```
 
-Kalau Ani melapor "tadi saya dapat 404", baris mana miliknya? **Tidak bisa dibedakan.** Log berupa teks bebas seperti ini juga sulit dicari dan diolah program.
+Kalau Ani melapor "tadi saya dapat 404", baris mana miliknya? **Tidak bisa dibedakan.** Kedua baris sama persis, kecuali lamanya. Log berupa teks bebas seperti ini juga sulit dicari dan diolah program.
 
 Di langkah 13 setiap request diberi **ID** yang juga dikirim ke client, dan log ditulis dengan `slog`.
 
@@ -1070,30 +1339,35 @@ Di langkah 13 setiap request diberi **ID** yang juga dikirim ke client, dan log 
 
 ## Langkah 13: request ID
 
+Di langkah ini kamu akan memberi setiap request nomor unik, dan menulis log yang rapi.
+
 **Masalah:** log langkah 12 hanya teks biasa. Kalau ada ribuan request per menit dan client melapor "tadi saya dapat error", kita tidak bisa tahu baris log mana miliknya.
 
 Solusinya dua:
 
-1. **Request ID:** setiap request diberi ID unik. ID dikirim ke client lewat header `X-Request-ID` dan ditulis di log.
+1. **Request ID:** setiap request diberi ID unik, seperti nomor antrean. ID dikirim ke client lewat header `X-Request-ID` dan ditulis di log.
 2. **Log terstruktur** dengan `log/slog` (bawaan Go): setiap nilai punya nama (`status=404`), jadi mudah dicari dan dibaca program.
 
 @@code step13/internal/middleware/requestid.go 10-24@@
 
-Header dipasang **sebelum** `c.Next()`. Begitu handler menulis body, header sudah terkirim dan tidak bisa ditambah lagi.
+- Kalau client sudah mengirim `X-Request-ID` (paling panjang 64 karakter), ID itu dipakai. Kalau belum, server membuat ID acak.
+- `c.Set("request_id", id)` menitipkan ID di context request, supaya middleware lain bisa membacanya.
+- Header dipasang **sebelum** `c.Next()`. Begitu handler menulis body, header sudah terkirim dan tidak bisa ditambah lagi.
 
 ## Langkah 13: logger dengan slog
 
 @@code step13/internal/middleware/logger.go 10-32@@
 
 - `route` berisi **pola** route (`/products/:id`), bukan alamat aslinya (`/products/2`). Dengan begitu log mudah dikelompokkan per endpoint.
-- Level log mengikuti status: 2xx `INFO`, 4xx `WARN`, 5xx `ERROR`.
+- **Level log** adalah tingkat kepentingan sebuah log. Di sini level mengikuti status: 2xx (berhasil) `INFO`, 4xx (salah client) `WARN`, 5xx (salah server) `ERROR`.
 - `c.GetString("request_id")` membaca nilai yang dititipkan `RequestID` lewat `c.Set`.
 
 ## Langkah 13: main.go
 
 @@diff step12/cmd/api/main.go step13/cmd/api/main.go@@
 
-`RequestID` dipasang paling depan, supaya ID-nya sudah ada saat `Logger` menulis log di akhir request.
+- `slog.NewTextHandler(os.Stdout, nil)` membuat logger yang menulis ke terminal dengan format `nama=nilai`.
+- `RequestID` dipasang paling depan, supaya ID-nya sudah ada saat `Logger` menulis log di akhir request.
 
 ## Langkah 13: jalankan dan coba
 
@@ -1111,7 +1385,11 @@ time=2026-12-23T17:22:56.496+07:00 level=WARN msg=request method=POST path=/prod
 time=2026-12-23T17:22:56.503+07:00 level=WARN msg=request method=GET path=/nope route="" status=404 latency=901ns request_id=ce1e34ea33f0096f
 ```
 
-Client yang melapor cukup menyebut ID dari header-nya, misalnya `abc-123`, lalu kita cari `request_id=abc-123` di log. Route `/nope` tidak ada, jadi `route=""`.
+Cara membaca log ini:
+
+- Setiap nilai punya nama: `status=404`, `route=/products/:id`, `request_id=abc-123`.
+- Baris kedua memakai `request_id=abc-123`, ID yang dikirim client. Client yang melapor cukup menyebut ID itu, lalu kita cari `request_id=abc-123` di log.
+- Route `/nope` tidak ada, jadi `route=""`.
 
 Tapi masih ada kekurangan: tidak semua jawaban berupa JSON. Panic, route yang tidak ada, dan method yang salah masih dijawab dengan teks biasa atau body kosong. Kita buktikan di awal langkah 14.
 
@@ -1119,9 +1397,11 @@ Tapi masih ada kekurangan: tidak semua jawaban berupa JSON. Panic, route yang ti
 
 ## Langkah 14: panic, 404, dan 405 dalam JSON
 
-**Kegunaan:** client API (frontend, aplikasi mobile) selalu membaca response sebagai JSON. Kalau satu jenis error saja dikirim dalam bentuk lain, parser mereka rusak.
+Di langkah ini kamu akan membuat panic, route yang tidak ada, dan method yang salah dijawab dengan JSON.
 
-**Masalah:** untuk percobaan, kami tambahkan sementara route `GET /boom` yang memanggil `panic("demo")` (route ini tidak ada di kode akhir). Hasil di kode langkah 13:
+**Kegunaan:** client API (**frontend** seperti website, atau aplikasi mobile) selalu membaca response sebagai JSON. Kalau satu jenis error saja dikirim dalam bentuk lain, kode pembaca JSON (parser) mereka gagal.
+
+**Masalah:** untuk percobaan, kami tambahkan sementara route `GET /boom` yang sengaja memanggil `panic("demo")` (route ini tidak ada di kode akhir). Hasil di kode langkah 13:
 
 | Request | Status | Body |
 | --- | --- | --- |
@@ -1129,7 +1409,7 @@ Tapi masih ada kekurangan: tidak semua jawaban berupa JSON. Panic, route yang ti
 | `GET /nope` (route tidak ada) | 404 | `404 page not found` (teks biasa) |
 | `PATCH /products` (method salah) | 404 | `404 page not found` (teks biasa) |
 
-Tiga-tiganya bukan JSON. Baris terakhir juga keliru: alamat `/products` ada, hanya method-nya yang salah. Jawaban yang benar adalah **405 Method Not Allowed**.
+Perhatikan kolom Body: tiga-tiganya bukan JSON. Baris terakhir juga keliru: alamat `/products` ada, hanya method-nya yang salah. Jawaban yang benar adalah **405 Method Not Allowed**.
 
 ## Langkah 14: handler untuk panic, 404, 405
 
@@ -1137,7 +1417,9 @@ Tiga fungsi baru di `response.go`, semuanya memakai `fail` supaya bentuk JSON-ny
 
 @@code step14/internal/handler/response.go 60-75@@
 
-`Panic` dipanggil oleh Recovery. Isi panic (`demo`) dan stack trace tetap dicatat di log server, tetapi tidak pernah dikirim ke client.
+- `Panic` dipanggil oleh Recovery saat ada panic. `c.Abort()` menghentikan middleware dan handler berikutnya.
+- Isi panic (`demo`) dan **stack trace** (daftar fungsi yang sedang berjalan saat crash) tetap dicatat di log server, tetapi tidak pernah dikirim ke client.
+- `NoRoute` menjawab 404, `NoMethod` menjawab 405, keduanya dalam JSON.
 
 ## Langkah 14: main.go
 
@@ -1160,7 +1442,7 @@ Dengan route `/boom` sementara yang sama:
 | `GET /nope` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}` |
 | `PATCH /products` | 405 | `{"error":{"code":"method_not_allowed","message":"method not allowed"}}` |
 
-Response 405 juga membawa header `Allow: GET, POST` yang diisi Gin otomatis. Log-nya:
+Perhatikan kolom Body: ketiganya sekarang JSON dengan bentuk yang sama, dan `PATCH /products` menjawab 405. Response 405 juga membawa header `Allow: GET, POST` (method yang boleh) yang diisi Gin otomatis. Log-nya:
 
 ```text
 time=2026-12-23T17:23:53.822+07:00 level=ERROR msg=request method=GET path=/boom route=/boom status=500 latency=516.204µs request_id=2e71831a8487dbf5
@@ -1168,7 +1450,7 @@ time=2026-12-23T17:23:53.828+07:00 level=WARN msg=request method=GET path=/nope 
 time=2026-12-23T17:23:53.833+07:00 level=WARN msg=request method=PATCH path=/products route="" status=405 latency=39.405µs request_id=bbd2fe78278489fa
 ```
 
-Request yang panic tetap tercatat dengan status 500, karena `Logger` dipasang di luar Recovery. Penjelasan lengkap ada di [Golang Gin: Error Handling](#gin--error-handling).
+Baris pertama: request yang panic tetap tercatat dengan `level=ERROR status=500`, karena `Logger` dipasang di luar Recovery. Penjelasan lengkap ada di [Golang Gin: Error Handling](#gin--error-handling).
 
 Tapi masih ada kekurangan: saat error 500 terjadi, log kita tidak menyimpan **penyebabnya**. Percobaannya ada di awal langkah 15.
 
@@ -1176,7 +1458,13 @@ Tapi masih ada kekurangan: saat error 500 terjadi, log kita tidak menyimpan **pe
 
 ## Langkah 15: error handling terpusat
 
-**Masalah:** setiap handler memanggil `failErr` sendiri, lalu `failErr` memanggil `c.Error(err)` untuk error 500. Sejak langkah 12 kita memakai logger sendiri, dan **tidak ada lagi yang membaca `c.Errors`**. Percobaan di kode langkah 14: PostgreSQL dimatikan, lalu `GET /products`:
+Di langkah ini kamu akan memindahkan semua cara menjawab error ke satu middleware, sehingga penyebab error 500 ikut tercatat di log.
+
+Pertama, kenalan dulu dengan `c.Errors`. Setiap request di Gin punya **buku catatan error** sendiri, namanya `c.Errors`. `c.Error(err)` menulis satu error ke buku itu. Hanya menulis: tidak ada yang dikirim ke client.
+
+**Masalah:** di langkah 14, `failErr` menulis error 500 ke buku `c.Errors`. Tapi sejak langkah 12 kita memakai logger sendiri, dan logger itu **tidak pernah membuka buku itu**. Jadi catatannya tidak dibaca siapa pun.
+
+Percobaan di kode langkah 14: PostgreSQL dimatikan, lalu `GET /products`:
 
 | Yang terlihat | Isinya |
 | --- | --- |
@@ -1184,11 +1472,15 @@ Tapi masih ada kekurangan: saat error 500 terjadi, log kita tidak menyimpan **pe
 | Log kita | `level=ERROR msg=request ... status=500 ... request_id=3473aabca807e57c` |
 | Penyebabnya | tidak ada di log kita, hanya di log GORM, tanpa request ID |
 
-Kita tahu ada error 500, tapi tidak tahu **kenapa**.
+Perhatikan baris "Penyebabnya": tidak ada di log kita. Kita tahu ada error 500, tapi tidak tahu **kenapa**.
 
 ## Langkah 15: idenya
 
-Handler berhenti menulis response error. Handler hanya **mencatat** error dengan `c.Error(err)`, lalu `return`. Satu middleware membaca catatan itu **sesudah** `c.Next()` dan menulis jawabannya.
+Seperti pelayan yang cukup melapor "pesanan gagal" ke manajer, lalu manajer yang bicara ke pembeli. Urutannya:
+
+1. Handler menemukan error, lalu menulisnya di buku catatan: `c.Error(err)`, lalu `return`.
+2. Satu middleware, `ErrorHandler`, menunggu di `c.Next()` sampai handler selesai.
+3. Sesudah `c.Next()`, middleware membuka buku `c.Errors`, membaca catatan terakhir, lalu menulis response.
 
 | | Sebelum | Sesudah |
 | --- | --- | --- |
@@ -1198,29 +1490,69 @@ Handler berhenti menulis response error. Handler hanya **mencatat** error dengan
 
 `c.Error` **tidak** menulis response dan **tidak** menghentikan handler. Karena itu `return` sesudahnya wajib.
 
-## Langkah 15: middleware ErrorHandler
+## Langkah 15: middleware ErrorHandler (1/2)
 
-File baru `internal/middleware/errors.go`:
+File baru `internal/middleware/errors.go`. Bagian awalnya:
 
-@@code step15/internal/middleware/errors.go 13-40@@
+@@code step15/internal/middleware/errors.go 13-22@@
 
-`model.ErrNotFound` adalah **sentinel error**: satu nilai error tetap yang dibuat sekali dengan `errors.New` di `internal/model/product.go` (sejak langkah 6). Repository mengembalikannya, service meneruskannya, dan di sini `errors.Is` mengenalinya. `errors.Is` tetap bisa menemukannya walaupun error-nya sudah dibungkus oleh `c.Error`.
+- `c.Next()` menjalankan handler dulu. Baris sesudahnya baru jalan setelah handler selesai.
+- `len(c.Errors) == 0` artinya buku catatan kosong: tidak ada error, jadi tidak ada yang perlu dilakukan.
+- `c.Writer.Written()` bernilai true kalau response sudah ditulis. Kalau sudah, middleware ini tidak menimpanya.
 
-## Langkah 15: handler dan Recovery
+## Langkah 15: middleware ErrorHandler (2/2)
 
-Di handler, setiap `failErr(c, err)` diganti `c.Error(err)`:
+Sisanya memilih jawaban:
+
+@@code step15/internal/middleware/errors.go 24-40@@
+
+- `c.Errors.Last().Err` mengambil catatan **terakhir** di buku.
+- Kalau error-nya `ErrNotFound`, jawabannya 404.
+- Error lain dicatat lewat `log.Error(...)` bersama `request_id`, lalu client hanya menerima pesan umum 500.
+
+## Langkah 15: apa itu `errors.Is`
+
+`model.ErrNotFound` adalah **sentinel error**: satu nilai error tetap, dibuat sekali dengan `errors.New` di `internal/model/product.go` (sejak langkah 6). Repository mengembalikannya, service meneruskannya.
+
+`errors.Is(err, model.ErrNotFound)` menjawab satu pertanyaan ya/tidak: "apakah error ini `ErrNotFound`?"
+
+| Error yang dicatat handler | `errors.Is(err, model.ErrNotFound)` | Jawaban ke client |
+| --- | --- | --- |
+| `GET /products/99`: repository mengembalikan `ErrNotFound` | ya | 404 `not_found` |
+| `GET /products` saat PostgreSQL mati: error koneksi | tidak | 500 `internal` |
+
+Kenapa tidak cukup `err == model.ErrNotFound`? Error bisa **dibungkus** (dimasukkan ke dalam error lain, seperti yang akan kita lakukan di langkah 16). `==` tidak melihat ke dalam bungkusan, sedangkan `errors.Is` tetap bisa menemukannya.
+
+## Langkah 15: handler cukup mencatat error
+
+Di handler, setiap `failErr(c, err)` diganti `c.Error(err)` (lihat baris `-` dan `+`):
 
 @@diff step14/internal/handler/product.go step15/internal/handler/product.go n=1@@
 
-`failErr` dihapus dari `response.go`. Panic juga diubah menjadi error biasa, supaya lewat jalur yang sama:
+`return` sesudahnya tetap ada, supaya handler berhenti di situ.
 
-@@diff step14/internal/handler/response.go step15/internal/handler/response.go n=1@@
+## Langkah 15: `failErr` dihapus
+
+`failErr` tidak dipakai lagi, jadi dihapus dari `response.go`, beserta import `model` yang hanya dipakai olehnya:
+
+@@diff step14/internal/handler/response.go step15/internal/handler/response.go n=1 hunks=1-3@@
+
+Import `fmt` yang baru dipakai di slide berikutnya.
+
+## Langkah 15: panic menjadi error biasa
+
+Panic juga diubah menjadi catatan di buku `c.Errors`, supaya lewat jalur yang sama:
+
+@@diff step14/internal/handler/response.go step15/internal/handler/response.go n=1 hunks=4@@
+
+- `fmt.Errorf("panic: %v", recovered)` membuat error dengan teks `panic: ...`.
+- `Panic` tidak lagi menulis response sendiri. `ErrorHandler` yang menjawab 500.
 
 ## Langkah 15: urutan middleware
 
 @@diff step14/cmd/api/main.go step15/cmd/api/main.go@@
 
-Ingat, yang dipasang lebih dulu berada di **luar**, seperti lapisan bawang:
+Ingat, yang dipasang lebih dulu berada di **luar**, seperti lapisan bawang. Request berjalan dari kiri ke kanan, lalu jawabannya kembali dari kanan ke kiri:
 
 ```text
 RequestID → Logger → ErrorHandler → Recovery → handler
@@ -1240,7 +1572,7 @@ Response untuk client tidak berubah:
 | `GET /boom` (route sementara, panic) | 500 | `{"error":{"code":"internal","message":"something went wrong"}}` |
 | `GET /products`, PostgreSQL mati | 500 | `{"error":{"code":"internal","message":"something went wrong"}}` |
 
-Bedanya ada di log. Sekarang penyebab error 500 tercatat dengan `request_id` yang sama dengan baris request-nya:
+Bagi client tidak ada yang berubah. Bedanya ada di log. Sekarang penyebab error 500 tercatat dengan `request_id` yang sama dengan baris request-nya:
 
 ```text
 level=ERROR msg="request failed" error="panic: demo" request_id=70f0ebd9017a0c27
@@ -1249,7 +1581,11 @@ level=ERROR msg="request failed" error="failed to connect to `user=toko database
 level=ERROR msg=request method=GET path=/products route=/products status=500 latency=543.78µs request_id=ce481ac6ad996763
 ```
 
-(Awalan `time=...` dihapus supaya muat.) Pesan database itu tidak pernah sampai ke client.
+(Awalan `time=...` dihapus supaya muat.) Cara membacanya:
+
+- Baris 1 dan 2 punya `request_id` yang sama: baris `request failed` menyebut penyebabnya, `panic: demo`.
+- Baris 3 dan 4 juga berpasangan: penyebabnya `connection refused` ke database.
+- Pesan database itu hanya ada di log, tidak pernah sampai ke client.
 
 ## Langkah 15: tapi masih ada kekurangan
 
@@ -1265,13 +1601,18 @@ internal/handler/response.go:34:	c.JSON(http.StatusBadRequest, gin.H{"error": gi
 internal/middleware/errors.go:39:	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
 ```
 
-Masih **tiga tempat**. `fail` dan `failBind` di handler tetap menjawab sendiri input yang salah, id bukan angka, route yang tidak ada, dan method yang salah. Kalau bentuk JSON error mau diubah (misalnya menambah `request_id`), ketiganya harus diubah.
+Ada tiga baris hasil, jadi masih **tiga tempat** yang menulis JSON error.
+
+- `fail` dan `failBind` di handler tetap menjawab sendiri input yang salah, id bukan angka, route yang tidak ada, dan method yang salah.
+- Kalau bentuk JSON error mau diubah (misalnya menambah `request_id`), ketiganya harus diubah.
 
 Di langkah 16 semua error lewat `c.Error`, dan hanya `ErrorHandler` yang menulis JSON error.
 
 **Sekarang API kita bisa** mencatat penyebab setiap error 500, dan handler tidak perlu tahu cara menjawab error.
 
 ## Langkah 16: AppError
+
+Di langkah ini kamu akan membuat jenis error sendiri yang membawa status HTTP-nya, supaya semua error dijawab oleh `ErrorHandler`.
 
 **Masalah:** middleware `ErrorHandler` baru mengenal satu error, `ErrNotFound`. Error lain masih dijawab sendiri di banyak tempat:
 
@@ -1284,19 +1625,36 @@ Di langkah 16 semua error lewat `c.Error`, dan hanya `ErrorHandler` yang menulis
 
 Masih ada dua cara menjawab error. Kita ingin **satu cara saja**: semua lewat `c.Error`, dan hanya `ErrorHandler` yang menulis response.
 
-Masalahnya, `ErrorHandler` tidak bisa menebak bahwa "id bukan angka" harus dijawab 400 dengan kode `bad_request`. Error-nya sendiri harus **membawa** jawaban itu.
+Masalahnya, `ErrorHandler` tidak bisa menebak bahwa "id bukan angka" harus dijawab 400 dengan kode `bad_request`. Error-nya sendiri harus **membawa** jawaban itu, seperti nota yang sudah ditulisi "kembalikan ke pembeli dengan pesan ini".
 
 ## Langkah 16: dua jenis error
 
-| | Sentinel error | `AppError` |
-| --- | --- | --- |
-| Dibuat dengan | `errors.New("product not found")` | `apperror.New(400, "bad_request", "id must be a number", err)` |
-| Didefinisikan di | `internal/model` (sekali, jadi variabel `ErrNotFound`) | tipe di `internal/apperror`, nilainya dibuat di tempat error terjadi |
-| Isinya | hanya pesan | status HTTP, `code`, `message`, dan penyebab asli |
-| Dipakai oleh | repository dan service: "datanya tidak ada" | handler dan service: "jawab client dengan status ini" |
-| Dikenali `ErrorHandler` dengan | `errors.Is(err, model.ErrNotFound)` | `errors.As(err, &appErr)` |
+Sekarang kita punya dua jenis error:
 
-Sentinel tetap dipakai untuk hal yang umum dan tidak tahu soal HTTP. `AppError` dipakai kalau pembuat error sudah tahu jawabannya untuk client.
+| | Sentinel error (`ErrNotFound`) | `AppError` (baru) |
+| --- | --- | --- |
+| Isinya | hanya pesan: `product not found` | status `400`, code `bad_request`, message `id must be a number`, dan penyebab asli |
+| Dipakai kalau | datanya tidak ada (repository, service) | pembuat error sudah tahu jawabannya untuk client (handler, service) |
+| Cara membuat | `errors.New("product not found")`, sekali di `internal/model` | `apperror.New(400, "bad_request", "id must be a number", err)`, di tempat error terjadi |
+
+- Sentinel tetap dipakai untuk hal umum yang tidak tahu soal HTTP.
+- `AppError` seperti nota yang sudah lengkap: `ErrorHandler` tinggal membaca isinya.
+
+## Langkah 16: `errors.Is` dan `errors.As`
+
+`ErrorHandler` mengenali kedua jenis error itu dengan dua fungsi:
+
+| Fungsi | Pertanyaan yang dijawab |
+| --- | --- |
+| `errors.Is(err, model.ErrNotFound)` | "Apakah error ini `ErrNotFound`?" Jawabannya ya atau tidak. |
+| `errors.As(err, &appErr)` | "Apakah error ini `AppError`? Kalau iya, ambil isinya (`Status`, `Code`, `Message`)." |
+
+Contoh dengan `GET /products/abc`. `paramID` mencatat `apperror.New(400, "bad_request", "id must be a number", err)`:
+
+- `errors.Is(err, model.ErrNotFound)`: tidak.
+- `errors.As(err, &appErr)`: ya. Sekarang `appErr.Status` berisi `400` dan `appErr.Code` berisi `"bad_request"`.
+
+`&appErr` adalah **tempat** untuk menaruh isinya: sebelum dipanggil `appErr` masih kosong, sesudahnya terisi.
 
 ## Langkah 16: package apperror
 
@@ -1304,39 +1662,60 @@ File baru `internal/apperror/apperror.go`:
 
 @@code step16/internal/apperror/apperror.go@@
 
-- Karena punya method `Error() string`, `*AppError` adalah `error` biasa dan bisa dikirim ke `c.Error`.
+- `AppError` adalah struct dengan empat field: status, kode, pesan, dan penyebab asli.
+- Di Go, apa pun yang punya method `Error() string` dianggap sebagai `error`. Jadi `*AppError` adalah `error` biasa dan bisa dikirim ke `c.Error`.
 - `Unwrap` membuat `errors.Is` bisa melihat penyebab aslinya, yang disimpan di `Err`.
 - `Err` hanya untuk log. Yang dikirim ke client hanya `Code` dan `Message`.
 
-## Langkah 16: ErrorHandler memetakan semua error (1/2)
+## Langkah 16: ErrorHandler memetakan semua error (1/3)
 
-@@code step16/internal/middleware/errors.go 16-48@@
+Bagian awal `ErrorHandler` sama dengan langkah 15. Yang baru ada di tiga baris terakhir:
 
-## Langkah 16: ErrorHandler memetakan semua error (2/2)
+@@code step16/internal/middleware/errors.go 16-30@@
 
-Urutan di `switch` dibaca dari atas. **Yang cocok pertama menang:**
+- `last` adalah catatan terakhir di buku `c.Errors`.
+- `var appErr` dan `var ve` adalah dua **tempat kosong**. Nanti `errors.As` mengisi salah satunya kalau error-nya cocok.
 
-| Error | Status | `code` |
+## Langkah 16: ErrorHandler memetakan semua error (2/3)
+
+Lalu jawabannya dipilih dengan `switch`:
+
+@@code step16/internal/middleware/errors.go 31-48@@
+
+`switch {` tanpa apa pun sesudahnya adalah cara singkat menulis `if ... else if ... else`. Setiap `case` berisi satu pertanyaan ya/tidak. Slide berikutnya menerjemahkannya.
+
+## Langkah 16: ErrorHandler memetakan semua error (3/3)
+
+Kalau `switch` tadi ditulis dengan `if`, bentuknya seperti ini. Dibaca dari atas: **yang cocok pertama menang**, sisanya dilewati.
+
+| Ditulis dengan `if` | Pertanyaannya | Jawaban ke client |
 | --- | --- | --- |
-| `*apperror.AppError` | `Status` milik error itu | `Code` milik error itu |
-| `validator.ValidationErrors` (aturan `binding` dilanggar) | 400 | `validation_failed` + `fields` |
-| error lain dari binding (JSON rusak, tipe salah) | 400 | `bad_request` |
-| `model.ErrNotFound` | 404 | `not_found` |
-| lainnya | 500 | `internal`, detail hanya di log |
+| `if errors.As(last.Err, &appErr)` | apakah ini `AppError`? | `Status` dan `Code` milik error itu |
+| `else if errors.As(last.Err, &ve)` | apakah aturan `binding` dilanggar? | 400 `validation_failed` + `fields` |
+| `else if last.IsType(gin.ErrorTypeBind)` | apakah ini error lain dari binding (JSON rusak, tipe salah)? | 400 `bad_request` |
+| `else if errors.Is(last.Err, model.ErrNotFound)` | apakah produknya tidak ada? | 404 `not_found` |
+| `else` (di `switch` namanya `default`) | bukan semuanya | 500 `internal`, detail hanya di log |
 
-Cabang `default` adalah pengaman. Error yang tidak dikenal selalu menjadi 500 dengan pesan umum. Kita tidak pernah mengirim `err.Error()` ke client.
+Cabang `default` adalah pengaman. Error yang tidak dikenal selalu menjadi 500 dengan pesan umum. Kita tidak pernah mengirim `err.Error()` (teks asli error) ke client.
 
 Isi `failBind` yang lama pindah ke fungsi kecil `fieldErrors` di file yang sama, tanpa perubahan.
 
-## Langkah 16: handler jadi seragam
+## Langkah 16: handler memberi label pada error input
 
-Error dari `ShouldBind...` ditandai dengan `SetType(gin.ErrorTypeBind)`, supaya `ErrorHandler` tahu itu kesalahan input dari client:
+Setiap catatan di buku `c.Errors` bisa diberi **label**. Gin menyebutnya `ErrorType`. Label `gin.ErrorTypeBind` artinya "kesalahan input dari client":
 
 @@diff step15/internal/handler/product.go step16/internal/handler/product.go n=1@@
 
-`response.go` sekarang tidak menulis response error sama sekali. Yang butuh status khusus membuat `AppError`:
+- `c.Error(err).SetType(gin.ErrorTypeBind)`: catat error dari `ShouldBind...`, lalu beri label binding.
+- Di `ErrorHandler`, `last.IsType(gin.ErrorTypeBind)` bertanya "apakah catatan ini berlabel binding?". Kalau ya, jawabannya 400.
+
+## Langkah 16: response.go tanpa JSON error
+
+`response.go` sekarang tidak menulis response error sama sekali. Yang butuh status khusus membuat `AppError` dengan `apperror.New(status, code, message, penyebab)`:
 
 @@code step16/internal/handler/response.go 13-38@@
+
+Contohnya `paramID`: kalau id bukan angka, ia mencatat `AppError` 400 `bad_request`, dan `ErrorHandler` yang mengirimnya.
 
 ## Langkah 16: jalankan dan coba
 
@@ -1352,7 +1731,7 @@ Error dari `ShouldBind...` ditandai dengan `SetType(gin.ErrorTypeBind)`, supaya 
 | `GET /boom` (route sementara, panic) | 500 | `{"error":{"code":"internal","message":"something went wrong"}}` |
 | `POST /products` `{"name":"Susu","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
 
-Bagi client tidak ada yang berubah. Bagi kita, mengubah bentuk response error sekarang cukup di **satu file**. Penjelasan lengkap ada di [Golang Gin: Error Handling](#gin--error-handling).
+Semua response sama dengan sebelumnya. Bagi client tidak ada yang berubah. Bagi kita, mengubah bentuk response error sekarang cukup di **satu file**. Penjelasan lengkap ada di [Golang Gin: Error Handling](#gin--error-handling).
 
 Tapi masih ada kekurangan: API ini belum bisa dipanggil dari frontend di website lain. Browser memblokirnya, seperti yang kita coba di awal langkah 17.
 
@@ -1360,9 +1739,19 @@ Tapi masih ada kekurangan: API ini belum bisa dipanggil dari frontend di website
 
 ## Langkah 17: CORS
 
+Di langkah ini kamu akan mengizinkan website lain memanggil API kita dari browser.
+
 **Kegunaan:** mengizinkan frontend di alamat lain (misalnya React di `http://localhost:3000`) memanggil API kita dari **browser**.
 
-**Masalah:** browser hanya mengizinkan JavaScript membaca response dari alamat (origin) yang sama. Untuk `POST` dengan body JSON, browser lebih dulu mengirim **preflight**: request `OPTIONS` yang bertanya "boleh?". Percobaan di kode langkah 16, menirukan browser dengan curl:
+| Istilah baru | Artinya |
+| --- | --- |
+| **origin** | alamat asal sebuah website: skema + nama host + port, misalnya `http://localhost:3000` |
+| **CORS** (*Cross-Origin Resource Sharing*) | aturan browser: website dari origin lain hanya boleh membaca response API kalau API-nya mengizinkan |
+| **preflight** | request `OPTIONS` yang dikirim browser lebih dulu untuk bertanya "boleh?", sebelum request yang sebenarnya |
+
+## Langkah 17: masalahnya
+
+**Masalah:** browser hanya mengizinkan JavaScript (kode yang berjalan di website) membaca response dari origin yang sama. Untuk `POST` dengan body JSON, browser lebih dulu mengirim **preflight**. Percobaan di kode langkah 16, menirukan browser dengan curl:
 
 ```bash
 curl -i -X OPTIONS localhost:8080/products \
@@ -1379,11 +1768,11 @@ Content-Type: application/json; charset=utf-8
 {"error":{"code":"method_not_allowed","message":"method not allowed"}}
 ```
 
-Tidak ada header `Access-Control-Allow-Origin`, jadi browser memblokir `POST` itu. Di console browser hanya terlihat "CORS error". GET biasa juga dijawab tanpa header itu, jadi JavaScript tidak boleh membaca hasilnya.
+Perhatikan header di response: tidak ada `Access-Control-Allow-Origin`. Artinya API tidak memberi izin, jadi browser memblokir `POST` itu. Di console browser (jendela pesan error untuk developer) hanya terlihat "CORS error". GET biasa juga dijawab tanpa header itu, jadi JavaScript tidak boleh membaca hasilnya.
 
 ## Langkah 17: gin-contrib/cors
 
-Tidak perlu menulis sendiri. Pakai library resmi dari gin-contrib:
+Tidak perlu menulis sendiri. Pakai library resmi dari gin-contrib (kumpulan middleware tambahan untuk Gin):
 
 ```bash
 go get github.com/gin-contrib/cors@v1.7.9
@@ -1407,7 +1796,9 @@ go get github.com/gin-contrib/cors@v1.7.9
 | `ExposeHeaders` | `Access-Control-Expose-Headers` | header response yang boleh dibaca JavaScript |
 | `MaxAge` | `Access-Control-Max-Age: 600` | hasil preflight disimpan 600 detik |
 
-CORS dipasang **global** dengan `r.Use`. Preflight tidak punya route sendiri, jadi middleware grup tidak akan pernah menjawabnya.
+Setiap field di `cors.Config` menjadi satu header response. Browser membaca header itu untuk memutuskan apakah request boleh.
+
+CORS dipasang **global** dengan `r.Use`. Preflight tidak punya route sendiri, jadi middleware yang hanya dipasang di satu grup route tidak akan pernah menjawabnya.
 
 ## Langkah 17: jalankan dan coba
 
@@ -1418,6 +1809,11 @@ CORS dipasang **global** dengan `r.Use`. Preflight tidak punya route sendiri, ja
 | `GET /products/1`, `Origin: http://localhost:3000` | 200 | `Allow-Origin: http://localhost:3000`, `Expose-Headers: X-Request-Id` |
 | `GET /products/1`, `Origin: https://evil.com` | 403 | tidak ada |
 | `GET /products/1` tanpa `Origin` (curl, Postman, server lain) | 200 | tidak ada, memang tidak perlu |
+
+Cara membaca tabel ini:
+
+- Origin yang diizinkan (`localhost:3000`) mendapat header `Allow-Origin`. Origin lain (`evil.com`) ditolak dengan 403.
+- Request tanpa `Origin` (misalnya dari curl, atau Postman, aplikasi untuk mencoba API) tetap 200.
 
 CORS hanya berlaku di browser. curl dan aplikasi lain tidak mengirim `Origin`, jadi tidak terpengaruh. Karena itu **CORS bukan pengaman API**. Pengamannya adalah login (langkah 19 dan 20) dan rate limit (langkah 18). Penjelasan lengkap ada di [Golang Gin: Middleware](#gin--middleware).
 
@@ -1437,17 +1833,19 @@ done | sort | uniq -c
     200 200
 ```
 
-Semua 200 request dilayani, dalam 0,9 detik. Bot bisa melakukan ini terus-menerus, dan setiap request ikut membebani Redis dan database.
+Artinya: 200 kali muncul status `200`. Semua 200 request dilayani, dalam 0,9 detik. Bot (program otomatis) bisa melakukan ini terus-menerus, dan setiap request ikut membebani Redis dan database.
 
-Di langkah 18 kita batasi jumlah request per IP per menit.
+Di langkah 18 kita batasi jumlah request per IP per menit. **IP** adalah alamat komputer pengirim request.
 
 **Sekarang API kita bisa** dipanggil dari frontend di alamat lain, hanya dari website yang kita izinkan.
 
 ## Langkah 18: rate limit
 
+Di langkah ini kamu akan membatasi jumlah request dari satu client.
+
 **Masalah:** satu client (atau bot) bisa mengirim ribuan request per detik dan membuat API lambat untuk semua orang.
 
-Kita batasi jumlah request **per IP per menit** dengan `redis_rate`. Hitungannya disimpan di Redis, jadi tetap benar walaupun nanti ada beberapa server.
+**Rate limit** adalah batas jumlah request dalam satu waktu. Seperti aturan "satu orang maksimal ambil 3 sampel gratis". Kita batasi jumlah request **per IP per menit** dengan `redis_rate`. Hitungannya disimpan di Redis, jadi tetap benar walaupun nanti ada beberapa server.
 
 ```bash
 go get github.com/go-redis/redis_rate/v10
@@ -1455,7 +1853,10 @@ go get github.com/go-redis/redis_rate/v10
 
 @@code step18/internal/middleware/ratelimit.go 15-38@@
 
-Middleware ini bisa **menolak** request: `c.AbortWithStatusJSON` menghentikan rantai, jadi handler tidak dijalankan. Response 429 ditulis langsung di sini. Middleware `ErrorHandler` melihat response sudah ditulis (`c.Writer.Written()`) dan tidak menimpanya.
+- Hitungan disimpan per IP client (`c.ClientIP()`), jadi setiap IP punya jatah sendiri. Kalau Redis bermasalah, request tetap dilayani.
+- Header `X-RateLimit-Remaining` memberi tahu client sisa jatah request-nya.
+- Middleware ini bisa **menolak** request: `c.AbortWithStatusJSON` menghentikan rantai, jadi handler tidak dijalankan. Status **429 Too Many Requests** artinya "terlalu banyak request".
+- Response 429 ditulis langsung di sini. Middleware `ErrorHandler` melihat response sudah ditulis (`c.Writer.Written()`) dan tidak menimpanya.
 
 ## Langkah 18: memasang middleware
 
@@ -1463,7 +1864,7 @@ Middleware ini bisa **menolak** request: `c.AbortWithStatusJSON` menghentikan ra
 
 @@diff step17/cmd/api/main.go step18/cmd/api/main.go@@
 
-`SetTrustedProxies(nil)` penting. Secara bawaan Gin percaya header `X-Forwarded-For` dari siapa pun, jadi client bisa memalsukan IP-nya dan lolos dari limit. (Itu juga arti peringatan `You trusted all proxies` yang selama ini muncul saat server start.)
+`SetTrustedProxies(nil)` penting. **Proxy** adalah server perantara di depan API kita, yang meneruskan IP client asli lewat header `X-Forwarded-For`. Secara bawaan Gin percaya header itu dari siapa pun, jadi client bisa memalsukan IP-nya dan lolos dari limit. `nil` artinya "jangan percaya proxy mana pun". (Itu juga arti peringatan `You trusted all proxies` yang selama ini muncul saat server start.)
 
 Rate limit dipasang sesudah CORS. Preflight dari browser sudah dijawab CORS lebih dulu, jadi tidak ikut terhitung.
 
@@ -1482,7 +1883,7 @@ APP_RATE_PER_MINUTE=3 go run ./cmd/api
 | 3 | 200 | 0 | |
 | 4 | 429 | 0 | 20 |
 
-Response ke-4: `{"error":{"code":"rate_limited","message":"too many requests"}}`.
+Perhatikan kolom `X-Ratelimit-Remaining` turun 2, 1, 0, lalu request ke-4 ditolak dengan 429. `Retry-After: 20` artinya "coba lagi 20 detik lagi". Body response ke-4: `{"error":{"code":"rate_limited","message":"too many requests"}}`.
 
 Request kelima dengan header palsu `X-Forwarded-For: 1.2.3.4` tetap mendapat **429**, karena IP-nya tidak bisa dipalsukan. Arti header `Retry-After` dibahas di [Golang Gin: Header](#gin--header), dan cara kerja limit di [Konsep Rate Limit](#rate-limit--pengantar).
 
@@ -1493,13 +1894,15 @@ Loop 200 request dari akhir langkah 17, diulang dengan limit bawaan (60 per meni
     140 429
 ```
 
-60 request pertama dilayani, 140 sisanya ditolak sebelum sampai ke handler.
+Artinya: 60 request pertama dilayani (status 200), 140 sisanya ditolak (status 429) sebelum sampai ke handler.
 
 Tapi masih ada kekurangan: siapa pun, tanpa login, boleh mengubah dan menghapus produk. Percobaannya di awal langkah 19.
 
 **Sekarang API kita bisa** menolak client yang terlalu banyak mengirim request, dengan aturan yang sama di semua server.
 
 ## Langkah 19: user, register, dan login
+
+Di langkah ini kamu akan membuat akun user: daftar (register) dan masuk (login), dengan password yang disimpan aman.
 
 **Masalah:** siapa pun bisa mengubah dan menghapus produk. Percobaan di kode langkah 18, tanpa login apa pun:
 
@@ -1511,7 +1914,7 @@ curl -i -X DELETE localhost:8080/products/3
 HTTP/1.1 204 No Content
 ```
 
-Produk langsung terhapus. Kita butuh **akun**: hanya user yang login boleh menulis data. Dua langkah ke depan:
+Perhatikan `204 No Content`: produk langsung terhapus. Kita butuh **akun**: hanya user yang login boleh menulis data. Dua langkah ke depan:
 
 | Langkah | Yang ditambah |
 | --- | --- |
@@ -1526,14 +1929,16 @@ go get golang.org/x/crypto/bcrypt
 
 @@code step19/internal/model/user.go@@
 
+- `User` disimpan di tabel `users`. Yang disimpan bukan password, tapi `PasswordHash` (dijelaskan di slide berikutnya).
 - `PasswordHash` diberi tag `json:"-"`, jadi tidak pernah ikut terkirim ke client.
 - `uniqueIndex` membuat PostgreSQL menolak email yang sama dua kali.
+- `binding:"required,email"`: email wajib diisi dan harus berbentuk email.
 - `max=72` karena bcrypt hanya membaca 72 byte pertama dari password.
 - `ErrEmailTaken` adalah sentinel baru, sama seperti `ErrNotFound`: dibuat sekali dengan `errors.New` di package `model`.
 
 ## Langkah 19: kenapa bcrypt
 
-**Password tidak boleh disimpan apa adanya.** Kalau database bocor, semua password ikut bocor. Yang disimpan adalah **hash**:
+**Password tidak boleh disimpan apa adanya.** Kalau database bocor, semua password ikut bocor. Yang disimpan adalah **hash**: hasil "pengacakan" password menjadi teks lain yang tidak bisa dikembalikan. **bcrypt** adalah cara membuat hash yang khusus untuk password:
 
 | | Isi kolom `password_hash` |
 | --- | --- |
@@ -1541,12 +1946,17 @@ go get golang.org/x/crypto/bcrypt
 | Yang disimpan bcrypt | `$2a$10$LsAJsDS5gcBQDCvmV.jnveddaVa3MbZAp35iFpdnM0npx.IDtQFT.` |
 
 - Hash bersifat **satu arah**: tidak bisa dibalik menjadi password.
-- Setiap hash memakai **salt** acak, jadi dua user dengan password yang sama punya hash yang berbeda.
-- `$10$` adalah **cost**: bcrypt sengaja lambat, supaya penyerang tidak bisa mencoba jutaan password per detik.
+- Saat login, bcrypt mengacak password yang diketik dengan cara yang sama, lalu membandingkan hasilnya dengan hash yang disimpan.
+- Setiap hash memakai **salt**, yaitu tambahan acak sebelum diacak. Jadi dua user dengan password yang sama punya hash yang berbeda.
+- `$10$` adalah **cost** (tingkat kerja): bcrypt sengaja lambat, supaya penyerang tidak bisa mencoba jutaan password per detik.
 
 ## Langkah 19: repository user
 
 @@code step19/internal/repository/user.go 12-41@@
+
+- Polanya sama dengan repository produk: interface `UserRepository`, lalu implementasi dengan GORM.
+- `Create` mengubah error "email sudah ada" (`gorm.ErrDuplicatedKey`) menjadi `model.ErrEmailTaken`.
+- `ByEmail` mencari user berdasarkan email.
 
 `gorm.ErrDuplicatedKey` hanya muncul kalau GORM dibuka dengan `TranslateError: true` (lihat `main.go` nanti). Tanpa itu, error-nya berupa pesan mentah dari PostgreSQL.
 
@@ -1556,23 +1966,37 @@ go get golang.org/x/crypto/bcrypt
 
 - `bcrypt.GenerateFromPassword` membuat hash sekaligus salt-nya.
 - Email disimpan dalam huruf kecil, supaya `Budi@Example.com` dan `budi@example.com` dianggap sama.
-- Repository mengembalikan sentinel `model.ErrEmailTaken`. Service yang tahu artinya bagi client, jadi service mengubahnya menjadi `AppError` 409. Penyebab aslinya tetap disimpan di `Err`.
+- Repository mengembalikan sentinel `model.ErrEmailTaken`. Service yang tahu artinya bagi client, jadi service mengubahnya menjadi `AppError` 409. Status **409 Conflict** artinya "bentrok dengan data yang sudah ada". Penyebab aslinya tetap disimpan di `Err`.
 
 ## Langkah 19: service auth (2/2)
 
 @@code step19/internal/service/auth.go 44-57@@
 
-`errBadLogin` adalah satu `AppError` yang dibuat sekali di atas `NewAuthService`. Email tidak terdaftar dan password salah sama-sama mengembalikannya. Kalau pesannya dibedakan, penyerang bisa menebak email mana saja yang terdaftar.
+- `bcrypt.CompareHashAndPassword` membandingkan password yang diketik dengan hash yang disimpan.
+- `errBadLogin` adalah satu `AppError` (status **401 Unauthorized**, artinya "belum terbukti siapa kamu") yang dibuat sekali di atas `NewAuthService`.
+- Email tidak terdaftar dan password salah sama-sama mengembalikan `errBadLogin`. Kalau pesannya dibedakan, penyerang bisa menebak email mana saja yang terdaftar.
 
-## Langkah 19: handler
+## Langkah 19: handler (1/2)
 
-@@code step19/internal/handler/auth.go 21-53@@
+@@code step19/internal/handler/auth.go 21-39@@
 
-Handler hanya `c.Error(err)` lalu `return`. **`ErrorHandler` tidak perlu diubah sama sekali**: error 409 dan 401 sudah membawa status dan kode-nya sendiri. Inilah gunanya `AppError` dari langkah 16.
+- Dua route baru: `POST /auth/register` dan `POST /auth/login`.
+- `register` membaca input, memanggil service, lalu menjawab 201 dengan data user.
+
+## Langkah 19: handler (2/2)
+
+@@code step19/internal/handler/auth.go 41-53@@
+
+- `login` sama bentuknya, hanya memanggil `h.svc.Login` dan menjawab 200.
+- Handler hanya `c.Error(err)` lalu `return`. **`ErrorHandler` tidak perlu diubah sama sekali**: error 409 dan 401 sudah membawa status dan kode-nya sendiri. Inilah gunanya `AppError` dari langkah 16.
 
 ## Langkah 19: main.go
 
 @@diff step18/cmd/api/main.go step19/cmd/api/main.go@@
+
+- `TranslateError: true` membuat GORM mengubah error PostgreSQL menjadi error GORM yang bisa diperiksa, misalnya `gorm.ErrDuplicatedKey`.
+- `AutoMigrate` sekarang juga membuat tabel `users`.
+- Auth dirakit dari bawah ke atas (repository, service, handler), lalu route-nya didaftarkan.
 
 ## Langkah 19: jalankan dan coba
 
@@ -1585,7 +2009,13 @@ Handler hanya `c.Error(err)` lalu `return`. **`ErrorHandler` tidak perlu diubah 
 | `POST /auth/login` dengan password salah | 401 | `{"error":{"code":"invalid_login","message":"wrong email or password"}}` |
 | `POST /auth/login` dengan email tidak terdaftar | 401 | `{"error":{"code":"invalid_login","message":"wrong email or password"}}` |
 
-Response register dan login tidak pernah memuat `password_hash`. Login sudah bisa memeriksa password, tapi **belum memberi apa-apa** yang bisa dipakai di request berikutnya. Itu tugas langkah 20. Contoh project yang lebih lengkap dengan bcrypt ada di [Contoh Project: Project API Toko (Gin)](#gin-project--readme-md).
+Cara membaca tabel ini:
+
+- Register yang sama dua kali: yang kedua 409 `email_taken`.
+- Password salah dan email tidak terdaftar mendapat jawaban yang **sama persis**, sesuai rencana.
+- Response register dan login tidak pernah memuat `password_hash`.
+
+Login sudah bisa memeriksa password, tapi **belum memberi apa-apa** yang bisa dipakai di request berikutnya. Itu tugas langkah 20. Contoh project yang lebih lengkap dengan bcrypt ada di [Contoh Project: Project API Toko (Gin)](#gin-project--readme-md).
 
 ## Langkah 19: tapi masih ada kekurangan
 
@@ -1602,7 +2032,7 @@ curl -i -X DELETE localhost:8080/products/7
 HTTP/1.1 204 No Content
 ```
 
-- Response login tidak berisi apa pun yang bisa dikirim lagi di request berikutnya.
+- Baris pertama: response login tidak berisi apa pun yang bisa dikirim lagi di request berikutnya.
 - `DELETE` tanpa login tetap **204**. Login dan route produk belum terhubung sama sekali.
 
 Di langkah 20 login memberi **token**, dan route tulis mewajibkan token itu.
@@ -1611,15 +2041,19 @@ Di langkah 20 login memberi **token**, dan route tulis mewajibkan token itu.
 
 ## Langkah 20: token JWT
 
+Di langkah ini kamu akan memberi token saat login, lalu mewajibkan token itu untuk POST, PUT, dan DELETE.
+
 **Masalah:** login di langkah 19 hanya menjawab "login ok". HTTP tidak mengingat apa pun antar request, jadi request berikutnya (misalnya `DELETE /products/3`) tidak bisa membuktikan bahwa pengirimnya sudah login.
 
-Solusinya **token**. Saat login berhasil, server memberi token. Client mengirim token itu di header setiap request berikutnya:
+Solusinya **token**, semacam gelang tiket konser. Saat login berhasil, server memberi token. Client mengirim token itu di header setiap request berikutnya:
 
 ```text
 Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
 ```
 
-**JWT** adalah token yang berisi data (misalnya ID user dan waktu kedaluwarsa) plus **tanda tangan**. Tanda tangan dibuat dengan secret yang hanya diketahui server. Kalau isi token diubah sedikit saja, tanda tangannya tidak cocok lagi dan token ditolak.
+## Langkah 20: apa itu JWT
+
+**JWT** (*JSON Web Token*) adalah token yang berisi data plus **tanda tangan**. Data di dalamnya disebut **claims**, misalnya ID user dan waktu kedaluwarsa. Tanda tangan dibuat dengan **secret** (kata kunci rahasia) yang hanya diketahui server. Kalau isi token diubah sedikit saja, tanda tangannya tidak cocok lagi dan token ditolak.
 
 ```bash
 go get github.com/golang-jwt/jwt/v5
@@ -1635,26 +2069,34 @@ Secret dan masa berlaku token masuk ke config:
 
 @@code step20/internal/service/auth.go 65-86@@
 
-- `Subject` berisi ID user, `ExpiresAt` waktu kedaluwarsa. Library memeriksa `exp` secara otomatis.
+- `newToken` membuat token. `Subject` berisi ID user, `ExpiresAt` waktu kedaluwarsa. Library memeriksa `exp` secara otomatis.
+- `SignedString([]byte(s.cfg.Secret))` menandatangani token dengan secret.
+- `ParseToken` memeriksa tanda tangan dan masa berlaku, lalu mengembalikan ID user.
 - `WithValidMethods` menolak token yang memakai algoritma lain. Tanpa ini, penyerang bisa mengirim token dengan algoritma yang tidak kita harapkan.
 
 ## Langkah 20: middleware Auth
 
 @@code step20/internal/middleware/auth.go 12-35@@
 
+- `strings.CutPrefix(..., "Bearer ")` mengambil token dari header `Authorization`. Kalau tidak ada, jawab 401 `login required`.
+- Kalau token tidak sah atau kedaluwarsa, jawab 401 `invalid or expired token`.
+- Kalau sah, ID user dititipkan dengan `c.Set("user_id", ...)`, lalu `c.Next()` meneruskan ke handler.
+
 Sama seperti rate limit, middleware ini bisa **menolak** request dengan `AbortWithStatusJSON`, sehingga handler tidak pernah dijalankan.
 
 ## Langkah 20: hanya untuk route tulis
 
-Middleware bisa dipasang untuk **satu route saja**, cukup ditulis sebelum handler-nya:
+Middleware bisa dipasang untuk **satu route saja**, cukup ditulis sebelum handler-nya. `g.POST("", auth, h.create)` artinya: jalankan `auth` dulu, baru `h.create`. GET tidak diberi `auth`, jadi tetap terbuka untuk semua orang:
 
 @@diff step19/internal/handler/product.go step20/internal/handler/product.go n=1@@
+
+## Langkah 20: main.go
 
 Di `main.go`, middleware `Auth` dibuat lalu diberikan ke `Register`. CORS juga perlu mengizinkan header `Authorization`:
 
 @@diff step19/cmd/api/main.go step20/cmd/api/main.go n=1@@
 
-## Langkah 20: jalankan dan coba
+## Langkah 20: jalankan dan coba (1/2)
 
 ```bash
 curl -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
@@ -1665,7 +2107,9 @@ curl -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
 {"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwiZXhwIjoxNzk4MDc5NTE0LCJpYXQiOjE3OTgwNzg2MTR9.5TfQHFaxTWp8nOuA1joKX-tt04GPVD1_l1ElPFA_FwY"}
 ```
 
-Bagian tengah token (dipisah titik) hanya base64, bukan rahasia. Isinya: `{"sub":"1","exp":1798079514,"iat":1798078614}`. Jangan menaruh data rahasia di JWT.
+Token ini terdiri dari tiga bagian yang dipisah titik. Bagian tengahnya hanya ditulis dengan **base64** (cara menulis data sebagai huruf dan angka), bukan dikunci. Siapa pun bisa membacanya: `{"sub":"1","exp":1798079514,"iat":1798078614}` (ID user 1, waktu kedaluwarsa, waktu dibuat). Jadi jangan menaruh data rahasia di JWT.
+
+## Langkah 20: jalankan dan coba (2/2)
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -1675,6 +2119,8 @@ Bagian tengah token (dipisah titik) hanya base64, bukan rahasia. Isinya: `{"sub"
 | `DELETE /products/4` dengan token kedaluwarsa (`APP_AUTH_TOKEN_TTL=1s`, tunggu 2 detik) | 401 | `{"error":{"code":"unauthorized","message":"invalid or expired token"}}` |
 | `GET /products/1` tanpa token | 200 | `{"id":1,"name":"Kopi","price":20000}` |
 
+Cara mengirim token: tambahkan `-H 'Authorization: Bearer <token>'` di curl. Perhatikan baris ketiga: token yang diubah satu huruf langsung ditolak, dan baris terakhir: GET tetap terbuka tanpa token.
+
 Refresh token, logout, dan cara menyimpan token di client dibahas di [Konsep JWT](#jwt--pengantar) dan [JWT Middleware](#jwt--middleware).
 
 Tapi masih ada kekurangan: server menunggu database selama apa pun. Kalau satu query sangat lambat, client ikut menunggu tanpa batas. Percobaannya di awal langkah 21.
@@ -1683,9 +2129,11 @@ Tapi masih ada kekurangan: server menunggu database selama apa pun. Kalau satu q
 
 ## Langkah 21: batas waktu per request
 
-**Kegunaan:** mencegah satu query lambat menahan client dan koneksi database tanpa batas. Lebih baik menjawab `504` setelah beberapa detik daripada membuat client menunggu selamanya.
+Di langkah ini kamu akan memberi setiap request batas waktu, sehingga server berhenti menunggu kalau terlalu lama.
 
-**Masalah:** untuk percobaan, tabel `products` dikunci dari `psql` selama 8 detik, seolah-olah ada query lain yang sangat lambat:
+**Kegunaan:** mencegah satu query lambat menahan client dan koneksi database tanpa batas. Lebih baik menjawab `504` (**Gateway Timeout**, "server terlalu lama menjawab") setelah beberapa detik daripada membuat client menunggu selamanya.
+
+**Masalah:** untuk percobaan, tabel `products` dikunci dari `psql` selama 8 detik, seolah-olah ada query lain yang sangat lambat. Selama dikunci, query lain harus menunggu:
 
 ```sql
 BEGIN; LOCK TABLE products IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(8); COMMIT;
@@ -1699,25 +2147,97 @@ Di kode langkah 20, `GET /products` ikut menunggu. curl yang dibatasi 6 detik (`
 | Status | tidak ada (curl mencatat `000`) |
 | Exit code curl | `28` (timeout) |
 
-Server tidak pernah memutuskan "sudah terlalu lama". Ia menunggu selama database menunggu.
+Perhatikan status `000`: server tidak menjawab apa pun. Server tidak pernah memutuskan "sudah terlalu lama". Ia menunggu selama database menunggu.
+
+## Langkah 21: apa itu context
+
+Di langkah 6 kita menyebut **context** sebagai "catatan" yang ikut dibawa selama satu request. Sekarang kita pakai isinya yang paling berguna: **kabar batal**.
+
+Bayangkan context sebagai **stopwatch** yang dioper dari tangan ke tangan: handler memberikannya ke service, service ke repository, repository ke GORM. Siapa pun yang memegangnya bisa bertanya "waktunya sudah habis belum?".
+
+| Istilah baru | Artinya |
+| --- | --- |
+| `ctx` | nama variabel yang biasa dipakai untuk sebuah context |
+| `context.WithTimeout(induk, d)` | membuat context baru dari context `induk`, dengan stopwatch selama `d` (misalnya 2 detik) |
+| **batal** | stopwatch habis, atau dihentikan dengan tangan. Sekali batal, context tidak bisa hidup lagi |
+| `ctx.Done()` | "bel" milik context: diam selama context masih hidup, berbunyi begitu context batal |
+| `context.DeadlineExceeded` | error bawaan Go yang artinya "batal karena waktunya habis" |
+
+Context **tidak menghentikan** kode apa pun dengan paksa. Ia hanya membawa kabar. Yang berhenti hanya kode yang mendengarkan belnya.
+
+## Langkah 21: idenya
+
+Yang terjadi pada `GET /products` saat tabel dikunci, dengan batas 2 detik:
+
+| No | Yang terjadi | Kodenya |
+| --- | --- | --- |
+| 1 | request masuk. Middleware membuat context baru dengan stopwatch 2 detik | `context.WithTimeout(c.Request.Context(), d)` |
+| 2 | context itu dipasang ke request, lalu handler dijalankan | `c.Request.WithContext(ctx)`, lalu `c.Next()` |
+| 3 | handler, service, dan repository mengoper context itu ke GORM. Query dikirim, lalu menunggu tabel dilepas | `db.WithContext(ctx)` |
+| 4 | detik ke-2: stopwatch habis, bel `ctx.Done()` berbunyi | (otomatis) |
+| 5 | GORM mendengar bel itu, berhenti menunggu, lalu mengembalikan error yang membungkus `context.DeadlineExceeded` | (di dalam GORM) |
+| 6 | handler mencatat error itu, lalu `ErrorHandler` menjawab 504 | `c.Error(err)` |
+| 7 | middleware selesai, stopwatch dilepas | `defer cancel()` |
+
+Slide-slide berikutnya menunjukkan kode untuk setiap nomor.
 
 ## Langkah 21: middleware Timeout
 
+File baru `internal/middleware/timeout.go`:
+
 @@code step21/internal/middleware/timeout.go 10-19@@
 
-- `context.WithTimeout` membuat context yang otomatis **batal** setelah waktu `d`.
-- `c.Request.WithContext(ctx)` memasang context itu ke request. Sejak langkah 9, repository memakai `db.WithContext(ctx)` dengan `ctx` dari `c.Request.Context()`, jadi query ikut berhenti.
-- Middleware ini tidak "membunuh" handler. Ia hanya memberi tanda batal. Kode yang tidak memakai context tidak akan berhenti.
+| Baris | Artinya |
+| --- | --- |
+| `context.WithTimeout(c.Request.Context(), d)` | buat context baru dari context request, dengan stopwatch `d`. Hasilnya **dua**: `ctx` dan `cancel` (nomor 1) |
+| `ctx` | context baru yang akan dioper ke handler |
+| `cancel` | fungsi untuk menghentikan stopwatch dengan tangan |
+| `defer cancel()` | panggil `cancel` saat middleware selesai (nomor 7) |
+| `c.Request = c.Request.WithContext(ctx)` | ganti request dengan salinan yang membawa `ctx` baru (nomor 2) |
+| `c.Next()` | jalankan handler. Middleware menunggu di baris ini sampai handler selesai |
+
+## Langkah 21: kenapa `defer cancel()`
+
+Kebanyakan request selesai jauh sebelum batasnya. Contohnya `GET /products` yang normal: 4,7 ms.
+
+| Tanpa `cancel()` | Dengan `defer cancel()` |
+| --- | --- |
+| request selesai di 4,7 ms, tapi stopwatch tetap berjalan sampai batasnya habis | stopwatch dihentikan begitu request selesai |
+| setiap request meninggalkan satu stopwatch di memori | tidak ada yang tertinggal |
+
+- `defer` artinya "jalankan ini saat fungsi selesai", apa pun jalannya: berhasil, error, atau waktu habis.
+- Memanggil `cancel` setelah waktunya habis itu aman: tidak ada efeknya.
+- Context baru dibuat dari `c.Request.Context()`, jadi ia juga batal kalau client pergi lebih dulu, seperti di langkah 6.
+
+## Langkah 21: bagaimana query tahu waktunya habis
+
+Handler tidak memeriksa stopwatch sendiri. Ia hanya **mengoper** context, seperti yang sudah dilakukan sejak langkah 6 dan 9 (nomor 3):
+
+| Di mana | Barisnya | Yang dilakukan |
+| --- | --- | --- |
+| handler `list` | `h.svc.List(c.Request.Context(), q)` | mengambil context dari request (sekarang berisi stopwatch), lalu memberikannya ke service |
+| service | `s.repo.List(ctx, q.Q, q.Limit)` | mengoper ke repository |
+| repository | `r.db.WithContext(ctx)` | memberikan ke GORM |
+| GORM | (di dalam library) | menunggu jawaban database **sambil** mendengarkan bel `ctx.Done()`. Mana yang datang lebih dulu, itu yang dipakai |
+
+Jadi tidak ada satu baris pun di handler, service, atau repository yang perlu diubah.
+
+Yang **tidak** ikut berhenti: kode yang tidak menerima context, misalnya `time.Sleep` atau loop yang panjang. Middleware ini tidak "membunuh" handler. Ia hanya membunyikan bel.
+
+## Langkah 21: dipetakan ke 504
+
+Saat waktu habis, GORM mengembalikan error yang membungkus `context.DeadlineExceeded` (nomor 5). Satu cabang baru di `ErrorHandler` mengubahnya menjadi 504 (nomor 6):
+
+@@diff step20/internal/middleware/errors.go step21/internal/middleware/errors.go@@
+
+- `errors.Is` (langkah 15) melihat ke dalam bungkusan, jadi error dari GORM tetap dikenali sebagai `context.DeadlineExceeded`.
+- Cabang ini ada di atas `default`, jadi waktu habis tidak lagi menjadi 500.
+
+## Langkah 21: memasang middleware
 
 Batas waktunya diambil dari config (`server.request_timeout: 5s`):
 
 @@diff step20/internal/config/config.go step21/internal/config/config.go@@
-
-## Langkah 21: dipetakan ke 504
-
-Saat waktu habis, GORM mengembalikan error yang membungkus `context.DeadlineExceeded`. Satu cabang baru di `ErrorHandler`:
-
-@@diff step20/internal/middleware/errors.go step21/internal/middleware/errors.go@@
 
 Lalu `Timeout` dipasang paling akhir, paling dekat dengan handler:
 
@@ -1741,11 +2261,11 @@ level=ERROR msg=request method=GET path=/products route=/products status=504 lat
 level=INFO msg=request method=GET path=/products route=/products status=200 latency=4.279676ms request_id=f18bbae72a1702ca
 ```
 
-Request berhenti tepat di 2 detik dengan jawaban JSON yang jelas. Penjelasan lengkap ada di [Golang Gin: Context, Goroutine & Timeout](#gin--context).
+Perhatikan `latency=2.002967825s` di log: request berhenti tepat di 2 detik dengan jawaban JSON yang jelas. Setelah kunci dilepas, request kembali normal (200, 4 ms). Penjelasan lengkap ada di [Golang Gin: Context, Goroutine & Timeout](#gin--context).
 
 ## Langkah 21: tapi masih ada kekurangan
 
-Produk toko butuh foto. Coba kirim gambar PNG kecil, `kopi.png`:
+Produk toko butuh foto. Coba kirim gambar PNG kecil, `kopi.png`. Opsi `-F image=@kopi.png` mengirim file `kopi.png` sebagai field bernama `image`:
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -F image=@kopi.png localhost:8080/images
@@ -1761,9 +2281,11 @@ Belum ada route yang menerima file. Di langkah 22 kita mulai dari upload satu fi
 
 ## Langkah 22: upload satu file
 
-**Kegunaan:** produk toko butuh foto. Aplikasi admin (atau Postman, atau curl) mengirim file gambar ke API, lalu API menyimpannya.
+Di langkah ini kamu akan membuat route yang menerima satu file gambar lalu menyimpannya di folder.
 
-**Masalah:** sampai langkah 21, API kita hanya menerima JSON. File tidak dikirim sebagai JSON. Browser dan curl mengirim file dengan format **`multipart/form-data`**: satu body yang berisi beberapa bagian (field), dan setiap bagian bisa berupa teks atau file.
+**Kegunaan:** produk toko butuh foto. Aplikasi admin (atau Postman, atau curl) mengirim file gambar ke API, lalu API menyimpannya. Mengirim file ke server disebut **upload** (unggah).
+
+**Masalah:** sampai langkah 21, API kita hanya menerima JSON. File tidak dikirim sebagai JSON. Browser dan curl mengirim file dengan format **`multipart/form-data`**: satu body yang berisi beberapa bagian (**field**), dan setiap bagian bisa berupa teks atau file. Mirip amplop berisi beberapa lembar: ada surat (teks) dan ada foto (file).
 
 Kita mulai dari versi **paling sederhana**, lalu memperbaikinya dalam lima langkah. Di setiap langkah kita cek dengan curl, lalu mencari kekurangannya:
 
@@ -1775,13 +2297,20 @@ Kita mulai dari versi **paling sederhana**, lalu memperbaikinya dalam lima langk
 | 25 | versi lengkap: batas body, cek isi asli, login, semua dicek dulu, config |
 | 26 | file yang tersimpan bisa diunduh lewat URL |
 
-## Langkah 22: handler upload
+## Langkah 22: handler upload (1/2)
 
 File baru `internal/handler/upload.go`:
 
-@@code step22/internal/handler/upload.go@@
+@@code step22/internal/handler/upload.go 1-23@@
+
+- `UploadHandler` menyimpan nama folder tujuan di field `dir`. Route-nya `POST /images`.
+
+## Langkah 22: handler upload (2/2)
+
+@@code step22/internal/handler/upload.go 25-38@@
 
 - `c.FormFile("image")` mencari bagian form bernama `image` yang berisi file. Hasilnya `*multipart.FileHeader`: nama file, ukuran, dan cara membuka isinya. Belum ada yang disimpan.
+- `filepath.Join(h.dir, file.Filename)` menyusun alamat file tujuan, misalnya `uploads/kopi.png`. Nama file diambil apa adanya dari client.
 - `c.SaveUploadedFile(file, dst)` menyalin isi file ke `dst`. Folder `uploads` dibuat otomatis kalau belum ada.
 - Kalau field `image` tidak ada, handler mengirim `AppError` 400 lewat `c.Error`, sama seperti `paramID` di langkah 16.
 
@@ -1789,9 +2318,9 @@ File baru `internal/handler/upload.go`:
 
 @@diff step21/cmd/api/main.go step22/cmd/api/main.go@@
 
-Folder tujuan masih ditulis langsung di kode (`"uploads"`). Nanti di langkah 25 pindah ke config.
+Handler upload dibuat dengan folder `"uploads"`, lalu route-nya didaftarkan. Folder tujuan masih ditulis langsung di kode. Nanti di langkah 25 pindah ke config.
 
-## Langkah 22: jalankan dan coba
+## Langkah 22: jalankan dan coba (1/2)
 
 Siapkan satu gambar PNG kecil. Gambar apa saja boleh; kami memakai `kopi.png` (74 byte).
 
@@ -1802,6 +2331,10 @@ curl -i -F image=@kopi.png localhost:8080/images
 
 - `-F` membuat curl mengirim `multipart/form-data`.
 - `image=@kopi.png` artinya: field `image`, isinya **file** `kopi.png`. Tanda `@` berarti "baca dari file".
+
+## Langkah 22: jalankan dan coba (2/2)
+
+Response dari curl:
 
 ```text
 HTTP/1.1 201 Created
@@ -1814,7 +2347,7 @@ Content-Length: 29
 {"file":"kopi.png","size":74}
 ```
 
-Cek dengan `ls -l uploads`: ada `kopi.png` berukuran 74 byte, sama dengan file aslinya. Jadi isinya tersalin utuh.
+Perhatikan `201 Created` dan body `{"file":"kopi.png","size":74}`: server menerima file 74 byte. Cek juga dengan `ls -l uploads` (perintah untuk melihat isi folder beserta ukurannya): ada `kopi.png` berukuran 74 byte, sama dengan file aslinya. Jadi isinya tersalin utuh.
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -1836,7 +2369,9 @@ head -c 52428800 /dev/zero > raksasa.png
 curl -F image=@raksasa.png localhost:8080/images
 ```
 
-`;filename=kopi.png` mengganti nama file yang dikirim curl.
+- `;filename=kopi.png` mengganti nama file yang dikirim curl.
+- `echo 'echo hacked' > virus.png` membuat file teks biasa bernama `virus.png`.
+- `head -c 52428800 /dev/zero > raksasa.png` membuat file berisi 50 MB angka nol.
 
 | Percobaan | Response | Yang terjadi |
 | --- | --- | --- |
@@ -1845,9 +2380,11 @@ curl -F image=@raksasa.png localhost:8080/images
 | `raksasa.png` 50 MB | 201 `{"file":"raksasa.png","size":52428800}` | tersimpan semua, tanpa batas ukuran |
 | semua percobaan di atas | | dikirim **tanpa token**: siapa pun bisa mengisi disk server |
 
+Perhatikan kolom Response: semuanya 201. Perintah `file` di baris kedua adalah program yang menebak jenis file dari isinya.
+
 ## Langkah 22: bagaimana dengan nama file berbahaya?
 
-Nama file datang dari client. Kita coba nama yang berusaha keluar dari folder `uploads` (**path traversal**):
+Nama file datang dari client. Kita coba nama yang berusaha keluar dari folder `uploads`. Serangan ini disebut **path traversal**: `..` artinya "folder di atasnya", jadi `../../config.yaml` mencoba menulis file dua folder di atas `uploads`:
 
 | Nama yang dikirim | Hasil |
 | --- | --- |
@@ -1861,6 +2398,8 @@ Jadi path traversal dengan `/` **sudah dicegah Go**. Tapi nama dari client tetap
 
 ## Langkah 23: upload banyak file
 
+Di langkah ini kamu akan menerima beberapa file sekaligus dalam satu request.
+
 **Kegunaan:** satu produk biasanya punya beberapa foto (depan, samping, kemasan). Lebih praktis dikirim dalam **satu request**.
 
 **Masalah:** `c.FormFile` hanya mengambil **file pertama**. Percobaan di kode langkah 22, dua file di field yang sama:
@@ -1869,7 +2408,7 @@ Jadi path traversal dengan `/` **sudah dicegah Go**. Tapi nama dari client tetap
 curl -F image=@kopi.png -F image=@teh.png localhost:8080/images
 ```
 
-Hasilnya 201 `{"file":"kopi.png","size":74}`, dan `ls uploads` hanya berisi `kopi.png`. File `teh.png` diabaikan tanpa pesan apa pun.
+Hasilnya 201 `{"file":"kopi.png","size":74}`, dan `ls uploads` hanya berisi `kopi.png`. Perhatikan: hanya satu nama file di response. File `teh.png` diabaikan tanpa pesan apa pun.
 
 ## Langkah 23: c.MultipartForm
 
@@ -1877,7 +2416,7 @@ Untuk banyak file, pakai `c.MultipartForm()`, yang membaca **seluruh form** seka
 
 @@diff step22/internal/handler/upload.go step23/internal/handler/upload.go@@
 
-- `form.File` adalah map: nama field → daftar file (`[]*multipart.FileHeader`). Semua file dikirim dengan nama field yang sama, `images`.
+- `form.File` adalah **map** (pasangan kunci → nilai): nama field → daftar file (`[]*multipart.FileHeader`). Semua file dikirim dengan nama field yang sama, `images`.
 - `form.Value` (tidak dipakai di sini) berisi field teks biasa dari form yang sama.
 - Setiap file disimpan dengan cara yang sama seperti langkah 22.
 
@@ -1894,9 +2433,11 @@ curl -i -F images=@kopi.png -F images=@teh.png localhost:8080/images/many
 | `-F images=@kopi.png -F images=@teh.png` | 201 | `{"count":2,"files":["kopi.png","teh.png"]}` |
 | body JSON (`-H 'Content-Type: application/json' -d '{}'`) | 400 | `{"error":{"code":"bad_request","message":"body must be multipart/form-data"}}` |
 
-`ls -l uploads` sekarang berisi `kopi.png` dan `teh.png`, masing-masing 74 byte.
+Perhatikan `"count":2` dan dua nama file di response. `ls -l uploads` sekarang berisi `kopi.png` dan `teh.png`, masing-masing 74 byte. Baris kedua: body yang bukan multipart ditolak dengan 400.
 
 ## Langkah 23: tapi masih ada kekurangan
+
+Tiga percobaan: form tanpa file, 30 file sekaligus (loop `for` menyusun 30 opsi `-F`), dan campuran file yang aneh:
 
 ```bash
 # form tanpa file sama sekali
@@ -1915,19 +2456,21 @@ curl -F images=@teh.png -F images=@virus.png -F images=@besar.jpg localhost:8080
 | 30 file sekaligus | 201 | `{"count":30,"files":["k1.png","k2.png",...]}`, dan folder `uploads` sekarang berisi 32 file |
 | `teh.png` + `virus.png` + `besar.jpg` (3 MB) | 201 | `{"count":3,"files":["teh.png","virus.png","besar.jpg"]}` |
 
-Ditambah semua kekurangan langkah 22. Yang akan kita perbaiki di langkah 24:
+Semuanya dijawab 201, termasuk yang jelas salah. Ditambah semua kekurangan langkah 22. Yang akan kita perbaiki di langkah 24:
 
 | Kekurangan | Perbaikan sederhana |
 | --- | --- |
 | tanpa file tetap 201 | wajib minimal 1 file |
 | jumlah file tidak terbatas | paling banyak 5 file |
-| ukuran tidak terbatas | `file.Size` paling besar 2 MiB |
-| isi apa saja diterima | ekstensi harus `.png`, `.jpg`, atau `.jpeg` |
+| ukuran tidak terbatas | `file.Size` paling besar 2 MiB (sekitar 2 MB) |
+| isi apa saja diterima | **ekstensi** (akhiran nama file) harus `.png`, `.jpg`, atau `.jpeg` |
 | nama sama saling menimpa | buat nama baru yang unik |
 
 **Sekarang API kita bisa** menerima banyak file dalam satu request.
 
 ## Langkah 24: pemeriksaan sederhana
+
+Di langkah ini kamu akan menolak file yang jelas salah, dengan pemeriksaan yang paling sederhana.
 
 **Masalah:** lima kekurangan di tabel tadi. Kita perbaiki dengan cara **paling sederhana** dulu, hanya dari data yang sudah ada di `*multipart.FileHeader`: `Size` (ukuran) dan `Filename` (nama).
 
@@ -1935,7 +2478,8 @@ Aturannya ditulis di awal `upload.go`:
 
 @@code step24/internal/handler/upload.go 16-22@@
 
-`2 << 20` artinya 2 × 1.048.576 byte = **2 MiB**.
+- `maxFiles` dan `maxSize` adalah batas jumlah dan ukuran. `2 << 20` artinya 2 × 1.048.576 byte = **2 MiB**.
+- `allowedExt` adalah daftar ekstensi yang boleh.
 
 ## Langkah 24: fungsi check dan uniqueName
 
@@ -1944,7 +2488,8 @@ Di akhir `upload.go`:
 @@code step24/internal/handler/upload.go 89-105@@
 
 - `filepath.Ext("Foto.PNG")` menghasilkan `.PNG`, lalu `strings.ToLower` mengubahnya menjadi `.png`.
-- Status error dipilih yang tepat: **413** Payload Too Large untuk ukuran, **415** Unsupported Media Type untuk tipe file.
+- `check` menolak file yang terlalu besar, lalu file dengan ekstensi yang tidak ada di daftar.
+- Status error dipilih yang tepat: **413** Payload Too Large ("terlalu besar") untuk ukuran, **415** Unsupported Media Type ("jenis file tidak didukung") untuk tipe file.
 - `uniqueName` tidak memakai nama asli. Nama baru dibuat dari waktu sekarang dalam nanodetik, ditambah ekstensinya.
 
 ## Langkah 24: dipakai di single
@@ -1961,7 +2506,7 @@ Jumlah file dicek dulu (0 dan lebih dari 5 ditolak). Lalu setiap file dicek tepa
 
 ## Langkah 24: jalankan dan coba
 
-Supaya status terlihat tanpa `-i`, tambahkan `-w ' [%{http_code}]\n'`: curl mencetak status setelah body.
+Supaya status terlihat tanpa `-i`, tambahkan `-w ' [%{http_code}]\n'`: curl mencetak status setelah body. `echo halo > catatan.txt` membuat file teks kecil untuk dicoba:
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -F image=@kopi.png localhost:8080/images
@@ -1980,9 +2525,14 @@ curl -s -w ' [%{http_code}]\n' -F image=@catatan.txt localhost:8080/images
 | many: 6 file | 400 | `{"error":{"code":"too_many_files","message":"at most 5 files per request"}}` |
 | many: `kopi.png` + `teh.png` | 201 | `{"count":2,"files":["1798083477500359392.png","1798083477500435020.png"]}` |
 
-Setelah dua baris pertama, `ls -l uploads` berisi dua file (74 dan 79 byte). File yang sama namanya **tidak lagi saling menimpa**.
+Cara membaca tabel ini:
+
+- Dua baris pertama: nama file di response sekarang berupa angka, bukan `kopi.png`. `ls -l uploads` berisi dua file (74 dan 79 byte). File yang sama namanya **tidak lagi saling menimpa**.
+- File yang salah ditolak dengan kode yang jelas: 415, 413, atau 400.
 
 ## Langkah 24: tapi masih ada kekurangan (1/2)
+
+Kirim lagi `virus.png`, lalu satu file benar dan satu file terlalu besar dalam satu request:
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -F image=@virus.png localhost:8080/images
@@ -2000,7 +2550,7 @@ Nama dari waktu juga mudah ditebak: kalau satu file bernama `1798083477456197291
 
 ## Langkah 24: tapi masih ada kekurangan (2/2)
 
-File 50 MB ditolak 413, tapi **kapan** ditolaknya? Kita kirim dengan kecepatan dibatasi 10 MB/detik (seperti internet yang cepat), sambil melihat folder temp sistem di terminal lain:
+File 50 MB ditolak 413, tapi **kapan** ditolaknya? Kita kirim dengan kecepatan dibatasi 10 MB/detik (`--limit-rate 10M`, seperti internet yang cepat), sambil melihat **folder temp** sistem di terminal lain. Folder temp adalah folder untuk file sementara:
 
 ```bash
 curl -s --limit-rate 10M -w ' [%{http_code}] upload=%{size_upload} time=%{time_total}\n' \
@@ -2015,9 +2565,23 @@ ls -l "${TMPDIR:-/tmp}" | grep multipart
 | detik ke-5 | response 413 `file_too_large`. curl mencatat `upload=52429001 time=4.997592`: **seluruh** 50 MB terkirim dulu |
 | setelah response | `multipart-1376977635` (52.428.800 byte) **masih ada** |
 
+Perhatikan `upload=52429001` di baris kedua: seluruh file sudah terkirim sebelum ditolak.
+
+## Langkah 24: kenapa server menerima 50 MB dulu
+
 - `file.Size` baru bisa dicek **setelah** seluruh body dibaca. Server menerima 50 MB dulu, baru menolak.
 - `router.MaxMultipartMemory` (bawaan 32 MiB) **bukan batas upload**. Itu hanya batas memori. Sisanya ditulis ke file sementara di disk.
-- Biasanya Go menghapus file sementara itu setelah request selesai. Di sini file itu **tertinggal**, karena middleware `Timeout` (langkah 21) mengganti `c.Request` dengan salinannya (`WithContext`), sedangkan Go hanya membersihkan form di request asli. Kami cek: tanpa `Timeout`, file itu terhapus.
+
+## Langkah 24: kenapa file sementara tertinggal
+
+Ingat hasil tadi: `multipart-1376977635` (52.428.800 byte) **masih ada** setelah response. Kenapa?
+
+1. **Di mana file besar disimpan:** upload yang lebih besar dari `MaxMultipartMemory` (32 MiB) tidak disimpan di memori. Go menulisnya ke folder temp sebagai file sementara. Itulah `multipart-1376977635`.
+2. **Siapa yang biasanya menghapus:** setelah request selesai, Go menghapus file sementara itu sendiri. Tapi Go hanya memeriksa form milik **request asli**.
+3. **Kenapa kali ini gagal:** middleware `Timeout` (langkah 21) mengganti `c.Request` dengan **salinan** (`c.Request.WithContext(ctx)`). Handler membaca form lewat salinan itu, jadi file sementaranya tercatat di salinan, bukan di request asli. Go membersihkan request asli, dan file itu terlewat.
+4. **Perbaikannya (langkah 25):** handler sendiri memanggil `RemoveAll()` setelah selesai memakai form.
+
+Seperti petugas yang hanya membersihkan meja yang tertulis di nota asli, padahal tamunya sudah pindah ke meja lain. Kami cek: tanpa `Timeout`, file itu terhapus.
 
 ## Langkah 24: daftar perbaikan
 
@@ -2035,6 +2599,8 @@ ls -l "${TMPDIR:-/tmp}" | grep multipart
 
 ## Langkah 25: upload yang lengkap
 
+Di langkah ini kamu akan menutup tujuh kekurangan upload dari langkah 24, sehingga upload siap dipakai sungguhan.
+
 **Masalah:** tujuh kekurangan di tabel langkah 24. Kodenya akan jauh lebih panjang, jadi aturan upload pindah ke **service**, sama seperti produk di langkah 7. Handler hanya mengurus HTTP.
 
 | Bagian | Tugasnya |
@@ -2050,39 +2616,60 @@ ls -l "${TMPDIR:-/tmp}" | grep multipart
 
 @@diff step24/internal/config/config.go step25/internal/config/config.go@@
 
-Viper membaca `max_file_size` sebagai angka byte. Nilainya bisa diganti lewat env, misalnya `APP_UPLOAD_MAX_FILES=3`.
+- Tiga pengaturan upload baru: folder tujuan, ukuran maksimal per file, dan jumlah file maksimal.
+- Viper membaca `max_file_size` sebagai angka byte. Nilainya bisa diganti lewat env, misalnya `APP_UPLOAD_MAX_FILES=3`.
 
-## Langkah 25: UploadService (1/4)
+## Langkah 25: UploadService (1/6)
 
 File baru `internal/service/upload.go`:
 
 @@code step25/internal/service/upload.go 17-33@@
 
-- `allowedTypes` memetakan tipe **hasil deteksi isi file** ke ekstensi untuk nama baru. Ekstensi dari nama client tidak dipakai lagi.
+- `allowedTypes` memetakan tipe **hasil deteksi isi file** ke ekstensi untuk nama baru. Tipe seperti `image/png` disebut **MIME type**: nama standar untuk jenis isi file. Ekstensi dari nama client tidak dipakai lagi.
 - `MaxBody` = 5 × 2 MiB + 1 MiB = **11 MiB**, body terbesar yang masih masuk akal. Tambahan 1 MiB untuk pembatas dan header setiap bagian multipart.
 
-## Langkah 25: UploadService (2/4)
+## Langkah 25: UploadService (2/6)
 
-@@code step25/internal/service/upload.go 35-70@@
+`Save` dimulai dengan **memeriksa** semua file:
 
-Ada dua putaran. Putaran 1 hanya **memeriksa**: kalau satu file salah, fungsi berhenti sebelum ada yang ditulis ke disk. Putaran 2 menyimpan. Kalau penyimpanan gagal di tengah (misalnya disk penuh), file yang sudah tersimpan dihapus lagi.
+@@code step25/internal/service/upload.go 35-54@@
 
-Error memakai `AppError`, sama seperti `AuthService` di langkah 19, karena service sudah tahu jawabannya untuk client (400, 413, 415). Error lain (gagal membuka atau menulis file) dikembalikan apa adanya, lalu `ErrorHandler` menjawab 500 dan mencatat detailnya di log.
+- Jumlah file dicek dulu: 0 file atau lebih dari `MaxFiles` ditolak 400.
+- Putaran 1 (loop `for` pertama) hanya **memeriksa** ukuran dan tipe setiap file lewat `check`. Kalau satu file salah, fungsi berhenti sebelum ada yang ditulis ke disk.
 
-## Langkah 25: UploadService (3/4)
+Error memakai `AppError`, sama seperti `AuthService` di langkah 19, karena service sudah tahu jawabannya untuk client (400, 413, 415).
+
+## Langkah 25: UploadService (3/6)
+
+Setelah semua lolos, baru disimpan:
+
+@@code step25/internal/service/upload.go 56-70@@
+
+- Putaran 2 menyimpan file satu per satu. Kalau penyimpanan gagal di tengah (misalnya disk penuh), `s.remove(names)` menghapus lagi file yang sudah tersimpan.
+- Hasilnya: semua file tersimpan, atau tidak ada sama sekali.
+
+Error lain (gagal membuka atau menulis file) dikembalikan apa adanya, lalu `ErrorHandler` menjawab 500 dan mencatat detailnya di log.
+
+## Langkah 25: UploadService (4/6)
 
 @@code step25/internal/service/upload.go 72-92@@
 
-- `http.DetectContentType` membaca **tanda di awal isi file** (magic bytes). PNG selalu diawali `\x89PNG`, JPEG diawali `\xFF\xD8\xFF`. Teks bernama `virus.png` terdeteksi sebagai `text/plain; charset=utf-8`.
+- `http.DetectContentType` membaca **tanda di awal isi file** (disebut *magic bytes*). Seperti cap di sampul buku: PNG selalu diawali `\x89PNG`, JPEG diawali `\xFF\xD8\xFF`. Teks bernama `virus.png` terdeteksi sebagai `text/plain; charset=utf-8`.
 - `io.ReadFull` membaca sampai 512 byte. File yang lebih kecil tidak apa-apa: `n` berisi jumlah byte yang terbaca.
 
-## Langkah 25: UploadService (4/4)
+## Langkah 25: UploadService (5/6)
 
-@@code step25/internal/service/upload.go 94-132@@
+@@code step25/internal/service/upload.go 94-118@@
 
 - `os.O_EXCL` membuat `OpenFile` gagal kalau nama sudah ada. Jadi walaupun nama acak kebetulan sama, file lama **tidak pernah tertimpa**.
-- `randomName` memakai `crypto/rand`: 8 byte acak = 16 karakter hex yang tidak bisa ditebak.
-- Service tidak memakai `c.SaveUploadedFile`, karena service tidak mengenal Gin. Isinya sama: buka file, buat file tujuan, lalu `io.Copy`.
+- Service tidak memakai `c.SaveUploadedFile`, karena service tidak mengenal Gin. Isinya sama: buka file, buat file tujuan, lalu `io.Copy` (salin isi dari satu file ke file lain).
+
+## Langkah 25: UploadService (6/6)
+
+@@code step25/internal/service/upload.go 120-132@@
+
+- `remove` dipakai di putaran 2 saat batch gagal di tengah.
+- `randomName` memakai `crypto/rand`: 8 byte acak = 16 karakter **hex** (angka 0-9 dan huruf a-f) yang tidak bisa ditebak.
 
 ## Langkah 25: handler (1/2)
 
@@ -2097,20 +2684,88 @@ Error memakai `AppError`, sama seperti `AuthService` di langkah 19, karena servi
 
 ## Langkah 25: handler (2/2)
 
-@@code step25/internal/handler/upload.go 46-83@@
+@@code step25/internal/handler/upload.go 46-65@@
 
-- `http.MaxBytesReader` membungkus body. Begitu lebih dari `MaxBody()` byte dibaca, pembacaan berhenti dengan error `*http.MaxBytesError`, dan Go menutup koneksi setelah response dikirim.
-- `formError` mengubah error dari `FormFile` atau `MultipartForm` menjadi `AppError`: 413, 400 `no_file`, atau 400 `bad_request`. Middleware `ErrorHandler` tidak perlu diubah sama sekali.
+`many` mengikuti pola yang sama untuk banyak file dari field `images`: batasi body, baca form, `defer form.RemoveAll()`, serahkan ke service, lalu jawab daftar URL.
+
+## Langkah 25: apa itu `MaxBytesReader`
+
+`limitBody` dipanggil di awal `single` dan `many`. Sebelum melihat isinya, kenalan dulu dengan tiga istilah:
+
+| Istilah baru | Artinya |
+| --- | --- |
+| **body** | isi request setelah header. Untuk upload, body berisi byte file-file yang dikirim |
+| **reader** | sumber data yang dibaca sedikit demi sedikit. `c.Request.Body` adalah reader: Go tidak menerima body sekaligus, tapi membacanya potong demi potong selama datang dari jaringan |
+| `http.MaxBytesReader` | reader yang **membungkus** body asli dan menghitung setiap byte yang lewat. Begitu lewat batas, ia berhenti membaca |
+
+Seperti meteran air dengan keran otomatis: air (byte) tetap mengalir lewat pipa yang sama, tapi begitu jumlahnya lewat batas, keran ditutup.
+
+## Langkah 25: batas body, idenya
+
+Yang terjadi saat `raksasa.png` (50 MB) dikirim ke `POST /images`:
+
+| No | Yang terjadi |
+| --- | --- |
+| 1 | `limitBody` membungkus body dengan `MaxBytesReader`, batasnya `MaxBody()` = 11 MiB. Belum ada byte yang dibaca |
+| 2 | `c.FormFile("image")` mulai membaca body **lewat pembungkus itu**. Setiap potongan dihitung |
+| 3 | selama totalnya masih di bawah 11 MiB, potongan diteruskan seperti biasa |
+| 4 | begitu lewat 11 MiB, pembungkus berhenti membaca dan mengembalikan error `*http.MaxBytesError` |
+| 5 | `FormFile` gagal dengan error itu, lalu `formError` mengubahnya menjadi `AppError` 413 `too_large` |
+| 6 | Go mengirim response 413, lalu menutup koneksi. Client berhenti mengirim sisa file |
+
+Hasil aslinya ada di slide "jalankan dan coba (2/2)": 413 `too_large` setelah **1,1 detik**, hanya 11.599.872 byte terkirim. Di langkah 24, seluruh 52.429.001 byte terkirim dulu selama 5 detik.
+
+## Langkah 25: kenapa cek ukuran per file tidak cukup
+
+Service sudah mengecek ukuran setiap file (maksimal 2 MiB). Kenapa masih perlu `MaxBytesReader`?
+
+| | Cek per file (`check` di service) | `MaxBytesReader` (di handler) |
+| --- | --- | --- |
+| Kapan bekerja | **setelah** seluruh body diterima dan form selesai dibaca | **selama** body dibaca |
+| Yang dihitung | ukuran satu file | total byte seluruh body |
+| Batasnya | 2 MiB per file, tepat | 11 MiB untuk semuanya, kasar |
+| `raksasa.png` 50 MB | kalau hanya ini (langkah 24): 50 MB diterima dulu, baru ditolak | berhenti di sekitar 11 MiB |
+| `besar.jpg` 3 MB | ditolak 413 `file_too_large`, dengan nama file di pesannya | lolos, karena 3 MB masih di bawah 11 MiB |
+
+Jadi keduanya saling melengkapi. `MaxBytesReader` adalah pintu depan yang menolak kiriman raksasa sejak awal. Cek per file memberi batas yang tepat dan pesan yang jelas.
+
+## Langkah 25: `limitBody`
+
+@@code step25/internal/handler/upload.go 67-70@@
+
+| Bagian | Artinya |
+| --- | --- |
+| `c.Request.Body` | body asli: reader dari jaringan |
+| `http.MaxBytesReader(c.Writer, c.Request.Body, h.svc.MaxBody())` | bungkus body asli dengan penghitung, batasnya `MaxBody()` = 11 MiB (nomor 1) |
+| `c.Writer` | diberikan supaya pembungkus bisa meminta Go menutup koneksi setelah response dikirim (nomor 6) |
+| `c.Request.Body = ...` | ganti body dengan pembungkusnya. Semua yang membaca body sesudah ini (`FormFile`, `MultipartForm`) lewat penghitung |
+
+Karena itu `limitBody` harus dipanggil **sebelum** form dibaca. Kalau sesudahnya, body sudah terbaca semua, dan batasnya tidak ada gunanya.
+
+## Langkah 25: `formError`
+
+@@code step25/internal/handler/upload.go 72-83@@
+
+Error dari `FormFile` atau `MultipartForm` diubah menjadi `AppError`. Dibaca dari atas, yang cocok pertama menang:
+
+| Pertanyaannya | Jawaban ke client |
+| --- | --- |
+| `errors.As(err, &tooBig)`: apakah ini error dari `MaxBytesReader`? (nomor 5) | 413 `too_large` |
+| `errors.Is(err, http.ErrMissingFile)`: apakah field `image` tidak ada? | 400 `no_file` |
+| bukan keduanya: body bukan multipart, atau rusak | 400 `bad_request` |
+
+- `var tooBig *http.MaxBytesError` adalah tempat kosong untuk `errors.As`, sama seperti `var appErr` di langkah 16.
+- Middleware `ErrorHandler` tidak perlu diubah sama sekali: yang sampai ke sana sudah berupa `AppError`.
 
 ## Langkah 25: main.go
 
 @@diff step24/cmd/api/main.go step25/cmd/api/main.go@@
 
-Middleware `Auth` dibuat sekali dengan nama `requireLogin`, lalu dipakai untuk route produk dan route upload. Baris `NoRoute` dan `NoMethod` hanya berubah spasinya, dirapikan oleh `gofmt`.
+Middleware `Auth` dibuat sekali dengan nama `requireLogin`, lalu dipakai untuk route produk dan route upload. Baris `NoRoute` dan `NoMethod` hanya berubah spasinya, dirapikan oleh `gofmt` (alat bawaan Go untuk merapikan kode).
 
 ## Langkah 25: jalankan dan coba (1/2)
 
-Login dulu untuk mendapat token (seperti langkah 20), lalu simpan di variabel `TOKEN`:
+Login dulu untuk mendapat token (seperti langkah 20), lalu simpan di variabel terminal `TOKEN`. `jq -r .token` mengambil isi field `token` dari JSON login:
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
@@ -2129,6 +2784,8 @@ curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOKEN" -F image=@kopi.
 | many: `kopi.png` + `teh.png` | 201 | `{"urls":["/uploads/dc4446c0b6557802.png","/uploads/e93232cee7be88ef.png"]}` |
 | many: 6 file | 400 | `{"error":{"code":"too_many_files","message":"at most 5 files per request"}}` |
 
+Perhatikan baris pertama (tanpa token ditolak 401) dan baris `virus.png` (ditolak 415, padahal namanya `.png`). Upload yang berhasil sekarang menjawab URL dengan nama acak.
+
 ## Langkah 25: jalankan dan coba (2/2)
 
 Kekurangan langkah 24, dicoba lagi:
@@ -2140,7 +2797,9 @@ Kekurangan langkah 24, dicoba lagi:
 | `raksasa.png` 50 MB, `--limit-rate 10M` | 413 setelah 5,0 detik, 52.429.001 byte terkirim, file sementara 50 MB tertinggal | 413 `too_large` setelah **1,1 detik**, hanya 11.599.872 byte terkirim, folder temp kosong |
 | disk gagal saat menyimpan file kedua | (belum dicoba) | 500, isi `uploads` tidak bertambah: `kopi.png` yang sempat tersimpan dihapus lagi |
 
-Baris terakhir disimulasikan dengan `ulimit -f 1000` sebelum menjalankan server (file paling besar sekitar 1 MB), lalu mengirim `kopi.png` + `galeri.png` (PNG asli 1,4 MB). Penyebabnya tercatat di log, tidak dikirim ke client:
+Perhatikan kolom "Langkah 25": tidak ada lagi file yang tersimpan setengah, dan file 50 MB ditolak setelah 1,1 detik, bukan setelah semuanya terkirim.
+
+Baris terakhir disimulasikan dengan `ulimit -f 1000` sebelum menjalankan server. `ulimit -f` membatasi ukuran file yang boleh ditulis program (di sini sekitar 1 MB). Lalu kami mengirim `kopi.png` + `galeri.png` (PNG asli 1,4 MB). Penyebabnya tercatat di log, tidak dikirim ke client:
 
 ```text
 level=ERROR msg="request failed" error="write uploads/0ea3ebe156d801bb.png: file too large" request_id=af32d624b8d16747
@@ -2160,19 +2819,21 @@ curl -i localhost:8080/uploads/57f8b258ef93142a.png
 | upload `kopi.png` | 201 | `{"url":"/uploads/57f8b258ef93142a.png"}` |
 | `GET /uploads/57f8b258ef93142a.png` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}` |
 
-File-nya ada di folder `uploads`, tapi belum ada route yang menyajikannya. Gambar produk tidak bisa ditampilkan di aplikasi.
+Perhatikan baris kedua: 404. File-nya ada di folder `uploads`, tapi belum ada route yang menyajikannya. Gambar produk tidak bisa ditampilkan di aplikasi.
 
 **Sekarang API kita bisa** menerima upload dengan pemeriksaan lengkap: hanya user yang login, ukuran dibatasi sejak awal, isi asli dicek, semua file berhasil atau tidak sama sekali, dan nama acak.
 
 ## Langkah 26: menyajikan gambar
 
+Di langkah ini kamu akan membuat gambar yang sudah diunggah bisa dibuka lewat URL.
+
 **Masalah:** URL dari langkah 25 dijawab 404.
 
-Gin bisa menyajikan isi satu folder dengan satu baris, `r.Static`:
+Gin bisa menyajikan isi satu folder dengan satu baris, `r.Static`. "Static" artinya file disajikan apa adanya, tanpa handler yang mengolahnya:
 
 @@diff step25/cmd/api/main.go step26/cmd/api/main.go@@
 
-- `r.Static("/uploads", dir)` mendaftarkan `GET /uploads/*filepath`. Request `/uploads/abc.png` membaca file `abc.png` dari folder upload.
+- `r.Static("/uploads", dir)` mendaftarkan `GET /uploads/*filepath`. `*filepath` artinya "sisa alamat apa pun". Request `/uploads/abc.png` membaca file `abc.png` dari folder upload.
 - Tidak bentrok dengan route upload, karena upload memakai awalan lain (`POST /images`). Kalau `Static` dan route lain memakai awalan yang sama, Gin panic saat start. Penjelasannya ada di [Golang Gin: Upload, File & Static](#gin--file-static).
 - Gambar produk boleh dilihat siapa saja, jadi `Static` tidak memakai `Auth`.
 
@@ -2199,7 +2860,8 @@ Date: Thu, 24 Dec 2026 03:49:22 GMT
 SAMA
 ```
 
-`cmp` tidak menemukan perbedaan: file yang diunduh sama persis dengan yang diunggah.
+- Perhatikan `200 OK` dan `Content-Type: image/png`: server mengirim gambar.
+- `cmp` membandingkan dua file. Ia tidak menemukan perbedaan, jadi tercetak `SAMA`: file yang diunduh sama persis dengan yang diunggah.
 
 | Request | Status | Hasil |
 | --- | --- | --- |
@@ -2215,10 +2877,10 @@ Menyimpan file di disk server cukup untuk belajar dan untuk aplikasi kecil. Di p
 
 | Masalah disk lokal | Solusi yang umum |
 | --- | --- |
-| server lebih dari satu: file hanya ada di satu server | **object storage**: Amazon S3, Google Cloud Storage, Cloudflare R2, MinIO |
-| server atau container diganti saat deploy: file ikut hilang | object storage, terpisah dari server API |
-| gambar membebani API dan bandwidth | **CDN** di depan storage |
-| file besar lewat API memakan waktu dan koneksi | **presigned URL**: client mengunggah langsung ke storage |
+| server lebih dari satu: file hanya ada di satu server | **object storage** (layanan khusus penyimpan file): Amazon S3, Google Cloud Storage, Cloudflare R2, MinIO |
+| server atau container diganti saat **deploy** (memasang versi baru): file ikut hilang | object storage, terpisah dari server API |
+| gambar membebani API dan bandwidth | **CDN** (jaringan server di banyak kota yang menyimpan salinan file) di depan storage |
+| file besar lewat API memakan waktu dan koneksi | **presigned URL** (alamat upload sekali pakai dengan izin sementara): client mengunggah langsung ke storage |
 
 Pemeriksaan di langkah 25 tetap sama. Yang berubah hanya fungsi `save`, dan URL yang dikembalikan menunjuk ke storage atau CDN. Bagian ini tidak dibuat di slide ini.
 
@@ -2234,7 +2896,10 @@ wc -l cmd/api/main.go
 84 cmd/api/main.go
 ```
 
-Semua rakitan ada di satu fungsi `main`: config, database, Redis, repository, service, handler, middleware, dan route. Setiap fitur baru menambah baris di sini, dan tidak ada bagian yang bisa dipakai ulang, misalnya di test.
+`main.go` sudah 84 baris. Semua rakitan ada di satu fungsi `main`: config, database, Redis, repository, service, handler, middleware, dan route.
+
+- Setiap fitur baru menambah baris di sini.
+- Tidak ada bagian yang bisa dipakai ulang, misalnya di test.
 
 Di langkah 27 kita pecah menjadi fungsi-fungsi pembuat kecil.
 
@@ -2242,9 +2907,11 @@ Di langkah 27 kita pecah menjadi fungsi-fungsi pembuat kecil.
 
 ## Langkah 27: merakit dengan tangan
 
+Di langkah ini kamu akan memecah `main.go` yang panjang menjadi fungsi-fungsi pembuat kecil.
+
 **Masalah:** `main.go` sekarang 84 baris dan berisi semua rakitan: config, database, Redis, limiter, logger, dua repository, tiga service, tiga handler, tujuh middleware, dan route. Semuanya ada di satu fungsi, jadi sulit dibaca dan tidak bisa dipakai ulang di tempat lain.
 
-Kita rapikan dengan pola yang sama seperti service di langkah 7: **setiap komponen punya fungsi pembuat sendiri**, dan semua yang ia butuhkan datang lewat parameter. Fungsi pembuat seperti ini disebut **provider**.
+Kita rapikan dengan pola yang sama seperti service di langkah 7: **setiap komponen** (bagian aplikasi, misalnya database atau handler) **punya fungsi pembuat sendiri**, dan semua yang ia butuhkan datang lewat parameter. Fungsi pembuat seperti ini disebut **provider**. Contohnya `NewProductService` yang sudah kita pakai sejak langkah 7.
 
 | File baru | Isinya |
 | --- | --- |
@@ -2252,31 +2919,57 @@ Kita rapikan dengan pola yang sama seperti service di langkah 7: **setiap kompon
 | `internal/server/router.go` | provider untuk router Gin: middleware dan route |
 | `internal/di/di.go` | satu fungsi yang memanggil semua provider dengan urutan yang benar |
 
-## Langkah 27: platform
+## Langkah 27: platform (1/2)
 
-@@code step27/internal/platform/platform.go 18-54@@
+Isinya sama dengan bagian awal `main.go` langkah 26, hanya dipecah per komponen. Yang pertama `NewDB`:
 
-Isinya sama dengan bagian awal `main.go` langkah 26, hanya dipecah per komponen. Fungsi yang mengembalikan `func()` kedua memberi **cleanup**: fungsi untuk menutup koneksi saat aplikasi berhenti.
+@@code step27/internal/platform/platform.go 18-37@@
 
-## Langkah 27: router
+- `NewDB` mengembalikan tiga nilai: database, sebuah fungsi `func()`, dan error.
+- Fungsi kedua itu disebut **cleanup**: fungsi untuk menutup koneksi saat aplikasi berhenti, seperti mematikan kompor setelah selesai masak.
 
-@@code step27/internal/server/router.go 17-55@@
+## Langkah 27: platform (2/2)
 
-Isinya sama dengan bagian akhir `main.go` langkah 26, termasuk route upload dan `r.Static`. Bedanya, sekarang semua yang dibutuhkan datang lewat parameter. Nama `auth` sudah dipakai parameter `*handler.AuthHandler`, jadi middleware login di sini bernama `requireLogin`.
+@@code step27/internal/platform/platform.go 39-54@@
 
-## Langkah 27: merakit di satu fungsi
+- `NewRedis` juga mengembalikan cleanup, sama seperti `NewDB`.
+- `NewLimiter` dan `NewLogger` tidak membuka koneksi, jadi tidak butuh cleanup.
 
-File `internal/di/di.go` (`di` singkatan dari dependency injection):
+## Langkah 27: router (1/2)
 
-@@code step27/internal/di/di.go 14-47@@
+Isinya sama dengan bagian akhir `main.go` langkah 26. Bedanya, sekarang semua yang dibutuhkan datang lewat parameter `NewRouter`:
 
-- Urutannya dari bawah ke atas: koneksi dulu, lalu repository, service, handler, dan terakhir router.
-- Kalau Redis gagal dibuka, database yang sudah terbuka ditutup lagi sebelum keluar.
+@@code step27/internal/server/router.go 17-30@@
+
+Setiap parameter adalah satu komponen yang sudah dibuat provider lain: config, logger, limiter, service auth, dan tiga handler.
+
+## Langkah 27: router (2/2)
+
+@@code step27/internal/server/router.go 31-55@@
+
+Middleware, route produk, auth, upload, dan `r.Static`, sama seperti sebelumnya. Nama `auth` sudah dipakai parameter `*handler.AuthHandler`, jadi middleware login di sini bernama `requireLogin`.
+
+## Langkah 27: merakit di satu fungsi (1/2)
+
+File `internal/di/di.go` (`di` singkatan dari dependency injection). Urutannya dari bawah ke atas, dimulai dari koneksi:
+
+@@code step27/internal/di/di.go 14-28@@
+
+Kalau Redis gagal dibuka, database yang sudah terbuka ditutup lagi (`closeDB()`) sebelum keluar.
+
+## Langkah 27: merakit di satu fungsi (2/2)
+
+@@code step27/internal/di/di.go 30-47@@
+
+- Lalu repository, service, handler, dan terakhir router.
 - `cleanup` menutup Redis lalu database, kebalikan dari urutan membukanya.
 
 ## Langkah 27: main.go yang baru
 
 @@code step27/cmd/api/main.go@@
+
+- `di.InitializeRouter(cfg)` merakit semua komponen dan mengembalikan router.
+- `defer cleanup()` menutup Redis dan database saat `main` selesai.
 
 Dari 84 baris menjadi 22 baris. Perilaku API tidak berubah:
 
@@ -2287,7 +2980,7 @@ Dari 84 baris menjadi 22 baris. Perilaku API tidak berubah:
 
 Upload juga tetap jalan: `POST /images` dengan token dijawab 201 `{"url":"/uploads/a1922ec3a1736588.png"}`, dan URL itu dijawab 200 `image/png`.
 
-Kalau Redis tidak bisa dihubungi saat start (kami coba dengan `APP_REDIS_ADDR=127.0.0.1:16391`), server berhenti dengan pesan jelas:
+Perhatikan `MISS` lalu `HIT`, dan jatah rate limit yang turun (59, 58): cache dan rate limit tetap bekerja. Kalau Redis tidak bisa dihubungi saat start (kami coba dengan `APP_REDIS_ADDR=127.0.0.1:16391`, port yang tidak dipakai), server berhenti dengan pesan jelas:
 
 ```text
 2026/12/24 10:44:35 init: redis: dial tcp 127.0.0.1:16391: i/o timeout
@@ -2295,7 +2988,13 @@ Kalau Redis tidak bisa dihubungi saat start (kami coba dengan `APP_REDIS_ADDR=12
 
 ## Langkah 27: tapi masih ada kekurangan
 
-`di.go` (47 baris) kita tulis dan rawat sendiri. Untuk menambah satu komponen, kita harus memanggil provider-nya di urutan yang benar, meneruskan parameternya satu per satu, dan menutup koneksi yang sudah terbuka kalau ada yang gagal. Lupa menutup koneksi tidak membuat compile gagal, jadi kesalahannya tidak langsung ketahuan.
+`di.go` (47 baris) kita tulis dan rawat sendiri. Untuk menambah satu komponen, kita harus:
+
+- memanggil provider-nya di urutan yang benar,
+- meneruskan parameternya satu per satu,
+- menutup koneksi yang sudah terbuka kalau ada yang gagal.
+
+Lupa menutup koneksi tidak membuat **compile** (proses Go mengubah kode menjadi program) gagal, jadi kesalahannya tidak langsung ketahuan.
 
 Di langkah 28, **Wire** menulis fungsi ini untuk kita.
 
@@ -2303,9 +3002,13 @@ Di langkah 28, **Wire** menulis fungsi ini untuk kita.
 
 ## Langkah 28: Google Wire
 
+Di langkah ini kamu akan membiarkan alat bernama Wire menulis kode rakitan untuk kita.
+
 **Masalah:** `di.go` harus kita tulis dan rawat sendiri. Setiap ada komponen baru, kita harus memikirkan urutannya, meneruskan parameter yang tepat, dan tidak lupa menutup koneksi kalau ada yang gagal. Semakin besar aplikasinya, semakin mudah salah.
 
-**Wire** menulis fungsi seperti `di.go` untuk kita. Kita cukup memberi daftar provider, dan Wire menyusun urutannya dari tipe parameter dan hasil setiap provider. Hasilnya kode Go biasa, tanpa refleksi saat program berjalan.
+**Wire** (buatan Google) menulis fungsi seperti `di.go` untuk kita. Kita cukup memberi daftar provider. Wire melihat apa yang dibutuhkan (parameter) dan apa yang dihasilkan setiap provider, lalu menyusun urutannya sendiri. Seperti resep: Wire tahu telur harus dikocok dulu sebelum digoreng. Hasilnya kode Go biasa, tanpa **refleksi** (trik memeriksa tipe saat program berjalan).
+
+`go install` memasang perintah `wire` di komputer kamu. `go get` menambahkan library Wire ke project.
 
 ```bash
 go install github.com/google/wire/cmd/wire@latest
@@ -2314,14 +3017,18 @@ go get github.com/google/wire
 
 ## Langkah 28: wire.go
 
-`di.go` dihapus. Penggantinya `internal/di/wire.go`, yang hanya berisi daftar bahan:
+`di.go` dihapus. Penggantinya `internal/di/wire.go`, yang hanya berisi daftar bahan (bagian `import` tidak ditampilkan):
 
-@@code step28/internal/di/wire.go@@
+@@code step28/internal/di/wire.go 1-3@@
+
+@@code step28/internal/di/wire.go 17-38@@
 
 - Baris `//go:build wireinject` membuat file ini **tidak ikut** build biasa. File ini hanya dibaca oleh perintah `wire`.
+- `wire.Build(...)` berisi daftar semua provider, tanpa urutan tertentu.
 - `wire.FieldsOf` memecah `Config` menjadi bagian-bagiannya (`cfg.Database`, `cfg.Redis`, ...), sama seperti yang kita tulis sendiri di `di.go`.
+- `return nil, nil, nil` hanya pengisi. Isi fungsi ini tidak pernah dijalankan.
 
-## Langkah 28: hasil wire
+## Langkah 28: hasil wire (1/2)
 
 ```bash
 wire ./internal/di
@@ -2331,21 +3038,35 @@ wire ./internal/di
 wire: toko/internal/di: wrote .../internal/di/wire_gen.go
 ```
 
-@@code step28/internal/di/wire_gen.go 23-53@@
+Perintah `wire` menulis file baru `wire_gen.go`. Isinya fungsi rakitan yang dibuat otomatis (kamu tidak perlu mengubahnya). Bagian pertama membuka koneksi:
+
+@@code step28/internal/di/wire_gen.go 23-36@@
+
+Kalau database gagal dibuka, `cleanup()` menutup Redis yang sudah terbuka, sama seperti `closeDB()` di `di.go`.
+
+## Langkah 28: hasil wire (2/2)
+
+Bagian kedua membuat repository, service, handler, dan router, lalu mengembalikan fungsi cleanup:
+
+@@code step28/internal/di/wire_gen.go 37-53@@
+
+Wire mencari sendiri provider mana yang menghasilkan setiap parameter. Misalnya `NewProductHandler` butuh `productService`, jadi `NewProductService` dipanggil lebih dulu.
 
 ## Langkah 28: sama dengan buatan tangan
 
-Bandingkan `wire_gen.go` dengan `di.go` dari langkah 27:
+Bandingkan `wire_gen.go` dengan `di.go` dari langkah 27.
 
-| | `di.go` (langkah 27, kita tulis) | `wire_gen.go` (langkah 28, ditulis Wire) |
-| --- | --- | --- |
-| Provider yang dipanggil | sama | sama |
-| Urutan membuka | database, lalu Redis | Redis, lalu database |
-| Kalau yang kedua gagal | `closeDB()` | `cleanup()` |
-| Saat berhenti | tutup Redis, lalu database | `cleanup2()` (database), lalu `cleanup()` (Redis) |
-| Nama variabel | `productSvc`, `authH`, ... | diambil dari nama tipe: `productService`, `authHandler`, ... |
+**Yang sama:** provider yang dipanggil, dan bentuk fungsinya `InitializeRouter(cfg) (*gin.Engine, func(), error)`. Karena itu **`main.go` tidak berubah satu baris pun**.
 
-Isinya sama, hanya urutan dan nama variabelnya yang berbeda. Nama dan bentuk fungsinya juga sama, `InitializeRouter(cfg) (*gin.Engine, func(), error)`, jadi **`main.go` tidak berubah satu baris pun**. Bandingkan kedua folder dengan `diff -rq`:
+**Yang berbeda** (hasil akhirnya tetap sama):
+
+| Hal | Bedanya |
+| --- | --- |
+| Urutan membuka | `di.go` membuka database dulu, lalu Redis. Wire membuka Redis dulu, lalu database. |
+| Saat berhenti | `di.go` menutup Redis lalu database. Wire memanggil `cleanup2()` (database) lalu `cleanup()` (Redis). |
+| Nama variabel | `di.go` memakai `productSvc`, `authH`, ... Wire mengambil dari nama tipe: `productService`, `authHandler`, ... |
+
+Bandingkan kedua folder dengan `diff -rq`. Hanya file Wire dan `go.mod`/`go.sum` yang berbeda:
 
 ```text
 Files step27/go.mod and step28/go.mod differ
@@ -2357,7 +3078,7 @@ Only in step28/internal/di: wire_gen.go
 
 ## Langkah 28: kalau ada bahan yang kurang
 
-Wire gagal sebelum program dijalankan. Misalnya, kalau `platform.NewRedis` lupa didaftarkan:
+Wire gagal sebelum program dijalankan, jadi kesalahan langsung ketahuan. Misalnya, kalau `platform.NewRedis` lupa didaftarkan:
 
 ```text
 wire: .../internal/di/wire.go:19:1: inject InitializeRouter: no provider found for *github.com/redis/go-redis/v9.Client
@@ -2367,7 +3088,11 @@ wire: toko/internal/di: generate failed
 wire: at least one generate failure
 ```
 
-Perilaku API tetap sama:
+Cara membaca pesan ini: `no provider found for *redis.Client` artinya tidak ada provider yang membuat client Redis. Baris `needed by` menunjukkan siapa yang membutuhkannya: `NewLimiter`, lalu `NewRouter`.
+
+## Langkah 28: perilaku API tetap sama
+
+Dengan `wire_gen.go`, perilaku API tetap sama:
 
 | Request | Status | `X-Cache` | `X-Ratelimit-Remaining` |
 | --- | --- | --- | --- |
@@ -2379,7 +3104,9 @@ Setiap kali menambah provider baru, cukup daftarkan di `wire.go` lalu jalankan `
 
 ## Langkah 28: tapi masih ada kekurangan (1/2)
 
-`main.go` masih memakai `r.Run()`. Apa yang terjadi kalau server dimatikan saat ada request yang sedang berjalan? Kami kirim POST yang diunggah lambat (`lambat.json`: produk dengan banyak spasi, 3 KB, dikirim 1000 byte per detik), lalu 1 detik kemudian mengirim SIGTERM, sinyal yang dikirim saat deploy atau `kill`:
+`main.go` masih memakai `r.Run()`. Apa yang terjadi kalau server dimatikan saat ada request yang sedang berjalan?
+
+Kami kirim POST yang diunggah lambat (`lambat.json`: produk dengan banyak spasi, 3 KB, dikirim 1000 byte per detik). Lalu 1 detik kemudian kami mengirim **SIGTERM**, yaitu sinyal "tolong berhenti" dari sistem operasi ke program. Sinyal ini dikirim saat deploy atau saat menjalankan `kill`:
 
 ```bash
 curl -sS --limit-rate 1000 -w ' [%{http_code}]\n' -X POST localhost:8080/products \
@@ -2394,7 +3121,7 @@ curl: (52) Empty reply from server
  [000]
 ```
 
-Server langsung mati. POST terputus di tengah jalan tanpa jawaban: client tidak tahu apakah produknya tersimpan atau tidak.
+Perhatikan `Empty reply from server` dan status `[000]`: server langsung mati. POST terputus di tengah jalan tanpa jawaban. Client tidak tahu apakah produknya tersimpan atau tidak.
 
 ## Langkah 28: tapi masih ada kekurangan (2/2)
 
@@ -2406,7 +3133,7 @@ printf 'GET /products HTTP/1.1\r\nHost: localhost\r\n' >&3
 time timeout 20 cat <&3
 ```
 
-- Baris 1 membuka koneksi TCP ke server (fitur bawaan bash).
+- Baris 1 membuka koneksi **TCP** (saluran dasar tempat HTTP berjalan) ke server, dengan fitur bawaan bash.
 - Baris 2 mengirim header tanpa baris kosong penutup, jadi server menunggu sisanya.
 - Baris 3 menunggu paling lama 20 detik sampai server menjawab atau menutup koneksi.
 
@@ -2414,34 +3141,79 @@ time timeout 20 cat <&3
 real	0m20.003s
 ```
 
-Exit code `124` artinya `timeout` yang menghentikan `cat`. Server masih menunggu dan tidak pernah menutup koneksi. Ratusan koneksi seperti ini bisa menghabiskan kemampuan server (serangan **slowloris**).
+`real 0m20.003s` artinya kita menunggu 20 detik penuh. **Exit code** (angka yang dikembalikan program saat selesai) `124` artinya `timeout` yang menghentikan `cat`. Server masih menunggu dan tidak pernah menutup koneksi. Ratusan koneksi seperti ini bisa menghabiskan kemampuan server (serangan **slowloris**).
 
-Di langkah 29 kita pakai `http.Server` dengan batas waktu, plus graceful shutdown.
+Di langkah 29 kita pakai `http.Server` dengan batas waktu, plus **graceful shutdown** (mematikan server dengan sopan: selesaikan dulu yang sedang dilayani).
 
 **Sekarang API kita bisa** bertambah komponen tanpa menulis kode rakitan dengan tangan.
 
 ## Langkah 29: server yang aman di production
 
+Di langkah ini kamu akan memberi server batas waktu, dan membuatnya berhenti dengan sopan.
+
 **Masalah:** `r.Run()` di `main.go` memakai `http.Server` tanpa batas waktu. Client yang sengaja mengirim header sangat lambat bisa menahan koneksi selamanya. Selain itu, saat server dimatikan (deploy baru, Ctrl+C), request yang sedang berjalan langsung terputus.
 
-Pertama, `http.Server` dengan batas waktu di `internal/server/http.go`:
+Pertama, `http.Server` (server HTTP bawaan Go, yang selama ini dibuat diam-diam oleh `r.Run()`) dengan batas waktu di `internal/server/http.go`:
 
 @@code step29/internal/server/http.go 12-23@@
 
-Provider ini ditambahkan ke `wire.go`, dan `InitializeRouter` diganti `InitializeServer` yang mengembalikan `*http.Server`:
+- `ReadHeaderTimeout: 5 * time.Second`: kalau header belum lengkap dalam 5 detik, koneksi ditutup. Ini yang mengatasi slowloris.
+- Tiga batas lain membatasi waktu membaca request, menulis response, dan koneksi yang menganggur.
+
+## Langkah 29: Wire membuat http.Server
+
+Provider `NewHTTPServer` ditambahkan ke `wire.go`, dan `InitializeRouter` diganti `InitializeServer` yang mengembalikan `*http.Server`:
 
 @@diff step28/internal/di/wire.go step29/internal/di/wire.go@@
 
-## Langkah 29: graceful shutdown
+- `"Server"` ditambahkan ke `wire.FieldsOf`, karena `NewHTTPServer` butuh `cfg.Server` (alamat server).
+- Setelah `wire ./internal/di` dijalankan lagi, `main.go` mendapat `*http.Server` yang siap dipakai.
 
-@@code step29/cmd/api/main.go 17-49@@
+## Langkah 29: graceful shutdown, idenya
 
-Urutannya:
+**Graceful shutdown** artinya mematikan server dengan sopan. Seperti restoran yang mau tutup: pintu dikunci untuk tamu baru, tapi tamu yang sudah makan dibiarkan selesai.
 
-1. Server berjalan di goroutine, sehingga `main` bisa menunggu sinyal.
-2. Ctrl+C atau `kill` (SIGTERM) membatalkan `ctx`.
-3. `srv.Shutdown` menutup port untuk request baru, lalu menunggu request yang sedang berjalan selesai (maksimal 10 detik).
-4. `defer cleanup()` menutup Redis dan database.
+Urutannya, dan baris kode di `main.go` yang mengerjakannya:
+
+| No | Yang terjadi | Kodenya |
+| --- | --- | --- |
+| 1 | server mulai melayani request di goroutine terpisah | `go func() { ... srv.ListenAndServe() ... }()` |
+| 2 | `main` menunggu Ctrl+C atau SIGTERM | `<-ctx.Done()` |
+| 3 | sinyal datang: server berhenti menerima request baru | `srv.Shutdown(shutdownCtx)` |
+| 4 | server menunggu request yang sedang berjalan, maksimal 10 detik | `context.WithTimeout(..., 10*time.Second)` |
+| 5 | Redis dan database ditutup, program keluar | `defer cleanup()` |
+
+Tiga slide berikutnya menunjukkan `main.go` bagian demi bagian.
+
+## Langkah 29: graceful shutdown (1/3)
+
+Bagian awal `main`:
+
+@@code step29/cmd/api/main.go 17-30@@
+
+- `di.InitializeServer(cfg)` dibuat oleh Wire dan mengembalikan `*http.Server`. `defer cleanup()` baru jalan di akhir `main` (nomor 5).
+- `signal.NotifyContext(...)` membuat `ctx` yang **batal** begitu program menerima Ctrl+C (`os.Interrupt`) atau SIGTERM. Anggap `ctx` sebagai bel: diam selama server berjalan, berbunyi saat ada perintah berhenti.
+- `defer stop()` berhenti mendengarkan sinyal saat `main` selesai.
+
+## Langkah 29: graceful shutdown (2/3)
+
+Server dijalankan, lalu `main` menunggu (nomor 1 dan 2):
+
+@@code step29/cmd/api/main.go 32-40@@
+
+- `go func() { ... }()` menjalankan isinya di goroutine baru, di samping `main`. Tanpa `go`, `main` akan terjebak di `ListenAndServe` (fungsi ini terus melayani request dan tidak selesai sendiri), dan tidak pernah sampai ke baris berikutnya.
+- Saat server ditutup oleh `Shutdown`, `ListenAndServe` selesai dengan `http.ErrServerClosed`. Itu normal, jadi tidak dianggap gagal. Error lain menghentikan program lewat `log.Fatalf`.
+- `<-ctx.Done()`: `main` berhenti di baris ini dan menunggu sampai `ctx` batal, yaitu saat sinyal datang.
+
+## Langkah 29: graceful shutdown (3/3)
+
+Sinyal sudah datang. Sekarang server ditutup dengan sopan (nomor 3 dan 4):
+
+@@code step29/cmd/api/main.go 42-49@@
+
+- `context.WithTimeout(..., 10*time.Second)` adalah batas waktu menunggu: 10 detik.
+- `srv.Shutdown(shutdownCtx)` berhenti menerima request baru, lalu menunggu request yang sedang berjalan selesai. Kalau masih ada yang berjalan setelah 10 detik, `Shutdown` berhenti menunggu dan error-nya dicatat di log.
+- Setelah `main` selesai, `defer cleanup()` dari bagian (1/3) menutup Redis dan database (nomor 5).
 
 ## Langkah 29: jalankan dan coba
 
@@ -2455,7 +3227,7 @@ Kami login dulu untuk mendapat token, lalu mengirim satu POST yang sengaja diung
 | 10:45:11 | POST yang sedang berjalan tetap selesai: **201** `{"id":7,"name":"Roti Bakar","price":15000}` |
 | 10:45:11 | log: `server stopped`, program keluar |
 
-Request yang sedang diproses saat server dimatikan tetap selesai dengan benar. Tanpa graceful shutdown, POST itu akan terputus di tengah jalan. Penjelasan lengkap ada di [Golang Gin: Server](#gin--server).
+Perhatikan jam 10:45:11: POST yang sedang berjalan tetap selesai dengan **201**, tiga detik setelah SIGTERM. Tanpa graceful shutdown, POST itu akan terputus di tengah jalan (lihat langkah 28). Penjelasan lengkap ada di [Golang Gin: Server](#gin--server).
 
 ## Langkah 29: header pelan, dicoba lagi
 
@@ -2483,7 +3255,7 @@ Output saat server langkah 29 start:
 2026/12/24 11:11:44 listening on :8080
 ```
 
-Ini **mode debug**, bawaan Gin. Setiap start, Gin mencetak peringatan dan daftar semua route beserta nama fungsi di dalam kode. Berguna saat belajar, tapi di production hanya mengotori log dan memperlihatkan isi kode. Gin sendiri menyarankan mode release.
+Ini **mode debug**, bawaan Gin. Setiap start, Gin mencetak peringatan dan daftar semua route beserta nama fungsi di dalam kode. Berguna saat belajar, tapi di production hanya mengotori log dan memperlihatkan isi kode. Gin sendiri menyarankan **mode release** (mode untuk server sungguhan), lihat baris `Switch to "release" mode in production`.
 
 ## Langkah 29: pindah ke mode release
 
@@ -2504,27 +3276,48 @@ Peringatan dan daftar route hilang. Yang tersisa hanya log kita sendiri, satu ba
 
 Sejak langkah 18, router memanggil `r.SetTrustedProxies(nil)`: header `X-Forwarded-For` tidak dipercaya, jadi `c.ClientIP()` adalah alamat yang tersambung langsung ke server. Itu benar kalau client tersambung langsung.
 
-Di production, API sering berada di belakang **Nginx** atau **load balancer**. Yang tersambung ke server hanyalah proxy itu, dan IP client asli dikirim proxy lewat `X-Forwarded-For`. Kami cek dengan `httptest`, dengan proxy di `10.0.0.5`:
+Di production, API sering berada di belakang **Nginx** (program yang biasa dipasang di depan API sebagai pintu masuk) atau **load balancer** (pembagi request ke beberapa server). Keduanya adalah **proxy**: perantara. Yang tersambung ke server hanyalah proxy itu, dan IP client asli dikirim proxy lewat header `X-Forwarded-For`.
 
-| `SetTrustedProxies` | Request | `c.ClientIP()` |
-| --- | --- | --- |
-| `nil` | user A lewat proxy, `X-Forwarded-For: 1.2.3.4` | `10.0.0.5` |
-| `nil` | user B lewat proxy, `X-Forwarded-For: 5.6.7.8` | `10.0.0.5` |
-| `[]string{"10.0.0.5"}` | user A lewat proxy | `1.2.3.4` |
-| `[]string{"10.0.0.5"}` | user B lewat proxy | `5.6.7.8` |
-| `[]string{"10.0.0.5"}` | langsung dari `203.0.113.9`, dengan `X-Forwarded-For: 1.2.3.4` palsu | `203.0.113.9` |
+Kami cek dengan `httptest` (alat test bawaan Go, dibahas di langkah 30), dengan proxy di `10.0.0.5` dan `SetTrustedProxies(nil)`:
 
-Dengan `nil` di belakang proxy, semua user terlihat sebagai `10.0.0.5`, jadi limit 60 request per menit dibagi **semua orang sekaligus**. Solusinya: percayai hanya IP proxy kita, misalnya `r.SetTrustedProxies([]string{"10.0.0.5"})`. Baris terakhir menunjukkan header palsu dari luar tetap diabaikan.
+| Request lewat proxy | `c.ClientIP()` |
+| --- | --- |
+| user A, `X-Forwarded-For: 1.2.3.4` | `10.0.0.5` |
+| user B, `X-Forwarded-For: 5.6.7.8` | `10.0.0.5` |
+
+Semua user terlihat sebagai `10.0.0.5` (IP proxy). Akibatnya limit 60 request per menit dibagi **semua orang sekaligus**.
+
+## Langkah 29: percayai hanya IP proxy kita
+
+Solusinya: beri tahu Gin bahwa `10.0.0.5` adalah proxy kita, dengan `r.SetTrustedProxies([]string{"10.0.0.5"})`. Hasilnya:
+
+| Request | `c.ClientIP()` |
+| --- | --- |
+| user A lewat proxy, `X-Forwarded-For: 1.2.3.4` | `1.2.3.4` |
+| user B lewat proxy, `X-Forwarded-For: 5.6.7.8` | `5.6.7.8` |
+| langsung dari `203.0.113.9`, dengan `X-Forwarded-For: 1.2.3.4` palsu | `203.0.113.9` |
+
+- Dua baris pertama: setiap user kembali punya IP sendiri, jadi setiap user punya jatah rate limit sendiri.
+- Baris terakhir: request itu tidak datang dari proxy kita, jadi header-nya diabaikan. Header palsu dari luar tidak bisa menipu server.
 
 ## Langkah 29: tapi masih ada kekurangan
 
-Selama 29 langkah, setiap perubahan kita cek dengan menyalakan PostgreSQL dan Redis, menjalankan server, mengirim curl satu per satu, lalu membaca output-nya dengan mata. Kalau nanti ada yang mengubah `ErrorHandler` dan jawaban 404 menjadi salah, tidak ada yang memberi tahu sampai client mengeluh.
+Selama 29 langkah, setiap perubahan kita cek dengan tangan:
+
+1. menyalakan PostgreSQL dan Redis,
+2. menjalankan server,
+3. mengirim curl satu per satu,
+4. membaca output-nya dengan mata.
+
+Kalau nanti ada yang mengubah `ErrorHandler` dan jawaban 404 menjadi salah, tidak ada yang memberi tahu sampai client mengeluh.
 
 Di langkah 30 kita tulis **test otomatis**: pengecekan seperti curl tadi dijalankan dengan satu perintah `go test`, tanpa database.
 
 **Sekarang API kita bisa** dimatikan dan di-deploy ulang tanpa memutus request yang sedang berjalan.
 
 ## Langkah 30: testing dengan httptest
+
+Di langkah ini kamu akan menulis test otomatis: kode yang mengecek perilaku API untuk kita.
 
 **Kegunaan:** memastikan API tetap benar setiap kali kode diubah, cukup dengan satu perintah `go test`. Test ini tidak butuh PostgreSQL, Redis, atau server yang menyala.
 
@@ -2536,67 +3329,185 @@ Alat yang dipakai, semuanya bawaan Go:
 | --- | --- |
 | package `testing` | file `xxx_test.go` berisi fungsi `TestXxx(t *testing.T)`, dijalankan dengan `go test` |
 | `httptest.NewRequest` | membuat request palsu, tanpa jaringan |
-| `httptest.NewRecorder` | menangkap response: status, header, dan body |
+| `httptest.NewRecorder` | buku catatan response palsu: handler menulis status, header, dan body ke sini, bukan ke jaringan |
 | `r.ServeHTTP(w, req)` | menjalankan request lewat router Gin, sama seperti server asli |
 
-## Langkah 30: router untuk test
+Bayangkan menguji resep di dapur latihan: bahan dan pembelinya pura-pura, tapi resep dan kokinya asli. Request dan response di test juga "pura-pura" (tidak lewat jaringan), tapi router, middleware, dan handler-nya asli.
 
-File baru `internal/server/router_test.go`:
+## Langkah 30: idenya
 
-@@code step30/internal/server/router_test.go 34-63@@
+Satu test sama dengan satu curl, hanya tanpa jaringan. Contohnya mengecek `GET /products/1`:
+
+| No | Yang terjadi | Kodenya | Kalau dengan curl |
+| --- | --- | --- | --- |
+| 1 | buat router yang sama dengan aplikasi | `r := newTestRouter(t)` | `go run ./cmd/api` |
+| 2 | buat request palsu | `httptest.NewRequest(http.MethodGet, "/products/1", nil)` | `curl localhost:8080/products/1` |
+| 3 | siapkan buku catatan kosong untuk response | `w := httptest.NewRecorder()` | layar terminal |
+| 4 | jalankan request lewat router. Middleware dan handler bekerja seperti biasa, tapi jawabannya ditulis ke `w`, bukan ke jaringan | `r.ServeHTTP(w, req)` | server menjawab lewat jaringan |
+| 5 | baca buku catatan: status, header, dan body | `w.Code`, `w.Header()`, `w.Body.String()` | membaca output dengan mata |
+| 6 | bandingkan dengan yang diharapkan. Kalau berbeda, laporkan gagal | `t.Errorf(...)` | "lho, kok 404?" |
+
+`nil` di nomor 2 artinya request tanpa body.
+
+## Langkah 30: router untuk test (1/2)
+
+File baru `internal/server/router_test.go`. `newTestRouter` dimulai dengan config kecil khusus test:
+
+@@code step30/internal/server/router_test.go 34-44@@
+
+- `Upload.Dir` diisi `t.TempDir()`: folder sementara yang dihapus otomatis setelah test selesai. Karena itu `newTestRouter` sekarang menerima `t`.
+- `CORS.Origins` wajib diisi. Tanpa itu, test pertama kami gagal dengan `panic: conflict settings: all origins disabled` dari `cors.New`.
+
+## Langkah 30: router untuk test (2/2)
+
+Lalu router dibuat, tanpa PostgreSQL dan Redis:
+
+@@code step30/internal/server/router_test.go 45-63@@
 
 - Router dibuat oleh `server.NewRouter` yang sama dengan aplikasi (provider dari langkah 27), jadi semua middleware ikut dites.
 - Database diganti `repository.NewMemory()` dari langkah 6. Inilah gunanya interface `ProductRepository`.
 - Redis diganti client yang selalu gagal tersambung. Cache (langkah 11) dan rate limit (langkah 18) sudah dibuat tetap jalan saat Redis mati, jadi test tidak butuh Redis sungguhan.
-- `Upload.Dir` diisi `t.TempDir()`: folder sementara yang dihapus otomatis setelah test selesai. Karena itu `newTestRouter` sekarang menerima `t`.
-- `CORS.Origins` wajib diisi. Tanpa itu, test pertama kami gagal dengan `panic: conflict settings: all origins disabled` dari `cors.New`.
+
+## Langkah 30: test pertama
+
+Test paling sederhana di file ini: satu request, lalu periksa header-nya.
+
+@@code step30/internal/server/router_test.go 132-144@@
+
+| Baris | Artinya |
+| --- | --- |
+| `func TestGetSetsCacheHeader(t *testing.T)` | namanya diawali `Test`, jadi `go test` menjalankannya. `t` dipakai untuk melapor gagal |
+| `w := httptest.NewRecorder()` | buku catatan kosong (nomor 3) |
+| `r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/products/1", nil))` | buat request `GET /products/1`, lalu jalankan lewat router (nomor 2 dan 4) |
+| `w.Header().Get("X-Cache")` | baca header `X-Cache` dari buku catatan (nomor 5) |
+| `t.Errorf(...)`, `t.Error(...)` | laporkan gagal, lalu lanjut ke baris berikutnya (nomor 6) |
+
+Redis di test sengaja mati, jadi `X-Cache` selalu `MISS`, sama seperti saat Redis kami matikan di langkah 11.
+
+## Langkah 30: test pertama, jalankan
+
+`-run` memilih test berdasarkan namanya:
+
+```bash
+go test -v -run TestGetSetsCacheHeader ./internal/server/
+```
+
+```text
+=== RUN   TestGetSetsCacheHeader
+--- PASS: TestGetSetsCacheHeader (0.00s)
+PASS
+ok  	toko/internal/server	0.006s
+```
+
+`--- PASS` artinya semua pemeriksaan di test itu lulus. Tidak ada PostgreSQL, Redis, atau port yang dibuka.
+
+**Kekurangannya:** test ini hanya mengecek satu request. Untuk produk kita ingin mengecek 12 request (daftar produk, satu produk, 404, 400, 401, ...). Kalau masing-masing ditulis sebagai fungsi seperti ini, akan ada 12 fungsi yang hampir sama. Yang berbeda hanya method, path, body, token, dan jawaban yang diharapkan. Bagian yang berbeda itulah yang kita jadikan **tabel**.
 
 ## Langkah 30: token untuk route tulis
 
 @@code step30/internal/server/router_test.go 65-73@@
 
-Test membuat JWT sendiri dengan secret yang sama dengan config test (`secret` adalah konstanta `"test-secret"` di awal file). Middleware `Auth` tidak bisa membedakannya dari token hasil login. `t.Fatal` menghentikan test kalau token gagal dibuat.
+- Test membuat JWT sendiri dengan secret yang sama dengan config test (`secret` adalah konstanta `"test-secret"` di awal file).
+- Middleware `Auth` tidak bisa membedakannya dari token hasil login.
+- `t.Fatal` menghentikan test kalau token gagal dibuat.
 
-## Langkah 30: table test (1/2)
+## Langkah 30: table test (1/4)
 
-Setiap baris tabel adalah satu kasus: request yang dikirim, lalu status dan body yang diharapkan.
+**Table test** adalah cara menulis test dalam bentuk tabel. Setiap baris tabel adalah satu kasus: request yang dikirim, lalu status dan body yang diharapkan. Pertama, kolom-kolom tabelnya:
 
-@@code step30/internal/server/router_test.go 75-109@@
+@@code step30/internal/server/router_test.go 75-85@@
 
-Menambah kasus baru cukup dengan menambah satu baris.
+`tests` adalah slice berisi struct tanpa nama. Field-nya adalah kolom tabel: nama kasus, method, path, body, token, status, dan body yang diharapkan.
 
-## Langkah 30: table test (2/2)
+## Langkah 30: table test (2/4)
 
-@@code step30/internal/server/router_test.go 110-130@@
+Lalu baris-barisnya. Setiap `{...}` adalah satu kasus:
 
-- `t.Run` menjalankan setiap baris sebagai sub-test dengan namanya sendiri.
-- Setiap kasus memakai router baru, jadi data selalu mulai dari Kopi dan Teh. Kasus `delete ok` tidak memengaruhi kasus lain.
-- `t.Errorf` mencatat kegagalan lalu tetap lanjut, jadi status dan body yang salah sama-sama terlihat.
+@@code step30/internal/server/router_test.go 86-109@@
 
-## Langkah 30: test untuk ErrorHandler
+- Contoh baris ketiga: kirim `GET /products/99` tanpa body dan tanpa token, harapkan status 404 dengan body `not_found`.
+- Menambah kasus baru cukup dengan menambah satu baris.
 
-File kedua, `internal/middleware/errors_test.go`, mengetes middleware `ErrorHandler` sendirian. Route kecilnya hanya memanggil `c.Error`, persis seperti handler kita:
+## Langkah 30: table test (3/4)
 
-@@code step30/internal/middleware/errors_test.go 19-47@@
+Lalu setiap baris tabel dikirim, dengan langkah 1 sampai 4 yang sama seperti test pertama:
 
-Bagian akhirnya (memeriksa `w.Code` dan `w.Body`) sama dengan test router. Test ini menjaga pemetaan error dari langkah 15, 16, dan 21: sentinel, `AppError`, dan timeout.
+@@code step30/internal/server/router_test.go 110-120@@
 
-## Langkah 30: test upload (1/2)
+| Baris | Artinya |
+| --- | --- |
+| `for _, tt := range tests` | ulangi untuk setiap baris tabel. `tt` adalah baris yang sedang dicek |
+| `t.Run(tt.name, func(t *testing.T) {` | jalankan baris itu sebagai sub-test (test kecil di dalam test) dengan namanya sendiri |
+| `r := newTestRouter(t)` | router baru untuk setiap kasus: data selalu mulai dari Kopi dan Teh, jadi kasus `delete ok` tidak memengaruhi kasus lain |
+| `httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))` | request dari kolom tabel. `strings.NewReader` mengubah teks body menjadi reader (langkah 25) |
+| `req.Header.Set(...)` | header JSON, dan header `Authorization` kalau kolom `token` diisi |
+| `w := httptest.NewRecorder()`, `r.ServeHTTP(w, req)` | sama dengan test pertama |
+
+## Langkah 30: table test (4/4)
+
+Terakhir, isi buku catatan dibandingkan dengan kolom tabel (langkah 5 dan 6):
+
+@@code step30/internal/server/router_test.go 122-130@@
+
+| Baris | Artinya |
+| --- | --- |
+| `w.Code != tt.status` | status yang didapat dibandingkan dengan kolom `status` |
+| `got := w.Body.String(); got != tt.want` | body yang didapat (`got`), sebagai teks, harus **persis** sama dengan kolom `want` |
+| `t.Errorf(...)` | catat kegagalan lalu tetap lanjut, jadi status dan body yang salah sama-sama terlihat |
+
+Contohnya baris `product not found`: `w.Code` berisi 404 dan `w.Body` berisi `{"error":{"code":"not_found","message":"product not found"}}`. Keduanya sama dengan kolom tabel, jadi kasus ini lulus.
+
+## Langkah 30: test untuk ErrorHandler (1/2)
+
+File kedua, `internal/middleware/errors_test.go`, mengetes middleware `ErrorHandler` sendirian. Tabelnya:
+
+@@code step30/internal/middleware/errors_test.go 19-40@@
+
+- Setiap baris tabel berisi satu error yang dititipkan ke `c.Error`, lalu status dan body yang diharapkan.
+- Baris kedua membungkus `ErrNotFound` dengan `fmt.Errorf("... %w", ...)`. `errors.Is` tetap mengenalinya, jadi jawabannya 404.
+
+## Langkah 30: test untuk ErrorHandler (2/2)
+
+Route kecilnya hanya memanggil `c.Error`, persis seperti handler kita:
+
+@@code step30/internal/middleware/errors_test.go 41-47@@
+
+- Bagian akhirnya (memeriksa `w.Code` dan `w.Body`) sama dengan test router.
+
+Test ini menjaga pemetaan error dari langkah 15, 16, dan 21: sentinel, `AppError`, dan timeout.
+
+## Langkah 30: test upload (1/4)
 
 Upload juga dites tanpa server. Body `multipart/form-data` dibuat dengan paket `mime/multipart`, sama seperti yang dilakukan curl `-F`:
 
 @@code step30/internal/server/router_test.go 146-165@@
 
+`multipartBody` adalah fungsi bantu yang menyusun body multipart di memori, dengan satu file di field `image`.
+
+## Langkah 30: test upload (2/4)
+
+Tabel kasus upload:
+
 @@code step30/internal/server/router_test.go 167-181@@
 
-Batas di config test sengaja kecil (1 KiB per file, lihat `newTestRouter`), jadi file "terlalu besar" cukup 2 KiB. Lima kasus ini sama dengan yang kita cek dengan curl di langkah 25.
+- Batas di config test sengaja kecil (1 KiB per file, lihat `newTestRouter`), jadi file "terlalu besar" cukup 2 KiB.
 
-## Langkah 30: test upload (2/2)
+Lima kasus ini sama dengan yang kita cek dengan curl di langkah 25.
 
-@@code step30/internal/server/router_test.go 182-215@@
+## Langkah 30: test upload (3/4)
+
+Setiap kasus mengirim request, lalu memeriksa status dan `error.code`:
+
+@@code step30/internal/server/router_test.go 182-203@@
 
 - Response dibaca dengan `json.Unmarshal` ke struct kecil, karena URL berisi nama acak yang berbeda setiap kali.
 - `t.Fatalf` langsung menghentikan kasus itu. Kalau status sudah salah, memeriksa unduhan tidak ada gunanya.
+
+## Langkah 30: test upload (4/4)
+
+@@code step30/internal/server/router_test.go 204-215@@
+
+- Kasus yang gagal (bukan 201) berhenti di `return`.
 - Kasus yang berhasil juga **mengunduh lagi** file dari URL-nya (`r.Static` dari langkah 26), lalu membandingkan isinya.
 
 ## Langkah 30: jalankan dan coba
@@ -2637,7 +3548,13 @@ PASS
 ok  	toko/internal/server	0.017s
 ```
 
-(Baris `=== RUN` per kasus dan paket tanpa test dihapus supaya muat.) 22 kasus selesai dalam hitungan milidetik, tanpa database.
+(Baris `=== RUN` per kasus dan paket tanpa test dihapus supaya muat.) Cara membacanya:
+
+- `-v` membuat `go test` mencetak setiap kasus. `./...` artinya "semua package di project".
+- `--- PASS` artinya kasus itu lulus. Nama di belakangnya adalah nama baris di tabel.
+- `ok  toko/internal/server  0.017s`: semua test di package itu lulus.
+
+22 kasus selesai dalam hitungan milidetik, tanpa database.
 
 ## Langkah 30: kalau ada yang rusak
 
@@ -2656,7 +3573,9 @@ FAIL	toko/internal/server	0.018s
 FAIL
 ```
 
-Test menyebut kasus mana yang gagal, baris berapa, dan nilai yang didapat dibanding yang diharapkan. Kebiasaan yang baik: jalankan `go test ./...` sebelum setiap commit. Penjelasan lengkap ada di [Golang Gin: Testing](#gin--testing).
+Cara membacanya: `--- FAIL` menyebut kasus mana yang gagal (`product_not_found`). `router_test.go:123` adalah baris kodenya. `status = 404, want 400` adalah nilai yang didapat dibanding yang diharapkan.
+
+Kebiasaan yang baik: jalankan `go test ./...` sebelum setiap **commit** (menyimpan perubahan ke git). Penjelasan lengkap ada di [Golang Gin: Testing](#gin--testing).
 
 **Sekarang API kita bisa** dicek otomatis dengan satu perintah, tanpa database dan tanpa curl.
 
@@ -2699,11 +3618,11 @@ package luar
 	main.go:6:2: use of internal package toko/internal/model not allowed
 ```
 
-Compiler menolaknya. Jadi isi `internal/` boleh kita ubah kapan saja tanpa takut merusak program orang lain. Yang memakainya hanya kode di module `toko` sendiri.
+**Compiler** (program yang mengubah kode Go menjadi program jadi) menolaknya: `use of internal package ... not allowed`. Jadi isi `internal/` boleh kita ubah kapan saja tanpa takut merusak program orang lain. Yang memakainya hanya kode di module `toko` sendiri.
 
 ## Penutup: arah dependency
 
-Siapa meng-import siapa, dari `go list` pada kode langkah 30 (hanya package milik project):
+**Dependency** di sini artinya "package yang dipakai". Siapa meng-import siapa, dari `go list` pada kode langkah 30 (hanya package milik project). Tanda `→` artinya "meng-import":
 
 ```text
 cmd/api      → config, di
@@ -2736,7 +3655,7 @@ package toko/cmd/api
 	imports toko/internal/service from gorm.go: import cycle not allowed
 ```
 
-Go **tidak mengizinkan import yang berputar**. Kalau repository butuh sesuatu dari service, itu tanda kodenya ada di lapisan yang salah. Pindahkan ke `model` (misalnya sentinel error), yang boleh dipakai semua lapisan.
+Baca dari atas: `service` meng-import `repository`, lalu `repository` meng-import `service` lagi. Ini disebut **import cycle** (import yang berputar). Go **tidak mengizinkan import yang berputar**. Kalau repository butuh sesuatu dari service, itu tanda kodenya ada di lapisan yang salah. Pindahkan ke `model` (misalnya sentinel error), yang boleh dipakai semua lapisan.
 
 ## Penutup: apa ditaruh di mana
 
@@ -2840,7 +3759,9 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/categories
 | `POST` `{"name":"A"}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"min=2"},"message":"input is not valid"}}` |
 | `POST` `{"name":"Minuman"}` lagi | 409 | `{"error":{"code":"category_exists","message":"category already exists"}}` |
 
-Yang membuktikan strukturnya bekerja: tanpa mengubah satu baris pun di middleware, fitur baru langsung mendapat login (401), validasi (400), bentuk error yang sama (409), log dengan `request_id`, rate limit, dan timeout. Daftar diurutkan menurut nama, dan spasi di `"  Makanan  "` dibuang oleh service.
+Yang membuktikan strukturnya bekerja: tanpa mengubah satu baris pun di middleware, fitur baru langsung mendapat login (401), validasi (400), bentuk error yang sama (409), log dengan `request_id`, rate limit, dan timeout.
+
+Perhatikan juga: daftar diurutkan menurut nama, dan spasi di `"  Makanan  "` dibuang oleh service.
 
 ## Penutup: dari langkah 1 ke langkah 30
 
@@ -2865,11 +3786,11 @@ Yang membuktikan strukturnya bekerja: tanpa mengubah satu baris pun di middlewar
 
 Yang belum dibahas di slide ini, dan di mana mempelajarinya:
 
-- **Test lebih lanjut** (service, repository dengan database test sungguhan, mock): [Golang Gin: Testing](#gin--testing).
+- **Test lebih lanjut** (service, repository dengan database test sungguhan, **mock** yaitu komponen tiruan untuk test): [Golang Gin: Testing](#gin--testing).
 - **Refresh token dan logout** untuk JWT: [Konsep JWT](#jwt--pengantar).
 - **Migration** sungguhan sebagai pengganti `AutoMigrate`, serta query GORM yang lebih lengkap: [Golang GORM](#gorm--ringkasan).
 - Pengaturan lain dengan Viper: [Golang Viper](#viper--pengantar).
 - **Upload, unduhan, dan file statis** lebih lengkap (nama asli di header unduhan, `embed.FS`): [Golang Gin: Upload, File & Static](#gin--file-static).
-- **Health check** (`/healthz` dan `/readyz`), dibutuhkan saat API dijalankan oleh load balancer, Docker, atau Kubernetes: [Golang Gin: Server](#gin--server).
+- **Health check** (`/healthz` dan `/readyz`, alamat untuk mengecek "apakah server sehat?"), dibutuhkan saat API dijalankan oleh load balancer, Docker, atau Kubernetes: [Golang Gin: Server](#gin--server).
 
 Ingin melihat versi yang lebih lengkap? Buka [Contoh Project: Project API Toko (Gin)](#gin-project--readme-md). Strukturnya mirip dengan hasil akhir slide ini.
