@@ -1,6 +1,6 @@
 Di Gin ada dua "context" yang mudah tertukar: `*gin.Context` (variabel `c`) dan `context.Context` milik request (`c.Request.Context()`). Keduanya punya tugas berbeda. Bab ini menjelaskan kapan memakai yang mana, bagaimana membatalkan kerja saat client pergi, bagaimana memberi batas waktu per request, dan bagaimana memakai goroutine tanpa data yang tertukar.
 
-Semua hasil diukur dengan Gin v1.12.0. Tabel dan output berasal dari `httptest`, kecuali satu percobaan dengan server sungguhan yang ditandai.
+Semua hasil diukur dengan Gin v1.12.0. Tabel dan output berasal dari `httptest`, kecuali percobaan dengan server atau database sungguhan yang ditandai.
 
 ## `c` dan `c.Request.Context()`
 
@@ -53,6 +53,41 @@ Artinya `db.QueryContext(c, ...)` dengan `c` langsung **tidak akan pernah dibata
 ## Batas waktu per request
 
 **Kegunaan:** mencegah satu query lambat menahan goroutine dan koneksi database tanpa batas. Lebih baik membalas `504` setelah 3 detik daripada membuat client menunggu semenit.
+
+### Cara kerjanya: stopwatch yang dioper
+
+Begitu request masuk, middleware memberinya **stopwatch** yang menghitung mundur, misalnya 2 detik. Di Go, stopwatch ini adalah `context.Context` yang punya batas waktu. Stopwatch itu **dioper dari tangan ke tangan** sampai ke bagian yang menunggu:
+
+```text
+middleware Timeout  →  handler  →  service  →  repository  →  database (GORM)
+  (mulai stopwatch)     (oper)      (oper)       (oper)        (menunggu sambil melihat stopwatch)
+```
+
+Bagian yang paling lama menunggu biasanya database. Selama menunggu, GORM terus melihat stopwatch. Begitu waktunya habis, GORM **berhenti menunggu** dan mengembalikan error yang membungkus `context.DeadlineExceeded` ("waktunya habis").
+
+"Per request" artinya setiap request punya stopwatch sendiri. Request A yang lambat tidak mengganggu stopwatch request B.
+
+| Baris di middleware | Artinya |
+| --- | --- |
+| `ctx, cancel := context.WithTimeout(c.Request.Context(), d)` | buat stopwatch baru yang habis setelah `d`. Hasilnya dua: `ctx` (stopwatch-nya) dan `cancel` (tombol untuk mematikannya) |
+| `defer cancel()` | saat request selesai, matikan stopwatch. Kalau lupa, timer tetap hidup sampai waktunya habis dan membuang memori |
+| `c.Request = c.Request.WithContext(ctx)` | tempelkan stopwatch ke request. Mulai sekarang `c.Request.Context()` mengembalikan stopwatch ini |
+| `c.Next()` | lanjut ke handler, yang berjalan sambil membawa stopwatch |
+
+Contoh kejadian dengan batas 2 detik dan query yang butuh 5 detik:
+
+| Waktu | Yang terjadi |
+| --- | --- |
+| 0 detik | request `GET /products` masuk, middleware membuat stopwatch 2 detik |
+| 0 detik | handler → service → repository, stopwatch terus dioper |
+| 0 detik | GORM mengirim query, lalu menunggu jawaban sambil melihat stopwatch |
+| 2 detik | stopwatch habis, GORM berhenti menunggu dan mengembalikan error `DeadlineExceeded` |
+| 2 detik | error naik ke handler, lalu dijawab **504 Gateway Timeout** |
+| 2 detik | request selesai, `defer cancel()` mematikan stopwatch |
+
+User mendapat jawaban di detik ke-2, bukan di detik ke-5 atau tidak sama sekali.
+
+### Contoh lengkap
 
 Cara yang benar adalah memasang deadline pada context request, lalu **kode yang lambat yang memeriksanya**:
 
@@ -133,6 +168,85 @@ Jadi middleware timeout tidak bisa "membunuh" handler. Ia hanya menandai context
 **Kenapa tidak membungkus handler dengan goroutine dan `select`?** Cara umum yang ditemukan di internet menjalankan handler di goroutine lain, lalu menjawab `504` dari goroutine utama saat waktu habis. Itu berbahaya di Gin: `*gin.Context` dipakai dari dua goroutine sekaligus, handler tetap jalan dan menulis ke response yang sudah selesai, dan `Context` dikembalikan ke pool saat goroutine lain masih memakainya. Pola di atas (deadline di context, kode lambat yang menghormatinya) tidak punya masalah itu.
 
 Kalau hanya sebagian route yang butuh batas waktu berbeda (misalnya upload lebih lama), pasang `Timeout(...)` di grup atau route itu, bukan global.
+
+### Menangani error timeout di project berlapis
+
+Contoh di atas menjawab `504` langsung di handler. Di project yang memakai lapisan handler, service, dan repository (seperti langkah 21 di slide "Dari Nol sampai API Proper"), error **naik ke atas** sampai ke satu tempat yang menjawab:
+
+```text
+GORM (stopwatch habis → error)
+   ↓ return err
+repository   → langsung return err
+   ↓
+service      → langsung return err
+   ↓
+handler      → c.Error(err); return
+   ↓
+ErrorHandler → errors.Is(err, context.DeadlineExceeded) → 504
+```
+
+**1. Repository dan service hanya mengoper.** `WithContext(ctx)` membuat GORM ikut melihat stopwatch. Saat waktunya habis, `err` sudah berisi error timeout, jadi tidak perlu dicek di sini:
+
+```go
+func (r *gormRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
+	out := []model.Product{}
+	err := r.db.WithContext(ctx).
+		Where("name ILIKE ?", "%"+q+"%").
+		Order("id").
+		Limit(limit).
+		Find(&out).Error
+	return out, err
+}
+```
+
+**2. Handler mencatat, lalu `return`.** Handler tidak menulis `504` sendiri. Dengan begitu semua error punya bentuk yang sama dan tidak ada handler yang lupa:
+
+```go
+out, err := h.svc.List(c.Request.Context(), q)
+if err != nil {
+	c.Error(err) // ErrorHandler yang menjawab
+	return
+}
+c.JSON(http.StatusOK, out)
+```
+
+**3. ErrorHandler memilih jawabannya.** Satu cabang di `switch` middleware error (lihat [Error Handling](#gin--error-handling)) mengenali timeout:
+
+```go
+case errors.Is(last.Err, model.ErrNotFound):
+	writeError(c, http.StatusNotFound, "not_found", "product not found")
+case errors.Is(last.Err, context.DeadlineExceeded): // batas waktu habis
+	writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
+default:
+	log.Error("request failed", "error", last.Err) // detail hanya ke log
+	writeError(c, http.StatusInternalServerError, "internal", "something went wrong")
+```
+
+**Kenapa `errors.Is`, bukan `==`?** GORM tidak mengembalikan `context.DeadlineExceeded` apa adanya, tetapi membungkusnya dengan keterangan lain.
+
+| Cara cek | Hasil untuk error yang dibungkus |
+| --- | --- |
+| `err == context.DeadlineExceeded` | `false`, hanya melihat bungkus luarnya |
+| `errors.Is(err, context.DeadlineExceeded)` | `true`, membuka bungkusnya satu per satu sampai ketemu |
+
+Hasil dengan PostgreSQL sungguhan (batas waktu 2 detik, tabel `products` dikunci dari `psql`):
+
+| Kejadian | Status | Waktu | Body |
+| --- | --- | --- | --- |
+| `GET /products` saat tabel dikunci | 504 | 2,00 detik | `{"error":{"code":"timeout","message":"server took too long to respond"}}` |
+| `GET /products` setelah kunci dilepas | 200 | 4,7 ms | daftar produk |
+
+Tanpa middleware Timeout, request yang sama tidak mendapat jawaban apa pun: curl menyerah setelah 6 detik dengan status `000`.
+
+Cara mengetesnya tanpa database: buat error yang dibungkus dengan `%w`, sama seperti yang dilakukan GORM, lalu pastikan jawabannya `504`. Satu baris di tabel test `ErrorHandler`:
+
+```go
+{"timeout",
+	fmt.Errorf("query: %w", context.DeadlineExceeded), 504,
+	`{"error":{"code":"timeout","message":"server took too long to respond"}}`},
+```
+
+Hasilnya `--- PASS: TestErrorHandler/timeout`.
 
 ## Meneruskan nilai lewat context
 
