@@ -4,10 +4,11 @@ Every step follows the same pattern:
 
 1. **Problem:** what the previous version is missing.
 2. **Change:** the new code, or a `diff` (`+` lines are added, `-` lines are removed).
-3. **Run and try it:** curl commands and their real responses.
-4. **Now our API can ...:** a one-sentence summary.
+3. **Run and try it:** the commands to check it, their real output, and which part of that output proves the code works.
+4. **But something is still missing:** we try what isn't handled yet, look at the output, then decide what the next step adds.
+5. **Now our API can ...:** a one-sentence summary.
 
-All the code in these slides was run, and every response is a real result. The full code of each step is in `examples/gin-dari-nol/step01` to `step25` in this docs repo.
+All the code in these slides was run, and every response is a real result. The full code of each step is in `examples/gin-dari-nol/step01` to `step30` in this docs repo.
 
 Move between slides with the arrow buttons, or the ← → keys on your keyboard.
 
@@ -36,12 +37,17 @@ Move between slides with the arrow buttons, or the ← → keys on your keyboard
 | 19 | User, register, login + bcrypt | accounts with safely stored passwords |
 | 20 | JWT token + auth middleware | only logged-in users may write data |
 | 21 | Per-request timeout | a slow query doesn't hold the client forever |
-| 22 | Wiring by hand (providers) | a short `main.go`, every component has its own constructor |
-| 23 | Google Wire | the wiring code is generated |
-| 24 | `http.Server` + graceful shutdown | a server that is safe in production |
-| 25 | Testing with `httptest` | the API's behaviour is checked automatically, without a database |
+| 22 | Uploading one file | products can have photos |
+| 23 | Uploading many files | several photos in one request |
+| 24 | Simple upload checks | clearly wrong files are rejected, names don't clash |
+| 25 | A complete upload | body limit, real content check, login required, all or nothing |
+| 26 | `r.Static` | uploaded images can be opened through a URL |
+| 27 | Wiring by hand (providers) | a short `main.go`, every component has its own constructor |
+| 28 | Google Wire | the wiring code is generated |
+| 29 | `http.Server` + graceful shutdown | a server that is safe in production |
+| 30 | Testing with `httptest` | the API's behaviour is checked automatically, without a database |
 
-What you need: Go 1.26 or later and curl. PostgreSQL and Redis come in at steps 9 and 11. Steps 1 to 11 build the API, steps 12 to 25 make it ready for real use.
+What you need: Go 1.26 or later and curl. PostgreSQL and Redis come in at steps 9 and 11. Steps 1 to 11 build the API, steps 12 to 30 make it ready for real use.
 
 ## Step 1: the simplest API
 
@@ -60,17 +66,56 @@ go mod init toko
 
 ## Step 1: run and try it
 
+Start the server in one terminal, then send requests from another. `-i` makes curl print the response status and headers too:
+
 ```bash
 go run .
 curl -i localhost:8080/ping
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /ping` | 200 | `{"message":"pong"}` |
-| `POST /ping` | 405 | `Method Not Allowed` |
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+Date: Thu, 24 Dec 2026 03:57:42 GMT
+Content-Length: 19
 
-For one endpoint, this is enough. But we have to write the `Content-Type` header ourselves, call `json.NewEncoder` ourselves, and later read path parameters, validate, and add middleware ourselves too. The more endpoints, the more repeated code.
+{"message":"pong"}
+```
+
+How to read this output:
+
+| Part | Meaning |
+| --- | --- |
+| `200 OK` | the route was found and the handler ran without an error |
+| `Content-Type: application/json` | the client knows the body is JSON. We wrote this header ourselves |
+| `{"message":"pong"}` | the body from `json.NewEncoder(w).Encode(...)` |
+
+`curl -i -X POST localhost:8080/ping` answers `405 Method Not Allowed`, because the route is only for `GET`.
+
+## Step 1: but something is still missing
+
+Look at the server terminal after those two requests:
+
+```text
+2026/12/24 10:57:41 listening on :8080
+```
+
+There is only the one line from our `log.Println`. **Requests are not logged at all.** If a client gets an error, we will never know.
+
+The second gap: we write everything ourselves, so it is easy to forget something. As an experiment, we temporarily removed the `w.Header().Set(...)` line, then ran `curl -i` again:
+
+```text
+HTTP/1.1 200 OK
+Date: Thu, 24 Dec 2026 03:57:49 GMT
+Content-Length: 19
+Content-Type: text/plain; charset=utf-8
+
+{"message":"pong"}
+```
+
+The body is still JSON, but Go guesses `text/plain`. A client that reads the header will think it is plain text. Later, path parameters, validation, and middleware would all have to be written by hand too.
+
+In step 2 we use **Gin**: JSON takes one line, `c.JSON(...)`, the header is filled in for us, and every request is logged.
 
 **Now our API can** answer `GET /ping` with JSON.
 
@@ -109,6 +154,30 @@ In the terminal, the Logger from `gin.Default()` logs every request:
 [GIN] 2026/12/21 - 09:05:19 | 200 |  167.6µs |             ::1 | GET      "/ping"
 [GIN] 2026/12/21 - 09:05:19 | 404 |    483ns |             ::1 | POST     "/ping"
 ```
+
+Two things prove the move to Gin worked:
+
+- The body `{"message":"pong"}` is the same as in step 1, and `curl -i` shows `Content-Type: application/json; charset=utf-8`. We didn't write that header: `c.JSON` filled it in.
+- Every request shows up in the terminal, with its status, duration, and path. In step 1 this terminal stayed empty.
+
+## Step 2: but something is still missing
+
+This API only has `/ping`. Ask for product data:
+
+```bash
+curl -i localhost:8080/products
+```
+
+```text
+HTTP/1.1 404 Not Found
+Content-Type: text/plain
+Date: Thu, 24 Dec 2026 03:57:55 GMT
+Content-Length: 18
+
+404 page not found
+```
+
+The Gin log records it as `| 404 | ... | GET "/products"`. A shop needs a list of products that can be read, added, changed, and deleted. That is what we build in step 3.
 
 **Now our API can** do the same with shorter code, plus logging and protection from panics.
 
@@ -166,7 +235,31 @@ curl -i -X POST localhost:8080/products \
   -d '{"name":"Susu","price":18000}'
 ```
 
-**Now our API can** do product CRUD. But look at the last row: a product with no name and a price of −5 is still accepted. Step 5 fixes that. There is another, more hidden problem, covered on the next slide.
+What proves the CRUD works: POST answers 201 with a new id (`3`), PUT changes that same product, then the first `DELETE /products/2` answers 204 and the second one 404, because the product really is gone.
+
+## Step 3: but something is still missing
+
+First, look at the last row of that table: `{"name":"","price":-5}` is stored with **201**.
+
+Second, restart the server. Add Susu, stop the server with Ctrl+C, start it again, then read again:
+
+| When | Request | Response |
+| --- | --- | --- |
+| before the restart | `POST /products` `{"name":"Susu","price":18000}` | `{"id":3,"name":"Susu","price":18000}` |
+| before the restart | `GET /products` | `[{"id":1,...Kopi...},{"id":2,...Teh...},{"id":3,"name":"Susu","price":18000}]` |
+| after the restart | `GET /products` | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
+
+Susu is gone. The slice only lives in the program's memory, so it disappears when the program stops.
+
+Third, and most dangerous: when many requests arrive at once, the data can break **without any error**. We prove it on the next slide.
+
+| Gap | Fixed in |
+| --- | --- |
+| data breaks under many requests at once | step 4 |
+| wrong input is accepted | step 5 |
+| data is lost on restart | step 9 |
+
+**Now our API can** do product CRUD, but its data is not safe yet.
 
 ## Step 4: the data race problem
 
@@ -202,6 +295,41 @@ In step 3, **8 products vanished** without a single error. Two requests read the
 - `RLock`/`RUnlock` for handlers that only read (`list`, `get`).
 - `Lock`/`Unlock` for handlers that change data (`create`, `update`, `delete`).
 - `defer` makes sure the lock is released even if the function stops halfway (for example a `return` after a 404).
+
+## Step 4: run and try it
+
+Repeat exactly the same experiment (`go run -race .` then 50 POSTs at once) with the step 4 code:
+
+```text
+52
+```
+
+The server log has not a single `WARNING: DATA RACE`. These two things are the proof:
+
+- `52` = 2 starting products + 50 POSTs. Nothing was lost.
+- The race detector watches every memory access. No warning means no two goroutines touched `products` at the same time without the lock.
+
+## Step 4: but something is still missing
+
+The data is safe from races now, but its content can still be junk. Still with the step 4 code:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' -d '{"name":"","price":-5}'
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+`-w ' [%{http_code}]\n'` makes curl print the status after the body.
+
+```text
+{"id":3,"name":"","price":-5} [201]
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000},{"id":3,"name":"","price":-5}] [200]
+```
+
+- A product with no name and a price of −5 is accepted, then shows up in the product list for everyone.
+- Errors are only text too: `{"error":"product not found"}`, `{"error":"invalid JSON body"}`. The client has no code a program can check, and doesn't know which field is wrong.
+
+In step 5 we add **input validation** and one error shape for every response.
 
 **Now our API can** serve many requests at once without losing data.
 
@@ -252,11 +380,36 @@ The `create` and `update` handlers now read a `ProductInput`, then build the `Pr
 
 Note that `price: 0` fails the `required` rule, not `gt=0`. For numbers, `required` rejects zero. The full list of rules is in [Golang Gin Validation](#gin-validation--pengantar).
 
+Compare with step 4: the input `{"name":"","price":-5}` that used to get 201 now gets **400**, and `fields` says which field is wrong and which rule failed. Correct input still gets 201.
+
+## Step 5: but something is still missing
+
+Every response is right now. The gap is in the **code**. Look for the lines that touch the `products` slice directly:
+
+```bash
+grep -nE 'range products|products\[i\]|append\(products' main.go
+```
+
+```text
+83:	for _, p := range products {
+103:	for i, p := range products {
+119:	c.JSON(http.StatusOK, products[i])
+132:	products = append(products, p)
+148:	products[i].Name = strings.TrimSpace(in.Name)
+149:	products[i].Price = in.Price
+150:	c.JSON(http.StatusOK, products[i])
+160:	products = append(products[:i], products[i+1:]...)
+```
+
+Eight lines, spread over **six functions** (`listProducts`, `findIndex`, `getProduct`, `createProduct`, `updateProduct`, `deleteProduct`), plus `mu.Lock` in five places. If the data moves to PostgreSQL (step 9), all of those functions have to be rewritten. Routes, business rules, and storage are also mixed in one 162-line file.
+
+In steps 6 to 8 we split that code into layers, starting with data storage.
+
 **Now our API can** reject wrong input and always answer errors in the same shape.
 
 ## Step 6: splitting main.go, starting with the data
 
-**Problem:** `main.go` is now 162 lines and mixes everything: routes, business rules, and data storage. If the data later moves to PostgreSQL, almost every function has to be rewritten.
+**Problem:** `main.go` is now 162 lines and mixes everything: routes, business rules, and data storage. As the `grep` just showed, if the data moves to PostgreSQL, almost every function has to be rewritten.
 
 We are going to split it into **three layers**, each with one job:
 
@@ -363,7 +516,24 @@ go run .
 | `DELETE /products/2` | 204 | (empty) |
 | `DELETE /products/2` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 
-The responses are exactly the same as in step 5. That is the point: we tidy the structure **without changing the behaviour**.
+The responses are exactly the same as in step 5. That is the point: we tidy the structure **without changing the behaviour**. The second `DELETE /products/2` answers 404, so the repository really deletes the product.
+
+## Step 6: but something is still missing
+
+Storage has moved. Now look for the business rule "tidy the name":
+
+```bash
+grep -n 'TrimSpace' main.go
+```
+
+```text
+107:	p := model.Product{Name: strings.TrimSpace(in.Name), Price: in.Price}
+125:	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
+```
+
+The same rule is written **twice**, inside the HTTP handlers `createProduct` (lines 101-113) and `updateProduct` (lines 115-131). If the rule changes, we must remember to change both. The rule also can't be used without Gin.
+
+In step 7 the business rules move to a **service** layer.
 
 **Now our API can** store data through a repository, so the storage can be swapped without touching the handlers.
 
@@ -375,7 +545,7 @@ The business rules move to a new layer, `internal/service/product.go`:
 
 @@code step07/internal/service/product.go 1-26@@
 
-The service gets the repository through the `NewProductService` parameter instead of creating it. This pattern is called **dependency injection**. We keep using it, all the way to wiring the whole app in steps 22 and 23.
+The service gets the repository through the `NewProductService` parameter instead of creating it. This pattern is called **dependency injection**. We keep using it, all the way to wiring the whole app in steps 27 and 28.
 
 ## Step 7: service (2/2)
 
@@ -403,7 +573,24 @@ go run .
 | `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 | `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}}` |
 
-The spaces in the name `"  Susu  "` are still removed, now by the service.
+The spaces in the name `"  Susu  "` are still removed (`"Susu"` in the response), now by the service. `grep -n 'TrimSpace' main.go` finds nothing any more.
+
+## Step 7: but something is still missing
+
+```bash
+grep -n 'var svc' main.go
+wc -l main.go
+```
+
+```text
+18:var svc = service.NewProductService(repository.NewMemory())
+144 main.go
+```
+
+- `svc` is a **global variable**, created when the program starts and always using the in-memory repository. Five handlers use it directly (`svc.List`, `svc.Get`, ...). To test the handlers with other data, or to use PostgreSQL later, that line has to change.
+- `main.go` is still 144 lines: routes, five handlers, and the error helpers are all in one file.
+
+In step 8 the handlers move to their own package, and the service is passed in as a parameter instead of a global variable.
 
 **Now our API can** keep its business rules in one place that knows nothing about HTTP.
 
@@ -460,13 +647,35 @@ go run ./cmd/api
 | `POST /products` `{"name":"","price":-5}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}` |
 | `POST /products` `{"name":"  Susu  ","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
 
-Still exactly the same as step 5. The last three steps only moved code.
+Still exactly the same as step 5. The last three steps only moved code. Note the command is now `go run ./cmd/api`, because `main.go` moved folders.
+
+## Step 8: but something is still missing
+
+The structure is tidy, but the data is still in memory. The restart experiment from step 3, repeated with the step 8 code:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' -d '{"name":"Susu","price":18000}'
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+# Ctrl+C in the server terminal, then go run ./cmd/api again
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+```
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+{"id":3,"name":"Susu","price":18000} [200]
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+Product 3 exists before the restart, then 404 after it. The data can't be shared either: if we run two servers, each has its own slice.
+
+In step 9 we add **PostgreSQL**. Thanks to the `ProductRepository` interface, it only takes one new repository file.
 
 **Now our API can** be wired in one place, with every layer in its own package.
 
 ## Step 9: PostgreSQL + GORM
 
-**Problem:** in-memory data is lost every time the server restarts, and it can't be shared by more than one server.
+**Problem:** as the experiment at the end of step 8 showed, in-memory data is lost every time the server restarts, and it can't be shared by more than one server.
 
 Prepare a `toko` database with a `toko` user (run this as a PostgreSQL superuser, for example `postgres`):
 
@@ -550,6 +759,36 @@ The table `AutoMigrate` created, seen with `\d products` in psql:
 | `name` | `character varying(100)` | not null | |
 | `price` | `bigint` | not null | |
 
+The proof that the data really lives in PostgreSQL, not in memory: the table starts empty (no built-in Kopi and Teh), and after the restart Kopi and Teh **are still there**. In step 8, the same product was lost.
+
+## Step 9: but something is still missing
+
+The server settings are still written in the code:
+
+```bash
+grep -n 'postgres://\|Run(' cmd/api/main.go
+```
+
+```text
+21:		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+38:	r.Run(":8080")
+```
+
+The port can't be changed without editing the code. An experiment: one step 9 server is already running, then we start a second server with `PORT=9090`:
+
+```bash
+PORT=9090 go run ./cmd/api
+```
+
+```text
+[GIN-debug] Listening and serving HTTP on :8080
+[GIN-debug] [ERROR] listen tcp :8080: bind: address already in use
+```
+
+`PORT` is ignored. The server still tries `:8080`, fails, and exits. The database address can be changed through `DATABASE_URL`, but that is an `os.Getenv` we wrote by hand. Every new setting (Redis, the cache TTL, and so on) would need code like that again.
+
+In step 10 every setting moves to `config.yaml`, and each value can be overridden by an env var.
+
 **Now our API can** store data permanently in PostgreSQL.
 
 ## Step 10: configuration with Viper
@@ -598,6 +837,27 @@ APP_SERVER_ADDR=:9090 go run ./cmd/api  # port overridden by env, file unchanged
 | Run from a folder with no `config.yaml` | stops with `config: read config: open config.yaml: no such file or directory` |
 
 The error in the last row is on purpose. It is better for the server to refuse to start with a clear message than to run with wrong settings.
+
+## Step 10: but something is still missing
+
+Every `GET /products/1` reads the table in PostgreSQL, even though the data is the same. Let's count it with PostgreSQL's built-in statistics. Run this query in psql, send 100 requests, wait about 10 seconds (PostgreSQL doesn't update the number right away), then run the same query again:
+
+```sql
+SELECT seq_scan + coalesce(idx_scan, 0) AS total_reads FROM pg_stat_user_tables WHERE relname = 'products';
+```
+
+```bash
+for i in $(seq 100); do curl -s -o /dev/null localhost:8080/products/1; done
+```
+
+| When | `total_reads` |
+| --- | --- |
+| before | 261 |
+| after 100 GETs | 361 |
+
+It went up by exactly **100**: one database read for every request. Products rarely change, but thousands of clients a second may read them, and every read loads the database.
+
+In step 11 we keep products in **Redis**, so later requests don't need the database.
 
 **Now our API can** be configured through a file or env vars without changing the code.
 
@@ -680,6 +940,53 @@ Then we stopped Redis. `GET /products/2` still answers **200** with `X-Cache: MI
 cache get product:2: dial tcp 127.0.0.1:16390: connect: connection refused
 ```
 
+How to read the results:
+
+- `MISS` then `HIT` for the same request: the first request fills Redis, the second is answered from Redis.
+- After the PUT, `MISS` again with the new data: the old key was deleted, so there is no stale data.
+- Redis down but the status is still 200: the cache only speeds things up, it isn't required.
+
+## Step 11: a lighter load on the database
+
+The read-count experiment from step 10, repeated with the step 11 code (Redis emptied first with `redis-cli flushall`):
+
+| Code | `total_reads` before | after 100 GETs | Increase |
+| --- | --- | --- | --- |
+| step 10 | 261 | 361 | 100 |
+| step 11 | 362 | 363 | 1 |
+
+Only the first request (`MISS`) reads the database. The other 99 are answered by Redis.
+
+## Step 11: but something is still missing
+
+The cache is cleared when a product is changed **through the API**. What if the data is changed directly in the database, for example by an admin in psql?
+
+```sql
+UPDATE products SET price = 30000 WHERE id = 1;
+```
+
+| When | `X-Cache` | Response |
+| --- | --- | --- |
+| before the UPDATE | `HIT` | `{"id":1,"name":"Kopi","price":20000}` |
+| right after the UPDATE | `HIT` | `{"id":1,"name":"Kopi","price":20000}`, the old price |
+| 60 seconds later | `MISS` | `{"id":1,"name":"Kopi","price":30000}` |
+
+Cached data can be **stale** for up to the TTL. That is the price we accept for speed, and the TTL caps it at 60 seconds. The rule: change data through the API. If the data must always be exact, lower the TTL.
+
+## Step 11: a log we can't control
+
+The gap we will fix is in the log. This is the Gin log for the three GETs above (`MISS`, `HIT`, `HIT`):
+
+```text
+[GIN] 2026/12/24 - 11:05:53 | 200 |   4.66ms |             ::1 | GET      "/products/1"
+[GIN] 2026/12/24 - 11:05:53 | 200 | 453.33µs |             ::1 | GET      "/products/1"
+[GIN] 2026/12/24 - 11:05:53 | 200 | 351.304µs |             ::1 | GET      "/products/1"
+```
+
+This log comes from the `Logger` middleware that `gin.Default()` attaches. Its shape is fixed: we can't add information (for example a request ID) or change the format, because we don't know yet how middleware works.
+
+In step 12 we write our own logger middleware.
+
 **Now our API can** serve product GETs from Redis, and keep working even when Redis is down.
 
 ## Step 12: our first middleware
@@ -739,6 +1046,26 @@ The log in the server terminal, one line per request:
 
 The full explanation is in [Golang Gin: Middleware](#gin--middleware).
 
+## Step 12: but something is still missing
+
+Two different clients, Budi and Ani, both ask for a product that doesn't exist (`-A` changes the app name curl sends):
+
+```bash
+curl -s -A budi localhost:8080/products/99
+curl -s -A ani localhost:8080/products/99
+```
+
+The server log (GORM's log lines hidden):
+
+```text
+2026/12/24 11:07:10 GET /products/99 -> 404 (1.913372ms)
+2026/12/24 11:07:10 GET /products/99 -> 404 (868.5µs)
+```
+
+If Ani reports "I just got a 404", which line is hers? **There is no way to tell.** Free-text log lines like these are also hard to search and to process with a program.
+
+In step 13 every request gets an **ID** that is also sent to the client, and the log is written with `slog`.
+
 **Now our API can** run our own code before and after every handler.
 
 ## Step 13: request ID
@@ -785,6 +1112,8 @@ time=2026-12-23T17:22:56.503+07:00 level=WARN msg=request method=GET path=/nope 
 ```
 
 A client reporting a problem just gives the ID from its header, for example `abc-123`, and we search the log for `request_id=abc-123`. The route `/nope` doesn't exist, so `route=""`.
+
+But something is still missing: not every answer is JSON. Panics, routes that don't exist, and wrong methods are still answered with plain text or an empty body. We prove it at the start of step 14.
 
 **Now our API can** trace every request in the log with an ID the client knows too.
 
@@ -840,6 +1169,8 @@ time=2026-12-23T17:23:53.833+07:00 level=WARN msg=request method=PATCH path=/pro
 ```
 
 The request that panicked is still logged with status 500, because `Logger` is attached outside Recovery. The full explanation is in [Golang Gin: Error Handling](#gin--error-handling).
+
+But something is still missing: when a 500 happens, our log doesn't keep its **cause**. The experiment is at the start of step 15.
 
 **Now our API can** answer with JSON in every case, including panics and wrong addresses.
 
@@ -919,6 +1250,24 @@ level=ERROR msg=request method=GET path=/products route=/products status=500 lat
 ```
 
 (The `time=...` prefix is removed so the lines fit.) The database message never reaches the client.
+
+## Step 15: but something is still missing
+
+Look for every place that still writes error JSON:
+
+```bash
+grep -n '"error": gin.H' internal/handler/*.go internal/middleware/*.go
+```
+
+```text
+internal/handler/response.go:16:	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+internal/handler/response.go:34:	c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+internal/middleware/errors.go:39:	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+```
+
+Still **three places**. `fail` and `failBind` in the handler package still answer wrong input, a non-numeric id, unknown routes, and wrong methods themselves. If the error JSON shape has to change (for example to add `request_id`), all three must change.
+
+In step 16 every error goes through `c.Error`, and only `ErrorHandler` writes error JSON.
 
 **Now our API can** log the cause of every 500, and handlers don't need to know how to answer errors.
 
@@ -1005,6 +1354,8 @@ Errors from `ShouldBind...` are marked with `SetType(gin.ErrorTypeBind)`, so `Er
 
 For the client nothing changes. For us, changing the shape of error responses now takes **one file**. The full explanation is in [Golang Gin: Error Handling](#gin--error-handling).
 
+But something is still missing: this API can't be called yet from a frontend on another website. The browser blocks it, as we try at the start of step 17.
+
 **Now our API can** answer every kind of error from one place, and a handler just writes `c.Error(err)` and then `return`.
 
 ## Step 17: CORS
@@ -1070,6 +1421,26 @@ CORS is attached **globally** with `r.Use`. A preflight has no route of its own,
 
 CORS only applies in the browser. curl and other apps don't send `Origin`, so they are not affected. That is why **CORS is not API security**. The security is login (steps 19 and 20) and the rate limit (step 18). The full explanation is in [Golang Gin: Middleware](#gin--middleware).
 
+## Step 17: but something is still missing
+
+CORS doesn't limit **how many** requests come in. Send 200 requests as fast as possible from one terminal:
+
+```bash
+for i in $(seq 200); do
+  curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/products/1
+done | sort | uniq -c
+```
+
+`sort | uniq -c` counts how many times each status appears:
+
+```text
+    200 200
+```
+
+All 200 requests are served, in 0.9 seconds. A bot can keep doing this, and every request also loads Redis and the database.
+
+In step 18 we limit the number of requests per IP per minute.
+
 **Now our API can** be called from a frontend at another address, only from the websites we allow.
 
 ## Step 18: rate limit
@@ -1114,6 +1485,17 @@ APP_RATE_PER_MINUTE=3 go run ./cmd/api
 The 4th response: `{"error":{"code":"rate_limited","message":"too many requests"}}`.
 
 A fifth request with a fake `X-Forwarded-For: 1.2.3.4` header still gets **429**, because the IP can't be faked. The meaning of the `Retry-After` header is covered in [Golang Gin: Headers](#gin--header), and how limits work in [Rate Limit Concepts](#rate-limit--pengantar).
+
+The 200-request loop from the end of step 17, repeated with the default limit (60 per minute):
+
+```text
+     60 200
+    140 429
+```
+
+The first 60 requests are served, the other 140 are turned away before they reach a handler.
+
+But something is still missing: anyone, without logging in, may change and delete products. The experiment is at the start of step 19.
 
 **Now our API can** turn away clients that send too many requests, with the same rule on every server.
 
@@ -1205,6 +1587,26 @@ The handler only does `c.Error(err)` and then `return`. **`ErrorHandler` doesn't
 
 The register and login responses never contain `password_hash`. Login can already check the password, but it **doesn't give back anything yet** that can be used in the next request. That is step 20's job. A fuller example project with bcrypt is in [Example Project: Shop API Project (Gin)](#gin-project--readme-md).
 
+## Step 19: but something is still missing
+
+Log in, then try to delete a product **without** anything from that login:
+
+```bash
+curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"budi@example.com","password":"rahasia123"}'
+curl -i -X DELETE localhost:8080/products/7
+```
+
+```text
+{"message":"login ok","user":{"id":1,"email":"budi@example.com"}}
+HTTP/1.1 204 No Content
+```
+
+- The login response holds nothing that could be sent again in the next request.
+- `DELETE` without logging in still gets **204**. Login and the product routes aren't connected at all yet.
+
+In step 20 login hands out a **token**, and the write routes require it.
+
 **Now our API can** register users and check passwords safely.
 
 ## Step 20: JWT token
@@ -1275,6 +1677,8 @@ The middle part of the token (between the dots) is just base64, not a secret. It
 
 Refresh tokens, logout, and how to store the token on the client are covered in [JWT Concepts](#jwt--pengantar) and [JWT Middleware](#jwt--middleware).
 
+But something is still missing: the server waits for the database for as long as it takes. If one query is very slow, the client waits with no limit too. The experiment is at the start of step 21.
+
 **Now our API can** allow data changes only for users who have logged in.
 
 ## Step 21: a time limit per request
@@ -1339,11 +1743,506 @@ level=INFO msg=request method=GET path=/products route=/products status=200 late
 
 The request stops at exactly 2 seconds with a clear JSON answer. The full explanation is in [Golang Gin: Context, Goroutines & Timeout](#gin--context).
 
+## Step 21: but something is still missing
+
+Shop products need photos. Try sending a small PNG image, `kopi.png`:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -F image=@kopi.png localhost:8080/images
+```
+
+```text
+{"error":{"code":"route_not_found","message":"route not found"}} [404]
+```
+
+There is no route that accepts files yet. In step 22 we start with the simplest upload of one file.
+
 **Now our API can** stop waiting for work that takes too long and tell the client clearly.
 
-## Step 22: wiring by hand
+## Step 22: uploading one file
 
-**Problem:** `main.go` is now 79 lines and holds all the wiring: config, database, Redis, limiter, logger, two repositories, two services, two handlers, seven middleware, and the routes. It is all in one function, so it is hard to read and can't be reused anywhere else.
+**What it is for:** shop products need photos. The admin app (or Postman, or curl) sends an image file to the API, and the API stores it.
+
+**Problem:** up to step 21, our API only accepts JSON. Files aren't sent as JSON. Browsers and curl send files in the **`multipart/form-data`** format: one body with several parts (fields), and each part can be text or a file.
+
+We start with the **simplest** version, then improve it over five steps. At every step we check it with curl, then look for what is still missing:
+
+| Step | What is added |
+| --- | --- |
+| 22 (this one) | upload one file, saved as it is |
+| 23 | upload many files at once |
+| 24 | simple checks: required, count, size, extension, unique name |
+| 25 | the complete version: body limit, real content check, login, check everything first, config |
+| 26 | saved files can be downloaded through a URL |
+
+## Step 22: the upload handler
+
+A new file, `internal/handler/upload.go`:
+
+@@code step22/internal/handler/upload.go@@
+
+- `c.FormFile("image")` looks for the form part named `image` that holds a file. The result is a `*multipart.FileHeader`: the file name, its size, and a way to open its content. Nothing is saved yet.
+- `c.SaveUploadedFile(file, dst)` copies the file's content to `dst`. The `uploads` folder is created automatically if it doesn't exist.
+- If there is no `image` field, the handler sends a 400 `AppError` through `c.Error`, just like `paramID` in step 16.
+
+## Step 22: main.go
+
+@@diff step21/cmd/api/main.go step22/cmd/api/main.go@@
+
+The target folder is still written straight in the code (`"uploads"`). It moves to the config in step 25.
+
+## Step 22: run and try it
+
+Get a small PNG image ready. Any image will do; we use `kopi.png` (74 bytes).
+
+```bash
+go run ./cmd/api
+curl -i -F image=@kopi.png localhost:8080/images
+```
+
+- `-F` makes curl send `multipart/form-data`.
+- `image=@kopi.png` means: the field `image`, whose content is the **file** `kopi.png`. The `@` means "read from a file".
+
+```text
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+X-Ratelimit-Remaining: 59
+X-Request-Id: e910c7814f03e83d
+Date: Thu, 24 Dec 2026 03:36:34 GMT
+Content-Length: 29
+
+{"file":"kopi.png","size":74}
+```
+
+Check with `ls -l uploads`: there is a `kopi.png` of 74 bytes, the same as the original file. So its content was copied whole.
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `-F image=@kopi.png` | 201 | `{"file":"kopi.png","size":74}` |
+| `-F name=kopi` (a form without a file) | 400 | `{"error":{"code":"bad_request","message":"field image is required"}}` |
+
+## Step 22: but something is still missing
+
+The upload works. Now let's send some odd things:
+
+```bash
+# another file (79 bytes), but sent with the name kopi.png
+curl -F 'image=@kopi-baru.png;filename=kopi.png' localhost:8080/images
+# plain text named .png
+echo 'echo hacked' > virus.png
+curl -F image=@virus.png localhost:8080/images
+# a 50 MB file
+head -c 52428800 /dev/zero > raksasa.png
+curl -F image=@raksasa.png localhost:8080/images
+```
+
+`;filename=kopi.png` changes the file name curl sends.
+
+| Attempt | Response | What happens |
+| --- | --- | --- |
+| another file named `kopi.png` | 201 `{"file":"kopi.png","size":79}` | the old `kopi.png` (74 bytes) is **overwritten**, gone without a warning |
+| the text file `virus.png` | 201 `{"file":"virus.png","size":12}` | saved. `file uploads/virus.png` answers `ASCII text`, not an image |
+| `raksasa.png`, 50 MB | 201 `{"file":"raksasa.png","size":52428800}` | saved in full, with no size limit |
+| every attempt above | | sent **without a token**: anyone can fill up the server's disk |
+
+## Step 22: what about dangerous file names?
+
+The file name comes from the client. Let's try names that try to get out of the `uploads` folder (**path traversal**):
+
+| Name sent | Result |
+| --- | --- |
+| `../../config.yaml` | 201, saved as `uploads/config.yaml`. Go already strips the folder part (`filepath.Base` in the `mime/multipart` package), so it **can't get out** of the folder |
+| `..\..\evil.exe` | 201, saved inside `uploads` with that odd name. On Linux, `\` is not a folder separator. The file doesn't show up in a plain `ls` because its name starts with a dot |
+| `..` | 500. The server tries to write to `uploads/..` (the project folder itself), fails with `open .: is a directory`, and the project folder's permissions change from `755` to `750` |
+
+So path traversal with `/` is **already prevented by Go**. But a name from the client still can't be trusted: it can overwrite another file, it can be odd, and it can cause a 500 error.
+
+**Now our API can** accept one file, but it accepts **anything**: any name, any content, any size, from anyone. We fix this bit by bit. Before that, step 23 adds uploading many files.
+
+## Step 23: uploading many files
+
+**What it is for:** a product usually has several photos (front, side, packaging). It is handier to send them in **one request**.
+
+**Problem:** `c.FormFile` only takes the **first file**. A test with step 22's code, two files in the same field:
+
+```bash
+curl -F image=@kopi.png -F image=@teh.png localhost:8080/images
+```
+
+The result is 201 `{"file":"kopi.png","size":74}`, and `ls uploads` only holds `kopi.png`. The file `teh.png` is ignored without any message.
+
+## Step 23: c.MultipartForm
+
+For many files, use `c.MultipartForm()`, which reads the **whole form** at once. A new route, `POST /images/many`:
+
+@@diff step22/internal/handler/upload.go step23/internal/handler/upload.go@@
+
+- `form.File` is a map: field name → list of files (`[]*multipart.FileHeader`). Every file is sent with the same field name, `images`.
+- `form.Value` (not used here) holds the plain text fields of the same form.
+- Every file is saved the same way as in step 22.
+
+## Step 23: run and try it
+
+```bash
+curl -i -F images=@kopi.png -F images=@teh.png localhost:8080/images/many
+```
+
+`-F` can be repeated. Every `-F images=@...` adds one file to the `images` field.
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `-F images=@kopi.png -F images=@teh.png` | 201 | `{"count":2,"files":["kopi.png","teh.png"]}` |
+| a JSON body (`-H 'Content-Type: application/json' -d '{}'`) | 400 | `{"error":{"code":"bad_request","message":"body must be multipart/form-data"}}` |
+
+`ls -l uploads` now holds `kopi.png` and `teh.png`, 74 bytes each.
+
+## Step 23: but something is still missing
+
+```bash
+# a form with no file at all
+curl -F title=kosong localhost:8080/images/many
+# 30 files at once
+args=""; for i in $(seq 30); do args="$args -F images=@kopi.png;filename=k$i.png"; done
+curl $args localhost:8080/images/many
+# a real PNG + text + a random 3 MB file
+head -c 3145728 /dev/urandom > besar.jpg
+curl -F images=@teh.png -F images=@virus.png -F images=@besar.jpg localhost:8080/images/many
+```
+
+| Attempt | Status | Response |
+| --- | --- | --- |
+| a form with no file | 201 | `{"count":0,"files":[]}`: "success", although nothing was uploaded |
+| 30 files at once | 201 | `{"count":30,"files":["k1.png","k2.png",...]}`, and the `uploads` folder now holds 32 files |
+| `teh.png` + `virus.png` + `besar.jpg` (3 MB) | 201 | `{"count":3,"files":["teh.png","virus.png","besar.jpg"]}` |
+
+Plus every shortcoming from step 22. What we will fix in step 24:
+
+| Shortcoming | Simple fix |
+| --- | --- |
+| no file still gives 201 | at least 1 file is required |
+| no limit on the number of files | 5 files at most |
+| no size limit | `file.Size` at most 2 MiB |
+| any content is accepted | the extension must be `.png`, `.jpg`, or `.jpeg` |
+| files with the same name overwrite each other | make a new, unique name |
+
+**Now our API can** accept many files in one request.
+
+## Step 24: simple checks
+
+**Problem:** the five shortcomings in the table above. We fix them the **simplest** way first, using only the data already in the `*multipart.FileHeader`: `Size` and `Filename`.
+
+The rules go at the top of `upload.go`:
+
+@@code step24/internal/handler/upload.go 16-22@@
+
+`2 << 20` means 2 × 1,048,576 bytes = **2 MiB**.
+
+## Step 24: the check and uniqueName functions
+
+At the end of `upload.go`:
+
+@@code step24/internal/handler/upload.go 89-105@@
+
+- `filepath.Ext("Foto.PNG")` gives `.PNG`, then `strings.ToLower` turns it into `.png`.
+- The error statuses are chosen to fit: **413** Payload Too Large for the size, **415** Unsupported Media Type for the file type.
+- `uniqueName` doesn't use the original name. The new name is made from the current time in nanoseconds, plus the extension.
+
+## Step 24: used in single
+
+@@code step24/internal/handler/upload.go 39-55@@
+
+The order: read the file, **check** it, make a new name, and only then save. The response now holds the new name, not the name from the client.
+
+## Step 24: used in many
+
+@@code step24/internal/handler/upload.go 64-86@@
+
+The number of files is checked first (0 and more than 5 are rejected). Then every file is checked right before it is saved.
+
+## Step 24: run and try it
+
+To see the status without `-i`, add `-w ' [%{http_code}]\n'`: curl prints the status after the body.
+
+```bash
+curl -s -w ' [%{http_code}]\n' -F image=@kopi.png localhost:8080/images
+echo halo > catatan.txt
+curl -s -w ' [%{http_code}]\n' -F image=@catatan.txt localhost:8080/images
+```
+
+| Attempt | Status | Response |
+| --- | --- | --- |
+| `kopi.png` | 201 | `{"file":"1798083477456197291.png","size":74}` |
+| another file named `kopi.png` | 201 | `{"file":"1798083477461482185.png","size":79}` |
+| `catatan.txt` | 415 | `{"error":{"code":"unsupported_type","message":"only .png and .jpg files are allowed"}}` |
+| `besar.jpg`, 3 MB | 413 | `{"error":{"code":"file_too_large","message":"each file must be at most 2 MiB"}}` |
+| the name `..` | 415 | same as `catatan.txt` (in step 22 it became a 500) |
+| many: no file | 400 | `{"error":{"code":"no_file","message":"send at least one file in field images"}}` |
+| many: 6 files | 400 | `{"error":{"code":"too_many_files","message":"at most 5 files per request"}}` |
+| many: `kopi.png` + `teh.png` | 201 | `{"count":2,"files":["1798083477500359392.png","1798083477500435020.png"]}` |
+
+After the first two rows, `ls -l uploads` holds two files (74 and 79 bytes). Files with the same name **no longer overwrite each other**.
+
+## Step 24: but something is still missing (1/2)
+
+```bash
+curl -s -w ' [%{http_code}]\n' -F image=@virus.png localhost:8080/images
+curl -s -w ' [%{http_code}]\n' -F images=@kopi.png -F images=@besar.jpg localhost:8080/images/many
+ls uploads
+```
+
+| Attempt | Status | What happens |
+| --- | --- | --- |
+| `virus.png` (text) | 201 `{"file":"1798083477505563965.png","size":12}` | it gets through. The extension is only a **name**, and the client writes the name |
+| `kopi.png` + `besar.jpg` (3 MB) | 413 | but `kopi.png` was **already saved** first (the `uploads` folder gains 1 file). The client thinks everything failed, but half of it was saved |
+| every attempt above | | still **without a token** |
+
+Names made from the time are also easy to guess: if one file is called `1798083477456197291.png`, other files have names close to that number.
+
+## Step 24: but something is still missing (2/2)
+
+A 50 MB file is rejected with 413, but **when** is it rejected? We send it with the speed limited to 10 MB/second (like a fast internet connection), while watching the system temp folder in another terminal:
+
+```bash
+curl -s --limit-rate 10M -w ' [%{http_code}] upload=%{size_upload} time=%{time_total}\n' \
+  -F image=@raksasa.png localhost:8080/images
+# another terminal, while the upload runs
+ls -l "${TMPDIR:-/tmp}" | grep multipart
+```
+
+| Time | What we see |
+| --- | --- |
+| second 4 | the temp folder holds `multipart-1376977635`, 42,205,037 bytes |
+| second 5 | the 413 `file_too_large` response. curl records `upload=52429001 time=4.997592`: the **whole** 50 MB was sent first |
+| after the response | `multipart-1376977635` (52,428,800 bytes) is **still there** |
+
+- `file.Size` can only be checked **after** the whole body has been read. The server takes in 50 MB first, and only then rejects it.
+- `router.MaxMultipartMemory` (32 MiB by default) is **not an upload limit**. It is only a memory limit. The rest is written to a temporary file on disk.
+- Go normally deletes that temporary file when the request ends. Here the file is **left behind**, because the `Timeout` middleware (step 21) replaces `c.Request` with a copy (`WithContext`), while Go only cleans up the form on the original request. We checked: without `Timeout`, the file is deleted.
+
+## Step 24: the list of fixes
+
+| Shortcoming | Fix in step 25 |
+| --- | --- |
+| the file content isn't checked | read the first 512 bytes with `http.DetectContentType` |
+| a big body is read first | `http.MaxBytesReader`: stop reading as soon as the limit is passed |
+| temporary files are left behind | `RemoveAll()` once the form has been used |
+| a batch gets half saved | check **all** files first, then save; delete them again if it fails halfway |
+| names can be guessed | random names from `crypto/rand` |
+| no login | the `Auth` middleware from step 20 |
+| limits written in the code | move them to `config.yaml` |
+
+**Now our API can** reject files that are clearly wrong (no file, too many, too big, wrong extension), and files no longer overwrite each other.
+
+## Step 25: a complete upload
+
+**Problem:** the seven shortcomings in step 24's table. The code will get much longer, so the upload rules move into a **service**, just like the products in step 7. The handler only deals with HTTP.
+
+| Part | Its job |
+| --- | --- |
+| `config.yaml` + `UploadConfig` | the folder, the size limit per file, the number of files |
+| `service/upload.go` (new) | count, size, real type, random name, save everything or nothing |
+| `handler/upload.go` | body limit, read the form, turn form errors into an `AppError`, send the URLs |
+| `main.go` | upload routes go through the `Auth` middleware |
+
+## Step 25: config
+
+@@diff step24/config.yaml step25/config.yaml@@
+
+@@diff step24/internal/config/config.go step25/internal/config/config.go@@
+
+Viper reads `max_file_size` as a number of bytes. The values can be changed through env vars, for example `APP_UPLOAD_MAX_FILES=3`.
+
+## Step 25: UploadService (1/4)
+
+A new file, `internal/service/upload.go`:
+
+@@code step25/internal/service/upload.go 17-33@@
+
+- `allowedTypes` maps the type **detected from the file content** to the extension for the new name. The extension from the client's name is no longer used.
+- `MaxBody` = 5 × 2 MiB + 1 MiB = **11 MiB**, the biggest body that still makes sense. The extra 1 MiB is for the boundaries and headers of each multipart part.
+
+## Step 25: UploadService (2/4)
+
+@@code step25/internal/service/upload.go 35-70@@
+
+There are two passes. Pass 1 only **checks**: if one file is wrong, the function stops before anything is written to disk. Pass 2 saves. If saving fails halfway (a full disk, for example), the files already saved are deleted again.
+
+The errors use `AppError`, just like `AuthService` in step 19, because the service already knows the answer for the client (400, 413, 415). Other errors (failing to open or write a file) are returned as they are, then `ErrorHandler` answers 500 and logs the details.
+
+## Step 25: UploadService (3/4)
+
+@@code step25/internal/service/upload.go 72-92@@
+
+- `http.DetectContentType` reads the **marks at the start of the file content** (magic bytes). A PNG always starts with `\x89PNG`, a JPEG with `\xFF\xD8\xFF`. Text named `virus.png` is detected as `text/plain; charset=utf-8`.
+- `io.ReadFull` reads up to 512 bytes. Smaller files are fine: `n` holds the number of bytes read.
+
+## Step 25: UploadService (4/4)
+
+@@code step25/internal/service/upload.go 94-132@@
+
+- `os.O_EXCL` makes `OpenFile` fail if the name already exists. So even if a random name happens to repeat, an old file is **never overwritten**.
+- `randomName` uses `crypto/rand`: 8 random bytes = 16 hex characters that can't be guessed.
+- The service doesn't use `c.SaveUploadedFile`, because the service doesn't know about Gin. It does the same thing: open the file, create the target file, then `io.Copy`.
+
+## Step 25: handler (1/2)
+
+`UploadHandler` now takes the service, not a folder name:
+
+@@code step25/internal/handler/upload.go 23-44@@
+
+- The upload routes go through `auth`, just like `POST /products` in step 20.
+- `limitBody` is called **before** the form is read.
+- `RemoveAll()` deletes the temporary files that were left behind in step 24. With an 11 MiB limit (smaller than `MaxMultipartMemory`, 32 MiB) everything usually stays in memory, but this is a safety net in case the limits in the config are raised.
+- The response holds a **URL**, not just a file name.
+
+## Step 25: handler (2/2)
+
+@@code step25/internal/handler/upload.go 46-83@@
+
+- `http.MaxBytesReader` wraps the body. As soon as more than `MaxBody()` bytes are read, reading stops with a `*http.MaxBytesError`, and Go closes the connection after the response is sent.
+- `formError` turns an error from `FormFile` or `MultipartForm` into an `AppError`: 413, 400 `no_file`, or 400 `bad_request`. The `ErrorHandler` middleware doesn't need to change at all.
+
+## Step 25: main.go
+
+@@diff step24/cmd/api/main.go step25/cmd/api/main.go@@
+
+The `Auth` middleware is created once, named `requireLogin`, then used for both the product routes and the upload routes. The `NoRoute` and `NoMethod` lines only change their spacing, tidied by `gofmt`.
+
+## Step 25: run and try it (1/2)
+
+Log in first to get a token (as in step 20), then keep it in the `TOKEN` variable:
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"budi@example.com","password":"rahasia123"}' | jq -r .token)
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
+```
+
+| Attempt | Status | Response |
+| --- | --- | --- |
+| `kopi.png` **without** a token | 401 | `{"error":{"code":"unauthorized","message":"login required"}}` |
+| `kopi.png` | 201 | `{"url":"/uploads/b193323899594be1.png"}` |
+| `virus.png` (text) | 415 | `{"error":{"code":"unsupported_type","message":"virus.png: only PNG and JPEG images are allowed"}}` |
+| `besar.jpg`, 3 MB | 413 | `{"error":{"code":"file_too_large","message":"besar.jpg: each file must be at most 2097152 bytes"}}` |
+| a form without a file | 400 | `{"error":{"code":"no_file","message":"send at least one image file"}}` |
+| a JSON body | 400 | `{"error":{"code":"bad_request","message":"body must be multipart/form-data"}}` |
+| many: `kopi.png` + `teh.png` | 201 | `{"urls":["/uploads/dc4446c0b6557802.png","/uploads/e93232cee7be88ef.png"]}` |
+| many: 6 files | 400 | `{"error":{"code":"too_many_files","message":"at most 5 files per request"}}` |
+
+## Step 25: run and try it (2/2)
+
+Step 24's shortcomings, tried again:
+
+| Attempt | Step 24 | Step 25 |
+| --- | --- | --- |
+| many: `kopi.png` + `besar.jpg` (3 MB) | 413, but `kopi.png` was already saved | 413, `uploads` doesn't grow: **nothing** is saved |
+| many: `kopi.png` + `virus.png` | `virus.png` gets through | 415, `uploads` doesn't grow |
+| `raksasa.png`, 50 MB, `--limit-rate 10M` | 413 after 5.0 seconds, 52,429,001 bytes sent, a 50 MB temporary file left behind | 413 `too_large` after **1.1 seconds**, only 11,599,872 bytes sent, the temp folder is empty |
+| the disk fails while saving the second file | (not tried yet) | 500, `uploads` doesn't grow: the `kopi.png` that was already saved is deleted again |
+
+The last row was simulated with `ulimit -f 1000` before starting the server (files of about 1 MB at most), then sending `kopi.png` + `galeri.png` (a real 1.4 MB PNG). The cause is logged, not sent to the client:
+
+```text
+level=ERROR msg="request failed" error="write uploads/0ea3ebe156d801bb.png: file too large" request_id=af32d624b8d16747
+```
+
+## Step 25: but one thing is still missing
+
+The API gives back a URL. Let's open that URL:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
+curl -i localhost:8080/uploads/57f8b258ef93142a.png
+```
+
+| Request | Status | Response |
+| --- | --- | --- |
+| upload `kopi.png` | 201 | `{"url":"/uploads/57f8b258ef93142a.png"}` |
+| `GET /uploads/57f8b258ef93142a.png` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}` |
+
+The file is in the `uploads` folder, but there is no route that serves it yet. The product image can't be shown in the app.
+
+**Now our API can** accept uploads with complete checks: logged-in users only, the size limited from the start, the real content checked, all files succeed or none do, and random names.
+
+## Step 26: serving the images
+
+**Problem:** the URL from step 25 is answered with 404.
+
+Gin can serve a folder's content with one line, `r.Static`:
+
+@@diff step25/cmd/api/main.go step26/cmd/api/main.go@@
+
+- `r.Static("/uploads", dir)` registers `GET /uploads/*filepath`. A request for `/uploads/abc.png` reads the file `abc.png` from the upload folder.
+- It doesn't clash with the upload routes, because uploads use another prefix (`POST /images`). If `Static` and another route share a prefix, Gin panics at startup. The explanation is in [Golang Gin: Uploads, Files & Static](#gin--file-static).
+- Anyone may see product images, so `Static` doesn't use `Auth`.
+
+## Step 26: run and try it
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
+curl -s -D - -o unduh.png localhost:8080/uploads/4c10e40cdcbc2ab5.png
+cmp unduh.png kopi.png && echo SAMA
+```
+
+The upload answers `{"url":"/uploads/4c10e40cdcbc2ab5.png"}`. `-D -` prints the response headers, `-o unduh.png` saves the body to a file:
+
+```text
+HTTP/1.1 200 OK
+Accept-Ranges: bytes
+Content-Length: 74
+Content-Type: image/png
+Last-Modified: Thu, 24 Dec 2026 03:49:18 GMT
+X-Ratelimit-Remaining: 59
+X-Request-Id: 90b2c2db72f0919c
+Date: Thu, 24 Dec 2026 03:49:22 GMT
+
+SAMA
+```
+
+`cmp` finds no difference: the downloaded file is exactly the same as the uploaded one.
+
+| Request | Status | Result |
+| --- | --- | --- |
+| `GET /uploads/tidakada.png` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}` |
+| `GET /uploads/` | 404 | an empty HTML page, the file names in the folder are not shown |
+| `curl --path-as-is localhost:8080/uploads/../config.yaml` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}`: files outside the upload folder can't be read |
+
+`Content-Type: image/png` is picked from the file extension. Because the extension comes from the content detection (step 25), a text file will never be served as an image or as HTML.
+
+## Step 26: in production
+
+Keeping files on the server's disk is fine for learning and for small apps. In production, usually:
+
+| Problem with a local disk | The common solution |
+| --- | --- |
+| more than one server: a file only exists on one of them | **object storage**: Amazon S3, Google Cloud Storage, Cloudflare R2, MinIO |
+| the server or container is replaced on deploy: the files go with it | object storage, separate from the API server |
+| images put load on the API and its bandwidth | a **CDN** in front of the storage |
+| big files through the API take time and connections | **presigned URLs**: the client uploads straight to the storage |
+
+The checks from step 25 stay the same. Only the `save` function changes, and the URL that is returned points to the storage or the CDN. That part isn't built in these slides.
+
+## Step 26: but something is still missing
+
+The API's features are complete. Now look at `main.go`:
+
+```bash
+wc -l cmd/api/main.go
+```
+
+```text
+84 cmd/api/main.go
+```
+
+All the wiring is in the one `main` function: config, database, Redis, repositories, services, handlers, middleware, and routes. Every new feature adds lines here, and no part can be reused, for example in tests.
+
+In step 27 we split it into small constructor functions.
+
+**Now our API can** accept, check, and serve product images.
+
+## Step 27: wiring by hand
+
+**Problem:** `main.go` is now 84 lines and holds all the wiring: config, database, Redis, limiter, logger, two repositories, three services, three handlers, seven middleware, and the routes. It is all in one function, so it is hard to read and can't be reused anywhere else.
 
 We tidy it with the same pattern as the service in step 7: **every component gets its own constructor**, and everything it needs comes in through parameters. A constructor like this is called a **provider**.
 
@@ -1353,48 +2252,56 @@ We tidy it with the same pattern as the service in step 7: **every component get
 | `internal/server/router.go` | the provider for the Gin router: middleware and routes |
 | `internal/di/di.go` | one function that calls every provider in the right order |
 
-## Step 22: platform
+## Step 27: platform
 
-@@code step22/internal/platform/platform.go 18-54@@
+@@code step27/internal/platform/platform.go 18-54@@
 
-It is the same as the start of step 21's `main.go`, only split per component. A function that returns a second `func()` gives a **cleanup**: a function that closes the connection when the app stops.
+It is the same as the start of step 26's `main.go`, only split per component. A function that returns a second `func()` gives a **cleanup**: a function that closes the connection when the app stops.
 
-## Step 22: router
+## Step 27: router
 
-@@code step22/internal/server/router.go 17-50@@
+@@code step27/internal/server/router.go 17-55@@
 
-It is the same as the end of step 21's `main.go`. The difference is that everything it needs now comes in through parameters.
+It is the same as the end of step 26's `main.go`, including the upload routes and `r.Static`. The difference is that everything it needs now comes in through parameters. The name `auth` is already taken by the `*handler.AuthHandler` parameter, so the login middleware is called `requireLogin` here.
 
-## Step 22: wiring in one function
+## Step 27: wiring in one function
 
 The file `internal/di/di.go` (`di` is short for dependency injection):
 
-@@code step22/internal/di/di.go 14-45@@
+@@code step27/internal/di/di.go 14-47@@
 
 - The order goes from the bottom up: connections first, then repositories, services, handlers, and finally the router.
 - If Redis fails to open, the database that is already open is closed again before returning.
 - `cleanup` closes Redis, then the database: the reverse of the order they were opened in.
 
-## Step 22: the new main.go
+## Step 27: the new main.go
 
-@@code step22/cmd/api/main.go@@
+@@code step27/cmd/api/main.go@@
 
-From 79 lines down to 22. The API behaves the same:
+From 84 lines down to 22. The API behaves the same:
 
 | Request | Status | `X-Cache` | `X-Ratelimit-Remaining` |
 | --- | --- | --- | --- |
 | `GET /products/2` | 200 | `MISS` | 59 |
 | `GET /products/2` | 200 | `HIT` | 58 |
 
+Uploads still work too: `POST /images` with a token is answered 201 `{"url":"/uploads/a1922ec3a1736588.png"}`, and that URL is answered 200 `image/png`.
+
 If Redis can't be reached at startup (we tried `APP_REDIS_ADDR=127.0.0.1:16391`), the server stops with a clear message:
 
 ```text
-2026/12/24 09:33:07 init: redis: dial tcp 127.0.0.1:16391: i/o timeout
+2026/12/24 10:44:35 init: redis: dial tcp 127.0.0.1:16391: i/o timeout
 ```
+
+## Step 27: but something is still missing
+
+We write and maintain `di.go` (47 lines) by hand. To add one component, we must call its provider in the right order, pass its parameters one by one, and close the connections already opened if something fails. Forgetting to close a connection doesn't break the compile, so the mistake isn't caught right away.
+
+In step 28, **Wire** writes this function for us.
 
 **Now our API can** be wired by one function with a clear order, and `main.go` is only 22 lines.
 
-## Step 23: Google Wire
+## Step 28: Google Wire
 
 **Problem:** we have to write and maintain `di.go` ourselves. Every new component means working out the order, passing the right parameters, and not forgetting to close connections when something fails. The bigger the app, the easier it is to get wrong.
 
@@ -1405,16 +2312,16 @@ go install github.com/google/wire/cmd/wire@latest
 go get github.com/google/wire
 ```
 
-## Step 23: wire.go
+## Step 28: wire.go
 
 `di.go` is deleted. It is replaced by `internal/di/wire.go`, which only holds the list of ingredients:
 
-@@code step23/internal/di/wire.go@@
+@@code step28/internal/di/wire.go@@
 
 - The `//go:build wireinject` line keeps this file **out of** normal builds. Only the `wire` command reads it.
 - `wire.FieldsOf` splits `Config` into its parts (`cfg.Database`, `cfg.Redis`, ...), just like we wrote by hand in `di.go`.
 
-## Step 23: what wire generates
+## Step 28: what wire generates
 
 ```bash
 wire ./internal/di
@@ -1424,13 +2331,13 @@ wire ./internal/di
 wire: toko/internal/di: wrote .../internal/di/wire_gen.go
 ```
 
-@@code step23/internal/di/wire_gen.go 23-50@@
+@@code step28/internal/di/wire_gen.go 23-53@@
 
-## Step 23: the same as the hand-written one
+## Step 28: the same as the hand-written one
 
-Compare `wire_gen.go` with `di.go` from step 22:
+Compare `wire_gen.go` with `di.go` from step 27:
 
-| | `di.go` (step 22, written by us) | `wire_gen.go` (step 23, written by Wire) |
+| | `di.go` (step 27, written by us) | `wire_gen.go` (step 28, written by Wire) |
 | --- | --- | --- |
 | Providers called | the same | the same |
 | Opening order | database, then Redis | Redis, then database |
@@ -1441,14 +2348,14 @@ Compare `wire_gen.go` with `di.go` from step 22:
 The content is the same; only the order and the variable names differ. The function's name and shape are the same too, `InitializeRouter(cfg) (*gin.Engine, func(), error)`, so **`main.go` doesn't change by a single line**. Comparing both folders with `diff -rq`:
 
 ```text
-Files step22/go.mod and step23/go.mod differ
-Files step22/go.sum and step23/go.sum differ
-Only in step22/internal/di: di.go
-Only in step23/internal/di: wire.go
-Only in step23/internal/di: wire_gen.go
+Files step27/go.mod and step28/go.mod differ
+Files step27/go.sum and step28/go.sum differ
+Only in step27/internal/di: di.go
+Only in step28/internal/di: wire.go
+Only in step28/internal/di: wire_gen.go
 ```
 
-## Step 23: when an ingredient is missing
+## Step 28: when an ingredient is missing
 
 Wire fails before the program ever runs. For example, if `platform.NewRedis` is left out:
 
@@ -1466,26 +2373,68 @@ The API still behaves the same:
 | --- | --- | --- | --- |
 | `GET /products/2` | 200 | `MISS` | 59 |
 | `GET /products/2` | 200 | `HIT` | 58 |
+| `POST /images` with a token, `image=@kopi.png` | 201 | `{"url":"/uploads/90c052e14db09b4e.png"}` | |
 
 Whenever you add a provider, register it in `wire.go` and run `wire ./internal/di` again. The full explanation is in [Golang Wire](#wire--pengantar).
 
+## Step 28: but something is still missing (1/2)
+
+`main.go` still uses `r.Run()`. What happens if the server is stopped while a request is running? We sent a POST uploaded slowly (`lambat.json`: a product with lots of spaces, 3 KB, sent at 1000 bytes per second), then 1 second later sent SIGTERM, the signal sent on a deploy or by `kill`:
+
+```bash
+curl -sS --limit-rate 1000 -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  --data-binary @lambat.json
+# in another terminal, 1 second later
+kill -TERM <PID server>
+```
+
+```text
+curl: (52) Empty reply from server
+ [000]
+```
+
+The server dies at once. The POST is cut off halfway with no answer: the client doesn't know whether the product was saved or not.
+
+## Step 28: but something is still missing (2/2)
+
+A malicious client can open a connection and then send its headers **very slowly**, never finishing:
+
+```bash
+exec 3<>/dev/tcp/127.0.0.1/8080
+printf 'GET /products HTTP/1.1\r\nHost: localhost\r\n' >&3
+time timeout 20 cat <&3
+```
+
+- Line 1 opens a TCP connection to the server (a built-in bash feature).
+- Line 2 sends headers without the closing empty line, so the server waits for the rest.
+- Line 3 waits at most 20 seconds for the server to answer or close the connection.
+
+```text
+real	0m20.003s
+```
+
+Exit code `124` means `timeout` stopped `cat`. The server is still waiting and never closes the connection. Hundreds of connections like this can use up the server (a **slowloris** attack).
+
+In step 29 we use an `http.Server` with time limits, plus graceful shutdown.
+
 **Now our API can** grow new components without writing wiring code by hand.
 
-## Step 24: a server that is safe in production
+## Step 29: a server that is safe in production
 
 **Problem:** `r.Run()` in `main.go` uses an `http.Server` with no time limits. A client that deliberately sends its headers very slowly can hold a connection forever. Also, when the server stops (a new deploy, Ctrl+C), the requests that are running are cut off at once.
 
 First, an `http.Server` with time limits in `internal/server/http.go`:
 
-@@code step24/internal/server/http.go 12-23@@
+@@code step29/internal/server/http.go 12-23@@
 
 This provider is added to `wire.go`, and `InitializeRouter` is replaced by `InitializeServer`, which returns an `*http.Server`:
 
-@@diff step23/internal/di/wire.go step24/internal/di/wire.go@@
+@@diff step28/internal/di/wire.go step29/internal/di/wire.go@@
 
-## Step 24: graceful shutdown
+## Step 29: graceful shutdown
 
-@@code step24/cmd/api/main.go 17-49@@
+@@code step29/cmd/api/main.go 17-49@@
 
 The order:
 
@@ -1494,27 +2443,92 @@ The order:
 3. `srv.Shutdown` closes the port to new requests, then waits for the running ones to finish (10 seconds at most).
 4. `defer cleanup()` closes Redis and the database.
 
-## Step 24: run and try it
+## Step 29: run and try it
 
 We first logged in to get a token, then sent one POST that uploads slowly on purpose (a 3 KB body with `curl --limit-rate 1000`), then sent SIGTERM 1 second later:
 
 | Time | Event |
 | --- | --- |
-| 09:18:12 | the POST starts uploading |
-| 09:18:13 | SIGTERM sent, log: `shutting down...` |
-| 09:18:13 | a new request is refused (curl can't connect) |
-| 09:18:15 | the running POST still finishes: **201** `{"id":5,"name":"Roti Bakar","price":15000}` |
-| 09:18:15 | log: `server stopped`, the program exits |
+| 10:45:07 | the POST starts uploading |
+| 10:45:08 | SIGTERM sent, log: `shutting down...` |
+| 10:45:08 | a new request is not served (curl gives up after 2 seconds with no answer) |
+| 10:45:11 | the running POST still finishes: **201** `{"id":7,"name":"Roti Bakar","price":15000}` |
+| 10:45:11 | log: `server stopped`, the program exits |
 
 The request that was in progress when the server stopped still finishes correctly. Without graceful shutdown, that POST would be cut off halfway. The full explanation is in [Golang Gin: Server](#gin--server).
 
+## Step 29: slow headers, tried again
+
+The slow-header experiment from step 28, repeated with the step 29 code:
+
+```text
+real	0m5.003s
+```
+
+Exit code `0`: `cat` finishes on its own because the server **closes the connection** after 5 seconds (`ReadHeaderTimeout`). In step 28, the same connection was still open after 20 seconds.
+
+## Step 29: debug and release mode
+
+The output when the step 29 server starts:
+
+```text
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /products                 --> toko/internal/handler.(*ProductHandler).list-fm (8 handlers)
+[GIN-debug] GET    /products/:id             --> toko/internal/handler.(*ProductHandler).get-fm (8 handlers)
+[GIN-debug] POST   /products                 --> toko/internal/handler.(*ProductHandler).create-fm (9 handlers)
+...
+2026/12/24 11:11:44 listening on :8080
+```
+
+This is **debug mode**, Gin's default. On every start, Gin prints a warning and a list of every route with the function names inside the code. Useful while learning, but in production it only clutters the log and reveals the inside of the code. Gin itself recommends release mode.
+
+## Step 29: switching to release mode
+
+Our code has been ready since step 10: we call `gin.SetMode(cfg.Server.Mode)` (now in `server/router.go`), and `config.yaml` has `server.mode: debug`. So an env var is enough, with no code change:
+
+```bash
+APP_SERVER_MODE=release go run ./cmd/api
+```
+
+```text
+2026/12/24 11:11:47 listening on :8080
+time=2026-12-24T11:11:49.728+07:00 level=INFO msg=request method=GET path=/products/1 route=/products/:id status=200 latency=2.49019ms request_id=bd6b0aeefa9e9d48
+```
+
+The warning and the route list are gone. Only our own log is left, one line per request. On a production server, set `APP_SERVER_MODE=release` (or change `mode` in `config.yaml`).
+
+## Step 29: behind Nginx or a load balancer
+
+Since step 18, the router calls `r.SetTrustedProxies(nil)`: the `X-Forwarded-For` header isn't trusted, so `c.ClientIP()` is the address connected directly to the server. That is right when clients connect directly.
+
+In production, an API often sits behind **Nginx** or a **load balancer**. Only that proxy connects to our server, and the proxy sends the real client IP in `X-Forwarded-For`. We checked it with `httptest`, with the proxy at `10.0.0.5`:
+
+| `SetTrustedProxies` | Request | `c.ClientIP()` |
+| --- | --- | --- |
+| `nil` | user A through the proxy, `X-Forwarded-For: 1.2.3.4` | `10.0.0.5` |
+| `nil` | user B through the proxy, `X-Forwarded-For: 5.6.7.8` | `10.0.0.5` |
+| `[]string{"10.0.0.5"}` | user A through the proxy | `1.2.3.4` |
+| `[]string{"10.0.0.5"}` | user B through the proxy | `5.6.7.8` |
+| `[]string{"10.0.0.5"}` | directly from `203.0.113.9`, with a fake `X-Forwarded-For: 1.2.3.4` | `203.0.113.9` |
+
+With `nil` behind a proxy, every user looks like `10.0.0.5`, so the limit of 60 requests a minute is shared by **everyone at once**. The fix: trust only our proxy's IP, for example `r.SetTrustedProxies([]string{"10.0.0.5"})`. The last row shows a fake header from outside is still ignored.
+
+## Step 29: but something is still missing
+
+For 29 steps, we checked every change by starting PostgreSQL and Redis, running the server, sending curl requests one by one, and reading the output by eye. If someone later changes `ErrorHandler` and the 404 answer breaks, nothing tells us until a client complains.
+
+In step 30 we write **automated tests**: checks like those curl requests run with one command, `go test`, with no database.
+
 **Now our API can** be stopped and redeployed without cutting off running requests.
 
-## Step 25: testing with httptest
+## Step 30: testing with httptest
 
 **What it is for:** making sure the API is still correct after every code change, with a single `go test` command. These tests need no PostgreSQL, no Redis, and no running server.
 
-**Problem:** for 24 steps, we checked every change by starting the server and sending curl requests one by one. That is slow, it is easy to miss something, and it needs a running database.
+**Problem:** for 29 steps, we checked every change by starting the server and sending curl requests one by one. That is slow, it is easy to miss something, and it needs a running database.
 
 The tools, all built into Go:
 
@@ -1525,48 +2539,67 @@ The tools, all built into Go:
 | `httptest.NewRecorder` | captures the response: status, headers, and body |
 | `r.ServeHTTP(w, req)` | runs the request through the Gin router, just like the real server |
 
-## Step 25: a router for tests
+## Step 30: a router for tests
 
 A new file, `internal/server/router_test.go`:
 
-@@code step25/internal/server/router_test.go 31-57@@
+@@code step30/internal/server/router_test.go 34-63@@
 
-- The router is built by the same `server.NewRouter` as the app (the provider from step 22), so every middleware is tested too.
+- The router is built by the same `server.NewRouter` as the app (the provider from step 27), so every middleware is tested too.
 - The database is replaced by `repository.NewMemory()` from step 6. This is what the `ProductRepository` interface is for.
 - Redis is replaced by a client that always fails to connect. The cache (step 11) and the rate limit (step 18) were built to keep working when Redis is down, so the tests don't need a real Redis.
+- `Upload.Dir` is set to `t.TempDir()`: a temporary folder that is deleted automatically when the test ends. That is why `newTestRouter` now takes `t`.
 - `CORS.Origins` must be filled in. Without it, our first test run failed with `panic: conflict settings: all origins disabled` from `cors.New`.
 
-## Step 25: a token for the write routes
+## Step 30: a token for the write routes
 
-@@code step25/internal/server/router_test.go 59-67@@
+@@code step30/internal/server/router_test.go 65-73@@
 
 The test makes its own JWT with the same secret as the test config (`secret` is the constant `"test-secret"` at the top of the file). The `Auth` middleware can't tell it apart from a token you get by logging in. `t.Fatal` stops the test if the token can't be created.
 
-## Step 25: a table test (1/2)
+## Step 30: a table test (1/2)
 
 Every row of the table is one case: the request to send, then the expected status and body.
 
-@@code step25/internal/server/router_test.go 69-103@@
+@@code step30/internal/server/router_test.go 75-109@@
 
 Adding a new case is just adding one row.
 
-## Step 25: a table test (2/2)
+## Step 30: a table test (2/2)
 
-@@code step25/internal/server/router_test.go 104-124@@
+@@code step30/internal/server/router_test.go 110-130@@
 
 - `t.Run` runs every row as a subtest with its own name.
 - Every case uses a new router, so the data always starts with Kopi and Teh. The `delete ok` case doesn't affect the others.
 - `t.Errorf` records a failure and keeps going, so a wrong status and a wrong body both show up.
 
-## Step 25: a test for ErrorHandler
+## Step 30: a test for ErrorHandler
 
 The second file, `internal/middleware/errors_test.go`, tests the `ErrorHandler` middleware on its own. Its small route only calls `c.Error`, exactly like our handlers:
 
-@@code step25/internal/middleware/errors_test.go 19-47@@
+@@code step30/internal/middleware/errors_test.go 19-47@@
 
 The end of it (checking `w.Code` and `w.Body`) is the same as in the router test. This test guards the error mapping from steps 15, 16, and 21: sentinels, `AppError`, and timeouts.
 
-## Step 25: run and try it
+## Step 30: testing uploads (1/2)
+
+Uploads are tested without a server too. The `multipart/form-data` body is built with the `mime/multipart` package, the same thing curl's `-F` does:
+
+@@code step30/internal/server/router_test.go 146-165@@
+
+@@code step30/internal/server/router_test.go 167-181@@
+
+The limits in the test config are small on purpose (1 KiB per file, see `newTestRouter`), so a "too large" file only needs 2 KiB. These five cases are the same ones we checked with curl in step 25.
+
+## Step 30: testing uploads (2/2)
+
+@@code step30/internal/server/router_test.go 182-215@@
+
+- The response is read with `json.Unmarshal` into a small struct, because the URL holds a random name that is different every time.
+- `t.Fatalf` stops that case at once. If the status is already wrong, checking the download is pointless.
+- A successful case also **downloads** the file again from its URL (`r.Static` from step 26), then compares the content.
+
+## Step 30: run and try it
 
 ```bash
 go test -v ./...
@@ -1580,7 +2613,7 @@ go test -v ./...
     --- PASS: TestErrorHandler/other_error:_details_are_not_sent (0.00s)
 PASS
 ok  	toko/internal/middleware	0.006s
---- PASS: TestProductRoutes (0.00s)
+--- PASS: TestProductRoutes (0.01s)
     --- PASS: TestProductRoutes/list_products (0.00s)
     --- PASS: TestProductRoutes/one_product (0.00s)
     --- PASS: TestProductRoutes/product_not_found (0.00s)
@@ -1594,13 +2627,19 @@ ok  	toko/internal/middleware	0.006s
     --- PASS: TestProductRoutes/route_not_found (0.00s)
     --- PASS: TestProductRoutes/wrong_method (0.00s)
 --- PASS: TestGetSetsCacheHeader (0.00s)
+--- PASS: TestUpload (0.00s)
+    --- PASS: TestUpload/valid_png (0.00s)
+    --- PASS: TestUpload/text_named_.png (0.00s)
+    --- PASS: TestUpload/file_too_large (0.00s)
+    --- PASS: TestUpload/no_file (0.00s)
+    --- PASS: TestUpload/without_token (0.00s)
 PASS
-ok  	toko/internal/server	0.008s
+ok  	toko/internal/server	0.017s
 ```
 
-(The per-case `=== RUN` lines and the packages without tests were removed to make it fit.) 17 cases finish in milliseconds, with no database.
+(The per-case `=== RUN` lines and the packages without tests were removed to make it fit.) 22 cases finish in milliseconds, with no database.
 
-## Step 25: when something breaks
+## Step 30: when something breaks
 
 To see what a failure looks like, we temporarily changed the expected status for `product not found` from 404 to 400:
 
@@ -1611,9 +2650,9 @@ go test ./internal/server/
 ```text
 --- FAIL: TestProductRoutes (0.00s)
     --- FAIL: TestProductRoutes/product_not_found (0.00s)
-        router_test.go:117: status = 404, want 400
+        router_test.go:123: status = 404, want 400
 FAIL
-FAIL	toko/internal/server	0.010s
+FAIL	toko/internal/server	0.018s
 FAIL
 ```
 
@@ -1626,6 +2665,7 @@ The test names the failing case, the line, and the value it got compared with th
 ```text
 toko/
 ├── config.yaml
+├── uploads/                    uploaded images, created automatically
 ├── cmd/api/main.go             read config, let Wire wire it, run, shut down
 └── internal/
     ├── config/config.go        Viper: config.yaml + APP_... env vars
@@ -1636,7 +2676,7 @@ toko/
     │   ├── gorm.go             products in PostgreSQL through GORM
     │   ├── user.go             users in PostgreSQL
     │   └── memory.go           the in-memory version, used in tests
-    ├── service/                business rules: products + Redis cache, auth (bcrypt, JWT)
+    ├── service/                business rules: products + Redis cache, auth (bcrypt, JWT), image uploads
     ├── handler/                routes and handlers, just c.Error(err) on failure
     ├── middleware/             request ID, logger, errors (+ test), rate limit, auth, timeout
     ├── platform/platform.go    opens the database, Redis, limiter, logger
@@ -1644,9 +2684,167 @@ toko/
     └── di/                     wire.go + wire_gen.go
 ```
 
-## Wrap-up: from step 1 to step 25
+## Wrap-up: why the `internal/` folder
 
-| Topic | Step 1 | Step 25 |
+All our packages sit under `internal/`. Go has a special rule for this folder name: the packages inside it **may only be imported from the same module**.
+
+We tried it from another module called `luar`, which imports `toko/internal/model`:
+
+```bash
+go build .
+```
+
+```text
+package luar
+	main.go:6:2: use of internal package toko/internal/model not allowed
+```
+
+The compiler refuses. So we may change anything in `internal/` at any time without fear of breaking someone else's program. Only code in the `toko` module itself uses it.
+
+## Wrap-up: the dependency direction
+
+Who imports whom, from `go list` on the step 30 code (project packages only):
+
+```text
+cmd/api      → config, di
+di           → config, platform, repository, service, handler, server
+server       → config, handler, middleware, service
+handler      → service, model, apperror
+middleware   → service, model, apperror, config
+service      → repository, model, apperror, config
+platform     → model, config
+repository   → model
+model, apperror, config → nothing
+```
+
+The direction is always **downward**: `cmd/api → di → server → handler → service → repository → model`. A lower layer never imports a higher one. That is why each layer can be tested or replaced on its own, like the in-memory repository in the step 30 tests.
+
+## Wrap-up: when the direction is broken
+
+As an experiment, in a copy of the code we added `import "toko/internal/service"` to `repository/gorm.go`. The repository now imports the service, while the service already imports the repository:
+
+```bash
+go build ./...
+```
+
+```text
+package toko/cmd/api
+	imports toko/internal/di from main.go
+	imports toko/internal/handler from wire_gen.go
+	imports toko/internal/service from auth.go
+	imports toko/internal/repository from auth.go
+	imports toko/internal/service from gorm.go: import cycle not allowed
+```
+
+Go **does not allow imports that go in a circle**. If the repository needs something from the service, that is a sign the code is in the wrong layer. Move it to `model` (for example a sentinel error), which every layer may use.
+
+## Wrap-up: what goes where
+
+| Folder | Its job | Not allowed |
+| --- | --- | --- |
+| `handler` | read and validate input (`ShouldBind...`), call the service, send JSON, `c.Error(err)` on failure | querying the database, writing error JSON itself |
+| `service` | business rules, cache, turning sentinels into `AppError` | using `gin.Context` or anything about HTTP |
+| `repository` | store and load data from the database | knowing about HTTP or business rules |
+| `model` | data structs, inputs, sentinel errors | importing other project packages |
+| `apperror` | the `AppError` type | importing other project packages |
+| `middleware` | code for many routes: logging, errors, auth, rate limit, timeout | the business rules of one feature |
+| `platform` | opening connections: database, Redis, limiter, logger | routes or business rules |
+| `server` | building the router and the `http.Server` | handler logic |
+| `di` | wiring everything together (Wire) | any logic other than wiring |
+| `config` | reading `config.yaml` and env vars | importing other project packages |
+
+The journey of one request through these layers is covered in [Golang Gin: Request Flow & Goroutines](#gin--alur-request), its error path in [Golang Gin: Error Handling](#gin--error-handling), and other structure choices in [Golang Gin: Project Structure](#gin--struktur-proyek).
+
+## Wrap-up: exercise, adding a category feature
+
+How is this structure used when adding a feature? Example: **product categories**, with just two endpoints, `GET /categories` and `POST /categories`.
+
+This is an **extra exercise**, not part of step 30. The code is in `examples/gin-dari-nol/extra-category`: a copy of step 30 plus this feature. The order goes from the bottom up, the same as the dependency direction:
+
+| No | File | What it does |
+| --- | --- | --- |
+| 1 | `model/category.go` (new) | the `Category` struct, `CategoryInput`, the `ErrCategoryExists` sentinel |
+| 2 | `repository/category.go` (new) | the interface + a GORM implementation |
+| 3 | `service/category.go` (new) | tidy the name, turn the sentinel into a 409 `AppError` |
+| 4 | `handler/category.go` (new) | routes, binding, `c.Error` |
+| 5 | `server/router.go` | register the category routes |
+| 6 | `platform/platform.go` | `AutoMigrate` the `categories` table |
+| 7 | `di/wire.go` | add three providers, then `wire ./internal/di` |
+
+## Wrap-up: categories, model
+
+@@code extra-category/internal/model/category.go@@
+
+- `uniqueIndex` makes PostgreSQL reject the same category name twice.
+- The `binding` rules are like `ProductInput`: the name is required, 2 to 50 characters.
+
+## Wrap-up: categories, repository
+
+@@code extra-category/internal/repository/category.go 12-36@@
+
+Just like the user repository in step 19: GORM's duplicate error is translated into the `model.ErrCategoryExists` sentinel. The repository doesn't know which HTTP status fits.
+
+## Wrap-up: categories, service
+
+@@code extra-category/internal/service/category.go 14-36@@
+
+The service decides the answer for the client: the sentinel becomes a 409 `AppError`, like `email_taken` in step 19. The service doesn't use Gin at all.
+
+## Wrap-up: categories, handler
+
+@@code extra-category/internal/handler/category.go 21-49@@
+
+The shape is the same as `ProductHandler`: read the input, call the service, send JSON. On failure, just `c.Error(err)` and `return`. `ErrorHandler` **doesn't need to change**: it already knows validation errors, 409s, and 500s.
+
+## Wrap-up: categories, router and table
+
+The routes are registered in the router, with the same login middleware for `POST`:
+
+@@diff step30/internal/server/router.go extra-category/internal/server/router.go@@
+
+The `uploads.Register` line only changes its spacing, tidied by `gofmt`. The table is created by `AutoMigrate`:
+
+@@diff step30/internal/platform/platform.go extra-category/internal/platform/platform.go@@
+
+## Wrap-up: categories, Wire
+
+@@diff step30/internal/di/wire.go extra-category/internal/di/wire.go@@
+
+```bash
+wire ./internal/di
+```
+
+```text
+wire: toko/internal/di: wrote .../internal/di/wire_gen.go
+```
+
+Wire works out the order by itself. The new `wire_gen.go` has three extra lines, then `categoryHandler` is passed to `server.NewRouter`:
+
+@@code extra-category/internal/di/wire_gen.go 49-52@@
+
+## Wrap-up: categories, run and try it
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/categories \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"Minuman"}'
+curl -s -w ' [%{http_code}]\n' localhost:8080/categories
+```
+
+| Try | Status | Response |
+| --- | --- | --- |
+| `POST` `{"name":"Minuman"}` without a token | 401 | `{"error":{"code":"unauthorized","message":"login required"}}` |
+| `POST` `{"name":"Minuman"}` | 201 | `{"id":1,"name":"Minuman"}` |
+| `POST` `{"name":"  Makanan  "}` | 201 | `{"id":2,"name":"Makanan"}` |
+| `GET /categories` | 200 | `[{"id":2,"name":"Makanan"},{"id":1,"name":"Minuman"}]` |
+| `POST` `{"name":"A"}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"min=2"},"message":"input is not valid"}}` |
+| `POST` `{"name":"Minuman"}` again | 409 | `{"error":{"code":"category_exists","message":"category already exists"}}` |
+
+What proves the structure works: without changing a single line of middleware, the new feature gets login (401), validation (400), the same error shape (409), logs with `request_id`, the rate limit, and the timeout. The list is sorted by name, and the spaces in `"  Makanan  "` are removed by the service.
+
+## Wrap-up: from step 1 to step 30
+
+| Topic | Step 1 | Step 30 |
 | --- | --- | --- |
 | Routing and JSON | `net/http`, encode by hand | Gin, `c.JSON` |
 | Data | none | PostgreSQL through GORM, safe from races |
@@ -1657,6 +2855,7 @@ toko/
 | Logs | | one `slog` line per request, with a request ID |
 | Errors | | one `ErrorHandler`, JSON in every case including panic, 404, 405 |
 | Access | anyone can do anything | CORS per origin, bcrypt login + JWT to write |
+| Image files | | upload one or many files, real content check, size limited from the start, served with `r.Static` |
 | Protection | | per-IP rate limit, per-request timeout, server time limits |
 | Wiring | | providers + Wire |
 | Stopping the server | requests cut off | graceful shutdown |
@@ -1670,5 +2869,7 @@ What these slides don't cover, and where to learn it:
 - **Refresh tokens and logout** for JWT: [JWT Concepts](#jwt--pengantar).
 - Real **migrations** instead of `AutoMigrate`, and fuller GORM queries: [Golang GORM](#gorm--ringkasan).
 - More settings with Viper: [Golang Viper](#viper--pengantar).
+- Fuller **uploads, downloads, and static files** (the original name in a download header, `embed.FS`): [Golang Gin: Uploads, Files & Static](#gin--file-static).
+- **Health checks** (`/healthz` and `/readyz`), needed when the API is run by a load balancer, Docker, or Kubernetes: [Golang Gin: Server](#gin--server).
 
 Want to see a fuller version? Open [Example Project: Shop API Project (Gin)](#gin-project--readme-md). Its structure is similar to the end result of these slides.

@@ -8,7 +8,6 @@ require (
 	github.com/go-playground/validator/v10 v10.30.3
 	github.com/go-redis/redis_rate/v10 v10.0.1
 	github.com/golang-jwt/jwt/v5 v5.4.0
-	github.com/google/wire v0.7.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/spf13/viper v1.21.0
 	golang.org/x/crypto v0.62.0

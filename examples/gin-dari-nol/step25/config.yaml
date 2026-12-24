@@ -16,3 +16,7 @@ rate:
 auth:
   secret: "ganti-dengan-rahasia-panjang" # di production isi lewat env APP_AUTH_SECRET
   token_ttl: 15m # token berlaku 15 menit
+upload:
+  dir: uploads # folder tujuan file gambar
+  max_file_size: 2097152 # batas satu file dalam byte (2 MiB)
+  max_files: 5 # paling banyak file per request

@@ -18,6 +18,7 @@ type Config struct {
 	CORS     CORSConfig     `mapstructure:"cors"`
 	Rate     RateConfig     `mapstructure:"rate"`
 	Auth     AuthConfig     `mapstructure:"auth"`
+	Upload   UploadConfig   `mapstructure:"upload"`
 }
 
 type ServerConfig struct {
@@ -49,6 +50,12 @@ type RateConfig struct {
 type AuthConfig struct {
 	Secret   string        `mapstructure:"secret"`    // kunci untuk menandatangani token
 	TokenTTL time.Duration `mapstructure:"token_ttl"` // masa berlaku token
+}
+
+type UploadConfig struct {
+	Dir         string `mapstructure:"dir"`
+	MaxFileSize int64  `mapstructure:"max_file_size"` // byte per file
+	MaxFiles    int    `mapstructure:"max_files"`
 }
 
 // Load membaca file config, lalu env APP_... menimpa nilai yang sama.

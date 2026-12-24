@@ -166,7 +166,7 @@ router.POST("/many", func(c *gin.Context) {
 | `title=liburan`, `files=a.txt` (3 byte), `files=b.txt` (2 byte) | 200 | `{"count":2,"files":["a.txt:3","b.txt:2"],"title":["liburan"]}` |
 | hanya `title=kosong` | 200 | `{"count":0,"files":[],"title":["kosong"]}` |
 
-Tanpa file, `form.File["files"]` kosong (bukan error), jadi cek `len(files) == 0` sendiri kalau minimal satu file wajib. Batasi juga **jumlah** file (misalnya `len(files) > 10` ditolak) di samping batas total ukuran body.
+Tanpa file, `form.File["files"]` kosong (bukan error), jadi cek `len(files) == 0` sendiri kalau minimal satu file wajib. Batasi juga **jumlah** file (misalnya `len(files) > 10` ditolak) di samping batas total ukuran body. Versi lengkap dengan semua pemeriksaan ada di bagian "Handler upload banyak file lengkap" di bawah.
 
 ## Handler upload lengkap
 
@@ -254,6 +254,150 @@ Ringkasan hasil request ke handler ini:
 | file 3 MiB | 413 | `{"error":"file terlalu besar"}` |
 | form tanpa field `avatar` | 400 | `{"error":"field avatar wajib diisi"}` |
 | body JSON | 400 | `{"error":"bukan multipart/form-data"}` |
+
+## Handler upload banyak file lengkap
+
+**Kegunaan:** galeri foto produk atau lampiran beberapa dokumen, dengan semua pemeriksaan dari bagian-bagian di atas diterapkan ke **setiap** file.
+
+Upload banyak file punya tiga hal tambahan dibanding upload satu file:
+
+| Hal tambahan | Kenapa perlu |
+| --- | --- |
+| batas **jumlah** file | tanpa batas, client bisa mengirim ratusan file kecil sekaligus |
+| batas **total** body | batas per file saja tidak cukup: 5 file × 2 MiB tetap 10 MiB |
+| periksa **semua** file sebelum menyimpan **satu pun** | kalau file ke-3 ditolak, file ke-1 dan ke-2 tidak boleh terlanjur tersimpan |
+
+Urutan pemeriksaannya:
+
+1. batas total body dengan `http.MaxBytesReader` (413);
+2. jumlah file: minimal 1, maksimal 5 (400);
+3. untuk setiap file: ukuran (413), lalu tipe asli dari 512 byte pertama (415). Nama acak disiapkan, tapi **belum ada yang disimpan**;
+4. kalau semua lolos, baru simpan. Kalau penyimpanan gagal di tengah, file yang sudah tersimpan dihapus lagi.
+
+```go
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	maxFiles    = 5
+	maxFileSize = 2 << 20                       // 2 MiB per file
+	maxBody     = maxFiles*maxFileSize + 64<<10 // total body: semua file + ruang untuk field teks
+)
+
+var allowed = map[string]string{"image/png": ".png", "image/jpeg": ".jpg"}
+
+func randomName(ext string) string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b) + ext
+}
+
+// sniff membaca 512 byte pertama dan mengembalikan ekstensi untuk tipe aslinya
+func sniff(fh *multipart.FileHeader) (string, error) {
+	f, err := fh.Open()
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	head := make([]byte, 512)
+	n, _ := f.Read(head)
+	ext, ok := allowed[http.DetectContentType(head[:n])]
+	if !ok {
+		return "", errors.New("unsupported")
+	}
+	return ext, nil
+}
+
+func uploadImages(dir string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// 1. batas total body
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBody)
+		form, err := c.MultipartForm()
+		if err != nil {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "total upload terlalu besar"})
+				return
+			}
+			c.JSON(http.StatusBadRequest, gin.H{"error": "bukan multipart/form-data"})
+			return
+		}
+		files := form.File["images"]
+
+		// 2. jumlah file
+		if len(files) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "minimal satu file di field images"})
+			return
+		}
+		if len(files) > maxFiles {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "maksimal 5 file"})
+			return
+		}
+
+		// 3. periksa SEMUA file dulu, belum ada yang disimpan
+		names := make([]string, len(files))
+		for i, fh := range files {
+			if fh.Size > maxFileSize {
+				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file terlalu besar", "file": fh.Filename})
+				return
+			}
+			ext, err := sniff(fh)
+			if err != nil {
+				c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": "tipe tidak didukung", "file": fh.Filename})
+				return
+			}
+			names[i] = randomName(ext)
+		}
+
+		// 4. semua lolos: baru simpan. Kalau satu gagal, hapus yang sudah tersimpan.
+		saved := make([]string, 0, len(files))
+		for i, fh := range files {
+			path := filepath.Join(dir, names[i])
+			if err := c.SaveUploadedFile(fh, path); err != nil {
+				for _, p := range saved {
+					os.Remove(p)
+				}
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+				return
+			}
+			saved = append(saved, path)
+		}
+		c.JSON(http.StatusCreated, gin.H{"count": len(names), "files": names})
+	}
+}
+
+func main() {
+	os.MkdirAll("./uploads", 0o755)
+	router := gin.Default()
+	router.POST("/images", uploadImages("./uploads"))
+	router.Run(":8080")
+}
+```
+
+Hasil percobaan dengan server sungguhan dan `curl`. Folder `uploads` berisi 3 file setelah request pertama:
+
+| Request | Status | Body | Isi `uploads` |
+| --- | --- | --- | --- |
+| `-F images=@a.png -F images=@b.png -F images=@c.jpg` | 201 | `{"count":3,"files":["92871e59a2982b8b.png","804f387397c8af8f.png","1050010ffaceb534.jpg"]}` | 3 file |
+| PNG asli + teks bernama `virus.png` | 415 | `{"error":"tipe tidak didukung","file":"virus.png"}` | tetap 3 |
+| PNG asli + file 3 MiB | 413 | `{"error":"file terlalu besar","file":"big.png"}` | tetap 3 |
+| 6 file | 400 | `{"error":"maksimal 5 file"}` | tetap 3 |
+| form tanpa file (`-F title=x`) | 400 | `{"error":"minimal satu file di field images"}` | tetap 3 |
+| body JSON | 400 | `{"error":"bukan multipart/form-data"}` | tetap 3 |
+| satu file 12 MiB (lebih dari batas body) | 413 | `{"error":"total upload terlalu besar"}` | tetap 3 |
+
+Perhatikan baris kedua dan ketiga. Request itu juga membawa satu PNG yang valid, tapi PNG itu **tidak ikut tersimpan**, karena pemeriksaan semua file selesai dulu sebelum ada yang disimpan. Body error juga menyebut nama file yang bermasalah, supaya user tahu file mana yang harus diganti.
 
 ## Menyajikan file statis
 

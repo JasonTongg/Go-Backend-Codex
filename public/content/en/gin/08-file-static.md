@@ -166,7 +166,7 @@ router.POST("/many", func(c *gin.Context) {
 | `title=liburan`, `files=a.txt` (3 bytes), `files=b.txt` (2 bytes) | 200 | `{"count":2,"files":["a.txt:3","b.txt:2"],"title":["liburan"]}` |
 | only `title=kosong` | 200 | `{"count":0,"files":[],"title":["kosong"]}` |
 
-Without files, `form.File["files"]` is empty (not an error), so check `len(files) == 0` yourself if at least one file is required. Also limit the **number** of files (for example reject `len(files) > 10`) in addition to the total body size limit.
+Without files, `form.File["files"]` is empty (not an error), so check `len(files) == 0` yourself if at least one file is required. Also limit the **number** of files (for example reject `len(files) > 10`) in addition to the total body size limit. The complete version with every check is in "A complete multi-file upload handler" below.
 
 ## A complete upload handler
 
@@ -254,6 +254,150 @@ Summary of the results of requests to this handler:
 | a 3 MiB file | 413 | `{"error":"file too large"}` |
 | form without the `avatar` field | 400 | `{"error":"field avatar is required"}` |
 | JSON body | 400 | `{"error":"not multipart/form-data"}` |
+
+## A complete multi-file upload handler
+
+**What it is for:** a product photo gallery or several attached documents, with every check from the sections above applied to **each** file.
+
+Uploading many files adds three things compared with uploading one:
+
+| Extra | Why it is needed |
+| --- | --- |
+| a limit on the **number** of files | without it, a client can send hundreds of small files at once |
+| a limit on the **total** body | a per-file limit is not enough: 5 files × 2 MiB is still 10 MiB |
+| check **all** files before saving **any** | if file 3 is rejected, files 1 and 2 must not already be saved |
+
+The order of checks:
+
+1. total body limit with `http.MaxBytesReader` (413);
+2. number of files: at least 1, at most 5 (400);
+3. for each file: size (413), then the real type from the first 512 bytes (415). Random names are prepared, but **nothing is saved yet**;
+4. if everything passed, save. If saving fails halfway, the files already saved are deleted again.
+
+```go
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	maxFiles    = 5
+	maxFileSize = 2 << 20                       // 2 MiB per file
+	maxBody     = maxFiles*maxFileSize + 64<<10 // total body: all files + room for text fields
+)
+
+var allowed = map[string]string{"image/png": ".png", "image/jpeg": ".jpg"}
+
+func randomName(ext string) string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b) + ext
+}
+
+// sniff reads the first 512 bytes and returns the extension for the real type
+func sniff(fh *multipart.FileHeader) (string, error) {
+	f, err := fh.Open()
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	head := make([]byte, 512)
+	n, _ := f.Read(head)
+	ext, ok := allowed[http.DetectContentType(head[:n])]
+	if !ok {
+		return "", errors.New("unsupported")
+	}
+	return ext, nil
+}
+
+func uploadImages(dir string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// 1. limit the total body
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBody)
+		form, err := c.MultipartForm()
+		if err != nil {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "total upload terlalu besar"})
+				return
+			}
+			c.JSON(http.StatusBadRequest, gin.H{"error": "bukan multipart/form-data"})
+			return
+		}
+		files := form.File["images"]
+
+		// 2. number of files
+		if len(files) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "minimal satu file di field images"})
+			return
+		}
+		if len(files) > maxFiles {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "maksimal 5 file"})
+			return
+		}
+
+		// 3. check ALL files first, nothing is saved yet
+		names := make([]string, len(files))
+		for i, fh := range files {
+			if fh.Size > maxFileSize {
+				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file terlalu besar", "file": fh.Filename})
+				return
+			}
+			ext, err := sniff(fh)
+			if err != nil {
+				c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": "tipe tidak didukung", "file": fh.Filename})
+				return
+			}
+			names[i] = randomName(ext)
+		}
+
+		// 4. all passed: now save. If one fails, delete the ones already saved.
+		saved := make([]string, 0, len(files))
+		for i, fh := range files {
+			path := filepath.Join(dir, names[i])
+			if err := c.SaveUploadedFile(fh, path); err != nil {
+				for _, p := range saved {
+					os.Remove(p)
+				}
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+				return
+			}
+			saved = append(saved, path)
+		}
+		c.JSON(http.StatusCreated, gin.H{"count": len(names), "files": names})
+	}
+}
+
+func main() {
+	os.MkdirAll("./uploads", 0o755)
+	router := gin.Default()
+	router.POST("/images", uploadImages("./uploads"))
+	router.Run(":8080")
+}
+```
+
+Results with a real server and `curl` (the program's messages are in Indonesian: `tipe tidak didukung` = "type not supported", `file terlalu besar` = "file too large", `maksimal 5 file` = "at most 5 files", `minimal satu file di field images` = "at least one file in the images field", `bukan multipart/form-data` = "not multipart/form-data", `total upload terlalu besar` = "total upload too large"). The `uploads` folder holds 3 files after the first request:
+
+| Request | Status | Body | Contents of `uploads` |
+| --- | --- | --- | --- |
+| `-F images=@a.png -F images=@b.png -F images=@c.jpg` | 201 | `{"count":3,"files":["92871e59a2982b8b.png","804f387397c8af8f.png","1050010ffaceb534.jpg"]}` | 3 files |
+| a real PNG + text named `virus.png` | 415 | `{"error":"tipe tidak didukung","file":"virus.png"}` | still 3 |
+| a real PNG + a 3 MiB file | 413 | `{"error":"file terlalu besar","file":"big.png"}` | still 3 |
+| 6 files | 400 | `{"error":"maksimal 5 file"}` | still 3 |
+| a form without files (`-F title=x`) | 400 | `{"error":"minimal satu file di field images"}` | still 3 |
+| a JSON body | 400 | `{"error":"bukan multipart/form-data"}` | still 3 |
+| one 12 MiB file (over the body limit) | 413 | `{"error":"total upload terlalu besar"}` | still 3 |
+
+Look at rows two and three. Those requests also carried a valid PNG, but that PNG was **not saved**, because all files are checked before any is saved. The error body also names the problem file, so the user knows which file to replace.
 
 ## Serving static files
 

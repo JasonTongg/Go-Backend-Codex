@@ -4,10 +4,11 @@ Setiap langkah punya pola yang sama:
 
 1. **Masalah:** apa yang kurang dari versi sebelumnya.
 2. **Perubahan:** kode baru, atau `diff` (baris `+` ditambah, baris `-` dihapus).
-3. **Jalankan dan coba:** perintah curl dan response aslinya.
-4. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
+3. **Jalankan dan coba:** perintah untuk mengecek, output aslinya, dan bagian mana dari output itu yang membuktikan kodenya bekerja.
+4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat output-nya, lalu tentukan apa yang ditambah di langkah berikutnya.
+5. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
 
-Semua kode di slide ini sudah dijalankan dan semua response adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/gin-dari-nol/step01` sampai `step25` di repo docs ini.
+Semua kode di slide ini sudah dijalankan dan semua response adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/gin-dari-nol/step01` sampai `step30` di repo docs ini.
 
 Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
 
@@ -36,12 +37,17 @@ Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
 | 19 | User, register, login + bcrypt | akun dengan password yang aman |
 | 20 | Token JWT + middleware auth | hanya user yang login boleh menulis data |
 | 21 | Timeout per request | query lambat tidak menahan client selamanya |
-| 22 | Rakitan dengan tangan (provider) | `main.go` pendek, setiap komponen punya fungsi pembuat |
-| 23 | Google Wire | kode rakitan dibuat otomatis |
-| 24 | `http.Server` + graceful shutdown | server aman di production |
-| 25 | Testing dengan `httptest` | perilaku API dicek otomatis, tanpa database |
+| 22 | Upload satu file | produk bisa punya foto |
+| 23 | Upload banyak file | beberapa foto dalam satu request |
+| 24 | Pemeriksaan upload sederhana | file yang jelas salah ditolak, nama tidak bentrok |
+| 25 | Upload lengkap | batas body, cek isi asli, wajib login, semua atau tidak sama sekali |
+| 26 | `r.Static` | gambar yang diunggah bisa dibuka lewat URL |
+| 27 | Rakitan dengan tangan (provider) | `main.go` pendek, setiap komponen punya fungsi pembuat |
+| 28 | Google Wire | kode rakitan dibuat otomatis |
+| 29 | `http.Server` + graceful shutdown | server aman di production |
+| 30 | Testing dengan `httptest` | perilaku API dicek otomatis, tanpa database |
 
-Yang kamu butuhkan: Go 1.26 ke atas dan curl. PostgreSQL dan Redis baru dipakai mulai langkah 9 dan 11. Langkah 1 sampai 11 membangun API-nya, langkah 12 sampai 25 membuatnya siap dipakai sungguhan.
+Yang kamu butuhkan: Go 1.26 ke atas dan curl. PostgreSQL dan Redis baru dipakai mulai langkah 9 dan 11. Langkah 1 sampai 11 membangun API-nya, langkah 12 sampai 30 membuatnya siap dipakai sungguhan.
 
 ## Langkah 1: API paling sederhana
 
@@ -79,17 +85,56 @@ func main() {
 
 ## Langkah 1: jalankan dan coba
 
+Jalankan server di satu terminal, lalu kirim request dari terminal lain. `-i` membuat curl ikut mencetak status dan header response:
+
 ```bash
 go run .
 curl -i localhost:8080/ping
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /ping` | 200 | `{"message":"pong"}` |
-| `POST /ping` | 405 | `Method Not Allowed` |
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+Date: Thu, 24 Dec 2026 03:57:42 GMT
+Content-Length: 19
 
-Untuk satu endpoint, ini sudah cukup. Tapi kita harus menulis header `Content-Type` sendiri, memanggil `json.NewEncoder` sendiri, dan nanti membaca path parameter, validasi, serta middleware juga sendiri. Semakin banyak endpoint, semakin banyak kode berulang.
+{"message":"pong"}
+```
+
+Cara membaca output ini:
+
+| Bagian | Artinya |
+| --- | --- |
+| `200 OK` | route ditemukan dan handler berjalan tanpa error |
+| `Content-Type: application/json` | client tahu body-nya JSON. Header ini kita tulis sendiri |
+| `{"message":"pong"}` | body dari `json.NewEncoder(w).Encode(...)` |
+
+`curl -i -X POST localhost:8080/ping` menjawab `405 Method Not Allowed`, karena route-nya hanya untuk `GET`.
+
+## Langkah 1: tapi masih ada kekurangan
+
+Lihat terminal server setelah dua request tadi:
+
+```text
+2026/12/24 10:57:41 listening on :8080
+```
+
+Hanya ada satu baris dari `log.Println` kita. **Request tidak tercatat sama sekali.** Kalau ada client yang mendapat error, kita tidak akan tahu.
+
+Kekurangan kedua: semuanya kita tulis sendiri, jadi mudah lupa. Untuk percobaan, baris `w.Header().Set(...)` kami hapus sementara, lalu `curl -i` lagi:
+
+```text
+HTTP/1.1 200 OK
+Date: Thu, 24 Dec 2026 03:57:49 GMT
+Content-Length: 19
+Content-Type: text/plain; charset=utf-8
+
+{"message":"pong"}
+```
+
+Body-nya tetap JSON, tapi Go menebak `text/plain`. Client yang membaca header akan mengira isinya teks biasa. Nanti path parameter, validasi, dan middleware juga harus ditulis sendiri.
+
+Di langkah 2 kita pakai **Gin**: JSON cukup satu baris `c.JSON(...)`, header-nya diisi otomatis, dan setiap request tercatat di log.
 
 **Sekarang API kita bisa** menjawab `GET /ping` dengan JSON.
 
@@ -154,6 +199,30 @@ Di terminal, Logger dari `gin.Default()` mencatat setiap request:
 [GIN] 2026/12/21 - 09:05:19 | 200 |  167.6µs |             ::1 | GET      "/ping"
 [GIN] 2026/12/21 - 09:05:19 | 404 |    483ns |             ::1 | POST     "/ping"
 ```
+
+Dua hal yang membuktikan pindah ke Gin berhasil:
+
+- Body `{"message":"pong"}` sama dengan langkah 1, dan `curl -i` menunjukkan `Content-Type: application/json; charset=utf-8`. Header itu tidak kita tulis: `c.JSON` yang mengisinya.
+- Setiap request muncul di terminal, lengkap dengan status, lama proses, dan path. Di langkah 1, terminal ini kosong.
+
+## Langkah 2: tapi masih ada kekurangan
+
+API ini hanya punya `/ping`. Coba minta data produk:
+
+```bash
+curl -i localhost:8080/products
+```
+
+```text
+HTTP/1.1 404 Not Found
+Content-Type: text/plain
+Date: Thu, 24 Dec 2026 03:57:55 GMT
+Content-Length: 18
+
+404 page not found
+```
+
+Log Gin mencatatnya sebagai `| 404 | ... | GET "/products"`. Toko butuh daftar produk yang bisa dibaca, ditambah, diubah, dan dihapus. Itu yang kita buat di langkah 3.
 
 **Sekarang API kita bisa** melakukan hal yang sama dengan kode lebih pendek, plus log dan perlindungan dari panic.
 
@@ -316,7 +385,31 @@ curl -i -X POST localhost:8080/products \
   -d '{"name":"Susu","price":18000}'
 ```
 
-**Sekarang API kita bisa** CRUD produk. Tapi lihat baris terakhir: produk tanpa nama dengan harga −5 tetap diterima. Itu diperbaiki di langkah 5. Ada masalah lain yang lebih tersembunyi, dibahas di slide berikutnya.
+Yang membuktikan CRUD bekerja: POST menjawab 201 dengan id baru (`3`), PUT mengubah produk yang sama, lalu `DELETE /products/2` pertama menjawab 204 dan yang kedua 404, karena produknya memang sudah terhapus.
+
+## Langkah 3: tapi masih ada kekurangan
+
+Pertama, lihat baris terakhir tabel tadi: `{"name":"","price":-5}` disimpan dengan **201**.
+
+Kedua, coba restart server. Tambah Susu, matikan server dengan Ctrl+C, jalankan lagi, lalu baca ulang:
+
+| Kapan | Request | Response |
+| --- | --- | --- |
+| sebelum restart | `POST /products` `{"name":"Susu","price":18000}` | `{"id":3,"name":"Susu","price":18000}` |
+| sebelum restart | `GET /products` | `[{"id":1,...Kopi...},{"id":2,...Teh...},{"id":3,"name":"Susu","price":18000}]` |
+| setelah restart | `GET /products` | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
+
+Susu hilang. Slice hanya hidup di memori program, jadi ikut hilang saat program berhenti.
+
+Ketiga, yang paling berbahaya: kalau banyak request datang bersamaan, data bisa rusak **tanpa error apa pun**. Kita buktikan di slide berikutnya.
+
+| Kekurangan | Diperbaiki di |
+| --- | --- |
+| data rusak saat banyak request bersamaan | langkah 4 |
+| input salah diterima | langkah 5 |
+| data hilang saat restart | langkah 9 |
+
+**Sekarang API kita bisa** CRUD produk, tapi datanya belum aman.
 
 ## Langkah 4: masalah data race
 
@@ -389,6 +482,41 @@ Di langkah 3, **8 produk hilang** tanpa satu pun error. Dua request membaca `nex
 - `RLock`/`RUnlock` untuk handler yang hanya membaca (`list`, `get`).
 - `Lock`/`Unlock` untuk handler yang mengubah data (`create`, `update`, `delete`).
 - `defer` memastikan kunci dibuka walaupun fungsi berhenti di tengah (misalnya `return` setelah 404).
+
+## Langkah 4: jalankan dan coba
+
+Ulangi percobaan yang sama persis (`go run -race .` lalu 50 POST bersamaan) dengan kode langkah 4:
+
+```text
+52
+```
+
+Log server tidak berisi satu pun `WARNING: DATA RACE`. Dua hal ini buktinya:
+
+- `52` = 2 produk awal + 50 POST. Tidak ada yang hilang.
+- Race detector memantau setiap akses ke memori. Kalau tidak ada peringatan, berarti tidak ada dua goroutine yang menyentuh `products` bersamaan tanpa kunci.
+
+## Langkah 4: tapi masih ada kekurangan
+
+Data sudah aman dari race, tapi isinya masih bisa sampah. Masih dengan kode langkah 4:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' -d '{"name":"","price":-5}'
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+`-w ' [%{http_code}]\n'` membuat curl mencetak status setelah body.
+
+```text
+{"id":3,"name":"","price":-5} [201]
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000},{"id":3,"name":"","price":-5}] [200]
+```
+
+- Produk tanpa nama dengan harga −5 diterima, lalu ikut tampil di daftar produk untuk semua orang.
+- Error juga hanya berupa teks: `{"error":"product not found"}`, `{"error":"invalid JSON body"}`. Client tidak punya kode yang bisa diperiksa program, dan tidak tahu field mana yang salah.
+
+Di langkah 5 kita tambahkan **validasi input** dan satu bentuk error untuk semua response.
 
 **Sekarang API kita bisa** melayani banyak request bersamaan tanpa kehilangan data.
 
@@ -507,11 +635,36 @@ func updateProduct(c *gin.Context) {
 
 Perhatikan `price: 0` gagal di aturan `required`, bukan `gt=0`. Untuk angka, `required` menolak nilai nol. Daftar aturan lengkap ada di [Golang Gin Validation](#gin-validation--pengantar).
 
+Bandingkan dengan langkah 4: input `{"name":"","price":-5}` yang dulu 201 sekarang **400**, dan `fields` menyebut field mana yang salah beserta aturannya. Input yang benar tetap 201.
+
+## Langkah 5: tapi masih ada kekurangan
+
+Semua response sudah benar. Kekurangannya ada di **kode**. Cari baris yang menyentuh slice `products` secara langsung:
+
+```bash
+grep -nE 'range products|products\[i\]|append\(products' main.go
+```
+
+```text
+83:	for _, p := range products {
+103:	for i, p := range products {
+119:	c.JSON(http.StatusOK, products[i])
+132:	products = append(products, p)
+148:	products[i].Name = strings.TrimSpace(in.Name)
+149:	products[i].Price = in.Price
+150:	c.JSON(http.StatusOK, products[i])
+160:	products = append(products[:i], products[i+1:]...)
+```
+
+Delapan baris, tersebar di **enam fungsi** (`listProducts`, `findIndex`, `getProduct`, `createProduct`, `updateProduct`, `deleteProduct`), ditambah `mu.Lock` di lima tempat. Kalau data pindah ke PostgreSQL (langkah 9), semua fungsi itu harus ditulis ulang. Route, aturan bisnis, dan penyimpanan juga bercampur di satu file 162 baris.
+
+Di langkah 6 sampai 8 kita pisahkan kode itu menjadi lapisan, mulai dari penyimpanan data.
+
 **Sekarang API kita bisa** menolak input yang salah dan selalu membalas error dengan bentuk yang sama.
 
 ## Langkah 6: memecah main.go, mulai dari data
 
-**Masalah:** `main.go` sekarang 162 baris dan mencampur semuanya: route, aturan bisnis, dan penyimpanan data. Kalau nanti data pindah ke PostgreSQL, hampir semua fungsi harus ditulis ulang.
+**Masalah:** `main.go` sekarang 162 baris dan mencampur semuanya: route, aturan bisnis, dan penyimpanan data. Seperti yang terlihat dari `grep` tadi, kalau data pindah ke PostgreSQL, hampir semua fungsi harus ditulis ulang.
 
 Kita akan memecahnya menjadi **tiga lapisan**, masing-masing dengan satu tugas:
 
@@ -829,7 +982,24 @@ go run .
 | `DELETE /products/2` | 204 | (kosong) |
 | `DELETE /products/2` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 
-Response-nya sama persis dengan langkah 5. Memang begitu tujuannya: kita merapikan struktur **tanpa mengubah perilaku**.
+Response-nya sama persis dengan langkah 5. Memang begitu tujuannya: kita merapikan struktur **tanpa mengubah perilaku**. `DELETE /products/2` yang kedua menjawab 404, jadi repository benar-benar menghapus produknya.
+
+## Langkah 6: tapi masih ada kekurangan
+
+Penyimpanan sudah pindah. Sekarang cari aturan bisnis "rapikan nama":
+
+```bash
+grep -n 'TrimSpace' main.go
+```
+
+```text
+107:	p := model.Product{Name: strings.TrimSpace(in.Name), Price: in.Price}
+125:	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
+```
+
+Aturan yang sama ditulis **dua kali**, di dalam handler HTTP `createProduct` (baris 101-113) dan `updateProduct` (baris 115-131). Kalau aturannya berubah, kita harus ingat mengubah keduanya. Aturan ini juga tidak bisa dipakai tanpa Gin.
+
+Di langkah 7 aturan bisnis pindah ke lapisan **service**.
 
 **Sekarang API kita bisa** menyimpan data lewat repository, sehingga tempat penyimpanannya bisa diganti tanpa menyentuh handler.
 
@@ -868,7 +1038,7 @@ func (s *ProductService) Get(ctx context.Context, id int64) (model.Product, erro
 }
 ```
 
-Service menerima repository lewat parameter `NewProductService`, bukan membuatnya sendiri. Pola ini disebut **dependency injection**. Kita akan terus memakainya, sampai rakitan seluruh aplikasi di langkah 22 dan 23.
+Service menerima repository lewat parameter `NewProductService`, bukan membuatnya sendiri. Pola ini disebut **dependency injection**. Kita akan terus memakainya, sampai rakitan seluruh aplikasi di langkah 27 dan 28.
 
 ## Langkah 7: service (2/2)
 
@@ -960,7 +1130,24 @@ go run .
 | `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 | `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}}` |
 
-Spasi di nama `"  Susu  "` tetap dibuang, sekarang oleh service.
+Spasi di nama `"  Susu  "` tetap dibuang (`"Susu"` di response), sekarang oleh service. `grep -n 'TrimSpace' main.go` tidak menemukan apa-apa lagi.
+
+## Langkah 7: tapi masih ada kekurangan
+
+```bash
+grep -n 'var svc' main.go
+wc -l main.go
+```
+
+```text
+18:var svc = service.NewProductService(repository.NewMemory())
+144 main.go
+```
+
+- `svc` adalah **variabel global**, dibuat saat program mulai dan selalu memakai repository memori. Lima handler memakainya langsung (`svc.List`, `svc.Get`, ...). Untuk mengetes handler dengan data lain, atau memakai PostgreSQL nanti, baris itu harus diubah.
+- `main.go` masih 144 baris: route, lima handler, dan fungsi bantu error ada di satu file.
+
+Di langkah 8 handler pindah ke package sendiri, dan service diberikan lewat parameter, bukan variabel global.
 
 **Sekarang API kita bisa** menaruh aturan bisnis di satu tempat yang tidak tahu soal HTTP.
 
@@ -1096,13 +1283,35 @@ go run ./cmd/api
 | `POST /products` `{"name":"","price":-5}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}` |
 | `POST /products` `{"name":"  Susu  ","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
 
-Masih sama persis dengan langkah 5. Tiga langkah terakhir hanya memindahkan kode.
+Masih sama persis dengan langkah 5. Tiga langkah terakhir hanya memindahkan kode. Perhatikan perintahnya sekarang `go run ./cmd/api`, karena `main.go` sudah pindah folder.
+
+## Langkah 8: tapi masih ada kekurangan
+
+Strukturnya sudah rapi, tapi datanya masih di memori. Percobaan restart dari langkah 3, diulang dengan kode langkah 8:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' -d '{"name":"Susu","price":18000}'
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+# Ctrl+C di terminal server, lalu go run ./cmd/api lagi
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+```
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+{"id":3,"name":"Susu","price":18000} [200]
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+Produk 3 ada sebelum restart, lalu 404 setelahnya. Data juga tidak bisa dipakai bersama: kalau kita menjalankan dua server, masing-masing punya slice sendiri.
+
+Di langkah 9 kita tambahkan **PostgreSQL**. Berkat interface `ProductRepository`, cukup satu file repository baru.
 
 **Sekarang API kita bisa** dirakit di satu tempat, dengan setiap lapisan di package-nya sendiri.
 
 ## Langkah 9: PostgreSQL + GORM
 
-**Masalah:** data di memori hilang setiap kali server di-restart, dan tidak bisa dipakai bersama oleh lebih dari satu server.
+**Masalah:** seperti percobaan di akhir langkah 8, data di memori hilang setiap kali server di-restart, dan tidak bisa dipakai bersama oleh lebih dari satu server.
 
 Siapkan database `toko` dengan user `toko` (jalankan sebagai superuser PostgreSQL, misalnya `postgres`):
 
@@ -1303,6 +1512,36 @@ Tabel yang dibuat `AutoMigrate`, dilihat dengan `\d products` di psql:
 | `name` | `character varying(100)` | not null | |
 | `price` | `bigint` | not null | |
 
+Bukti datanya benar-benar di PostgreSQL, bukan di memori: tabel kosong di awal (tidak ada Kopi dan Teh bawaan), dan setelah restart Kopi dan Teh **masih ada**. Di langkah 8, produk yang sama hilang.
+
+## Langkah 9: tapi masih ada kekurangan
+
+Pengaturan server masih tertulis di kode:
+
+```bash
+grep -n 'postgres://\|Run(' cmd/api/main.go
+```
+
+```text
+21:		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+38:	r.Run(":8080")
+```
+
+Port tidak bisa diganti tanpa mengubah kode. Percobaan: satu server langkah 9 sudah jalan, lalu kami jalankan server kedua dengan `PORT=9090`:
+
+```bash
+PORT=9090 go run ./cmd/api
+```
+
+```text
+[GIN-debug] Listening and serving HTTP on :8080
+[GIN-debug] [ERROR] listen tcp :8080: bind: address already in use
+```
+
+`PORT` diabaikan. Server tetap mencoba `:8080`, gagal, lalu keluar. Alamat database memang bisa diganti lewat `DATABASE_URL`, tapi itu `os.Getenv` yang kita tulis sendiri. Setiap pengaturan baru (Redis, TTL cache, dan seterusnya) butuh kode seperti itu lagi.
+
+Di langkah 10 semua pengaturan pindah ke `config.yaml`, dan setiap nilainya bisa ditimpa env.
+
 **Sekarang API kita bisa** menyimpan data secara permanen di PostgreSQL.
 
 ## Langkah 10: konfigurasi dengan Viper
@@ -1433,6 +1672,27 @@ APP_SERVER_ADDR=:9090 go run ./cmd/api  # port ditimpa env, tanpa mengubah file
 | Dijalankan dari folder tanpa `config.yaml` | berhenti dengan `config: read config: open config.yaml: no such file or directory` |
 
 Error di baris terakhir itu disengaja. Lebih baik server menolak jalan dengan pesan jelas daripada jalan dengan pengaturan yang salah.
+
+## Langkah 10: tapi masih ada kekurangan
+
+Setiap `GET /products/1` membaca tabel di PostgreSQL, walaupun datanya sama. Kita hitung dengan statistik bawaan PostgreSQL. Jalankan query ini di psql, kirim 100 request, tunggu sekitar 10 detik (PostgreSQL memperbarui angkanya tidak langsung), lalu jalankan query yang sama lagi:
+
+```sql
+SELECT seq_scan + coalesce(idx_scan, 0) AS total_reads FROM pg_stat_user_tables WHERE relname = 'products';
+```
+
+```bash
+for i in $(seq 100); do curl -s -o /dev/null localhost:8080/products/1; done
+```
+
+| Kapan | `total_reads` |
+| --- | --- |
+| sebelum | 261 |
+| sesudah 100 GET | 361 |
+
+Naik tepat **100**: satu bacaan database untuk setiap request. Produk jarang berubah, tapi yang membacanya bisa ribuan per detik, dan semuanya membebani database.
+
+Di langkah 11 kita simpan produk di **Redis**, supaya request berikutnya tidak perlu ke database.
 
 **Sekarang API kita bisa** diatur lewat file atau env tanpa mengubah kode.
 
@@ -1660,6 +1920,53 @@ Lalu Redis kami matikan. `GET /products/2` tetap membalas **200** dengan `X-Cach
 cache get product:2: dial tcp 127.0.0.1:16390: connect: connection refused
 ```
 
+Cara membaca hasilnya:
+
+- `MISS` lalu `HIT` untuk request yang sama: request pertama mengisi Redis, request kedua dijawab dari Redis.
+- Setelah PUT, `MISS` lagi dengan data baru: key lama sudah dihapus, jadi tidak ada data basi.
+- Redis mati tapi status tetap 200: cache hanya mempercepat, bukan syarat.
+
+## Langkah 11: database jadi lebih ringan
+
+Percobaan hitung bacaan dari langkah 10, diulang dengan kode langkah 11 (Redis dikosongkan dulu dengan `redis-cli flushall`):
+
+| Kode | `total_reads` sebelum | sesudah 100 GET | Naik |
+| --- | --- | --- | --- |
+| langkah 10 | 261 | 361 | 100 |
+| langkah 11 | 362 | 363 | 1 |
+
+Hanya request pertama (`MISS`) yang membaca database. 99 request lainnya dijawab Redis.
+
+## Langkah 11: tapi masih ada kekurangan
+
+Cache dihapus saat produk diubah **lewat API**. Bagaimana kalau data diubah langsung di database, misalnya oleh admin lewat psql?
+
+```sql
+UPDATE products SET price = 30000 WHERE id = 1;
+```
+
+| Kapan | `X-Cache` | Response |
+| --- | --- | --- |
+| sebelum UPDATE | `HIT` | `{"id":1,"name":"Kopi","price":20000}` |
+| tepat setelah UPDATE | `HIT` | `{"id":1,"name":"Kopi","price":20000}`, harga lama |
+| 60 detik kemudian | `MISS` | `{"id":1,"name":"Kopi","price":30000}` |
+
+Data dari cache bisa **basi** paling lama selama TTL. Ini harga yang kita terima untuk kecepatan, dan TTL membatasinya 60 detik. Aturannya: ubah data lewat API. Kalau data harus selalu tepat, perkecil TTL-nya.
+
+## Langkah 11: log yang tidak bisa diatur
+
+Kekurangan yang akan kita perbaiki ada di log. Ini log Gin untuk tiga GET di atas (`MISS`, `HIT`, `HIT`):
+
+```text
+[GIN] 2026/12/24 - 11:05:53 | 200 |   4.66ms |             ::1 | GET      "/products/1"
+[GIN] 2026/12/24 - 11:05:53 | 200 | 453.33µs |             ::1 | GET      "/products/1"
+[GIN] 2026/12/24 - 11:05:53 | 200 | 351.304µs |             ::1 | GET      "/products/1"
+```
+
+Log ini dibuat middleware `Logger` yang dipasang `gin.Default()`. Bentuknya tetap: kita tidak bisa menambah informasi (misalnya ID request) atau mengubah formatnya, karena kita belum tahu cara kerja middleware.
+
+Di langkah 12 kita tulis middleware logger sendiri.
+
 **Sekarang API kita bisa** melayani GET produk dari Redis, dan tetap jalan walaupun Redis mati.
 
 ## Langkah 12: middleware pertama kita
@@ -1744,6 +2051,26 @@ Log di terminal server, satu baris per request:
 `GET /nope` juga tercatat walaupun route-nya tidak ada. Middleware global ikut jalan untuk request 404.
 
 Penjelasan lengkap ada di [Golang Gin: Middleware](#gin--middleware).
+
+## Langkah 12: tapi masih ada kekurangan
+
+Dua client berbeda, Budi dan Ani, sama-sama meminta produk yang tidak ada (`-A` mengganti nama aplikasi yang dikirim curl):
+
+```bash
+curl -s -A budi localhost:8080/products/99
+curl -s -A ani localhost:8080/products/99
+```
+
+Log server (baris log GORM disembunyikan):
+
+```text
+2026/12/24 11:07:10 GET /products/99 -> 404 (1.913372ms)
+2026/12/24 11:07:10 GET /products/99 -> 404 (868.5µs)
+```
+
+Kalau Ani melapor "tadi saya dapat 404", baris mana miliknya? **Tidak bisa dibedakan.** Log berupa teks bebas seperti ini juga sulit dicari dan diolah program.
+
+Di langkah 13 setiap request diberi **ID** yang juga dikirim ke client, dan log ditulis dengan `slog`.
 
 **Sekarang API kita bisa** menjalankan kode kita sendiri sebelum dan sesudah setiap handler.
 
@@ -1851,6 +2178,8 @@ time=2026-12-23T17:22:56.503+07:00 level=WARN msg=request method=GET path=/nope 
 
 Client yang melapor cukup menyebut ID dari header-nya, misalnya `abc-123`, lalu kita cari `request_id=abc-123` di log. Route `/nope` tidak ada, jadi `route=""`.
 
+Tapi masih ada kekurangan: tidak semua jawaban berupa JSON. Panic, route yang tidak ada, dan method yang salah masih dijawab dengan teks biasa atau body kosong. Kita buktikan di awal langkah 14.
+
 **Sekarang API kita bisa** melacak setiap request di log dengan ID yang juga diketahui client.
 
 ## Langkah 14: panic, 404, dan 405 dalam JSON
@@ -1935,6 +2264,8 @@ time=2026-12-23T17:23:53.833+07:00 level=WARN msg=request method=PATCH path=/pro
 ```
 
 Request yang panic tetap tercatat dengan status 500, karena `Logger` dipasang di luar Recovery. Penjelasan lengkap ada di [Golang Gin: Error Handling](#gin--error-handling).
+
+Tapi masih ada kekurangan: saat error 500 terjadi, log kita tidak menyimpan **penyebabnya**. Percobaannya ada di awal langkah 15.
 
 **Sekarang API kita bisa** menjawab dengan JSON di semua kasus, termasuk panic dan alamat yang salah.
 
@@ -2114,6 +2445,24 @@ level=ERROR msg=request method=GET path=/products route=/products status=500 lat
 ```
 
 (Awalan `time=...` dihapus supaya muat.) Pesan database itu tidak pernah sampai ke client.
+
+## Langkah 15: tapi masih ada kekurangan
+
+Cari semua tempat yang masih menulis JSON error:
+
+```bash
+grep -n '"error": gin.H' internal/handler/*.go internal/middleware/*.go
+```
+
+```text
+internal/handler/response.go:16:	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+internal/handler/response.go:34:	c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+internal/middleware/errors.go:39:	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+```
+
+Masih **tiga tempat**. `fail` dan `failBind` di handler tetap menjawab sendiri input yang salah, id bukan angka, route yang tidak ada, dan method yang salah. Kalau bentuk JSON error mau diubah (misalnya menambah `request_id`), ketiganya harus diubah.
+
+Di langkah 16 semua error lewat `c.Error`, dan hanya `ErrorHandler` yang menulis JSON error.
 
 **Sekarang API kita bisa** mencatat penyebab setiap error 500, dan handler tidak perlu tahu cara menjawab error.
 
@@ -2303,6 +2652,8 @@ func NoMethod(c *gin.Context) {
 
 Bagi client tidak ada yang berubah. Bagi kita, mengubah bentuk response error sekarang cukup di **satu file**. Penjelasan lengkap ada di [Golang Gin: Error Handling](#gin--error-handling).
 
+Tapi masih ada kekurangan: API ini belum bisa dipanggil dari frontend di website lain. Browser memblokirnya, seperti yang kita coba di awal langkah 17.
+
 **Sekarang API kita bisa** menjawab semua jenis error dari satu tempat, dan handler cukup menulis `c.Error(err)` lalu `return`.
 
 ## Langkah 17: CORS
@@ -2409,6 +2760,26 @@ CORS dipasang **global** dengan `r.Use`. Preflight tidak punya route sendiri, ja
 
 CORS hanya berlaku di browser. curl dan aplikasi lain tidak mengirim `Origin`, jadi tidak terpengaruh. Karena itu **CORS bukan pengaman API**. Pengamannya adalah login (langkah 19 dan 20) dan rate limit (langkah 18). Penjelasan lengkap ada di [Golang Gin: Middleware](#gin--middleware).
 
+## Langkah 17: tapi masih ada kekurangan
+
+CORS tidak membatasi **berapa banyak** request. Kirim 200 request secepatnya dari satu terminal:
+
+```bash
+for i in $(seq 200); do
+  curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/products/1
+done | sort | uniq -c
+```
+
+`sort | uniq -c` menghitung berapa kali setiap status muncul:
+
+```text
+    200 200
+```
+
+Semua 200 request dilayani, dalam 0,9 detik. Bot bisa melakukan ini terus-menerus, dan setiap request ikut membebani Redis dan database.
+
+Di langkah 18 kita batasi jumlah request per IP per menit.
+
 **Sekarang API kita bisa** dipanggil dari frontend di alamat lain, hanya dari website yang kita izinkan.
 
 ## Langkah 18: rate limit
@@ -2496,6 +2867,17 @@ APP_RATE_PER_MINUTE=3 go run ./cmd/api
 Response ke-4: `{"error":{"code":"rate_limited","message":"too many requests"}}`.
 
 Request kelima dengan header palsu `X-Forwarded-For: 1.2.3.4` tetap mendapat **429**, karena IP-nya tidak bisa dipalsukan. Arti header `Retry-After` dibahas di [Golang Gin: Header](#gin--header), dan cara kerja limit di [Konsep Rate Limit](#rate-limit--pengantar).
+
+Loop 200 request dari akhir langkah 17, diulang dengan limit bawaan (60 per menit):
+
+```text
+     60 200
+    140 429
+```
+
+60 request pertama dilayani, 140 sisanya ditolak sebelum sampai ke handler.
+
+Tapi masih ada kekurangan: siapa pun, tanpa login, boleh mengubah dan menghapus produk. Percobaannya di awal langkah 19.
 
 **Sekarang API kita bisa** menolak client yang terlalu banyak mengirim request, dengan aturan yang sama di semua server.
 
@@ -2743,6 +3125,26 @@ Handler hanya `c.Error(err)` lalu `return`. **`ErrorHandler` tidak perlu diubah 
 
 Response register dan login tidak pernah memuat `password_hash`. Login sudah bisa memeriksa password, tapi **belum memberi apa-apa** yang bisa dipakai di request berikutnya. Itu tugas langkah 20. Contoh project yang lebih lengkap dengan bcrypt ada di [Contoh Project: Project API Toko (Gin)](#gin-project--readme-md).
 
+## Langkah 19: tapi masih ada kekurangan
+
+Login, lalu coba hapus produk **tanpa** apa pun dari login itu:
+
+```bash
+curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"budi@example.com","password":"rahasia123"}'
+curl -i -X DELETE localhost:8080/products/7
+```
+
+```text
+{"message":"login ok","user":{"id":1,"email":"budi@example.com"}}
+HTTP/1.1 204 No Content
+```
+
+- Response login tidak berisi apa pun yang bisa dikirim lagi di request berikutnya.
+- `DELETE` tanpa login tetap **204**. Login dan route produk belum terhubung sama sekali.
+
+Di langkah 20 login memberi **token**, dan route tulis mewajibkan token itu.
+
 **Sekarang API kita bisa** mendaftarkan user dan memeriksa password dengan aman.
 
 ## Langkah 20: token JWT
@@ -2904,6 +3306,8 @@ Bagian tengah token (dipisah titik) hanya base64, bukan rahasia. Isinya: `{"sub"
 
 Refresh token, logout, dan cara menyimpan token di client dibahas di [Konsep JWT](#jwt--pengantar) dan [JWT Middleware](#jwt--middleware).
 
+Tapi masih ada kekurangan: server menunggu database selama apa pun. Kalau satu query sangat lambat, client ikut menunggu tanpa batas. Percobaannya di awal langkah 21.
+
 **Sekarang API kita bisa** membatasi perubahan data hanya untuk user yang sudah login.
 
 ## Langkah 21: batas waktu per request
@@ -3008,11 +3412,885 @@ level=INFO msg=request method=GET path=/products route=/products status=200 late
 
 Request berhenti tepat di 2 detik dengan jawaban JSON yang jelas. Penjelasan lengkap ada di [Golang Gin: Context, Goroutine & Timeout](#gin--context).
 
+## Langkah 21: tapi masih ada kekurangan
+
+Produk toko butuh foto. Coba kirim gambar PNG kecil, `kopi.png`:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -F image=@kopi.png localhost:8080/images
+```
+
+```text
+{"error":{"code":"route_not_found","message":"route not found"}} [404]
+```
+
+Belum ada route yang menerima file. Di langkah 22 kita mulai dari upload satu file yang paling sederhana.
+
 **Sekarang API kita bisa** berhenti menunggu pekerjaan yang terlalu lama dan memberi tahu client dengan jelas.
 
-## Langkah 22: merakit dengan tangan
+## Langkah 22: upload satu file
 
-**Masalah:** `main.go` sekarang 79 baris dan berisi semua rakitan: config, database, Redis, limiter, logger, dua repository, dua service, dua handler, tujuh middleware, dan route. Semuanya ada di satu fungsi, jadi sulit dibaca dan tidak bisa dipakai ulang di tempat lain.
+**Kegunaan:** produk toko butuh foto. Aplikasi admin (atau Postman, atau curl) mengirim file gambar ke API, lalu API menyimpannya.
+
+**Masalah:** sampai langkah 21, API kita hanya menerima JSON. File tidak dikirim sebagai JSON. Browser dan curl mengirim file dengan format **`multipart/form-data`**: satu body yang berisi beberapa bagian (field), dan setiap bagian bisa berupa teks atau file.
+
+Kita mulai dari versi **paling sederhana**, lalu memperbaikinya dalam lima langkah. Di setiap langkah kita cek dengan curl, lalu mencari kekurangannya:
+
+| Langkah | Yang ditambah |
+| --- | --- |
+| 22 (ini) | upload satu file, disimpan apa adanya |
+| 23 | upload banyak file sekaligus |
+| 24 | pemeriksaan sederhana: wajib ada, jumlah, ukuran, ekstensi, nama unik |
+| 25 | versi lengkap: batas body, cek isi asli, login, semua dicek dulu, config |
+| 26 | file yang tersimpan bisa diunduh lewat URL |
+
+## Langkah 22: handler upload
+
+File baru `internal/handler/upload.go`:
+
+```go
+package handler
+
+import (
+	"net/http"
+	"path/filepath"
+
+	"github.com/gin-gonic/gin"
+
+	"toko/internal/apperror"
+)
+
+// UploadHandler: menerima file gambar produk dan menyimpannya di folder dir.
+type UploadHandler struct {
+	dir string
+}
+
+func NewUploadHandler(dir string) *UploadHandler {
+	return &UploadHandler{dir: dir}
+}
+
+func (h *UploadHandler) Register(r gin.IRouter) {
+	r.POST("/images", h.single)
+}
+
+// single: satu file dari field "image"
+func (h *UploadHandler) single(c *gin.Context) {
+	file, err := c.FormFile("image") // nama field di form
+	if err != nil {
+		c.Error(apperror.New(http.StatusBadRequest, "bad_request", "field image is required", err))
+		return
+	}
+	dst := filepath.Join(h.dir, file.Filename) // simpan dengan nama asli dari client
+	if err := c.SaveUploadedFile(file, dst); err != nil {
+		c.Error(err) // gagal menulis ke disk: 500
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"file": file.Filename, "size": file.Size})
+}
+```
+
+- `c.FormFile("image")` mencari bagian form bernama `image` yang berisi file. Hasilnya `*multipart.FileHeader`: nama file, ukuran, dan cara membuka isinya. Belum ada yang disimpan.
+- `c.SaveUploadedFile(file, dst)` menyalin isi file ke `dst`. Folder `uploads` dibuat otomatis kalau belum ada.
+- Kalau field `image` tidak ada, handler mengirim `AppError` 400 lewat `c.Error`, sama seperti `paramID` di langkah 16.
+
+## Langkah 22: main.go
+
+```diff
+ 	authSvc := service.NewAuthService(repository.NewGormUser(db), cfg.Auth)
+ 	authH := handler.NewAuthHandler(authSvc)
++	uploadH := handler.NewUploadHandler("uploads") // folder tujuan upload
+ 
+ 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // format key=value
+@@ ... @@
+ 	h.Register(r, middleware.Auth(authSvc)) // auth untuk route tulis
+ 	authH.Register(r)
++	uploadH.Register(r)
+ 	r.Run(cfg.Server.Addr)
+ }
+```
+
+Folder tujuan masih ditulis langsung di kode (`"uploads"`). Nanti di langkah 25 pindah ke config.
+
+## Langkah 22: jalankan dan coba
+
+Siapkan satu gambar PNG kecil. Gambar apa saja boleh; kami memakai `kopi.png` (74 byte).
+
+```bash
+go run ./cmd/api
+curl -i -F image=@kopi.png localhost:8080/images
+```
+
+- `-F` membuat curl mengirim `multipart/form-data`.
+- `image=@kopi.png` artinya: field `image`, isinya **file** `kopi.png`. Tanda `@` berarti "baca dari file".
+
+```text
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+X-Ratelimit-Remaining: 59
+X-Request-Id: e910c7814f03e83d
+Date: Thu, 24 Dec 2026 03:36:34 GMT
+Content-Length: 29
+
+{"file":"kopi.png","size":74}
+```
+
+Cek dengan `ls -l uploads`: ada `kopi.png` berukuran 74 byte, sama dengan file aslinya. Jadi isinya tersalin utuh.
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `-F image=@kopi.png` | 201 | `{"file":"kopi.png","size":74}` |
+| `-F name=kopi` (form tanpa file) | 400 | `{"error":{"code":"bad_request","message":"field image is required"}}` |
+
+## Langkah 22: tapi masih ada kekurangan
+
+Upload-nya berhasil. Sekarang kita coba kirim yang aneh-aneh:
+
+```bash
+# file lain (79 byte), tapi namanya dikirim sebagai kopi.png
+curl -F 'image=@kopi-baru.png;filename=kopi.png' localhost:8080/images
+# teks biasa yang diberi nama .png
+echo 'echo hacked' > virus.png
+curl -F image=@virus.png localhost:8080/images
+# file 50 MB
+head -c 52428800 /dev/zero > raksasa.png
+curl -F image=@raksasa.png localhost:8080/images
+```
+
+`;filename=kopi.png` mengganti nama file yang dikirim curl.
+
+| Percobaan | Response | Yang terjadi |
+| --- | --- | --- |
+| file lain bernama `kopi.png` | 201 `{"file":"kopi.png","size":79}` | `kopi.png` yang lama (74 byte) **tertimpa**, hilang tanpa peringatan |
+| teks `virus.png` | 201 `{"file":"virus.png","size":12}` | tersimpan. `file uploads/virus.png` menjawab `ASCII text`, bukan gambar |
+| `raksasa.png` 50 MB | 201 `{"file":"raksasa.png","size":52428800}` | tersimpan semua, tanpa batas ukuran |
+| semua percobaan di atas | | dikirim **tanpa token**: siapa pun bisa mengisi disk server |
+
+## Langkah 22: bagaimana dengan nama file berbahaya?
+
+Nama file datang dari client. Kita coba nama yang berusaha keluar dari folder `uploads` (**path traversal**):
+
+| Nama yang dikirim | Hasil |
+| --- | --- |
+| `../../config.yaml` | 201, tersimpan sebagai `uploads/config.yaml`. Go sudah membuang bagian folder (`filepath.Base` di paket `mime/multipart`), jadi **tidak bisa keluar** dari folder |
+| `..\..\evil.exe` | 201, tersimpan di dalam `uploads` dengan nama aneh itu. Di Linux, `\` bukan pemisah folder. File-nya tidak terlihat di `ls` biasa karena namanya diawali titik |
+| `..` | 500. Server mencoba menulis ke `uploads/..` (folder project sendiri), gagal dengan `open .: is a directory`, dan izin folder project ikut berubah dari `755` menjadi `750` |
+
+Jadi path traversal dengan `/` **sudah dicegah Go**. Tapi nama dari client tetap tidak bisa dipercaya: bisa menimpa file lain, bisa aneh, dan bisa membuat error 500.
+
+**Sekarang API kita bisa** menerima satu file, tetapi menerima **apa saja**: nama apa saja, isi apa saja, ukuran berapa saja, dari siapa saja. Kita perbaiki pelan-pelan. Sebelum itu, langkah 23 menambah upload banyak file.
+
+## Langkah 23: upload banyak file
+
+**Kegunaan:** satu produk biasanya punya beberapa foto (depan, samping, kemasan). Lebih praktis dikirim dalam **satu request**.
+
+**Masalah:** `c.FormFile` hanya mengambil **file pertama**. Percobaan di kode langkah 22, dua file di field yang sama:
+
+```bash
+curl -F image=@kopi.png -F image=@teh.png localhost:8080/images
+```
+
+Hasilnya 201 `{"file":"kopi.png","size":74}`, dan `ls uploads` hanya berisi `kopi.png`. File `teh.png` diabaikan tanpa pesan apa pun.
+
+## Langkah 23: c.MultipartForm
+
+Untuk banyak file, pakai `c.MultipartForm()`, yang membaca **seluruh form** sekaligus. Route baru `POST /images/many`:
+
+```diff
+ func (h *UploadHandler) Register(r gin.IRouter) {
+ 	r.POST("/images", h.single)
++	r.POST("/images/many", h.many)
+ }
+ 
+@@ ... @@
+ 	c.JSON(http.StatusCreated, gin.H{"file": file.Filename, "size": file.Size})
+ }
++
++// many: banyak file sekaligus, semuanya dengan nama field "images"
++func (h *UploadHandler) many(c *gin.Context) {
++	form, err := c.MultipartForm() // seluruh form: field teks dan file
++	if err != nil {
++		c.Error(apperror.New(http.StatusBadRequest, "bad_request", "body must be multipart/form-data", err))
++		return
++	}
++	files := form.File["images"] // []*multipart.FileHeader
++	names := make([]string, 0, len(files))
++	for _, file := range files {
++		if err := c.SaveUploadedFile(file, filepath.Join(h.dir, file.Filename)); err != nil {
++			c.Error(err)
++			return
++		}
++		names = append(names, file.Filename)
++	}
++	c.JSON(http.StatusCreated, gin.H{"count": len(names), "files": names})
++}
+```
+
+- `form.File` adalah map: nama field → daftar file (`[]*multipart.FileHeader`). Semua file dikirim dengan nama field yang sama, `images`.
+- `form.Value` (tidak dipakai di sini) berisi field teks biasa dari form yang sama.
+- Setiap file disimpan dengan cara yang sama seperti langkah 22.
+
+## Langkah 23: jalankan dan coba
+
+```bash
+curl -i -F images=@kopi.png -F images=@teh.png localhost:8080/images/many
+```
+
+`-F` boleh diulang. Setiap `-F images=@...` menambah satu file ke field `images`.
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `-F images=@kopi.png -F images=@teh.png` | 201 | `{"count":2,"files":["kopi.png","teh.png"]}` |
+| body JSON (`-H 'Content-Type: application/json' -d '{}'`) | 400 | `{"error":{"code":"bad_request","message":"body must be multipart/form-data"}}` |
+
+`ls -l uploads` sekarang berisi `kopi.png` dan `teh.png`, masing-masing 74 byte.
+
+## Langkah 23: tapi masih ada kekurangan
+
+```bash
+# form tanpa file sama sekali
+curl -F title=kosong localhost:8080/images/many
+# 30 file sekaligus
+args=""; for i in $(seq 30); do args="$args -F images=@kopi.png;filename=k$i.png"; done
+curl $args localhost:8080/images/many
+# PNG asli + teks + file acak 3 MB
+head -c 3145728 /dev/urandom > besar.jpg
+curl -F images=@teh.png -F images=@virus.png -F images=@besar.jpg localhost:8080/images/many
+```
+
+| Percobaan | Status | Response |
+| --- | --- | --- |
+| form tanpa file | 201 | `{"count":0,"files":[]}`: "berhasil", padahal tidak ada yang diunggah |
+| 30 file sekaligus | 201 | `{"count":30,"files":["k1.png","k2.png",...]}`, dan folder `uploads` sekarang berisi 32 file |
+| `teh.png` + `virus.png` + `besar.jpg` (3 MB) | 201 | `{"count":3,"files":["teh.png","virus.png","besar.jpg"]}` |
+
+Ditambah semua kekurangan langkah 22. Yang akan kita perbaiki di langkah 24:
+
+| Kekurangan | Perbaikan sederhana |
+| --- | --- |
+| tanpa file tetap 201 | wajib minimal 1 file |
+| jumlah file tidak terbatas | paling banyak 5 file |
+| ukuran tidak terbatas | `file.Size` paling besar 2 MiB |
+| isi apa saja diterima | ekstensi harus `.png`, `.jpg`, atau `.jpeg` |
+| nama sama saling menimpa | buat nama baru yang unik |
+
+**Sekarang API kita bisa** menerima banyak file dalam satu request.
+
+## Langkah 24: pemeriksaan sederhana
+
+**Masalah:** lima kekurangan di tabel tadi. Kita perbaiki dengan cara **paling sederhana** dulu, hanya dari data yang sudah ada di `*multipart.FileHeader`: `Size` (ukuran) dan `Filename` (nama).
+
+Aturannya ditulis di awal `upload.go`:
+
+```go
+const (
+	maxFiles = 5       // paling banyak 5 file per request
+	maxSize  = 2 << 20 // 2 MiB per file
+)
+
+// ekstensi yang boleh, dilihat dari nama file
+var allowedExt = map[string]bool{".png": true, ".jpg": true, ".jpeg": true}
+```
+
+`2 << 20` artinya 2 × 1.048.576 byte = **2 MiB**.
+
+## Langkah 24: fungsi check dan uniqueName
+
+Di akhir `upload.go`:
+
+```go
+// check: pemeriksaan sederhana untuk satu file, dari ukuran dan nama
+func check(file *multipart.FileHeader) error {
+	if file.Size > maxSize {
+		return apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", "each file must be at most 2 MiB", nil)
+	}
+	ext := strings.ToLower(filepath.Ext(file.Filename)) // "Foto.PNG" -> ".png"
+	if !allowedExt[ext] {
+		return apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", "only .png and .jpg files are allowed", nil)
+	}
+	return nil
+}
+
+// uniqueName: nama baru dari waktu sekarang, supaya file tidak saling menimpa
+func uniqueName(file *multipart.FileHeader) string {
+	ext := strings.ToLower(filepath.Ext(file.Filename))
+	return strconv.FormatInt(time.Now().UnixNano(), 10) + ext // contoh: 1798086134123456789.png
+}
+```
+
+- `filepath.Ext("Foto.PNG")` menghasilkan `.PNG`, lalu `strings.ToLower` mengubahnya menjadi `.png`.
+- Status error dipilih yang tepat: **413** Payload Too Large untuk ukuran, **415** Unsupported Media Type untuk tipe file.
+- `uniqueName` tidak memakai nama asli. Nama baru dibuat dari waktu sekarang dalam nanodetik, ditambah ekstensinya.
+
+## Langkah 24: dipakai di single
+
+```go
+func (h *UploadHandler) single(c *gin.Context) {
+	file, err := c.FormFile("image") // nama field di form
+	if err != nil {
+		c.Error(apperror.New(http.StatusBadRequest, "bad_request", "field image is required", err))
+		return
+	}
+	if err := check(file); err != nil {
+		c.Error(err)
+		return
+	}
+	name := uniqueName(file)
+	if err := c.SaveUploadedFile(file, filepath.Join(h.dir, name)); err != nil {
+		c.Error(err) // gagal menulis ke disk: 500
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"file": name, "size": file.Size})
+}
+```
+
+Urutannya: baca file, **cek**, buat nama baru, baru simpan. Response sekarang berisi nama baru, bukan nama dari client.
+
+## Langkah 24: dipakai di many
+
+```go
+	files := form.File["images"] // []*multipart.FileHeader
+	if len(files) == 0 {
+		c.Error(apperror.New(http.StatusBadRequest, "no_file", "send at least one file in field images", nil))
+		return
+	}
+	if len(files) > maxFiles {
+		c.Error(apperror.New(http.StatusBadRequest, "too_many_files", "at most 5 files per request", nil))
+		return
+	}
+	names := make([]string, 0, len(files))
+	for _, file := range files {
+		if err := check(file); err != nil {
+			c.Error(err)
+			return
+		}
+		name := uniqueName(file)
+		if err := c.SaveUploadedFile(file, filepath.Join(h.dir, name)); err != nil {
+			c.Error(err)
+			return
+		}
+		names = append(names, name)
+	}
+	c.JSON(http.StatusCreated, gin.H{"count": len(names), "files": names})
+```
+
+Jumlah file dicek dulu (0 dan lebih dari 5 ditolak). Lalu setiap file dicek tepat sebelum disimpan.
+
+## Langkah 24: jalankan dan coba
+
+Supaya status terlihat tanpa `-i`, tambahkan `-w ' [%{http_code}]\n'`: curl mencetak status setelah body.
+
+```bash
+curl -s -w ' [%{http_code}]\n' -F image=@kopi.png localhost:8080/images
+echo halo > catatan.txt
+curl -s -w ' [%{http_code}]\n' -F image=@catatan.txt localhost:8080/images
+```
+
+| Percobaan | Status | Response |
+| --- | --- | --- |
+| `kopi.png` | 201 | `{"file":"1798083477456197291.png","size":74}` |
+| file lain bernama `kopi.png` | 201 | `{"file":"1798083477461482185.png","size":79}` |
+| `catatan.txt` | 415 | `{"error":{"code":"unsupported_type","message":"only .png and .jpg files are allowed"}}` |
+| `besar.jpg` 3 MB | 413 | `{"error":{"code":"file_too_large","message":"each file must be at most 2 MiB"}}` |
+| nama `..` | 415 | sama dengan `catatan.txt` (di langkah 22 menjadi 500) |
+| many: tanpa file | 400 | `{"error":{"code":"no_file","message":"send at least one file in field images"}}` |
+| many: 6 file | 400 | `{"error":{"code":"too_many_files","message":"at most 5 files per request"}}` |
+| many: `kopi.png` + `teh.png` | 201 | `{"count":2,"files":["1798083477500359392.png","1798083477500435020.png"]}` |
+
+Setelah dua baris pertama, `ls -l uploads` berisi dua file (74 dan 79 byte). File yang sama namanya **tidak lagi saling menimpa**.
+
+## Langkah 24: tapi masih ada kekurangan (1/2)
+
+```bash
+curl -s -w ' [%{http_code}]\n' -F image=@virus.png localhost:8080/images
+curl -s -w ' [%{http_code}]\n' -F images=@kopi.png -F images=@besar.jpg localhost:8080/images/many
+ls uploads
+```
+
+| Percobaan | Status | Yang terjadi |
+| --- | --- | --- |
+| `virus.png` (teks) | 201 `{"file":"1798083477505563965.png","size":12}` | lolos. Ekstensi hanya **nama**, dan nama ditulis oleh client |
+| `kopi.png` + `besar.jpg` (3 MB) | 413 | tapi `kopi.png` **sudah tersimpan** duluan (folder `uploads` bertambah 1 file). Client mengira semuanya gagal, padahal setengahnya tersimpan |
+| semua percobaan di atas | | masih **tanpa token** |
+
+Nama dari waktu juga mudah ditebak: kalau satu file bernama `1798083477456197291.png`, nama file lain ada di sekitar angka itu.
+
+## Langkah 24: tapi masih ada kekurangan (2/2)
+
+File 50 MB ditolak 413, tapi **kapan** ditolaknya? Kita kirim dengan kecepatan dibatasi 10 MB/detik (seperti internet yang cepat), sambil melihat folder temp sistem di terminal lain:
+
+```bash
+curl -s --limit-rate 10M -w ' [%{http_code}] upload=%{size_upload} time=%{time_total}\n' \
+  -F image=@raksasa.png localhost:8080/images
+# terminal lain, selama upload berjalan
+ls -l "${TMPDIR:-/tmp}" | grep multipart
+```
+
+| Waktu | Yang terlihat |
+| --- | --- |
+| detik ke-4 | di folder temp ada `multipart-1376977635` berukuran 42.205.037 byte |
+| detik ke-5 | response 413 `file_too_large`. curl mencatat `upload=52429001 time=4.997592`: **seluruh** 50 MB terkirim dulu |
+| setelah response | `multipart-1376977635` (52.428.800 byte) **masih ada** |
+
+- `file.Size` baru bisa dicek **setelah** seluruh body dibaca. Server menerima 50 MB dulu, baru menolak.
+- `router.MaxMultipartMemory` (bawaan 32 MiB) **bukan batas upload**. Itu hanya batas memori. Sisanya ditulis ke file sementara di disk.
+- Biasanya Go menghapus file sementara itu setelah request selesai. Di sini file itu **tertinggal**, karena middleware `Timeout` (langkah 21) mengganti `c.Request` dengan salinannya (`WithContext`), sedangkan Go hanya membersihkan form di request asli. Kami cek: tanpa `Timeout`, file itu terhapus.
+
+## Langkah 24: daftar perbaikan
+
+| Kekurangan | Perbaikan di langkah 25 |
+| --- | --- |
+| isi file tidak dicek | baca 512 byte pertama dengan `http.DetectContentType` |
+| body besar dibaca dulu | `http.MaxBytesReader`: berhenti membaca begitu batas terlewati |
+| file sementara tertinggal | `RemoveAll()` setelah form selesai dipakai |
+| batch tersimpan setengah | periksa **semua** file dulu, baru simpan; hapus lagi kalau gagal di tengah |
+| nama bisa ditebak | nama acak dari `crypto/rand` |
+| tanpa login | middleware `Auth` dari langkah 20 |
+| batas ditulis di kode | pindah ke `config.yaml` |
+
+**Sekarang API kita bisa** menolak file yang jelas salah (tanpa file, terlalu banyak, terlalu besar, ekstensi salah), dan file tidak lagi saling menimpa.
+
+## Langkah 25: upload yang lengkap
+
+**Masalah:** tujuh kekurangan di tabel langkah 24. Kodenya akan jauh lebih panjang, jadi aturan upload pindah ke **service**, sama seperti produk di langkah 7. Handler hanya mengurus HTTP.
+
+| Bagian | Tugasnya |
+| --- | --- |
+| `config.yaml` + `UploadConfig` | folder, batas ukuran per file, jumlah file |
+| `service/upload.go` (baru) | jumlah, ukuran, tipe asli, nama acak, simpan semua atau tidak sama sekali |
+| `handler/upload.go` | batas body, baca form, ubah error form menjadi `AppError`, kirim URL |
+| `main.go` | route upload lewat middleware `Auth` |
+
+## Langkah 25: config
+
+```diff
+   secret: "ganti-dengan-rahasia-panjang" # di production isi lewat env APP_AUTH_SECRET
+   token_ttl: 15m # token berlaku 15 menit
++upload:
++  dir: uploads # folder tujuan file gambar
++  max_file_size: 2097152 # batas satu file dalam byte (2 MiB)
++  max_files: 5 # paling banyak file per request
+```
+
+```diff
+ 	Rate     RateConfig     `mapstructure:"rate"`
+ 	Auth     AuthConfig     `mapstructure:"auth"`
++	Upload   UploadConfig   `mapstructure:"upload"`
+ }
+ 
+@@ ... @@
+ }
+ 
++type UploadConfig struct {
++	Dir         string `mapstructure:"dir"`
++	MaxFileSize int64  `mapstructure:"max_file_size"` // byte per file
++	MaxFiles    int    `mapstructure:"max_files"`
++}
++
+ // Load membaca file config, lalu env APP_... menimpa nilai yang sama.
+ func Load(path string) (*Config, error) {
+```
+
+Viper membaca `max_file_size` sebagai angka byte. Nilainya bisa diganti lewat env, misalnya `APP_UPLOAD_MAX_FILES=3`.
+
+## Langkah 25: UploadService (1/4)
+
+File baru `internal/service/upload.go`:
+
+```go
+// tipe yang boleh, dilihat dari ISI file, beserta ekstensi untuk nama barunya
+var allowedTypes = map[string]string{"image/png": ".png", "image/jpeg": ".jpg"}
+
+// UploadService: aturan upload gambar (jumlah, ukuran, tipe) dan cara menyimpannya.
+type UploadService struct {
+	cfg config.UploadConfig
+}
+
+func NewUploadService(cfg config.UploadConfig) *UploadService {
+	return &UploadService{cfg: cfg}
+}
+
+// MaxBody: batas seluruh body request untuk http.MaxBytesReader di handler.
+// Semua file boleh berukuran penuh, ditambah 1 MiB untuk pembatas multipart.
+func (s *UploadService) MaxBody() int64 {
+	return int64(s.cfg.MaxFiles)*s.cfg.MaxFileSize + 1<<20
+}
+```
+
+- `allowedTypes` memetakan tipe **hasil deteksi isi file** ke ekstensi untuk nama baru. Ekstensi dari nama client tidak dipakai lagi.
+- `MaxBody` = 5 × 2 MiB + 1 MiB = **11 MiB**, body terbesar yang masih masuk akal. Tambahan 1 MiB untuk pembatas dan header setiap bagian multipart.
+
+## Langkah 25: UploadService (2/4)
+
+```go
+// Save memeriksa SEMUA file dulu, baru menyimpan. Hasilnya nama-nama file baru.
+// Kalau satu file gagal disimpan, file yang sudah tersimpan dihapus lagi.
+func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
+	if len(files) == 0 {
+		return nil, apperror.New(http.StatusBadRequest, "no_file", "send at least one image file", nil)
+	}
+	if len(files) > s.cfg.MaxFiles {
+		msg := fmt.Sprintf("at most %d files per request", s.cfg.MaxFiles)
+		return nil, apperror.New(http.StatusBadRequest, "too_many_files", msg, nil)
+	}
+
+	// 1. periksa semuanya; belum ada satu pun yang ditulis ke disk
+	exts := make([]string, len(files))
+	for i, f := range files {
+		ext, err := s.check(f)
+		if err != nil {
+			return nil, err
+		}
+		exts[i] = ext
+	}
+
+	// 2. baru simpan, satu per satu
+	if err := os.MkdirAll(s.cfg.Dir, 0o755); err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(files))
+	for i, f := range files {
+		name, err := s.save(f, exts[i])
+		if err != nil {
+			s.remove(names) // jangan tinggalkan batch yang tersimpan setengah
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+```
+
+Ada dua putaran. Putaran 1 hanya **memeriksa**: kalau satu file salah, fungsi berhenti sebelum ada yang ditulis ke disk. Putaran 2 menyimpan. Kalau penyimpanan gagal di tengah (misalnya disk penuh), file yang sudah tersimpan dihapus lagi.
+
+Error memakai `AppError`, sama seperti `AuthService` di langkah 19, karena service sudah tahu jawabannya untuk client (400, 413, 415). Error lain (gagal membuka atau menulis file) dikembalikan apa adanya, lalu `ErrorHandler` menjawab 500 dan mencatat detailnya di log.
+
+## Langkah 25: UploadService (3/4)
+
+```go
+// check: ukuran file, lalu tipe aslinya dari 512 byte pertama
+func (s *UploadService) check(f *multipart.FileHeader) (string, error) {
+	if f.Size > s.cfg.MaxFileSize {
+		msg := fmt.Sprintf("%s: each file must be at most %d bytes", f.Filename, s.cfg.MaxFileSize)
+		return "", apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", msg, nil)
+	}
+	src, err := f.Open()
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(src, head) // file kecil: n < 512, tidak apa-apa
+	ext, ok := allowedTypes[http.DetectContentType(head[:n])]
+	if !ok {
+		msg := f.Filename + ": only PNG and JPEG images are allowed"
+		return "", apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", msg, nil)
+	}
+	return ext, nil
+}
+```
+
+- `http.DetectContentType` membaca **tanda di awal isi file** (magic bytes). PNG selalu diawali `\x89PNG`, JPEG diawali `\xFF\xD8\xFF`. Teks bernama `virus.png` terdeteksi sebagai `text/plain; charset=utf-8`.
+- `io.ReadFull` membaca sampai 512 byte. File yang lebih kecil tidak apa-apa: `n` berisi jumlah byte yang terbaca.
+
+## Langkah 25: UploadService (4/4)
+
+```go
+// save menulis satu file dengan nama acak. O_EXCL: gagal kalau nama sudah ada,
+// jadi file lama tidak pernah tertimpa.
+func (s *UploadService) save(f *multipart.FileHeader, ext string) (string, error) {
+	src, err := f.Open()
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+
+	name := randomName(ext)
+	path := filepath.Join(s.cfg.Dir, name)
+	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return "", err
+	}
+	_, err = io.Copy(dst, src)
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path) // file yang tertulis sebagian dibuang
+		return "", err
+	}
+	return name, nil
+}
+
+// remove menghapus file yang sudah tersimpan (dipakai saat batch gagal)
+func (s *UploadService) remove(names []string) {
+	for _, name := range names {
+		os.Remove(filepath.Join(s.cfg.Dir, name))
+	}
+}
+
+// randomName: 16 karakter hex acak dari crypto/rand, contoh 3f9a1c0be2d47a65.png
+func randomName(ext string) string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b) + ext
+}
+```
+
+- `os.O_EXCL` membuat `OpenFile` gagal kalau nama sudah ada. Jadi walaupun nama acak kebetulan sama, file lama **tidak pernah tertimpa**.
+- `randomName` memakai `crypto/rand`: 8 byte acak = 16 karakter hex yang tidak bisa ditebak.
+- Service tidak memakai `c.SaveUploadedFile`, karena service tidak mengenal Gin. Isinya sama: buka file, buat file tujuan, lalu `io.Copy`.
+
+## Langkah 25: handler (1/2)
+
+`UploadHandler` sekarang menerima service, bukan nama folder:
+
+```go
+// Register: upload hanya untuk user yang login
+func (h *UploadHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+	r.POST("/images", auth, h.single)
+	r.POST("/images/many", auth, h.many)
+}
+
+// single: satu file dari field "image"
+func (h *UploadHandler) single(c *gin.Context) {
+	h.limitBody(c)
+	file, err := c.FormFile("image")
+	if err != nil {
+		c.Error(formError(err))
+		return
+	}
+	defer c.Request.MultipartForm.RemoveAll() // hapus file sementara, kalau ada
+	names, err := h.svc.Save([]*multipart.FileHeader{file})
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"url": "/uploads/" + names[0]})
+}
+```
+
+- Route upload lewat `auth`, sama seperti `POST /products` di langkah 20.
+- `limitBody` dipanggil **sebelum** form dibaca.
+- `RemoveAll()` menghapus file sementara yang tertinggal di langkah 24. Dengan batas 11 MiB (lebih kecil dari `MaxMultipartMemory` 32 MiB) semuanya biasanya tetap di memori, tapi ini jaga-jaga kalau batas di config dinaikkan.
+- Response berisi **URL**, bukan hanya nama file.
+
+## Langkah 25: handler (2/2)
+
+```go
+// many: sampai max_files file dari field "images"
+func (h *UploadHandler) many(c *gin.Context) {
+	h.limitBody(c)
+	form, err := c.MultipartForm()
+	if err != nil {
+		c.Error(formError(err))
+		return
+	}
+	defer form.RemoveAll()
+	names, err := h.svc.Save(form.File["images"])
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	urls := make([]string, len(names))
+	for i, name := range names {
+		urls[i] = "/uploads/" + name
+	}
+	c.JSON(http.StatusCreated, gin.H{"urls": urls})
+}
+
+// limitBody: body yang lebih besar dari batas berhenti dibaca, tidak ditampung dulu
+func (h *UploadHandler) limitBody(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, h.svc.MaxBody())
+}
+
+// formError: error saat membaca form menjadi AppError dengan status yang tepat
+func formError(err error) error {
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig): // body melewati batas MaxBytesReader
+		return apperror.New(http.StatusRequestEntityTooLarge, "too_large", "request body is too large", err)
+	case errors.Is(err, http.ErrMissingFile): // tidak ada field image
+		return apperror.New(http.StatusBadRequest, "no_file", "send at least one image file", err)
+	default: // bukan multipart/form-data, atau rusak
+		return apperror.New(http.StatusBadRequest, "bad_request", "body must be multipart/form-data", err)
+	}
+}
+```
+
+- `http.MaxBytesReader` membungkus body. Begitu lebih dari `MaxBody()` byte dibaca, pembacaan berhenti dengan error `*http.MaxBytesError`, dan Go menutup koneksi setelah response dikirim.
+- `formError` mengubah error dari `FormFile` atau `MultipartForm` menjadi `AppError`: 413, 400 `no_file`, atau 400 `bad_request`. Middleware `ErrorHandler` tidak perlu diubah sama sekali.
+
+## Langkah 25: main.go
+
+```diff
+ 	authSvc := service.NewAuthService(repository.NewGormUser(db), cfg.Auth)
+ 	authH := handler.NewAuthHandler(authSvc)
+-	uploadH := handler.NewUploadHandler("uploads") // folder tujuan upload
++	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
+ 
+ 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // format key=value
+@@ ... @@
+ 		middleware.Timeout(cfg.Server.RequestTimeout),              // 7. batas waktu per request
+ 	)
+-	r.NoRoute(handler.NoRoute)              // 404 dalam bentuk JSON
+-	r.NoMethod(handler.NoMethod)            // 405 dalam bentuk JSON
+-	h.Register(r, middleware.Auth(authSvc)) // auth untuk route tulis
++	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
++	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
++	requireLogin := middleware.Auth(authSvc)
++	h.Register(r, requireLogin) // auth untuk route tulis
+ 	authH.Register(r)
+-	uploadH.Register(r)
++	uploadH.Register(r, requireLogin) // upload juga wajib login
+ 	r.Run(cfg.Server.Addr)
+ }
+```
+
+Middleware `Auth` dibuat sekali dengan nama `requireLogin`, lalu dipakai untuk route produk dan route upload. Baris `NoRoute` dan `NoMethod` hanya berubah spasinya, dirapikan oleh `gofmt`.
+
+## Langkah 25: jalankan dan coba (1/2)
+
+Login dulu untuk mendapat token (seperti langkah 20), lalu simpan di variabel `TOKEN`:
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"budi@example.com","password":"rahasia123"}' | jq -r .token)
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
+```
+
+| Percobaan | Status | Response |
+| --- | --- | --- |
+| `kopi.png` **tanpa** token | 401 | `{"error":{"code":"unauthorized","message":"login required"}}` |
+| `kopi.png` | 201 | `{"url":"/uploads/b193323899594be1.png"}` |
+| `virus.png` (teks) | 415 | `{"error":{"code":"unsupported_type","message":"virus.png: only PNG and JPEG images are allowed"}}` |
+| `besar.jpg` 3 MB | 413 | `{"error":{"code":"file_too_large","message":"besar.jpg: each file must be at most 2097152 bytes"}}` |
+| form tanpa file | 400 | `{"error":{"code":"no_file","message":"send at least one image file"}}` |
+| body JSON | 400 | `{"error":{"code":"bad_request","message":"body must be multipart/form-data"}}` |
+| many: `kopi.png` + `teh.png` | 201 | `{"urls":["/uploads/dc4446c0b6557802.png","/uploads/e93232cee7be88ef.png"]}` |
+| many: 6 file | 400 | `{"error":{"code":"too_many_files","message":"at most 5 files per request"}}` |
+
+## Langkah 25: jalankan dan coba (2/2)
+
+Kekurangan langkah 24, dicoba lagi:
+
+| Percobaan | Langkah 24 | Langkah 25 |
+| --- | --- | --- |
+| many: `kopi.png` + `besar.jpg` (3 MB) | 413, tapi `kopi.png` sudah tersimpan | 413, isi `uploads` tidak bertambah: **tidak ada** yang tersimpan |
+| many: `kopi.png` + `virus.png` | `virus.png` lolos | 415, isi `uploads` tidak bertambah |
+| `raksasa.png` 50 MB, `--limit-rate 10M` | 413 setelah 5,0 detik, 52.429.001 byte terkirim, file sementara 50 MB tertinggal | 413 `too_large` setelah **1,1 detik**, hanya 11.599.872 byte terkirim, folder temp kosong |
+| disk gagal saat menyimpan file kedua | (belum dicoba) | 500, isi `uploads` tidak bertambah: `kopi.png` yang sempat tersimpan dihapus lagi |
+
+Baris terakhir disimulasikan dengan `ulimit -f 1000` sebelum menjalankan server (file paling besar sekitar 1 MB), lalu mengirim `kopi.png` + `galeri.png` (PNG asli 1,4 MB). Penyebabnya tercatat di log, tidak dikirim ke client:
+
+```text
+level=ERROR msg="request failed" error="write uploads/0ea3ebe156d801bb.png: file too large" request_id=af32d624b8d16747
+```
+
+## Langkah 25: tapi masih ada satu kekurangan
+
+API memberi URL. Coba buka URL itu:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
+curl -i localhost:8080/uploads/57f8b258ef93142a.png
+```
+
+| Request | Status | Response |
+| --- | --- | --- |
+| upload `kopi.png` | 201 | `{"url":"/uploads/57f8b258ef93142a.png"}` |
+| `GET /uploads/57f8b258ef93142a.png` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}` |
+
+File-nya ada di folder `uploads`, tapi belum ada route yang menyajikannya. Gambar produk tidak bisa ditampilkan di aplikasi.
+
+**Sekarang API kita bisa** menerima upload dengan pemeriksaan lengkap: hanya user yang login, ukuran dibatasi sejak awal, isi asli dicek, semua file berhasil atau tidak sama sekali, dan nama acak.
+
+## Langkah 26: menyajikan gambar
+
+**Masalah:** URL dari langkah 25 dijawab 404.
+
+Gin bisa menyajikan isi satu folder dengan satu baris, `r.Static`:
+
+```diff
+ 	authH.Register(r)
+ 	uploadH.Register(r, requireLogin) // upload juga wajib login
++	// GET /uploads/<nama>: file dari folder upload, boleh dibaca siapa saja
++	r.Static("/uploads", cfg.Upload.Dir)
+ 	r.Run(cfg.Server.Addr)
+ }
+```
+
+- `r.Static("/uploads", dir)` mendaftarkan `GET /uploads/*filepath`. Request `/uploads/abc.png` membaca file `abc.png` dari folder upload.
+- Tidak bentrok dengan route upload, karena upload memakai awalan lain (`POST /images`). Kalau `Static` dan route lain memakai awalan yang sama, Gin panic saat start. Penjelasannya ada di [Golang Gin: Upload, File & Static](#gin--file-static).
+- Gambar produk boleh dilihat siapa saja, jadi `Static` tidak memakai `Auth`.
+
+## Langkah 26: jalankan dan coba
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
+curl -s -D - -o unduh.png localhost:8080/uploads/4c10e40cdcbc2ab5.png
+cmp unduh.png kopi.png && echo SAMA
+```
+
+Upload menjawab `{"url":"/uploads/4c10e40cdcbc2ab5.png"}`. `-D -` mencetak header response, `-o unduh.png` menyimpan body ke file:
+
+```text
+HTTP/1.1 200 OK
+Accept-Ranges: bytes
+Content-Length: 74
+Content-Type: image/png
+Last-Modified: Thu, 24 Dec 2026 03:49:18 GMT
+X-Ratelimit-Remaining: 59
+X-Request-Id: 90b2c2db72f0919c
+Date: Thu, 24 Dec 2026 03:49:22 GMT
+
+SAMA
+```
+
+`cmp` tidak menemukan perbedaan: file yang diunduh sama persis dengan yang diunggah.
+
+| Request | Status | Hasil |
+| --- | --- | --- |
+| `GET /uploads/tidakada.png` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}` |
+| `GET /uploads/` | 404 | halaman HTML kosong, nama file di folder tidak ditampilkan |
+| `curl --path-as-is localhost:8080/uploads/../config.yaml` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}`: file di luar folder upload tidak terbaca |
+
+`Content-Type: image/png` dipilih dari ekstensi file. Karena ekstensi diambil dari hasil deteksi isi (langkah 25), file teks tidak akan pernah disajikan sebagai gambar atau HTML.
+
+## Langkah 26: di production
+
+Menyimpan file di disk server cukup untuk belajar dan untuk aplikasi kecil. Di production, biasanya:
+
+| Masalah disk lokal | Solusi yang umum |
+| --- | --- |
+| server lebih dari satu: file hanya ada di satu server | **object storage**: Amazon S3, Google Cloud Storage, Cloudflare R2, MinIO |
+| server atau container diganti saat deploy: file ikut hilang | object storage, terpisah dari server API |
+| gambar membebani API dan bandwidth | **CDN** di depan storage |
+| file besar lewat API memakan waktu dan koneksi | **presigned URL**: client mengunggah langsung ke storage |
+
+Pemeriksaan di langkah 25 tetap sama. Yang berubah hanya fungsi `save`, dan URL yang dikembalikan menunjuk ke storage atau CDN. Bagian ini tidak dibuat di slide ini.
+
+## Langkah 26: tapi masih ada kekurangan
+
+Fitur API sudah lengkap. Sekarang lihat `main.go`:
+
+```bash
+wc -l cmd/api/main.go
+```
+
+```text
+84 cmd/api/main.go
+```
+
+Semua rakitan ada di satu fungsi `main`: config, database, Redis, repository, service, handler, middleware, dan route. Setiap fitur baru menambah baris di sini, dan tidak ada bagian yang bisa dipakai ulang, misalnya di test.
+
+Di langkah 27 kita pecah menjadi fungsi-fungsi pembuat kecil.
+
+**Sekarang API kita bisa** menerima, memeriksa, dan menyajikan gambar produk.
+
+## Langkah 27: merakit dengan tangan
+
+**Masalah:** `main.go` sekarang 84 baris dan berisi semua rakitan: config, database, Redis, limiter, logger, dua repository, tiga service, tiga handler, tujuh middleware, dan route. Semuanya ada di satu fungsi, jadi sulit dibaca dan tidak bisa dipakai ulang di tempat lain.
 
 Kita rapikan dengan pola yang sama seperti service di langkah 7: **setiap komponen punya fungsi pembuat sendiri**, dan semua yang ia butuhkan datang lewat parameter. Fungsi pembuat seperti ini disebut **provider**.
 
@@ -3022,7 +4300,7 @@ Kita rapikan dengan pola yang sama seperti service di langkah 7: **setiap kompon
 | `internal/server/router.go` | provider untuk router Gin: middleware dan route |
 | `internal/di/di.go` | satu fungsi yang memanggil semua provider dengan urutan yang benar |
 
-## Langkah 22: platform
+## Langkah 27: platform
 
 ```go
 // NewDB membuka PostgreSQL. Fungsi kedua (cleanup) dipanggil saat aplikasi berhenti.
@@ -3064,9 +4342,9 @@ func NewLogger() *slog.Logger {
 }
 ```
 
-Isinya sama dengan bagian awal `main.go` langkah 21, hanya dipecah per komponen. Fungsi yang mengembalikan `func()` kedua memberi **cleanup**: fungsi untuk menutup koneksi saat aplikasi berhenti.
+Isinya sama dengan bagian awal `main.go` langkah 26, hanya dipecah per komponen. Fungsi yang mengembalikan `func()` kedua memberi **cleanup**: fungsi untuk menutup koneksi saat aplikasi berhenti.
 
-## Langkah 22: router
+## Langkah 27: router
 
 ```go
 // NewRouter menyusun Gin: mode, middleware, lalu semua route
@@ -3077,6 +4355,7 @@ func NewRouter(
 	authSvc *service.AuthService,
 	products *handler.ProductHandler,
 	auth *handler.AuthHandler,
+	uploads *handler.UploadHandler,
 ) *gin.Engine {
 	gin.SetMode(cfg.Server.Mode)
 	r := gin.New()                  // kosong, tanpa middleware bawaan
@@ -3097,17 +4376,21 @@ func NewRouter(
 		middleware.RateLimit(limiter, cfg.Rate),       // 6. batas request per IP
 		middleware.Timeout(cfg.Server.RequestTimeout), // 7. batas waktu per request
 	)
-	r.NoRoute(handler.NoRoute)                     // 404 dalam bentuk JSON
-	r.NoMethod(handler.NoMethod)                   // 405 dalam bentuk JSON
-	products.Register(r, middleware.Auth(authSvc)) // auth untuk route tulis
+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	requireLogin := middleware.Auth(authSvc)
+	products.Register(r, requireLogin) // auth untuk route tulis
 	auth.Register(r)
+	uploads.Register(r, requireLogin) // upload juga wajib login
+	// GET /uploads/<nama>: file dari folder upload, boleh dibaca siapa saja
+	r.Static("/uploads", cfg.Upload.Dir)
 	return r
 }
 ```
 
-Isinya sama dengan bagian akhir `main.go` langkah 21. Bedanya, sekarang semua yang dibutuhkan datang lewat parameter.
+Isinya sama dengan bagian akhir `main.go` langkah 26, termasuk route upload dan `r.Static`. Bedanya, sekarang semua yang dibutuhkan datang lewat parameter. Nama `auth` sudah dipakai parameter `*handler.AuthHandler`, jadi middleware login di sini bernama `requireLogin`.
 
-## Langkah 22: merakit di satu fungsi
+## Langkah 27: merakit di satu fungsi
 
 File `internal/di/di.go` (`di` singkatan dari dependency injection):
 
@@ -3135,22 +4418,24 @@ func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
 	authSvc := service.NewAuthService(userRepo, cfg.Auth)
 	productH := handler.NewProductHandler(productSvc)
 	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
 
 	// 3. router Gin dengan semua middleware dan route
-	r := server.NewRouter(cfg, logger, limiter, authSvc, productH, authH)
+	r := server.NewRouter(cfg, logger, limiter, authSvc, productH, authH, uploadH)
 
 	cleanup := func() {
 		closeRedis()
 		closeDB()
 	}
 	return r, cleanup, nil
+}
 ```
 
 - Urutannya dari bawah ke atas: koneksi dulu, lalu repository, service, handler, dan terakhir router.
 - Kalau Redis gagal dibuka, database yang sudah terbuka ditutup lagi sebelum keluar.
 - `cleanup` menutup Redis lalu database, kebalikan dari urutan membukanya.
 
-## Langkah 22: main.go yang baru
+## Langkah 27: main.go yang baru
 
 ```go
 package main
@@ -3177,22 +4462,30 @@ func main() {
 }
 ```
 
-Dari 79 baris menjadi 22 baris. Perilaku API tidak berubah:
+Dari 84 baris menjadi 22 baris. Perilaku API tidak berubah:
 
 | Request | Status | `X-Cache` | `X-Ratelimit-Remaining` |
 | --- | --- | --- | --- |
 | `GET /products/2` | 200 | `MISS` | 59 |
 | `GET /products/2` | 200 | `HIT` | 58 |
 
+Upload juga tetap jalan: `POST /images` dengan token dijawab 201 `{"url":"/uploads/a1922ec3a1736588.png"}`, dan URL itu dijawab 200 `image/png`.
+
 Kalau Redis tidak bisa dihubungi saat start (kami coba dengan `APP_REDIS_ADDR=127.0.0.1:16391`), server berhenti dengan pesan jelas:
 
 ```text
-2026/12/24 09:33:07 init: redis: dial tcp 127.0.0.1:16391: i/o timeout
+2026/12/24 10:44:35 init: redis: dial tcp 127.0.0.1:16391: i/o timeout
 ```
+
+## Langkah 27: tapi masih ada kekurangan
+
+`di.go` (47 baris) kita tulis dan rawat sendiri. Untuk menambah satu komponen, kita harus memanggil provider-nya di urutan yang benar, meneruskan parameternya satu per satu, dan menutup koneksi yang sudah terbuka kalau ada yang gagal. Lupa menutup koneksi tidak membuat compile gagal, jadi kesalahannya tidak langsung ketahuan.
+
+Di langkah 28, **Wire** menulis fungsi ini untuk kita.
 
 **Sekarang API kita bisa** dirakit oleh satu fungsi yang urutannya jelas, dan `main.go` tinggal 22 baris.
 
-## Langkah 23: Google Wire
+## Langkah 28: Google Wire
 
 **Masalah:** `di.go` harus kita tulis dan rawat sendiri. Setiap ada komponen baru, kita harus memikirkan urutannya, meneruskan parameter yang tepat, dan tidak lupa menutup koneksi kalau ada yang gagal. Semakin besar aplikasinya, semakin mudah salah.
 
@@ -3203,7 +4496,7 @@ go install github.com/google/wire/cmd/wire@latest
 go get github.com/google/wire
 ```
 
-## Langkah 23: wire.go
+## Langkah 28: wire.go
 
 `di.go` dihapus. Penggantinya `internal/di/wire.go`, yang hanya berisi daftar bahan:
 
@@ -3229,7 +4522,7 @@ import (
 func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
 	wire.Build(
 		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
-		wire.FieldsOf(new(*config.Config), "Database", "Redis", "Cache", "Auth"),
+		wire.FieldsOf(new(*config.Config), "Database", "Redis", "Cache", "Auth", "Upload"),
 		platform.NewDB,
 		platform.NewRedis,
 		platform.NewLimiter,
@@ -3238,8 +4531,10 @@ func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
 		repository.NewGormUser,
 		service.NewProductService,
 		service.NewAuthService,
+		service.NewUploadService,
 		handler.NewProductHandler,
 		handler.NewAuthHandler,
+		handler.NewUploadHandler,
 		server.NewRouter,
 	)
 	return nil, nil, nil
@@ -3249,7 +4544,7 @@ func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
 - Baris `//go:build wireinject` membuat file ini **tidak ikut** build biasa. File ini hanya dibaca oleh perintah `wire`.
 - `wire.FieldsOf` memecah `Config` menjadi bagian-bagiannya (`cfg.Database`, `cfg.Redis`, ...), sama seperti yang kita tulis sendiri di `di.go`.
 
-## Langkah 23: hasil wire
+## Langkah 28: hasil wire
 
 ```bash
 wire ./internal/di
@@ -3282,7 +4577,10 @@ func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
 	productService := service.NewProductService(productRepository, client, cacheConfig)
 	productHandler := handler.NewProductHandler(productService)
 	authHandler := handler.NewAuthHandler(authService)
-	engine := server.NewRouter(cfg, logger, limiter, authService, productHandler, authHandler)
+	uploadConfig := cfg.Upload
+	uploadService := service.NewUploadService(uploadConfig)
+	uploadHandler := handler.NewUploadHandler(uploadService)
+	engine := server.NewRouter(cfg, logger, limiter, authService, productHandler, authHandler, uploadHandler)
 	return engine, func() {
 		cleanup2()
 		cleanup()
@@ -3290,11 +4588,11 @@ func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
 }
 ```
 
-## Langkah 23: sama dengan buatan tangan
+## Langkah 28: sama dengan buatan tangan
 
-Bandingkan `wire_gen.go` dengan `di.go` dari langkah 22:
+Bandingkan `wire_gen.go` dengan `di.go` dari langkah 27:
 
-| | `di.go` (langkah 22, kita tulis) | `wire_gen.go` (langkah 23, ditulis Wire) |
+| | `di.go` (langkah 27, kita tulis) | `wire_gen.go` (langkah 28, ditulis Wire) |
 | --- | --- | --- |
 | Provider yang dipanggil | sama | sama |
 | Urutan membuka | database, lalu Redis | Redis, lalu database |
@@ -3305,14 +4603,14 @@ Bandingkan `wire_gen.go` dengan `di.go` dari langkah 22:
 Isinya sama, hanya urutan dan nama variabelnya yang berbeda. Nama dan bentuk fungsinya juga sama, `InitializeRouter(cfg) (*gin.Engine, func(), error)`, jadi **`main.go` tidak berubah satu baris pun**. Bandingkan kedua folder dengan `diff -rq`:
 
 ```text
-Files step22/go.mod and step23/go.mod differ
-Files step22/go.sum and step23/go.sum differ
-Only in step22/internal/di: di.go
-Only in step23/internal/di: wire.go
-Only in step23/internal/di: wire_gen.go
+Files step27/go.mod and step28/go.mod differ
+Files step27/go.sum and step28/go.sum differ
+Only in step27/internal/di: di.go
+Only in step28/internal/di: wire.go
+Only in step28/internal/di: wire_gen.go
 ```
 
-## Langkah 23: kalau ada bahan yang kurang
+## Langkah 28: kalau ada bahan yang kurang
 
 Wire gagal sebelum program dijalankan. Misalnya, kalau `platform.NewRedis` lupa didaftarkan:
 
@@ -3330,12 +4628,54 @@ Perilaku API tetap sama:
 | --- | --- | --- | --- |
 | `GET /products/2` | 200 | `MISS` | 59 |
 | `GET /products/2` | 200 | `HIT` | 58 |
+| `POST /images` dengan token, `image=@kopi.png` | 201 | `{"url":"/uploads/90c052e14db09b4e.png"}` | |
 
 Setiap kali menambah provider baru, cukup daftarkan di `wire.go` lalu jalankan `wire ./internal/di` lagi. Penjelasan lengkap ada di [Golang Wire](#wire--pengantar).
 
+## Langkah 28: tapi masih ada kekurangan (1/2)
+
+`main.go` masih memakai `r.Run()`. Apa yang terjadi kalau server dimatikan saat ada request yang sedang berjalan? Kami kirim POST yang diunggah lambat (`lambat.json`: produk dengan banyak spasi, 3 KB, dikirim 1000 byte per detik), lalu 1 detik kemudian mengirim SIGTERM, sinyal yang dikirim saat deploy atau `kill`:
+
+```bash
+curl -sS --limit-rate 1000 -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  --data-binary @lambat.json
+# di terminal lain, 1 detik kemudian
+kill -TERM <PID server>
+```
+
+```text
+curl: (52) Empty reply from server
+ [000]
+```
+
+Server langsung mati. POST terputus di tengah jalan tanpa jawaban: client tidak tahu apakah produknya tersimpan atau tidak.
+
+## Langkah 28: tapi masih ada kekurangan (2/2)
+
+Client nakal bisa membuka koneksi lalu mengirim header **sangat pelan**, tanpa pernah selesai:
+
+```bash
+exec 3<>/dev/tcp/127.0.0.1/8080
+printf 'GET /products HTTP/1.1\r\nHost: localhost\r\n' >&3
+time timeout 20 cat <&3
+```
+
+- Baris 1 membuka koneksi TCP ke server (fitur bawaan bash).
+- Baris 2 mengirim header tanpa baris kosong penutup, jadi server menunggu sisanya.
+- Baris 3 menunggu paling lama 20 detik sampai server menjawab atau menutup koneksi.
+
+```text
+real	0m20.003s
+```
+
+Exit code `124` artinya `timeout` yang menghentikan `cat`. Server masih menunggu dan tidak pernah menutup koneksi. Ratusan koneksi seperti ini bisa menghabiskan kemampuan server (serangan **slowloris**).
+
+Di langkah 29 kita pakai `http.Server` dengan batas waktu, plus graceful shutdown.
+
 **Sekarang API kita bisa** bertambah komponen tanpa menulis kode rakitan dengan tangan.
 
-## Langkah 24: server yang aman di production
+## Langkah 29: server yang aman di production
 
 **Masalah:** `r.Run()` di `main.go` memakai `http.Server` tanpa batas waktu. Client yang sengaja mengirim header sangat lambat bisa menahan koneksi selamanya. Selain itu, saat server dimatikan (deploy baru, Ctrl+C), request yang sedang berjalan langsung terputus.
 
@@ -3376,19 +4716,19 @@ Provider ini ditambahkan ke `wire.go`, dan `InitializeRouter` diganti `Initializ
 +func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
  	wire.Build(
  		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
--		wire.FieldsOf(new(*config.Config), "Database", "Redis", "Cache", "Auth"),
-+		wire.FieldsOf(new(*config.Config), "Server", "Database", "Redis", "Cache", "Auth"),
+-		wire.FieldsOf(new(*config.Config), "Database", "Redis", "Cache", "Auth", "Upload"),
++		wire.FieldsOf(new(*config.Config), "Server", "Database", "Redis", "Cache", "Auth", "Upload"),
  		platform.NewDB,
  		platform.NewRedis,
 @@ ... @@
- 		handler.NewAuthHandler,
+ 		handler.NewUploadHandler,
  		server.NewRouter,
 +		server.NewHTTPServer,
  	)
  	return nil, nil, nil
 ```
 
-## Langkah 24: graceful shutdown
+## Langkah 29: graceful shutdown
 
 ```go
 func main() {
@@ -3433,27 +4773,92 @@ Urutannya:
 3. `srv.Shutdown` menutup port untuk request baru, lalu menunggu request yang sedang berjalan selesai (maksimal 10 detik).
 4. `defer cleanup()` menutup Redis dan database.
 
-## Langkah 24: jalankan dan coba
+## Langkah 29: jalankan dan coba
 
 Kami login dulu untuk mendapat token, lalu mengirim satu POST yang sengaja diunggah lambat (body 3 KB dengan `curl --limit-rate 1000`), lalu mengirim SIGTERM 1 detik kemudian:
 
 | Waktu | Kejadian |
 | --- | --- |
-| 09:18:12 | POST mulai diunggah |
-| 09:18:13 | SIGTERM dikirim, log: `shutting down...` |
-| 09:18:13 | request baru ditolak (curl tidak bisa tersambung) |
-| 09:18:15 | POST yang sedang berjalan tetap selesai: **201** `{"id":5,"name":"Roti Bakar","price":15000}` |
-| 09:18:15 | log: `server stopped`, program keluar |
+| 10:45:07 | POST mulai diunggah |
+| 10:45:08 | SIGTERM dikirim, log: `shutting down...` |
+| 10:45:08 | request baru tidak dilayani (curl menyerah setelah 2 detik tanpa jawaban) |
+| 10:45:11 | POST yang sedang berjalan tetap selesai: **201** `{"id":7,"name":"Roti Bakar","price":15000}` |
+| 10:45:11 | log: `server stopped`, program keluar |
 
 Request yang sedang diproses saat server dimatikan tetap selesai dengan benar. Tanpa graceful shutdown, POST itu akan terputus di tengah jalan. Penjelasan lengkap ada di [Golang Gin: Server](#gin--server).
 
+## Langkah 29: header pelan, dicoba lagi
+
+Percobaan header pelan dari langkah 28, diulang dengan kode langkah 29:
+
+```text
+real	0m5.003s
+```
+
+Exit code `0`: `cat` selesai sendiri karena server **menutup koneksi** setelah 5 detik (`ReadHeaderTimeout`). Di langkah 28, koneksi yang sama masih terbuka setelah 20 detik.
+
+## Langkah 29: mode debug dan release
+
+Output saat server langkah 29 start:
+
+```text
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /products                 --> toko/internal/handler.(*ProductHandler).list-fm (8 handlers)
+[GIN-debug] GET    /products/:id             --> toko/internal/handler.(*ProductHandler).get-fm (8 handlers)
+[GIN-debug] POST   /products                 --> toko/internal/handler.(*ProductHandler).create-fm (9 handlers)
+...
+2026/12/24 11:11:44 listening on :8080
+```
+
+Ini **mode debug**, bawaan Gin. Setiap start, Gin mencetak peringatan dan daftar semua route beserta nama fungsi di dalam kode. Berguna saat belajar, tapi di production hanya mengotori log dan memperlihatkan isi kode. Gin sendiri menyarankan mode release.
+
+## Langkah 29: pindah ke mode release
+
+Kode kita sudah siap sejak langkah 10: kita memanggil `gin.SetMode(cfg.Server.Mode)` (sekarang di `server/router.go`), dan `config.yaml` berisi `server.mode: debug`. Jadi cukup ganti lewat env, tanpa mengubah kode:
+
+```bash
+APP_SERVER_MODE=release go run ./cmd/api
+```
+
+```text
+2026/12/24 11:11:47 listening on :8080
+time=2026-12-24T11:11:49.728+07:00 level=INFO msg=request method=GET path=/products/1 route=/products/:id status=200 latency=2.49019ms request_id=bd6b0aeefa9e9d48
+```
+
+Peringatan dan daftar route hilang. Yang tersisa hanya log kita sendiri, satu baris per request. Di server production, isi `APP_SERVER_MODE=release` (atau ubah `mode` di `config.yaml`).
+
+## Langkah 29: di belakang Nginx atau load balancer
+
+Sejak langkah 18, router memanggil `r.SetTrustedProxies(nil)`: header `X-Forwarded-For` tidak dipercaya, jadi `c.ClientIP()` adalah alamat yang tersambung langsung ke server. Itu benar kalau client tersambung langsung.
+
+Di production, API sering berada di belakang **Nginx** atau **load balancer**. Yang tersambung ke server hanyalah proxy itu, dan IP client asli dikirim proxy lewat `X-Forwarded-For`. Kami cek dengan `httptest`, dengan proxy di `10.0.0.5`:
+
+| `SetTrustedProxies` | Request | `c.ClientIP()` |
+| --- | --- | --- |
+| `nil` | user A lewat proxy, `X-Forwarded-For: 1.2.3.4` | `10.0.0.5` |
+| `nil` | user B lewat proxy, `X-Forwarded-For: 5.6.7.8` | `10.0.0.5` |
+| `[]string{"10.0.0.5"}` | user A lewat proxy | `1.2.3.4` |
+| `[]string{"10.0.0.5"}` | user B lewat proxy | `5.6.7.8` |
+| `[]string{"10.0.0.5"}` | langsung dari `203.0.113.9`, dengan `X-Forwarded-For: 1.2.3.4` palsu | `203.0.113.9` |
+
+Dengan `nil` di belakang proxy, semua user terlihat sebagai `10.0.0.5`, jadi limit 60 request per menit dibagi **semua orang sekaligus**. Solusinya: percayai hanya IP proxy kita, misalnya `r.SetTrustedProxies([]string{"10.0.0.5"})`. Baris terakhir menunjukkan header palsu dari luar tetap diabaikan.
+
+## Langkah 29: tapi masih ada kekurangan
+
+Selama 29 langkah, setiap perubahan kita cek dengan menyalakan PostgreSQL dan Redis, menjalankan server, mengirim curl satu per satu, lalu membaca output-nya dengan mata. Kalau nanti ada yang mengubah `ErrorHandler` dan jawaban 404 menjadi salah, tidak ada yang memberi tahu sampai client mengeluh.
+
+Di langkah 30 kita tulis **test otomatis**: pengecekan seperti curl tadi dijalankan dengan satu perintah `go test`, tanpa database.
+
 **Sekarang API kita bisa** dimatikan dan di-deploy ulang tanpa memutus request yang sedang berjalan.
 
-## Langkah 25: testing dengan httptest
+## Langkah 30: testing dengan httptest
 
 **Kegunaan:** memastikan API tetap benar setiap kali kode diubah, cukup dengan satu perintah `go test`. Test ini tidak butuh PostgreSQL, Redis, atau server yang menyala.
 
-**Masalah:** selama 24 langkah, setiap perubahan kita cek dengan menjalankan server lalu mengirim curl satu per satu. Cara itu lambat, mudah ada yang terlewat, dan butuh database yang menyala.
+**Masalah:** selama 29 langkah, setiap perubahan kita cek dengan menjalankan server lalu mengirim curl satu per satu. Cara itu lambat, mudah ada yang terlewat, dan butuh database yang menyala.
 
 Alat yang dipakai, semuanya bawaan Go:
 
@@ -3464,19 +4869,21 @@ Alat yang dipakai, semuanya bawaan Go:
 | `httptest.NewRecorder` | menangkap response: status, header, dan body |
 | `r.ServeHTTP(w, req)` | menjalankan request lewat router Gin, sama seperti server asli |
 
-## Langkah 25: router untuk test
+## Langkah 30: router untuk test
 
 File baru `internal/server/router_test.go`:
 
 ```go
 // newTestRouter: router yang sama persis dengan aplikasi, tapi tanpa PostgreSQL dan Redis.
-func newTestRouter() *gin.Engine {
+func newTestRouter(t *testing.T) *gin.Engine {
 	cfg := &config.Config{
 		Server: config.ServerConfig{Mode: gin.TestMode, RequestTimeout: 5 * time.Second},
 		Cache:  config.CacheConfig{TTL: time.Minute},
 		CORS:   config.CORSConfig{Origins: []string{"http://localhost:3000"}}, // wajib diisi untuk cors.New
 		Rate:   config.RateConfig{PerMinute: 60},
 		Auth:   config.AuthConfig{Secret: secret, TokenTTL: time.Minute},
+		// folder upload sementara, dihapus otomatis setelah test; batas kecil supaya body test kecil
+		Upload: config.UploadConfig{Dir: t.TempDir(), MaxFileSize: 1 << 10, MaxFiles: 2},
 	}
 	// Redis sengaja tidak ada: setiap koneksi langsung gagal, tanpa coba ulang.
 	// Cache dan rate limit sudah dibuat tetap jalan saat Redis mati.
@@ -3494,16 +4901,18 @@ func newTestRouter() *gin.Engine {
 	authSvc := service.NewAuthService(nil, cfg.Auth) // repository user tidak dipakai di test ini
 	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache)
 	return server.NewRouter(cfg, logger, platform.NewLimiter(rdb), authSvc,
-		handler.NewProductHandler(productSvc), handler.NewAuthHandler(authSvc))
+		handler.NewProductHandler(productSvc), handler.NewAuthHandler(authSvc),
+		handler.NewUploadHandler(service.NewUploadService(cfg.Upload)))
 }
 ```
 
-- Router dibuat oleh `server.NewRouter` yang sama dengan aplikasi (provider dari langkah 22), jadi semua middleware ikut dites.
+- Router dibuat oleh `server.NewRouter` yang sama dengan aplikasi (provider dari langkah 27), jadi semua middleware ikut dites.
 - Database diganti `repository.NewMemory()` dari langkah 6. Inilah gunanya interface `ProductRepository`.
 - Redis diganti client yang selalu gagal tersambung. Cache (langkah 11) dan rate limit (langkah 18) sudah dibuat tetap jalan saat Redis mati, jadi test tidak butuh Redis sungguhan.
+- `Upload.Dir` diisi `t.TempDir()`: folder sementara yang dihapus otomatis setelah test selesai. Karena itu `newTestRouter` sekarang menerima `t`.
 - `CORS.Origins` wajib diisi. Tanpa itu, test pertama kami gagal dengan `panic: conflict settings: all origins disabled` dari `cors.New`.
 
-## Langkah 25: token untuk route tulis
+## Langkah 30: token untuk route tulis
 
 ```go
 // token membuat JWT yang sah untuk user 1, ditandatangani dengan secret yang sama
@@ -3519,7 +4928,7 @@ func token(t *testing.T) string {
 
 Test membuat JWT sendiri dengan secret yang sama dengan config test (`secret` adalah konstanta `"test-secret"` di awal file). Middleware `Auth` tidak bisa membedakannya dari token hasil login. `t.Fatal` menghentikan test kalau token gagal dibuat.
 
-## Langkah 25: table test (1/2)
+## Langkah 30: table test (1/2)
 
 Setiap baris tabel adalah satu kasus: request yang dikirim, lalu status dan body yang diharapkan.
 
@@ -3563,12 +4972,12 @@ func TestProductRoutes(t *testing.T) {
 
 Menambah kasus baru cukup dengan menambah satu baris.
 
-## Langkah 25: table test (2/2)
+## Langkah 30: table test (2/2)
 
 ```go
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := newTestRouter() // router baru per kasus: data selalu mulai dari Kopi dan Teh
+			r := newTestRouter(t) // router baru per kasus: data selalu mulai dari Kopi dan Teh
 
 			req := httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))
 			req.Header.Set("Content-Type", "application/json")
@@ -3593,7 +5002,7 @@ Menambah kasus baru cukup dengan menambah satu baris.
 - Setiap kasus memakai router baru, jadi data selalu mulai dari Kopi dan Teh. Kasus `delete ok` tidak memengaruhi kasus lain.
 - `t.Errorf` mencatat kegagalan lalu tetap lanjut, jadi status dan body yang salah sama-sama terlihat.
 
-## Langkah 25: test untuk ErrorHandler
+## Langkah 30: test untuk ErrorHandler
 
 File kedua, `internal/middleware/errors_test.go`, mengetes middleware `ErrorHandler` sendirian. Route kecilnya hanya memanggil `c.Error`, persis seperti handler kita:
 
@@ -3631,7 +5040,97 @@ func TestErrorHandler(t *testing.T) {
 
 Bagian akhirnya (memeriksa `w.Code` dan `w.Body`) sama dengan test router. Test ini menjaga pemetaan error dari langkah 15, 16, dan 21: sentinel, `AppError`, dan timeout.
 
-## Langkah 25: jalankan dan coba
+## Langkah 30: test upload (1/2)
+
+Upload juga dites tanpa server. Body `multipart/form-data` dibuat dengan paket `mime/multipart`, sama seperti yang dilakukan curl `-F`:
+
+```go
+// tanda PNG di awal file; http.DetectContentType hanya melihat byte awal
+const pngHead = "\x89PNG\r\n\x1a\n"
+
+// multipartBody: body multipart/form-data dengan satu file di field "image".
+// Kalau file kosong, form hanya berisi field teks (tanpa file).
+func multipartBody(t *testing.T, file, content string) (*bytes.Buffer, string) {
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	if file == "" {
+		w.WriteField("title", "kopi")
+	} else {
+		part, err := w.CreateFormFile("image", file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		part.Write([]byte(content))
+	}
+	w.Close()
+	return &buf, w.FormDataContentType() // "multipart/form-data; boundary=..."
+}
+```
+
+```go
+func TestUpload(t *testing.T) {
+	tests := []struct {
+		name    string
+		file    string // nama file yang dikirim; kosong = tanpa file
+		content string
+		login   bool
+		status  int
+		code    string // error.code yang diharapkan; kosong kalau berhasil
+	}{
+		{"valid png", "kopi.png", pngHead + "pixels", true, 201, ""},
+		{"text named .png", "virus.png", "echo hacked", true, 415, "unsupported_type"},
+		{"file too large", "besar.png", pngHead + strings.Repeat("x", 2<<10), true, 413, "file_too_large"},
+		{"no file", "", "", true, 400, "no_file"},
+		{"without token", "kopi.png", pngHead + "pixels", false, 401, "unauthorized"},
+	}
+```
+
+Batas di config test sengaja kecil (1 KiB per file, lihat `newTestRouter`), jadi file "terlalu besar" cukup 2 KiB. Lima kasus ini sama dengan yang kita cek dengan curl di langkah 25.
+
+## Langkah 30: test upload (2/2)
+
+```go
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newTestRouter(t)
+			body, contentType := multipartBody(t, tt.file, tt.content)
+			req := httptest.NewRequest(http.MethodPost, "/images", body)
+			req.Header.Set("Content-Type", contentType)
+			if tt.login {
+				req.Header.Set("Authorization", "Bearer "+token(t))
+			}
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			var got struct {
+				URL   string `json:"url"`
+				Error struct {
+					Code string `json:"code"`
+				} `json:"error"`
+			}
+			json.Unmarshal(w.Body.Bytes(), &got)
+			if w.Code != tt.status || got.Error.Code != tt.code {
+				t.Fatalf("got %d %q, want %d %q (body %s)", w.Code, got.Error.Code, tt.status, tt.code, w.Body)
+			}
+			if tt.status != http.StatusCreated {
+				return
+			}
+			// file yang tersimpan harus bisa diunduh lagi dari URL-nya, isinya sama
+			w = httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, got.URL, nil))
+			if w.Code != http.StatusOK || w.Body.String() != tt.content {
+				t.Errorf("GET %s = %d, body %q", got.URL, w.Code, w.Body)
+			}
+		})
+	}
+}
+```
+
+- Response dibaca dengan `json.Unmarshal` ke struct kecil, karena URL berisi nama acak yang berbeda setiap kali.
+- `t.Fatalf` langsung menghentikan kasus itu. Kalau status sudah salah, memeriksa unduhan tidak ada gunanya.
+- Kasus yang berhasil juga **mengunduh lagi** file dari URL-nya (`r.Static` dari langkah 26), lalu membandingkan isinya.
+
+## Langkah 30: jalankan dan coba
 
 ```bash
 go test -v ./...
@@ -3645,7 +5144,7 @@ go test -v ./...
     --- PASS: TestErrorHandler/other_error:_details_are_not_sent (0.00s)
 PASS
 ok  	toko/internal/middleware	0.006s
---- PASS: TestProductRoutes (0.00s)
+--- PASS: TestProductRoutes (0.01s)
     --- PASS: TestProductRoutes/list_products (0.00s)
     --- PASS: TestProductRoutes/one_product (0.00s)
     --- PASS: TestProductRoutes/product_not_found (0.00s)
@@ -3659,13 +5158,19 @@ ok  	toko/internal/middleware	0.006s
     --- PASS: TestProductRoutes/route_not_found (0.00s)
     --- PASS: TestProductRoutes/wrong_method (0.00s)
 --- PASS: TestGetSetsCacheHeader (0.00s)
+--- PASS: TestUpload (0.00s)
+    --- PASS: TestUpload/valid_png (0.00s)
+    --- PASS: TestUpload/text_named_.png (0.00s)
+    --- PASS: TestUpload/file_too_large (0.00s)
+    --- PASS: TestUpload/no_file (0.00s)
+    --- PASS: TestUpload/without_token (0.00s)
 PASS
-ok  	toko/internal/server	0.008s
+ok  	toko/internal/server	0.017s
 ```
 
-(Baris `=== RUN` per kasus dan paket tanpa test dihapus supaya muat.) 17 kasus selesai dalam hitungan milidetik, tanpa database.
+(Baris `=== RUN` per kasus dan paket tanpa test dihapus supaya muat.) 22 kasus selesai dalam hitungan milidetik, tanpa database.
 
-## Langkah 25: kalau ada yang rusak
+## Langkah 30: kalau ada yang rusak
 
 Untuk melihat bentuk kegagalan, status yang diharapkan untuk `product not found` kami ubah sementara dari 404 menjadi 400:
 
@@ -3676,9 +5181,9 @@ go test ./internal/server/
 ```text
 --- FAIL: TestProductRoutes (0.00s)
     --- FAIL: TestProductRoutes/product_not_found (0.00s)
-        router_test.go:117: status = 404, want 400
+        router_test.go:123: status = 404, want 400
 FAIL
-FAIL	toko/internal/server	0.010s
+FAIL	toko/internal/server	0.018s
 FAIL
 ```
 
@@ -3691,6 +5196,7 @@ Test menyebut kasus mana yang gagal, baris berapa, dan nilai yang didapat diband
 ```text
 toko/
 ├── config.yaml
+├── uploads/                    gambar yang diunggah, dibuat otomatis
 ├── cmd/api/main.go             baca config, minta Wire merakit, jalankan, shutdown
 └── internal/
     ├── config/config.go        Viper: config.yaml + env APP_...
@@ -3701,7 +5207,7 @@ toko/
     │   ├── gorm.go             produk di PostgreSQL lewat GORM
     │   ├── user.go             user di PostgreSQL
     │   └── memory.go           versi memori, dipakai di test
-    ├── service/                aturan bisnis: produk + cache Redis, auth (bcrypt, JWT)
+    ├── service/                aturan bisnis: produk + cache Redis, auth (bcrypt, JWT), upload gambar
     ├── handler/                route dan handler, cukup c.Error(err) saat gagal
     ├── middleware/             request ID, logger, error (+ test), rate limit, auth, timeout
     ├── platform/platform.go    membuka database, Redis, limiter, logger
@@ -3709,9 +5215,307 @@ toko/
     └── di/                     wire.go + wire_gen.go
 ```
 
-## Penutup: dari langkah 1 ke langkah 25
+## Penutup: kenapa folder `internal/`
 
-| Hal | Langkah 1 | Langkah 25 |
+Semua package kita ada di bawah `internal/`. Go punya aturan khusus untuk nama folder ini: package di dalamnya **hanya boleh di-import dari module yang sama**.
+
+Kami coba dari module lain bernama `luar`, yang meng-import `toko/internal/model`:
+
+```bash
+go build .
+```
+
+```text
+package luar
+	main.go:6:2: use of internal package toko/internal/model not allowed
+```
+
+Compiler menolaknya. Jadi isi `internal/` boleh kita ubah kapan saja tanpa takut merusak program orang lain. Yang memakainya hanya kode di module `toko` sendiri.
+
+## Penutup: arah dependency
+
+Siapa meng-import siapa, dari `go list` pada kode langkah 30 (hanya package milik project):
+
+```text
+cmd/api      → config, di
+di           → config, platform, repository, service, handler, server
+server       → config, handler, middleware, service
+handler      → service, model, apperror
+middleware   → service, model, apperror, config
+service      → repository, model, apperror, config
+platform     → model, config
+repository   → model
+model, apperror, config → tidak ada
+```
+
+Arahnya selalu **ke bawah**: `cmd/api → di → server → handler → service → repository → model`. Lapisan bawah tidak pernah meng-import lapisan atas. Karena itu setiap lapisan bisa dites atau diganti sendiri, seperti repository memori di test langkah 30.
+
+## Penutup: kalau arahnya dilanggar
+
+Untuk percobaan, di salinan kode kami tambahkan `import "toko/internal/service"` ke `repository/gorm.go`. Repository jadi meng-import service, padahal service sudah meng-import repository:
+
+```bash
+go build ./...
+```
+
+```text
+package toko/cmd/api
+	imports toko/internal/di from main.go
+	imports toko/internal/handler from wire_gen.go
+	imports toko/internal/service from auth.go
+	imports toko/internal/repository from auth.go
+	imports toko/internal/service from gorm.go: import cycle not allowed
+```
+
+Go **tidak mengizinkan import yang berputar**. Kalau repository butuh sesuatu dari service, itu tanda kodenya ada di lapisan yang salah. Pindahkan ke `model` (misalnya sentinel error), yang boleh dipakai semua lapisan.
+
+## Penutup: apa ditaruh di mana
+
+| Folder | Tugasnya | Tidak boleh |
+| --- | --- | --- |
+| `handler` | baca dan validasi input (`ShouldBind...`), panggil service, kirim JSON, `c.Error(err)` saat gagal | query database, menulis JSON error sendiri |
+| `service` | aturan bisnis, cache, mengubah sentinel menjadi `AppError` | memakai `gin.Context` atau apa pun soal HTTP |
+| `repository` | simpan dan ambil data dari database | tahu soal HTTP atau aturan bisnis |
+| `model` | struct data, input, sentinel error | meng-import package project lain |
+| `apperror` | tipe `AppError` | meng-import package project lain |
+| `middleware` | kode untuk banyak route: log, error, auth, rate limit, timeout | aturan bisnis satu fitur |
+| `platform` | membuka koneksi: database, Redis, limiter, logger | route atau aturan bisnis |
+| `server` | menyusun router dan `http.Server` | logika handler |
+| `di` | merakit semuanya (Wire) | logika apa pun selain merakit |
+| `config` | membaca `config.yaml` dan env | meng-import package project lain |
+
+Perjalanan satu request melewati lapisan-lapisan ini dibahas di [Golang Gin: Alur Request & Goroutine](#gin--alur-request), jalur error-nya di [Golang Gin: Error Handling](#gin--error-handling), dan pilihan struktur lain di [Golang Gin: Struktur Proyek](#gin--struktur-proyek).
+
+## Penutup: latihan menambah fitur kategori
+
+Bagaimana struktur ini dipakai saat menambah fitur? Contoh: **kategori produk**, cukup dua endpoint, `GET /categories` dan `POST /categories`.
+
+Ini **latihan tambahan**, bukan bagian dari langkah 30. Kodenya ada di `examples/gin-dari-nol/extra-category`: salinan langkah 30 ditambah fitur ini. Urutannya dari bawah ke atas, sama seperti arah dependency:
+
+| No | File | Yang dilakukan |
+| --- | --- | --- |
+| 1 | `model/category.go` (baru) | struct `Category`, `CategoryInput`, sentinel `ErrCategoryExists` |
+| 2 | `repository/category.go` (baru) | interface + implementasi GORM |
+| 3 | `service/category.go` (baru) | rapikan nama, ubah sentinel menjadi `AppError` 409 |
+| 4 | `handler/category.go` (baru) | route, binding, `c.Error` |
+| 5 | `server/router.go` | daftarkan route kategori |
+| 6 | `platform/platform.go` | `AutoMigrate` tabel `categories` |
+| 7 | `di/wire.go` | tambah tiga provider, lalu `wire ./internal/di` |
+
+## Penutup: kategori, model
+
+```go
+package model
+
+import "errors"
+
+// Category: kategori produk, misalnya "Minuman"
+type Category struct {
+	ID   int64  `json:"id" gorm:"primaryKey"`
+	Name string `json:"name" gorm:"size:50;not null;uniqueIndex"`
+}
+
+// CategoryInput: yang boleh dikirim client saat membuat kategori
+type CategoryInput struct {
+	Name string `json:"name" binding:"required,min=2,max=50"`
+}
+
+// ErrCategoryExists: nama kategori sudah dipakai
+var ErrCategoryExists = errors.New("category already exists")
+```
+
+- `uniqueIndex` membuat PostgreSQL menolak nama kategori yang sama dua kali.
+- Aturan `binding` sama seperti `ProductInput`: nama wajib, 2 sampai 50 karakter.
+
+## Penutup: kategori, repository
+
+```go
+// CategoryRepository: penyimpanan kategori. Tidak tahu soal HTTP.
+type CategoryRepository interface {
+	List(ctx context.Context) ([]model.Category, error)
+	Create(ctx context.Context, c *model.Category) error
+}
+
+type gormCategoryRepo struct{ db *gorm.DB }
+
+func NewGormCategory(db *gorm.DB) CategoryRepository {
+	return &gormCategoryRepo{db: db}
+}
+
+func (r *gormCategoryRepo) List(ctx context.Context) ([]model.Category, error) {
+	out := []model.Category{}
+	err := r.db.WithContext(ctx).Order("name").Find(&out).Error
+	return out, err
+}
+
+func (r *gormCategoryRepo) Create(ctx context.Context, c *model.Category) error {
+	err := r.db.WithContext(ctx).Create(c).Error
+	if errors.Is(err, gorm.ErrDuplicatedKey) { // nama sudah ada (uniqueIndex)
+		return model.ErrCategoryExists
+	}
+	return err
+}
+```
+
+Sama seperti repository user di langkah 19: error duplikat dari GORM diterjemahkan menjadi sentinel `model.ErrCategoryExists`. Repository tidak tahu status HTTP apa yang cocok.
+
+## Penutup: kategori, service
+
+```go
+// CategoryService: aturan bisnis kategori. Tidak tahu soal Gin.
+type CategoryService struct {
+	repo repository.CategoryRepository
+}
+
+func NewCategoryService(repo repository.CategoryRepository) *CategoryService {
+	return &CategoryService{repo: repo}
+}
+
+func (s *CategoryService) List(ctx context.Context) ([]model.Category, error) {
+	return s.repo.List(ctx)
+}
+
+func (s *CategoryService) Create(ctx context.Context, in model.CategoryInput) (model.Category, error) {
+	c := model.Category{Name: strings.TrimSpace(in.Name)}
+	if err := s.repo.Create(ctx, &c); err != nil {
+		if errors.Is(err, model.ErrCategoryExists) { // sentinel dari repository -> jawaban 409
+			return model.Category{}, apperror.New(http.StatusConflict, "category_exists", "category already exists", err)
+		}
+		return model.Category{}, err
+	}
+	return c, nil
+}
+```
+
+Service yang memutuskan jawabannya untuk client: sentinel menjadi `AppError` 409, sama seperti `email_taken` di langkah 19. Service tidak memakai Gin sama sekali.
+
+## Penutup: kategori, handler
+
+```go
+// Register: GET untuk semua orang, POST wajib login
+func (h *CategoryHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+	g := r.Group("/categories")
+	g.GET("", h.list)
+	g.POST("", auth, h.create)
+}
+
+func (h *CategoryHandler) list(c *gin.Context) {
+	out, err := h.svc.List(c.Request.Context())
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *CategoryHandler) create(c *gin.Context) {
+	var in model.CategoryInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.Error(err).SetType(gin.ErrorTypeBind)
+		return
+	}
+	cat, err := h.svc.Create(c.Request.Context(), in)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusCreated, cat)
+}
+```
+
+Bentuknya sama dengan `ProductHandler`: baca input, panggil service, kirim JSON. Saat gagal cukup `c.Error(err)` lalu `return`. `ErrorHandler` **tidak perlu diubah**: error validasi, 409, dan 500 sudah ia kenal.
+
+## Penutup: kategori, router dan tabel
+
+Route didaftarkan di router, dengan middleware login yang sama untuk `POST`:
+
+```diff
+ 	auth *handler.AuthHandler,
+ 	uploads *handler.UploadHandler,
++	categories *handler.CategoryHandler,
+ ) *gin.Engine {
+ 	gin.SetMode(cfg.Server.Mode)
+@@ ... @@
+ 	products.Register(r, requireLogin) // auth untuk route tulis
+ 	auth.Register(r)
+-	uploads.Register(r, requireLogin) // upload juga wajib login
++	uploads.Register(r, requireLogin)    // upload juga wajib login
++	categories.Register(r, requireLogin) // fitur baru: kategori
+ 	// GET /uploads/<nama>: file dari folder upload, boleh dibaca siapa saja
+ 	r.Static("/uploads", cfg.Upload.Dir)
+```
+
+Baris `uploads.Register` hanya berubah spasinya, dirapikan `gofmt`. Tabelnya dibuat `AutoMigrate`:
+
+```diff
+ 	}
+ 	cleanup := func() { sqlDB.Close() }
+-	// buat tabel products dan users dari struct-nya (cukup untuk belajar)
+-	if err := db.AutoMigrate(&model.Product{}, &model.User{}); err != nil {
++	// buat tabel products, users, dan categories dari struct-nya
++	if err := db.AutoMigrate(&model.Product{}, &model.User{}, &model.Category{}); err != nil {
+ 		cleanup()
+ 		return nil, nil, fmt.Errorf("migrate: %w", err)
+```
+
+## Penutup: kategori, Wire
+
+```diff
+ 		repository.NewGorm,
+ 		repository.NewGormUser,
++		repository.NewGormCategory, // fitur baru: kategori
+ 		service.NewProductService,
+ 		service.NewAuthService,
+ 		service.NewUploadService,
++		service.NewCategoryService,
+ 		handler.NewProductHandler,
+ 		handler.NewAuthHandler,
+ 		handler.NewUploadHandler,
++		handler.NewCategoryHandler,
+ 		server.NewRouter,
+ 		server.NewHTTPServer,
+```
+
+```bash
+wire ./internal/di
+```
+
+```text
+wire: toko/internal/di: wrote .../internal/di/wire_gen.go
+```
+
+Wire menemukan sendiri urutannya. Di `wire_gen.go` yang baru ada tiga baris tambahan, lalu `categoryHandler` diberikan ke `server.NewRouter`:
+
+```go
+	categoryRepository := repository.NewGormCategory(db)
+	categoryService := service.NewCategoryService(categoryRepository)
+	categoryHandler := handler.NewCategoryHandler(categoryService)
+	engine := server.NewRouter(cfg, logger, limiter, authService, productHandler, authHandler, uploadHandler, categoryHandler)
+```
+
+## Penutup: kategori, jalankan dan coba
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/categories \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"Minuman"}'
+curl -s -w ' [%{http_code}]\n' localhost:8080/categories
+```
+
+| Percobaan | Status | Response |
+| --- | --- | --- |
+| `POST` `{"name":"Minuman"}` tanpa token | 401 | `{"error":{"code":"unauthorized","message":"login required"}}` |
+| `POST` `{"name":"Minuman"}` | 201 | `{"id":1,"name":"Minuman"}` |
+| `POST` `{"name":"  Makanan  "}` | 201 | `{"id":2,"name":"Makanan"}` |
+| `GET /categories` | 200 | `[{"id":2,"name":"Makanan"},{"id":1,"name":"Minuman"}]` |
+| `POST` `{"name":"A"}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"min=2"},"message":"input is not valid"}}` |
+| `POST` `{"name":"Minuman"}` lagi | 409 | `{"error":{"code":"category_exists","message":"category already exists"}}` |
+
+Yang membuktikan strukturnya bekerja: tanpa mengubah satu baris pun di middleware, fitur baru langsung mendapat login (401), validasi (400), bentuk error yang sama (409), log dengan `request_id`, rate limit, dan timeout. Daftar diurutkan menurut nama, dan spasi di `"  Makanan  "` dibuang oleh service.
+
+## Penutup: dari langkah 1 ke langkah 30
+
+| Hal | Langkah 1 | Langkah 30 |
 | --- | --- | --- |
 | Routing dan JSON | `net/http`, encode sendiri | Gin, `c.JSON` |
 | Data | tidak ada | PostgreSQL lewat GORM, aman dari race |
@@ -3722,6 +5526,7 @@ toko/
 | Log | | satu baris `slog` per request, dengan request ID |
 | Error | | satu `ErrorHandler`, JSON di semua kasus termasuk panic, 404, 405 |
 | Akses | siapa pun boleh apa saja | CORS per origin, login bcrypt + JWT untuk menulis |
+| File gambar | | upload satu atau banyak file, cek isi asli, batas ukuran sejak awal, disajikan `r.Static` |
 | Perlindungan | | rate limit per IP, timeout per request, timeout server |
 | Rakitan | | provider + Wire |
 | Mematikan server | request terputus | graceful shutdown |
@@ -3735,5 +5540,7 @@ Yang belum dibahas di slide ini, dan di mana mempelajarinya:
 - **Refresh token dan logout** untuk JWT: [Konsep JWT](#jwt--pengantar).
 - **Migration** sungguhan sebagai pengganti `AutoMigrate`, serta query GORM yang lebih lengkap: [Golang GORM](#gorm--ringkasan).
 - Pengaturan lain dengan Viper: [Golang Viper](#viper--pengantar).
+- **Upload, unduhan, dan file statis** lebih lengkap (nama asli di header unduhan, `embed.FS`): [Golang Gin: Upload, File & Static](#gin--file-static).
+- **Health check** (`/healthz` dan `/readyz`), dibutuhkan saat API dijalankan oleh load balancer, Docker, atau Kubernetes: [Golang Gin: Server](#gin--server).
 
 Ingin melihat versi yang lebih lengkap? Buka [Contoh Project: Project API Toko (Gin)](#gin-project--readme-md). Strukturnya mirip dengan hasil akhir slide ini.
