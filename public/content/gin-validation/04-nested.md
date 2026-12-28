@@ -2,17 +2,68 @@ Data dari client tidak selalu datar. Sering ada objek di dalam objek (alamat di 
 
 Semua hasil di bab ini diukur dengan Gin v1.12.0 dan validator v10.30.1 (versi yang ikut terpasang bersama Gin), lewat `c.ShouldBindJSON` dan `httptest`.
 
-Kuncinya ada di tag `dive` (artinya "menyelam"):
+## Kapan isinya dicek otomatis, kapan butuh `dive`
 
-- tag **sebelum** `dive` berlaku untuk daftarnya (slice atau map) secara keseluruhan
+**Kegunaan:** tahu kapan aturan `binding` di dalam struct lain ikut dicek, supaya tidak ada data salah yang lolos karena lupa `dive`, dan tidak menulis `dive` di tempat yang tidak perlu.
+
+Aturannya ada dua:
+
+1. **Field yang tipenya struct lain dicek otomatis.** Validator melihat field itu struct, lalu masuk sendiri dan memakai tag `binding` di dalamnya. Tidak perlu tag apa pun. Ini juga berlaku bertingkat: struct di dalam struct di dalam struct tetap dicek semua.
+2. **Slice, array, dan map tidak dicek isinya tanpa `dive`.** Bayangkan slice atau map sebagai **kotak berisi banyak barang**. Tanpa `dive`, validator hanya melihat kotaknya (ada atau tidak, berapa isinya), tanpa membuka barang di dalamnya. `dive` (artinya "menyelam") menyuruh validator masuk dan mengecek setiap isinya satu per satu.
+
+| Tipe field | Isinya dicek otomatis? |
+| --- | --- |
+| `Address` (struct) | ya |
+| `*Address` (pointer ke struct) | ya, kalau bukan `nil` |
+| `[]Item` (slice berisi struct) | **tidak**, butuh `dive` |
+| `[]string` (slice berisi nilai biasa) | **tidak**, butuh `dive` |
+| `map[string]Item` atau `map[string]int` | **tidak**, butuh `dive` |
+
+Di tag yang memakai `dive`:
+
+- tag **sebelum** `dive` berlaku untuk kotaknya (slice atau map) secara keseluruhan
 - tag **sesudah** `dive` berlaku untuk setiap isinya
 
 ```text
 Tags []string `binding:"max=5,dive,max=20"`
                         ^^^^^      ^^^^^^
-                        daftarnya  setiap isinya
+                        kotaknya   setiap isinya
                         maks 5     maks 20 huruf
 ```
+
+`dive` dipakai untuk kasus-kasus ini (penjelasan dan hasil tes lengkapnya ada di bagian dengan nama yang sama di bawah):
+
+| Kasus | Contoh tag | Artinya |
+| --- | --- | --- |
+| Slice berisi struct | `Items []Item` `binding:"required,min=1,dive"` | minimal 1 barang, lalu setiap `Item` dicek dengan tag di dalam `Item` |
+| Slice berisi nilai biasa | `Tags []string` `binding:"max=5,dive,required,max=20"` | maksimal 5 tag, setiap tag tidak kosong dan maksimal 20 huruf |
+| Pointer di dalam slice | `Items []*Item` `binding:"min=1,dive,required"` | setiap isi tidak boleh `null` |
+| Map (value) | `Stock map[string]int` `binding:"min=1,dive,gte=0"` | setiap stok tidak boleh negatif |
+| Map (key dan value) | `binding:"dive,keys,alphanum,max=8,endkeys,gte=0"` | key hanya huruf dan angka maksimal 8 karakter, value tidak negatif |
+| Map berisi struct | `Prices map[string]Item` `binding:"required,dive"` | setiap `Item` dicek |
+| Data bertingkat lebih dari satu level | `Rows [][]int` `binding:"min=1,dive,min=1,dive,gte=0"` | minimal 1 baris, setiap baris minimal 1 kursi, setiap angka tidak negatif |
+
+Kalau keduanya digabung, `dive` hanya dibutuhkan di slice-nya. Begitu sudah di dalam `Item`, struct berikutnya dicek otomatis lagi:
+
+```go
+type Item struct {
+	ProductID string   `json:"product_id" binding:"required"`
+	Qty       int      `json:"qty" binding:"gte=1,lte=100"`
+	Ship      *Address `json:"ship"` // struct di dalam Item: otomatis dicek
+}
+
+type CreateOrderRequest struct {
+	Items []Item `json:"items" binding:"required,min=1,dive"` // slice: butuh dive
+}
+```
+
+| Body | Dengan `dive` | Tanpa `dive` |
+| --- | --- | --- |
+| `{"items":[{"product_id":"p1","qty":2}]}` | lolos | lolos |
+| `{"items":[{"product_id":"p1","qty":2,"ship":{"city":"","zip_code":"40a"}}]}` | `Items[0].Ship.City` (`required`), `Items[0].Ship.ZipCode` (`numeric`) | **lolos** |
+| `{"items":[{"product_id":"","qty":0,"ship":{"city":"Bandung"}}]}` | `Items[0].ProductID` (`required`), `Items[0].Qty` (`gte`), `Items[0].Ship.ZipCode` (`required`) | **lolos** |
+
+Tanpa `dive`, semua body lolos, termasuk `Ship` yang isinya salah. Validator tidak pernah masuk ke slice, jadi struct di dalam `Item` juga tidak pernah dicapai. Baris pertama juga menunjukkan bahwa `ship` yang tidak dikirim (`nil`) dilewati.
 
 ## Struct yang dipakai
 

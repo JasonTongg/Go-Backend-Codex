@@ -79,7 +79,7 @@ Arti aturan di `RegisterRequest`:
 | `Age` | `gte=17,lte=120` | angka 17 sampai 120 (`gte` = lebih besar atau sama dengan, `lte` = lebih kecil atau sama dengan) |
 | `Password` | `required,min=8` | wajib diisi, minimal 8 karakter |
 
-`dive` di `CreateOrderRequest` artinya "cek juga setiap item di dalam slice". Penjelasannya ada di [bab Slice, Map & Struct Bertingkat](#gin-validation--nested).
+`dive` di `CreateOrderRequest` artinya "cek juga setiap item di dalam slice". Field yang tipenya struct lain (misalnya `Address`) dicek otomatis tanpa tag apa pun, tetapi isi slice dan map hanya dicek kalau ada `dive`. Penjelasannya ada di [bab Slice, Map & Struct Bertingkat](#gin-validation--nested).
 
 ## Handler pertama
 

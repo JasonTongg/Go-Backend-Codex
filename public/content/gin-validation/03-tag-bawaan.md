@@ -515,7 +515,7 @@ type CheckoutRequest struct {
 | `{}` | 422 | `{"Items":"required"}` |
 | `{"items":[{"product_id":"","qty":500}]}` | 200 | **lolos** |
 
-Baris terakhir penting: `product_id` kosong dan `qty` 500 seharusnya gagal di aturan `Item`, tapi lolos. Aturan di **dalam** setiap item hanya dicek kalau ada `dive` di tag slice-nya (`binding:"required,min=1,max=50,dive"` seperti `CreateOrderRequest`). Penjelasan lengkapnya ada di [bab Slice, Map & Struct Bertingkat](#gin-validation--nested).
+Baris terakhir penting: `product_id` kosong dan `qty` 500 seharusnya gagal di aturan `Item`, tapi lolos. Aturan di **dalam** setiap item hanya dicek kalau ada `dive` di tag slice-nya (`binding:"required,min=1,max=50,dive"` seperti `CreateOrderRequest`). Ini berbeda dengan field bertipe struct biasa, yang isinya dicek otomatis tanpa `dive`. Penjelasan lengkapnya ada di [bab Slice, Map & Struct Bertingkat](#gin-validation--nested).
 
 ## Yang tidak ada
 

@@ -2,17 +2,68 @@ Client data is not always flat. Often there is an object inside an object (an ad
 
 Every result in this chapter was measured with Gin v1.12.0 and validator v10.30.1 (the version installed together with Gin), through `c.ShouldBindJSON` and `httptest`.
 
-The key is the `dive` tag (as in "dive into"):
+## When contents are checked automatically, and when you need `dive`
 
-- tags **before** `dive` apply to the list (slice or map) as a whole
+**What it is for:** knowing when the `binding` rules inside another struct are checked too, so wrong data does not slip through because of a forgotten `dive`, and you do not write `dive` where it is not needed.
+
+There are two rules:
+
+1. **A field whose type is another struct is checked automatically.** The validator sees that the field is a struct, goes inside on its own, and uses the `binding` tags there. No tag is needed. This also works at any depth: a struct inside a struct inside a struct is still fully checked.
+2. **The contents of slices, arrays, and maps are not checked without `dive`.** Think of a slice or map as a **box holding many items**. Without `dive`, the validator only looks at the box (is it there, how many items it holds), without opening the items inside. `dive` tells the validator to go in and check each item one by one.
+
+| Field type | Are its contents checked automatically? |
+| --- | --- |
+| `Address` (struct) | yes |
+| `*Address` (pointer to a struct) | yes, when not `nil` |
+| `[]Item` (slice of structs) | **no**, needs `dive` |
+| `[]string` (slice of plain values) | **no**, needs `dive` |
+| `map[string]Item` or `map[string]int` | **no**, needs `dive` |
+
+In a tag that uses `dive`:
+
+- tags **before** `dive` apply to the box (slice or map) as a whole
 - tags **after** `dive` apply to each of its elements
 
 ```text
 Tags []string `binding:"max=5,dive,max=20"`
                         ^^^^^      ^^^^^^
-                        the list   each element
+                        the box    each element
                         max 5      max 20 chars
 ```
+
+`dive` is used in these cases (the full explanation and test results are in the sections with the same names below):
+
+| Case | Example tag | Meaning |
+| --- | --- | --- |
+| Slices of structs | `Items []Item` `binding:"required,min=1,dive"` | at least 1 item, then every `Item` is checked with the tags inside `Item` |
+| Slices of plain values | `Tags []string` `binding:"max=5,dive,required,max=20"` | at most 5 tags, each tag not empty and at most 20 characters |
+| Pointers inside a slice | `Items []*Item` `binding:"min=1,dive,required"` | no element may be `null` |
+| Maps (values) | `Stock map[string]int` `binding:"min=1,dive,gte=0"` | no stock may be negative |
+| Maps (keys and values) | `binding:"dive,keys,alphanum,max=8,endkeys,gte=0"` | keys only letters and digits, at most 8 characters; values not negative |
+| Maps of structs | `Prices map[string]Item` `binding:"required,dive"` | every `Item` is checked |
+| Data nested more than one level | `Rows [][]int` `binding:"min=1,dive,min=1,dive,gte=0"` | at least 1 row, each row at least 1 seat, each number not negative |
+
+When the two are combined, `dive` is only needed on the slice. Once inside `Item`, the next struct is checked automatically again:
+
+```go
+type Item struct {
+	ProductID string   `json:"product_id" binding:"required"`
+	Qty       int      `json:"qty" binding:"gte=1,lte=100"`
+	Ship      *Address `json:"ship"` // struct inside Item: checked automatically
+}
+
+type CreateOrderRequest struct {
+	Items []Item `json:"items" binding:"required,min=1,dive"` // slice: needs dive
+}
+```
+
+| Body | With `dive` | Without `dive` |
+| --- | --- | --- |
+| `{"items":[{"product_id":"p1","qty":2}]}` | passes | passes |
+| `{"items":[{"product_id":"p1","qty":2,"ship":{"city":"","zip_code":"40a"}}]}` | `Items[0].Ship.City` (`required`), `Items[0].Ship.ZipCode` (`numeric`) | **passes** |
+| `{"items":[{"product_id":"","qty":0,"ship":{"city":"Bandung"}}]}` | `Items[0].ProductID` (`required`), `Items[0].Qty` (`gte`), `Items[0].Ship.ZipCode` (`required`) | **passes** |
+
+Without `dive`, every body passes, including a `Ship` with wrong contents. The validator never goes into the slice, so the struct inside `Item` is never reached either. The first row also shows that a `ship` that is not sent (`nil`) is skipped.
 
 ## Structs used
 

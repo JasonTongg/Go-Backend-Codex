@@ -79,7 +79,7 @@ Meaning of the rules in `RegisterRequest`:
 | `Age` | `gte=17,lte=120` | a number from 17 to 120 (`gte` = greater than or equal, `lte` = less than or equal) |
 | `Password` | `required,min=8` | required, at least 8 characters |
 
-`dive` in `CreateOrderRequest` means "also check every item inside the slice". It is explained in the [Slices, Maps & Nested Structs chapter](#gin-validation--nested).
+`dive` in `CreateOrderRequest` means "also check every item inside the slice". A field whose type is another struct (such as `Address`) is checked automatically without any tag, but the contents of slices and maps are only checked when there is `dive`. It is explained in the [Slices, Maps & Nested Structs chapter](#gin-validation--nested).
 
 ## The first handler
 

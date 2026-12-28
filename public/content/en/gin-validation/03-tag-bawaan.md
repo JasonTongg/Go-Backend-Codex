@@ -515,7 +515,7 @@ type CheckoutRequest struct {
 | `{}` | 422 | `{"Items":"required"}` |
 | `{"items":[{"product_id":"","qty":500}]}` | 200 | **passes** |
 
-The last row matters: an empty `product_id` and a `qty` of 500 should fail the `Item` rules, but they pass. The rules **inside** each item are only checked when the slice tag has `dive` (`binding:"required,min=1,max=50,dive"` as in `CreateOrderRequest`). The full explanation is in the [Slices, Maps & Nested Structs chapter](#gin-validation--nested).
+The last row matters: an empty `product_id` and a `qty` of 500 should fail the `Item` rules, but they pass. The rules **inside** each item are only checked when the slice tag has `dive` (`binding:"required,min=1,max=50,dive"` as in `CreateOrderRequest`). This differs from a plain struct field, whose contents are checked automatically without `dive`. The full explanation is in the [Slices, Maps & Nested Structs chapter](#gin-validation--nested).
 
 ## What does not exist
 
