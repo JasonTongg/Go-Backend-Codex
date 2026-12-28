@@ -139,21 +139,47 @@ if req.Office != nil {
 
 ## `required` pada field struct: diabaikan oleh validator Gin
 
-**Kegunaan:** memastikan client benar-benar mengirim sebuah objek, misalnya `billing` wajib ada di checkout, atau `note` wajib ada walaupun isinya opsional.
+**Kegunaan:** tujuan menulis `required` di field struct adalah memastikan client benar-benar mengirim sebuah objek, misalnya `billing` wajib ada di checkout, atau `note` wajib ada walaupun isinya opsional. Bagian ini menunjukkan bahwa tujuan itu **tidak tercapai** kalau field-nya struct biasa, dan cara yang benar.
 
-Di validator v10, tag `required` pada field struct biasa (bukan pointer) hanya berlaku kalau validator dibuat dengan option `validator.WithRequiredStructEnabled()`. Gin **tidak** memakai option itu. Di source Gin v1.12.0 (`binding/default_validator.go`, fungsi `lazyinit`), validator dibuat dengan `validator.New()` lalu `SetTagName("binding")`, tanpa option apa pun.
+### Yang kita harapkan dan yang terjadi
 
-Akibatnya, `required` pada struct biasa dilewati begitu saja. Contoh dengan struct yang semua isinya opsional:
+Contohnya, client wajib mengirim objek `note`, tetapi isinya sendiri boleh kosong:
 
 ```go
 type Note struct {
-	Text string `json:"text" binding:"omitempty,max=10"`
+	Text string `json:"text" binding:"omitempty,max=10"` // isinya opsional
 }
 
 type ProfileB struct {
-	Note Note `json:"note" binding:"required"` // required diabaikan
+	Note Note `json:"note" binding:"required"` // harapannya: note wajib dikirim
 }
+```
 
+| Body | Yang kita harapkan | Yang terjadi di Gin |
+| --- | --- | --- |
+| `{}` (tanpa `note`) | ditolak: "note wajib" | **lolos** |
+| `{"note":{}}` | lolos | lolos |
+
+Body tanpa `note` tetap diterima. `required` yang ditulis **tidak berbuat apa-apa**, dan tidak ada error atau peringatan yang memberi tahu.
+
+### Kenapa diabaikan?
+
+Seperti di bagian sebelumnya, **struct biasa tidak pernah bisa "tidak ada"**:
+
+| Body | Isi `Note Note` sesudah dibaca |
+| --- | --- |
+| `{}` | `{Text:""}` |
+| `{"note":{}}` | `{Text:""}` |
+
+Hasil keduanya sama persis, jadi validator tidak bisa membedakan "tidak dikirim" dan "dikirim tapi kosong". Karena itu validator v10 secara bawaan **melewati** `required` pada struct biasa. Aturan itu baru berlaku kalau validator dibuat dengan option `validator.WithRequiredStructEnabled()`.
+
+Gin **tidak** memakai option itu. Di source Gin v1.12.0 (`binding/default_validator.go`, fungsi `lazyinit`), validator dibuat dengan `validator.New()` lalu `SetTagName("binding")`, tanpa option apa pun. Option itu juga tidak bisa dinyalakan belakangan, karena tidak ada method untuk mengubahnya setelah validator dibuat. Satu-satunya cara memakainya adalah mengganti validator Gin dengan validator sendiri, dibahas di bab [Mengganti Validator Gin](#gin-validation--validator-sendiri).
+
+### Solusinya: pakai pointer
+
+Pointer **bisa** "tidak ada" (`nil`), jadi `required` bisa bekerja:
+
+```go
 type ProfileC struct {
 	Note *Note `json:"note" binding:"required"` // pointer: required berlaku
 }
@@ -161,11 +187,19 @@ type ProfileC struct {
 
 | Body | `Note Note` + `required` | `Note *Note` + `required` |
 | --- | --- | --- |
-| `{}` | **lolos** | `Note` (`required`) |
+| `{}` | **lolos** (salah) | ditolak: `Note` (`required`) |
 | `{"note":{}}` | lolos | lolos |
 | `{"note":{"text":"x"}}` | lolos | lolos |
 
-Kalau objek benar-benar wajib dikirim, pakai **pointer + `required`**. Option `WithRequiredStructEnabled` tidak bisa dinyalakan di validator milik Gin (tidak ada method untuk mengubahnya setelah validator dibuat). Satu-satunya cara memakainya adalah mengganti validator Gin dengan validator sendiri, dibahas di bab [Mengganti Validator Gin](#gin-validation--validator-sendiri).
+### Kenapa contohnya `Note`, bukan `Address`?
+
+Karena jebakan ini **tersembunyi** kalau struct-nya punya field `required` di dalamnya. Dengan `Address` (yang `City` dan `ZipCode`-nya `required`):
+
+1. Body `{}` membuat `Address` berisi struct kosong.
+2. Isinya tetap dicek: `City` kosong gagal `required`, `ZipCode` kosong gagal `required`.
+3. Body ditolak, jadi kelihatannya `required` di field `Address` bekerja.
+
+Padahal yang menolak adalah `required` **di dalam** `Address`, bukan `required` yang ditulis di field `Address`. Tabel di bawah membuktikannya: `Address Address` + `required` hasilnya sama dengan tanpa tag. Begitu isi struct-nya opsional semua (seperti `Note`), tidak ada lagi yang menolak, dan baru ketahuan bahwa `required`-nya tidak bekerja.
 
 Tag lain di field struct, diukur dengan `Address` (yang `City` dan `ZipCode`-nya `required`):
 
@@ -178,7 +212,13 @@ Tag lain di field struct, diukur dengan `Address` (yang `City` dan `ZipCode`-nya
 | `Address *Address` + `omitempty` | lolos | `Address.ZipCode` (`required`) |
 | `Address Address` + `-` | lolos | lolos (tidak dicek sama sekali) |
 
-**Rekomendasi:** objek wajib → `*Address` + `binding:"required"`. Objek opsional → `*Address` tanpa tag (atau `omitempty`). Hindari `required` pada struct biasa, karena kelihatannya bekerja padahal tidak.
+### Aturan praktis
+
+| Mau objeknya... | Tulis |
+| --- | --- |
+| wajib dikirim | `*Address` + `binding:"required"` |
+| opsional | `*Address` tanpa tag (atau `omitempty`) |
+| jangan dipakai | `Address` (struct biasa) + `binding:"required"`, karena kelihatannya bekerja padahal tidak |
 
 ## Slice berisi struct
 

@@ -139,21 +139,47 @@ if req.Office != nil {
 
 ## `required` on a struct field: ignored by Gin's validator
 
-**What it is for:** making sure the client really sends an object, for example `billing` must be present at checkout, or `note` must be present even though its content is optional.
+**What it is for:** the goal of writing `required` on a struct field is to make sure the client really sends an object, for example `billing` must be present at checkout, or `note` must be present even though its content is optional. This section shows that this goal is **not reached** when the field is a plain struct, and the right way to do it.
 
-In validator v10, the `required` tag on a plain struct field (not a pointer) only applies when the validator is created with the option `validator.WithRequiredStructEnabled()`. Gin does **not** use that option. In the Gin v1.12.0 source (`binding/default_validator.go`, function `lazyinit`), the validator is created with `validator.New()` and then `SetTagName("binding")`, with no options at all.
+### What we expect and what happens
 
-As a result, `required` on a plain struct is simply skipped. An example with a struct whose fields are all optional:
+For example, the client must send a `note` object, but its content may be empty:
 
 ```go
 type Note struct {
-	Text string `json:"text" binding:"omitempty,max=10"`
+	Text string `json:"text" binding:"omitempty,max=10"` // its content is optional
 }
 
 type ProfileB struct {
-	Note Note `json:"note" binding:"required"` // required is IGNORED
+	Note Note `json:"note" binding:"required"` // the hope: note must be sent
 }
+```
 
+| Body | What we expect | What happens in Gin |
+| --- | --- | --- |
+| `{}` (no `note`) | rejected: "note is required" | **passes** |
+| `{"note":{}}` | passes | passes |
+
+A body without `note` is still accepted. The `required` you wrote **does nothing**, and no error or warning tells you so.
+
+### Why is it ignored?
+
+As in the previous section, **a plain struct can never be "absent"**:
+
+| Body | Contents of `Note Note` after reading |
+| --- | --- |
+| `{}` | `{Text:""}` |
+| `{"note":{}}` | `{Text:""}` |
+
+Both results are exactly the same, so the validator cannot tell "not sent" apart from "sent but empty". That is why validator v10 **skips** `required` on a plain struct by default. The rule only applies when the validator is created with the option `validator.WithRequiredStructEnabled()`.
+
+Gin does **not** use that option. In the Gin v1.12.0 source (`binding/default_validator.go`, function `lazyinit`), the validator is created with `validator.New()` and then `SetTagName("binding")`, with no options at all. The option cannot be turned on later either, because there is no method to change it after the validator is created. The only way to use it is to replace Gin's validator with your own, covered in the [Replacing Gin's Validator](#gin-validation--validator-sendiri) chapter.
+
+### The fix: use a pointer
+
+A pointer **can** be "absent" (`nil`), so `required` can work:
+
+```go
 type ProfileC struct {
 	Note *Note `json:"note" binding:"required"` // pointer: required applies
 }
@@ -161,11 +187,19 @@ type ProfileC struct {
 
 | Body | `Note Note` + `required` | `Note *Note` + `required` |
 | --- | --- | --- |
-| `{}` | **passes** | `Note` (`required`) |
+| `{}` | **passes** (wrong) | rejected: `Note` (`required`) |
 | `{"note":{}}` | passes | passes |
 | `{"note":{"text":"x"}}` | passes | passes |
 
-If an object really must be sent, use **pointer + `required`**. The `WithRequiredStructEnabled` option cannot be turned on in Gin's validator (there is no method to change it after the validator is created). The only way to use it is to replace Gin's validator with your own, covered in the [Replacing Gin's Validator](#gin-validation--validator-sendiri) chapter.
+### Why is the example `Note` and not `Address`?
+
+Because this trap is **hidden** when the struct has `required` fields inside it. With `Address` (whose `City` and `ZipCode` are `required`):
+
+1. The body `{}` makes `Address` an empty struct.
+2. Its contents are still checked: the empty `City` fails `required`, and the empty `ZipCode` fails `required`.
+3. The body is rejected, so it looks like `required` on the `Address` field works.
+
+In fact, what rejects it is the `required` **inside** `Address`, not the `required` written on the `Address` field. The table below proves it: `Address Address` + `required` gives the same result as no tag. As soon as the struct's contents are all optional (like `Note`), nothing rejects the body anymore, and only then do you notice that the `required` does not work.
 
 Other tags on a struct field, measured with `Address` (whose `City` and `ZipCode` are `required`):
 
@@ -178,7 +212,13 @@ Other tags on a struct field, measured with `Address` (whose `City` and `ZipCode
 | `Address *Address` + `omitempty` | passes | `Address.ZipCode` (`required`) |
 | `Address Address` + `-` | passes | passes (not checked at all) |
 
-**Recommendation:** required object → `*Address` + `binding:"required"`. Optional object → `*Address` with no tag (or `omitempty`). Avoid `required` on a plain struct, because it looks like it works when it does not.
+### Practical rule
+
+| You want the object to be... | Write |
+| --- | --- |
+| required | `*Address` + `binding:"required"` |
+| optional | `*Address` with no tag (or `omitempty`) |
+| never use | `Address` (plain struct) + `binding:"required"`, because it looks like it works when it does not |
 
 ## Slices of structs
 
