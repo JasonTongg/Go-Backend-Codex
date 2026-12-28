@@ -78,6 +78,43 @@ Cara kerjanya:
 - Setiap aturan baru diberi pesan di `customMessages`. Tanpa itu, `FieldErrors` membalas `"<field> tidak valid"`.
 - Pesan boleh memakai `{field}` dan `{param}`: `digits=6` menghasilkan `code harus tepat 6 digit angka`.
 
+### Membaca `SetupValidator` blok per blok
+
+Bayangkan validator sebagai **satpam yang memegang buku aturan**. Aturan bawaannya sudah banyak (`required`, `email`, `min`, …). `SetupValidator` menambah halaman baru di buku itu. Hampir setiap blok terdiri dari dua baris:
+
+| Baris | Artinya |
+| --- | --- |
+| `v.Register...(...)` | tambah halaman baru di buku aturan |
+| `customMessages["nama"] = "..."` | kalimat yang diucapkan satpam kalau aturan itu dilanggar |
+
+`{field}` dan `{param}` di pesan diisi otomatis oleh `FieldErrors`:
+
+| Tag di struct | `{field}` | `{param}` | Pesan jadinya |
+| --- | --- | --- | --- |
+| `Code string` `json:"code" binding:"digits=6"` | `code` | `6` | `code harus tepat 6 digit angka` |
+
+Isi tiap blok (penjelasan lengkap dan hasil tesnya ada di bagian dengan nama yang sama di bawah):
+
+| Blok | Method | Untuk | Contoh | Butuh pesan? |
+| --- | --- | --- | --- | --- |
+| 1 | `RegisterAlias` | nama untuk gabungan aturan yang sudah ada | `binding:"password"` = `required,min=8,max=72` | ya, satu pesan untuk alias-nya |
+| 2 | `RegisterValidation` | aturan baru untuk **satu field**, berupa fungsi yang menjawab `true` (valid) atau `false` | `username`, `digits=6`, `eqignorecase=Email` | ya |
+| 3 | `RegisterStructValidation` | aturan yang melibatkan **beberapa field** sekaligus | `check_out` harus setelah `check_in`, maksimal 30 malam | ya, untuk setiap label di `ReportError` |
+| 4 | `RegisterCustomTypeFunc` | **tipe khusus** yang perlu dibuka dulu menjadi nilai biasa | `decimal.Decimal` dibuka menjadi `float64` | tidak |
+
+Tiga aturan di blok 2 menunjukkan tiga bentuk yang berbeda:
+
+| Aturan | Mengecek | Yang spesial | Contoh hasil |
+| --- | --- | --- | --- |
+| `username` | huruf kecil, angka, `_`, panjang 3-20 | bentuk paling sederhana | `username hanya boleh huruf kecil, angka, dan _ (3-20 karakter)` |
+| `digits` | tepat N digit angka | punya **parameter** (`6`), dibaca dengan `fl.Param()` | `code harus tepat 6 digit angka` |
+| `eqignorecase` | sama dengan field lain, huruf besar dan kecil diabaikan | membandingkan dengan **field lain** (`Email`) | `confirm_email harus sama dengan Email` |
+
+Dua hal yang sering membingungkan:
+
+- **`after_check_in` dan `max_nights` di blok 3 bukan aturan yang didaftarkan.** Keduanya hanya **label** yang ditulis sendiri di `sl.ReportError(...)` di dalam `bookingRule`. Label itu dipakai untuk memilih kalimat dari `customMessages`, dan angka `"30"` di `ReportError` mengisi `{param}`, sehingga hasilnya `maksimal 30 malam`.
+- **Blok 4 tidak punya `customMessages`** karena tidak membuat aturan baru. Yang dipakai tetap aturan bawaan (`required`, `gt`, `lte`) dengan pesan bawaannya, misalnya `price harus lebih dari 0`. Tanpa blok ini, `gt=0` pada `decimal.Decimal` membuat panic (`Bad field type decimal.Decimal`).
+
 ### Kapan mendaftarkan: sebelum request pertama
 
 **Kegunaan:** menghindari panic dan aturan yang "kadang jalan kadang tidak" karena didaftarkan terlambat.

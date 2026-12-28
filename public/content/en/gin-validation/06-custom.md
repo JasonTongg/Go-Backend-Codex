@@ -78,6 +78,43 @@ How it works:
 - Every new rule gets a message in `customMessages`. Without one, `FieldErrors` answers `"<field> is invalid"`.
 - Messages may use `{field}` and `{param}`: `digits=6` gives `code must be exactly 6 digits`.
 
+### Reading `SetupValidator` block by block
+
+Think of the validator as a **guard holding a rule book**. It already has many built-in rules (`required`, `email`, `min`, …). `SetupValidator` adds new pages to that book. Almost every block has two lines:
+
+| Line | Meaning |
+| --- | --- |
+| `v.Register...(...)` | add a new page to the rule book |
+| `customMessages["name"] = "..."` | the sentence the guard says when that rule is broken |
+
+`{field}` and `{param}` in a message are filled in automatically by `FieldErrors`:
+
+| Tag in the struct | `{field}` | `{param}` | Resulting message |
+| --- | --- | --- | --- |
+| `Code string` `json:"code" binding:"digits=6"` | `code` | `6` | `code must be exactly 6 digits` |
+
+What each block does (the full explanation and test results are in the sections with the same names below):
+
+| Block | Method | For | Example | Needs a message? |
+| --- | --- | --- | --- | --- |
+| 1 | `RegisterAlias` | a name for a combination of existing rules | `binding:"password"` = `required,min=8,max=72` | yes, one message for the alias |
+| 2 | `RegisterValidation` | a new rule for **one field**, a function that answers `true` (valid) or `false` | `username`, `digits=6`, `eqignorecase=Email` | yes |
+| 3 | `RegisterStructValidation` | a rule that involves **several fields** at once | `check_out` must be after `check_in`, at most 30 nights | yes, for every label in `ReportError` |
+| 4 | `RegisterCustomTypeFunc` | a **special type** that must first be unwrapped into a plain value | `decimal.Decimal` unwrapped into a `float64` | no |
+
+The three rules in block 2 show three different shapes:
+
+| Rule | Checks | What is special | Example result |
+| --- | --- | --- | --- |
+| `username` | lowercase letters, digits, `_`, length 3-20 | the simplest shape | `username may only contain lowercase letters, digits and _ (3-20 characters)` |
+| `digits` | exactly N digits | has a **parameter** (`6`), read with `fl.Param()` | `code must be exactly 6 digits` |
+| `eqignorecase` | equal to another field, ignoring case | compares with **another field** (`Email`) | `confirm_email must match Email` |
+
+Two things that often confuse people:
+
+- **`after_check_in` and `max_nights` in block 3 are not registered rules.** They are just **labels** written by hand in `sl.ReportError(...)` inside `bookingRule`. The label picks the sentence from `customMessages`, and the `"30"` in `ReportError` fills `{param}`, giving `at most 30 nights`.
+- **Block 4 has no `customMessages`** because it does not create a new rule. It still uses the built-in rules (`required`, `gt`, `lte`) with their built-in messages, for example `price must be greater than 0`. Without this block, `gt=0` on a `decimal.Decimal` panics (`Bad field type decimal.Decimal`).
+
 ### When to register: before the first request
 
 **What it is for:** avoiding panics and rules that "sometimes work, sometimes don't" because they were registered too late.
