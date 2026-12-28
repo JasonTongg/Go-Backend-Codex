@@ -663,6 +663,47 @@ func pay(c *gin.Context) {
 
 `ShouldBindBodyWithJSON` sama dengan `ShouldBindBodyWith(&obj, binding.JSON)`. Ada juga versi XML, YAML, TOML, dan plain text. Kalau body hanya dibaca sekali, pakai `ShouldBindJSON` biasa karena tidak perlu menyalin body ke memori.
 
+### Arti `required,eq=card` dan `required,len=16`
+
+Satu tag `binding` boleh berisi beberapa aturan yang dipisah koma, dan **semuanya harus lolos**:
+
+| Field | Aturan | Artinya |
+| --- | --- | --- |
+| `Type` | `required` | `type` wajib dikirim dan tidak boleh kosong |
+| `Type` | `eq=card` | isinya harus persis `card` (`eq` = *equal*, sama dengan) |
+| `Card` | `required` | `card` wajib dikirim dan tidak boleh kosong |
+| `Card` | `len=16` | panjangnya harus tepat 16 karakter |
+
+Hasil tes `CardPayment` saja (`ShouldBindJSON`, kolom kanan = field dan aturan yang gagal):
+
+| Body | Status | Gagal di |
+| --- | --- | --- |
+| `{"type":"card","card":"4111111111111111"}` | 200 | lolos |
+| `{"card":"4111111111111111"}` | 422 | `Type` (`required`) |
+| `{"type":"","card":"4111111111111111"}` | 422 | `Type` (`required`) |
+| `{"type":"transfer","card":"4111111111111111"}` | 422 | `Type` (`eq`) |
+| `{"type":"Card","card":"4111111111111111"}` | 422 | `Type` (`eq`) |
+| `{"type":"card","card":"411111111111"}` | 422 | `Card` (`len`) |
+| `{"type":"card"}` | 422 | `Card` (`required`) |
+| `{"type":"card","card":"abcdefghijklmnop"}` | 200 | lolos |
+| `{"type":"transfer","bank":"BCA"}` | 422 | `Type` (`eq`), `Card` (`required`) |
+
+Dari tabel ini:
+
+- **`eq` membedakan huruf besar dan kecil.** `"Card"` ditolak.
+- **Aturan dicek dari kiri ke kanan dan berhenti di yang pertama gagal.** `type` yang tidak dikirim atau kosong gagal di `required`. `type` yang dikirim tetapi isinya lain gagal di `eq`.
+- **`len=16` hanya menghitung panjang**, tidak memeriksa isinya angka. `"abcdefghijklmnop"` (16 huruf) lolos.
+
+Kalau nomor kartu harus angka, tambahkan `numeric`: `binding:"required,len=16,numeric"`.
+
+| Body | Status | Gagal di |
+| --- | --- | --- |
+| `{"card":"4111111111111111"}` | 200 | lolos |
+| `{"card":"abcdefghijklmnop"}` | 422 | `Card` (`numeric`) |
+| `{"card":"411111111111"}` | 422 | `Card` (`len`) |
+
+**Kenapa contoh ini memakai `eq`?** `eq=card` dan `eq=transfer` berfungsi sebagai **penanda jenis**. Body transfer pasti gagal di `CardPayment` karena `Type` gagal `eq` (baris terakhir tabel pertama), sehingga `pay` lanjut mencoba `TransferPayment`. Tanpa `eq`, body yang kebetulan punya field yang cocok bisa diterima oleh struct yang salah.
+
 ## `Bind` vs `ShouldBind`
 
 **Kegunaan:** memilih method yang tidak mengunci status balasan, supaya kita bisa membalas 422 untuk gagal validasi dan 400 untuk body rusak.

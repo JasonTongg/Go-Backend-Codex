@@ -663,6 +663,47 @@ func pay(c *gin.Context) {
 
 `ShouldBindBodyWithJSON` is the same as `ShouldBindBodyWith(&obj, binding.JSON)`. There are also XML, YAML, TOML, and plain-text versions. If the body is read only once, use plain `ShouldBindJSON`, because there is no need to copy the body into memory.
 
+### What `required,eq=card` and `required,len=16` mean
+
+One `binding` tag can hold several rules separated by commas, and **all of them must pass**:
+
+| Field | Rule | Meaning |
+| --- | --- | --- |
+| `Type` | `required` | `type` must be sent and must not be empty |
+| `Type` | `eq=card` | its value must be exactly `card` (`eq` = *equal*) |
+| `Card` | `required` | `card` must be sent and must not be empty |
+| `Card` | `len=16` | its length must be exactly 16 characters |
+
+Test results for `CardPayment` alone (`ShouldBindJSON`; the right column is the field and the rule that failed):
+
+| Body | Status | Failed on |
+| --- | --- | --- |
+| `{"type":"card","card":"4111111111111111"}` | 200 | passes |
+| `{"card":"4111111111111111"}` | 422 | `Type` (`required`) |
+| `{"type":"","card":"4111111111111111"}` | 422 | `Type` (`required`) |
+| `{"type":"transfer","card":"4111111111111111"}` | 422 | `Type` (`eq`) |
+| `{"type":"Card","card":"4111111111111111"}` | 422 | `Type` (`eq`) |
+| `{"type":"card","card":"411111111111"}` | 422 | `Card` (`len`) |
+| `{"type":"card"}` | 422 | `Card` (`required`) |
+| `{"type":"card","card":"abcdefghijklmnop"}` | 200 | passes |
+| `{"type":"transfer","bank":"BCA"}` | 422 | `Type` (`eq`), `Card` (`required`) |
+
+From this table:
+
+- **`eq` is case-sensitive.** `"Card"` is rejected.
+- **Rules are checked left to right and stop at the first failure.** A `type` that is missing or empty fails `required`. A `type` that is sent with another value fails `eq`.
+- **`len=16` only counts the length**; it does not check that the contents are digits. `"abcdefghijklmnop"` (16 letters) passes.
+
+If the card number must be digits, add `numeric`: `binding:"required,len=16,numeric"`.
+
+| Body | Status | Failed on |
+| --- | --- | --- |
+| `{"card":"4111111111111111"}` | 200 | passes |
+| `{"card":"abcdefghijklmnop"}` | 422 | `Card` (`numeric`) |
+| `{"card":"411111111111"}` | 422 | `Card` (`len`) |
+
+**Why does this example use `eq`?** `eq=card` and `eq=transfer` act as a **type marker**. A transfer body always fails `CardPayment` because `Type` fails `eq` (the last row of the first table), so `pay` moves on to try `TransferPayment`. Without `eq`, a body that happens to have matching fields could be accepted by the wrong struct.
+
 ## `Bind` vs `ShouldBind`
 
 **What it is for:** choosing the method that does not lock the response status, so you can reply 422 for validation failures and 400 for a broken body.
