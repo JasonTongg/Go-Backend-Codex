@@ -93,6 +93,50 @@ What the table shows:
 - **Pointer + `required`** means the object must be sent, and then its content is checked too.
 - **Each field only reports the first rule that fails.** `"40a"` fails `numeric`, so `len=5` is not checked anymore.
 
+### The difference between `Address` and `*Address`
+
+The `*` makes the field a **pointer**. The difference comes down to one question: **can this field be "absent"?**
+
+| | `Address Address` (no `*`) | `Office *Address` (with `*`) |
+| --- | --- | --- |
+| Kind | a plain struct | a pointer to a struct |
+| When not sent in the JSON | an empty struct `{City:"", ZipCode:""}` | `nil`, meaning "absent" |
+| Tells "not sent" apart from "sent `{}`" | no, both become an empty struct | yes: not sent becomes `nil`, `{}` becomes an empty struct |
+| Validation of its contents | always checked | checked only when not `nil` |
+
+Think of a box on a form. Without `*`, the box is always there: if nobody fills it in, the box is still there but empty, and the validator complains "City is required". With `*`, the box may be missing entirely: if it is not sent, the validator skips it.
+
+Field contents after the JSON body is read (Go 1.26, `encoding/json`):
+
+| Body | `Address` | `Office` |
+| --- | --- | --- |
+| `{}` | `{City: ZipCode:}` | `nil` |
+| `{"address":{},"office":{}}` | `{City: ZipCode:}` | `&{City: ZipCode:}` (not `nil`) |
+| `{"address":null,"office":null}` | `{City: ZipCode:}` | `nil` |
+| `{"address":{"city":"Bandung"},"office":{"city":"Jakarta"}}` | `{City:Bandung ZipCode:}` | `&{City:Jakarta ZipCode:}` |
+
+A plain struct can never be `nil`, so there is no way to tell whether the client sent it. A pointer can, and that is why the validator can skip a `nil` pointer.
+
+The three styles used in `UpdateProfileRequest` above:
+
+| You want the data to be... | Write | Result in the test table |
+| --- | --- | --- |
+| always there, with its contents checked | `Address Address` | not sent → `Address.City`, `Address.ZipCode` fail `required` |
+| optional, checked only when sent | `Office *Address` | `null` or not sent → passes; sent incomplete → `Office.ZipCode` fails |
+| required, then its contents checked | `Billing *Address` + `binding:"required"` | not sent → `Billing` fails `required` |
+
+For a required object, use a pointer + `required`, not a plain struct + `required`. The reason is in the next section: Gin's validator ignores `required` on a plain struct.
+
+**Be careful when reading a pointer in code.** If `Office` is `nil`, reading `req.Office.City` stops the program with `panic: runtime error: invalid memory address or nil pointer dereference`. Check first:
+
+```go
+if req.Office != nil {
+	fmt.Println(req.Office.City) // safe: office was actually sent
+}
+```
+
+`req.Address.City` is safe to read at any time (it is `""` when not sent), because a plain struct is never `nil`.
+
 ## `required` on a struct field: ignored by Gin's validator
 
 **What it is for:** making sure the client really sends an object, for example `billing` must be present at checkout, or `note` must be present even though its content is optional.

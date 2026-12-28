@@ -93,6 +93,50 @@ Yang bisa dilihat dari tabel:
 - **Pointer + `required`** artinya objeknya wajib dikirim, lalu isinya juga dicek.
 - **Setiap field hanya melaporkan aturan pertama yang gagal.** `"40a"` gagal di `numeric`, jadi `len=5` tidak dicek lagi.
 
+### Bedanya `Address` dan `*Address`
+
+Tanda `*` membuat field menjadi **pointer**. Bedanya ada di satu pertanyaan: **bisakah field ini "tidak ada"?**
+
+| | `Address Address` (tanpa `*`) | `Office *Address` (dengan `*`) |
+| --- | --- | --- |
+| Jenisnya | struct biasa | pointer ke struct |
+| Kalau tidak dikirim di JSON | struct kosong `{City:"", ZipCode:""}` | `nil`, artinya "tidak ada" |
+| Membedakan "tidak dikirim" dan "dikirim `{}`" | tidak bisa, keduanya jadi struct kosong | bisa: tidak dikirim jadi `nil`, `{}` jadi struct kosong |
+| Validasi isinya | selalu dicek | dicek hanya kalau bukan `nil` |
+
+Bayangkan kotak di formulir. Tanpa `*`, kotaknya selalu ada: kalau tidak diisi, kotaknya tetap ada tetapi kosong, lalu validator protes "City wajib diisi". Dengan `*`, kotaknya boleh tidak ada sama sekali: kalau tidak dikirim, validator melewatinya.
+
+Isi field sesudah body JSON dibaca (Go 1.26, `encoding/json`):
+
+| Body | `Address` | `Office` |
+| --- | --- | --- |
+| `{}` | `{City: ZipCode:}` | `nil` |
+| `{"address":{},"office":{}}` | `{City: ZipCode:}` | `&{City: ZipCode:}` (bukan `nil`) |
+| `{"address":null,"office":null}` | `{City: ZipCode:}` | `nil` |
+| `{"address":{"city":"Bandung"},"office":{"city":"Jakarta"}}` | `{City:Bandung ZipCode:}` | `&{City:Jakarta ZipCode:}` |
+
+Struct biasa tidak pernah bisa `nil`, jadi tidak ada cara untuk tahu apakah client mengirimnya. Pointer bisa, dan karena itulah validator bisa melewati pointer yang `nil`.
+
+Tiga gaya yang dipakai di `UpdateProfileRequest` di atas:
+
+| Mau datanya... | Tulis | Hasil di tabel tes |
+| --- | --- | --- |
+| selalu ada dan isinya dicek | `Address Address` | tidak dikirim → `Address.City`, `Address.ZipCode` gagal `required` |
+| opsional, dicek hanya kalau dikirim | `Office *Address` | `null` atau tidak dikirim → lolos; dikirim tidak lengkap → `Office.ZipCode` gagal |
+| wajib dikirim, lalu isinya dicek | `Billing *Address` + `binding:"required"` | tidak dikirim → `Billing` gagal `required` |
+
+Untuk objek yang wajib, pakai pointer + `required`, bukan struct biasa + `required`. Alasannya ada di bagian berikutnya: validator Gin mengabaikan `required` pada struct biasa.
+
+**Hati-hati saat membaca pointer di kode.** Kalau `Office` bernilai `nil`, membaca `req.Office.City` membuat program berhenti dengan `panic: runtime error: invalid memory address or nil pointer dereference`. Cek dulu:
+
+```go
+if req.Office != nil {
+	fmt.Println(req.Office.City) // aman: office memang dikirim
+}
+```
+
+`req.Address.City` aman dibaca kapan saja (isinya `""` kalau tidak dikirim), karena struct biasa tidak pernah `nil`.
+
 ## `required` pada field struct: diabaikan oleh validator Gin
 
 **Kegunaan:** memastikan client benar-benar mengirim sebuah objek, misalnya `billing` wajib ada di checkout, atau `note` wajib ada walaupun isinya opsional.

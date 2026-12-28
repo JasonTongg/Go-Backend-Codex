@@ -193,6 +193,70 @@ type ReportQuery struct {
 
 `gtfield=From` artinya `To` harus setelah `From`. Aturan pembanding antar field dibahas di [bab Aturan Bawaan](#gin-validation--tag-bawaan).
 
+#### Kenapa isinya `2006-01-02`?
+
+`2006-01-02` bukan tanggal sungguhan, tetapi **contoh format**. Go tidak memakai kode seperti `YYYY-MM-DD`. Go memakai satu **tanggal patokan** yang sudah ditentukan, lalu kamu menulis tanggal patokan itu dalam bentuk yang kamu mau:
+
+```text
+Mon Jan 2 15:04:05 MST 2006
+```
+
+Angka-angkanya sengaja dibuat urut 1 sampai 7:
+
+| Bagian | Kode di layout | Angka patokan |
+| --- | --- | --- |
+| bulan | `01`, `1`, atau `Jan` | 1 |
+| hari | `02` atau `2` | 2 |
+| jam | `15` (24 jam) atau `03` (12 jam) | 3 (sore) |
+| menit | `04` | 4 |
+| detik | `05` | 5 |
+| tahun | `2006` atau `06` | 6 |
+| zona waktu | `-0700` | 7 |
+
+Jadi `time_format:"2006-01-02"` artinya "tahun 4 digit, strip, bulan 2 digit, strip, hari 2 digit". Go tidak membaca `2006` sebagai tahun 2006, tetapi sebagai "taruh tahunnya di sini".
+
+Percobaan dengan Go 1.26, memformat tanggal 24 Desember 2026 jam 09:05:07:
+
+| Layout | Hasil |
+| --- | --- |
+| `2006-01-02` | `2026-12-24` |
+| `02/01/2006` | `24/12/2026` |
+| `02-01-2006 15:04` | `24-12-2026 09:05` |
+| `2 Jan 2006` | `24 Dec 2026` |
+| `YYYY-MM-DD` | `YYYY-MM-DD` (tidak dikenali, keluar apa adanya) |
+| `2026-27-03` | `24246-247-09` (kacau) |
+
+Layout `2026-27-03` kacau karena Go membaca setiap potongan sebagai kode, bukan angka biasa:
+
+| Potongan | Dibaca sebagai | Hasil |
+| --- | --- | --- |
+| `2` | hari | `24` |
+| `02` | hari 2 digit | `24` |
+| `6` | bukan kode, ditulis apa adanya | `6` |
+| `-` | strip | `-` |
+| `2` | hari | `24` |
+| `7` | bukan kode, ditulis apa adanya | `7` |
+| `-` | strip | `-` |
+| `03` | jam (12 jam) | `09` |
+
+Untuk membaca input, layout yang salah langsung menghasilkan error:
+
+| Layout | Input | Hasil |
+| --- | --- | --- |
+| `2006-01-02` | `2026-01-31` | 31 Januari 2026 |
+| `02-01-2006` | `31-01-2026` | 31 Januari 2026 |
+| `2006-01-02` | `31-01-2026` | error `cannot parse "31-01-2026" as "2006"` |
+| `2026-27-03` | `2026-01-31` | error `cannot parse "-01-31" as "6-"` |
+
+Baris ketiga adalah penyebab balasan 400 di tabel `/reports` di atas: urutan input tidak cocok dengan layout.
+
+Cara memakainya: tulis **tanggal patokan Go** dalam bentuk input yang kamu terima.
+
+- Input `2026-12-24` → `time_format:"2006-01-02"`.
+- Input `24/12/2026` → `time_format:"02/01/2006"`.
+
+Urutan yang perlu diingat: **01/02 03:04:05 PM '06 -0700**. Go juga punya nama siap pakai, misalnya `time.DateOnly` (`"2006-01-02"`) dan `time.RFC3339` (`"2006-01-02T15:04:05Z07:00"`).
+
 ## Path: `ShouldBindUri` dan tag `uri`
 
 **Kegunaan:** endpoint detail, ubah, atau hapus yang membawa ID di path, misalnya `GET /users/:id` atau `DELETE /orders/:id`.

@@ -193,6 +193,70 @@ type ReportQuery struct {
 
 `gtfield=From` means `To` must be after `From`. Rules that compare fields are covered in the [Built-in Rules chapter](#gin-validation--tag-bawaan).
 
+#### Why `2006-01-02`?
+
+`2006-01-02` is not a real date but a **format example**. Go does not use codes like `YYYY-MM-DD`. Go uses one fixed **reference date**, and you write that reference date in the shape you want:
+
+```text
+Mon Jan 2 15:04:05 MST 2006
+```
+
+Its numbers are deliberately in order, 1 to 7:
+
+| Part | Code in the layout | Reference number |
+| --- | --- | --- |
+| month | `01`, `1`, or `Jan` | 1 |
+| day | `02` or `2` | 2 |
+| hour | `15` (24-hour) or `03` (12-hour) | 3 (PM) |
+| minute | `04` | 4 |
+| second | `05` | 5 |
+| year | `2006` or `06` | 6 |
+| time zone | `-0700` | 7 |
+
+So `time_format:"2006-01-02"` means "4-digit year, dash, 2-digit month, dash, 2-digit day". Go does not read `2006` as the year 2006, but as "put the year here".
+
+Experiment with Go 1.26, formatting 24 December 2026 at 09:05:07:
+
+| Layout | Result |
+| --- | --- |
+| `2006-01-02` | `2026-12-24` |
+| `02/01/2006` | `24/12/2026` |
+| `02-01-2006 15:04` | `24-12-2026 09:05` |
+| `2 Jan 2006` | `24 Dec 2026` |
+| `YYYY-MM-DD` | `YYYY-MM-DD` (not recognized, printed as is) |
+| `2026-27-03` | `24246-247-09` (garbled) |
+
+The layout `2026-27-03` is garbled because Go reads every piece as a code, not as a plain number:
+
+| Piece | Read as | Result |
+| --- | --- | --- |
+| `2` | day | `24` |
+| `02` | 2-digit day | `24` |
+| `6` | not a code, printed as is | `6` |
+| `-` | dash | `-` |
+| `2` | day | `24` |
+| `7` | not a code, printed as is | `7` |
+| `-` | dash | `-` |
+| `03` | hour (12-hour) | `09` |
+
+When reading input, a wrong layout gives an error right away:
+
+| Layout | Input | Result |
+| --- | --- | --- |
+| `2006-01-02` | `2026-01-31` | 31 January 2026 |
+| `02-01-2006` | `31-01-2026` | 31 January 2026 |
+| `2006-01-02` | `31-01-2026` | error `cannot parse "31-01-2026" as "2006"` |
+| `2026-27-03` | `2026-01-31` | error `cannot parse "-01-31" as "6-"` |
+
+The third row is what causes the 400 reply in the `/reports` table above: the input order does not match the layout.
+
+How to use it: write **Go's reference date** in the shape of the input you accept.
+
+- Input `2026-12-24` → `time_format:"2006-01-02"`.
+- Input `24/12/2026` → `time_format:"02/01/2006"`.
+
+The order to remember: **01/02 03:04:05 PM '06 -0700**. Go also has ready-made names, such as `time.DateOnly` (`"2006-01-02"`) and `time.RFC3339` (`"2006-01-02T15:04:05Z07:00"`).
+
 ## Path: `ShouldBindUri` and the `uri` tag
 
 **What it is for:** detail, update, or delete endpoints that carry an ID in the path, such as `GET /users/:id` or `DELETE /orders/:id`.
