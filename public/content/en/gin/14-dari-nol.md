@@ -10,7 +10,7 @@ Every step follows the same pattern:
 4. **But something is still missing:** we try what isn't handled yet, look at the result, then decide what the next step adds.
 5. **Now our API can ...:** a one-sentence summary.
 
-All the code in these slides was run, and every result shown is a real result. The full code of each step is in `examples/gin-dari-nol/step01` to `step30` in this docs repo.
+All the code in these slides was run, and every result shown is a real result. The full code of each step is in `examples/gin-dari-nol/step01` to `step33` in this docs repo.
 
 Move between slides with the arrow buttons, or the ← → keys on your keyboard.
 
@@ -66,10 +66,13 @@ Picture a restaurant. You (the customer) order from a waiter, the waiter passes 
 | 28 | Google Wire | the wiring code is generated |
 | 29 | `http.Server` + graceful shutdown | a server that is safe in production |
 | 30 | Testing with `httptest` | the API's behaviour is checked automatically, without a database |
+| 31 | Our own error messages | `min=8` becomes a readable sentence |
+| 32 | The validator's translation package | validation messages in English or Indonesian, following `Accept-Language` |
+| 33 | Field names from the `json` tag | the key and the sentence use the same name as the JSON |
 
 You may not know many of the terms in this table yet. That's fine: every term is explained the first time it is used.
 
-What you need: Go 1.26 or later and curl. PostgreSQL (a database) comes in at step 9, and Redis at step 11. Steps 1 to 11 build the API. Steps 12 to 30 make it ready for real use. Note: some outputs in these slides show ports 15433 (PostgreSQL) and 16390 (Redis), because the experiments ran on separate databases. On your computer, use the default ports 5432 and 6379 as in `config.yaml`.
+What you need: Go 1.26 or later and curl. PostgreSQL (a database) comes in at step 9, and Redis at step 11. Steps 1 to 11 build the API. Steps 12 to 33 make it ready for real use. Note: some outputs in these slides show ports 15433 (PostgreSQL) and 16390 (Redis), because the experiments ran on separate databases. On your computer, use the default ports 5432 and 6379 as in `config.yaml`.
 
 ## Step 1: the simplest API
 
@@ -740,6 +743,8 @@ func updateProduct(c *gin.Context) {
 How to read the first row: `fields` holds `"name":"required"` (the name must be filled in) and `"price":"gt=0"` (the price must be more than 0). So the client knows exactly which field is wrong.
 
 Note that `price: 0` fails the `required` rule, not `gt=0`. For numbers, `required` rejects zero. The full list of rules is in [Golang Gin Validation](#gin-validation--pengantar).
+
+Note: `required` and `gt=0` are still **rule codes**, not sentences. In steps 31 to 33 we turn these codes into sentences that are ready to display, in English or Indonesian.
 
 Compare with step 4: the input `{"name":"","price":-5}` that used to get 201 now gets **400**. Correct input still gets 201, and the spaces in `"  Susu  "` are gone.
 
@@ -2955,7 +2960,7 @@ If that `switch` were written with `if`, it would look like this. It is read fro
 
 The `default` branch is the safety net. An unknown error always becomes a 500 with a general message. We never send `err.Error()` (the raw error text) to the client.
 
-The old body of `failBind` moves into a small function `fieldErrors` in the same file, unchanged.
+The old body of `failBind` moves into a small function `fieldErrors` in the same file, unchanged. `fieldErrors` still sends rule codes (`gt=0`). Steps 31 to 33 turn them into sentences.
 
 ## Step 16: handlers label input errors
 
@@ -6117,7 +6122,863 @@ How to read it: `--- FAIL` names the failing case (`product_not_found`). `router
 
 A good habit: run `go test ./...` before every **commit** (saving your changes in git). The full explanation is in [Golang Gin: Testing](#gin--testing).
 
+## Step 30: but something is still missing
+
+All tests pass, so the API's behaviour is protected. Now look at the answers from the side of an **app user**. Try registering with a wrong email and password:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register \
+  -H 'Content-Type: application/json' -d '{"email":"budi","password":"123"}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"email":"email","password":"min=8"},"message":"input is not valid"}} [400]
+```
+
+`fields` still holds **rule codes** from the `binding` tag, not sentences:
+
+| Field | What the API sends | What the user should read |
+| --- | --- | --- |
+| `email` | `email` | email must be a valid email address |
+| `password` | `min=8` | password must be at least 8 characters |
+
+- `"email":"email"` is confusing. It means "the `email` field failed the `email` rule".
+- Every frontend (web, Android, iOS) has to turn every code into a sentence on its own. When a rule changes, every frontend has to change too.
+
+In steps 31 to 33 the API sends sentences that are ready to display. We start with the simplest way: our own sentences, with no extra library.
+
 **Now our API can** be checked automatically with one command, with no database and no curl.
+
+## Step 31: our own error messages
+
+In this step you'll turn rule codes like `min=8` into sentences, with no extra library.
+
+**What it's for:** the frontend only has to show what's in `fields` under the wrong input. No app needs its own list of code translations.
+
+**Problem:** in step 30, `fields` holds codes like `"password":"min=8"`. The other messages in this API (`input is not valid`, `product not found`) are in English, so we write these sentences in English too.
+
+Which rules need a sentence? We check every input struct in `internal/model`:
+
+| Struct | Field | `binding` rules |
+| --- | --- | --- |
+| `ProductInput` | `Name` | `required,min=2,max=100` |
+| `ProductInput` | `Price` | `required,gt=0` |
+| `ListQuery` | `Limit` | `min=1,max=100` |
+| `AuthInput` | `Email` | `required,email` |
+| `AuthInput` | `Password` | `required,min=8,max=72` |
+
+So there are only **five rules**: `required`, `email`, `gt`, `min`, and `max`.
+
+## Step 31: the idea
+
+| New term | Meaning |
+| --- | --- |
+| `validator.FieldError` | one rule that failed on one field. `validator.ValidationErrors` is a list of `FieldError` |
+| `fe.Tag()` | the name of the failed rule, for example `"min"` |
+| `fe.Param()` | the value after `=`, for example `"8"` from `min=8`. Always text |
+| `fe.Kind()` | the field's kind of data: text (`reflect.String`), number (`reflect.Int`), and so on |
+| `reflect` | Go's built-in package for looking at kinds of data while the program runs |
+
+What happens to the body `{"email":"budi","password":"123"}`:
+
+1. `ShouldBindJSON` fails on two rules. `ErrorHandler` receives `ValidationErrors` with two `FieldError`s, same as before.
+2. `fieldErrors` loops over each `FieldError` and calls a new function, `message`.
+3. `message` looks at `fe.Tag()`. For `"email"`, the result is `email must be a valid email address`.
+4. For `"min"`, `message` also looks at `fe.Kind()`. The password is text, so `min=8` means 8 **characters**.
+5. A rule that isn't in the list gets a general sentence, `... is not valid`.
+
+## Step 31: fieldErrors calls message
+
+In `internal/middleware/errors.go`, `fieldErrors` no longer builds codes like `min=8`. It calls `message`:
+
+```go
+// fieldErrors: {"name": "name is required", "price": "price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors) gin.H {
+	fields := gin.H{}
+	for _, fe := range ve {
+		field := strings.ToLower(fe.Field()) // "Price" -> "price"
+		fields[field] = message(field, fe)
+	}
+	return fields
+}
+```
+
+| Line | Meaning |
+| --- | --- |
+| `field := strings.ToLower(fe.Field())` | the Go field name (`Price`) in lower case (`price`), same as step 16 |
+| `fields[field] = message(field, fe)` | the value is now a sentence from `message`, no longer a rule code |
+
+In the imports, `"reflect"` is added for `fe.Kind()` on the next slide.
+
+## Step 31: the message function (1/2)
+
+```go
+// message: one sentence for one failed rule.
+// Only the rules this project uses; other rules get a general sentence.
+func message(field string, fe validator.FieldError) string {
+	switch fe.Tag() {
+	case "required":
+		return field + " is required"
+	case "email":
+		return field + " must be a valid email address"
+	case "gt":
+		return field + " must be greater than " + fe.Param()
+```
+
+- `switch fe.Tag()` picks the `case` that matches the name of the failed rule. Unlike `switch {` in step 16, each `case` here is one value, not a yes/no question.
+- `field + " is required"` joins two texts: `"name"` + `" is required"` becomes `"name is required"`.
+- `fe.Param()` fills in the number: `gt=0` becomes `price must be greater than 0`.
+
+## Step 31: the message function (2/2)
+
+```go
+	case "min":
+		if fe.Kind() == reflect.String { // for text, min = number of characters
+			return field + " must be at least " + fe.Param() + " characters"
+		}
+		return field + " must be at least " + fe.Param()
+	case "max":
+		if fe.Kind() == reflect.String {
+			return field + " must be at most " + fe.Param() + " characters"
+		}
+		return field + " must be at most " + fe.Param()
+	}
+	return field + " is not valid" // a rule that doesn't have a sentence yet
+}
+```
+
+`min` and `max` mean different things, depending on the kind of data:
+
+| Field | Rule | `fe.Kind()` | Sentence |
+| --- | --- | --- | --- |
+| `name` | `min=2` | `reflect.String` (text) | `name must be at least 2 characters` |
+| `password` | `min=8` | `reflect.String` (text) | `password must be at least 8 characters` |
+| `limit` | `min=1` | `reflect.Int` (number) | `limit must be at least 1` |
+
+The last line is the fallback: a rule without its own `case` still gets a sentence, `... is not valid`.
+
+## Step 31: the old test fails
+
+The tests from step 30 still expect rule codes. Run them:
+
+```bash
+go test ./internal/server/
+```
+
+```text
+--- FAIL: TestProductRoutes (0.01s)
+    --- FAIL: TestProductRoutes/create_with_invalid_input (0.00s)
+        router_test.go:126: body = {"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}
+FAIL
+FAIL	toko/internal/server	0.020s
+FAIL
+```
+
+We expected this failure, because we changed the API's answer on purpose. How to read it:
+
+- `body = ...` is the body it got. It already holds sentences.
+- `want ...` is the body in the test table. It still holds the old codes, `"name":"required","price":"gt=0"`.
+
+This is what the step 30 tests are for: every change in the API's answers shows up right away. We just update the table.
+
+## Step 31: updating the test
+
+The old row is changed, and three new rows are added so that every rule has a case:
+
+```diff
+ 		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+-			`{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
++		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
++			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
++		{"limit too small", "GET", "/products?limit=0", "", "", 400,
++			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
++		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
++			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
+ 		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+```
+
+- `name too short`: `min` on text.
+- `limit too small`: `min` on a number, through the query string.
+- `register with invalid input`: `email`, and `min` on the password. This route needs no token, and validation fails before the repository is used, so the `nil` in `NewAuthService` is fine.
+
+## Step 31: run and try it
+
+```bash
+go test -v ./internal/server/
+```
+
+```text
+    --- PASS: TestProductRoutes/create_with_invalid_input (0.00s)
+    --- PASS: TestProductRoutes/name_too_short (0.00s)
+    --- PASS: TestProductRoutes/limit_too_small (0.00s)
+    --- PASS: TestProductRoutes/register_with_invalid_input (0.00s)
+ok  	toko/internal/server	0.023s
+```
+
+(Only the validation cases are shown. The other cases also `PASS`.) With the server running:
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `POST /auth/register` `{"email":"budi","password":"123"}` | 400 | `{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}` |
+| `POST /products` `{"name":"","price":-5}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}` |
+| `POST /products` `{"name":"S","price":18000}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}` |
+| `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}` |
+
+Compare with step 30: `"password":"min=8"` is now `"password":"password must be at least 8 characters"`. The frontend just shows it.
+
+## Step 31: but something is still missing
+
+Apps for Indonesian users usually send the header `Accept-Language: id`, which means "I want Indonesian". Try it:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register -H 'Accept-Language: id' \
+  -H 'Content-Type: application/json' -d '{"email":"budi","password":"123"}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}} [400]
+```
+
+The answer is still in English. What's missing:
+
+| Shortcoming | Why |
+| --- | --- |
+| one language only | `message` only has English sentences. A second language means writing every sentence again, plus code to pick the language |
+| every rule is written by hand | the validator has more than 100 built-in rules, and we wrote 5. If a field later uses `oneof` or `url`, its sentence is just `... is not valid` |
+| details are easy to miss | `min` and `max` alone already need a text-or-number check. Other rules have their own details |
+
+In step 32 we use the validator's **official translation package**. It holds sentences for every built-in rule, in many languages.
+
+**Now our API can** send validation error messages that people can read right away.
+
+## Step 32: the validator's official translator
+
+In this step you'll use the validator's official translation package, so every built-in rule has a sentence in English and Indonesian.
+
+**What it's for:** one API for users with different languages. The app sends the user's language in a header, and the server answers in that language, with no separate endpoint.
+
+**Problem:** in step 31, `Accept-Language: id` is still answered in English, and only 5 rules have a sentence.
+
+| New term | Meaning |
+| --- | --- |
+| **translator** | a translator for one language. It holds one sentence for each rule, for example `{0} is a required field`. `{0}` is later filled with the field name |
+| **locale** | a language code, for example `en` (English) and `id` (Indonesian) |
+| **fallback** | the backup language, used when the requested language isn't available. Here it's English |
+| `Accept-Language` | a header with the language the client wants, for example `id`, or from a browser `id-ID,id;q=0.9,en;q=0.8` |
+| `fe.Translate(trans)` | a method of `FieldError`: takes the sentence for the failed rule from the translator `trans` |
+
+## Step 32: the packages we use
+
+| Import | What it holds |
+| --- | --- |
+| `github.com/go-playground/locales/en` and `.../locales/id` | the English and Indonesian language rules (numbers, plurals) |
+| `ut "github.com/go-playground/universal-translator"` | a collection of translators for several languages, given the short name `ut` |
+| `en_translations ".../validator/v10/translations/en"` | the validator's error sentences in English |
+| `id_translations ".../validator/v10/translations/id"` | the validator's error sentences in Indonesian |
+
+The last folders of `locales/en` and `translations/en` are both called `en`. So they don't clash, the last two lines get other names (`en_translations`, `id_translations`).
+
+These packages were already downloaded together with Gin. After writing the imports on the next slide, run:
+
+```bash
+go mod tidy
+```
+
+These two lines move from the `// indirect` list to the main list in `go.mod`:
+
+```text
+github.com/go-playground/locales v0.14.1
+github.com/go-playground/universal-translator v0.18.1
+```
+
+## Step 32: the idea
+
+| No | What happens | The code |
+| --- | --- | --- |
+| 1 | when the server starts, the English and Indonesian translators are created and their sentences are registered with Gin's validator. Only once | `validation.Setup()` |
+| 2 | a request comes in with the header `Accept-Language: id`. `ShouldBindJSON` fails, the handler calls `c.Error` | (same as before) |
+| 3 | `ErrorHandler` reads that header and picks the Indonesian translator | `validation.Translator(uni, c.GetHeader("Accept-Language"))` |
+| 4 | every `FieldError` is translated with that translator | `fe.Translate(trans)` |
+| 5 | no header, or a language that isn't supported (for example `ja`): use English | (fallback) |
+
+The code goes in a new package, `internal/validation`, because it prepares the validator for the whole app, not for one middleware.
+
+## Step 32: the validation package (1/3)
+
+New file `internal/validation/validation.go`. The first part of the `Setup` function:
+
+```go
+// Setup registers English and Indonesian error sentences with Gin's validator.
+// Called once, before the router receives its first request.
+func Setup() (*ut.UniversalTranslator, error) {
+	// the validator every ShouldBind... uses
+	v, ok := binding.Validator.Engine().(*validator.Validate)
+	if !ok {
+		return nil, errors.New("gin validator is not *validator.Validate")
+	}
+
+	// 1. two languages; the first argument = the backup language (fallback)
+	uni := ut.New(en.New(), en.New(), id.New())
+	transEN, _ := uni.GetTranslator("en")
+	transID, _ := uni.GetTranslator("id")
+```
+
+| Line | Meaning |
+| --- | --- |
+| `binding.Validator.Engine().(*validator.Validate)` | get the validator that every `ShouldBind...` uses. The sentences must be registered with that same validator |
+| `if !ok` | Gin's validator was replaced with another one. Rare, but it's better to fail clearly |
+| `ut.New(en.New(), en.New(), id.New())` | the first argument = the fallback, the rest = the supported languages. That's why `en` is written twice |
+| `uni.GetTranslator("en")` | get the translator for one language |
+
+## Step 32: the validation package (2/3)
+
+The rest of `Setup`:
+
+```go
+	// 2. sentences for every built-in rule, per language
+	if err := en_translations.RegisterDefaultTranslations(v, transEN); err != nil {
+		return nil, err
+	}
+	if err := id_translations.RegisterDefaultTranslations(v, transID); err != nil {
+		return nil, err
+	}
+	return uni, nil
+}
+```
+
+- `RegisterDefaultTranslations(v, transEN)` registers the English sentences for every built-in rule with the validator `v`. The next line does the same for Indonesian.
+- `uni` is returned, so `ErrorHandler` can pick a language for each request.
+
+Why call it **once, before the first request**? The `Register...` functions change the validator's contents without a lock. Called while other requests are being validated, they cause a data race like in step 4.
+
+## Step 32: the validation package (3/3)
+
+The second function picks the language from the header:
+
+```go
+// Translator picks the language from the Accept-Language header, for example "id-ID,id;q=0.9,en;q=0.8".
+// Every language in the header is tried in order; if none is supported, the result is English.
+func Translator(uni *ut.UniversalTranslator, header string) ut.Translator {
+	var langs []string
+	for _, part := range strings.Split(header, ",") {
+		lang := strings.TrimSpace(strings.SplitN(part, ";", 2)[0]) // drop ";q=0.9"
+		if lang == "" {
+			continue
+		}
+		base := strings.SplitN(lang, "-", 2)[0] // "id-ID" -> "id"
+		langs = append(langs, lang, base)
+	}
+	trans, _ := uni.FindTranslator(langs...)
+	return trans
+}
+```
+
+An example with the header `fr-FR,id;q=0.8` (French first, then Indonesian):
+
+```text
+"fr-FR,id;q=0.8"
+  → split on commas:          "fr-FR", "id;q=0.8"
+  → drop ";q=...":            "fr-FR", "id"
+  → add the part before -:    "fr-FR", "fr", "id", "id"
+  → FindTranslator(...)       → "id" (the first one supported)
+```
+
+`FindTranslator` never returns nil. If nothing matches, the result is the fallback (English).
+
+## Step 32: ErrorHandler uses the translator (1/2)
+
+```diff
+ 	"net/http"
+-	"reflect"
+ 	"strings"
+@@ ... @@
+ 	"github.com/gin-gonic/gin"
++	ut "github.com/go-playground/universal-translator"
+ 	"github.com/go-playground/validator/v10"
+@@ ... @@
+ 	"toko/internal/model"
++	"toko/internal/validation"
+ )
+@@ ... @@
+ // A handler just calls c.Error(err) and returns.
+-func ErrorHandler(log *slog.Logger) gin.HandlerFunc {
++func ErrorHandler(log *slog.Logger, uni *ut.UniversalTranslator) gin.HandlerFunc {
+ 	return func(c *gin.Context) {
+@@ ... @@
+ 		case errors.As(last.Err, &ve):
++			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // the client's language
+ 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+-				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve),
++				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
+ 			}})
+```
+
+- `ErrorHandler` now receives `uni`, the collection of translators from `Setup`.
+- In the validation branch, the translator is picked from the `Accept-Language` header and given to `fieldErrors`.
+- The `reflect` import is removed because the `message` function isn't used any more (next slide).
+
+## Step 32: ErrorHandler uses the translator (2/2)
+
+```diff
+ 
+-// fieldErrors: {"name": "name is required", "price": "price must be greater than 0"}
+-func fieldErrors(ve validator.ValidationErrors) gin.H {
++// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
++func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+ 	fields := gin.H{}
+ 	for _, fe := range ve {
+-		field := strings.ToLower(fe.Field()) // "Price" -> "price"
+-		fields[field] = message(field, fe)
++		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // a sentence in the language of trans
+ 	}
+```
+
+- `fe.Translate(trans)` takes the sentence for the failed rule, in the language of `trans`, and fills in the field name and the number.
+- The `message` function from step 31 (23 lines) is removed. The sentences for those five rules, and for every other built-in rule, now come from the translation package.
+- The key is still `strings.ToLower(fe.Field())`, same as before.
+
+## Step 32: wired by Wire (1/2)
+
+`ErrorHandler` is created in `server.NewRouter`, so `NewRouter` also receives `uni`:
+
+```diff
+ 	cfg *config.Config,
+ 	logger *slog.Logger,
++	uni *ut.UniversalTranslator,
+ 	limiter *redis_rate.Limiter,
+ 	authSvc *service.AuthService,
+@@ ... @@
+ 	r.SetTrustedProxies(nil)        // don't trust X-Forwarded-For: the client IP can't be faked
+ 	r.Use(
+-		middleware.RequestID(),            // 1. ID first, so every log has a request_id
+-		middleware.Logger(logger),         // 2. one log line per request
+-		middleware.ErrorHandler(logger),   // 3. c.Errors -> JSON response
+-		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 through ErrorHandler
++		middleware.RequestID(),               // 1. ID first, so every log has a request_id
++		middleware.Logger(logger),            // 2. one log line per request
++		middleware.ErrorHandler(logger, uni), // 3. c.Errors -> JSON response
++		gin.CustomRecovery(handler.Panic),    // 4. panic -> c.Error -> 500 through ErrorHandler
+ 		cors.New(cors.Config{ // 5. permission for frontends on other domains
+ 			AllowOrigins:  cfg.CORS.Origins, // from config.yaml
+```
+
+Lines 1, 2, and 4 in `r.Use` only changed their spacing, tidied by `gofmt`.
+
+## Step 32: wired by Wire (2/2)
+
+`validation.Setup` is registered as a provider in `wire.go`:
+
+```diff
+ 		platform.NewLimiter,
+ 		platform.NewLogger,
++		validation.Setup,
+ 		repository.NewGorm,
+ 		repository.NewGormUser,
+```
+
+After `wire ./internal/di`, `wire_gen.go` calls `Setup` before the router is built. If `Setup` fails, the server doesn't start at all:
+
+```go
+	universalTranslator, err := validation.Setup()
+	if err != nil {
+		return nil, nil, err
+	}
+```
+
+## Step 32: the tests follow
+
+`go test ./...` tells us right away that the tests still use the old shape:
+
+```text
+# toko/internal/middleware_test [toko/internal/middleware.test]
+internal/middleware/errors_test.go:44:34: not enough arguments in call to middleware.ErrorHandler
+	have (*slog.Logger)
+	want (*slog.Logger, *ut.UniversalTranslator)
+# toko/internal/server_test [toko/internal/server.test]
+internal/server/router_test.go:62:3: not enough arguments in call to server.NewRouter
+FAIL	toko/internal/middleware [build failed]
+FAIL	toko/internal/server [build failed]
+FAIL
+```
+
+(The long `have`/`want` lines for `NewRouter` were removed to fit.) `not enough arguments` means an argument is missing: `uni` isn't passed yet. In `newTestRouter`:
+
+```diff
+ 	"toko/internal/service"
++	"toko/internal/validation"
+ )
+@@ ... @@
+ 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
++	uni, err := validation.Setup() // error sentences en + id, same as the app
++	if err != nil {
++		t.Fatal(err)
++	}
+ 	authSvc := service.NewAuthService(nil, cfg.Auth) // the user repository is not used in this test
+ 	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache)
+-	return server.NewRouter(cfg, logger, platform.NewLimiter(rdb), authSvc,
++	return server.NewRouter(cfg, logger, uni, platform.NewLimiter(rdb), authSvc,
+ 		handler.NewProductHandler(productSvc), handler.NewAuthHandler(authSvc),
+```
+
+`errors_test.go` gets the same addition: `validation.Setup()`, then `uni` is passed to `ErrorHandler`.
+
+## Step 32: new sentences in the tests
+
+The tests run now, but the validation cases fail because the sentences changed:
+
+```text
+--- FAIL: TestProductRoutes (0.01s)
+    --- FAIL: TestProductRoutes/create_with_invalid_input (0.00s)
+        router_test.go:137: body = {"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}
+    --- FAIL: TestProductRoutes/limit_too_small (0.00s)
+        router_test.go:137: body = {"error":{"code":"validation_failed","fields":{"limit":"Limit must be 1 or greater"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}
+```
+
+(Two more cases that fail the same way, and the summary lines at the end, were removed to fit.) The translation package's sentences differ a little from ours, for example `Name is a required field`. The four table rows are updated:
+
+```diff
+ 		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+-			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}`},
+ 		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
+-			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"name":"Name must be at least 2 characters in length"},"message":"input is not valid"}}`},
+ 		{"limit too small", "GET", "/products?limit=0", "", "", 400,
+-			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"limit":"Limit must be 1 or greater"},"message":"input is not valid"}}`},
+ 		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
+-			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`},
+ 		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+```
+
+## Step 32: a language test (1/2)
+
+A new test in `router_test.go`: the same body is sent with different `Accept-Language` headers.
+
+```go
+// Validation messages follow the Accept-Language header; an unsupported language falls back to English.
+func TestValidationLanguage(t *testing.T) {
+	en := `{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`
+	id := `{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}`
+	tests := []struct {
+		lang string // the Accept-Language header value
+		want string
+	}{
+		{"en", en},
+		{"id", id},
+		{"id-ID,id;q=0.9,en;q=0.8", id}, // an example header from a browser
+		{"ja", en},                      // not supported: the backup language
+	}
+```
+
+- `en` and `id` are the expected bodies for each language, kept in variables so they aren't written over and over.
+- The third row copies a browser header. The fourth row uses a language that isn't supported, so the result must be English.
+
+## Step 32: a language test (2/2)
+
+```go
+	for _, tt := range tests {
+		t.Run(tt.lang, func(t *testing.T) {
+			r := newTestRouter(t)
+			body := strings.NewReader(`{"email":"budi","password":"123"}`)
+			req := httptest.NewRequest(http.MethodPost, "/auth/register", body)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept-Language", tt.lang)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", w.Code)
+			}
+			if got := w.Body.String(); got != tt.want {
+				t.Errorf("body = %s\nwant   %s", got, tt.want)
+			}
+		})
+	}
+}
+```
+
+| Line | Meaning |
+| --- | --- |
+| `t.Run(tt.lang, ...)` | the sub-test's name is the header value, so a failing case shows its language right away |
+| `req.Header.Set("Accept-Language", tt.lang)` | the only thing that differs between cases: the language header |
+| the rest | the same as the table test in step 30 |
+
+## Step 32: run and try it
+
+```bash
+go test -v ./internal/server/
+```
+
+```text
+--- PASS: TestValidationLanguage (0.00s)
+    --- PASS: TestValidationLanguage/en (0.00s)
+    --- PASS: TestValidationLanguage/id (0.00s)
+    --- PASS: TestValidationLanguage/id-ID,id;q=0.9,en;q=0.8 (0.00s)
+    --- PASS: TestValidationLanguage/ja (0.00s)
+ok  	toko/internal/server	0.033s
+```
+
+(The other tests and the `PASS` line were removed to fit. Everything passed.) With the server running, the body `{"email":"budi","password":"123"}` to `POST /auth/register`, all 400:
+
+| `Accept-Language` | `fields` |
+| --- | --- |
+| not sent | `{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"}` |
+| `id` | `{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"}` |
+| `id-ID,id;q=0.9,en;q=0.8` | `{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"}` |
+| `fr-FR,id;q=0.8` | `{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"}` |
+| `ja` | `{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"}` |
+
+`POST /products` `{"name":"","price":-5}` with `Accept-Language: id` answers `{"name":"Name wajib diisi","price":"Price harus lebih besar dari 0"}`. The `code` and `message` outside `fields` stay in English: only the per-field messages are translated, since those are the ones shown to the user.
+
+## Step 32: compared with step 31
+
+| | Step 31 (our own `message`) | Step 32 (translation package) |
+| --- | --- | --- |
+| Languages | English only | English and Indonesian, picked per request |
+| Rules with a sentence | 5, written by hand | every built-in rule (more than 100) |
+| `min` on text and numbers | checked by us with `fe.Kind()` | handled by the package: `... 8 characters in length` and `... must be 1 or greater` |
+| Code we write | the `message` function, 23 lines | `Setup` and `Translator`, without a single sentence |
+
+Is the step 31 approach useless now? No. The idea is still used, just somewhere else:
+
+- **Our own rules** (`RegisterValidation`) aren't known to the translation package. Their sentences are registered with the translator ourselves, with `RegisterTranslation`. The same way replaces a built-in sentence that doesn't fit.
+- **A small API with one language** and only a few rules is fine with a `switch` like step 31.
+
+The full explanation, including `RegisterTranslation`, is in [Golang Gin Validation: Error Messages & Translation](#gin-validation--terjemahan).
+
+## Step 32: but something is still missing
+
+Look at the Indonesian answer again:
+
+```text
+{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}} [400]
+```
+
+- `panjang minimal Password adalah 8 karakter` ("the minimum length of Password is 8 characters"): the Go name `Password` (capital P) shows up in the middle of the sentence, even though the client sent `password`.
+- The cause: `{0}` in a translated sentence is filled with `fe.Field()`, and the validator only knows the Go field name.
+- The key (`password`) is right only because we guess it with `strings.ToLower`. That guess only works for one-word names. A two-word field, for example `MinPrice` with the tag `json:"min_price"`, would get the key `minprice`, and the frontend couldn't match it to the `min_price` input.
+
+In step 33, the validator is told the names the client uses: the names from the `json` and `form` tags.
+
+**Now our API can** answer validation errors in English or Indonesian, following the `Accept-Language` header.
+
+## Step 33: field names from the json tag
+
+In this step you'll make the validator use the field names the client knows (`password`, `limit`), not the Go names (`Password`, `Limit`).
+
+**What it's for:** the key in `fields` and the name inside the sentence always match the name in the JSON or query string, including two-word names like `min_price`. The frontend can put each message right under the correct input.
+
+**Problem:** in step 32 the sentences use Go names (`panjang minimal Password ...`), and the keys come from a `strings.ToLower` guess.
+
+| New term | Meaning |
+| --- | --- |
+| `RegisterTagNameFunc(fn)` | tells the validator how to find the "name" of a field. `fn` is called once for each struct field |
+| `reflect.StructField` | the description of one struct field: its Go name, its type, and its tags |
+| `f.Tag.Get("json")` | the content of that field's `json` tag, for example `"name"` or `"limit,default=10"` |
+
+Once that function is set, `fe.Field()` holds the name from the tag, and `{0}` in every translated sentence uses it too.
+
+## Step 33: the idea
+
+| Go field | Tag | `fe.Field()` in step 32 | `fe.Field()` in step 33 |
+| --- | --- | --- | --- |
+| `Password` | `json:"password"` | `Password` | `password` |
+| `Limit` | `form:"limit,default=10"` | `Limit` | `limit` |
+| `MinPrice` (example, not in the project yet) | `json:"min_price"` | `MinPrice` | `min_price` |
+
+1. `Setup` sets the `fieldName` function on the validator, before the first request.
+2. The first time a struct is validated, the validator calls `fieldName` for each field and stores the result.
+3. `fe.Field()` holds that name, so `fieldErrors` no longer needs `strings.ToLower`.
+
+The order matters: the validator stores (caches) field names per struct. If `RegisterTagNameFunc` is called after a struct has been validated, that struct keeps using the Go names. That's why the function is set in `Setup`, which Wire calls before the router is built.
+
+## Step 33: the fieldName function (1/2)
+
+In `Setup`, one new line goes first, before the translated sentences:
+
+```diff
+ import (
+ 	"errors"
++	"reflect"
+ 	"strings"
+ 
+@@ ... @@
+ 	}
+ 
++	// 0. field names come from the json/form tag, not the Go name
++	v.RegisterTagNameFunc(fieldName)
++
+ 	// 1. two languages; the first argument = the backup language (fallback)
+ 	uni := ut.New(en.New(), en.New(), id.New())
+```
+
+- It's numbered `0.` because it must run before the existing steps 1 and 2.
+- The `reflect` import is needed for the `reflect.StructField` type on the next slide.
+
+## Step 33: the fieldName function (2/2)
+
+The `fieldName` function is added below `Setup`:
+
+```diff
+ 	}
+ 	return uni, nil
++}
++
++// fieldName: the name the client knows. The json tag first (body), then form (query string).
++// Example: `json:"name"` -> "name", `form:"limit,default=10"` -> "limit".
++func fieldName(f reflect.StructField) string {
++	for _, key := range []string{"json", "form"} {
++		name := strings.SplitN(f.Tag.Get(key), ",", 2)[0] // drop ",default=10"
++		if name == "-" {
++			return "" // json:"-": use the Go name
++		}
++		if name != "" {
++			return name
++		}
++	}
++	return "" // no tag: use the Go name
+ }
+ 
+```
+
+## Step 33: reading fieldName
+
+| Line | Meaning |
+| --- | --- |
+| `for _, key := range []string{"json", "form"}` | try the `json` tag first (JSON body), then `form` (query string) |
+| `strings.SplitN(f.Tag.Get(key), ",", 2)[0]` | take the part before the comma: `"limit,default=10"` becomes `"limit"` |
+| `if name == "-"` then `return ""` | `json:"-"` means the field is never sent. An empty string makes the validator use the Go name |
+| `if name != ""` then `return name` | a tag was found: use its name |
+| `return ""` on the last line | a field without a tag: use the Go name |
+
+Examples from our project:
+
+| Struct | Go field | Tag | `fieldName` result |
+| --- | --- | --- | --- |
+| `ProductInput` | `Price` | `json:"price"` | `price` |
+| `ListQuery` | `Limit` | `form:"limit,default=10"` | `limit` |
+| `User` | `PasswordHash` | `json:"-"` | `""`, so the Go name `PasswordHash` |
+
+## Step 33: fieldErrors without guessing
+
+```diff
+ 	"net/http"
+-	"strings"
+ 
+@@ ... @@
+ 
+-// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
++// fieldErrors: {"name": "name is a required field", "price": "price must be greater than 0"}
+ func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+@@ ... @@
+ 	for _, fe := range ve {
+-		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // a sentence in the language of trans
++		fields[fe.Field()] = fe.Translate(trans) // Field() is already the name from the json/form tag
+ 	}
+```
+
+- `fe.Field()` already holds `password`, so `strings.ToLower` is removed, and so is the `strings` import.
+- The example in the comment changes too: `name is a required field`, in lower case.
+
+## Step 33: the tests are updated
+
+The step 32 tests fail again, this time only because of capital letters:
+
+```text
+    --- FAIL: TestProductRoutes/create_with_invalid_input (0.00s)
+        router_test.go:137: body = {"error":{"code":"validation_failed","fields":{"name":"name is a required field","price":"price must be greater than 0"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}
+    --- FAIL: TestValidationLanguage/id (0.00s)
+        router_test.go:170: body = {"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}
+```
+
+(Six more cases that fail the same way, and the summary lines, were removed to fit.) In `router_test.go`, four table rows and the two bodies in `TestValidationLanguage` are changed to lower case. For example, those two bodies:
+
+```diff
+-	en := `{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`
+-	id := `{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}`
++	en := `{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`
++	id := `{"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}`
+```
+
+## Step 33: a test for fieldName
+
+Our project has no two-word field yet, so `fieldName` is tested directly with a sample struct. New file `internal/validation/validation_test.go`:
+
+```go
+// fieldName must pick the name from the tag, including two-word names like min_price.
+func TestFieldName(t *testing.T) {
+	type sample struct {
+		Name     string `json:"name"`
+		Limit    int    `form:"limit,default=10"`
+		MinPrice int64  `json:"min_price"` // strings.ToLower would give "minprice"
+		Secret   string `json:"-"`
+		Note     string // no tag
+	}
+	want := []string{"name", "limit", "min_price", "", ""}
+	typ := reflect.TypeOf(sample{})
+	for i, w := range want {
+		f := typ.Field(i)
+		if got := fieldName(f); got != w {
+			t.Errorf("%s: got %q, want %q", f.Name, got, w)
+		}
+	}
+```
+
+- `sample` exists only in this test. The `MinPrice` field stands for a two-word field that may be added later.
+- `reflect.TypeOf(sample{}).Field(i)` takes the `i`-th field, exactly what the validator gives to `fieldName`.
+- This file uses `package validation` (not `validation_test`), so it can call `fieldName`, whose first letter is lower case.
+
+## Step 33: run and try it
+
+```bash
+go test -v ./...
+```
+
+```text
+--- PASS: TestValidationLanguage (0.00s)
+    --- PASS: TestValidationLanguage/en (0.00s)
+    --- PASS: TestValidationLanguage/id (0.00s)
+    --- PASS: TestValidationLanguage/id-ID,id;q=0.9,en;q=0.8 (0.00s)
+    --- PASS: TestValidationLanguage/ja (0.00s)
+ok  	toko/internal/server	0.030s
+--- PASS: TestFieldName (0.00s)
+PASS
+ok  	toko/internal/validation	0.004s
+```
+
+(The other tests and the other `PASS` lines were removed to fit. Everything passed.) With the server running, all 400:
+
+| Request | `Accept-Language` | `fields` |
+| --- | --- | --- |
+| `POST /auth/register` `{"email":"budi","password":"123"}` | `en` | `{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"}` |
+| `POST /auth/register` `{"email":"budi","password":"123"}` | `id` | `{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"}` |
+| `POST /products` `{"name":"","price":-5}` | `id` | `{"name":"name wajib diisi","price":"price harus lebih besar dari 0"}` |
+| `GET /products?limit=0` | `id` | `{"limit":"limit harus 1 atau lebih besar"}` |
+
+Now the key and the name inside the sentence always match: `password` and `panjang minimal password ...`.
+
+## Step 33: the journey of one error message
+
+The `password` field from the body `{"email":"budi","password":"123"}`, step by step:
+
+| Step | `fields.password` | What changed |
+| --- | --- | --- |
+| 30 | `min=8` | a rule code |
+| 31 | `password must be at least 8 characters` | our own sentence, English only |
+| 32 | `panjang minimal Password adalah 8 karakter` (`id`) | the translation package, two languages, but the Go name |
+| 33 | `panjang minimal password adalah 8 karakter` (`id`), `password must be at least 8 characters in length` (`en`) | the name from the `json` tag |
+
+Not covered here: our own rules and aliases (`RegisterAlias`) need their own translated sentences through `RegisterTranslation`. How to do that is in [Golang Gin Validation: Error Messages & Translation](#gin-validation--terjemahan).
+
+**Now our API can** answer validation errors with sentences in the client's language, using the same field names as the JSON.
 
 ## Wrap-up: the final structure
 
@@ -6138,6 +6999,7 @@ toko/
     ├── service/                business rules: products + Redis cache, auth (bcrypt, JWT), image uploads
     ├── handler/                routes and handlers, just c.Error(err) on failure
     ├── middleware/             request ID, logger, errors (+ test), rate limit, auth, timeout
+    ├── validation/             Gin's validator: field names from tags, error sentences en + id (+ test)
     ├── platform/platform.go    opens the database, Redis, limiter, logger
     ├── server/                 the Gin router, http.Server, and the router test
     └── di/                     wire.go + wire_gen.go
@@ -6162,18 +7024,18 @@ The **compiler** (the program that turns Go code into a finished program) refuse
 
 ## Wrap-up: the dependency direction
 
-A **dependency** here means "a package that is used". Who imports whom, from `go list` on the step 30 code (project packages only). The `→` means "imports":
+A **dependency** here means "a package that is used". Who imports whom, from `go list` on the step 33 code (project packages only). The `→` means "imports":
 
 ```text
 cmd/api      → config, di
-di           → config, platform, repository, service, handler, server
+di           → config, platform, repository, service, handler, server, validation
 server       → config, handler, middleware, service
 handler      → service, model, apperror
-middleware   → service, model, apperror, config
+middleware   → service, model, apperror, config, validation
 service      → repository, model, apperror, config
 platform     → model, config
 repository   → model
-model, apperror, config → nothing
+model, apperror, config, validation → nothing
 ```
 
 The direction is always **downward**: `cmd/api → di → server → handler → service → repository → model`. A lower layer never imports a higher one. That is why each layer can be tested or replaced on its own, like the in-memory repository in the step 30 tests.
@@ -6207,6 +7069,7 @@ Read it from the top: `service` imports `repository`, then `repository` imports 
 | `model` | data structs, inputs, sentinel errors | importing other project packages |
 | `apperror` | the `AppError` type | importing other project packages |
 | `middleware` | code for many routes: logging, errors, auth, rate limit, timeout | the business rules of one feature |
+| `validation` | preparing Gin's validator once when the server starts: field names from tags, error sentences en + id | routes, business rules, writing responses |
 | `platform` | opening connections: database, Redis, limiter, logger | routes or business rules |
 | `server` | building the router and the `http.Server` | handler logic |
 | `di` | wiring everything together (Wire) | any logic other than wiring |
@@ -6218,7 +7081,7 @@ The journey of one request through these layers is covered in [Golang Gin: Reque
 
 How is this structure used when adding a feature? Example: **product categories**, with just two endpoints, `GET /categories` and `POST /categories`.
 
-This is an **extra exercise**, not part of step 30. The code is in `examples/gin-dari-nol/extra-category`: a copy of step 30 plus this feature. The order goes from the bottom up, the same as the dependency direction:
+This is an **extra exercise**, not part of step 33. The code is in `examples/gin-dari-nol/extra-category`: a copy of step 33 plus this feature. The order goes from the bottom up, the same as the dependency direction:
 
 | No | File | What it does |
 | --- | --- | --- |
@@ -6418,7 +7281,7 @@ Wire works out the order by itself. The new `wire_gen.go` has three extra lines,
 	categoryRepository := repository.NewGormCategory(db)
 	categoryService := service.NewCategoryService(categoryRepository)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
-	engine := server.NewRouter(cfg, logger, limiter, authService, productHandler, authHandler, uploadHandler, categoryHandler)
+	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler, categoryHandler)
 ```
 
 ## Wrap-up: categories, run and try it
@@ -6436,20 +7299,21 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/categories
 | `POST` `{"name":"Minuman"}` | 201 | `{"id":1,"name":"Minuman"}` |
 | `POST` `{"name":"  Makanan  "}` | 201 | `{"id":2,"name":"Makanan"}` |
 | `GET /categories` | 200 | `[{"id":2,"name":"Makanan"},{"id":1,"name":"Minuman"}]` |
-| `POST` `{"name":"A"}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"min=2"},"message":"input is not valid"}}` |
+| `POST` `{"name":"A"}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters in length"},"message":"input is not valid"}}` |
+| `POST` `{"name":"A"}`, `Accept-Language: id` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"panjang minimal name adalah 2 karakter"},"message":"input is not valid"}}` |
 | `POST` `{"name":"Minuman"}` again | 409 | `{"error":{"code":"category_exists","message":"category already exists"}}` |
 
-What proves the structure works: without changing a single line of middleware, the new feature gets login (401), validation (400), the same error shape (409), logs with `request_id`, the rate limit, and the timeout.
+What proves the structure works: without changing a single line of middleware, the new feature gets login (401), validation with messages in two languages (400), the same error shape (409), logs with `request_id`, the rate limit, and the timeout.
 
 Note too: the list is sorted by name, and the spaces in `"  Makanan  "` are removed by the service.
 
-## Wrap-up: from step 1 to step 30
+## Wrap-up: from step 1 to step 33
 
-| Topic | Step 1 | Step 30 |
+| Topic | Step 1 | Step 33 |
 | --- | --- | --- |
 | Routing and JSON | `net/http`, encode by hand | Gin, `c.JSON` |
 | Data | none | PostgreSQL through GORM, safe from races |
-| Wrong input | not checked | `binding` validation + per-field errors |
+| Wrong input | not checked | `binding` validation + per-field messages in English or Indonesian |
 | Structure | one file | handler / service / repository |
 | Settings | written in the code | `config.yaml` + env vars |
 | Read speed | | Redis cache, still works when Redis is down |

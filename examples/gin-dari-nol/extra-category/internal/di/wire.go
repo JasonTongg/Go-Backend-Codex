@@ -13,6 +13,7 @@ import (
 	"toko/internal/repository"
 	"toko/internal/server"
 	"toko/internal/service"
+	"toko/internal/validation"
 )
 
 // InitializeServer hanya daftar bahan. Perintah `wire` membaca file ini
@@ -25,6 +26,7 @@ func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
 		platform.NewRedis,
 		platform.NewLimiter,
 		platform.NewLogger,
+		validation.Setup,
 		repository.NewGorm,
 		repository.NewGormUser,
 		repository.NewGormCategory, // fitur baru: kategori

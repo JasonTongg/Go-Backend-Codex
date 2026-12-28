@@ -27,6 +27,7 @@ import (
 	"toko/internal/repository"
 	"toko/internal/server"
 	"toko/internal/service"
+	"toko/internal/validation"
 )
 
 const secret = "test-secret"
@@ -55,9 +56,13 @@ func newTestRouter(t *testing.T) *gin.Engine {
 	logging.Disable()         // begitu juga log dari library go-redis
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	uni, err := validation.Setup() // kalimat error en + id, sama seperti aplikasi
+	if err != nil {
+		t.Fatal(err)
+	}
 	authSvc := service.NewAuthService(nil, cfg.Auth) // repository user tidak dipakai di test ini
 	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache)
-	return server.NewRouter(cfg, logger, platform.NewLimiter(rdb), authSvc,
+	return server.NewRouter(cfg, logger, uni, platform.NewLimiter(rdb), authSvc,
 		handler.NewProductHandler(productSvc), handler.NewAuthHandler(authSvc),
 		handler.NewUploadHandler(service.NewUploadService(cfg.Upload)),
 		handler.NewCategoryHandler(nil)) // kategori tidak dites di sini
@@ -97,7 +102,13 @@ func TestProductRoutes(t *testing.T) {
 		{"create with fake token", "POST", "/products", `{"name":"Susu","price":18000}`, "abc", 401,
 			`{"error":{"code":"unauthorized","message":"invalid or expired token"}}`},
 		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
-			`{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}`},
+			`{"error":{"code":"validation_failed","fields":{"name":"name is a required field","price":"price must be greater than 0"},"message":"input is not valid"}}`},
+		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters in length"},"message":"input is not valid"}}`},
+		{"limit too small", "GET", "/products?limit=0", "", "", 400,
+			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be 1 or greater"},"message":"input is not valid"}}`},
+		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
+			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`},
 		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
 			`{"error":{"code":"bad_request","message":"invalid request"}}`},
 		{"create ok", "POST", "/products", `{"name":"  Susu  ","price":18000}`, tok, 201,
@@ -122,6 +133,39 @@ func TestProductRoutes(t *testing.T) {
 
 			if w.Code != tt.status {
 				t.Errorf("status = %d, want %d", w.Code, tt.status)
+			}
+			if got := w.Body.String(); got != tt.want {
+				t.Errorf("body = %s\nwant   %s", got, tt.want)
+			}
+		})
+	}
+}
+
+// Pesan validasi mengikuti header Accept-Language; bahasa yang tidak didukung jatuh ke bahasa Inggris.
+func TestValidationLanguage(t *testing.T) {
+	en := `{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`
+	id := `{"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}`
+	tests := []struct {
+		lang string // isi header Accept-Language
+		want string
+	}{
+		{"en", en},
+		{"id", id},
+		{"id-ID,id;q=0.9,en;q=0.8", id}, // contoh header dari browser
+		{"ja", en},                      // tidak didukung: bahasa cadangan
+	}
+	for _, tt := range tests {
+		t.Run(tt.lang, func(t *testing.T) {
+			r := newTestRouter(t)
+			body := strings.NewReader(`{"email":"budi","password":"123"}`)
+			req := httptest.NewRequest(http.MethodPost, "/auth/register", body)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept-Language", tt.lang)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", w.Code)
 			}
 			if got := w.Body.String(); got != tt.want {
 				t.Errorf("body = %s\nwant   %s", got, tt.want)

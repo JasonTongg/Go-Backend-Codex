@@ -10,7 +10,7 @@ Setiap langkah punya pola yang sama:
 4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
 5. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
 
-Semua kode di slide ini sudah dijalankan, dan semua hasil yang ditampilkan adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/gin-dari-nol/step01` sampai `step30` di repo docs ini.
+Semua kode di slide ini sudah dijalankan, dan semua hasil yang ditampilkan adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/gin-dari-nol/step01` sampai `step33` di repo docs ini.
 
 Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
 
@@ -66,10 +66,13 @@ Bayangkan sebuah restoran. Kamu (pembeli) memesan ke pelayan, pelayan meneruskan
 | 28 | Google Wire | kode rakitan dibuat otomatis |
 | 29 | `http.Server` + graceful shutdown | server aman di production |
 | 30 | Testing dengan `httptest` | perilaku API dicek otomatis, tanpa database |
+| 31 | Pesan error buatan sendiri | `min=8` menjadi kalimat yang bisa dibaca |
+| 32 | Paket terjemahan validator | pesan validasi dalam bahasa Inggris atau Indonesia, sesuai `Accept-Language` |
+| 33 | Nama field dari tag `json` | key dan kalimat memakai nama yang sama dengan JSON |
 
 Banyak istilah di tabel ini mungkin belum kamu kenal. Tidak apa-apa: setiap istilah dijelaskan saat pertama kali dipakai.
 
-Yang kamu butuhkan: Go 1.26 ke atas dan curl. PostgreSQL (database) baru dipakai mulai langkah 9, dan Redis mulai langkah 11. Langkah 1 sampai 11 membangun API-nya. Langkah 12 sampai 30 membuatnya siap dipakai sungguhan. Catatan: beberapa output di slide ini memakai port 15433 (PostgreSQL) dan 16390 (Redis), karena percobaannya dijalankan di database terpisah. Di komputermu, pakai port bawaan 5432 dan 6379 seperti di `config.yaml`.
+Yang kamu butuhkan: Go 1.26 ke atas dan curl. PostgreSQL (database) baru dipakai mulai langkah 9, dan Redis mulai langkah 11. Langkah 1 sampai 11 membangun API-nya. Langkah 12 sampai 33 membuatnya siap dipakai sungguhan. Catatan: beberapa output di slide ini memakai port 15433 (PostgreSQL) dan 16390 (Redis), karena percobaannya dijalankan di database terpisah. Di komputermu, pakai port bawaan 5432 dan 6379 seperti di `config.yaml`.
 
 ## Langkah 1: API paling sederhana
 
@@ -740,6 +743,8 @@ func updateProduct(c *gin.Context) {
 Cara membaca baris pertama: `fields` berisi `"name":"required"` (nama wajib diisi) dan `"price":"gt=0"` (harga harus lebih dari 0). Jadi client tahu persis field mana yang salah.
 
 Perhatikan `price: 0` gagal di aturan `required`, bukan `gt=0`. Untuk angka, `required` menolak nilai nol. Daftar aturan lengkap ada di [Golang Gin Validation](#gin-validation--pengantar).
+
+Catatan: `required` dan `gt=0` masih **kode aturan**, bukan kalimat. Di langkah 31 sampai 33 kode ini kita ubah menjadi kalimat yang siap ditampilkan, dalam bahasa Inggris atau Indonesia.
 
 Bandingkan dengan langkah 4: input `{"name":"","price":-5}` yang dulu 201 sekarang **400**. Input yang benar tetap 201, dan spasi di `"  Susu  "` sudah dibuang.
 
@@ -2955,7 +2960,7 @@ Kalau `switch` tadi ditulis dengan `if`, bentuknya seperti ini. Dibaca dari atas
 
 Cabang `default` adalah pengaman. Error yang tidak dikenal selalu menjadi 500 dengan pesan umum. Kita tidak pernah mengirim `err.Error()` (teks asli error) ke client.
 
-Isi `failBind` yang lama pindah ke fungsi kecil `fieldErrors` di file yang sama, tanpa perubahan.
+Isi `failBind` yang lama pindah ke fungsi kecil `fieldErrors` di file yang sama, tanpa perubahan. `fieldErrors` masih mengirim kode aturan (`gt=0`). Langkah 31 sampai 33 mengubahnya menjadi kalimat.
 
 ## Langkah 16: handler memberi label pada error input
 
@@ -6117,7 +6122,863 @@ Cara membacanya: `--- FAIL` menyebut kasus mana yang gagal (`product_not_found`)
 
 Kebiasaan yang baik: jalankan `go test ./...` sebelum setiap **commit** (menyimpan perubahan ke git). Penjelasan lengkap ada di [Golang Gin: Testing](#gin--testing).
 
+## Langkah 30: tapi masih ada kekurangan
+
+Semua test lulus, jadi perilaku API terjaga. Sekarang lihat jawabannya dari sisi **pengguna aplikasi**. Coba daftar dengan email dan password yang salah:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register \
+  -H 'Content-Type: application/json' -d '{"email":"budi","password":"123"}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"email":"email","password":"min=8"},"message":"input is not valid"}} [400]
+```
+
+Isi `fields` masih **kode aturan** dari tag `binding`, bukan kalimat:
+
+| Field | Yang dikirim API | Yang seharusnya dibaca pengguna |
+| --- | --- | --- |
+| `email` | `email` | email must be a valid email address |
+| `password` | `min=8` | password must be at least 8 characters |
+
+- `"email":"email"` membingungkan. Artinya "field `email` gagal di aturan `email`".
+- Setiap frontend (web, Android, iOS) harus mengubah sendiri setiap kode menjadi kalimat. Kalau aturannya berubah, semua frontend ikut diubah.
+
+Di langkah 31 sampai 33, API mengirim kalimat yang siap ditampilkan. Kita mulai dari cara paling sederhana: kalimat buatan sendiri, tanpa library tambahan.
+
 **Sekarang API kita bisa** dicek otomatis dengan satu perintah, tanpa database dan tanpa curl.
+
+## Langkah 31: pesan error buatan sendiri
+
+Di langkah ini kamu akan mengubah kode aturan seperti `min=8` menjadi kalimat, tanpa library tambahan.
+
+**Kegunaan:** frontend cukup menampilkan isi `fields` di bawah input yang salah. Tidak perlu daftar terjemahan kode di setiap aplikasi.
+
+**Masalah:** di langkah 30, `fields` berisi kode seperti `"password":"min=8"`. Pesan lain di API ini (`input is not valid`, `product not found`) berbahasa Inggris, jadi kalimatnya kita tulis dalam bahasa Inggris juga.
+
+Aturan apa saja yang perlu diberi kalimat? Kita cek semua struct input di `internal/model`:
+
+| Struct | Field | Aturan `binding` |
+| --- | --- | --- |
+| `ProductInput` | `Name` | `required,min=2,max=100` |
+| `ProductInput` | `Price` | `required,gt=0` |
+| `ListQuery` | `Limit` | `min=1,max=100` |
+| `AuthInput` | `Email` | `required,email` |
+| `AuthInput` | `Password` | `required,min=8,max=72` |
+
+Jadi hanya ada **lima aturan**: `required`, `email`, `gt`, `min`, dan `max`.
+
+## Langkah 31: idenya
+
+| Istilah baru | Artinya |
+| --- | --- |
+| `validator.FieldError` | satu aturan yang gagal di satu field. `validator.ValidationErrors` adalah daftar `FieldError` |
+| `fe.Tag()` | nama aturan yang gagal, misalnya `"min"` |
+| `fe.Param()` | nilai di belakang `=`, misalnya `"8"` dari `min=8`. Selalu berupa teks |
+| `fe.Kind()` | jenis data field: teks (`reflect.String`), angka (`reflect.Int`), dan lain-lain |
+| `reflect` | package bawaan Go untuk melihat jenis data saat program berjalan |
+
+Yang terjadi pada body `{"email":"budi","password":"123"}`:
+
+1. `ShouldBindJSON` gagal di dua aturan. `ErrorHandler` menerima `ValidationErrors` berisi dua `FieldError`, sama seperti sebelumnya.
+2. `fieldErrors` mengulang setiap `FieldError`, lalu memanggil fungsi baru, `message`.
+3. `message` melihat `fe.Tag()`. Untuk `"email"`, hasilnya `email must be a valid email address`.
+4. Untuk `"min"`, `message` juga melihat `fe.Kind()`. Password berupa teks, jadi `min=8` artinya 8 **karakter**.
+5. Aturan yang tidak ada di daftar mendapat kalimat umum, `... is not valid`.
+
+## Langkah 31: fieldErrors memanggil message
+
+Di `internal/middleware/errors.go`, `fieldErrors` tidak lagi menyusun kode seperti `min=8`. Ia memanggil `message`:
+
+```go
+// fieldErrors: {"name": "name is required", "price": "price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors) gin.H {
+	fields := gin.H{}
+	for _, fe := range ve {
+		field := strings.ToLower(fe.Field()) // "Price" -> "price"
+		fields[field] = message(field, fe)
+	}
+	return fields
+}
+```
+
+| Baris | Artinya |
+| --- | --- |
+| `field := strings.ToLower(fe.Field())` | nama field Go (`Price`) dijadikan huruf kecil (`price`), sama seperti langkah 16 |
+| `fields[field] = message(field, fe)` | isinya sekarang kalimat dari `message`, bukan lagi kode aturan |
+
+Di bagian import, `"reflect"` ditambahkan untuk `fe.Kind()` di slide berikutnya.
+
+## Langkah 31: fungsi message (1/2)
+
+```go
+// message: satu kalimat untuk satu aturan yang gagal.
+// Hanya aturan yang dipakai di project ini; aturan lain mendapat kalimat umum.
+func message(field string, fe validator.FieldError) string {
+	switch fe.Tag() {
+	case "required":
+		return field + " is required"
+	case "email":
+		return field + " must be a valid email address"
+	case "gt":
+		return field + " must be greater than " + fe.Param()
+```
+
+- `switch fe.Tag()` memilih `case` yang sama dengan nama aturan yang gagal. Berbeda dengan `switch {` di langkah 16, di sini setiap `case` adalah satu nilai, bukan pertanyaan ya/tidak.
+- `field + " is required"` menyambung dua teks: `"name"` + `" is required"` menjadi `"name is required"`.
+- `fe.Param()` mengisi angkanya: `gt=0` menjadi `price must be greater than 0`.
+
+## Langkah 31: fungsi message (2/2)
+
+```go
+	case "min":
+		if fe.Kind() == reflect.String { // untuk teks, min = jumlah karakter
+			return field + " must be at least " + fe.Param() + " characters"
+		}
+		return field + " must be at least " + fe.Param()
+	case "max":
+		if fe.Kind() == reflect.String {
+			return field + " must be at most " + fe.Param() + " characters"
+		}
+		return field + " must be at most " + fe.Param()
+	}
+	return field + " is not valid" // aturan yang belum punya kalimat
+}
+```
+
+`min` dan `max` artinya berbeda, tergantung jenis datanya:
+
+| Field | Aturan | `fe.Kind()` | Kalimat |
+| --- | --- | --- | --- |
+| `name` | `min=2` | `reflect.String` (teks) | `name must be at least 2 characters` |
+| `password` | `min=8` | `reflect.String` (teks) | `password must be at least 8 characters` |
+| `limit` | `min=1` | `reflect.Int` (angka) | `limit must be at least 1` |
+
+Baris terakhir adalah cadangan: aturan yang tidak punya `case` sendiri tetap mendapat kalimat, `... is not valid`.
+
+## Langkah 31: test lama gagal
+
+Test dari langkah 30 masih mengharapkan kode aturan. Jalankan:
+
+```bash
+go test ./internal/server/
+```
+
+```text
+--- FAIL: TestProductRoutes (0.01s)
+    --- FAIL: TestProductRoutes/create_with_invalid_input (0.00s)
+        router_test.go:126: body = {"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}
+FAIL
+FAIL	toko/internal/server	0.020s
+FAIL
+```
+
+Kegagalan ini memang kita harapkan, karena jawaban API sengaja diubah. Cara membacanya:
+
+- `body = ...` adalah body yang didapat. Isinya sudah kalimat.
+- `want ...` adalah body di tabel test. Isinya masih kode lama, `"name":"required","price":"gt=0"`.
+
+Inilah gunanya test dari langkah 30: setiap perubahan jawaban API langsung ketahuan. Tinggal perbarui tabelnya.
+
+## Langkah 31: memperbarui test
+
+Baris lama diubah, lalu tiga baris baru ditambah supaya setiap aturan punya kasus:
+
+```diff
+ 		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+-			`{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
++		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
++			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
++		{"limit too small", "GET", "/products?limit=0", "", "", 400,
++			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
++		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
++			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
+ 		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+```
+
+- `name too short`: `min` pada teks.
+- `limit too small`: `min` pada angka, lewat query string.
+- `register with invalid input`: `email`, dan `min` pada password. Route ini tidak butuh token, dan validasi gagal sebelum repository dipakai, jadi `nil` di `NewAuthService` tidak masalah.
+
+## Langkah 31: jalankan dan coba
+
+```bash
+go test -v ./internal/server/
+```
+
+```text
+    --- PASS: TestProductRoutes/create_with_invalid_input (0.00s)
+    --- PASS: TestProductRoutes/name_too_short (0.00s)
+    --- PASS: TestProductRoutes/limit_too_small (0.00s)
+    --- PASS: TestProductRoutes/register_with_invalid_input (0.00s)
+ok  	toko/internal/server	0.023s
+```
+
+(Hanya kasus validasi yang ditampilkan. Kasus lain juga `PASS`.) Dengan server yang berjalan:
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `POST /auth/register` `{"email":"budi","password":"123"}` | 400 | `{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}` |
+| `POST /products` `{"name":"","price":-5}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}` |
+| `POST /products` `{"name":"S","price":18000}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}` |
+| `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}` |
+
+Bandingkan dengan langkah 30: `"password":"min=8"` sekarang menjadi `"password":"password must be at least 8 characters"`. Frontend tinggal menampilkannya.
+
+## Langkah 31: tapi masih ada kekurangan
+
+Aplikasi untuk pengguna Indonesia biasanya mengirim header `Accept-Language: id`, artinya "saya ingin bahasa Indonesia". Coba:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register -H 'Accept-Language: id' \
+  -H 'Content-Type: application/json' -d '{"email":"budi","password":"123"}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}} [400]
+```
+
+Jawabannya tetap bahasa Inggris. Kekurangannya:
+
+| Kekurangan | Kenapa |
+| --- | --- |
+| satu bahasa saja | `message` hanya punya kalimat bahasa Inggris. Bahasa kedua berarti menulis semua kalimat sekali lagi, ditambah kode untuk memilih bahasa |
+| setiap aturan ditulis dengan tangan | validator punya lebih dari 100 aturan bawaan, kita baru menulis 5. Kalau nanti ada field dengan `oneof` atau `url`, kalimatnya hanya `... is not valid` |
+| detail mudah terlewat | `min` dan `max` saja sudah butuh pengecekan teks atau angka. Aturan lain punya detail sendiri |
+
+Di langkah 32 kita pakai **paket terjemahan resmi** dari validator. Isinya kalimat untuk semua aturan bawaan, dalam banyak bahasa.
+
+**Sekarang API kita bisa** mengirim pesan error validasi yang langsung bisa dibaca manusia.
+
+## Langkah 32: penerjemah resmi validator
+
+Di langkah ini kamu akan memakai paket terjemahan resmi validator, sehingga semua aturan bawaan punya kalimat dalam bahasa Inggris dan Indonesia.
+
+**Kegunaan:** satu API untuk pengguna dengan bahasa berbeda. Aplikasi mengirim bahasa pengguna lewat header, dan server menjawab dalam bahasa itu, tanpa endpoint terpisah.
+
+**Masalah:** di langkah 31, `Accept-Language: id` tetap dijawab dalam bahasa Inggris, dan hanya 5 aturan yang punya kalimat.
+
+| Istilah baru | Artinya |
+| --- | --- |
+| **translator** | penerjemah untuk satu bahasa. Isinya satu kalimat untuk setiap aturan, misalnya `{0} wajib diisi`. `{0}` nanti diisi nama field |
+| **locale** | kode bahasa, misalnya `en` (Inggris) dan `id` (Indonesia) |
+| **fallback** | bahasa cadangan, dipakai kalau bahasa yang diminta tidak ada. Di sini bahasa Inggris |
+| `Accept-Language` | header berisi bahasa yang diinginkan client, misalnya `id`, atau dari browser `id-ID,id;q=0.9,en;q=0.8` |
+| `fe.Translate(trans)` | method milik `FieldError`: mengambil kalimat untuk aturan yang gagal dari translator `trans` |
+
+## Langkah 32: paket yang dipakai
+
+| Import | Isinya |
+| --- | --- |
+| `github.com/go-playground/locales/en` dan `.../locales/id` | aturan bahasa Inggris dan Indonesia (angka, bentuk jamak) |
+| `ut "github.com/go-playground/universal-translator"` | pengumpul translator untuk beberapa bahasa, diberi nama pendek `ut` |
+| `en_translations ".../validator/v10/translations/en"` | kalimat error validator dalam bahasa Inggris |
+| `id_translations ".../validator/v10/translations/id"` | kalimat error validator dalam bahasa Indonesia |
+
+Folder terakhir `locales/en` dan `translations/en` sama-sama bernama `en`. Supaya tidak bentrok, dua baris terakhir diberi nama lain (`en_translations`, `id_translations`).
+
+Paket-paket ini sudah ikut terunduh bersama Gin. Setelah menulis import di slide berikutnya, jalankan:
+
+```bash
+go mod tidy
+```
+
+Dua baris ini pindah dari daftar `// indirect` ke daftar utama di `go.mod`:
+
+```text
+github.com/go-playground/locales v0.14.1
+github.com/go-playground/universal-translator v0.18.1
+```
+
+## Langkah 32: idenya
+
+| No | Yang terjadi | Kodenya |
+| --- | --- | --- |
+| 1 | saat server mulai, translator bahasa Inggris dan Indonesia dibuat, lalu kalimatnya didaftarkan ke validator Gin. Sekali saja | `validation.Setup()` |
+| 2 | request masuk dengan header `Accept-Language: id`. `ShouldBindJSON` gagal, handler memanggil `c.Error` | (sama seperti sebelumnya) |
+| 3 | `ErrorHandler` membaca header itu, lalu memilih translator bahasa Indonesia | `validation.Translator(uni, c.GetHeader("Accept-Language"))` |
+| 4 | setiap `FieldError` diterjemahkan dengan translator itu | `fe.Translate(trans)` |
+| 5 | header tidak ada, atau bahasanya tidak didukung (misalnya `ja`): pakai bahasa Inggris | (fallback) |
+
+Kodenya ditaruh di package baru, `internal/validation`, karena ia menyiapkan validator untuk seluruh aplikasi, bukan untuk satu middleware saja.
+
+## Langkah 32: package validation (1/3)
+
+File baru `internal/validation/validation.go`. Bagian awal fungsi `Setup`:
+
+```go
+// Setup memasang kalimat error bahasa Inggris dan Indonesia ke validator Gin.
+// Dipanggil sekali, sebelum router menerima request pertama.
+func Setup() (*ut.UniversalTranslator, error) {
+	// validator yang dipakai semua ShouldBind...
+	v, ok := binding.Validator.Engine().(*validator.Validate)
+	if !ok {
+		return nil, errors.New("gin validator is not *validator.Validate")
+	}
+
+	// 1. dua bahasa; argumen pertama = bahasa cadangan (fallback)
+	uni := ut.New(en.New(), en.New(), id.New())
+	transEN, _ := uni.GetTranslator("en")
+	transID, _ := uni.GetTranslator("id")
+```
+
+| Baris | Artinya |
+| --- | --- |
+| `binding.Validator.Engine().(*validator.Validate)` | ambil validator yang dipakai semua `ShouldBind...`. Kalimat harus didaftarkan ke validator yang sama |
+| `if !ok` | validator Gin sudah diganti dengan validator lain. Jarang terjadi, tapi lebih baik gagal dengan jelas |
+| `ut.New(en.New(), en.New(), id.New())` | argumen pertama = fallback, sisanya = bahasa yang didukung. Karena itu `en` ditulis dua kali |
+| `uni.GetTranslator("en")` | ambil translator untuk satu bahasa |
+
+## Langkah 32: package validation (2/3)
+
+Sisa fungsi `Setup`:
+
+```go
+	// 2. kalimat untuk semua aturan bawaan, per bahasa
+	if err := en_translations.RegisterDefaultTranslations(v, transEN); err != nil {
+		return nil, err
+	}
+	if err := id_translations.RegisterDefaultTranslations(v, transID); err != nil {
+		return nil, err
+	}
+	return uni, nil
+}
+```
+
+- `RegisterDefaultTranslations(v, transEN)` mendaftarkan kalimat bahasa Inggris untuk semua aturan bawaan ke validator `v`. Baris berikutnya sama untuk bahasa Indonesia.
+- `uni` dikembalikan, supaya `ErrorHandler` bisa memilih bahasa untuk setiap request.
+
+Kenapa dipanggil **sekali, sebelum request pertama**? Fungsi `Register...` mengubah isi validator tanpa kunci. Kalau dipanggil saat request lain sedang divalidasi, terjadi data race seperti di langkah 4.
+
+## Langkah 32: package validation (3/3)
+
+Fungsi kedua memilih bahasa dari header:
+
+```go
+// Translator memilih bahasa dari header Accept-Language, misalnya "id-ID,id;q=0.9,en;q=0.8".
+// Semua bahasa di header dicoba berurutan; kalau tidak ada yang didukung, hasilnya bahasa Inggris.
+func Translator(uni *ut.UniversalTranslator, header string) ut.Translator {
+	var langs []string
+	for _, part := range strings.Split(header, ",") {
+		lang := strings.TrimSpace(strings.SplitN(part, ";", 2)[0]) // buang ";q=0.9"
+		if lang == "" {
+			continue
+		}
+		base := strings.SplitN(lang, "-", 2)[0] // "id-ID" -> "id"
+		langs = append(langs, lang, base)
+	}
+	trans, _ := uni.FindTranslator(langs...)
+	return trans
+}
+```
+
+Contoh dengan header `fr-FR,id;q=0.8` (bahasa Prancis dulu, lalu Indonesia):
+
+```text
+"fr-FR,id;q=0.8"
+  → dipotong per koma:        "fr-FR", "id;q=0.8"
+  → buang ";q=...":           "fr-FR", "id"
+  → tambah bagian sebelum -:  "fr-FR", "fr", "id", "id"
+  → FindTranslator(...)       → "id" (yang pertama didukung)
+```
+
+`FindTranslator` tidak pernah mengembalikan nil. Kalau tidak ada yang cocok, hasilnya fallback (bahasa Inggris).
+
+## Langkah 32: ErrorHandler memakai translator (1/2)
+
+```diff
+ 	"net/http"
+-	"reflect"
+ 	"strings"
+@@ ... @@
+ 	"github.com/gin-gonic/gin"
++	ut "github.com/go-playground/universal-translator"
+ 	"github.com/go-playground/validator/v10"
+@@ ... @@
+ 	"toko/internal/model"
++	"toko/internal/validation"
+ )
+@@ ... @@
+ // Handler cukup memanggil c.Error(err) lalu return.
+-func ErrorHandler(log *slog.Logger) gin.HandlerFunc {
++func ErrorHandler(log *slog.Logger, uni *ut.UniversalTranslator) gin.HandlerFunc {
+ 	return func(c *gin.Context) {
+@@ ... @@
+ 		case errors.As(last.Err, &ve):
++			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // bahasa client
+ 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+-				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve),
++				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
+ 			}})
+```
+
+- `ErrorHandler` sekarang menerima `uni`, kumpulan translator dari `Setup`.
+- Di cabang validasi, translator dipilih dari header `Accept-Language`, lalu diberikan ke `fieldErrors`.
+- Import `reflect` dihapus karena fungsi `message` tidak dipakai lagi (slide berikutnya).
+
+## Langkah 32: ErrorHandler memakai translator (2/2)
+
+```diff
+ 
+-// fieldErrors: {"name": "name is required", "price": "price must be greater than 0"}
+-func fieldErrors(ve validator.ValidationErrors) gin.H {
++// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
++func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+ 	fields := gin.H{}
+ 	for _, fe := range ve {
+-		field := strings.ToLower(fe.Field()) // "Price" -> "price"
+-		fields[field] = message(field, fe)
++		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // kalimat dalam bahasa trans
+ 	}
+```
+
+- `fe.Translate(trans)` mengambil kalimat untuk aturan yang gagal, dalam bahasa `trans`, lalu mengisi nama field dan angkanya.
+- Fungsi `message` dari langkah 31 (23 baris) dihapus. Kalimat untuk kelima aturan itu, dan semua aturan bawaan lainnya, sekarang datang dari paket terjemahan.
+- Key-nya masih `strings.ToLower(fe.Field())`, sama seperti sebelumnya.
+
+## Langkah 32: dirakit oleh Wire (1/2)
+
+`ErrorHandler` dibuat di `server.NewRouter`, jadi `NewRouter` ikut menerima `uni`:
+
+```diff
+ 	cfg *config.Config,
+ 	logger *slog.Logger,
++	uni *ut.UniversalTranslator,
+ 	limiter *redis_rate.Limiter,
+ 	authSvc *service.AuthService,
+@@ ... @@
+ 	r.SetTrustedProxies(nil)        // jangan percaya X-Forwarded-For: IP client tidak bisa dipalsukan
+ 	r.Use(
+-		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
+-		middleware.Logger(logger),         // 2. satu baris log per request
+-		middleware.ErrorHandler(logger),   // 3. c.Errors -> response JSON
+-		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 lewat ErrorHandler
++		middleware.RequestID(),               // 1. ID dulu, supaya semua log punya request_id
++		middleware.Logger(logger),            // 2. satu baris log per request
++		middleware.ErrorHandler(logger, uni), // 3. c.Errors -> response JSON
++		gin.CustomRecovery(handler.Panic),    // 4. panic -> c.Error -> 500 lewat ErrorHandler
+ 		cors.New(cors.Config{ // 5. izin untuk frontend di domain lain
+ 			AllowOrigins:  cfg.CORS.Origins, // dari config.yaml
+```
+
+Baris 1, 2, dan 4 di `r.Use` hanya berubah spasinya, dirapikan `gofmt`.
+
+## Langkah 32: dirakit oleh Wire (2/2)
+
+`validation.Setup` didaftarkan sebagai provider di `wire.go`:
+
+```diff
+ 		platform.NewLimiter,
+ 		platform.NewLogger,
++		validation.Setup,
+ 		repository.NewGorm,
+ 		repository.NewGormUser,
+```
+
+Setelah `wire ./internal/di`, `wire_gen.go` memanggil `Setup` sebelum router dibuat. Kalau `Setup` gagal, server tidak jalan sama sekali:
+
+```go
+	universalTranslator, err := validation.Setup()
+	if err != nil {
+		return nil, nil, err
+	}
+```
+
+## Langkah 32: test ikut disesuaikan
+
+`go test ./...` langsung memberi tahu bahwa test masih memakai bentuk lama:
+
+```text
+# toko/internal/middleware_test [toko/internal/middleware.test]
+internal/middleware/errors_test.go:44:34: not enough arguments in call to middleware.ErrorHandler
+	have (*slog.Logger)
+	want (*slog.Logger, *ut.UniversalTranslator)
+# toko/internal/server_test [toko/internal/server.test]
+internal/server/router_test.go:62:3: not enough arguments in call to server.NewRouter
+FAIL	toko/internal/middleware [build failed]
+FAIL	toko/internal/server [build failed]
+FAIL
+```
+
+(Baris `have`/`want` yang panjang untuk `NewRouter` dihapus supaya muat.) `not enough arguments` artinya "argumennya kurang": `uni` belum diberikan. Di `newTestRouter`:
+
+```diff
+ 	"toko/internal/service"
++	"toko/internal/validation"
+ )
+@@ ... @@
+ 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
++	uni, err := validation.Setup() // kalimat error en + id, sama seperti aplikasi
++	if err != nil {
++		t.Fatal(err)
++	}
+ 	authSvc := service.NewAuthService(nil, cfg.Auth) // repository user tidak dipakai di test ini
+ 	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache)
+-	return server.NewRouter(cfg, logger, platform.NewLimiter(rdb), authSvc,
++	return server.NewRouter(cfg, logger, uni, platform.NewLimiter(rdb), authSvc,
+ 		handler.NewProductHandler(productSvc), handler.NewAuthHandler(authSvc),
+```
+
+`errors_test.go` mendapat tambahan yang sama: `validation.Setup()`, lalu `uni` diberikan ke `ErrorHandler`.
+
+## Langkah 32: kalimat baru di test
+
+Test sekarang bisa jalan, tapi kasus validasi gagal karena kalimatnya berubah:
+
+```text
+--- FAIL: TestProductRoutes (0.01s)
+    --- FAIL: TestProductRoutes/create_with_invalid_input (0.00s)
+        router_test.go:137: body = {"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}
+    --- FAIL: TestProductRoutes/limit_too_small (0.00s)
+        router_test.go:137: body = {"error":{"code":"validation_failed","fields":{"limit":"Limit must be 1 or greater"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}
+```
+
+(Dua kasus lain yang gagal dengan cara yang sama, dan baris ringkasan di akhir, dihapus supaya muat.) Kalimat dari paket terjemahan sedikit berbeda dengan kalimat kita, misalnya `Name is a required field`. Keempat baris tabel diperbarui:
+
+```diff
+ 		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+-			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}`},
+ 		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
+-			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"name":"Name must be at least 2 characters in length"},"message":"input is not valid"}}`},
+ 		{"limit too small", "GET", "/products?limit=0", "", "", 400,
+-			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"limit":"Limit must be 1 or greater"},"message":"input is not valid"}}`},
+ 		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
+-			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
++			`{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`},
+ 		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+```
+
+## Langkah 32: test bahasa (1/2)
+
+Test baru di `router_test.go`: body yang sama dikirim dengan header `Accept-Language` yang berbeda-beda.
+
+```go
+// Pesan validasi mengikuti header Accept-Language; bahasa yang tidak didukung jatuh ke bahasa Inggris.
+func TestValidationLanguage(t *testing.T) {
+	en := `{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`
+	id := `{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}`
+	tests := []struct {
+		lang string // isi header Accept-Language
+		want string
+	}{
+		{"en", en},
+		{"id", id},
+		{"id-ID,id;q=0.9,en;q=0.8", id}, // contoh header dari browser
+		{"ja", en},                      // tidak didukung: bahasa cadangan
+	}
+```
+
+- `en` dan `id` adalah body yang diharapkan untuk setiap bahasa, disimpan di variabel supaya tidak ditulis berulang.
+- Baris ketiga meniru header dari browser. Baris keempat memakai bahasa yang tidak didukung, jadi hasilnya harus bahasa Inggris.
+
+## Langkah 32: test bahasa (2/2)
+
+```go
+	for _, tt := range tests {
+		t.Run(tt.lang, func(t *testing.T) {
+			r := newTestRouter(t)
+			body := strings.NewReader(`{"email":"budi","password":"123"}`)
+			req := httptest.NewRequest(http.MethodPost, "/auth/register", body)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept-Language", tt.lang)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", w.Code)
+			}
+			if got := w.Body.String(); got != tt.want {
+				t.Errorf("body = %s\nwant   %s", got, tt.want)
+			}
+		})
+	}
+}
+```
+
+| Baris | Artinya |
+| --- | --- |
+| `t.Run(tt.lang, ...)` | nama sub-test adalah isi header, jadi kasus yang gagal langsung ketahuan bahasanya |
+| `req.Header.Set("Accept-Language", tt.lang)` | satu-satunya yang berbeda antar kasus: header bahasa |
+| sisanya | sama dengan table test di langkah 30 |
+
+## Langkah 32: jalankan dan coba
+
+```bash
+go test -v ./internal/server/
+```
+
+```text
+--- PASS: TestValidationLanguage (0.00s)
+    --- PASS: TestValidationLanguage/en (0.00s)
+    --- PASS: TestValidationLanguage/id (0.00s)
+    --- PASS: TestValidationLanguage/id-ID,id;q=0.9,en;q=0.8 (0.00s)
+    --- PASS: TestValidationLanguage/ja (0.00s)
+ok  	toko/internal/server	0.033s
+```
+
+(Test lain dan baris `PASS` dihapus supaya muat. Semuanya lulus.) Dengan server yang berjalan, body `{"email":"budi","password":"123"}` ke `POST /auth/register`, semuanya 400:
+
+| `Accept-Language` | `fields` |
+| --- | --- |
+| tidak dikirim | `{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"}` |
+| `id` | `{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"}` |
+| `id-ID,id;q=0.9,en;q=0.8` | `{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"}` |
+| `fr-FR,id;q=0.8` | `{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"}` |
+| `ja` | `{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"}` |
+
+`POST /products` `{"name":"","price":-5}` dengan `Accept-Language: id` menjawab `{"name":"Name wajib diisi","price":"Price harus lebih besar dari 0"}`. `code` dan `message` di luar `fields` tetap bahasa Inggris: yang diterjemahkan hanya pesan per field, yang memang ditampilkan ke pengguna.
+
+## Langkah 32: dibanding langkah 31
+
+| | Langkah 31 (`message` sendiri) | Langkah 32 (paket terjemahan) |
+| --- | --- | --- |
+| Bahasa | Inggris saja | Inggris dan Indonesia, dipilih per request |
+| Aturan yang punya kalimat | 5, ditulis dengan tangan | semua aturan bawaan (lebih dari 100) |
+| `min` pada teks dan angka | dicek sendiri dengan `fe.Kind()` | sudah diurus paket: `... 8 characters in length` dan `... must be 1 or greater` |
+| Kode yang kita tulis | fungsi `message`, 23 baris | `Setup` dan `Translator`, tanpa satu kalimat pun |
+
+Apakah cara langkah 31 jadi tidak berguna? Tidak. Idenya tetap dipakai, di tempat lain:
+
+- **Aturan buatan sendiri** (`RegisterValidation`) tidak dikenal paket terjemahan. Kalimatnya didaftarkan sendiri ke translator dengan `RegisterTranslation`. Cara yang sama dipakai untuk mengganti kalimat bawaan yang kurang cocok.
+- **API kecil dengan satu bahasa** dan sedikit aturan cukup memakai `switch` seperti langkah 31.
+
+Penjelasan lengkap, termasuk `RegisterTranslation`, ada di [Golang Gin Validation: Pesan Error & Terjemahan](#gin-validation--terjemahan).
+
+## Langkah 32: tapi masih ada kekurangan
+
+Lihat lagi jawaban bahasa Indonesia tadi:
+
+```text
+{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}} [400]
+```
+
+- `panjang minimal Password adalah 8 karakter`: nama Go `Password` (huruf besar) muncul di tengah kalimat, padahal client mengirim `password`.
+- Penyebabnya: `{0}` di kalimat terjemahan diisi `fe.Field()`, dan validator hanya tahu nama field Go.
+- Key-nya (`password`) benar hanya karena kita menebak dengan `strings.ToLower`. Tebakan itu hanya cocok untuk nama satu kata. Field dua kata, misalnya `MinPrice` dengan tag `json:"min_price"`, akan menjadi key `minprice`, dan frontend tidak bisa mencocokkannya dengan input `min_price`.
+
+Di langkah 33, validator diberi tahu nama yang dipakai client: nama dari tag `json` dan `form`.
+
+**Sekarang API kita bisa** menjawab error validasi dalam bahasa Inggris atau Indonesia, sesuai header `Accept-Language`.
+
+## Langkah 33: nama field dari tag json
+
+Di langkah ini kamu akan membuat validator memakai nama field yang dikenal client (`password`, `limit`), bukan nama Go (`Password`, `Limit`).
+
+**Kegunaan:** key di `fields` dan nama di dalam kalimat selalu sama dengan nama di JSON atau query string, termasuk nama dua kata seperti `min_price`. Frontend bisa menaruh pesan tepat di bawah input yang benar.
+
+**Masalah:** di langkah 32, kalimatnya memakai nama Go (`panjang minimal Password ...`), dan key-nya hasil tebakan `strings.ToLower`.
+
+| Istilah baru | Artinya |
+| --- | --- |
+| `RegisterTagNameFunc(fn)` | memberi tahu validator cara mencari "nama" sebuah field. `fn` dipanggil sekali untuk setiap field struct |
+| `reflect.StructField` | keterangan satu field struct: nama Go-nya, tipenya, dan tag-nya |
+| `f.Tag.Get("json")` | isi tag `json` dari field itu, misalnya `"name"` atau `"limit,default=10"` |
+
+Setelah fungsi itu dipasang, `fe.Field()` berisi nama dari tag, dan `{0}` di semua kalimat terjemahan ikut memakainya.
+
+## Langkah 33: idenya
+
+| Field Go | Tag | `fe.Field()` di langkah 32 | `fe.Field()` di langkah 33 |
+| --- | --- | --- | --- |
+| `Password` | `json:"password"` | `Password` | `password` |
+| `Limit` | `form:"limit,default=10"` | `Limit` | `limit` |
+| `MinPrice` (contoh, belum ada di project) | `json:"min_price"` | `MinPrice` | `min_price` |
+
+1. `Setup` memasang fungsi `fieldName` ke validator, sebelum request pertama.
+2. Saat sebuah struct pertama kali divalidasi, validator memanggil `fieldName` untuk setiap field, lalu menyimpan hasilnya.
+3. `fe.Field()` berisi nama itu, jadi `fieldErrors` tidak perlu `strings.ToLower` lagi.
+
+Urutannya penting: validator menyimpan (cache) nama field per struct. Kalau `RegisterTagNameFunc` dipanggil setelah sebuah struct pernah divalidasi, struct itu tetap memakai nama Go. Karena itu fungsi ini dipasang di `Setup`, yang dipanggil Wire sebelum router dibuat.
+
+## Langkah 33: fungsi fieldName (1/2)
+
+Di `Setup`, satu baris baru dipasang paling awal, sebelum kalimat terjemahan:
+
+```diff
+ import (
+ 	"errors"
++	"reflect"
+ 	"strings"
+ 
+@@ ... @@
+ 	}
+ 
++	// 0. nama field diambil dari tag json/form, bukan nama Go
++	v.RegisterTagNameFunc(fieldName)
++
+ 	// 1. dua bahasa; argumen pertama = bahasa cadangan (fallback)
+ 	uni := ut.New(en.New(), en.New(), id.New())
+```
+
+- Diberi nomor `0.` karena harus jalan sebelum langkah 1 dan 2 yang sudah ada.
+- Import `reflect` dibutuhkan untuk tipe `reflect.StructField` di slide berikutnya.
+
+## Langkah 33: fungsi fieldName (2/2)
+
+Fungsi `fieldName` ditambahkan di bawah `Setup`:
+
+```diff
+ 	}
+ 	return uni, nil
++}
++
++// fieldName: nama yang dikenal client. Tag json dulu (body), lalu form (query string).
++// Contoh: `json:"name"` -> "name", `form:"limit,default=10"` -> "limit".
++func fieldName(f reflect.StructField) string {
++	for _, key := range []string{"json", "form"} {
++		name := strings.SplitN(f.Tag.Get(key), ",", 2)[0] // buang ",default=10"
++		if name == "-" {
++			return "" // json:"-": pakai nama Go
++		}
++		if name != "" {
++			return name
++		}
++	}
++	return "" // tidak ada tag: pakai nama Go
+ }
+ 
+```
+
+## Langkah 33: membaca fieldName
+
+| Baris | Artinya |
+| --- | --- |
+| `for _, key := range []string{"json", "form"}` | coba tag `json` dulu (body JSON), lalu `form` (query string) |
+| `strings.SplitN(f.Tag.Get(key), ",", 2)[0]` | ambil bagian sebelum koma: `"limit,default=10"` menjadi `"limit"` |
+| `if name == "-"` lalu `return ""` | `json:"-"` artinya field tidak pernah dikirim. String kosong membuat validator memakai nama Go |
+| `if name != ""` lalu `return name` | tag ditemukan: pakai namanya |
+| `return ""` di baris terakhir | field tanpa tag: pakai nama Go |
+
+Contoh dari project kita:
+
+| Struct | Field Go | Tag | Hasil `fieldName` |
+| --- | --- | --- | --- |
+| `ProductInput` | `Price` | `json:"price"` | `price` |
+| `ListQuery` | `Limit` | `form:"limit,default=10"` | `limit` |
+| `User` | `PasswordHash` | `json:"-"` | `""`, jadi nama Go `PasswordHash` |
+
+## Langkah 33: fieldErrors tanpa tebakan
+
+```diff
+ 	"net/http"
+-	"strings"
+ 
+@@ ... @@
+ 
+-// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
++// fieldErrors: {"name": "name is a required field", "price": "price must be greater than 0"}
+ func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+@@ ... @@
+ 	for _, fe := range ve {
+-		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // kalimat dalam bahasa trans
++		fields[fe.Field()] = fe.Translate(trans) // Field() sudah nama dari tag json/form
+ 	}
+```
+
+- `fe.Field()` sudah berisi `password`, jadi `strings.ToLower` dihapus, begitu juga import `strings`.
+- Contoh di komentar ikut berubah: `name is a required field`, dengan huruf kecil.
+
+## Langkah 33: test diperbarui
+
+Test dari langkah 32 gagal lagi, kali ini hanya karena huruf besar:
+
+```text
+    --- FAIL: TestProductRoutes/create_with_invalid_input (0.00s)
+        router_test.go:137: body = {"error":{"code":"validation_failed","fields":{"name":"name is a required field","price":"price must be greater than 0"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}
+    --- FAIL: TestValidationLanguage/id (0.00s)
+        router_test.go:170: body = {"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}
+```
+
+(Enam kasus lain yang gagal dengan cara yang sama, dan baris ringkasan, dihapus supaya muat.) Di `router_test.go`, empat baris tabel dan dua body di `TestValidationLanguage` diubah ke huruf kecil. Contohnya dua body itu:
+
+```diff
+-	en := `{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`
+-	id := `{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}`
++	en := `{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`
++	id := `{"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}`
+```
+
+## Langkah 33: test untuk fieldName
+
+Project kita belum punya field dua kata, jadi `fieldName` dites langsung dengan struct contoh. File baru `internal/validation/validation_test.go`:
+
+```go
+// fieldName harus memilih nama dari tag, termasuk nama dua kata seperti min_price.
+func TestFieldName(t *testing.T) {
+	type sample struct {
+		Name     string `json:"name"`
+		Limit    int    `form:"limit,default=10"`
+		MinPrice int64  `json:"min_price"` // strings.ToLower akan menghasilkan "minprice"
+		Secret   string `json:"-"`
+		Note     string // tanpa tag
+	}
+	want := []string{"name", "limit", "min_price", "", ""}
+	typ := reflect.TypeOf(sample{})
+	for i, w := range want {
+		f := typ.Field(i)
+		if got := fieldName(f); got != w {
+			t.Errorf("%s: got %q, want %q", f.Name, got, w)
+		}
+	}
+```
+
+- `sample` hanya ada di test ini. Field `MinPrice` mewakili field dua kata yang mungkin ditambah nanti.
+- `reflect.TypeOf(sample{}).Field(i)` mengambil field ke-`i`, persis seperti yang diberikan validator ke `fieldName`.
+- File ini memakai `package validation` (bukan `validation_test`), supaya bisa memanggil `fieldName` yang huruf depannya kecil.
+
+## Langkah 33: jalankan dan coba
+
+```bash
+go test -v ./...
+```
+
+```text
+--- PASS: TestValidationLanguage (0.00s)
+    --- PASS: TestValidationLanguage/en (0.00s)
+    --- PASS: TestValidationLanguage/id (0.00s)
+    --- PASS: TestValidationLanguage/id-ID,id;q=0.9,en;q=0.8 (0.00s)
+    --- PASS: TestValidationLanguage/ja (0.00s)
+ok  	toko/internal/server	0.030s
+--- PASS: TestFieldName (0.00s)
+PASS
+ok  	toko/internal/validation	0.004s
+```
+
+(Test lain dan baris `PASS` lainnya dihapus supaya muat. Semuanya lulus.) Dengan server yang berjalan, semuanya 400:
+
+| Request | `Accept-Language` | `fields` |
+| --- | --- | --- |
+| `POST /auth/register` `{"email":"budi","password":"123"}` | `en` | `{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"}` |
+| `POST /auth/register` `{"email":"budi","password":"123"}` | `id` | `{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"}` |
+| `POST /products` `{"name":"","price":-5}` | `id` | `{"name":"name wajib diisi","price":"price harus lebih besar dari 0"}` |
+| `GET /products?limit=0` | `id` | `{"limit":"limit harus 1 atau lebih besar"}` |
+
+Sekarang key dan nama di dalam kalimat selalu sama: `password` dan `panjang minimal password ...`.
+
+## Langkah 33: perjalanan satu pesan error
+
+Field `password` dari body `{"email":"budi","password":"123"}`, dari langkah ke langkah:
+
+| Langkah | Isi `fields.password` | Yang berubah |
+| --- | --- | --- |
+| 30 | `min=8` | kode aturan |
+| 31 | `password must be at least 8 characters` | kalimat buatan sendiri, bahasa Inggris saja |
+| 32 | `panjang minimal Password adalah 8 karakter` (`id`) | paket terjemahan, dua bahasa, tapi nama Go |
+| 33 | `panjang minimal password adalah 8 karakter` (`id`), `password must be at least 8 characters in length` (`en`) | nama dari tag `json` |
+
+Yang belum dibahas: aturan buatan sendiri dan alias (`RegisterAlias`) butuh kalimat terjemahan sendiri lewat `RegisterTranslation`. Caranya ada di [Golang Gin Validation: Pesan Error & Terjemahan](#gin-validation--terjemahan).
+
+**Sekarang API kita bisa** menjawab error validasi dengan kalimat dalam bahasa client, memakai nama field yang sama dengan JSON.
 
 ## Penutup: struktur akhir
 
@@ -6138,6 +6999,7 @@ toko/
     ├── service/                aturan bisnis: produk + cache Redis, auth (bcrypt, JWT), upload gambar
     ├── handler/                route dan handler, cukup c.Error(err) saat gagal
     ├── middleware/             request ID, logger, error (+ test), rate limit, auth, timeout
+    ├── validation/             validator Gin: nama field dari tag, kalimat error en + id (+ test)
     ├── platform/platform.go    membuka database, Redis, limiter, logger
     ├── server/                 router Gin, http.Server, dan test router
     └── di/                     wire.go + wire_gen.go
@@ -6162,18 +7024,18 @@ package luar
 
 ## Penutup: arah dependency
 
-**Dependency** di sini artinya "package yang dipakai". Siapa meng-import siapa, dari `go list` pada kode langkah 30 (hanya package milik project). Tanda `→` artinya "meng-import":
+**Dependency** di sini artinya "package yang dipakai". Siapa meng-import siapa, dari `go list` pada kode langkah 33 (hanya package milik project). Tanda `→` artinya "meng-import":
 
 ```text
 cmd/api      → config, di
-di           → config, platform, repository, service, handler, server
+di           → config, platform, repository, service, handler, server, validation
 server       → config, handler, middleware, service
 handler      → service, model, apperror
-middleware   → service, model, apperror, config
+middleware   → service, model, apperror, config, validation
 service      → repository, model, apperror, config
 platform     → model, config
 repository   → model
-model, apperror, config → tidak ada
+model, apperror, config, validation → tidak ada
 ```
 
 Arahnya selalu **ke bawah**: `cmd/api → di → server → handler → service → repository → model`. Lapisan bawah tidak pernah meng-import lapisan atas. Karena itu setiap lapisan bisa dites atau diganti sendiri, seperti repository memori di test langkah 30.
@@ -6207,6 +7069,7 @@ Baca dari atas: `service` meng-import `repository`, lalu `repository` meng-impor
 | `model` | struct data, input, sentinel error | meng-import package project lain |
 | `apperror` | tipe `AppError` | meng-import package project lain |
 | `middleware` | kode untuk banyak route: log, error, auth, rate limit, timeout | aturan bisnis satu fitur |
+| `validation` | menyiapkan validator Gin sekali saat server mulai: nama field dari tag, kalimat error en + id | route, aturan bisnis, menulis response |
 | `platform` | membuka koneksi: database, Redis, limiter, logger | route atau aturan bisnis |
 | `server` | menyusun router dan `http.Server` | logika handler |
 | `di` | merakit semuanya (Wire) | logika apa pun selain merakit |
@@ -6218,7 +7081,7 @@ Perjalanan satu request melewati lapisan-lapisan ini dibahas di [Golang Gin: Alu
 
 Bagaimana struktur ini dipakai saat menambah fitur? Contoh: **kategori produk**, cukup dua endpoint, `GET /categories` dan `POST /categories`.
 
-Ini **latihan tambahan**, bukan bagian dari langkah 30. Kodenya ada di `examples/gin-dari-nol/extra-category`: salinan langkah 30 ditambah fitur ini. Urutannya dari bawah ke atas, sama seperti arah dependency:
+Ini **latihan tambahan**, bukan bagian dari langkah 33. Kodenya ada di `examples/gin-dari-nol/extra-category`: salinan langkah 33 ditambah fitur ini. Urutannya dari bawah ke atas, sama seperti arah dependency:
 
 | No | File | Yang dilakukan |
 | --- | --- | --- |
@@ -6418,7 +7281,7 @@ Wire menemukan sendiri urutannya. Di `wire_gen.go` yang baru ada tiga baris tamb
 	categoryRepository := repository.NewGormCategory(db)
 	categoryService := service.NewCategoryService(categoryRepository)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
-	engine := server.NewRouter(cfg, logger, limiter, authService, productHandler, authHandler, uploadHandler, categoryHandler)
+	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler, categoryHandler)
 ```
 
 ## Penutup: kategori, jalankan dan coba
@@ -6436,20 +7299,21 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/categories
 | `POST` `{"name":"Minuman"}` | 201 | `{"id":1,"name":"Minuman"}` |
 | `POST` `{"name":"  Makanan  "}` | 201 | `{"id":2,"name":"Makanan"}` |
 | `GET /categories` | 200 | `[{"id":2,"name":"Makanan"},{"id":1,"name":"Minuman"}]` |
-| `POST` `{"name":"A"}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"min=2"},"message":"input is not valid"}}` |
+| `POST` `{"name":"A"}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters in length"},"message":"input is not valid"}}` |
+| `POST` `{"name":"A"}`, `Accept-Language: id` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"panjang minimal name adalah 2 karakter"},"message":"input is not valid"}}` |
 | `POST` `{"name":"Minuman"}` lagi | 409 | `{"error":{"code":"category_exists","message":"category already exists"}}` |
 
-Yang membuktikan strukturnya bekerja: tanpa mengubah satu baris pun di middleware, fitur baru langsung mendapat login (401), validasi (400), bentuk error yang sama (409), log dengan `request_id`, rate limit, dan timeout.
+Yang membuktikan strukturnya bekerja: tanpa mengubah satu baris pun di middleware, fitur baru langsung mendapat login (401), validasi dengan pesan dua bahasa (400), bentuk error yang sama (409), log dengan `request_id`, rate limit, dan timeout.
 
 Perhatikan juga: daftar diurutkan menurut nama, dan spasi di `"  Makanan  "` dibuang oleh service.
 
-## Penutup: dari langkah 1 ke langkah 30
+## Penutup: dari langkah 1 ke langkah 33
 
-| Hal | Langkah 1 | Langkah 30 |
+| Hal | Langkah 1 | Langkah 33 |
 | --- | --- | --- |
 | Routing dan JSON | `net/http`, encode sendiri | Gin, `c.JSON` |
 | Data | tidak ada | PostgreSQL lewat GORM, aman dari race |
-| Input salah | tidak dicek | validasi `binding` + error per field |
+| Input salah | tidak dicek | validasi `binding` + pesan per field dalam bahasa Inggris atau Indonesia |
 | Struktur | satu file | handler / service / repository |
 | Pengaturan | ditulis di kode | `config.yaml` + env |
 | Kecepatan baca | | cache Redis, tetap jalan kalau Redis mati |

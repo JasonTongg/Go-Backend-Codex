@@ -14,11 +14,16 @@ import (
 	"toko/internal/apperror"
 	"toko/internal/middleware"
 	"toko/internal/model"
+	"toko/internal/validation"
 )
 
 // Setiap error yang dicatat handler dengan c.Error harus menjadi status dan JSON yang benar.
 func TestErrorHandler(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	uni, err := validation.Setup() // sama seperti aplikasi: kalimat en + id
+	if err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name   string
 		err    error
@@ -41,7 +46,7 @@ func TestErrorHandler(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := gin.New()
-			r.Use(middleware.ErrorHandler(slog.New(slog.NewTextHandler(io.Discard, nil))))
+			r.Use(middleware.ErrorHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), uni))
 			r.GET("/", func(c *gin.Context) {
 				c.Error(tt.err) // persis seperti handler kita
 			})

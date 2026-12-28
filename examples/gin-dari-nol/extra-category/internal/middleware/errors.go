@@ -5,18 +5,19 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	ut "github.com/go-playground/universal-translator"
 	"github.com/go-playground/validator/v10"
 
 	"toko/internal/apperror"
 	"toko/internal/model"
+	"toko/internal/validation"
 )
 
 // ErrorHandler: satu tempat yang mengubah error menjadi response.
 // Handler cukup memanggil c.Error(err) lalu return.
-func ErrorHandler(log *slog.Logger) gin.HandlerFunc {
+func ErrorHandler(log *slog.Logger, uni *ut.UniversalTranslator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next() // 1. jalankan handler dulu
 
@@ -33,8 +34,9 @@ func ErrorHandler(log *slog.Logger) gin.HandlerFunc {
 		case errors.As(last.Err, &appErr):
 			writeError(c, appErr.Status, appErr.Code, appErr.Message)
 		case errors.As(last.Err, &ve):
+			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // bahasa client
 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
-				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve),
+				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
 			}})
 		case last.IsType(gin.ErrorTypeBind): // JSON rusak, tipe salah, dll.
 			writeError(c, http.StatusBadRequest, "bad_request", "invalid request")
@@ -55,15 +57,11 @@ func writeError(c *gin.Context, status int, code, message string) {
 	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
 }
 
-// fieldErrors: {"name": "required", "price": "gt=0"}
-func fieldErrors(ve validator.ValidationErrors) gin.H {
+// fieldErrors: {"name": "name is a required field", "price": "price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
 	fields := gin.H{}
 	for _, fe := range ve {
-		rule := fe.Tag() // contoh: "required", atau "min" + "=2"
-		if fe.Param() != "" {
-			rule += "=" + fe.Param()
-		}
-		fields[strings.ToLower(fe.Field())] = rule
+		fields[fe.Field()] = fe.Translate(trans) // Field() sudah nama dari tag json/form
 	}
 	return fields
 }

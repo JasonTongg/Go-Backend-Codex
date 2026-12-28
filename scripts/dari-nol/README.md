@@ -13,9 +13,13 @@ After changing a step's code:
    default ports. Steps 22-26 add image uploads (22 one file, 23 many files, 24 simple checks, 25 the complete
    version with `UploadService`, 26 `r.Static`); they write to `uploads/` in the folder you run from, so run them
    from a copy, not inside `examples/`. Step 27 wires by hand (`internal/di/di.go`); after editing
-   `internal/di/wire.go` (steps 28-30), run `wire ./internal/di`.
-   Step 30 has tests: `go test ./...` needs no database and no Redis.
-   `extra-category/` is step 30 plus a category feature (an exercise shown in the wrap-up slides, not a step);
+   `internal/di/wire.go` (steps 28-33), run `wire ./internal/di`.
+   Steps 30-33 have tests: `go test ./...` needs no database and no Redis.
+   Steps 31-33 turn validation errors into sentences: 31 its own `message` switch (English only), 32 the
+   validator's translations for `en` and `id` picked from `Accept-Language` (new package `internal/validation`,
+   universal-translator v0.18.1, locales v0.14.1), 33 field names from the `json`/`form` tag
+   (`RegisterTagNameFunc`).
+   `extra-category/` is step 33 plus a category feature (an exercise shown in the wrap-up slides, not a step);
    after editing its `internal/di/wire.go`, run `wire ./internal/di` there too.
 2. Update the responses written in the slide templates with the real output.
 3. `python3 scripts/dari-nol/build.py && node scripts/bundle.mjs && npm test`

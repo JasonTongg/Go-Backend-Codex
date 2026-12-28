@@ -14,6 +14,7 @@ import (
 	"toko/internal/repository"
 	"toko/internal/server"
 	"toko/internal/service"
+	"toko/internal/validation"
 )
 
 // Injectors from wire.go:
@@ -23,6 +24,10 @@ import (
 func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
 	serverConfig := cfg.Server
 	logger := platform.NewLogger()
+	universalTranslator, err := validation.Setup()
+	if err != nil {
+		return nil, nil, err
+	}
 	redisConfig := cfg.Redis
 	client, cleanup, err := platform.NewRedis(redisConfig)
 	if err != nil {
@@ -49,7 +54,7 @@ func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
 	categoryRepository := repository.NewGormCategory(db)
 	categoryService := service.NewCategoryService(categoryRepository)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
-	engine := server.NewRouter(cfg, logger, limiter, authService, productHandler, authHandler, uploadHandler, categoryHandler)
+	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler, categoryHandler)
 	httpServer := server.NewHTTPServer(serverConfig, engine)
 	return httpServer, func() {
 		cleanup2()
