@@ -15,25 +15,41 @@ Semua kode di koleksi ini sudah dibangun dan dijalankan dengan Go 1.26, `gofmt` 
 
 Satu request melewati lapisan yang sama setiap kali:
 
-```text
-client
-  |
-  v
-Gin router --> middleware: Recovery -> ErrorHandler -> RateLimit -> Auth (hanya route tulis)
-  |
-  v
-handler        baca + validasi input (binding), panggil service, tulis response
-  |
-  v
-service        aturan bisnis: bcrypt, JWT, cache-aside
-  |
-  +--> Redis        cache produk, hitungan rate limit
-  |
-  v
-repository     query GORM
-  |
-  v
-PostgreSQL
+```anim
+{
+  "title": "Satu request melewati lapisan yang sama setiap kali",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "mw", "label": "router Gin", "sub": "middleware"},
+    {"id": "h", "label": "handler"},
+    {"id": "svc", "label": "service"},
+    {"id": "repo", "label": "repository"},
+    {"id": "pg", "label": "PostgreSQL"},
+    {"id": "redis", "label": "Redis"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mw", "label": "request"},
+    {"from": "mw", "to": "h"},
+    {"from": "h", "to": "svc"},
+    {"from": "svc", "to": "repo"},
+    {"from": "repo", "to": "pg", "label": "query GORM"},
+    {"from": "svc", "to": "redis", "label": "cache produk", "dashed": true},
+    {"from": "h", "to": "client", "label": "JSON", "dashed": true},
+    {"from": "h", "to": "mw", "label": "`c.Error`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "request"}, "text": "Client mengirim request ke router Gin."},
+    {"nodes": ["mw"], "text": "Middleware berjalan berurutan: Recovery, ErrorHandler, RateLimit, lalu Auth (hanya route tulis)."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Handler membaca dan memvalidasi input dengan binding."},
+    {"nodes": ["svc"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "panggil"}, "text": "Handler memanggil service, tempat aturan bisnis: bcrypt, JWT, dan cache-aside."},
+    {"nodes": ["redis"], "edges": ["svc>redis"], "token": {"edge": "svc>redis", "label": "cek"}, "text": "Untuk produk, service memakai Redis sebagai cache."},
+    {"nodes": ["repo"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "panggil"}, "text": "Untuk data dari database, service memanggil repository."},
+    {"nodes": ["pg"], "edges": ["repo>pg"], "token": {"edge": "repo>pg", "label": "query"}, "text": "Repository menjalankan query GORM ke PostgreSQL."},
+    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "JSON"}, "text": "Handler menulis response ke client."},
+    {"nodes": ["h", "mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "err"}, "text": "Kalau ada error, handler hanya memanggil `c.Error(err)`, dan middleware `ErrorHandler` mengubahnya menjadi status code dan JSON."}
+  ]
+}
 ```
 
 Error tidak ditulis di handler. Handler hanya memanggil `c.Error(err)`, dan satu middleware `ErrorHandler` mengubahnya menjadi status code dan JSON.

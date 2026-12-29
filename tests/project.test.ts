@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { ManifestCol } from '../lib/docs.ts';
+import { plain, type ManifestCol } from '../lib/docs.ts';
+import { animSources, type Anim } from '../lib/anim.ts';
 import hljs from 'highlight.js/lib/common';
 import { folders, markSymbols, splitFile, tree, type Symbols } from '../lib/project.ts';
 
@@ -30,6 +31,43 @@ test('project: every file page has a path title, code, and an explanation in bot
       }
     }
   }
+});
+
+/* An animated diagram (```anim, lib/anim.ts) belongs to the explanation: before or after the code, it is
+   never taken as the file's code */
+test('project: splitFile skips ```anim blocks, before or after the code', () => {
+  const anim = '```anim\n{"title": "t"}\n```';
+  const code = '```go\npackage main\n```';
+  for (const md of [`Note.\n\n${anim}\n\n${code}\n\nMore.`, `Note.\n\n${code}\n\n${anim}\n\nMore.`]) {
+    const f = splitFile(md);
+    assert.equal(f.lang, 'go');
+    assert.equal(f.code, 'package main\n');
+    assert.ok(f.note.includes(anim), 'the diagram stays in the explanation');
+    assert.ok(f.note.startsWith('Note.') && f.note.endsWith('More.'));
+  }
+  assert.deepEqual(splitFile(`Only a diagram.\n\n${anim}`), { lang: '', code: '', note: `Only a diagram.\n\n${anim}` });
+});
+
+test('project: a page with a diagram keeps its code, and search sees the captions, not the JSON', () => {
+  let n = 0;
+  for (const c of projects)
+    for (const p of c.pages)
+      for (const f of [p.file, p.file_en!]) {
+        const md = read(f);
+        if (!animSources(md).length) continue;
+        n++;
+        if (!/\.md$/i.test(p.title)) {
+          const { lang, code, note } = splitFile(md);
+          assert.notEqual(lang, 'anim', `${f}: the diagram was taken as the code`);
+          assert.ok(!code.includes('"steps"'), `${f}: diagram JSON in the code`);
+          assert.equal(animSources(note).length, animSources(md).length, `${f}: a diagram left the explanation`);
+        }
+        const text = plain(md);
+        assert.ok(!/"steps"|"nodes"|"layout"/.test(text), `${f}: diagram JSON in the search text`);
+        const first = JSON.parse(animSources(md)[0]) as Anim;
+        assert.ok(text.includes(plain(first.steps[0].text)), `${f}: the first caption is not in the search text`);
+      }
+  assert.ok(n >= 8, `only ${n} project pages with a diagram`);
 });
 
 test('project: the explorer tree lists folders first, then files, each by name', () => {

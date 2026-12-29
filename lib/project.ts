@@ -28,9 +28,10 @@ export function tree<P extends { title: string }>(pages: P[]): Node<P>[] {
 
 export const folders = <P extends { title: string }>(ns: Node<P>[]): string[] => ns.flatMap((n) => (n.pg ? [] : [n.path, ...folders(n.kids)]));
 
-/* the file's code: the first fenced block; the rest of the markdown is its explanation */
+/* the file's code: the first fenced block that is not an animated diagram (```anim, which belongs to the
+   explanation, before or after the code); the rest of the markdown is its explanation */
 export function splitFile(md: string) {
-  const m = md.match(/^```(\w*)\n([\s\S]*?)^```[ \t]*$/m);
+  const m = [...md.matchAll(/^```(\w*)\n([\s\S]*?)^```[ \t]*$/gm)].find((f) => f[1] !== 'anim');
   if (!m) return { lang: '', code: '', note: md };
   return { lang: m[1], code: m[2], note: (md.slice(0, m.index) + md.slice(m.index! + m[0].length)).trim() };
 }

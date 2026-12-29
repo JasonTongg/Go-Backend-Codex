@@ -11,6 +11,40 @@
 - Cache produk memakai key `shop:product:<id>`. Cache daftar memakai key yang memuat **nomor versi**, sehingga satu `INCR` sudah membuat semua halaman lama tidak terpakai, tanpa perlu mencari dan menghapus key satu per satu ([Key & TTL](#caching--key-ttl)).
 - Error Redis dianggap MISS. Cache yang mati membuat API lebih lambat, tetapi tidak membuatnya gagal.
 
+```anim
+{
+  "title": "Cache-aside di ProductService: MISS, HIT, lalu tulis",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "svc", "label": "service"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "database", "sub": "lewat `s.repo`"}
+  ],
+  "edges": [
+    {"from": "svc", "to": "redis", "label": "`GET key`"},
+    {"id": "miss", "from": "redis", "to": "svc", "label": "MISS", "dashed": true},
+    {"from": "svc", "to": "db", "label": "`s.repo.Get`"},
+    {"from": "db", "to": "svc", "label": "produk", "dashed": true},
+    {"id": "set", "from": "svc", "to": "redis", "label": "`SET` + TTL"},
+    {"id": "get2", "from": "svc", "to": "redis", "label": "`GET key`"},
+    {"id": "hit", "from": "redis", "to": "svc", "label": "HIT: produk", "dashed": true},
+    {"id": "upd", "from": "svc", "to": "db", "label": "`s.repo.Update`"},
+    {"id": "del", "from": "svc", "to": "redis", "label": "`DEL` + `INCR`"}
+  ],
+  "steps": [
+    {"nodes": ["svc"], "edges": ["svc>redis"], "token": {"edge": "svc>redis", "label": "GET"}, "text": "`Get` mengecek Redis dulu dengan key `shop:product:<id>`."},
+    {"nodes": ["svc"], "edges": ["miss"], "token": {"edge": "miss", "label": "MISS"}, "text": "Key belum ada, jadi MISS. Error Redis juga dianggap MISS."},
+    {"nodes": ["db"], "edges": ["svc>db"], "token": {"edge": "svc>db", "label": "id"}, "text": "Service membaca produk dari database lewat `s.repo.Get`."},
+    {"nodes": ["svc"], "edges": ["db>svc"], "token": {"edge": "db>svc", "label": "produk"}, "text": "Database mengembalikan produknya."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "SET"}, "text": "Service menyimpan produk ke Redis dengan TTL, lalu mengembalikannya dengan `hit = false`."},
+    {"nodes": ["svc"], "edges": ["get2"], "token": {"edge": "get2", "label": "GET"}, "text": "Request berikutnya untuk produk yang sama mengecek Redis lagi."},
+    {"nodes": ["svc"], "edges": ["hit"], "token": {"edge": "hit", "label": "HIT"}, "text": "Kali ini key ada (HIT), jadi produk langsung dikembalikan dengan `hit = true`, tanpa database."},
+    {"nodes": ["db"], "edges": ["upd"], "token": {"edge": "upd", "label": "UPDATE"}, "text": "Saat `Update` (juga `Create` dan `Delete`), service mengubah database dulu."},
+    {"nodes": ["redis"], "edges": ["del"], "token": {"edge": "del", "label": "DEL"}, "text": "Setelah berhasil, `invalidate` menghapus cache produk itu dan menaikkan versi daftar dengan `INCR`."}
+  ]
+}
+```
+
 ```go
 package service
 

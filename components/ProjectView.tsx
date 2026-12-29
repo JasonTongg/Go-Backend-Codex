@@ -5,11 +5,12 @@
    (README.md, docs/*.md) are shown rendered. Opening a file is a normal link (#collection--page), so it
    works with back/forward, search and split view. Up to 1180px wide (where the site sidebar takes
    room) and in split view, the file list folds into a button. */
-import { useContext, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { BookOpen, Check, ChevronDown, ChevronRight, Copy, FileCode, FileText, Folder, FolderOpen, Settings, X } from 'lucide-react';
 import { T, type Lang } from '@/lib/i18n';
 import { href, loadJson, pageText, type Col, type Fw, type Page } from '@/lib/docs';
-import { highlightCode, renderDoc } from '@/lib/markdown';
+import { highlightCode, renderDoc, renderInline } from '@/lib/markdown';
+import { mountAnim } from '@/lib/anim';
 import { folders, markSymbols, splitFile, tree, type Node as TreeNode, type Symbols } from '@/lib/project';
 import { useSymTip } from './SymTip';
 import { PaneCtx } from './Views';
@@ -97,6 +98,18 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
       code,
     };
   }, [md, isMd, t.copy, refs]);
+
+  /* animated diagrams (```anim) in the rendered markdown (README, explanation): a step-by-step player for
+     each, as in a chapter (components/Views.tsx). The explanation is only in the page while it is open. */
+  const mdBox = useRef<HTMLDivElement>(null);
+  const noteBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const boxes = [mdBox.current, noteBox.current].filter((b): b is HTMLDivElement => !!b);
+    if (!file || !boxes.length) return;
+    const text = { prev: t.aPrev, next: t.aNext, play: t.aPlay, pause: t.aPause, restart: t.aRestart, all: t.aAll, step: t.aStep };
+    const stops = boxes.flatMap((b) => [...b.querySelectorAll<HTMLElement>('.anim')].map((a) => mountAnim(a, text, renderInline)));
+    return () => stops.forEach((s) => s());
+  }, [file, notes, t]);
 
   const toggle = (path: string) =>
     setOpen((s) => {
@@ -266,7 +279,7 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
             <p className="m-0 p-5 text-[14px] text-mute">{failed ? t.pageErr : t.loadingPage}</p>
           ) : file.preview ? (
             <div key={cur.id} className="min-h-0 flex-1 overflow-auto px-[clamp(16px,3vw,32px)] py-5">
-              <div className="md mx-auto max-w-[820px]" onClick={onMdClick} dangerouslySetInnerHTML={{ __html: file.preview }} />
+              <div ref={mdBox} className="md mx-auto max-w-[820px]" onClick={onMdClick} dangerouslySetInnerHTML={{ __html: file.preview }} />
             </div>
           ) : (
             <>
@@ -306,7 +319,7 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
                     </button>
                   </div>
                   <div key={cur.id} className="min-h-0 flex-1 overflow-auto px-4 pb-4">
-                    <div className="md text-[15px]" onClick={onMdClick} dangerouslySetInnerHTML={{ __html: file.note }} />
+                    <div ref={noteBox} className="md text-[15px]" onClick={onMdClick} dangerouslySetInnerHTML={{ __html: file.note }} />
                   </div>
                 </div>
               )}

@@ -15,25 +15,41 @@ All code in this collection was built and run with Go 1.26, `gofmt` and `go vet`
 
 Every request goes through the same layers:
 
-```text
-client
-  |
-  v
-Gin router --> middleware: Recovery -> ErrorHandler -> RateLimit -> Auth (write routes only)
-  |
-  v
-handler        read + validate input (binding), call the service, write the response
-  |
-  v
-service        business rules: bcrypt, JWT, cache-aside
-  |
-  +--> Redis        product cache, rate limit counters
-  |
-  v
-repository     GORM queries
-  |
-  v
-PostgreSQL
+```anim
+{
+  "title": "Every request goes through the same layers",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "mw", "label": "Gin router", "sub": "middleware"},
+    {"id": "h", "label": "handler"},
+    {"id": "svc", "label": "service"},
+    {"id": "repo", "label": "repository"},
+    {"id": "pg", "label": "PostgreSQL"},
+    {"id": "redis", "label": "Redis"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mw", "label": "request"},
+    {"from": "mw", "to": "h"},
+    {"from": "h", "to": "svc"},
+    {"from": "svc", "to": "repo"},
+    {"from": "repo", "to": "pg", "label": "GORM query"},
+    {"from": "svc", "to": "redis", "label": "product cache", "dashed": true},
+    {"from": "h", "to": "client", "label": "JSON", "dashed": true},
+    {"from": "h", "to": "mw", "label": "`c.Error`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "request"}, "text": "The client sends a request to the Gin router."},
+    {"nodes": ["mw"], "text": "The middleware runs in order: Recovery, ErrorHandler, RateLimit, then Auth (write routes only)."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "The handler reads and validates the input with binding."},
+    {"nodes": ["svc"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "call"}, "text": "The handler calls the service, where the business rules live: bcrypt, JWT, and cache-aside."},
+    {"nodes": ["redis"], "edges": ["svc>redis"], "token": {"edge": "svc>redis", "label": "check"}, "text": "For products, the service uses Redis as a cache."},
+    {"nodes": ["repo"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "call"}, "text": "For data from the database, the service calls the repository."},
+    {"nodes": ["pg"], "edges": ["repo>pg"], "token": {"edge": "repo>pg", "label": "query"}, "text": "The repository runs a GORM query against PostgreSQL."},
+    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "JSON"}, "text": "The handler writes the response to the client."},
+    {"nodes": ["h", "mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "err"}, "text": "On an error, the handler only calls `c.Error(err)`, and the `ErrorHandler` middleware turns it into a status code and JSON."}
+  ]
+}
 ```
 
 Errors are not written in handlers. A handler only calls `c.Error(err)`, and one `ErrorHandler` middleware turns it into a status code and JSON.

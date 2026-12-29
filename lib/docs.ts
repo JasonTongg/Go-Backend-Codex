@@ -43,6 +43,8 @@ export type ManifestCol = {
      place with the other framework, opened instead when the reader switches */
   fw?: Fw;
   alt?: string;
+  /* learning stage for the sidebar and home groups (s1, s2, …; labels in LANGS); falls back to lang */
+  group?: string;
   pages: ManifestPage[];
 };
 
@@ -172,6 +174,13 @@ const LANGS: Record<string, string | { id: string; en: string }> = {
   konsep: { id: 'Konsep Backend', en: 'Backend Concepts' },
   concept: { id: 'Konsep Backend', en: 'Backend Concepts' },
   project: { id: 'Contoh Project', en: 'Example Projects' },
+  /* learning stages, in the order they should be studied */
+  s1: { id: '1 · Dasar Go', en: '1 · Go Basics' },
+  s2: { id: '2 · Membangun API', en: '2 · Building an API' },
+  s3: { id: '3 · Database', en: '3 · Databases' },
+  s4: { id: '4 · Config & Redis', en: '4 · Config & Redis' },
+  s5: { id: '5 · Konsep Backend', en: '5 · Backend Concepts' },
+  s6: { id: '6 · Merakit Aplikasi', en: '6 · Putting It Together' },
 };
 function langName(l: string, lang: Lang) {
   const v = LANGS[l];
@@ -179,11 +188,11 @@ function langName(l: string, lang: Lang) {
   return v || (l ? l.charAt(0).toUpperCase() + l.slice(1) : '') || T[lang].general;
 }
 
-/* Sidebar and home groups: Go, Konsep Backend, Database, Contoh Project */
+/* Sidebar and home groups: the learning stages (group), or the kind (lang) for a collection without one */
 export function groups(cols: Col[], lang: Lang) {
   const m = new Map<string, Col[]>();
   cols.forEach((c) => {
-    const k = (c.lang || 'general').toLowerCase();
+    const k = (c.group || c.lang || 'general').toLowerCase();
     if (!m.has(k)) m.set(k, []);
     m.get(k)!.push(c);
   });

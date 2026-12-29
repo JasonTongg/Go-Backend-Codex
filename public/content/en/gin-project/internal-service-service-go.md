@@ -11,6 +11,40 @@
 - The product cache uses the key `shop:product:<id>`. The list cache uses a key that contains a **version number**, so one `INCR` makes every old page unused, with no need to find and delete keys one by one ([Key & TTL](#caching--key-ttl)).
 - A Redis error counts as a MISS. A dead cache makes the API slower, but it does not make it fail.
 
+```anim
+{
+  "title": "Cache-aside in ProductService: MISS, HIT, then a write",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "svc", "label": "service"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "database", "sub": "through `s.repo`"}
+  ],
+  "edges": [
+    {"from": "svc", "to": "redis", "label": "`GET key`"},
+    {"id": "miss", "from": "redis", "to": "svc", "label": "MISS", "dashed": true},
+    {"from": "svc", "to": "db", "label": "`s.repo.Get`"},
+    {"from": "db", "to": "svc", "label": "product", "dashed": true},
+    {"id": "set", "from": "svc", "to": "redis", "label": "`SET` + TTL"},
+    {"id": "get2", "from": "svc", "to": "redis", "label": "`GET key`"},
+    {"id": "hit", "from": "redis", "to": "svc", "label": "HIT: product", "dashed": true},
+    {"id": "upd", "from": "svc", "to": "db", "label": "`s.repo.Update`"},
+    {"id": "del", "from": "svc", "to": "redis", "label": "`DEL` + `INCR`"}
+  ],
+  "steps": [
+    {"nodes": ["svc"], "edges": ["svc>redis"], "token": {"edge": "svc>redis", "label": "GET"}, "text": "`Get` checks Redis first, with the key `shop:product:<id>`."},
+    {"nodes": ["svc"], "edges": ["miss"], "token": {"edge": "miss", "label": "MISS"}, "text": "The key is not there yet, so it is a MISS. A Redis error also counts as a MISS."},
+    {"nodes": ["db"], "edges": ["svc>db"], "token": {"edge": "svc>db", "label": "id"}, "text": "The service reads the product from the database through `s.repo.Get`."},
+    {"nodes": ["svc"], "edges": ["db>svc"], "token": {"edge": "db>svc", "label": "product"}, "text": "The database returns the product."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "SET"}, "text": "The service stores the product in Redis with a TTL, then returns it with `hit = false`."},
+    {"nodes": ["svc"], "edges": ["get2"], "token": {"edge": "get2", "label": "GET"}, "text": "The next request for the same product checks Redis again."},
+    {"nodes": ["svc"], "edges": ["hit"], "token": {"edge": "hit", "label": "HIT"}, "text": "This time the key is there (HIT), so the product is returned at once with `hit = true`, without the database."},
+    {"nodes": ["db"], "edges": ["upd"], "token": {"edge": "upd", "label": "UPDATE"}, "text": "On `Update` (and on `Create` and `Delete`), the service changes the database first."},
+    {"nodes": ["redis"], "edges": ["del"], "token": {"edge": "del", "label": "DEL"}, "text": "After that succeeds, `invalidate` deletes that product's cache and bumps the list version with `INCR`."}
+  ]
+}
+```
+
 ```go
 package service
 
