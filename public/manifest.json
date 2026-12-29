@@ -1651,27 +1651,27 @@
     },
     {
       "id": "dari-nol",
-      "title": "Dari Nol sampai API Proper",
+      "title": "Membangun API Toko Online",
       "lang": "project",
       "group": "s7",
       "color": "#6d28d9",
       "colorInk": "#6d28d9",
       "colorDk": "#c4b5fd",
       "fw": "gin",
-      "summary": "Slide 33 langkah yang membangun satu API toko dengan Gin, dari versi paling sederhana sampai API proper. Setiap langkah menambah satu hal: CRUD di memori, validasi, struktur handler, service, dan repository, PostgreSQL + GORM, Viper, Redis untuk cache dan rate limit, middleware, error handling terpusat, CORS, JWT, timeout, upload file, Wire, graceful shutdown, testing, serta pesan error validasi dalam bahasa Inggris dan Indonesia. Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
-      "short": "Slide 33 langkah: membangun API toko dengan Gin dari nol sampai memakai PostgreSQL, Redis, Viper, JWT, dan Wire.",
+      "summary": "Slide 33 langkah yang membangun API toko online dengan Gin (produk, akun user dengan register dan login, upload gambar produk), dari nol sampai API proper. Setiap langkah menambah satu hal: CRUD di memori, validasi, struktur handler, service, dan repository, PostgreSQL + GORM, Viper, Redis untuk cache dan rate limit, middleware, error handling terpusat, CORS, JWT, timeout, upload file, Wire, graceful shutdown, testing, serta pesan error validasi dalam bahasa Inggris dan Indonesia. Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
+      "short": "Dari nol sampai API proper: membangun API toko online dengan Gin dalam 33 langkah kecil, sampai memakai PostgreSQL, Redis, Viper, JWT, dan Wire.",
       "en": {
-        "title": "From Zero to a Proper API",
-        "short": "33-step slides: building a shop API with Gin from zero up to PostgreSQL, Redis, Viper, JWT, and Wire.",
-        "summary": "33-step slides that build one shop API with Gin, from the simplest version to a proper API. Each step adds one thing: in-memory CRUD, validation, a handler, service, and repository structure, PostgreSQL + GORM, Viper, Redis for caching and rate limiting, middleware, central error handling, CORS, JWT, timeouts, file uploads, Wire, graceful shutdown, testing, and validation error messages in English and Indonesian. All code was run and every result is real.",
+        "title": "Building an Online Shop API",
+        "short": "From zero to a proper API: building an online shop API with Gin in 33 small steps, up to PostgreSQL, Redis, Viper, JWT, and Wire.",
+        "summary": "33-step slides that build an online shop API with Gin (products, user accounts with register and login, product image uploads), from zero to a proper API. Each step adds one thing: in-memory CRUD, validation, a handler, service, and repository structure, PostgreSQL + GORM, Viper, Redis for caching and rate limiting, middleware, central error handling, CORS, JWT, timeouts, file uploads, Wire, graceful shutdown, testing, and validation error messages in English and Indonesian. All code was run and every result is real.",
         "titles": {
-          "slides": "From Zero to a Proper API"
+          "slides": "Building an Online Shop API"
         }
       },
       "pages": [
         {
           "id": "slides",
-          "title": "Dari Nol sampai API Proper",
+          "title": "Membangun API Toko Online",
           "file": "content/dari-nol/01-slides.md",
           "file_en": "content/en/dari-nol/01-slides.md",
           "slides": true

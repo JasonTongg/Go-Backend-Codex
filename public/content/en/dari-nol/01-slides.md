@@ -1,4 +1,4 @@
-In these slides we build **one shop API** from zero. This API stores product data, for example Kopi (coffee) priced at 20000. We start with a very simple version, then improve it bit by bit. By the end, the API is ready for real use.
+In these slides we build an **Online Shop API** from zero to a proper API. It has product data (for example Kopi (coffee) priced at 20000), user accounts with register and login, and product image uploads. We start with a very simple version, then improve it bit by bit. By the end, the API is ready for real use.
 
 Every step adds only **one new thing**. So you always know why a line of code is there.
 

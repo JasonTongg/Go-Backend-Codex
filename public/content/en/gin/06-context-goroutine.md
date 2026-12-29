@@ -197,7 +197,7 @@ If only some routes need a different time limit (for example uploads need longer
 
 ### Handling the timeout error in a layered project
 
-The example above answers `504` directly in the handler. In a project with handler, service, and repository layers (like step 21 in the "From Zero to a Proper API" slides), the error **travels up** to the one place that answers:
+The example above answers `504` directly in the handler. In a project with handler, service, and repository layers (like step 21 in the [Building an Online Shop API](#dari-nol--slides) slides), the error **travels up** to the one place that answers:
 
 ```anim
 {

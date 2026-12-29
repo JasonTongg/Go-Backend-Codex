@@ -197,7 +197,7 @@ Kalau hanya sebagian route yang butuh batas waktu berbeda (misalnya upload lebih
 
 ### Menangani error timeout di project berlapis
 
-Contoh di atas menjawab `504` langsung di handler. Di project yang memakai lapisan handler, service, dan repository (seperti langkah 21 di slide "Dari Nol sampai API Proper"), error **naik ke atas** sampai ke satu tempat yang menjawab:
+Contoh di atas menjawab `504` langsung di handler. Di project yang memakai lapisan handler, service, dan repository (seperti langkah 21 di slide [Membangun API Toko Online](#dari-nol--slides)), error **naik ke atas** sampai ke satu tempat yang menjawab:
 
 ```anim
 {
