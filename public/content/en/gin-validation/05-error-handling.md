@@ -366,6 +366,33 @@ How it works:
 - `*json.InvalidUnmarshalError` appears when we forget the `&` (`c.ShouldBindJSON(req)`). That is a bug in our code, not the client's fault, so it gets `500`. `c.Error(err)` stores the error in the context, and the Logger middleware from `gin.Default()` prints it: `Error #01: json: Unmarshal(non-pointer main.RegisterRequest)`.
 - `typeErr.Field` holds the JSON path without index numbers. For `{"items":[{"product_id":"p1","qty":"2"}]}` it is `items.qty`.
 
+```anim
+{
+  "title": "The order of checks in BindError",
+  "layout": "flow",
+  "nodes": [
+    {"id": "h", "label": "handler", "sub": "`ShouldBindJSON` fails"},
+    {"id": "fe", "label": "`FieldErrors`", "sub": "validation failure?"},
+    {"id": "ie", "label": "`inputError`", "sub": "status from the error type"},
+    {"id": "c", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "fe", "label": "`err`"},
+    {"from": "fe", "to": "ie", "label": "`nil`"},
+    {"from": "ie", "to": "c"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "edges": ["h>fe"], "token": {"edge": "h>fe", "label": "err"}, "text": "`ShouldBindJSON` fails, so the handler calls `BindError(c, err)` and then returns."},
+    {"nodes": ["fe"], "text": "`BindError` tries `FieldErrors` first; if the result is not `nil`, it is a validation failure → `422` with the error map."},
+    {"nodes": ["ie"], "edges": ["fe>ie"], "token": {"edge": "fe>ie", "label": "err"}, "text": "Otherwise, `inputError` picks the status and message from the error type, with `errors.As` and `errors.Is`."},
+    {"nodes": ["ie"], "text": "`*http.MaxBytesError` is checked first (`413`), because a body that is too big also stops the decoder halfway."},
+    {"nodes": ["ie"], "text": "An empty body, cut-off or broken JSON, a wrong type, an unknown field, a wrong time format, or a query that is not a number gets `400`."},
+    {"nodes": ["ie"], "text": "`*json.InvalidUnmarshalError` (a forgotten `&`) is a bug in our code: `c.Error(err)` records it, and the reply is `500`."},
+    {"nodes": ["c"], "edges": ["ie>c"], "token": {"edge": "ie>c", "label": "400/413/500"}, "text": "The client gets that status with a `{\"message\": \"...\"}` body."}
+  ]
+}
+```
+
 The handlers become short:
 
 ```go

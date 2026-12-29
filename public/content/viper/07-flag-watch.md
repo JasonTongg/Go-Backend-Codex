@@ -43,6 +43,32 @@ Alurnya:
    - `BindPFlags(pflag.CommandLine)`: semua flag sekaligus. Nama key sama dengan nama flag, jadi `port`, bukan `server.port`.
    - `BindPFlag("server.port", pflag.Lookup("port"))`: satu flag ke key pilihan kamu. Cocok untuk key bertingkat.
 
+```anim
+{
+  "title": "Flag --port dari command line sampai v.GetInt",
+  "layout": "flow",
+  "nodes": [
+    {"id": "reg", "label": "`pflag.Int`", "sub": "daftarkan"},
+    {"id": "parse", "label": "`pflag.Parse()`", "sub": "baca command line"},
+    {"id": "bind", "label": "`BindPFlag`", "sub": "`server.port`"},
+    {"id": "get", "label": "`v.GetInt`"}
+  ],
+  "edges": [
+    {"from": "reg", "to": "parse"},
+    {"from": "parse", "to": "bind"},
+    {"from": "bind", "to": "get"}
+  ],
+  "steps": [
+    {"nodes": ["reg"], "text": "`pflag.Int(\"port\", 8080, \"port HTTP\")` mendaftarkan flag: nama, nilai default, dan keterangan."},
+    {"nodes": ["parse"], "edges": ["reg>parse"], "text": "Program dijalankan dengan `--port 9000`, lalu `pflag.Parse()` membaca command line."},
+    {"nodes": ["bind"], "edges": ["parse>bind"], "token": {"edge": "parse>bind", "label": "--port"}, "text": "`BindPFlag(\"server.port\", pflag.Lookup(\"port\"))` menghubungkan flag itu ke key pilihan kamu."},
+    {"nodes": ["get"], "edges": ["bind>get"], "text": "`v.GetInt(\"server.port\")` sekarang ikut membaca flag itu."},
+    {"nodes": ["bind"], "text": "Flag hanya menang kalau user benar-benar mengisinya; kalau tidak, default flag dipakai paling terakhir."},
+    {"nodes": ["bind"], "text": "Kalau nama di `pflag.Lookup` salah ketik, hasilnya `nil`, dan `BindPFlag` mengembalikan error."}
+  ]
+}
+```
+
 Cara menjalankan:
 
 ```bash
@@ -194,6 +220,34 @@ cfg := current.Load()
 ```
 
 Bonus dari pola ini: kalau file config baru ternyata salah, `validate` menolaknya, dan aplikasi tetap memakai config lama yang masih benar.
+
+```anim
+{
+  "title": "File config diubah: config baru dicek dulu, baru ditukar",
+  "layout": "flow",
+  "nodes": [
+    {"id": "file", "label": "`config.yaml`", "sub": "diedit & disimpan"},
+    {"id": "w", "label": "`WatchConfig`", "sub": "`ReadInConfig`"},
+    {"id": "load", "label": "`load(v)`", "sub": "`Unmarshal` + `validate`"},
+    {"id": "store", "label": "`current.Store`"},
+    {"id": "h", "label": "handler", "sub": "`current.Load()`"}
+  ],
+  "edges": [
+    {"from": "file", "to": "w"},
+    {"from": "w", "to": "load"},
+    {"from": "load", "to": "store"},
+    {"from": "store", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["file"], "text": "File config diedit dan disimpan."},
+    {"nodes": ["w"], "edges": ["file>w"], "text": "Viper memantau folder-nya; saat file berubah, Viper menjalankan `ReadInConfig` lagi di goroutine lain."},
+    {"nodes": ["load"], "edges": ["w>load"], "text": "Callback `OnConfigChange` memanggil `load(v)`, yang membuat struct `Config` baru dengan `Unmarshal`."},
+    {"nodes": ["load"], "text": "`validate` mengecek config baru; kalau salah, ditolak dan aplikasi tetap memakai config lama."},
+    {"nodes": ["store"], "edges": ["load>store"], "token": {"edge": "load>store", "label": "&cfg"}, "text": "Kalau benar, `current.Store(&cfg)` menukar pointer ke struct baru dalam satu langkah (atomik)."},
+    {"nodes": ["h"], "edges": ["store>h"], "text": "Handler tidak membaca Viper sama sekali; ia membaca struct lewat `current.Load()`."}
+  ]
+}
+```
 
 **Tidak semua config bisa diganti saat aplikasi berjalan.**
 

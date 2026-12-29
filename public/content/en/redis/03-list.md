@@ -144,6 +144,32 @@ A timeout of `0` means wait forever.
 
 This pattern is called a **reliable queue**: the job is moved to a `processing` list first. If the worker dies halfway, the job is still there and is not lost.
 
+```anim
+{
+  "title": "Reliable queue: the job moves to processing first",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "w", "label": "worker"},
+    {"id": "q", "label": "`queue`"},
+    {"id": "p", "label": "`processing`"}
+  ],
+  "edges": [
+    {"from": "w", "to": "q", "label": "`LMove`"},
+    {"from": "q", "to": "p", "label": "job-1"},
+    {"from": "p", "to": "w", "label": "`\"job-1\"`", "dashed": true},
+    {"id": "work", "from": "w", "to": "w", "label": "process the job"},
+    {"id": "rem", "from": "w", "to": "p", "label": "`LRem`"}
+  ],
+  "steps": [
+    {"nodes": ["w"], "edges": ["w>q"], "token": {"edge": "w>q", "label": "LMove"}, "text": "The worker calls `LMove`; `queue` holds `[job-1 job-2]`."},
+    {"nodes": ["q", "p"], "edges": ["q>p"], "token": {"edge": "q>p", "label": "job-1"}, "text": "In one step, `job-1` is taken from `queue` and put in `processing`."},
+    {"nodes": ["w"], "edges": ["p>w"], "token": {"edge": "p>w", "label": "job-1"}, "text": "The worker gets `\"job-1\"`; now `queue = [job-2]` and `processing = [job-1]`."},
+    {"nodes": ["w", "p"], "edges": ["work"], "text": "The worker processes the job; if it dies here, the job is still in `processing` and isn't lost."},
+    {"nodes": ["p"], "edges": ["rem"], "token": {"edge": "rem", "label": "LRem"}, "text": "Done: `LRem` removes the job from `processing`."}
+  ]
+}
+```
+
 ```go
 // queue = [job-1 job-2]
 job := client.LMove(ctx, "queue", "processing", "LEFT", "RIGHT").Val() // "job-1"

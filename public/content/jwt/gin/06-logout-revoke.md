@@ -96,6 +96,37 @@ if denied > 0 {
 
 Setiap penolakan memakai `c.AbortWithStatusJSON` **lalu** `return`. Tanpa `Abort`, Gin tetap menjalankan handler berikutnya. Tanpa `return`, sisa kode middleware tetap jalan.
 
+```anim
+{
+  "title": "Logout dengan denylist: token yang masih berlaku langsung ditolak",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "server", "label": "server"},
+    {"id": "redis", "label": "Redis"}
+  ],
+  "edges": [
+    {"id": "logout", "from": "client", "to": "server", "label": "logout"},
+    {"id": "del", "from": "server", "to": "redis", "label": "`DEL refresh:<hash>`"},
+    {"id": "deny", "from": "server", "to": "redis", "label": "`SET jwt:deny:<jti>`"},
+    {"id": "req", "from": "client", "to": "server", "label": "access token yang sama"},
+    {"id": "verify", "from": "server", "to": "server", "label": "verifikasi lolos"},
+    {"id": "exists", "from": "server", "to": "redis", "label": "`EXISTS jwt:deny:<jti>`"},
+    {"id": "one", "from": "redis", "to": "server", "label": "1", "dashed": true},
+    {"id": "r401", "from": "server", "to": "client", "label": "401", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["logout"], "token": {"edge": "logout", "label": "logout"}, "text": "User menekan logout."},
+    {"nodes": ["redis"], "edges": ["del"], "token": {"edge": "del", "label": "DEL"}, "text": "1. Server menghapus refresh token, supaya tidak bisa dipakai membuat access token baru."},
+    {"nodes": ["redis"], "edges": ["deny"], "token": {"edge": "deny", "label": "jti"}, "text": "2. Server memasukkan `jti` access token ke denylist, dengan TTL sama dengan sisa umur token."},
+    {"nodes": ["server"], "edges": ["req"], "token": {"edge": "req", "label": "JWT"}, "text": "Access token yang sama dipakai lagi, padahal belum kadaluarsa."},
+    {"nodes": ["server"], "edges": ["verify"], "text": "Tanda tangan dan `exp`-nya masih benar, jadi token lolos verifikasi."},
+    {"nodes": ["server"], "edges": ["exists", "one"], "token": {"edge": "one", "label": "1"}, "text": "Middleware lalu mengecek denylist: `jti`-nya ada."},
+    {"nodes": ["client"], "edges": ["r401"], "token": {"edge": "r401", "label": "401"}, "text": "Token sudah dicabut, jadi jawabannya `401`."}
+  ]
+}
+```
+
 ### Kalau Redis mati
 
 Kode di atas bergantung pada Redis. Kalau Redis mati, kamu harus memilih salah satu:
@@ -135,6 +166,35 @@ if claims.TokenVersion != current {
 ```
 
 Contohnya: versi user sekarang `3`. Semua token di HP dan laptop membawa `tv: 3`. User menekan "logout dari semua device", versinya naik menjadi `4`. Token dengan `tv: 3` sekarang tidak cocok lagi dan ditolak.
+
+```anim
+{
+  "title": "Logout dari semua device: naikkan versi token",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "hp", "label": "HP", "sub": "`tv: 3`"},
+    {"id": "laptop", "label": "laptop", "sub": "`tv: 3`"},
+    {"id": "server", "label": "server"},
+    {"id": "redis", "label": "Redis", "sub": "`user:<id>:tv`"}
+  ],
+  "edges": [
+    {"id": "all", "from": "laptop", "to": "server", "label": "logout semua device"},
+    {"id": "incr", "from": "server", "to": "redis", "label": "`INCR`"},
+    {"id": "req", "from": "hp", "to": "server", "label": "token lama"},
+    {"id": "get", "from": "server", "to": "redis", "label": "`GET`"},
+    {"id": "four", "from": "redis", "to": "server", "label": "4", "dashed": true},
+    {"id": "r401", "from": "server", "to": "hp", "label": "401", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["hp", "laptop", "redis"], "text": "Versi user sekarang 3; semua token di HP dan laptop membawa `tv: 3`."},
+    {"nodes": ["laptop"], "edges": ["all"], "token": {"edge": "all", "label": "logout"}, "text": "User menekan \"logout dari semua device\"."},
+    {"nodes": ["redis"], "edges": ["incr"], "token": {"edge": "incr", "label": "3 → 4"}, "text": "Server menaikkan versinya dengan `Incr`, menjadi 4."},
+    {"nodes": ["hp"], "edges": ["req"], "token": {"edge": "req", "label": "tv: 3"}, "text": "HP mengirim request dengan token lama yang masih membawa `tv: 3`."},
+    {"nodes": ["server"], "edges": ["get", "four"], "token": {"edge": "four", "label": "4"}, "text": "Middleware membaca versi user sekarang dari Redis: 4."},
+    {"nodes": ["hp"], "edges": ["r401"], "token": {"edge": "r401", "label": "401"}, "text": "`tv: 3` tidak cocok lagi, jadi token ditolak."}
+  ]
+}
+```
 
 Jangan lupa, refresh token milik user itu juga harus dihapus. Caranya, simpan semua hash refresh token user dalam satu Set Redis, misalnya `user:<id>:refresh`, lalu hapus semuanya.
 

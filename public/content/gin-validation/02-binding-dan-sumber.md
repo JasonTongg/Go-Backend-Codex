@@ -55,6 +55,27 @@ Dengan `RegisterRequest` dari bab Pengantar, body `{"name":"","email":"","age":2
 
 `Name` gagal di `required`, bukan di `min=3`, karena `min` tidak sempat dicek. Karena itu `required` atau `omitempty` selalu ditaruh **paling depan**.
 
+```anim
+{
+  "title": "Aturan dicek dari kiri ke kanan dan berhenti di aturan pertama yang gagal",
+  "layout": "flow",
+  "nodes": [
+    {"id": "v", "label": "`Name`", "sub": "isi `\"\"`"},
+    {"id": "req", "label": "`required`"},
+    {"id": "min", "label": "`min=3`"}
+  ],
+  "edges": [
+    {"from": "v", "to": "req"},
+    {"from": "req", "to": "min", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["v"], "edges": ["v>req"], "token": {"edge": "v>req", "label": "\"\""}, "text": "Nilai `Name` yang kosong masuk ke aturan paling kiri, `required`."},
+    {"nodes": ["req"], "text": "`required` gagal, jadi `Name` berhenti dicek dan hanya punya satu error: `required`."},
+    {"nodes": ["min"], "edges": ["req>min"], "text": "`min=3` tidak sempat dicek; karena itu `required` atau `omitempty` selalu ditaruh paling depan."}
+  ]
+}
+```
+
 ### `-`: lewati field
 
 Untuk field biasa (string, angka), `binding:"-"` sama saja dengan tidak menulis tag `binding`. Bedanya terasa pada field bertipe **struct**. Gin selalu ikut mengecek aturan di dalam struct bertingkat, kecuali field itu diberi `-`:
@@ -109,6 +130,31 @@ Setiap field butuh dua jenis tag:
 | otomatis menurut `Content-Type` | `ShouldBind` | `json` atau `form` | lihat bagian `ShouldBind` |
 
 Semua method di atas melakukan dua langkah yang sama: **isi struct dari request, lalu jalankan aturan `binding`**. Kalau langkah pertama gagal (misalnya `page=abc` tidak bisa jadi angka), langkah kedua tidak jalan dan error-nya bukan `validator.ValidationErrors`.
+
+```anim
+{
+  "title": "Dua langkah di setiap ShouldBind...: isi struct, lalu jalankan aturan binding",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request"},
+    {"id": "fill", "label": "1. isi struct", "sub": "`json` / `form` / `uri`"},
+    {"id": "rules", "label": "2. aturan `binding`"},
+    {"id": "h", "label": "handler", "sub": "`err == nil`"}
+  ],
+  "edges": [
+    {"from": "req", "to": "fill"},
+    {"from": "fill", "to": "rules"},
+    {"from": "rules", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>fill"], "token": {"edge": "req>fill", "label": "request"}, "text": "Request masuk, lalu handler memanggil salah satu method `ShouldBind...`."},
+    {"nodes": ["fill"], "text": "Langkah 1: isi struct dari request, memakai tag nama (`json`, `form`, `uri`, `header`)."},
+    {"nodes": ["fill"], "text": "Kalau langkah 1 gagal (misalnya `page=abc` tidak bisa jadi angka), langkah 2 tidak jalan dan error-nya bukan `validator.ValidationErrors`."},
+    {"nodes": ["rules"], "edges": ["fill>rules"], "token": {"edge": "fill>rules", "label": "struct"}, "text": "Langkah 2: jalankan aturan di tag `binding`, sama untuk semua sumber."},
+    {"nodes": ["h"], "edges": ["rules>h"], "token": {"edge": "rules>h", "label": "err == nil"}, "text": "Kalau `err == nil`, data sudah lolos semua aturan dan handler boleh lanjut."}
+  ]
+}
+```
 
 Kalau tag nama tidak ditulis, Gin memakai **nama field Go apa adanya**. Contohnya untuk query:
 

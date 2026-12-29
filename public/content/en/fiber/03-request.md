@@ -382,6 +382,35 @@ curl -s "localhost:3000/bad?name=alice" \
 
 The content is **corrupted**: all three strings point to the same buffer, which was last filled with `carol`. There is no error and no panic; the result is silently wrong. The result is the same on every run.
 
+```anim
+{
+  "title": "Why a value from c.Query changes by itself: three requests, one buffer",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "3 in a row"},
+    {"id": "buf", "label": "request buffer", "sub": "fasthttp"},
+    {"id": "saved", "label": "`saved`", "sub": "global slice"}
+  ],
+  "edges": [
+    {"from": "req", "to": "buf", "label": "`?name=alice`"},
+    {"id": "s1", "from": "buf", "to": "saved", "label": "no copy"},
+    {"id": "r2", "from": "req", "to": "buf", "label": "`?name=bob`"},
+    {"id": "s2", "from": "buf", "to": "saved", "label": "no copy"},
+    {"id": "r3", "from": "req", "to": "buf", "label": "`?name=carol`"},
+    {"id": "s3", "from": "buf", "to": "saved", "label": "no copy"},
+    {"from": "saved", "to": "saved", "label": "`[\"carol\",\"car\",\"carol\"]`"}
+  ],
+  "steps": [
+    {"nodes": ["req", "buf"], "edges": ["req>buf"], "token": {"edge": "req>buf", "label": "alice"}, "text": "The first request `?name=alice` arrives; its contents sit in fasthttp's request buffer."},
+    {"nodes": ["saved"], "edges": ["s1"], "token": {"edge": "s1", "label": "name"}, "text": "`save(c.Query(\"name\"))` saves a string that points into that buffer, not a copy."},
+    {"nodes": ["buf"], "edges": ["r2", "s2"], "token": {"edge": "r2", "label": "bob"}, "text": "The handler finishes, the buffer is used by the next request `?name=bob`, and the second string points into the same buffer."},
+    {"nodes": ["buf"], "edges": ["r3", "s3"], "token": {"edge": "r3", "label": "carol"}, "text": "The third request `?name=carol` fills the same buffer again."},
+    {"nodes": ["saved"], "edges": ["saved>saved"], "text": "`saved` becomes `[\"carol\",\"car\",\"carol\"]`: all three point into the buffer last filled with `carol`, with no error and no panic."},
+    {"nodes": ["saved"], "text": "With `utils.CopyString(c.Query(\"name\"))` or `Immutable: true`, the result is `[\"alice\",\"bob\",\"carol\"]`."}
+  ]
+}
+```
+
 The same was measured with other data sources. Each time, three requests `alice`, `bob`, `carol` were sent in a row and the value was saved without copying:
 
 | Value that is saved | Result |

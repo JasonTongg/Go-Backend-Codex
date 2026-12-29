@@ -26,13 +26,32 @@ The records are stored in a **Sorted Set**. A Sorted Set is a Redis data type ho
 
 The steps:
 
-| Step | Command |
-| --- | --- |
-| 1. drop requests that are outside the window | `ZREMRANGEBYSCORE` |
-| 2. record this request | `ZADD` |
-| 3. count the requests in the window | `ZCARD` |
-| 4. the key deletes itself if the user stops sending | `PEXPIRE` |
-| 5. if over the limit, remove this request's record again | `ZREM` |
+```anim
+{
+  "title": "Sliding window log: record first, then count",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis", "sub": "Sorted Set"}
+  ],
+  "edges": [
+    {"id": "old", "from": "app", "to": "redis", "label": "`ZREMRANGEBYSCORE`"},
+    {"id": "add", "from": "app", "to": "redis", "label": "`ZADD`"},
+    {"id": "card", "from": "app", "to": "redis", "label": "`ZCARD`"},
+    {"id": "exp", "from": "app", "to": "redis", "label": "`PEXPIRE`"},
+    {"from": "redis", "to": "app", "label": "count", "dashed": true},
+    {"id": "rem", "from": "app", "to": "redis", "label": "`ZREM`"}
+  ],
+  "steps": [
+    {"nodes": ["redis"], "edges": ["old"], "token": {"edge": "old", "label": "old"}, "text": "1. Drop the records of requests already outside the window with `ZREMRANGEBYSCORE`."},
+    {"nodes": ["redis"], "edges": ["add"], "token": {"edge": "add", "label": "this request"}, "text": "2. Record this request with `ZADD`; its score is the request time in milliseconds."},
+    {"nodes": ["redis"], "edges": ["card"], "token": {"edge": "card", "label": "ZCARD"}, "text": "3. Count the requests in the window with `ZCARD`."},
+    {"nodes": ["redis"], "edges": ["exp"], "token": {"edge": "exp", "label": "PEXPIRE"}, "text": "4. `PEXPIRE` makes the key delete itself if the user stops sending."},
+    {"nodes": ["app"], "edges": ["redis>app"], "token": {"edge": "redis>app", "label": "count"}, "text": "Steps 1–4 go out as one package with `TxPipeline`, then the count comes back to the app."},
+    {"nodes": ["redis"], "edges": ["rem"], "token": {"edge": "rem", "label": "ZREM"}, "text": "5. If it's over the limit, this request's record is removed again with `ZREM`, so a rejected request isn't counted."}
+  ]
+}
+```
 
 The pattern is the same as the fixed window: **record first, then count**. Steps 1–4 are sent as one package with `TxPipeline`, so two requests arriving at once can't get the same count. No Lua script needed.
 

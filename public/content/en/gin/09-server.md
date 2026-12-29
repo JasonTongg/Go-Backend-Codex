@@ -136,6 +136,41 @@ Test result: the program was started, `GET /slow` was sent (it takes 3 seconds),
 | New requests after `SIGTERM` | no longer served |
 | Process | exits by itself after the last request finishes |
 
+```anim
+{
+  "title": "Graceful shutdown: SIGTERM arrives while GET /slow is still running",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "srv", "label": "server", "sub": "`srv`"},
+    {"id": "main", "label": "main"},
+    {"id": "os", "label": "OS"}
+  ],
+  "edges": [
+    {"id": "notify", "from": "main", "to": "main", "label": "`signal.NotifyContext`"},
+    {"from": "main", "to": "srv", "label": "`go srv.ListenAndServe()`"},
+    {"from": "client", "to": "srv", "label": "GET /slow (3 s)"},
+    {"id": "wait", "from": "main", "to": "main", "label": "`<-ctx.Done()`"},
+    {"from": "os", "to": "main", "label": "`SIGTERM`"},
+    {"id": "shutdown", "from": "main", "to": "srv", "label": "`srv.Shutdown(sctx)`"},
+    {"id": "new", "from": "client", "to": "srv", "label": "new request", "dashed": true},
+    {"from": "srv", "to": "client", "label": "200 done"},
+    {"from": "srv", "to": "main", "label": "Shutdown returns", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["main"], "edges": ["notify"], "text": "1. `main` creates a context that is cancelled when the process receives `SIGINT` or `SIGTERM`, with `signal.NotifyContext`."},
+    {"nodes": ["srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "go"}, "text": "2. `srv.ListenAndServe()` runs in a goroutine."},
+    {"nodes": ["client", "srv"], "edges": ["client>srv"], "token": {"edge": "client>srv", "label": "request"}, "text": "The client sends `GET /slow`, which takes 3 seconds."},
+    {"nodes": ["main"], "edges": ["wait"], "text": "3. `main` waits until the context is cancelled (`<-ctx.Done()`)."},
+    {"nodes": ["os", "main"], "edges": ["os>main"], "token": {"edge": "os>main", "label": "SIGTERM"}, "text": "One second later the process receives `SIGTERM`; the context is cancelled and the log prints `shutdown started`."},
+    {"nodes": ["srv"], "edges": ["shutdown"], "token": {"edge": "shutdown", "label": "Shutdown"}, "text": "4. `srv.Shutdown(sctx)` is called with a time limit built from `context.Background()`; the listener is closed, so no new connections."},
+    {"nodes": ["client"], "edges": ["new"], "text": "New requests after `SIGTERM` are no longer served."},
+    {"nodes": ["srv", "client"], "edges": ["srv>client"], "token": {"edge": "srv>client", "label": "200"}, "text": "`Shutdown` waits for running requests: `GET /slow` still finishes with status `200`, body `done`."},
+    {"nodes": ["main"], "edges": ["srv>main"], "token": {"edge": "srv>main", "label": "done"}, "text": "After the last request finishes, `Shutdown` returns, the log prints `server stopped`, and the process exits by itself."}
+  ]
+}
+```
+
 ## Health and readiness
 
 **What it is for:** Kubernetes, Docker, and load balancers need to ask the application "are you alive?" and "are you ready to receive traffic?". These are different questions, so there are usually two endpoints.

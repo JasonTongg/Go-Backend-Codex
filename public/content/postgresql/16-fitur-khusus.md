@@ -551,6 +551,30 @@ Cara baca contoh pertama:
 2. Untuk merchant itu, jalankan subquery: payment milik `m.id`, urut dari terbesar, ambil 3.
 3. Gabungkan hasilnya.
 
+```anim
+{
+  "title": "LATERAL: subquery dijalankan untuk setiap merchant",
+  "layout": "flow",
+  "nodes": [
+    {"id": "m", "label": "`merchants m`"},
+    {"id": "sub", "label": "subquery `LATERAL`", "sub": "`LIMIT 3`"},
+    {"id": "r", "label": "hasil"}
+  ],
+  "edges": [
+    {"from": "m", "to": "sub", "label": "`m.id`"},
+    {"from": "sub", "to": "r", "label": "3 teratas"}
+  ],
+  "steps": [
+    {"nodes": ["m"], "text": "Ambil setiap merchant `m`."},
+    {"nodes": ["sub"], "edges": ["m>sub"], "token": {"edge": "m>sub", "label": "m.id"}, "text": "Untuk merchant itu, jalankan subquery; subquery boleh memakai `m.id` dari tabel di sebelah kirinya."},
+    {"nodes": ["sub"], "text": "Subquery mengambil payment milik `m.id`, urut dari terbesar, lalu ambil 3."},
+    {"nodes": ["r"], "edges": ["sub>r"], "token": {"edge": "sub>r", "label": "3 baris"}, "text": "Hasilnya digabungkan dengan merchant itu."},
+    {"edges": ["m>sub"], "token": {"edge": "m>sub", "label": "merchant berikut"}, "text": "Lalu ulangi untuk merchant berikutnya, seperti loop."},
+    {"nodes": ["r"], "text": "`CROSS JOIN LATERAL`: merchant tanpa payment tidak muncul; `LEFT JOIN LATERAL ... ON true`: tetap muncul dengan NULL."}
+  ]
+}
+```
+
 Dua versi:
 
 - **`CROSS JOIN LATERAL`**: merchant yang tidak punya payment **tidak muncul**.
@@ -699,6 +723,28 @@ SELECT id, 5, 150000, 2 FROM new_order;   -- pakai id order baru itu
 
 Karena satu perintah, tidak mungkin terjadi "sudah dihapus tapi belum masuk arsip".
 
+```anim
+{
+  "title": "Memindahkan log lama ke arsip dalam satu perintah",
+  "layout": "flow",
+  "nodes": [
+    {"id": "logs", "label": "`user_logs`"},
+    {"id": "moved", "label": "`moved`", "sub": "`RETURNING *`"},
+    {"id": "arch", "label": "`user_logs_archive`"}
+  ],
+  "edges": [
+    {"from": "logs", "to": "moved", "label": "`DELETE`"},
+    {"from": "moved", "to": "arch", "label": "`INSERT`"}
+  ],
+  "steps": [
+    {"nodes": ["logs"], "text": "`DELETE` menghapus log yang lebih tua dari 90 hari."},
+    {"nodes": ["moved"], "edges": ["logs>moved"], "token": {"edge": "logs>moved", "label": "log lama"}, "text": "`RETURNING *` mengembalikan baris yang dihapus, dan baris itu jadi isi CTE `moved`."},
+    {"nodes": ["arch"], "edges": ["moved>arch"], "token": {"edge": "moved>arch", "label": "log lama"}, "text": "`INSERT` memasukkan baris-baris itu ke `user_logs_archive`."},
+    {"nodes": ["logs", "moved", "arch"], "text": "Semuanya satu perintah atomik, jadi tidak mungkin terjadi \"sudah dihapus tapi belum masuk arsip\"."}
+  ]
+}
+```
+
 **Contoh 2: membuat order lalu detailnya.**
 
 1. `INSERT` membuat order baru, dan `RETURNING id` mengembalikan id-nya.
@@ -797,6 +843,37 @@ Cara membaca contoh di atas:
 
 Contoh pemakaian nyata: aplikasi berjalan di 3 server. Setiap server punya cron "kirim laporan harian" jam 08.00. Tanpa kunci, laporan terkirim 3 kali. Dengan `pg_try_advisory_lock`, hanya server yang mendapat `true` yang mengirim. Cara yang sama dipakai untuk mencegah dua instance aplikasi menjalankan migration bersamaan.
 
+```anim
+{
+  "title": "Tiga server, satu laporan",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "s1", "label": "server 1"},
+    {"id": "s2", "label": "server 2"},
+    {"id": "s3", "label": "server 3"},
+    {"id": "pg", "label": "database"}
+  ],
+  "edges": [
+    {"from": "s1", "to": "pg", "label": "coba ambil kunci", "id": "t1"},
+    {"from": "pg", "to": "s1", "label": "`true`", "dashed": true, "id": "ok1"},
+    {"from": "s2", "to": "pg", "label": "coba ambil kunci", "id": "t2"},
+    {"from": "pg", "to": "s2", "label": "`false`", "dashed": true, "id": "no2"},
+    {"from": "s3", "to": "pg", "label": "coba", "id": "t3"},
+    {"from": "pg", "to": "s3", "label": "`false`", "dashed": true, "id": "no3"},
+    {"from": "s1", "to": "s1", "label": "kirim laporan", "id": "send"},
+    {"from": "s1", "to": "pg", "label": "lepas kunci", "id": "unlock"}
+  ],
+  "steps": [
+    {"nodes": ["s1", "s2", "s3"], "text": "Jam 08.00, cron \"kirim laporan harian\" jalan di ketiga server."},
+    {"edges": ["t1", "ok1"], "token": {"edge": "ok1", "label": "true"}, "text": "Misalnya server 1 lebih dulu: `pg_try_advisory_lock` mengembalikan `true`."},
+    {"edges": ["t2", "no2"], "token": {"edge": "no2", "label": "false"}, "text": "Server 2 mencoba tanpa menunggu dan mendapat `false`, karena kunci sedang dipegang."},
+    {"edges": ["t3", "no3"], "token": {"edge": "no3", "label": "false"}, "text": "Server 3 juga mendapat `false`."},
+    {"nodes": ["s1"], "edges": ["send"], "text": "Hanya server yang mendapat `true` yang mengirim, jadi laporan tidak terkirim 3 kali."},
+    {"edges": ["unlock"], "token": {"edge": "unlock", "label": "unlock"}, "text": "Setelah tugas selesai, kunci dilepas dengan `pg_advisory_unlock`."}
+  ]
+}
+```
+
 Di MySQL, fungsi yang mirip adalah `GET_LOCK()`.
 
 ## Materialized view
@@ -836,6 +913,37 @@ Urutan pakainya:
 4. `REFRESH ... CONCURRENTLY`: refresh tanpa memblokir pembaca. Syaratnya, materialized view harus punya **unique index**.
 
 **Jebakan:** isi materialized view **tidak** ikut berubah saat tabel aslinya berubah. Kalau ada payment baru, hasilnya baru terlihat setelah refresh. Refresh biasanya dijadwalkan (cron, `pg_cron`) atau dipanggil dari aplikasi.
+
+```anim
+{
+  "title": "Materialized view: simpan sekali, baca cepat, refresh manual",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "aplikasi"},
+    {"id": "mv", "label": "view", "sub": "materialized"},
+    {"id": "t", "label": "tabel asli"}
+  ],
+  "edges": [
+    {"from": "app", "to": "mv", "label": "`CREATE`", "id": "create"},
+    {"from": "mv", "to": "t", "label": "query berat", "id": "run1"},
+    {"from": "t", "to": "mv", "label": "hasil disimpan", "dashed": true, "id": "store"},
+    {"from": "app", "to": "mv", "label": "`SELECT`", "id": "sel"},
+    {"from": "mv", "to": "app", "label": "hasil tersimpan", "dashed": true, "id": "selr"},
+    {"from": "t", "to": "t", "label": "payment baru", "id": "newp"},
+    {"from": "app", "to": "mv", "label": "`REFRESH`", "id": "refresh"},
+    {"from": "mv", "to": "t", "label": "jalankan ulang", "id": "run2"},
+    {"from": "mv", "to": "mv", "label": "pembaca menunggu", "id": "wait"}
+  ],
+  "steps": [
+    {"edges": ["create", "run1", "store"], "token": {"edge": "store", "label": "hasil"}, "text": "`CREATE MATERIALIZED VIEW` menjalankan query beratnya sekali dan menyimpan hasilnya."},
+    {"edges": ["sel", "selr"], "token": {"edge": "selr", "label": "cepat"}, "text": "`SELECT` cukup membaca hasil yang tersimpan, jadi cepat."},
+    {"nodes": ["t"], "edges": ["newp"], "text": "Ada payment baru di tabel aslinya."},
+    {"nodes": ["mv"], "text": "Isi materialized view tidak ikut berubah; payment baru itu belum terlihat."},
+    {"edges": ["refresh", "run2"], "token": {"edge": "refresh", "label": "REFRESH"}, "text": "`REFRESH MATERIALIZED VIEW` menjalankan ulang query untuk memperbarui hasilnya."},
+    {"nodes": ["mv"], "edges": ["wait"], "text": "Selama refresh, pembaca harus menunggu; `REFRESH ... CONCURRENTLY` tidak memblokir pembaca, asal ada unique index."}
+  ]
+}
+```
 
 ## Volatility
 
@@ -938,6 +1046,32 @@ Batasannya:
 
 - Notifikasi baru terkirim saat transaksi **di-commit**. Kalau transaksinya di-rollback, notifikasi tidak terkirim.
 - Notifikasi **hilang** kalau saat itu tidak ada yang sedang `LISTEN`. Tidak ada yang menyimpannya.
+
+```anim
+{
+  "title": "LISTEN / NOTIFY: database yang memberi tahu aplikasi",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "aplikasi"},
+    {"id": "pg", "label": "PostgreSQL"},
+    {"id": "tx", "label": "transaksi"}
+  ],
+  "edges": [
+    {"from": "app", "to": "pg", "label": "`LISTEN payment_status`", "id": "listen"},
+    {"from": "tx", "to": "pg", "label": "ubah status payment", "id": "upd"},
+    {"from": "pg", "to": "pg", "label": "trigger: `pg_notify`", "id": "notify"},
+    {"from": "tx", "to": "pg", "label": "`COMMIT`", "id": "commit"},
+    {"from": "pg", "to": "app", "label": "pesan", "dashed": true, "id": "deliver"}
+  ],
+  "steps": [
+    {"edges": ["listen"], "token": {"edge": "listen", "label": "LISTEN"}, "text": "Aplikasi menjalankan `LISTEN payment_status` untuk mulai menerima pesan dari channel itu."},
+    {"edges": ["upd"], "token": {"edge": "upd", "label": "UPDATE"}, "text": "Sebuah transaksi mengubah status payment."},
+    {"nodes": ["pg"], "edges": ["notify"], "text": "Trigger mengirim id dan status baru ke channel `payment_status` dengan `pg_notify`."},
+    {"edges": ["commit"], "token": {"edge": "commit", "label": "COMMIT"}, "text": "Notifikasi baru terkirim saat transaksi di-commit; kalau di-rollback, notifikasi tidak terkirim."},
+    {"edges": ["deliver"], "token": {"edge": "deliver", "label": "id, status"}, "text": "Aplikasi yang sedang `LISTEN` langsung menerimanya; kalau saat itu tidak ada yang `LISTEN`, pesannya hilang."}
+  ]
+}
+```
 
 Jadi untuk antrian yang tidak boleh hilang, tetap simpan datanya ke tabel. `NOTIFY` cukup dipakai sebagai "colekan" bahwa ada data baru.
 

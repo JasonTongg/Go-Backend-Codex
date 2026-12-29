@@ -66,12 +66,62 @@ So the outcome depends on the handler, not on `c.Next()`:
 2. The handler writes the body. Gin sends the status and headers **at that moment**, then the body.
 3. Back in the middleware, `c.Header("X-Late", "1")` is called. The headers already went out in step 2, so `X-Late` is **missing** from the response.
 
+```anim
+{
+  "title": "The handler uses c.String: the X-Late header is too late",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "mw", "label": "middleware"},
+    {"id": "h", "label": "handler", "sub": "`c.String(200, \"a\")`"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "client", "label": "status + headers + body"},
+    {"from": "h", "to": "mw", "label": "back", "dashed": true},
+    {"from": "mw", "to": "mw", "label": "`c.Header(\"X-Late\", \"1\")`"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "The middleware calls `c.Next()`."},
+    {"nodes": ["h"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "body"}, "text": "The handler writes the body; Gin sends the status and headers at that moment, then the body."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "back"}, "text": "The handler is done, and control returns to the line after `c.Next()` in the middleware."},
+    {"nodes": ["mw"], "edges": ["mw>mw"], "text": "`c.Header(\"X-Late\", \"1\")` is called, but the headers already went out in step 2, so `X-Late` is missing from the response."}
+  ]
+}
+```
+
 **The handler only uses `c.Status(200)`:**
 
 1. The middleware calls `c.Next()`.
 2. The handler only records the status. Nothing is sent yet.
 3. Back in the middleware, `c.Header("X-Late", "1")` is still recorded in time.
 4. The chain ends. Gin sends the status and headers now, so `X-Late` is **present** in the response.
+
+```anim
+{
+  "title": "The handler only uses c.Status: the X-Late header is still in time",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "mw", "label": "middleware"},
+    {"id": "h", "label": "handler", "sub": "`c.Status(200)`"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "h", "label": "status recorded"},
+    {"from": "h", "to": "mw", "label": "back", "dashed": true},
+    {"from": "mw", "to": "mw", "label": "`c.Header(\"X-Late\", \"1\")`"},
+    {"from": "mw", "to": "client", "label": "end of chain: status + headers"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "The middleware calls `c.Next()`."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "The handler only records the status; nothing is sent yet."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "back"}, "text": "The handler is done, and control returns to the line after `c.Next()` in the middleware."},
+    {"nodes": ["mw"], "edges": ["mw>mw"], "text": "`c.Header(\"X-Late\", \"1\")` is still recorded in time."},
+    {"nodes": ["client"], "edges": ["mw>client"], "token": {"edge": "mw>client", "label": "header"}, "text": "The chain ends; Gin sends the status and headers now, so `X-Late` is present in the response."}
+  ]
+}
+```
 
 | Handler | `X-Late` set after `c.Next()` |
 | --- | --- |
@@ -108,6 +158,38 @@ api.GET("/ping", global("route"), func(c *gin.Context) {     // one route
 | 7 | global out |
 
 It goes in from the outside to the inside and out from the inside to the outside, like the layers of an onion. A middleware attached first sits in the outermost layer.
+
+```anim
+{
+  "title": "Middleware order for GET /api/ping: in from the outside to the inside, out from the inside to the outside",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`GET /api/ping`"},
+    {"id": "g", "label": "global"},
+    {"id": "gr", "label": "group"},
+    {"id": "r", "label": "route"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "req", "to": "g"},
+    {"from": "g", "to": "gr"},
+    {"from": "gr", "to": "r"},
+    {"from": "r", "to": "h"},
+    {"from": "h", "to": "r", "dashed": true},
+    {"from": "r", "to": "gr", "dashed": true},
+    {"from": "gr", "to": "g", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["g"], "edges": ["req>g"], "token": {"edge": "req>g", "label": "request"}, "text": "1. global in: the middleware attached first sits in the outermost layer, so it runs first."},
+    {"nodes": ["gr"], "edges": ["g>gr"], "token": {"edge": "g>gr", "label": "in"}, "text": "2. group in: `global` calls `c.Next()`, then the group middleware runs."},
+    {"nodes": ["r"], "edges": ["gr>r"], "token": {"edge": "gr>r", "label": "in"}, "text": "3. route in."},
+    {"nodes": ["h"], "edges": ["r>h"], "token": {"edge": "r>h", "label": "in"}, "text": "4. the handler runs."},
+    {"nodes": ["r"], "edges": ["h>r"], "token": {"edge": "h>r", "label": "out"}, "text": "5. route out: the code after `c.Next()` in the route middleware runs."},
+    {"nodes": ["gr"], "edges": ["r>gr"], "token": {"edge": "r>gr", "label": "out"}, "text": "6. group out."},
+    {"nodes": ["g"], "edges": ["gr>g"], "token": {"edge": "gr>g", "label": "out"}, "text": "7. global out, last of all."}
+  ]
+}
+```
 
 Two things often cause confusion:
 
@@ -226,6 +308,29 @@ For requests that are "not simple" (`PUT`/`PATCH`/`DELETE`, an `Authorization` h
 | --- | --- | --- |
 | 1. Preflight | `OPTIONS /api/items`<br>`Origin: https://app.example.com`<br>`Access-Control-Request-Method: POST`<br>`Access-Control-Request-Headers: authorization, content-type` | `204` + `Access-Control-Allow-Origin`, `Allow-Methods`, `Allow-Headers` |
 | 2. Real request | `POST /api/items` + token + JSON body | `201` + `Access-Control-Allow-Origin` |
+
+```anim
+{
+  "title": "CORS preflight: the browser asks for permission first, then sends the real request",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "br", "label": "browser", "sub": "`app.example.com`"},
+    {"id": "srv", "label": "server", "sub": "API"}
+  ],
+  "edges": [
+    {"from": "br", "to": "srv", "label": "`OPTIONS /api/items`"},
+    {"from": "srv", "to": "br", "label": "204 + CORS permission"},
+    {"id": "real", "from": "br", "to": "srv", "label": "`POST /api/items`"},
+    {"id": "created", "from": "srv", "to": "br", "label": "201 + Allow-Origin"}
+  ],
+  "steps": [
+    {"nodes": ["br"], "edges": ["br>srv"], "token": {"edge": "br>srv", "label": "preflight"}, "text": "The request is \"not simple\" (a token and a JSON body), so the browser first sends an `OPTIONS` preflight with `Origin` and `Access-Control-Request-Method: POST`."},
+    {"nodes": ["srv"], "edges": ["srv>br"], "token": {"edge": "srv>br", "label": "204"}, "text": "The server replies `204` with `Access-Control-Allow-Origin`, `Allow-Methods`, and `Allow-Headers`."},
+    {"nodes": ["br"], "edges": ["real"], "token": {"edge": "real", "label": "POST"}, "text": "The preflight is allowed, so only now does the browser send the real request: `POST /api/items` with the token and JSON body."},
+    {"nodes": ["srv"], "edges": ["created"], "token": {"edge": "created", "label": "201"}, "text": "The server replies `201` with `Access-Control-Allow-Origin`; without that permission, the browser hides the response from JavaScript."}
+  ]
+}
+```
 
 CORS only applies in the browser. curl, Postman, mobile apps, and other servers do not know about CORS. That is why CORS is **not** API security: for that, still use login (JWT) and rate limiting.
 

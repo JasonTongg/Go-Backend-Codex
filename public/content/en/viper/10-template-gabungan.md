@@ -202,6 +202,44 @@ func Load() (*Config, error) {
 
 ## Step by step
 
+```anim
+{
+  "title": "The order of steps in Load()",
+  "layout": "flow",
+  "dir": "col",
+  "frame": {"label": "MergeInConfig for each file", "from": "app", "to": "rd"},
+  "nodes": [
+    {"id": "env", "label": "`godotenv.Load()`", "sub": "`.env` → env var"},
+    {"id": "def", "label": "`SetDefault`", "sub": "fallback values"},
+    {"id": "app", "label": "`app.yaml`"},
+    {"id": "db", "label": "`database.toml`"},
+    {"id": "rd", "label": "`redis.json`"},
+    {"id": "auto", "label": "`AutomaticEnv`", "sub": "env overrides files"},
+    {"id": "um", "label": "`Unmarshal`", "sub": "`Config`"},
+    {"id": "chk", "label": "check required values"}
+  ],
+  "edges": [
+    {"from": "env", "to": "def"},
+    {"from": "def", "to": "app"},
+    {"from": "app", "to": "db"},
+    {"from": "db", "to": "rd"},
+    {"from": "rd", "to": "auto"},
+    {"from": "auto", "to": "um"},
+    {"from": "um", "to": "chk"}
+  ],
+  "steps": [
+    {"nodes": ["env"], "text": "`godotenv.Load()` reads `.env` and turns each line into a real env var; env vars that already exist are not overwritten."},
+    {"nodes": ["def"], "edges": ["env>def"], "text": "`SetDefault` fills in fallback values, and makes Viper \"know\" `database.password` and `jwt.secret`."},
+    {"nodes": ["app"], "edges": ["def>app"], "text": "`SetConfigFile` + `MergeInConfig` read `configs/app.yaml` into `v`."},
+    {"nodes": ["db"], "edges": ["app>db"], "text": "`database.toml` is merged with what is already there; the earlier file's contents are not lost."},
+    {"nodes": ["rd"], "edges": ["db>rd"], "text": "`redis.json` is merged last; between files, the file read later wins."},
+    {"nodes": ["auto"], "edges": ["rd>auto"], "text": "`AutomaticEnv`: env vars such as `TOKO_DATABASE_PASSWORD` win over the files, even though it is called after the files are read."},
+    {"nodes": ["um"], "edges": ["auto>um"], "token": {"edge": "auto>um", "label": "cfg"}, "text": "`Unmarshal` copies all values into the `Config` struct; the text `\"15s\"` becomes a `time.Duration` automatically."},
+    {"nodes": ["chk"], "edges": ["um>chk"], "text": "If a secret is empty, `Load` returns an error, so the app stops right at start with a clear message."}
+  ]
+}
+```
+
 **Step 1: `godotenv.Load()`**
 
 - Reads the `.env` file and turns each line into a real env var. After this, `TOKO_JWT_SECRET` can be read as if it had been set in the terminal.

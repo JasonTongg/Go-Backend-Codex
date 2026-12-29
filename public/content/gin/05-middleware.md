@@ -66,12 +66,62 @@ Jadi hasilnya bergantung pada handler, bukan pada `c.Next()`:
 2. Handler menulis body. Gin mengirim status dan header **saat itu**, lalu body.
 3. Kembali ke middleware, `c.Header("X-Late", "1")` dipanggil. Header sudah terkirim di langkah 2, jadi `X-Late` **tidak ada** di response.
 
+```anim
+{
+  "title": "Handler memakai c.String: header X-Late terlambat",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "mw", "label": "middleware"},
+    {"id": "h", "label": "handler", "sub": "`c.String(200, \"a\")`"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "client", "label": "status + header + body"},
+    {"from": "h", "to": "mw", "label": "kembali", "dashed": true},
+    {"from": "mw", "to": "mw", "label": "`c.Header(\"X-Late\", \"1\")`"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Middleware memanggil `c.Next()`."},
+    {"nodes": ["h"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "body"}, "text": "Handler menulis body; Gin mengirim status dan header saat itu, lalu body."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "kembali"}, "text": "Handler selesai, dan jalannya kembali ke baris sesudah `c.Next()` di middleware."},
+    {"nodes": ["mw"], "edges": ["mw>mw"], "text": "`c.Header(\"X-Late\", \"1\")` dipanggil, tetapi header sudah terkirim di langkah 2, jadi `X-Late` tidak ada di response."}
+  ]
+}
+```
+
 **Handler hanya memakai `c.Status(200)`:**
 
 1. Middleware memanggil `c.Next()`.
 2. Handler hanya mencatat status. Belum ada yang dikirim.
 3. Kembali ke middleware, `c.Header("X-Late", "1")` masih sempat dicatat.
 4. Rantai selesai. Gin mengirim status dan header sekarang, jadi `X-Late` **ada** di response.
+
+```anim
+{
+  "title": "Handler hanya memakai c.Status: header X-Late masih sempat",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "mw", "label": "middleware"},
+    {"id": "h", "label": "handler", "sub": "`c.Status(200)`"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "h", "label": "status dicatat"},
+    {"from": "h", "to": "mw", "label": "kembali", "dashed": true},
+    {"from": "mw", "to": "mw", "label": "`c.Header(\"X-Late\", \"1\")`"},
+    {"from": "mw", "to": "client", "label": "akhir rantai: status + header"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Middleware memanggil `c.Next()`."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "Handler hanya mencatat status; belum ada yang dikirim."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "kembali"}, "text": "Handler selesai, dan jalannya kembali ke baris sesudah `c.Next()` di middleware."},
+    {"nodes": ["mw"], "edges": ["mw>mw"], "text": "`c.Header(\"X-Late\", \"1\")` masih sempat dicatat."},
+    {"nodes": ["client"], "edges": ["mw>client"], "token": {"edge": "mw>client", "label": "header"}, "text": "Rantai selesai; Gin mengirim status dan header sekarang, jadi `X-Late` ada di response."}
+  ]
+}
+```
 
 | Handler | Hasil `X-Late` yang dipasang sesudah `c.Next()` |
 | --- | --- |
@@ -108,6 +158,38 @@ api.GET("/ping", global("route"), func(c *gin.Context) {     // satu route
 | 7 | global keluar |
 
 Masuknya dari luar ke dalam, keluarnya dari dalam ke luar, seperti lapisan bawang. Middleware yang dipasang lebih dulu berada di lapisan paling luar.
+
+```anim
+{
+  "title": "Urutan middleware untuk GET /api/ping: masuk dari luar ke dalam, keluar dari dalam ke luar",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`GET /api/ping`"},
+    {"id": "g", "label": "global"},
+    {"id": "gr", "label": "group"},
+    {"id": "r", "label": "route"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "req", "to": "g"},
+    {"from": "g", "to": "gr"},
+    {"from": "gr", "to": "r"},
+    {"from": "r", "to": "h"},
+    {"from": "h", "to": "r", "dashed": true},
+    {"from": "r", "to": "gr", "dashed": true},
+    {"from": "gr", "to": "g", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["g"], "edges": ["req>g"], "token": {"edge": "req>g", "label": "request"}, "text": "1. global masuk: middleware yang dipasang paling awal ada di lapisan paling luar, jadi ia jalan lebih dulu."},
+    {"nodes": ["gr"], "edges": ["g>gr"], "token": {"edge": "g>gr", "label": "masuk"}, "text": "2. group masuk: `global` memanggil `c.Next()`, lalu middleware grup jalan."},
+    {"nodes": ["r"], "edges": ["gr>r"], "token": {"edge": "gr>r", "label": "masuk"}, "text": "3. route masuk."},
+    {"nodes": ["h"], "edges": ["r>h"], "token": {"edge": "r>h", "label": "masuk"}, "text": "4. handler jalan."},
+    {"nodes": ["r"], "edges": ["h>r"], "token": {"edge": "h>r", "label": "keluar"}, "text": "5. route keluar: kode sesudah `c.Next()` di middleware route jalan."},
+    {"nodes": ["gr"], "edges": ["r>gr"], "token": {"edge": "r>gr", "label": "keluar"}, "text": "6. group keluar."},
+    {"nodes": ["g"], "edges": ["gr>g"], "token": {"edge": "gr>g", "label": "keluar"}, "text": "7. global keluar, paling akhir."}
+  ]
+}
+```
 
 Dua hal yang sering membingungkan:
 
@@ -226,6 +308,29 @@ Untuk request yang "tidak sederhana" (method `PUT`/`PATCH`/`DELETE`, header `Aut
 | --- | --- | --- |
 | 1. Preflight | `OPTIONS /api/items`<br>`Origin: https://app.example.com`<br>`Access-Control-Request-Method: POST`<br>`Access-Control-Request-Headers: authorization, content-type` | `204` + `Access-Control-Allow-Origin`, `Allow-Methods`, `Allow-Headers` |
 | 2. Request asli | `POST /api/items` + token + body JSON | `201` + `Access-Control-Allow-Origin` |
+
+```anim
+{
+  "title": "Preflight CORS: browser bertanya izin dulu, baru mengirim request asli",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "br", "label": "browser", "sub": "`app.example.com`"},
+    {"id": "srv", "label": "server", "sub": "API"}
+  ],
+  "edges": [
+    {"from": "br", "to": "srv", "label": "`OPTIONS /api/items`"},
+    {"from": "srv", "to": "br", "label": "204 + izin CORS"},
+    {"id": "real", "from": "br", "to": "srv", "label": "`POST /api/items`"},
+    {"id": "created", "from": "srv", "to": "br", "label": "201 + Allow-Origin"}
+  ],
+  "steps": [
+    {"nodes": ["br"], "edges": ["br>srv"], "token": {"edge": "br>srv", "label": "preflight"}, "text": "Request-nya \"tidak sederhana\" (token dan body JSON), jadi browser lebih dulu mengirim preflight `OPTIONS` dengan `Origin` dan `Access-Control-Request-Method: POST`."},
+    {"nodes": ["srv"], "edges": ["srv>br"], "token": {"edge": "srv>br", "label": "204"}, "text": "Server membalas `204` dengan `Access-Control-Allow-Origin`, `Allow-Methods`, dan `Allow-Headers`."},
+    {"nodes": ["br"], "edges": ["real"], "token": {"edge": "real", "label": "POST"}, "text": "Preflight diizinkan, jadi browser baru mengirim request asli: `POST /api/items` dengan token dan body JSON."},
+    {"nodes": ["srv"], "edges": ["created"], "token": {"edge": "created", "label": "201"}, "text": "Server membalas `201` dengan `Access-Control-Allow-Origin`; tanpa izin itu, browser menyembunyikan response dari JavaScript."}
+  ]
+}
+```
 
 CORS hanya berlaku di browser. curl, Postman, aplikasi mobile, dan server lain tidak mengenal CORS. Karena itu CORS **bukan** pengaman API: untuk itu tetap pakai login (JWT) dan rate limit.
 

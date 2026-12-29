@@ -124,6 +124,36 @@ The important parts of this code:
 
 `GetDel` needs Redis 6.2 or later. On older versions, use `TxPipelined` with a `Get` and a `Del`.
 
+```anim
+{
+  "title": "Refresh with rotation: the old token is used once, then replaced",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "server", "label": "server"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "client", "to": "server", "label": "`POST /auth/refresh`"},
+    {"id": "getdel", "from": "server", "to": "redis", "label": "`GETDEL refresh:<hash>`"},
+    {"id": "uid", "from": "redis", "to": "server", "label": "user ID", "dashed": true},
+    {"from": "server", "to": "db", "label": "`findUser`"},
+    {"from": "db", "to": "server", "label": "user", "dashed": true},
+    {"id": "save", "from": "server", "to": "redis", "label": "`SET` new refresh"},
+    {"id": "pair", "from": "server", "to": "client", "label": "new tokens", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>server"], "token": {"edge": "client>server", "label": "refresh"}, "text": "The access token has expired: the client sends its refresh token to the refresh endpoint."},
+    {"nodes": ["redis"], "edges": ["getdel"], "token": {"edge": "getdel", "label": "hash"}, "text": "The server fetches and deletes `refresh:<hash>` with `GetDel`, in one atomic step."},
+    {"nodes": ["server"], "edges": ["uid"], "token": {"edge": "uid", "label": "ID"}, "text": "Redis returns the user ID; if the result is `redis.Nil`, the token was already used, revoked, or expired."},
+    {"nodes": ["db"], "edges": ["server>db", "db>server"], "token": {"edge": "db>server", "label": "user"}, "text": "The user is loaded again from the database, so a changed role or a blocked account takes effect at once."},
+    {"nodes": ["redis"], "edges": ["save"], "token": {"edge": "save", "label": "hash"}, "text": "The server makes a new refresh token and stores its hash in Redis."},
+    {"nodes": ["client"], "edges": ["pair"], "token": {"edge": "pair", "label": "access+refresh"}, "text": "The server answers with a new token pair; the old refresh token can't be used again."}
+  ]
+}
+```
+
 ### Detecting reuse (advanced, fine to skip for now)
 
 Because of rotation, an old refresh token should never be used again. If a token that was already rotated suddenly shows up again, it was most likely **stolen**: both the thief and the real user hold it.
@@ -139,8 +169,31 @@ This is what the client (web or mobile app) does:
 3. Store the new pair of tokens, then retry the original request **once**.
 4. If the refresh fails too, send the user to the login page.
 
-```text
-GET /api/orders → 401 (expired) → POST /auth/refresh → new tokens → GET /api/orders again
+```anim
+{
+  "title": "Client flow: 401, refresh, then retry once",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "api", "label": "API"}
+  ],
+  "edges": [
+    {"id": "g1", "from": "client", "to": "api", "label": "`GET /api/orders`"},
+    {"id": "r401", "from": "api", "to": "client", "label": "401 (expired)", "dashed": true},
+    {"id": "ref", "from": "client", "to": "api", "label": "`POST /auth/refresh`"},
+    {"id": "new", "from": "api", "to": "client", "label": "new tokens", "dashed": true},
+    {"id": "g2", "from": "client", "to": "api", "label": "`GET /api/orders`"},
+    {"id": "login", "from": "client", "to": "client", "label": "refresh fails: login page"}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["g1"], "token": {"edge": "g1", "label": "access token"}, "text": "The client calls the API with its access token."},
+    {"nodes": ["client"], "edges": ["r401"], "token": {"edge": "r401", "label": "401"}, "text": "The access token has expired, so the API answers `401`."},
+    {"nodes": ["api"], "edges": ["ref"], "token": {"edge": "ref", "label": "refresh token"}, "text": "The client calls `POST /auth/refresh` with its refresh token."},
+    {"nodes": ["client"], "edges": ["new"], "token": {"edge": "new", "label": "new tokens"}, "text": "The client stores the new token pair."},
+    {"nodes": ["api"], "edges": ["g2"], "token": {"edge": "g2", "label": "access token"}, "text": "The client retries the request **once**."},
+    {"nodes": ["client"], "edges": ["login"], "text": "If the refresh fails too, send the user to the login page."}
+  ]
+}
 ```
 
 **Gotcha:** if several requests fail at the same time, let only **one** of them call refresh and have the others wait for its result. If they all call refresh, rotation makes the second refresh fail, because the first refresh already deleted its token.

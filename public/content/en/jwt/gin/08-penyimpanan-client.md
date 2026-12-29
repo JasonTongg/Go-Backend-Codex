@@ -21,8 +21,25 @@ For web apps, this combination is the most common because it takes the best of e
 
 What happens when the page reloads? The access token in memory is gone, so the app calls `/auth/refresh` right away. The browser sends the refresh token cookie automatically and the server returns a new access token. The user does not have to log in again.
 
-```text
-open page → no access token → POST /auth/refresh (cookie sent automatically) → new access token
+```anim
+{
+  "title": "Page reload: a new access token from the refresh-token cookie",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "br", "label": "browser"},
+    {"id": "api", "label": "API"}
+  ],
+  "edges": [
+    {"id": "open", "from": "br", "to": "br", "label": "open page: no access token"},
+    {"id": "ref", "from": "br", "to": "api", "label": "`POST /auth/refresh`"},
+    {"id": "new", "from": "api", "to": "br", "label": "new access token", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["br"], "edges": ["open"], "text": "The page reloads, so the access token in JavaScript memory is gone."},
+    {"nodes": ["api"], "edges": ["ref"], "token": {"edge": "ref", "label": "cookie"}, "text": "The app calls `/auth/refresh` right away; the browser sends the refresh-token cookie automatically."},
+    {"nodes": ["br"], "edges": ["new"], "token": {"edge": "new", "label": "access token"}, "text": "The server returns a new access token, so the user doesn't have to log in again."}
+  ]
+}
 ```
 
 Server code to set and clear the refresh token cookie. Gin's `c.SetCookie` takes positional parameters, not a struct. `SameSite` is not one of them, so it is set first with `c.SetSameSite`:

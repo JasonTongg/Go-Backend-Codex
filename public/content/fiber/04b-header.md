@@ -176,6 +176,35 @@ app.Get("/products/1", func(c *fiber.Ctx) error {
 
 Alurnya: client menyimpan body dan `ETag` dari balasan pertama. Request berikutnya membawa `If-None-Match`. Kalau server membalas `304`, client memakai body yang sudah disimpan. Di project nyata, `ETag` biasanya diambil dari kolom `updated_at` atau hash isi data, bukan string tetap. Fiber juga punya middleware `etag` yang menghitungnya otomatis dari body.
 
+```anim
+{
+  "title": "ETag dan If-None-Match: balasan pertama 200, request berikutnya cukup 304",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "server", "label": "server", "sub": "`/products/1`"}
+  ],
+  "edges": [
+    {"from": "client", "to": "server", "label": "GET pertama"},
+    {"from": "server", "to": "client", "label": "200 + ETag \"v5\" + body"},
+    {"from": "client", "to": "client", "label": "simpan body + ETag"},
+    {"id": "again", "from": "client", "to": "server", "label": "`If-None-Match: \"v5\"`"},
+    {"from": "server", "to": "server", "label": "`If-None-Match == etag`"},
+    {"id": "nm", "from": "server", "to": "client", "label": "304, tanpa body"},
+    {"id": "use", "from": "client", "to": "client", "label": "pakai body yang disimpan"}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>server"], "token": {"edge": "client>server", "label": "request"}, "text": "Pertama kali, client meminta `/products/1` tanpa `If-None-Match`."},
+    {"nodes": ["server"], "edges": ["server>client"], "token": {"edge": "server>client", "label": "200"}, "text": "Server membalas `200` dengan `ETag: \"v5\"`, `Cache-Control: max-age=60`, dan body produk."},
+    {"nodes": ["client"], "edges": ["client>client"], "text": "Client menyimpan body dan `ETag` dari balasan pertama."},
+    {"nodes": ["client"], "edges": ["again"], "token": {"edge": "again", "label": "request"}, "text": "Request berikutnya membawa `If-None-Match: \"v5\"`, artinya \"saya sudah punya versi v5\"."},
+    {"nodes": ["server"], "edges": ["server>server"], "text": "Server membandingkan `If-None-Match` dengan `ETag`-nya; nilainya sama, jadi data belum berubah."},
+    {"nodes": ["server"], "edges": ["nm"], "token": {"edge": "nm", "label": "304"}, "text": "Server cukup membalas `304` tanpa body."},
+    {"nodes": ["client"], "edges": ["use"], "text": "Client memakai body yang sudah disimpan, jadi body tidak perlu dikirim ulang."}
+  ]
+}
+```
+
 ## Contoh: rate limit, 429, dan Retry-After
 
 **Kegunaan:** memberi tahu client **berapa sisa jatahnya** dan **kapan boleh mencoba lagi**, supaya client yang sopan bisa menunggu sendiri tanpa menebak.

@@ -518,6 +518,33 @@ Seharusnya ada 2 + 50 = **52** produk. Hasil di mesin kami (angkanya bisa berbed
 
 Perhatikan baris langkah 3: hanya 44 produk, dan ada 7 peringatan. Artinya **8 produk hilang** tanpa satu pun error di response. Penyebabnya: dua request membaca `nextID` yang sama, lalu saling menimpa saat `append`.
 
+```anim
+{
+  "title": "Dua request menulis data yang sama tanpa pengaman",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "request A"},
+    {"id": "data", "label": "`products`", "sub": "`nextID`"},
+    {"id": "b", "label": "request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "data", "id": "ra", "label": "baca `nextID`"},
+    {"from": "b", "to": "data", "id": "rb", "label": "baca `nextID`"},
+    {"from": "a", "to": "data", "id": "wa", "label": "`append`"},
+    {"from": "b", "to": "data", "id": "wb", "label": "`append`"},
+    {"from": "data", "to": "data", "id": "lost", "label": "1 produk hilang"}
+  ],
+  "steps": [
+    {"nodes": ["a", "b"], "text": "Gin menjalankan setiap request di goroutine sendiri, jadi request A dan B diproses bersamaan."},
+    {"nodes": ["a", "data"], "edges": ["ra"], "token": {"edge": "ra", "label": "A"}, "text": "Request A membaca `nextID`."},
+    {"nodes": ["b", "data"], "edges": ["rb"], "token": {"edge": "rb", "label": "B"}, "text": "Request B membaca `nextID` yang sama, sebelum A selesai."},
+    {"nodes": ["a", "data"], "edges": ["wa"], "token": {"edge": "wa", "label": "A"}, "text": "Request A menambah produknya dengan `append`."},
+    {"nodes": ["b", "data"], "edges": ["wb"], "token": {"edge": "wb", "label": "B"}, "text": "Request B juga `append`, dan keduanya saling menimpa."},
+    {"nodes": ["data"], "edges": ["lost"], "text": "Satu produk hilang tanpa satu pun error di response; di percobaan tadi, 8 produk hilang."}
+  ]
+}
+```
+
 ## Langkah 4: pasang sync.RWMutex (1/2)
 
 Solusinya adalah **mutex** (singkatan dari *mutual exclusion*), yaitu kunci untuk data. Seperti kunci kamar pas di toko baju: selama satu orang di dalam, yang lain menunggu di luar.
@@ -1275,6 +1302,35 @@ Sekarang service masih tipis, karena hanya merapikan nama lalu meneruskan ke rep
 
 - `strings.TrimSpace` dan penyusunan `model.Product` hilang dari handler. Handler hanya membaca input, memanggil service, lalu mengirim response.
 
+```anim
+{
+  "title": "Satu request melewati handler, service, dan repository",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "h", "label": "handler"},
+    {"id": "svc", "label": "service"},
+    {"id": "repo", "label": "repository"}
+  ],
+  "edges": [
+    {"from": "client", "to": "h", "label": "`POST /products`"},
+    {"from": "h", "to": "svc"},
+    {"from": "svc", "to": "repo"},
+    {"from": "repo", "to": "svc", "dashed": true},
+    {"from": "svc", "to": "h", "dashed": true},
+    {"from": "h", "to": "client", "label": "201", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>h"], "token": {"edge": "client>h", "label": "JSON"}, "text": "Client mengirim `POST /products` dengan nama `\"  Susu  \"`."},
+    {"nodes": ["h"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "input"}, "text": "Handler hanya membaca input, lalu memanggil service."},
+    {"nodes": ["svc"], "text": "Service merapikan nama dengan `strings.TrimSpace`, lalu menyusun `model.Product`."},
+    {"nodes": ["repo"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "produk"}, "text": "Repository menyimpan produk itu."},
+    {"nodes": ["svc", "h"], "edges": ["repo>svc", "svc>h"], "token": {"edge": "svc>h", "label": "produk"}, "text": "Service mengembalikan produk dan error ke handler; ia tidak mengirim response."},
+    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "JSON"}, "text": "Handler mengirim response: 201 `{\"id\":3,\"name\":\"Susu\",\"price\":18000}`."}
+  ]
+}
+```
+
 ## Langkah 7: jalankan dan coba
 
 ```bash
@@ -1950,6 +2006,36 @@ Kita pakai pola **cache-aside** ("cache di samping database"):
 3. Kalau tidak ada (**MISS**), ambil dari database, simpan ke Redis dengan TTL 60 detik, lalu kirim.
 4. Saat produk diubah atau dihapus, hapus key-nya supaya tidak ada data basi.
 
+```anim
+{
+  "title": "Cache-aside: MISS, lalu HIT, lalu key dihapus",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "svc", "label": "service"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "svc", "to": "redis", "id": "get1", "label": "cek key"},
+    {"from": "redis", "to": "svc", "id": "miss", "label": "MISS", "dashed": true},
+    {"from": "svc", "to": "db", "label": "ambil"},
+    {"from": "db", "to": "svc", "label": "produk", "dashed": true},
+    {"from": "svc", "to": "redis", "id": "set", "label": "simpan, TTL 60 dtk"},
+    {"from": "svc", "to": "redis", "id": "get2", "label": "cek key"},
+    {"from": "redis", "to": "svc", "id": "hit", "label": "HIT", "dashed": true},
+    {"from": "svc", "to": "redis", "id": "del", "label": "hapus key"}
+  ],
+  "steps": [
+    {"nodes": ["svc", "redis"], "edges": ["get1"], "token": {"edge": "get1", "label": "key"}, "text": "Request pertama: service mengecek Redis dengan key `product:<id>`."},
+    {"nodes": ["redis", "svc"], "edges": ["miss"], "token": {"edge": "miss", "label": "MISS"}, "text": "Key tidak ada (**MISS**), jadi harus ke database."},
+    {"nodes": ["svc", "db"], "edges": ["svc>db", "db>svc"], "token": {"edge": "db>svc", "label": "produk"}, "text": "Service mengambil produk dari database."},
+    {"nodes": ["svc", "redis"], "edges": ["set"], "token": {"edge": "set", "label": "produk"}, "text": "Produk disimpan ke Redis dengan TTL 60 detik, lalu dikirim."},
+    {"nodes": ["svc", "redis"], "edges": ["get2", "hit"], "token": {"edge": "hit", "label": "HIT"}, "text": "Request berikutnya: key ada (**HIT**), langsung dikirim tanpa ke database."},
+    {"nodes": ["svc", "redis"], "edges": ["del"], "token": {"edge": "del", "label": "key"}, "text": "Saat produk diubah atau dihapus, key-nya dihapus supaya tidak ada data basi."}
+  ]
+}
+```
+
 ```bash
 go get github.com/redis/go-redis/v9
 ```
@@ -2273,6 +2359,30 @@ Middleware adalah fungsi `func(c *gin.Context)`, sama seperti handler. Bedanya a
 
 Karena itu `c.Writer.Status()` (status response) hanya berguna **sesudah** `c.Next()`. Sebelum handler jalan, statusnya belum ada. `time.Since(start)` menghitung lama proses sejak jam mulai.
 
+```anim
+{
+  "title": "Logger: sebelum dan sesudah c.Next()",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "log", "label": "Logger"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "log", "label": "request"},
+    {"from": "log", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "log", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client", "log"], "edges": ["client>log"], "token": {"edge": "client>log", "label": "request"}, "text": "Request masuk; kode sebelum `c.Next()` mencatat jam mulai."},
+    {"nodes": ["log"], "edges": ["log>h"], "token": {"edge": "log>h", "label": "request"}, "text": "`c.Next()` menjalankan middleware berikutnya dan handler."},
+    {"nodes": ["h"], "text": "Handler produk bekerja; Logger menunggu di `c.Next()`."},
+    {"nodes": ["log"], "edges": ["h>log"], "token": {"edge": "h>log", "label": "selesai"}, "text": "Handler selesai, lalu kode sesudah `c.Next()` jalan."},
+    {"nodes": ["log"], "text": "Status dan lama proses sudah diketahui: `c.Writer.Status()` dan `time.Since(start)`."}
+  ]
+}
+```
+
 ## Langkah 12: memasang middleware
 
 Di `main.go`, `gin.Default()` diganti `gin.New()` (router kosong), lalu middleware dipasang sendiri dengan `r.Use`:
@@ -2582,6 +2692,33 @@ Seperti pelayan yang cukup melapor "pesanan gagal" ke manajer, lalu manajer yang
 2. Satu middleware, `ErrorHandler`, menunggu di `c.Next()` sampai handler selesai.
 3. Sesudah `c.Next()`, middleware membuka buku `c.Errors`, membaca catatan terakhir, lalu menulis response.
 
+```anim
+{
+  "title": "Handler mencatat error, ErrorHandler yang menjawab",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "eh", "label": "ErrorHandler"},
+    {"id": "h", "label": "handler"},
+    {"id": "errs", "label": "`c.Errors`", "sub": "buku catatan"}
+  ],
+  "edges": [
+    {"from": "eh", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "eh", "label": "`return`", "dashed": true},
+    {"from": "h", "to": "errs", "label": "`c.Error(err)`"},
+    {"from": "eh", "to": "errs", "label": "baca"},
+    {"from": "eh", "to": "client", "label": "response", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["eh", "h"], "edges": ["eh>h"], "token": {"edge": "eh>h", "label": "request"}, "text": "`ErrorHandler` menjalankan handler lewat `c.Next()`, lalu menunggu sampai handler selesai."},
+    {"nodes": ["h", "errs"], "edges": ["h>errs"], "token": {"edge": "h>errs", "label": "err"}, "text": "Handler menemukan error, lalu menulisnya di buku catatan: `c.Error(err)`."},
+    {"nodes": ["h", "eh"], "edges": ["h>eh"], "text": "Handler `return`; `c.Error` tidak menulis response."},
+    {"nodes": ["eh", "errs"], "edges": ["eh>errs"], "token": {"edge": "eh>errs", "label": "err", "back": true}, "text": "Sesudah `c.Next()`, `ErrorHandler` membuka buku `c.Errors` dan membaca catatan terakhir."},
+    {"nodes": ["eh", "client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "JSON"}, "text": "`ErrorHandler` menulis response, dari satu tempat saja."}
+  ]
+}
+```
+
 | | Sebelum | Sesudah |
 | --- | --- | --- |
 | Di handler | `failErr(c, err)` | `c.Error(err)` lalu `return` |
@@ -2754,8 +2891,37 @@ Panic juga diubah menjadi catatan di buku `c.Errors`, supaya lewat jalur yang sa
 
 Ingat, yang dipasang lebih dulu berada di **luar**, seperti lapisan bawang. Request berjalan dari kiri ke kanan, lalu jawabannya kembali dari kanan ke kiri:
 
-```text
-RequestID → Logger → ErrorHandler → Recovery → handler
+```anim
+{
+  "title": "Urutan middleware: request ke kanan, jawaban kembali ke kiri",
+  "layout": "flow",
+  "nodes": [
+    {"id": "rid", "label": "RequestID"},
+    {"id": "log", "label": "Logger"},
+    {"id": "eh", "label": "ErrorHandler"},
+    {"id": "rec", "label": "Recovery"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "rid", "to": "log"},
+    {"from": "log", "to": "eh"},
+    {"from": "eh", "to": "rec"},
+    {"from": "rec", "to": "h"},
+    {"from": "h", "to": "rec", "dashed": true},
+    {"from": "rec", "to": "eh", "dashed": true},
+    {"from": "eh", "to": "log", "dashed": true},
+    {"from": "log", "to": "rid", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["rid"], "edges": ["rid>log"], "token": {"edge": "rid>log", "label": "request"}, "text": "Yang dipasang lebih dulu berada di luar: request masuk lewat `RequestID` dulu."},
+    {"nodes": ["log", "eh", "rec"], "edges": ["log>eh", "eh>rec"], "token": {"edge": "eh>rec", "label": "request"}, "text": "Request berjalan dari kiri ke kanan: `Logger`, `ErrorHandler`, `Recovery`."},
+    {"nodes": ["h"], "edges": ["rec>h"], "token": {"edge": "rec>h", "label": "request"}, "text": "Lalu handler dijalankan."},
+    {"nodes": ["h", "rec"], "edges": ["h>rec"], "token": {"edge": "h>rec", "label": "panic"}, "text": "Saat panic, `Recovery` memanggil `c.Error`."},
+    {"nodes": ["eh"], "edges": ["rec>eh"], "token": {"edge": "rec>eh", "label": "err"}, "text": "`ErrorHandler` di luar `Recovery`, jadi ia yang menulis response 500."},
+    {"nodes": ["log"], "edges": ["eh>log"], "token": {"edge": "eh>log", "label": "500"}, "text": "`Logger` di luar `ErrorHandler`, jadi log mencatat status akhir yang dipilih `ErrorHandler`."},
+    {"nodes": ["rid"], "edges": ["log>rid"], "token": {"edge": "log>rid", "label": "500"}, "text": "Jawabannya kembali dari kanan ke kiri, sampai keluar lewat `RequestID`."}
+  ]
+}
 ```
 
 - `ErrorHandler` harus di luar `Recovery`. Saat panic, Recovery memanggil `c.Error`, lalu `ErrorHandler` yang menulis response 500.
@@ -3053,6 +3219,29 @@ Di langkah ini kamu akan mengizinkan website lain memanggil API kita dari browse
 | **CORS** (*Cross-Origin Resource Sharing*) | aturan browser: website dari origin lain hanya boleh membaca response API kalau API-nya mengizinkan |
 | **preflight** | request `OPTIONS` yang dikirim browser lebih dulu untuk bertanya "boleh?", sebelum request yang sebenarnya |
 
+```anim
+{
+  "title": "Preflight: browser bertanya \"boleh?\" dulu",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "br", "label": "browser", "sub": "`localhost:3000`"},
+    {"id": "api", "label": "API"}
+  ],
+  "edges": [
+    {"from": "br", "to": "api", "id": "pre", "label": "`OPTIONS`"},
+    {"from": "api", "to": "br", "id": "preok", "label": "204 + Allow-Origin", "dashed": true},
+    {"from": "br", "to": "api", "id": "post", "label": "`POST`"},
+    {"from": "api", "to": "br", "id": "res", "label": "response + Allow-Origin", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["br"], "edges": ["pre"], "token": {"edge": "pre", "label": "Origin"}, "text": "Untuk `POST` dengan body JSON, browser lebih dulu mengirim **preflight**: request `OPTIONS` yang bertanya \"boleh?\"."},
+    {"nodes": ["api"], "edges": ["preok"], "token": {"edge": "preok", "label": "204"}, "text": "API yang mengizinkan origin itu menjawab dengan header `Access-Control-Allow-Origin`."},
+    {"nodes": ["br"], "edges": ["post"], "token": {"edge": "post", "label": "JSON"}, "text": "Baru sesudah itu browser mengirim request yang sebenarnya."},
+    {"nodes": ["api", "br"], "edges": ["res"], "token": {"edge": "res", "label": "response"}, "text": "Response-nya juga membawa `Access-Control-Allow-Origin`, jadi JavaScript di website itu boleh membacanya."}
+  ]
+}
+```
+
 ## Langkah 17: masalahnya
 
 **Masalah:** browser hanya mengizinkan JavaScript (kode yang berjalan di website) membaca response dari origin yang sama. Untuk `POST` dengan body JSON, browser lebih dulu mengirim **preflight**. Percobaan di kode langkah 16, menirukan browser dengan curl:
@@ -3272,6 +3461,35 @@ APP_RATE_PER_MINUTE=3 go run ./cmd/api
 | 4 | 429 | 0 | 20 |
 
 Perhatikan kolom `X-Ratelimit-Remaining` turun 2, 1, 0, lalu request ke-4 ditolak dengan 429. `Retry-After: 20` artinya "coba lagi 20 detik lagi". Body response ke-4: `{"error":{"code":"rate_limited","message":"too many requests"}}`.
+
+```anim
+{
+  "title": "Rate limit 3 per menit: request ke-4 ditolak",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "rl", "label": "RateLimit"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "rl", "id": "r1", "label": "request 1"},
+    {"from": "rl", "to": "redis", "id": "c1", "label": "hitung per IP"},
+    {"from": "rl", "to": "h", "label": "`c.Next()`"},
+    {"from": "rl", "to": "client", "id": "ok", "label": "sisa 2", "dashed": true},
+    {"from": "client", "to": "rl", "id": "r4", "label": "request 4"},
+    {"from": "rl", "to": "redis", "id": "c4", "label": "hitung per IP"},
+    {"from": "rl", "to": "client", "id": "no", "label": "429", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client", "rl"], "edges": ["r1"], "token": {"edge": "r1", "label": "request"}, "text": "Setiap request lewat middleware rate limit dulu."},
+    {"nodes": ["rl", "redis"], "edges": ["c1"], "token": {"edge": "c1", "label": "IP"}, "text": "Hitungannya disimpan di Redis per IP client (`c.ClientIP()`)."},
+    {"nodes": ["h", "client"], "edges": ["rl>h", "ok"], "token": {"edge": "ok", "label": "200"}, "text": "Masih ada jatah: handler dijalankan, dan `X-Ratelimit-Remaining` turun menjadi 2."},
+    {"nodes": ["client", "rl", "redis"], "edges": ["r4", "c4"], "token": {"edge": "r4", "label": "request"}, "text": "Request 2 dan 3 juga lolos (sisa 1, lalu 0), lalu request ke-4 datang."},
+    {"nodes": ["rl", "client"], "edges": ["no"], "token": {"edge": "no", "label": "429"}, "text": "Jatahnya habis: `c.AbortWithStatusJSON` menjawab 429 dan handler tidak dijalankan."}
+  ]
+}
+```
 
 Request kelima dengan header palsu `X-Forwarded-For: 1.2.3.4` tetap mendapat **429**, karena IP-nya tidak bisa dipalsukan. Arti header `Retry-After` dibahas di [Golang Gin: Header](#gin--header), dan cara kerja limit di [Konsep Rate Limit](#rate-limit--pengantar).
 
@@ -3595,6 +3813,35 @@ Solusinya **token**, semacam gelang tiket konser. Saat login berhasil, server me
 Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
 ```
 
+```anim
+{
+  "title": "Login memberi token, middleware Auth memeriksanya",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "login", "label": "login"},
+    {"id": "auth", "label": "Auth"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "login", "label": "email + password"},
+    {"from": "login", "to": "client", "label": "token", "dashed": true},
+    {"from": "client", "to": "auth", "label": "Bearer token"},
+    {"from": "auth", "to": "auth", "label": "cek token"},
+    {"from": "auth", "to": "h", "label": "`c.Next()`"},
+    {"from": "auth", "to": "client", "label": "401", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client", "login"], "edges": ["client>login"], "token": {"edge": "client>login", "label": "login"}, "text": "Client login dengan email dan password."},
+    {"nodes": ["login", "client"], "edges": ["login>client"], "token": {"edge": "login>client", "label": "token"}, "text": "Login berhasil: server memberi token, seperti gelang tiket konser."},
+    {"nodes": ["client", "auth"], "edges": ["client>auth"], "token": {"edge": "client>auth", "label": "token"}, "text": "Request berikutnya, misalnya `POST /products`, mengirim token di header `Authorization`."},
+    {"nodes": ["auth"], "edges": ["auth>auth"], "text": "Middleware `Auth` memeriksa tanda tangan dan masa berlaku token."},
+    {"nodes": ["auth", "h"], "edges": ["auth>h"], "token": {"edge": "auth>h", "label": "user_id"}, "text": "Token sah: ID user dititipkan dengan `c.Set(\"user_id\", ...)`, lalu `c.Next()` meneruskan ke handler."},
+    {"nodes": ["auth", "client"], "edges": ["auth>client"], "token": {"edge": "auth>client", "label": "401"}, "text": "Tanpa token, atau token tidak sah: jawab 401, dan handler tidak pernah dijalankan."}
+  ]
+}
+```
+
 ## Langkah 20: apa itu JWT
 
 **JWT** (*JSON Web Token*) adalah token yang berisi data plus **tanda tangan**. Data di dalamnya disebut **claims**, misalnya ID user dan waktu kedaluwarsa. Tanda tangan dibuat dengan **secret** (kata kunci rahasia) yang hanya diketahui server. Kalau isi token diubah sedikit saja, tanda tangannya tidak cocok lagi dan token ditolak.
@@ -3813,6 +4060,36 @@ Yang terjadi pada `GET /products` saat tabel dikunci, dengan batas 2 detik:
 | 5 | GORM mendengar bel itu, berhenti menunggu, lalu mengembalikan error yang membungkus `context.DeadlineExceeded` | (di dalam GORM) |
 | 6 | handler mencatat error itu, lalu `ErrorHandler` menjawab 504 | `c.Error(err)` |
 | 7 | middleware selesai, stopwatch dilepas | `defer cancel()` |
+
+```anim
+{
+  "title": "Stopwatch 2 detik untuk GET /products",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "mw", "label": "Timeout"},
+    {"id": "h", "label": "handler", "sub": "sampai repository"},
+    {"id": "gorm", "label": "GORM"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "mw", "id": "start", "label": "stopwatch 2 dtk"},
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "gorm", "label": "`ctx`"},
+    {"from": "gorm", "to": "gorm", "id": "bell", "label": "`ctx.Done()`"},
+    {"from": "gorm", "to": "h", "label": "error", "dashed": true},
+    {"from": "h", "to": "h", "id": "ans", "label": "ErrorHandler: 504"},
+    {"from": "mw", "to": "mw", "id": "cancel", "label": "`cancel()`"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "edges": ["start"], "text": "Request masuk; middleware membuat context baru dengan stopwatch 2 detik."},
+    {"nodes": ["mw", "h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "ctx"}, "text": "Context itu dipasang ke request, lalu handler dijalankan."},
+    {"nodes": ["h", "gorm"], "edges": ["h>gorm"], "token": {"edge": "h>gorm", "label": "ctx"}, "text": "Handler, service, dan repository mengoper context ke GORM; query menunggu tabel dilepas."},
+    {"nodes": ["gorm"], "edges": ["bell"], "text": "Detik ke-2: stopwatch habis, bel `ctx.Done()` berbunyi."},
+    {"nodes": ["gorm", "h"], "edges": ["gorm>h"], "token": {"edge": "gorm>h", "label": "err"}, "text": "GORM berhenti menunggu dan mengembalikan error yang membungkus `context.DeadlineExceeded`."},
+    {"nodes": ["h"], "edges": ["ans"], "text": "Handler mencatat error itu, lalu `ErrorHandler` menjawab 504."},
+    {"nodes": ["mw"], "edges": ["cancel"], "text": "Middleware selesai, stopwatch dilepas dengan `defer cancel()`."}
+  ]
+}
+```
 
 Slide-slide berikutnya menunjukkan kode untuk setiap nomor.
 
@@ -4405,6 +4682,35 @@ Ingat hasil tadi: `multipart-1376977635` (52.428.800 byte) **masih ada** setelah
 
 Seperti petugas yang hanya membersihkan meja yang tertulis di nota asli, padahal tamunya sudah pindah ke meja lain. Kami cek: tanpa `Timeout`, file itu terhapus.
 
+```anim
+{
+  "title": "Kenapa multipart-... tertinggal di folder temp",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "asli", "label": "request asli"},
+    {"id": "copy", "label": "salinan"},
+    {"id": "h", "label": "handler"},
+    {"id": "temp", "label": "folder temp"}
+  ],
+  "edges": [
+    {"from": "asli", "to": "copy", "label": "`WithContext(ctx)`"},
+    {"from": "h", "to": "copy", "label": "baca form"},
+    {"from": "copy", "to": "temp", "label": "> 32 MiB"},
+    {"from": "asli", "to": "asli", "id": "clean", "label": "bersihkan form"},
+    {"from": "temp", "to": "temp", "id": "left", "label": "masih ada"},
+    {"from": "h", "to": "temp", "label": "`RemoveAll()`"}
+  ],
+  "steps": [
+    {"nodes": ["asli", "copy"], "edges": ["asli>copy"], "token": {"edge": "asli>copy", "label": "ctx"}, "text": "Middleware `Timeout` mengganti `c.Request` dengan salinan: `c.Request.WithContext(ctx)`."},
+    {"nodes": ["h", "copy"], "edges": ["h>copy"], "text": "Handler membaca form lewat salinan itu."},
+    {"nodes": ["copy", "temp"], "edges": ["copy>temp"], "token": {"edge": "copy>temp", "label": "file"}, "text": "Upload yang lebih besar dari 32 MiB ditulis Go ke folder temp, dan tercatat di salinan."},
+    {"nodes": ["asli"], "edges": ["clean"], "text": "Setelah request selesai, Go hanya membersihkan form milik request asli."},
+    {"nodes": ["temp"], "edges": ["left"], "text": "File sementara itu terlewat, dan masih ada setelah response."},
+    {"nodes": ["h", "temp"], "edges": ["h>temp"], "token": {"edge": "h>temp", "label": "hapus"}, "text": "Perbaikannya di langkah 25: handler sendiri memanggil `RemoveAll()` setelah selesai memakai form."}
+  ]
+}
+```
+
 ## Langkah 24: daftar perbaikan
 
 | Kekurangan | Perbaikan di langkah 25 |
@@ -4721,6 +5027,33 @@ Yang terjadi saat `raksasa.png` (50 MB) dikirim ke `POST /images`:
 | 6 | Go mengirim response 413, lalu menutup koneksi. Client berhenti mengirim sisa file |
 
 Hasil aslinya ada di slide "jalankan dan coba (2/2)": 413 `too_large` setelah **1,1 detik**, hanya 11.599.872 byte terkirim. Di langkah 24, seluruh 52.429.001 byte terkirim dulu selama 5 detik.
+
+```anim
+{
+  "title": "MaxBytesReader menghentikan raksasa.png di 11 MiB",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "mbr", "label": "`MaxBytesReader`", "sub": "batas 11 MiB"},
+    {"id": "ff", "label": "`FormFile`"},
+    {"id": "fe", "label": "`formError`"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mbr", "label": "body"},
+    {"from": "mbr", "to": "ff"},
+    {"from": "ff", "to": "fe", "label": "error"},
+    {"from": "fe", "to": "client", "label": "413", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["mbr"], "text": "`limitBody` membungkus body dengan `MaxBytesReader`, batasnya 11 MiB; belum ada byte yang dibaca."},
+    {"nodes": ["mbr", "ff"], "edges": ["mbr>ff"], "text": "`c.FormFile(\"image\")` mulai membaca body lewat pembungkus itu; setiap potongan dihitung."},
+    {"nodes": ["client", "mbr", "ff"], "edges": ["client>mbr", "mbr>ff"], "token": {"edge": "mbr>ff", "label": "byte"}, "text": "Selama totalnya di bawah 11 MiB, potongan diteruskan seperti biasa."},
+    {"nodes": ["mbr", "ff"], "edges": ["mbr>ff"], "token": {"edge": "mbr>ff", "label": "err"}, "text": "Begitu lewat 11 MiB, pembungkus berhenti membaca dan mengembalikan `*http.MaxBytesError`."},
+    {"nodes": ["ff", "fe"], "edges": ["ff>fe"], "token": {"edge": "ff>fe", "label": "err"}, "text": "`FormFile` gagal, lalu `formError` mengubahnya menjadi `AppError` 413 `too_large`."},
+    {"nodes": ["fe", "client"], "edges": ["fe>client"], "token": {"edge": "fe>client", "label": "413"}, "text": "Go mengirim response 413 lalu menutup koneksi; client berhenti mengirim sisa file."}
+  ]
+}
+```
 
 ## Langkah 25: kenapa cek ukuran per file tidak cukup
 
@@ -5132,6 +5465,38 @@ Kalau Redis gagal dibuka, database yang sudah terbuka ditutup lagi (`closeDB()`)
 - Lalu repository, service, handler, dan terakhir router.
 - `cleanup` menutup Redis lalu database, kebalikan dari urutan membukanya.
 
+```anim
+{
+  "title": "Urutan merakit di di.go",
+  "layout": "flow",
+  "nodes": [
+    {"id": "db", "label": "database", "sub": "`NewDB`"},
+    {"id": "redis", "label": "Redis", "sub": "`NewRedis`"},
+    {"id": "repo", "label": "repository"},
+    {"id": "svc", "label": "service"},
+    {"id": "h", "label": "handler"},
+    {"id": "router", "label": "router", "sub": "`NewRouter`"}
+  ],
+  "edges": [
+    {"from": "db", "to": "redis"},
+    {"from": "redis", "to": "repo"},
+    {"from": "repo", "to": "svc"},
+    {"from": "svc", "to": "h"},
+    {"from": "h", "to": "router"},
+    {"from": "redis", "to": "db", "label": "cleanup", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["db"], "text": "Rakitan dimulai dari koneksi: database dibuka dulu."},
+    {"nodes": ["redis"], "edges": ["db>redis"], "text": "Lalu Redis; kalau Redis gagal dibuka, database ditutup lagi (`closeDB()`)."},
+    {"nodes": ["repo"], "edges": ["redis>repo"], "text": "Lalu repository."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "text": "Lalu service."},
+    {"nodes": ["h"], "edges": ["svc>h"], "text": "Lalu handler."},
+    {"nodes": ["router"], "edges": ["h>router"], "text": "Terakhir router, yang dikembalikan `di.InitializeRouter(cfg)` ke `main`."},
+    {"nodes": ["redis", "db"], "edges": ["redis>db"], "token": {"edge": "redis>db", "label": "tutup"}, "text": "`cleanup` menutup Redis lalu database, kebalikan dari urutan membukanya."}
+  ]
+}
+```
+
 ## Langkah 27: main.go yang baru
 
 ```go
@@ -5475,6 +5840,35 @@ Urutannya, dan baris kode di `main.go` yang mengerjakannya:
 | 4 | server menunggu request yang sedang berjalan, maksimal 10 detik | `context.WithTimeout(..., 10*time.Second)` |
 | 5 | Redis dan database ditutup, program keluar | `defer cleanup()` |
 
+```anim
+{
+  "title": "Graceful shutdown: tamu baru ditolak, tamu lama selesai",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "sig", "label": "sinyal", "sub": "Ctrl+C / SIGTERM"},
+    {"id": "main", "label": "`main`"},
+    {"id": "srv", "label": "server", "sub": "goroutine"},
+    {"id": "res", "label": "Redis + DB"}
+  ],
+  "edges": [
+    {"from": "main", "to": "srv", "label": "`go func()`"},
+    {"from": "main", "to": "main", "id": "wait", "label": "`<-ctx.Done()`"},
+    {"from": "sig", "to": "main", "label": "SIGTERM"},
+    {"from": "main", "to": "srv", "id": "stop", "label": "`Shutdown`"},
+    {"from": "srv", "to": "srv", "id": "drain", "label": "maks 10 dtk"},
+    {"from": "main", "to": "res", "label": "`cleanup()`"}
+  ],
+  "steps": [
+    {"nodes": ["main", "srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "srv"}, "text": "Server mulai melayani request di goroutine terpisah."},
+    {"nodes": ["main"], "edges": ["wait"], "text": "`main` menunggu Ctrl+C atau SIGTERM."},
+    {"nodes": ["sig", "main"], "edges": ["sig>main"], "token": {"edge": "sig>main", "label": "sinyal"}, "text": "Sinyal datang: bel `ctx` berbunyi."},
+    {"nodes": ["main", "srv"], "edges": ["stop"], "token": {"edge": "stop", "label": "Shutdown"}, "text": "`srv.Shutdown` membuat server berhenti menerima request baru."},
+    {"nodes": ["srv"], "edges": ["drain"], "text": "Server menunggu request yang sedang berjalan, maksimal 10 detik."},
+    {"nodes": ["main", "res"], "edges": ["main>res"], "token": {"edge": "main>res", "label": "tutup"}, "text": "Redis dan database ditutup (`defer cleanup()`), program keluar."}
+  ]
+}
+```
+
 Tiga slide berikutnya menunjukkan `main.go` bagian demi bagian.
 
 ## Langkah 29: graceful shutdown (1/3)
@@ -5674,6 +6068,35 @@ Satu test sama dengan satu curl, hanya tanpa jaringan. Contohnya mengecek `GET /
 | 6 | bandingkan dengan yang diharapkan. Kalau berbeda, laporkan gagal | `t.Errorf(...)` | "lho, kok 404?" |
 
 `nil` di nomor 2 artinya request tanpa body.
+
+```anim
+{
+  "title": "Satu test: request palsu lewat router asli",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "test", "label": "test"},
+    {"id": "router", "label": "router", "sub": "middleware + handler"},
+    {"id": "w", "label": "`w`", "sub": "recorder"}
+  ],
+  "edges": [
+    {"from": "test", "to": "test", "id": "mk", "label": "`newTestRouter`"},
+    {"from": "test", "to": "test", "id": "req", "label": "`NewRequest`"},
+    {"from": "test", "to": "test", "id": "rec", "label": "`NewRecorder`"},
+    {"from": "test", "to": "router", "label": "`ServeHTTP(w, req)`"},
+    {"from": "router", "to": "w", "label": "status, body"},
+    {"from": "test", "to": "w", "label": "baca"},
+    {"from": "test", "to": "test", "id": "cmp", "label": "`t.Errorf`"}
+  ],
+  "steps": [
+    {"nodes": ["test", "router"], "edges": ["mk"], "text": "Buat router yang sama dengan aplikasi."},
+    {"nodes": ["test"], "edges": ["req"], "text": "Buat request palsu, tanpa jaringan."},
+    {"nodes": ["test", "w"], "edges": ["rec"], "text": "Siapkan buku catatan kosong `w` untuk response."},
+    {"nodes": ["router", "w"], "edges": ["test>router", "router>w"], "token": {"edge": "test>router", "label": "req"}, "text": "Request dijalankan lewat router; middleware dan handler bekerja, tapi jawabannya ditulis ke `w`, bukan ke jaringan."},
+    {"nodes": ["test", "w"], "edges": ["test>w"], "token": {"edge": "test>w", "label": "w.Code", "back": true}, "text": "Baca buku catatan: status, header, dan body."},
+    {"nodes": ["test"], "edges": ["cmp"], "text": "Bandingkan dengan yang diharapkan; kalau berbeda, `t.Errorf` melaporkan gagal."}
+  ]
+}
+```
 
 ## Langkah 30: router untuk test (1/2)
 
@@ -6477,12 +6900,33 @@ func Translator(uni *ut.UniversalTranslator, header string) ut.Translator {
 
 Contoh dengan header `fr-FR,id;q=0.8` (bahasa Prancis dulu, lalu Indonesia):
 
-```text
-"fr-FR,id;q=0.8"
-  → dipotong per koma:        "fr-FR", "id;q=0.8"
-  → buang ";q=...":           "fr-FR", "id"
-  → tambah bagian sebelum -:  "fr-FR", "fr", "id", "id"
-  → FindTranslator(...)       → "id" (yang pertama didukung)
+```anim
+{
+  "title": "Dari header fr-FR,id;q=0.8 ke translator id",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "raw", "label": "`fr-FR,id;q=0.8`", "sub": "Accept-Language"},
+    {"id": "split", "label": "per koma", "sub": "fr-FR, id;q=0.8"},
+    {"id": "q", "label": "buang ;q=...", "sub": "fr-FR, id"},
+    {"id": "base", "label": "tambah bagian sebelum -", "sub": "fr-FR, fr, id, id"},
+    {"id": "find", "label": "`FindTranslator`", "sub": "hasil: id"}
+  ],
+  "edges": [
+    {"from": "raw", "to": "split"},
+    {"from": "split", "to": "q"},
+    {"from": "q", "to": "base"},
+    {"from": "base", "to": "find"}
+  ],
+  "steps": [
+    {"nodes": ["raw"], "text": "Header-nya `fr-FR,id;q=0.8`: bahasa Prancis dulu, lalu Indonesia."},
+    {"nodes": ["split"], "edges": ["raw>split"], "text": "Dipotong per koma: `\"fr-FR\"`, `\"id;q=0.8\"`."},
+    {"nodes": ["q"], "edges": ["split>q"], "text": "Bagian `;q=...` dibuang: `\"fr-FR\"`, `\"id\"`."},
+    {"nodes": ["base"], "edges": ["q>base"], "text": "Bagian sebelum `-` ditambahkan: `\"fr-FR\"`, `\"fr\"`, `\"id\"`, `\"id\"`."},
+    {"nodes": ["find"], "edges": ["base>find"], "token": {"edge": "base>find", "label": "daftar"}, "text": "`FindTranslator(...)` memilih `\"id\"`, yang pertama didukung."},
+    {"nodes": ["find"], "text": "`FindTranslator` tidak pernah mengembalikan nil: kalau tidak ada yang cocok, hasilnya fallback (bahasa Inggris)."}
+  ]
+}
 ```
 
 `FindTranslator` tidak pernah mengembalikan nil. Kalau tidak ada yang cocok, hasilnya fallback (bahasa Inggris).
@@ -6975,6 +7419,30 @@ Field `password` dari body `{"email":"budi","password":"123"}`, dari langkah ke 
 | 31 | `password must be at least 8 characters` | kalimat buatan sendiri, bahasa Inggris saja |
 | 32 | `panjang minimal Password adalah 8 karakter` (`id`) | paket terjemahan, dua bahasa, tapi nama Go |
 | 33 | `panjang minimal password adalah 8 karakter` (`id`), `password must be at least 8 characters in length` (`en`) | nama dari tag `json` |
+
+```anim
+{
+  "title": "fields.password dari langkah 30 sampai 33",
+  "layout": "flow",
+  "nodes": [
+    {"id": "s30", "label": "langkah 30", "sub": "`min=8`"},
+    {"id": "s31", "label": "langkah 31", "sub": "kalimat sendiri"},
+    {"id": "s32", "label": "langkah 32", "sub": "dua bahasa, nama Go"},
+    {"id": "s33", "label": "langkah 33", "sub": "nama dari tag json"}
+  ],
+  "edges": [
+    {"from": "s30", "to": "s31"},
+    {"from": "s31", "to": "s32"},
+    {"from": "s32", "to": "s33"}
+  ],
+  "steps": [
+    {"nodes": ["s30"], "text": "Langkah 30: isinya kode aturan, `min=8`."},
+    {"nodes": ["s31"], "edges": ["s30>s31"], "token": {"edge": "s30>s31", "label": "password"}, "text": "Langkah 31: kalimat buatan sendiri, bahasa Inggris saja: `password must be at least 8 characters`."},
+    {"nodes": ["s32"], "edges": ["s31>s32"], "token": {"edge": "s31>s32", "label": "password"}, "text": "Langkah 32: paket terjemahan, dua bahasa, tapi nama Go: `panjang minimal Password adalah 8 karakter`."},
+    {"nodes": ["s33"], "edges": ["s32>s33"], "token": {"edge": "s32>s33", "label": "password"}, "text": "Langkah 33: nama dari tag `json`: `panjang minimal password adalah 8 karakter` (`id`)."}
+  ]
+}
+```
 
 Yang belum dibahas: aturan buatan sendiri dan alias (`RegisterAlias`) butuh kalimat terjemahan sendiri lewat `RegisterTranslation`. Caranya ada di [Golang Gin Validation: Pesan Error & Terjemahan](#gin-validation--terjemahan).
 

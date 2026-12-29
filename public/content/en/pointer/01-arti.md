@@ -85,6 +85,28 @@ fmt.Println(*p)  // open the locker → 10
 fmt.Println(x)   // 20
 ```
 
+```anim
+{
+  "title": "p holds the locker number of x, then *p replaces what is inside",
+  "layout": "flow",
+  "nodes": [
+    {"id": "p", "label": "`p`", "sub": "note with a locker number"},
+    {"id": "x", "label": "`x`", "sub": "locker"}
+  ],
+  "edges": [
+    {"from": "p", "to": "x", "label": "`&x`"}
+  ],
+  "steps": [
+    {"nodes": ["x"], "text": "`x := 10`: locker `x` holds 10."},
+    {"nodes": ["p"], "text": "`var p *int`: `p` is a note for a locker number."},
+    {"nodes": ["p"], "edges": ["p>x"], "text": "`p = &x`: write the locker number of `x` on note `p`."},
+    {"nodes": ["x"], "edges": ["p>x"], "token": {"edge": "p>x", "label": "open"}, "text": "`fmt.Println(*p)`: open the locker whose number is on `p`; it holds 10."},
+    {"nodes": ["x"], "edges": ["p>x"], "token": {"edge": "p>x", "label": "20"}, "text": "`*p = 20`: open the locker and put 20 inside."},
+    {"nodes": ["x"], "text": "`fmt.Println(x)` prints 20: `x` changed too, because `p` points to the same locker."}
+  ]
+}
+```
+
 ## `*p` only works when `p` is a pointer
 
 You can only "open a locker" if what you're holding is **a note with a locker number**. If you're holding the content itself, there's no locker to open.

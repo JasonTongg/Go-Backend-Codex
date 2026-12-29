@@ -69,6 +69,30 @@ How to read `required,min=1,max=50,dive` from left to right:
 3. `dive`: after this, check each item one by one.
 4. Since each item is an `Item` struct, the tags inside `Item` (`ProductID` and `Qty`) are used.
 
+```anim
+{
+  "title": "Reading required,min=1,max=50,dive from left to right",
+  "layout": "flow",
+  "nodes": [
+    {"id": "r", "label": "`required`", "sub": "not `nil`"},
+    {"id": "m", "label": "`min=1,max=50`", "sub": "1 to 50 items"},
+    {"id": "d", "label": "`dive`", "sub": "go into each item"},
+    {"id": "it", "label": "tags in `Item`", "sub": "`ProductID`, `Qty`"}
+  ],
+  "edges": [
+    {"from": "r", "to": "m"},
+    {"from": "m", "to": "d"},
+    {"from": "d", "to": "it"}
+  ],
+  "steps": [
+    {"nodes": ["r"], "text": "`required`: the slice must not be `nil`."},
+    {"nodes": ["m"], "edges": ["r>m"], "text": "`min=1,max=50`: 1 to 50 items."},
+    {"nodes": ["d"], "edges": ["m>d"], "text": "`dive`: after this, check each item one by one."},
+    {"nodes": ["it"], "edges": ["d>it"], "token": {"edge": "d>it", "label": "Items[2]"}, "text": "Each item is an `Item` struct, so the tags inside `Item` are used: `Order.Items[2].Qty` means `Qty` of the third item."}
+  ]
+}
+```
+
 For `Tags []string`, the tags after `dive` (`required,max=20`) are used for each string in it.
 
 **Gotcha: a slice of structs must use `dive`.** Without `dive`, the structs inside the slice are **not checked at all**. This is different from a regular struct field (previous section), which is checked automatically.

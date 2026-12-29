@@ -81,6 +81,31 @@ SELECT * FROM addresses WHERE user_id IN ('50');  -- 2 address rows
 
 Then GORM puts each address into the `user.Addresses` of the user whose `id` matches the address's `user_id`. User rows are never repeated, so there's nothing to merge.
 
+```anim
+{
+  "title": "Preload: two separate queries, then combined in Go",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "go", "label": "GORM"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "go", "to": "db", "label": "query 1: `users`", "id": "q1"},
+    {"from": "db", "to": "go", "label": "1 user row", "dashed": true, "id": "r1"},
+    {"from": "go", "to": "db", "label": "query 2: `addresses`", "id": "q2"},
+    {"from": "db", "to": "go", "label": "2 address rows", "dashed": true, "id": "r2"},
+    {"from": "go", "to": "go", "label": "fill `user.Addresses`", "id": "fill"}
+  ],
+  "steps": [
+    {"edges": ["q1"], "token": {"edge": "q1", "label": "query 1"}, "text": "Query 1 gets the user: `SELECT * FROM users WHERE id = '50'`."},
+    {"edges": ["r1"], "token": {"edge": "r1", "label": "1 row"}, "text": "It returns 1 user row."},
+    {"edges": ["q2"], "token": {"edge": "q2", "label": "query 2"}, "text": "Query 2 gets the addresses: `SELECT * FROM addresses WHERE user_id IN ('50')`."},
+    {"edges": ["r2"], "token": {"edge": "r2", "label": "2 rows"}, "text": "It returns 2 address rows."},
+    {"nodes": ["go"], "edges": ["fill"], "text": "GORM puts each address into the `user.Addresses` of the user whose `id` matches the address's `user_id`; user rows are never repeated."}
+  ]
+}
+```
+
 ## Preload variations
 
 ```go

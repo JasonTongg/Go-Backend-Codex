@@ -131,6 +131,32 @@ The four steps in `Load()`:
 3. **`SetEnvKeyReplacer` + `AutomaticEnv`**: every key is also looked up in the env vars. The replacer turns `database.password` into `DATABASE_PASSWORD`. If that env var exists, its value **overrides** the value from the YAML.
 4. **`Unmarshal`**: copies all values into the `Config` struct. The `mapstructure` tags say which key goes into which field.
 
+```anim
+{
+  "title": "The four steps in Load()",
+  "layout": "flow",
+  "nodes": [
+    {"id": "env", "label": "`godotenv.Load()`", "sub": "`.env` → env var"},
+    {"id": "yaml", "label": "`ReadInConfig`", "sub": "`config.yaml`"},
+    {"id": "auto", "label": "`AutomaticEnv`", "sub": "env overrides YAML"},
+    {"id": "um", "label": "`Unmarshal`", "sub": "`Config`"}
+  ],
+  "edges": [
+    {"from": "env", "to": "yaml"},
+    {"from": "yaml", "to": "auto"},
+    {"from": "auto", "to": "um"}
+  ],
+  "steps": [
+    {"nodes": ["env"], "text": "`godotenv.Load()`: the contents of `.env` become real env vars; env vars that already exist are not overwritten."},
+    {"nodes": ["env"], "text": "If there is no `.env` file (for example on a server), this step is skipped."},
+    {"nodes": ["yaml"], "edges": ["env>yaml"], "text": "`SetConfigFile` + `ReadInConfig` read `config.yaml`; if the file is missing or broken, `Load` returns an error."},
+    {"nodes": ["auto"], "edges": ["yaml>auto"], "text": "`AutomaticEnv`: every key is also looked up as an env var, for example `database.password` becomes `DATABASE_PASSWORD`."},
+    {"nodes": ["auto"], "text": "If the env var exists, its value overrides the YAML value."},
+    {"nodes": ["um"], "edges": ["auto>um"], "token": {"edge": "auto>um", "label": "cfg"}, "text": "`Unmarshal` copies all values into the `Config` struct, following the `mapstructure` tags."}
+  ]
+}
+```
+
 ## `main.go`
 
 ```go

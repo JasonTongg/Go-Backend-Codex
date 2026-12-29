@@ -85,6 +85,30 @@ Id 1 is too old (2025), id 3 is `failed`, and id 4 belongs to merchant 2. The in
 
 **How a composite index works:** inside the index, rows are sorted first by `merchant_id`, then by `status` within the same merchant, then by `created_at`. It is like a phone book sorted by city, then by name. For `merchant_id = 1` and `status = 'success'`, all the rows sit next to each other and are already sorted by `created_at`. The database jumps straight to `2026-01-01` and reads until the end of that group.
 
+```anim
+{
+  "title": "Searching with the index (merchant_id, status, created_at)",
+  "layout": "flow",
+  "nodes": [
+    {"id": "m", "label": "`merchant_id = 1`"},
+    {"id": "s", "label": "`status = 'success'`"},
+    {"id": "c", "label": "`created_at`", "sub": "from 2026-01-01"},
+    {"id": "r", "label": "result", "sub": "id 2, 5"}
+  ],
+  "edges": [
+    {"from": "m", "to": "s"},
+    {"from": "s", "to": "c"},
+    {"from": "c", "to": "r"}
+  ],
+  "steps": [
+    {"nodes": ["m"], "text": "Inside the index, rows are sorted first by `merchant_id`, like a phone book sorted by city."},
+    {"nodes": ["s"], "edges": ["m>s"], "text": "Then by `status` within the same merchant, so all of merchant 1's `success` rows sit next to each other."},
+    {"nodes": ["c"], "edges": ["s>c"], "token": {"edge": "s>c", "label": "jump"}, "text": "Those rows are already sorted by `created_at`, so the database jumps straight to `2026-01-01`."},
+    {"nodes": ["r"], "edges": ["c>r"], "token": {"edge": "c>r", "label": "read"}, "text": "Then it reads to the end of that group: ids 2 and 5."}
+  ]
+}
+```
+
 **Column order:** columns compared with `=` go first, columns used with a range (`>=`, `<`) go last. If `created_at` goes first, the rows of merchant 1 are spread across the whole date range, and the database has to check more rows.
 
 This index is also used by queries that filter only on `merchant_id`, or on `merchant_id` + `status`, because those columns are at the front. For a query that filters only on `status`, this index cannot be used efficiently.
@@ -231,11 +255,68 @@ The pages are the same. The difference is how the database finds them:
 1. **`OFFSET 6`**: the database reads 7, 6, 5, 4, 3, 2, throws all six away, and only then takes 1. The later the page, the more rows are read and thrown away. For page 5,001 with 20 rows per page, 100,000 rows are thrown away.
 2. **`WHERE id < 2`**: the database uses an index (here the primary key `id`) to jump straight to id 2, then takes the rows after it. It is just as fast on page 1 as on page 5,001.
 
+```anim
+{
+  "title": "Page 3: OFFSET 6 vs keyset",
+  "layout": "flow",
+  "nodes": [
+    {"id": "st", "label": "start"},
+    {"id": "p1", "label": "7, 6, 5"},
+    {"id": "p2", "label": "4, 3, 2"},
+    {"id": "p3", "label": "1"}
+  ],
+  "edges": [
+    {"from": "st", "to": "p1"},
+    {"from": "p1", "to": "p2"},
+    {"from": "p2", "to": "p3"},
+    {"from": "st", "to": "p3", "label": "`WHERE id < 2`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["p1"], "edges": ["st>p1"], "token": {"edge": "st>p1", "label": "read"}, "text": "`OFFSET 6`: the database starts at the beginning and reads 7, 6, 5."},
+    {"nodes": ["p2"], "edges": ["p1>p2"], "token": {"edge": "p1>p2", "label": "read"}, "text": "Then it reads 4, 3, 2, and throws all six away."},
+    {"nodes": ["p3"], "edges": ["p2>p3"], "token": {"edge": "p2>p3", "label": "take"}, "text": "Only then does it take 1."},
+    {"nodes": ["p1", "p2"], "text": "The later the page, the more rows are read and thrown away: on page 5,001 (20 rows per page), 100,000 rows."},
+    {"nodes": ["p3"], "edges": ["st>p3"], "token": {"edge": "st>p3", "label": "id < 2"}, "text": "Keyset `WHERE id < 2`: the database uses an index to jump straight to id 2, then takes the rows after it."},
+    {"nodes": ["p3"], "text": "It is just as fast on page 1 as on page 5,001, like using a bookmark."}
+  ]
+}
+```
+
 It is like reading a book. `OFFSET` is counting pages from the first page every time you want to continue. Keyset is using a bookmark.
 
 `OFFSET` has a second problem: **the data can shift**. Say a user is looking at page 1 (7, 6, 5), and a new payment with id 8 arrives. When the user opens page 2, `OFFSET 3` skips 8, 7, 6, so the result is 5, 4, 3, and payment 5 is shown twice. The other way around, if payment 6 is deleted, page 2 becomes 3, 2, 1, and payment 4 is never shown. Keyset `WHERE id < 5` still returns 4, 3, 2, because it goes by the last id, not by the row's position.
 
 The remembered value (here the last id) is called the **cursor**. The server sends the cursor together with the page, and the client sends it back when asking for the next page, for example `GET /payments?cursor=5`. That is why keyset is also called *cursor pagination*. If the order is ascending (`ORDER BY id`), the sign flips to `WHERE id > last_id`, like the `id > 100020` query below.
+
+```anim
+{
+  "title": "Cursor pagination: the cursor goes back and forth",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "cl", "label": "client"},
+    {"id": "sv", "label": "server"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "cl", "to": "sv", "label": "`GET /payments`", "id": "g1"},
+    {"from": "sv", "to": "db", "label": "`LIMIT 3`", "id": "q1"},
+    {"from": "db", "to": "sv", "label": "7, 6, 5", "dashed": true, "id": "r1"},
+    {"from": "sv", "to": "cl", "label": "7, 6, 5 + cursor 5", "dashed": true, "id": "s1"},
+    {"from": "cl", "to": "sv", "label": "`?cursor=5`", "id": "g2"},
+    {"from": "sv", "to": "db", "label": "`WHERE id < 5`", "id": "q2"},
+    {"from": "db", "to": "sv", "label": "4, 3, 2", "dashed": true, "id": "r2"},
+    {"from": "sv", "to": "cl", "label": "4, 3, 2 + cursor 2", "dashed": true, "id": "s2"}
+  ],
+  "steps": [
+    {"edges": ["g1"], "token": {"edge": "g1", "label": "page 1"}, "text": "The client asks for the first page."},
+    {"edges": ["q1", "r1"], "token": {"edge": "r1", "label": "7, 6, 5"}, "text": "The server runs `ORDER BY id DESC LIMIT 3` and gets 7, 6, 5."},
+    {"edges": ["s1"], "token": {"edge": "s1", "label": "cursor 5"}, "text": "The server sends the page together with the cursor, the last id: 5."},
+    {"edges": ["g2"], "token": {"edge": "g2", "label": "cursor 5"}, "text": "The client sends that cursor back when it asks for the next page: `GET /payments?cursor=5`."},
+    {"edges": ["q2", "r2"], "token": {"edge": "r2", "label": "4, 3, 2"}, "text": "The server runs `WHERE id < 5 ORDER BY id DESC LIMIT 3` and gets 4, 3, 2."},
+    {"edges": ["s2"], "token": {"edge": "s2", "label": "cursor 2"}, "text": "Page 2 goes out with a new cursor: 2."}
+  ]
+}
+```
 
 The main example below sorts by newest `created_at`. Several payments can have exactly the same `created_at`, so the last position is remembered as a **pair** `(created_at, id)`.
 

@@ -167,6 +167,31 @@ Langkah di handler ini:
 3. **Validasi** dengan `validation.V.Struct`. Kalau gagal, balas **422** beserta daftar error dari `validation.Errors`.
 4. Kalau lolos, lanjut ke service.
 
+```anim
+{
+  "title": "Langkah di handler CreateUser: BodyParser, lalu V.Struct",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "body JSON"},
+    {"id": "bp", "label": "`BodyParser(&req)`", "sub": "baca body"},
+    {"id": "vs", "label": "`validation.V.Struct`", "sub": "validasi"},
+    {"id": "svc", "label": "service"}
+  ],
+  "edges": [
+    {"from": "req", "to": "bp"},
+    {"from": "bp", "to": "vs"},
+    {"from": "vs", "to": "svc"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>bp"], "token": {"edge": "req>bp", "label": "body"}, "text": "Request masuk dengan body JSON, misalnya ke `POST /users`."},
+    {"nodes": ["bp"], "text": "`BodyParser` membaca body ke struct `req`; selalu kirim pointer (`&req`)."},
+    {"nodes": ["bp"], "text": "Kalau body tidak bisa dibaca (JSON terpotong, salah tipe, `Content-Type` salah), dibalas `400`."},
+    {"nodes": ["vs"], "edges": ["bp>vs"], "token": {"edge": "bp>vs", "label": "req"}, "text": "`validation.V.Struct` memvalidasi; kalau gagal, dibalas `422` beserta daftar error dari `validation.Errors`."},
+    {"nodes": ["svc"], "edges": ["vs>svc"], "token": {"edge": "vs>svc", "label": "req"}, "text": "Kalau lolos, lanjut ke service."}
+  ]
+}
+```
+
 Dengan `{"name":"","email":"jo@","password":"abc"}` hasilnya 422:
 
 ```json
@@ -272,6 +297,33 @@ func ErrorHandler(c *fiber.Ctx, err error) error {
 - `BindJSON` mengubah semua error `BodyParser` menjadi `fiber.NewError(400, ...)`. Error validasi dari `V.Struct` dikembalikan apa adanya.
 - `ErrorHandler` mengecek jenis error dengan `errors.As` (lihat bab Error Handling): `validator.ValidationErrors` menjadi 422 dengan daftar field, `*fiber.Error` memakai kode dan pesannya sendiri, sisanya 500.
 - Untuk 500, pesan asli error (misalnya error database) tidak dikirim ke client.
+
+```anim
+{
+  "title": "Error dari handler dikirim ke ErrorHandler, yang memilih statusnya",
+  "layout": "flow",
+  "nodes": [
+    {"id": "bj", "label": "`BindJSON`", "sub": "`BodyParser` + `V.Struct`"},
+    {"id": "h", "label": "handler", "sub": "`return err`"},
+    {"id": "eh", "label": "`ErrorHandler`", "sub": "`errors.As`"},
+    {"id": "c", "label": "client"}
+  ],
+  "edges": [
+    {"from": "bj", "to": "h", "label": "`err`"},
+    {"from": "h", "to": "eh"},
+    {"from": "eh", "to": "c"}
+  ],
+  "steps": [
+    {"nodes": ["bj"], "text": "`BindJSON` membaca body; semua error `BodyParser` diubah menjadi `fiber.NewError(400, ...)`."},
+    {"nodes": ["bj"], "text": "Error validasi dari `V.Struct` dikembalikan apa adanya."},
+    {"nodes": ["h"], "edges": ["bj>h"], "token": {"edge": "bj>h", "label": "err"}, "text": "Handler cukup `return err`."},
+    {"nodes": ["eh"], "edges": ["h>eh"], "token": {"edge": "h>eh", "label": "err"}, "text": "Error yang di-`return` dikirim ke `ErrorHandler` milik aplikasi."},
+    {"nodes": ["eh"], "text": "`ErrorHandler` mengecek jenisnya dengan `errors.As`: `validator.ValidationErrors` menjadi `422` dengan daftar field."},
+    {"nodes": ["eh"], "text": "`*fiber.Error` memakai kode dan pesannya sendiri, misalnya `400`; sisanya `500` tanpa pesan asli error."},
+    {"nodes": ["c"], "edges": ["eh>c"], "token": {"edge": "eh>c", "label": "JSON"}, "text": "Client menerima JSON; 404 dan 405 ikut berbentuk JSON karena Fiber juga mengirim error routing ke `ErrorHandler`."}
+  ]
+}
+```
 
 Pasang `ErrorHandler` saat membuat aplikasi:
 

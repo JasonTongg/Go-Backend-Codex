@@ -118,8 +118,25 @@ Kalau ditulis dua kali, fallback dan translator `"en"` adalah **objek yang sama*
 
 **Jebakan: bahasa fallback juga harus didaftarkan kalimatnya.** Fallback hanya memilih translator mana yang dipakai. Kalau kalimat untuk bahasa itu tidak pernah didaftarkan (`RegisterDefaultTranslations`), pesannya kembali ke pesan teknis. Contohnya kalau fallback-nya `id`, tapi yang didaftarkan hanya `en_translations`:
 
-```text
-GetTranslator("ja") → fallback id → "Key: 'Login.Email' Error:Field validation for 'Email' failed on the 'required' tag"
+```anim
+{
+  "title": "Fallback ke bahasa yang kalimatnya belum didaftarkan",
+  "layout": "flow",
+  "nodes": [
+    {"id": "get", "label": "`GetTranslator(\"ja\")`"},
+    {"id": "fb", "label": "fallback `id`", "sub": "belum punya kalimat"},
+    {"id": "msg", "label": "pesan teknis"}
+  ],
+  "edges": [
+    {"from": "get", "to": "fb"},
+    {"from": "fb", "to": "msg"}
+  ],
+  "steps": [
+    {"nodes": ["get"], "text": "Bahasa yang diminta, `\"ja\"`, tidak terdaftar."},
+    {"nodes": ["fb"], "edges": ["get>fb"], "token": {"edge": "get>fb", "label": "ja"}, "text": "Fallback hanya memilih translator: di sini `id`, padahal yang didaftarkan hanya `en_translations`."},
+    {"nodes": ["msg"], "edges": ["fb>msg"], "text": "Kalimat `id` tidak pernah didaftarkan, jadi pesannya kembali teknis: `Key: 'Login.Email' Error:Field validation for 'Email' failed on the 'required' tag`."}
+  ]
+}
 ```
 
 ## Memakai terjemahan
@@ -188,11 +205,30 @@ func translatorFrom(c *fiber.Ctx) ut.Translator {
 
 Cara kerjanya dengan contoh header di atas:
 
-```text
-"id-ID,id;q=0.9,en;q=0.8"
-  → ambil bagian sebelum koma pertama: "id-ID"
-  → ambil bagian sebelum tanda minus:  "id"
-  → FindTranslator("id")
+```anim
+{
+  "title": "translatorFrom memproses header id-ID,id;q=0.9,en;q=0.8",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "h", "label": "header", "sub": "`id-ID,id;q=0.9,en;q=0.8`"},
+    {"id": "comma", "label": "sebelum koma pertama", "sub": "`\"id-ID\"`"},
+    {"id": "dash", "label": "sebelum tanda minus", "sub": "`\"id\"`"},
+    {"id": "find", "label": "`FindTranslator(\"id\")`"}
+  ],
+  "edges": [
+    {"from": "h", "to": "comma"},
+    {"from": "comma", "to": "dash"},
+    {"from": "dash", "to": "find"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "Browser mengirim `id-ID,id;q=0.9,en;q=0.8`, urut dari yang paling diinginkan."},
+    {"nodes": ["comma"], "edges": ["h>comma"], "text": "Ambil bagian sebelum koma pertama: `\"id-ID\"`."},
+    {"nodes": ["dash"], "edges": ["comma>dash"], "text": "Ambil bagian sebelum tanda minus: `\"id\"`."},
+    {"nodes": ["find"], "edges": ["dash>find"], "token": {"edge": "dash>find", "label": "id"}, "text": "`FindTranslator(\"id\")` mengembalikan translator pertama yang cocok; kalau tidak ada yang cocok, yang dikembalikan fallback."},
+    {"nodes": ["comma"], "text": "Hanya bahasa pertama yang dicoba: dengan `fr-FR,id;q=0.8`, `fr` tidak didukung, jadi langsung fallback ke Inggris."}
+  ]
+}
 ```
 
 `FindTranslator(locales...)` mengembalikan translator pertama yang cocok. Kalau tidak ada yang cocok, yang dikembalikan fallback.

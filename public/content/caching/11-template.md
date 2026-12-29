@@ -12,15 +12,35 @@ Di template ini `c.Redis` adalah `*redis.Client` dan `c.Log` adalah logger. Sesu
 
 Urutan pemakaiannya selalu sama:
 
-```text
-2/3. baca cache  ──hit──▶ return
-        │ miss / error
-        ▼
-   ambil dari database (kode yang sudah ada)
-        ▼
-4.  simpan ke cache ──▶ return
-
-Saat data diubah: commit database ──▶ 6. hapus cache
+```anim
+{
+  "title": "Urutan pemakaian bagian template",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "fn", "label": "fungsi kamu"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "fn", "to": "redis", "label": "2/3. baca"},
+    {"id": "hit", "from": "redis", "to": "fn", "label": "hit", "dashed": true},
+    {"id": "miss", "from": "redis", "to": "fn", "label": "miss / error", "dashed": true},
+    {"from": "fn", "to": "db", "label": "query"},
+    {"from": "db", "to": "fn", "label": "data", "dashed": true},
+    {"id": "save", "from": "fn", "to": "redis", "label": "4. simpan"},
+    {"id": "commit", "from": "fn", "to": "db", "label": "commit"},
+    {"id": "del", "from": "fn", "to": "redis", "label": "6. hapus"}
+  ],
+  "steps": [
+    {"nodes": ["fn"], "edges": ["fn>redis"], "token": {"edge": "fn>redis", "label": "GET"}, "text": "Bagian 2 atau 3 di awal fungsi membaca cache."},
+    {"nodes": ["fn"], "edges": ["hit"], "token": {"edge": "hit", "label": "hit"}, "text": "Hit: langsung `return`."},
+    {"nodes": ["fn"], "edges": ["miss"], "token": {"edge": "miss", "label": "miss"}, "text": "Miss atau Redis error: lanjut ke database."},
+    {"nodes": ["db"], "edges": ["fn>db", "db>fn"], "token": {"edge": "db>fn", "label": "data"}, "text": "Ambil dari database dengan kode yang sudah ada."},
+    {"nodes": ["redis"], "edges": ["save"], "token": {"edge": "save", "label": "SET"}, "text": "Bagian 4 menyimpan hasilnya ke cache tepat sebelum `return`."},
+    {"nodes": ["db"], "edges": ["commit"], "token": {"edge": "commit", "label": "commit"}, "text": "Saat data diubah: commit database dulu."},
+    {"nodes": ["redis"], "edges": ["del"], "token": {"edge": "del", "label": "DEL"}, "text": "Setelah commit berhasil, bagian 6 menghapus cache."}
+  ]
+}
 ```
 
 ## Cara memakai template

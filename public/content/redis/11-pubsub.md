@@ -23,6 +23,33 @@ for i := 0; i < 10; i++ {
 
 Cara mencoba: terminal 1 `go test -run TestSubscribePubSub -v`, lalu terminal 2 `go test -run TestPublishPubSub -v`. Bisa juga publish manual dengan `redis-cli PUBLISH channel-1 "hello"`.
 
+```anim
+{
+  "title": "Pub/Sub: pesan dikirim ke subscriber yang sedang mendengarkan, lalu hilang",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "sub", "label": "sub A", "sub": "subscriber"},
+    {"id": "redis", "label": "Redis", "sub": "`channel-1`"},
+    {"id": "pub", "label": "publisher"},
+    {"id": "late", "label": "sub B", "sub": "belum online"}
+  ],
+  "edges": [
+    {"from": "sub", "to": "redis", "label": "`SUBSCRIBE`"},
+    {"from": "pub", "to": "redis", "label": "`PUBLISH`"},
+    {"from": "redis", "to": "sub", "label": "\"Hello 0\"", "dashed": true},
+    {"from": "late", "to": "redis", "label": "`SUBSCRIBE`"},
+    {"id": "missed", "from": "late", "to": "late", "label": "\"Hello 0\" tidak diterima"}
+  ],
+  "steps": [
+    {"nodes": ["sub"], "edges": ["sub>redis"], "token": {"edge": "sub>redis", "label": "channel-1"}, "text": "Subscriber dijalankan lebih dulu dan berlangganan `channel-1`."},
+    {"nodes": ["pub"], "edges": ["pub>redis"], "token": {"edge": "pub>redis", "label": "Hello 0"}, "text": "Publisher mengirim pesan ke `channel-1` dengan `Publish`."},
+    {"nodes": ["sub"], "edges": ["redis>sub"], "token": {"edge": "redis>sub", "label": "Hello 0"}, "text": "Redis meneruskannya ke **semua** subscriber yang sedang mendengarkan; `ReceiveMessage` menerimanya."},
+    {"nodes": ["late"], "edges": ["late>redis"], "token": {"edge": "late>redis", "label": "SUBSCRIBE"}, "text": "Subscriber yang belum online saat pesan dikirim baru berlangganan sekarang."},
+    {"nodes": ["late"], "edges": ["missed"], "text": "Pesannya tidak disimpan, jadi subscriber ini tidak pernah menerimanya."}
+  ]
+}
+```
+
 |  | Pub/Sub | Stream |
 | --- | --- | --- |
 | Pesan disimpan | tidak | ya |

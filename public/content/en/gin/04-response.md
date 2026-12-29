@@ -431,6 +431,28 @@ Content-Length: 25
 first{"error":"too late"}
 ```
 
+```anim
+{
+  "title": "Headers already written: the status and headers leave with the first body",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "h", "label": "handler", "sub": "`/late`"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "client", "label": "200 + headers + first"},
+    {"from": "h", "to": "h", "label": "`c.Header(\"X-Late\", \"1\")`"},
+    {"id": "json", "from": "h", "to": "client", "label": "error JSON"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "first"}, "text": "`c.String(200, \"first\")` starts writing the body, so the `200` status and the headers go out right away with `first`."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "`c.Header(\"X-Late\", \"1\")` is too late: the headers are already sent and cannot be taken back, so `X-Late` is not sent."},
+    {"nodes": ["h"], "edges": ["json"], "token": {"edge": "json", "label": "JSON"}, "text": "`c.JSON(500, ...)` cannot change a status that is already sent; the error JSON is only added to the body."},
+    {"nodes": ["client"], "text": "The client receives status `200` with the combined body `first{\"error\":\"too late\"}`."}
+  ]
+}
+```
+
 | Expected | What happened |
 | --- | --- |
 | status `500` | still `200`, because it was already sent |

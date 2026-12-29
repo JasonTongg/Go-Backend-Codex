@@ -86,6 +86,38 @@ api.Get("/ping", mw("route"), func(c *fiber.Ctx) error { // a single route
 
 Entering goes from the outside in, exiting from the inside out, like the layers of an onion. A middleware attached earlier sits in the outermost layer.
 
+```anim
+{
+  "title": "Middleware order for GET /api/ping: enter from the outside in, exit from the inside out",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`GET /api/ping`"},
+    {"id": "g", "label": "global"},
+    {"id": "gr", "label": "group"},
+    {"id": "r", "label": "route"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "req", "to": "g"},
+    {"from": "g", "to": "gr"},
+    {"from": "gr", "to": "r"},
+    {"from": "r", "to": "h"},
+    {"from": "h", "to": "r", "dashed": true},
+    {"from": "r", "to": "gr", "dashed": true},
+    {"from": "gr", "to": "g", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["g"], "edges": ["req>g"], "token": {"edge": "req>g", "label": "request"}, "text": "1. global enter: the middleware attached earlier sits in the outermost layer, so it runs first."},
+    {"nodes": ["gr"], "edges": ["g>gr"], "token": {"edge": "g>gr", "label": "enter"}, "text": "2. group enter: `global` calls `c.Next()`, then the group middleware runs."},
+    {"nodes": ["r"], "edges": ["gr>r"], "token": {"edge": "gr>r", "label": "enter"}, "text": "3. route enter."},
+    {"nodes": ["h"], "edges": ["r>h"], "token": {"edge": "r>h", "label": "enter"}, "text": "4. the handler runs."},
+    {"nodes": ["r"], "edges": ["h>r"], "token": {"edge": "h>r", "label": "exit"}, "text": "5. route exit: the code after `c.Next()` in the route middleware runs."},
+    {"nodes": ["gr"], "edges": ["r>gr"], "token": {"edge": "r>gr", "label": "exit"}, "text": "6. group exit."},
+    {"nodes": ["g"], "edges": ["gr>g"], "token": {"edge": "gr>g", "label": "exit"}, "text": "7. global exit, last of all."}
+  ]
+}
+```
+
 Three things that often cause confusion:
 
 - **Registration order decides everything.** Fiber runs handlers in the order `app.Use` and `app.Get(...)` were written. Experiment: the route `/before` was registered before `app.Use(mw("global"))`, and that middleware did not run for `/before` (the log stayed empty). So put `app.Use` at the start, before the routes.
@@ -149,6 +181,31 @@ The `401` status stays, but the handler runs too and overwrites the body. The sa
 | --- | --- | --- |
 | a route returning `fiber.NewError(409, "conflict")` | 409 | 200, empty body |
 | `GET /zzz` (no route) | 404 | 200, empty body |
+
+```anim
+{
+  "title": "Swallowing the error: a middleware that does not pass on the result of c.Next()",
+  "layout": "flow",
+  "nodes": [
+    {"id": "h", "label": "route"},
+    {"id": "mw", "label": "middleware", "sub": "`c.Next(); return nil`"},
+    {"id": "fiber", "label": "Fiber", "sub": "end of chain"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "mw", "label": "409"},
+    {"from": "mw", "to": "fiber", "label": "`nil`"},
+    {"from": "fiber", "to": "client", "label": "200"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "The route returns `fiber.NewError(409, \"bentrok\")`."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "err 409"}, "text": "That error shows up as the result of `c.Next()` in the middleware."},
+    {"nodes": ["fiber"], "edges": ["mw>fiber"], "token": {"edge": "mw>fiber", "label": "nil"}, "text": "The middleware does not pass it on and does `return nil`, so the error disappears from the chain."},
+    {"nodes": ["client"], "edges": ["fiber>client"], "token": {"edge": "fiber>client", "label": "200"}, "text": "The client receives `200` with an empty body, when it should have been `409`."},
+    {"nodes": ["mw"], "text": "The fix: always write `return c.Next()` or `err := c.Next(); ...; return err`."}
+  ]
+}
+```
 
 Always write `return c.Next()` or `err := c.Next(); ...; return err`.
 
@@ -345,6 +402,32 @@ Headers added (measured, defaults):
 | Time until the client gets the answer | about 50 ms |
 | Log on first use | `[Warn] [TIMEOUT] timeout contains data race issues, not ready for production!` |
 | After the handler finishes at 300 ms | `[Error] [TIMEOUT] recover error runtime error: invalid memory address or nil pointer dereference` |
+
+```anim
+{
+  "title": "timeout.New: the client already got 408, the handler keeps running and then panics",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "tm", "label": "`timeout.New`", "sub": "50 ms limit"},
+    {"id": "h", "label": "handler", "sub": "separate goroutine"}
+  ],
+  "edges": [
+    {"from": "client", "to": "tm", "label": "request"},
+    {"from": "tm", "to": "h", "label": "run handler"},
+    {"from": "tm", "to": "client", "label": "408"},
+    {"from": "h", "to": "h", "label": "still sleeping"},
+    {"id": "touch", "from": "h", "to": "h", "label": "300 ms: touch `c`"}
+  ],
+  "steps": [
+    {"nodes": ["tm"], "edges": ["client>tm"], "token": {"edge": "client>tm", "label": "request"}, "text": "The request reaches a handler wrapped in `timeout.New(handler, 50ms)`."},
+    {"nodes": ["h"], "edges": ["tm>h"], "token": {"edge": "tm>h", "label": "c"}, "text": "`timeout.New` runs the handler in a separate goroutine; the handler sleeps 300 ms."},
+    {"nodes": ["client"], "edges": ["tm>client"], "token": {"edge": "tm>client", "label": "408"}, "text": "About 50 ms: the client receives `408 Request Timeout`."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "The handler keeps running in the background after the `408` response was sent."},
+    {"nodes": ["h"], "edges": ["touch"], "text": "When it finishes at 300 ms, the handler touches `c`, which was already returned to the pool, and panics: `invalid memory address or nil pointer dereference`."}
+  ]
+}
+```
 
 The handler keeps running in the background after the `408` response has been sent, and when it touches `c` (which has already been returned to the pool) it panics. Fiber itself writes in the log that this middleware is "not ready for production". Do not use `timeout.New` in production. The safe way, through `context`, is covered in the [Context, Goroutines & Timeouts chapter](#fiber--context).
 

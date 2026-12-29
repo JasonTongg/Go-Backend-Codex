@@ -148,6 +148,41 @@ Hasil percobaan: program dijalankan, lalu `GET /slow` dikirim (butuh 3 detik). S
 | Koneksi keep-alive yang sedang menganggur saat `SIGTERM` | langsung ditutup, proses selesai dalam sekitar 1 detik |
 | Urutan log | `hook: listen di 0.0.0.0:18921 tls=false`, `shutdown dimulai`, `Listen selesai`, lalu setelah request tadi selesai `hook: OnShutdown jalan` dan `server berhenti` |
 
+```anim
+{
+  "title": "Graceful shutdown: SIGTERM datang saat GET /slow masih berjalan",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "srv", "label": "server", "sub": "`app`"},
+    {"id": "main", "label": "main"},
+    {"id": "os", "label": "OS"}
+  ],
+  "edges": [
+    {"id": "notify", "from": "main", "to": "main", "label": "`signal.NotifyContext`"},
+    {"from": "main", "to": "srv", "label": "`go app.Listen(...)`"},
+    {"from": "client", "to": "srv", "label": "GET /slow (3 detik)"},
+    {"id": "wait", "from": "main", "to": "main", "label": "`<-ctx.Done()`"},
+    {"from": "os", "to": "main", "label": "`SIGTERM`"},
+    {"id": "shutdown", "from": "main", "to": "srv", "label": "`ShutdownWithTimeout`"},
+    {"id": "new", "from": "client", "to": "srv", "label": "request baru", "dashed": true},
+    {"from": "srv", "to": "client", "label": "200 selesai"},
+    {"from": "srv", "to": "main", "label": "selesai", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["main"], "edges": ["notify"], "text": "1. `main` membuat context yang batal saat proses menerima `SIGINT` atau `SIGTERM`, dengan `signal.NotifyContext`."},
+    {"nodes": ["srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "go"}, "text": "2. `app.Listen` dijalankan di goroutine."},
+    {"nodes": ["client", "srv"], "edges": ["client>srv"], "token": {"edge": "client>srv", "label": "request"}, "text": "Client mengirim `GET /slow`, yang butuh 3 detik."},
+    {"nodes": ["main"], "edges": ["wait"], "text": "3. `main` menunggu sampai context batal (`<-ctx.Done()`)."},
+    {"nodes": ["os", "main"], "edges": ["os>main"], "token": {"edge": "os>main", "label": "SIGTERM"}, "text": "Satu detik kemudian proses menerima `SIGTERM`; context batal dan log mencetak `shutdown dimulai`."},
+    {"nodes": ["srv"], "edges": ["shutdown"], "token": {"edge": "shutdown", "label": "Shutdown"}, "text": "4. `app.ShutdownWithTimeout(10 * time.Second)` menutup listener dan koneksi yang menganggur; `Listen` langsung kembali."},
+    {"nodes": ["client"], "edges": ["new"], "text": "Request baru setelah `SIGTERM` tidak dilayani: curl menunggu sampai timeout, tanpa response."},
+    {"nodes": ["srv", "client"], "edges": ["srv>client"], "token": {"edge": "srv>client", "label": "200"}, "text": "`ShutdownWithTimeout` menunggu request yang sedang jalan: `GET /slow` tetap selesai dengan status `200`, body `selesai`."},
+    {"nodes": ["main"], "edges": ["srv>main"], "token": {"edge": "srv>main", "label": "selesai"}, "text": "Sesudah request itu selesai, log mencetak `hook: OnShutdown jalan` dan `server berhenti`."}
+  ]
+}
+```
+
 Dokumentasi Fiber menyebut bahwa shutdown "tidak menutup koneksi keep-alive". Pada percobaan ini koneksi yang menganggur ditutup langsung. Yang bisa menahan shutdown adalah koneksi yang sedang **membaca** request tanpa selesai. Percobaan: client mengirim header setengah, lalu proses diberi `SIGTERM` dengan `ShutdownWithTimeout(3 * time.Second)`.
 
 | Kejadian | Hasil |

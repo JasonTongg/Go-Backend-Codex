@@ -148,6 +148,41 @@ Experiment result: the program is started, then `GET /slow` is sent (it takes 3 
 | an idle keep-alive connection when `SIGTERM` arrives | closed immediately, the process finishes in about 1 second |
 | log order | `hook: listening on 0.0.0.0:18921 tls=false`, `shutdown started`, `Listen returned`, then after that request finishes `hook: OnShutdown ran` and `server stopped` |
 
+```anim
+{
+  "title": "Graceful shutdown: SIGTERM arrives while GET /slow is still running",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "srv", "label": "server", "sub": "`app`"},
+    {"id": "main", "label": "main"},
+    {"id": "os", "label": "OS"}
+  ],
+  "edges": [
+    {"id": "notify", "from": "main", "to": "main", "label": "`signal.NotifyContext`"},
+    {"from": "main", "to": "srv", "label": "`go app.Listen(...)`"},
+    {"from": "client", "to": "srv", "label": "GET /slow (3 s)"},
+    {"id": "wait", "from": "main", "to": "main", "label": "`<-ctx.Done()`"},
+    {"from": "os", "to": "main", "label": "`SIGTERM`"},
+    {"id": "shutdown", "from": "main", "to": "srv", "label": "`ShutdownWithTimeout`"},
+    {"id": "new", "from": "client", "to": "srv", "label": "new request", "dashed": true},
+    {"from": "srv", "to": "client", "label": "200 done"},
+    {"from": "srv", "to": "main", "label": "returns", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["main"], "edges": ["notify"], "text": "1. `main` creates a context that is cancelled when the process receives `SIGINT` or `SIGTERM`, with `signal.NotifyContext`."},
+    {"nodes": ["srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "go"}, "text": "2. `app.Listen` runs in a goroutine."},
+    {"nodes": ["client", "srv"], "edges": ["client>srv"], "token": {"edge": "client>srv", "label": "request"}, "text": "The client sends `GET /slow`, which takes 3 seconds."},
+    {"nodes": ["main"], "edges": ["wait"], "text": "3. `main` waits until the context is cancelled (`<-ctx.Done()`)."},
+    {"nodes": ["os", "main"], "edges": ["os>main"], "token": {"edge": "os>main", "label": "SIGTERM"}, "text": "One second later the process receives `SIGTERM`; the context is cancelled and the log prints `shutdown started`."},
+    {"nodes": ["srv"], "edges": ["shutdown"], "token": {"edge": "shutdown", "label": "Shutdown"}, "text": "4. `app.ShutdownWithTimeout(10 * time.Second)` closes the listener and the idle connections; `Listen` returns right away."},
+    {"nodes": ["client"], "edges": ["new"], "text": "A new request after `SIGTERM` is not served: curl waits until its timeout, with no response."},
+    {"nodes": ["srv", "client"], "edges": ["srv>client"], "token": {"edge": "srv>client", "label": "200"}, "text": "`ShutdownWithTimeout` waits for running requests: `GET /slow` still finishes with status `200`, body `done`."},
+    {"nodes": ["main"], "edges": ["srv>main"], "token": {"edge": "srv>main", "label": "done"}, "text": "After that request finishes, the log prints `hook: OnShutdown ran` and `server stopped`."}
+  ]
+}
+```
+
 Fiber's documentation says shutdown "does not close keep-alive connections". In this experiment idle connections were closed immediately. What can hold up shutdown is a connection that is in the middle of **reading** a request that never completes. Experiment: a client sends half the headers, then the process gets `SIGTERM` with `ShutdownWithTimeout(3 * time.Second)`.
 
 | Event | Result |

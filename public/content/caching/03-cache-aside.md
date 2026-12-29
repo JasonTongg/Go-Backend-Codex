@@ -224,6 +224,39 @@ Kamu **tidak perlu menulis** `GetOrLoad[*Product](...)`. Go melihat bahwa `load`
 5. Kalau `load` error, kembalikan errornya dan **jangan simpan apa pun** ke cache. Saat itu `v` berisi nilai kosong dari tipe `T` (`nil` untuk pointer dan slice), jadi pemanggil cukup mengecek `err` seperti biasa.
 6. Kalau berhasil, ubah `v` jadi JSON dengan `Marshal`, simpan dengan `Set`, lalu kembalikan `v`.
 
+```anim
+{
+  "title": "Alur di dalam GetOrLoad",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "gol", "label": "`GetOrLoad`"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "load", "label": "`load(ctx)`", "sub": "database"}
+  ],
+  "edges": [
+    {"from": "gol", "to": "redis", "label": "`Get`"},
+    {"id": "hit", "from": "redis", "to": "gol", "label": "ada: JSON", "dashed": true},
+    {"id": "miss", "from": "redis", "to": "gol", "label": "`redis.Nil`", "dashed": true},
+    {"id": "err", "from": "redis", "to": "gol", "label": "error lain", "dashed": true},
+    {"id": "log", "from": "gol", "to": "gol", "label": "catat di log"},
+    {"from": "gol", "to": "load", "label": "panggil"},
+    {"id": "lerr", "from": "load", "to": "gol", "label": "error", "dashed": true},
+    {"id": "lok", "from": "load", "to": "gol", "label": "`v`", "dashed": true},
+    {"id": "set", "from": "gol", "to": "redis", "label": "`Marshal` + `Set`"}
+  ],
+  "steps": [
+    {"nodes": ["gol"], "edges": ["gol>redis"], "token": {"edge": "gol>redis", "label": "Get"}, "text": "`rdb.Get(...).Bytes()` mencoba mengambil dari Redis."},
+    {"nodes": ["gol"], "edges": ["hit"], "token": {"edge": "hit", "label": "JSON"}, "text": "Kalau ada, JSON diubah jadi `T` dengan `Unmarshal` lalu langsung dikembalikan; database tidak disentuh."},
+    {"nodes": ["gol"], "edges": ["miss"], "token": {"edge": "miss", "label": "redis.Nil"}, "text": "Kalau key tidak ada (`redis.Nil`), lanjut ke database."},
+    {"nodes": ["gol"], "edges": ["err", "log"], "token": {"edge": "err", "label": "error"}, "text": "Kalau errornya bukan `redis.Nil`, Redis bermasalah: cukup dicatat di log, lalu lanjut ke database."},
+    {"nodes": ["load"], "edges": ["gol>load"], "token": {"edge": "gol>load", "label": "ctx"}, "text": "`load(ctx)` dipanggil untuk mengambil dari database."},
+    {"nodes": ["gol"], "edges": ["lerr"], "token": {"edge": "lerr", "label": "error"}, "text": "Kalau `load` error, errornya dikembalikan dan tidak ada yang disimpan ke cache."},
+    {"nodes": ["gol"], "edges": ["lok"], "token": {"edge": "lok", "label": "v"}, "text": "Kalau berhasil, `load` mengembalikan `v`."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "JSON"}, "text": "`v` diubah jadi JSON dengan `Marshal`, disimpan dengan `Set`, lalu dikembalikan."}
+  ]
+}
+```
+
 ### Hasil saat dijalankan
 
 Program kecil di bawah memanggil `GetOrLoad` untuk produk dua kali, untuk kategori sekali, dan untuk produk yang tidak ada di DB. `load` di sini hanya pura-pura mengambil dari DB dan mencetak pesan supaya kelihatan kapan dipanggil.

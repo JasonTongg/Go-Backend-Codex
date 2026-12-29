@@ -26,13 +26,32 @@ Catatannya disimpan di **Sorted Set**. Sorted Set adalah tipe data Redis berisi 
 
 Langkah-langkahnya:
 
-| Langkah | Perintah |
-| --- | --- |
-| 1. buang request yang sudah di luar window | `ZREMRANGEBYSCORE` |
-| 2. catat request ini | `ZADD` |
-| 3. hitung request di window | `ZCARD` |
-| 4. key terhapus sendiri kalau user berhenti mengirim | `PEXPIRE` |
-| 5. kalau lewat batas, hapus lagi catatan request ini | `ZREM` |
+```anim
+{
+  "title": "Sliding window log: catat dulu, baru hitung",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis", "sub": "Sorted Set"}
+  ],
+  "edges": [
+    {"id": "old", "from": "app", "to": "redis", "label": "`ZREMRANGEBYSCORE`"},
+    {"id": "add", "from": "app", "to": "redis", "label": "`ZADD`"},
+    {"id": "card", "from": "app", "to": "redis", "label": "`ZCARD`"},
+    {"id": "exp", "from": "app", "to": "redis", "label": "`PEXPIRE`"},
+    {"from": "redis", "to": "app", "label": "jumlah", "dashed": true},
+    {"id": "rem", "from": "app", "to": "redis", "label": "`ZREM`"}
+  ],
+  "steps": [
+    {"nodes": ["redis"], "edges": ["old"], "token": {"edge": "old", "label": "lama"}, "text": "1. Buang catatan request yang sudah di luar window dengan `ZREMRANGEBYSCORE`."},
+    {"nodes": ["redis"], "edges": ["add"], "token": {"edge": "add", "label": "request ini"}, "text": "2. Catat request ini dengan `ZADD`; score-nya waktu request dalam milidetik."},
+    {"nodes": ["redis"], "edges": ["card"], "token": {"edge": "card", "label": "ZCARD"}, "text": "3. Hitung request di window dengan `ZCARD`."},
+    {"nodes": ["redis"], "edges": ["exp"], "token": {"edge": "exp", "label": "PEXPIRE"}, "text": "4. `PEXPIRE` membuat key terhapus sendiri kalau user berhenti mengirim."},
+    {"nodes": ["app"], "edges": ["redis>app"], "token": {"edge": "redis>app", "label": "jumlah"}, "text": "Langkah 1–4 dikirim sebagai satu paket dengan `TxPipeline`, lalu jumlahnya kembali ke aplikasi."},
+    {"nodes": ["redis"], "edges": ["rem"], "token": {"edge": "rem", "label": "ZREM"}, "text": "5. Kalau lewat batas, catatan request ini dihapus lagi dengan `ZREM`, jadi request yang ditolak tidak ikut dihitung."}
+  ]
+}
+```
 
 Polanya sama seperti fixed window: **catat dulu, baru hitung**. Langkah 1–4 dikirim sebagai satu paket dengan `TxPipeline`, jadi dua request yang datang bersamaan tidak bisa mendapat hitungan yang sama. Tidak perlu Lua script.
 

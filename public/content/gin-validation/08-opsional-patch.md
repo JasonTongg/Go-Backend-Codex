@@ -311,6 +311,37 @@ func main() {
 
 `encoding/json` dipakai oleh `updateUserNull` di bagian berikutnya. Di aplikasi nyata, `users` diganti query ke database, dan `Apply` diganti `UPDATE` yang hanya menyentuh kolom yang dikirim.
 
+```anim
+{
+  "title": "Alur updateUser untuk PATCH /users/1 dengan body {\"age\":30}",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`PATCH /users/1`"},
+    {"id": "uri", "label": "`ShouldBindUri`", "sub": "`id`"},
+    {"id": "body", "label": "`ShouldBindJSON`", "sub": "`omitnil`"},
+    {"id": "find", "label": "cari user", "sub": "`users[uri.ID]`"},
+    {"id": "apply", "label": "`Apply`", "sub": "hanya yang bukan `nil`"},
+    {"id": "c", "label": "client"}
+  ],
+  "edges": [
+    {"from": "req", "to": "uri"},
+    {"from": "uri", "to": "body"},
+    {"from": "body", "to": "find"},
+    {"from": "find", "to": "apply"},
+    {"from": "apply", "to": "c"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>uri"], "token": {"edge": "req>uri", "label": "PATCH"}, "text": "`PATCH /users/1` datang dengan body `{\"age\":30}`."},
+    {"nodes": ["uri"], "text": "`ShouldBindUri` membaca `id` dari path; kalau tidak valid (misalnya `/users/abc`), dibalas `400` `id tidak valid`."},
+    {"nodes": ["body"], "edges": ["uri>body"], "text": "`ShouldBindJSON` mengisi `UpdateUserRequest`: hanya `Age` yang tidak `nil`, dan validasi tetap jalan untuk field yang dikirim."},
+    {"nodes": ["body"], "text": "Body yang salah ditolak di sini (`422` atau `400`), sebelum menyentuh penyimpanan."},
+    {"nodes": ["find"], "edges": ["body>find"], "text": "User dicari di `users`; kalau tidak ada (misalnya `/users/9`), dibalas `404`."},
+    {"nodes": ["apply"], "edges": ["find>apply"], "token": {"edge": "find>apply", "label": "age = 30"}, "text": "`Apply` hanya menyalin field yang pointer-nya tidak `nil`, jadi hanya `Age` yang berubah menjadi 30."},
+    {"nodes": ["c"], "edges": ["apply>c"], "token": {"edge": "apply>c", "label": "200"}, "text": "Client menerima `200` dengan nama dan email yang tetap: `{\"id\":1,\"name\":\"Budi\",\"email\":\"budi@mail.com\",\"age\":30,\"bio\":null}`."}
+  ]
+}
+```
+
 **Data:** user tersimpan sebelum request pertama.
 
 | id | name | email | age | bio |

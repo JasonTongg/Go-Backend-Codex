@@ -494,6 +494,30 @@ Hasil yang diukur:
 | header `X-Late` | **terkirim** |
 | body | hanya `{"error":"too late"}`. `first` **hilang** |
 
+```anim
+{
+  "title": "Menulis response dua kali di Fiber: disusun di memori, yang terakhir menang",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "h", "label": "handler", "sub": "`/twice`"},
+    {"id": "mem", "label": "response", "sub": "di memori"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "mem", "label": "`c.SendString(\"first\")`"},
+    {"id": "hdr", "from": "h", "to": "mem", "label": "`c.Set(\"X-Late\", \"1\")`"},
+    {"id": "json", "from": "h", "to": "mem", "label": "`c.Status(500).JSON(...)`"},
+    {"from": "mem", "to": "client", "label": "500 + X-Late + JSON"}
+  ],
+  "steps": [
+    {"nodes": ["mem"], "edges": ["h>mem"], "token": {"edge": "h>mem", "label": "first"}, "text": "`c.SendString(\"first\")` belum mengirim apa pun; body `first` hanya disusun di memori."},
+    {"nodes": ["mem"], "edges": ["hdr"], "token": {"edge": "hdr", "label": "X-Late"}, "text": "`c.Set(\"X-Late\", \"1\")` ditambahkan ke header di memori."},
+    {"nodes": ["mem"], "edges": ["json"], "token": {"edge": "json", "label": "JSON"}, "text": "`c.Status(500).JSON(...)` menggantikan body `first` dan mengubah status menjadi `500`."},
+    {"nodes": ["client"], "edges": ["mem>client"], "token": {"edge": "mem>client", "label": "500"}, "text": "Setelah handler `return`, Fiber baru mengirim semuanya: status `500`, header `X-Late`, dan body `{\"error\":\"too late\"}`; `first` hilang."}
+  ]
+}
+```
+
 Padahal di `net/http`, status `200` dan body `first` sudah terlanjur terkirim, dan body keduanya digabung. Di Fiber, "yang terakhir menang".
 
 Tiga akibat praktisnya:

@@ -208,6 +208,35 @@ Setelah diambil alih, proses pesannya lalu `XAck` seperti biasa. `XAutoClaim` bu
 4. Saat aplikasi restart, baca dulu dengan ID `"0"`. Hasilnya pesan milik consumer ini yang masih pending, jadi tidak ada pekerjaan yang terlewat.
 5. Sesekali jalankan `XAutoClaim` untuk mengambil pesan dari consumer yang sudah mati.
 
+```anim
+{
+  "title": "Alur kerja consumer di consumer group",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "c", "label": "consumer"},
+    {"id": "redis", "label": "Redis", "sub": "stream"}
+  ],
+  "edges": [
+    {"id": "read", "from": "c", "to": "redis", "label": "`XReadGroup \">\"`"},
+    {"id": "msg", "from": "redis", "to": "c", "label": "pesan baru", "dashed": true},
+    {"id": "work", "from": "c", "to": "c", "label": "proses pesan"},
+    {"id": "ack", "from": "c", "to": "redis", "label": "`XAck`"},
+    {"id": "restart", "from": "c", "to": "redis", "label": "`XReadGroup \"0\"`"},
+    {"id": "pend", "from": "redis", "to": "c", "label": "pesan pending", "dashed": true},
+    {"id": "claim", "from": "c", "to": "redis", "label": "`XAutoClaim`"}
+  ],
+  "steps": [
+    {"nodes": ["c"], "edges": ["read"], "token": {"edge": "read", "label": "\">\""}, "text": "Consumer membaca pesan baru dengan `XReadGroup` dan ID `\">\"`."},
+    {"nodes": ["c"], "edges": ["msg"], "token": {"edge": "msg", "label": "pesan"}, "text": "Setelah `XReadGroup`, pesan berstatus pending sampai consumer memanggil `XAck`."},
+    {"nodes": ["c"], "edges": ["work"], "text": "Consumer memproses pesannya."},
+    {"nodes": ["redis"], "edges": ["ack"], "token": {"edge": "ack", "label": "ID"}, "text": "Consumer memanggil `XAck` dengan ID pesan itu."},
+    {"nodes": ["c"], "edges": ["restart"], "token": {"edge": "restart", "label": "\"0\""}, "text": "Saat aplikasi restart, consumer membaca dulu dengan ID `\"0\"`."},
+    {"nodes": ["c"], "edges": ["pend"], "token": {"edge": "pend", "label": "pending"}, "text": "Hasilnya pesan milik consumer ini yang masih pending, jadi tidak ada pekerjaan yang terlewat."},
+    {"nodes": ["redis"], "edges": ["claim"], "token": {"edge": "claim", "label": "XAutoClaim"}, "text": "Sesekali `XAutoClaim` mengambil pesan dari consumer yang sudah mati."}
+  ]
+}
+```
+
 ```go
 // langkah 4: pesan pending milik sendiri
 own := client.XReadGroup(ctx, &redis.XReadGroupArgs{

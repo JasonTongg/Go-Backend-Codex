@@ -86,6 +86,38 @@ api.Get("/ping", mw("route"), func(c *fiber.Ctx) error { // satu route
 
 Masuknya dari luar ke dalam, keluarnya dari dalam ke luar, seperti lapisan bawang. Middleware yang dipasang lebih dulu berada di lapisan paling luar.
 
+```anim
+{
+  "title": "Urutan middleware untuk GET /api/ping: masuk dari luar ke dalam, keluar dari dalam ke luar",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`GET /api/ping`"},
+    {"id": "g", "label": "global"},
+    {"id": "gr", "label": "group"},
+    {"id": "r", "label": "route"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "req", "to": "g"},
+    {"from": "g", "to": "gr"},
+    {"from": "gr", "to": "r"},
+    {"from": "r", "to": "h"},
+    {"from": "h", "to": "r", "dashed": true},
+    {"from": "r", "to": "gr", "dashed": true},
+    {"from": "gr", "to": "g", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["g"], "edges": ["req>g"], "token": {"edge": "req>g", "label": "request"}, "text": "1. global masuk: middleware yang dipasang lebih dulu ada di lapisan paling luar, jadi ia jalan pertama."},
+    {"nodes": ["gr"], "edges": ["g>gr"], "token": {"edge": "g>gr", "label": "masuk"}, "text": "2. group masuk: `global` memanggil `c.Next()`, lalu middleware grup jalan."},
+    {"nodes": ["r"], "edges": ["gr>r"], "token": {"edge": "gr>r", "label": "masuk"}, "text": "3. route masuk."},
+    {"nodes": ["h"], "edges": ["r>h"], "token": {"edge": "r>h", "label": "masuk"}, "text": "4. handler jalan."},
+    {"nodes": ["r"], "edges": ["h>r"], "token": {"edge": "h>r", "label": "keluar"}, "text": "5. route keluar: kode sesudah `c.Next()` di middleware route jalan."},
+    {"nodes": ["gr"], "edges": ["r>gr"], "token": {"edge": "r>gr", "label": "keluar"}, "text": "6. group keluar."},
+    {"nodes": ["g"], "edges": ["gr>g"], "token": {"edge": "gr>g", "label": "keluar"}, "text": "7. global keluar, paling akhir."}
+  ]
+}
+```
+
 Tiga hal yang sering membingungkan:
 
 - **Urutan pendaftaran menentukan segalanya.** Fiber menjalankan handler sesuai urutan `app.Use` dan `app.Get(...)` ditulis. Percobaan: route `/before` didaftarkan sebelum `app.Use(mw("global"))`, dan middleware itu tidak jalan untuk `/before` (catatan kosong). Jadi pasang `app.Use` di awal, sebelum route.
@@ -149,6 +181,31 @@ Status `401` tetap ada, tetapi handler ikut jalan dan menimpa body. Pola yang am
 | --- | --- | --- |
 | route yang mengembalikan `fiber.NewError(409, "bentrok")` | 409 | 200, body kosong |
 | `GET /zzz` (tidak ada route) | 404 | 200, body kosong |
+
+```anim
+{
+  "title": "Menelan error: middleware yang tidak meneruskan hasil c.Next()",
+  "layout": "flow",
+  "nodes": [
+    {"id": "h", "label": "route"},
+    {"id": "mw", "label": "middleware", "sub": "`c.Next(); return nil`"},
+    {"id": "fiber", "label": "Fiber", "sub": "ujung rantai"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "mw", "label": "409"},
+    {"from": "mw", "to": "fiber", "label": "`nil`"},
+    {"from": "fiber", "to": "client", "label": "200"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "Route mengembalikan `fiber.NewError(409, \"bentrok\")`."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "err 409"}, "text": "Error itu muncul sebagai hasil `c.Next()` di middleware."},
+    {"nodes": ["fiber"], "edges": ["mw>fiber"], "token": {"edge": "mw>fiber", "label": "nil"}, "text": "Middleware tidak meneruskannya dan `return nil`, jadi error hilang dari rantai."},
+    {"nodes": ["client"], "edges": ["fiber>client"], "token": {"edge": "fiber>client", "label": "200"}, "text": "Client menerima `200` dengan body kosong, padahal seharusnya `409`."},
+    {"nodes": ["mw"], "text": "Perbaikannya: selalu tulis `return c.Next()` atau `err := c.Next(); ...; return err`."}
+  ]
+}
+```
 
 Selalu tulis `return c.Next()` atau `err := c.Next(); ...; return err`.
 
@@ -345,6 +402,32 @@ Ada juga `Origin-Agent-Cluster`, `X-Dns-Prefetch-Control`, `X-Download-Options`,
 | Waktu sampai client menerima jawaban | sekitar 50 ms |
 | Log saat pertama dipakai | `[Warn] [TIMEOUT] timeout contains data race issues, not ready for production!` |
 | Sesudah handler selesai di 300 ms | `[Error] [TIMEOUT] recover error runtime error: invalid memory address or nil pointer dereference` |
+
+```anim
+{
+  "title": "timeout.New: client sudah dapat 408, handler masih jalan lalu panic",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "tm", "label": "`timeout.New`", "sub": "batas 50 ms"},
+    {"id": "h", "label": "handler", "sub": "goroutine terpisah"}
+  ],
+  "edges": [
+    {"from": "client", "to": "tm", "label": "request"},
+    {"from": "tm", "to": "h", "label": "jalankan handler"},
+    {"from": "tm", "to": "client", "label": "408"},
+    {"from": "h", "to": "h", "label": "masih tidur"},
+    {"id": "touch", "from": "h", "to": "h", "label": "300 ms: sentuh `c`"}
+  ],
+  "steps": [
+    {"nodes": ["tm"], "edges": ["client>tm"], "token": {"edge": "client>tm", "label": "request"}, "text": "Request masuk ke handler yang dibungkus `timeout.New(handler, 50ms)`."},
+    {"nodes": ["h"], "edges": ["tm>h"], "token": {"edge": "tm>h", "label": "c"}, "text": "`timeout.New` menjalankan handler di goroutine terpisah; handler tidur 300 ms."},
+    {"nodes": ["client"], "edges": ["tm>client"], "token": {"edge": "tm>client", "label": "408"}, "text": "Sekitar 50 ms: client menerima `408 Request Timeout`."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "Handler tetap berjalan di belakang setelah response `408` terkirim."},
+    {"nodes": ["h"], "edges": ["touch"], "text": "Saat selesai di 300 ms, handler menyentuh `c` yang sudah dikembalikan ke pool, lalu panic: `invalid memory address or nil pointer dereference`."}
+  ]
+}
+```
 
 Handler tetap berjalan di belakang setelah response `408` terkirim, dan saat menyentuh `c` (yang sudah dikembalikan ke pool) ia panic. Fiber sendiri menulis di log bahwa middleware ini "not ready for production". Jangan pakai `timeout.New` di produksi. Cara yang aman, lewat `context`, dibahas di [bab Context, Goroutine & Timeout](#fiber--context).
 

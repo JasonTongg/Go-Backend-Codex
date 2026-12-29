@@ -530,6 +530,30 @@ Bacanya dari dalam ke luar:
 2. `SUM(COUNT(*)) OVER ()` menjumlahkan kolom `COUNT(*)` dari ketiga baris itu, 4 + 2 + 1 = 7, lalu menempelkan angka 7 ke setiap baris.
 3. `100.0 * COUNT(*) / 7` menghitung persen tiap baris.
 
+```anim
+{
+  "title": "Dari 7 payment ke persentase per status",
+  "layout": "flow",
+  "nodes": [
+    {"id": "pay", "label": "`payments`", "sub": "7 baris"},
+    {"id": "grp", "label": "`GROUP BY status`", "sub": "3 baris"},
+    {"id": "win", "label": "`SUM(COUNT(*)) OVER ()`"},
+    {"id": "pct", "label": "persen"}
+  ],
+  "edges": [
+    {"from": "pay", "to": "grp"},
+    {"from": "grp", "to": "win"},
+    {"from": "win", "to": "pct"}
+  ],
+  "steps": [
+    {"nodes": ["pay"], "text": "Tabel `payments` berisi 7 payment."},
+    {"nodes": ["grp"], "edges": ["pay>grp"], "token": {"edge": "pay>grp", "label": "7 baris"}, "text": "`GROUP BY status` dan `COUNT(*)`: `success` 4, `failed` 2, `pending` 1; tinggal 3 baris."},
+    {"nodes": ["win"], "edges": ["grp>win"], "token": {"edge": "grp>win", "label": "4, 2, 1"}, "text": "Window function jalan setelah `GROUP BY`: `SUM(COUNT(*)) OVER ()` menjumlahkan 4 + 2 + 1 = 7."},
+    {"nodes": ["pct"], "edges": ["win>pct"], "token": {"edge": "win>pct", "label": "7"}, "text": "Angka 7 ditempel ke setiap baris, lalu `100.0 * COUNT(*) / 7` menghitung persen: `success` = 57.14."}
+  ]
+}
+```
+
 Kalau langkah 2 ditampilkan sebagai kolom sendiri, `SUM(COUNT(*)) OVER () AS grand_total`, hasilnya seperti ini:
 
 | status | total | grand_total |

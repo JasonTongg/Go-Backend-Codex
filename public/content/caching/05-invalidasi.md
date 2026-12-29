@@ -30,25 +30,67 @@ Urutan "ubah database" dan "hapus cache" kelihatannya sepele, tapi kalau terbali
 
 ### Salah: hapus dulu, baru update DB
 
-| Waktu | Penulis | Pembaca |
-| --- | --- | --- |
-| 1 | `DEL product:42` | |
-| 2 | | `GET` → miss |
-| 3 | | `SELECT` → nilai **lama** (penulis belum commit) |
-| 4 | `UPDATE` + commit | |
-| 5 | | `SET product:42` = nilai **lama** |
+```anim
+{
+  "title": "Salah: hapus dulu, baru update DB",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "w", "label": "penulis"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"},
+    {"id": "r", "label": "pembaca"}
+  ],
+  "edges": [
+    {"from": "w", "to": "redis", "label": "`DEL product:42`"},
+    {"from": "r", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "r", "label": "miss", "dashed": true},
+    {"from": "r", "to": "db", "label": "`SELECT`"},
+    {"from": "db", "to": "r", "label": "nilai lama", "dashed": true},
+    {"from": "w", "to": "db", "label": "`UPDATE` + commit"},
+    {"id": "set", "from": "r", "to": "redis", "label": "`SET product:42`"}
+  ],
+  "steps": [
+    {"nodes": ["w"], "edges": ["w>redis"], "token": {"edge": "w>redis", "label": "DEL"}, "text": "Waktu 1: penulis menghapus `product:42` dari cache lebih dulu."},
+    {"nodes": ["r"], "edges": ["r>redis", "redis>r"], "token": {"edge": "redis>r", "label": "miss"}, "text": "Waktu 2: pembaca melakukan `GET` dan mendapat miss."},
+    {"nodes": ["r"], "edges": ["r>db", "db>r"], "token": {"edge": "db>r", "label": "lama"}, "text": "Waktu 3: pembaca `SELECT` dan mendapat nilai **lama**, karena penulis belum commit."},
+    {"nodes": ["w", "db"], "edges": ["w>db"], "token": {"edge": "w>db", "label": "UPDATE"}, "text": "Waktu 4: penulis baru `UPDATE` dan commit."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "lama"}, "text": "Waktu 5: pembaca menyimpan nilai **lama** itu ke `product:42`."}
+  ]
+}
+```
 
 Hasilnya: cache sekarang berisi nilai lama sampai TTL habis.
 
 ### Benar: update DB, baru hapus
 
-| Waktu | Penulis | Pembaca |
-| --- | --- | --- |
-| 1 | `UPDATE` + commit | |
-| 2 | `DEL product:42` | |
-| 3 | | `GET` → miss |
-| 4 | | `SELECT` → nilai **baru** |
-| 5 | | `SET product:42` = nilai baru |
+```anim
+{
+  "title": "Benar: update DB, baru hapus",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "w", "label": "penulis"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"},
+    {"id": "r", "label": "pembaca"}
+  ],
+  "edges": [
+    {"from": "w", "to": "db", "label": "`UPDATE` + commit"},
+    {"from": "w", "to": "redis", "label": "`DEL product:42`"},
+    {"from": "r", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "r", "label": "miss", "dashed": true},
+    {"from": "r", "to": "db", "label": "`SELECT`"},
+    {"from": "db", "to": "r", "label": "nilai baru", "dashed": true},
+    {"id": "set", "from": "r", "to": "redis", "label": "`SET product:42`"}
+  ],
+  "steps": [
+    {"nodes": ["w", "db"], "edges": ["w>db"], "token": {"edge": "w>db", "label": "UPDATE"}, "text": "Waktu 1: penulis `UPDATE` dan commit lebih dulu."},
+    {"nodes": ["w"], "edges": ["w>redis"], "token": {"edge": "w>redis", "label": "DEL"}, "text": "Waktu 2: penulis menghapus `product:42` dari cache."},
+    {"nodes": ["r"], "edges": ["r>redis", "redis>r"], "token": {"edge": "redis>r", "label": "miss"}, "text": "Waktu 3: pembaca melakukan `GET` dan mendapat miss."},
+    {"nodes": ["r"], "edges": ["r>db", "db>r"], "token": {"edge": "db>r", "label": "baru"}, "text": "Waktu 4: pembaca `SELECT` dan mendapat nilai **baru**."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "baru"}, "text": "Waktu 5: pembaca menyimpan nilai baru ke `product:42`."}
+  ]
+}
+```
 
 ### Race langka yang masih tersisa (lanjutan, boleh dilewati dulu)
 
@@ -57,6 +99,33 @@ Walaupun urutannya sudah benar, masih ada satu kasus yang bisa terjadi:
 1. Pembaca mengambil nilai lama dari database **sebelum** penulis meng-update.
 2. Penulis meng-update database dan menghapus key.
 3. Pembaca baru menulis nilai lama tadi ke cache **setelah** key dihapus.
+
+```anim
+{
+  "title": "Race langka: pembaca yang lambat menulis nilai lama setelah key dihapus",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "w", "label": "penulis"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"},
+    {"id": "r", "label": "pembaca"}
+  ],
+  "edges": [
+    {"from": "r", "to": "db", "label": "`SELECT`"},
+    {"from": "db", "to": "r", "label": "nilai lama", "dashed": true},
+    {"from": "w", "to": "db", "label": "`UPDATE` + commit"},
+    {"from": "w", "to": "redis", "label": "`DEL`"},
+    {"id": "set", "from": "r", "to": "redis", "label": "`SET` nilai lama"}
+  ],
+  "steps": [
+    {"nodes": ["r"], "edges": ["r>db", "db>r"], "token": {"edge": "db>r", "label": "lama"}, "text": "Pembaca mengambil nilai lama dari database **sebelum** penulis meng-update."},
+    {"nodes": ["w", "db"], "edges": ["w>db"], "token": {"edge": "w>db", "label": "UPDATE"}, "text": "Penulis meng-update database."},
+    {"nodes": ["w"], "edges": ["w>redis"], "token": {"edge": "w>redis", "label": "DEL"}, "text": "Penulis menghapus key di cache."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "lama"}, "text": "Pembaca baru menulis nilai lama tadi ke cache **setelah** key dihapus."},
+    {"nodes": ["redis"], "text": "Ini jarang terjadi; TTL membuang nilai lama itu paling lambat saat kadaluarsa."}
+  ]
+}
+```
 
 Ini hanya terjadi kalau pembaca lebih lambat daripada seluruh proses tulis, jadi jarang. Cara mengatasinya:
 

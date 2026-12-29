@@ -118,6 +118,38 @@ Alurnya:
 2. Ada di L2 (Redis)? Simpan juga ke L1 untuk baca berikutnya, lalu kembalikan.
 3. Tidak ada di keduanya (atau Redis error)? Ambil dari database, simpan ke L2 dan L1.
 
+```anim
+{
+  "title": "Baca lewat dua lapisan: L1, lalu Redis, lalu database",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app"},
+    {"id": "l1", "label": "L1", "sub": "memori"},
+    {"id": "l2", "label": "L2", "sub": "Redis"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "app", "to": "l1", "label": "cek"},
+    {"id": "l1hit", "from": "l1", "to": "app", "label": "hit", "dashed": true},
+    {"from": "app", "to": "l2", "label": "`GET`"},
+    {"id": "l2hit", "from": "l2", "to": "app", "label": "hit", "dashed": true},
+    {"id": "fill1", "from": "app", "to": "l1", "label": "simpan 30 dtk"},
+    {"from": "app", "to": "db", "label": "`load`"},
+    {"from": "db", "to": "app", "label": "data", "dashed": true},
+    {"id": "fill2", "from": "app", "to": "l2", "label": "simpan 30 mnt"},
+    {"id": "fill3", "from": "app", "to": "l1", "label": "simpan 30 dtk"}
+  ],
+  "steps": [
+    {"nodes": ["app", "l1"], "edges": ["app>l1", "l1hit"], "token": {"edge": "l1hit", "label": "hit"}, "text": "Ada di L1? Langsung kembalikan, tanpa jaringan sama sekali."},
+    {"nodes": ["l2"], "edges": ["app>l2"], "token": {"edge": "app>l2", "label": "GET"}, "text": "Tidak ada di L1: aplikasi bertanya ke L2 (Redis)."},
+    {"nodes": ["app", "l1"], "edges": ["l2hit", "fill1"], "token": {"edge": "fill1", "label": "30 dtk"}, "text": "Ada di L2? Simpan juga ke L1 untuk baca berikutnya, lalu kembalikan."},
+    {"nodes": ["db"], "edges": ["app>db", "db>app"], "token": {"edge": "db>app", "label": "data"}, "text": "Tidak ada di keduanya (atau Redis error)? Ambil dari database."},
+    {"nodes": ["l1", "l2"], "edges": ["fill2", "fill3"], "token": {"edge": "fill2", "label": "30 mnt"}, "text": "Simpan ke L2 selama 30 menit dan ke L1 selama 30 detik."},
+    {"nodes": ["l1"], "text": "TTL L1 jauh lebih pendek, karena memori tiap instance tidak bisa melihat perubahan di tempat lain."}
+  ]
+}
+```
+
 TTL L1 (30 detik) jauh lebih pendek daripada L2 (30 menit). Alasannya: Redis hanya punya satu salinan yang dibagi semua instance, jadi cukup satu `Del` untuk memperbaikinya. Sedangkan memori tiap instance tidak bisa melihat perubahan yang terjadi di tempat lain.
 
 ## Invalidasi semua instance dengan Pub/Sub
@@ -142,6 +174,34 @@ go func() {
 ```
 
 **Jebakan:** Pub/Sub tidak menyimpan pesan. Kalau ada instance yang sedang reconnect (menyambung ulang ke Redis) saat pesan dikirim, instance itu melewatkan pesannya dan tetap memegang salinan lama. Karena itu L1 tetap butuh TTL pendek sebagai jaring pengaman.
+
+```anim
+{
+  "title": "Invalidasi L1 di semua instance lewat Pub/Sub",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "instance A", "sub": "mengubah data"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "b", "label": "instance B"},
+    {"id": "c", "label": "instance C", "sub": "sedang reconnect"}
+  ],
+  "edges": [
+    {"from": "a", "to": "redis", "label": "`DEL key`"},
+    {"id": "pub", "from": "a", "to": "redis", "label": "`PUBLISH`"},
+    {"from": "redis", "to": "b", "label": "key", "dashed": true},
+    {"id": "bdel", "from": "b", "to": "b", "label": "hapus dari L1"},
+    {"id": "cmiss", "from": "c", "to": "c", "label": "pesan terlewat"}
+  ],
+  "steps": [
+    {"nodes": ["a"], "edges": ["a>redis"], "token": {"edge": "a>redis", "label": "DEL"}, "text": "Setelah commit database, instance A menghapus key di Redis."},
+    {"nodes": ["redis"], "edges": ["pub"], "token": {"edge": "pub", "label": "key"}, "text": "A mengirim nama key itu ke channel `cache:invalidate` dengan `Publish`."},
+    {"nodes": ["b"], "edges": ["redis>b"], "token": {"edge": "redis>b", "label": "key"}, "text": "Setiap instance yang berlangganan channel itu menerima pesannya."},
+    {"nodes": ["b"], "edges": ["bdel"], "text": "Instance B menghapus key itu dari memorinya sendiri."},
+    {"nodes": ["c"], "edges": ["cmiss"], "text": "Pub/Sub tidak menyimpan pesan: instance yang sedang reconnect melewatkannya dan tetap memegang salinan lama."},
+    {"nodes": ["c"], "text": "Karena itu L1 tetap butuh TTL pendek sebagai jaring pengaman."}
+  ]
+}
+```
 
 *(Lanjutan, boleh dilewati dulu.)* Ada fitur **server-assisted client-side caching** (Redis 6+, `CLIENT TRACKING`) yang melakukan ini secara otomatis: Redis sendiri yang memberi tahu client key mana yang berubah. Fitur ini butuh dukungan dari library client-nya. Contohnya, client `rueidis` menyediakannya lewat `DoCache`.
 
@@ -188,5 +248,30 @@ app.Get("/products", func(c *fiber.Ctx) error {
 | `ETag` + `If-None-Match` | client bertanya "sudah berubah?"; server menjawab `304 Not Modified` tanpa body |
 
 Penjelasan baris terakhir: `ETag` adalah semacam "sidik jari" isi response. Browser mengirim sidik jari itu lagi lewat `If-None-Match`. Kalau isinya belum berubah, server cukup menjawab `304` tanpa mengirim ulang datanya.
+
+```anim
+{
+  "title": "ETag: browser bertanya \"sudah berubah?\", server menjawab 304",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "br", "label": "browser"},
+    {"id": "srv", "label": "server"}
+  ],
+  "edges": [
+    {"id": "g1", "from": "br", "to": "srv", "label": "`GET /products`"},
+    {"id": "r1", "from": "srv", "to": "br", "label": "isi + `ETag`", "dashed": true},
+    {"id": "g2", "from": "br", "to": "srv", "label": "`If-None-Match`"},
+    {"id": "cmp", "from": "srv", "to": "srv", "label": "sidik jari sama?"},
+    {"id": "r2", "from": "srv", "to": "br", "label": "304", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["br"], "edges": ["g1"], "token": {"edge": "g1", "label": "GET"}, "text": "Browser meminta `/products`."},
+    {"nodes": ["srv"], "edges": ["r1"], "token": {"edge": "r1", "label": "ETag"}, "text": "Server mengirim isinya beserta `ETag`, semacam sidik jari isi response."},
+    {"nodes": ["br"], "edges": ["g2"], "token": {"edge": "g2", "label": "ETag"}, "text": "Lain kali, browser mengirim sidik jari itu lagi lewat `If-None-Match`."},
+    {"nodes": ["srv"], "edges": ["cmp"], "text": "Server mencocokkan sidik jari itu dengan isi sekarang."},
+    {"nodes": ["br"], "edges": ["r2"], "token": {"edge": "r2", "label": "304"}, "text": "Isinya belum berubah, jadi server cukup menjawab `304 Not Modified` tanpa mengirim ulang datanya."}
+  ]
+}
+```
 
 **Jebakan:** response yang sudah keluar dari server dengan `max-age` tidak bisa dihapus dari browser user. Jadi buat `max-age` pendek untuk data yang bisa berubah.

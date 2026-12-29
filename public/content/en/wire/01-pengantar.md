@@ -77,13 +77,36 @@ How Wire matches things: **by type**, not by parameter name. If a provider needs
 
 Here is the flow for `UserService`:
 
-```text
-need *UserService
-  → provider NewUserService needs UserRepository
-    → provider NewUserRepository needs *sql.DB
-      → provider NewDB needs config
-        → provider config.Load (needs nothing)
-Wire calls them bottom-up: config.Load → NewDB → NewUserRepository → NewUserService
+```anim
+{
+  "title": "Wire follows the needs downward, then calls the providers bottom-up",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "svc", "label": "`NewUserService`", "sub": "`*UserService`"},
+    {"id": "repo", "label": "`NewUserRepository`", "sub": "`UserRepository`"},
+    {"id": "db", "label": "`NewDB`", "sub": "`*sql.DB`"},
+    {"id": "cfg", "label": "`config.Load`", "sub": "config"}
+  ],
+  "edges": [
+    {"from": "svc", "to": "repo", "label": "needs"},
+    {"from": "repo", "to": "db", "label": "needs"},
+    {"from": "db", "to": "cfg", "label": "needs"},
+    {"from": "cfg", "to": "db"},
+    {"from": "db", "to": "repo"},
+    {"from": "repo", "to": "svc"}
+  ],
+  "steps": [
+    {"nodes": ["svc"], "text": "What is asked for: `*UserService`, made by the provider `NewUserService`."},
+    {"nodes": ["repo"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "needs"}, "text": "`NewUserService` needs `UserRepository`; Wire looks for a provider that returns that type."},
+    {"nodes": ["db"], "edges": ["repo>db"], "token": {"edge": "repo>db", "label": "needs"}, "text": "`NewUserRepository` needs `*sql.DB`, which `NewDB` makes."},
+    {"nodes": ["cfg"], "edges": ["db>cfg"], "token": {"edge": "db>cfg", "label": "needs"}, "text": "`NewDB` needs config, and `config.Load` needs nothing."},
+    {"nodes": ["cfg"], "text": "Wire calls them bottom-up, starting with `config.Load`."},
+    {"nodes": ["db"], "edges": ["cfg>db"], "token": {"edge": "cfg>db", "label": "config"}, "text": "The config is given to `NewDB`."},
+    {"nodes": ["repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "*sql.DB"}, "text": "`*sql.DB` is given to `NewUserRepository`."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "`UserRepository` is given to `NewUserService`, and `*UserService` is done."}
+  ]
+}
 ```
 
 ## Wire vs other DI approaches
@@ -125,5 +148,33 @@ wire help
 3. Run `wire` in that package's folder.
 4. Wire creates the file `wire_gen.go`. This file is committed, and the function inside it is called from `main`.
 5. Every time a provider or injector changes, run `wire` again (or `go generate ./...`).
+
+```anim
+{
+  "title": "The Wire workflow",
+  "layout": "flow",
+  "nodes": [
+    {"id": "prov", "label": "provider", "sub": "plain constructor"},
+    {"id": "inj", "label": "injector", "sub": "`wireinject`"},
+    {"id": "wire", "label": "`wire`"},
+    {"id": "gen", "label": "`wire_gen.go`"},
+    {"id": "main", "label": "`main`"}
+  ],
+  "edges": [
+    {"from": "prov", "to": "inj"},
+    {"from": "inj", "to": "wire"},
+    {"from": "wire", "to": "gen"},
+    {"from": "gen", "to": "main"}
+  ],
+  "steps": [
+    {"nodes": ["prov"], "text": "Write the providers, which are plain constructors."},
+    {"nodes": ["inj"], "edges": ["prov>inj"], "text": "Write the injector in a file with the `wireinject` build tag, usually `injector.go` or `wire.go`."},
+    {"nodes": ["wire"], "edges": ["inj>wire"], "text": "Run `wire` in that package folder."},
+    {"nodes": ["gen"], "edges": ["wire>gen"], "text": "Wire creates the file `wire_gen.go`, which is committed too."},
+    {"nodes": ["main"], "edges": ["gen>main"], "text": "The function in `wire_gen.go` is called from `main`."},
+    {"nodes": ["wire"], "text": "Every time a provider or injector changes, run `wire` again (or `go generate ./...`)."}
+  ]
+}
+```
 
 Details for each step are in the Providers & Injectors chapter.

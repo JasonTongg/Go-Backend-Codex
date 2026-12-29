@@ -225,6 +225,34 @@ The timeline:
 | about 8 ms | still waiting for the DB | sends JSON, **done** |
 | about 205 ms | DB answers, sends JSON, done | |
 
+```anim
+{
+  "title": "Goroutine #36 waits for the database, goroutine #38 is still served and finishes first",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "goroutine #36", "sub": "User A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "goroutine #38", "sub": "User B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "a", "label": "check Redis: not there"},
+    {"from": "a", "to": "db", "label": "query"},
+    {"from": "b", "to": "b", "label": "check Redis: found"},
+    {"id": "bdone", "from": "b", "to": "b", "label": "send JSON, done"},
+    {"from": "db", "to": "a", "label": "result", "dashed": true},
+    {"id": "adone", "from": "a", "to": "a", "label": "send JSON, done"}
+  ],
+  "steps": [
+    {"nodes": ["a"], "edges": ["a>a"], "text": "0 ms: User A comes in on goroutine #36 and checks Redis; product 1 is not there."},
+    {"nodes": ["a", "db"], "edges": ["a>db"], "token": {"edge": "a>db", "label": "query"}, "text": "About 2 ms: #36 starts the DB query, then waits."},
+    {"nodes": ["b"], "edges": ["b>b"], "text": "About 5 ms: #36 is still waiting for the DB; User B comes in on goroutine #38 and checks Redis: product 2 is found."},
+    {"nodes": ["b"], "edges": ["bdone"], "text": "About 8 ms: #38 sends JSON and is done, even though #36 is still waiting for the DB."},
+    {"nodes": ["db", "a"], "edges": ["db>a"], "token": {"edge": "db>a", "label": "result"}, "text": "About 205 ms: the DB answers #36."},
+    {"nodes": ["a"], "edges": ["adone"], "text": "#36 sends JSON and is done; B did not wait for A."}
+  ]
+}
+```
+
 The time each client sees (`curl -w '%{time_total}'`):
 
 | User | Data from | Total time |
@@ -327,11 +355,32 @@ repository  #41  berhenti setelah 50ms: context canceled
 
 The cancellation flow:
 
-```text
-client leaves (50 ms)
-└─ net/http cancels c.Request.Context()
-   └─ the same ctx is held by handler → usecase → repository
-      └─ repository: ctx.Done() is closed → return context canceled
+```anim
+{
+  "title": "The cancellation flow: the client leaves, then the same ctx is canceled down to the repository",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "client", "label": "client", "sub": "`curl -m 0.05`"},
+    {"id": "net", "label": "net/http"},
+    {"id": "h", "label": "handler"},
+    {"id": "uc", "label": "usecase"},
+    {"id": "repo", "label": "repository"}
+  ],
+  "edges": [
+    {"from": "client", "to": "net", "label": "leaves (50 ms)"},
+    {"from": "net", "to": "h", "label": "`c.Request.Context()`"},
+    {"from": "h", "to": "uc", "label": "the same ctx"},
+    {"from": "uc", "to": "repo", "label": "the same ctx"}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>net"], "token": {"edge": "client>net", "label": "gone"}, "text": "The client gives up after 50 ms and leaves."},
+    {"nodes": ["net", "h"], "edges": ["net>h"], "token": {"edge": "net>h", "label": "cancel"}, "text": "`net/http` cancels `c.Request.Context()`."},
+    {"nodes": ["uc"], "edges": ["h>uc"], "token": {"edge": "h>uc", "label": "cancel"}, "text": "The handler already passed the same `ctx` to the usecase, so the usecase sees the cancellation too."},
+    {"nodes": ["repo"], "edges": ["uc>repo"], "token": {"edge": "uc>repo", "label": "cancel"}, "text": "The usecase passed the same `ctx` on to the repository."},
+    {"nodes": ["repo"], "text": "In the repository, `ctx.Done()` is closed, so it stops after 50 ms with `context canceled` instead of waiting 200 ms."}
+  ]
+}
 ```
 
 There are two conditions: every layer passes on **the same `ctx`**, and the slow calls actually use it. A function that uses `time.Sleep` or a query without a context does not stop. The same `ctx` also carries a per-request time limit when we add a timeout middleware. Both are covered with experiments in [Context, Goroutines & Timeouts](#gin--context).

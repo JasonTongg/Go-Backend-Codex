@@ -50,13 +50,29 @@ Urutan kejadiannya:
 
 Pengirim dan penerima menulis hal yang berbeda karena perannya berbeda:
 
-```
-pengirim                           penerima
-────────                           ────────
-naikkanHarga(&kopi)    ───────►    func naikkanHarga(p *Product)
-             ▲                                         ▲
-     ambil alamat kopi                   "p berisi alamat Product"
-       (ini nilai)                           (ini tipe)
+```anim
+{
+  "title": "naikkanHarga(&kopi): alamat kopi dikirim ke p",
+  "layout": "flow",
+  "nodes": [
+    {"id": "kopi", "label": "`kopi`", "sub": "Price 25000"},
+    {"id": "s", "label": "pengirim", "sub": "`naikkanHarga(&kopi)`"},
+    {"id": "r", "label": "penerima", "sub": "`p *Product`"}
+  ],
+  "edges": [
+    {"from": "kopi", "to": "s", "label": "`&kopi`"},
+    {"from": "s", "to": "r", "label": "alamat"},
+    {"from": "r", "to": "kopi", "label": "`p.Price = 30000`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["kopi"], "text": "`kopi` dibuat, harganya 25000."},
+    {"nodes": ["s"], "edges": ["kopi>s"], "token": {"edge": "kopi>s", "label": "&kopi"}, "text": "`&kopi` mengambil alamat `kopi`; di sisi pengirim, `&kopi` adalah nilai."},
+    {"nodes": ["r"], "edges": ["s>r"], "token": {"edge": "s>r", "label": "alamat"}, "text": "Alamat itu dikirim ke fungsi dan disimpan di `p`; karena itu tipe `p` ditulis `*Product`, yaitu \"alamat Product\"."},
+    {"nodes": ["r"], "text": "Di sisi penerima, `*Product` adalah tipe: \"p berisi alamat Product\"."},
+    {"nodes": ["kopi"], "edges": ["r>kopi"], "token": {"edge": "r>kopi", "label": "30000"}, "text": "`p.Price = 30000` berarti: pergi ke alamat itu, lalu ubah harganya."},
+    {"nodes": ["kopi"], "text": "Karena alamat itu milik `kopi`, harga `kopi` yang asli berubah jadi 30000."}
+  ]
+}
 ```
 
 Go tidak punya tipe `&Product`. Penulisan tipe untuk "alamat dari Product" selalu `*Product`. `&` hanya dipakai untuk **mengambil** alamat dari sebuah variabel.
@@ -79,6 +95,30 @@ Urutan kejadiannya:
 3. Alamat itu dikembalikan. Karena itu tipe return ditulis `*Product`, yaitu "alamat Product".
 4. Di luar, `hasil` menerima alamat itu.
 5. `hasil.Name` berarti: pergi ke alamat itu, lalu lihat namanya.
+
+```anim
+{
+  "title": "cari(42) mengembalikan alamat p ke hasil",
+  "layout": "flow",
+  "nodes": [
+    {"id": "p", "label": "`p`", "sub": "di dalam `cari`"},
+    {"id": "ret", "label": "`return &p`", "sub": "`*Product`"},
+    {"id": "hasil", "label": "`hasil`", "sub": "di luar"}
+  ],
+  "edges": [
+    {"from": "p", "to": "ret"},
+    {"from": "ret", "to": "hasil", "label": "alamat"}
+  ],
+  "steps": [
+    {"nodes": ["p"], "text": "Di dalam `cari`, dibuat `p`, harganya 25000."},
+    {"nodes": ["ret"], "edges": ["p>ret"], "text": "`&p` mengambil alamat `p`."},
+    {"nodes": ["ret"], "text": "Alamat itu dikembalikan; karena itu tipe return ditulis `*Product`, yaitu \"alamat Product\"."},
+    {"nodes": ["hasil"], "edges": ["ret>hasil"], "token": {"edge": "ret>hasil", "label": "alamat p"}, "text": "Di luar, `hasil` menerima alamat itu."},
+    {"nodes": ["hasil", "p"], "text": "`hasil.Name` berarti: pergi ke alamat itu, lalu lihat namanya."},
+    {"nodes": ["p"], "text": "Mengembalikan `&p` aman: Go menjaga datanya tetap ada selama masih ada yang memegang alamatnya."}
+  ]
+}
+```
 
 Di Go, mengembalikan alamat variabel lokal seperti `&p` itu aman. Go otomatis menjaga datanya tetap ada selama masih ada yang memegang alamatnya.
 

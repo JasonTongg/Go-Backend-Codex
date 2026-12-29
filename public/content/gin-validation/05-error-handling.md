@@ -366,6 +366,33 @@ Cara kerjanya:
 - `*json.InvalidUnmarshalError` muncul kalau kita lupa `&` (`c.ShouldBindJSON(req)`). Itu bug di kode kita, bukan salah client, jadi dibalas `500`. `c.Error(err)` menyimpan error-nya di context, dan middleware Logger bawaan `gin.Default()` mencetaknya: `Error #01: json: Unmarshal(non-pointer main.RegisterRequest)`.
 - Isi `typeErr.Field` adalah jalur JSON tanpa nomor index. Untuk `{"items":[{"product_id":"p1","qty":"2"}]}` isinya `items.qty`.
 
+```anim
+{
+  "title": "Urutan pengecekan di BindError",
+  "layout": "flow",
+  "nodes": [
+    {"id": "h", "label": "handler", "sub": "`ShouldBindJSON` gagal"},
+    {"id": "fe", "label": "`FieldErrors`", "sub": "gagal validasi?"},
+    {"id": "ie", "label": "`inputError`", "sub": "status dari tipe error"},
+    {"id": "c", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "fe", "label": "`err`"},
+    {"from": "fe", "to": "ie", "label": "`nil`"},
+    {"from": "ie", "to": "c"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "edges": ["h>fe"], "token": {"edge": "h>fe", "label": "err"}, "text": "`ShouldBindJSON` gagal, jadi handler memanggil `BindError(c, err)` lalu `return`."},
+    {"nodes": ["fe"], "text": "`BindError` mencoba `FieldErrors` dulu; kalau hasilnya bukan `nil`, berarti gagal validasi → `422` dengan map error."},
+    {"nodes": ["ie"], "edges": ["fe>ie"], "token": {"edge": "fe>ie", "label": "err"}, "text": "Selain itu, `inputError` memilih status dan pesan berdasarkan tipe error, dengan `errors.As` dan `errors.Is`."},
+    {"nodes": ["ie"], "text": "`*http.MaxBytesError` dicek pertama (`413`), karena body yang terlalu besar juga membuat decoder berhenti di tengah."},
+    {"nodes": ["ie"], "text": "Body kosong, JSON terpotong atau rusak, tipe salah, field tidak dikenal, format waktu salah, atau query bukan angka dibalas `400`."},
+    {"nodes": ["ie"], "text": "`*json.InvalidUnmarshalError` (lupa `&`) adalah bug di kode kita: `c.Error(err)` mencatatnya, lalu dibalas `500`."},
+    {"nodes": ["c"], "edges": ["ie>c"], "token": {"edge": "ie>c", "label": "400/413/500"}, "text": "Client menerima status itu dengan body `{\"message\": \"...\"}`."}
+  ]
+}
+```
+
 Handler menjadi pendek:
 
 ```go

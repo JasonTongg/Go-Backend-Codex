@@ -106,6 +106,38 @@ Data percobaan: Redis gagal untuk produk `2` dan `3`, dan produk `3` tidak ada d
 | `GET /products/2` | `redis: connection refused` | 1 baris | `200 {"id":"2","name":"Kopi"}` |
 | `GET /products/3` | `redis: connection refused`, `produk tidak ditemukan` | 2 baris | `404 {"error":"produk tidak ditemukan"}` |
 
+```anim
+{
+  "title": "GET /products/3: dua error dicatat, client menerima satu jawaban",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "mw", "label": "Error Middleware"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mw", "label": "`GET /products/3`"},
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"id": "redis", "from": "h", "to": "h", "label": "c.Error: redis gagal, lanjut"},
+    {"id": "nf", "from": "h", "to": "h", "label": "c.Error: tidak ditemukan, return"},
+    {"from": "h", "to": "mw", "label": "kembali", "dashed": true},
+    {"id": "log", "from": "mw", "to": "mw", "label": "log 2 error"},
+    {"id": "last", "from": "mw", "to": "mw", "label": "`c.Errors.Last()`"},
+    {"from": "mw", "to": "client", "label": "`404`"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "request"}, "text": "Request `GET /products/3` masuk ke `ErrorMiddleware`."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Langkah 1: middleware memanggil `c.Next()`, jadi handler jalan dulu."},
+    {"nodes": ["h"], "edges": ["redis"], "text": "Redis gagal: handler mencatat `redis: connection refused` dengan `c.Error`, lalu tetap lanjut ke database."},
+    {"nodes": ["h"], "edges": ["nf"], "text": "Produk 3 tidak ada: handler mencatat `produk tidak ditemukan` dengan `c.Error`, lalu `return`."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "2 error"}, "text": "Handler selesai tanpa menulis response; jalannya kembali ke middleware sesudah `c.Next()`."},
+    {"nodes": ["mw"], "edges": ["log"], "text": "Langkah 2: middleware mencatat kedua error ke log lewat `range c.Errors`."},
+    {"nodes": ["mw"], "edges": ["last"], "text": "Langkah 3 tidak berhenti karena belum ada response dan ada error; langkah 4 memakai error terakhir, `c.Errors.Last()`."},
+    {"nodes": ["client"], "edges": ["mw>client"], "token": {"edge": "mw>client", "label": "404"}, "text": "`errors.Is(last, ErrNotFound)` cocok, jadi client hanya menerima satu jawaban: `404 {\"error\":\"produk tidak ditemukan\"}`."}
+  ]
+}
+```
+
 Ada tiga hal yang perlu diperhatikan dari tabel itu:
 
 - **Produk `2` tetap mendapat 200.** Error cache tercatat di log, tapi handler sudah menulis response sendiri, jadi langkah 3 menghentikan middleware sebelum menulis apa pun.
@@ -152,8 +184,33 @@ Pesan dari PostgreSQL tidak pernah sampai ke client. Di project sungguhan, pola 
 
 User meminta `GET /products/99`, padahal produk 99 tidak ada:
 
-```text
-handler → service → repository → database: "tidak ada data"
+```anim
+{
+  "title": "Masalahnya: produk 99 tidak ada, siapa yang memutuskan 404?",
+  "layout": "flow",
+  "nodes": [
+    {"id": "h", "label": "handler"},
+    {"id": "svc", "label": "service"},
+    {"id": "repo", "label": "repository"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "h", "to": "svc"},
+    {"from": "svc", "to": "repo"},
+    {"from": "repo", "to": "db"},
+    {"from": "db", "to": "repo", "label": "tidak ada data", "dashed": true},
+    {"from": "repo", "to": "svc", "label": "error", "dashed": true},
+    {"from": "svc", "to": "h", "label": "error", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["h"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "id 99"}, "text": "User meminta `GET /products/99`; handler memanggil service."},
+    {"nodes": ["svc"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "id 99"}, "text": "Service memanggil repository."},
+    {"nodes": ["repo"], "edges": ["repo>db"], "token": {"edge": "repo>db", "label": "query"}, "text": "Repository bertanya ke database."},
+    {"nodes": ["db"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "kosong"}, "text": "Database menjawab \"tidak ada data\": produk 99 tidak ada."},
+    {"nodes": ["repo"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "err"}, "text": "Repository tidak boleh menulis `c.JSON(404, ...)`, karena tugasnya hanya database; ia cukup mengembalikan error."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "err"}, "text": "Error sampai ke lapisan HTTP, dan di sanalah diputuskan \"ini artinya 404\", bukan \"database mati\"."}
+  ]
+}
 ```
 
 Repository tahu datanya tidak ada, tapi repository **tidak boleh** menulis `c.JSON(404, ...)`. Tugasnya hanya mengurus database. Jadi repository cukup **mengembalikan error**, lalu lapisan HTTP yang memutuskan "ini artinya 404".
@@ -373,6 +430,38 @@ Siapa import siapa:
 
 `model` dan `apperror` tidak import package project lain, jadi tidak akan terjadi *import cycle*.
 
+```anim
+{
+  "title": "Jalur error GET /products/99: dari GORM sampai ErrorHandler, lalu 404",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "db", "label": "GORM", "sub": "`First`"},
+    {"id": "repo", "label": "repository"},
+    {"id": "svc", "label": "service"},
+    {"id": "h", "label": "handler"},
+    {"id": "eh", "label": "ErrorHandler", "sub": "middleware"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "db", "to": "repo", "label": "`gorm.ErrRecordNotFound`"},
+    {"from": "repo", "to": "svc", "label": "`model.ErrNotFound`"},
+    {"from": "svc", "to": "h", "label": "`return err`"},
+    {"from": "h", "to": "eh", "label": "`c.Error(err)`"},
+    {"from": "eh", "to": "client", "label": "404"}
+  ],
+  "steps": [
+    {"nodes": ["db", "repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "err"}, "text": "Produk 99 tidak ada, jadi `First` milik GORM mengembalikan `gorm.ErrRecordNotFound` ke repository."},
+    {"nodes": ["repo"], "text": "Repository mengganti error GORM dengan error milik kita, `model.ErrNotFound`, supaya lapisan di atas tidak perlu tahu GORM."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "err"}, "text": "Repository mengembalikan `model.ErrNotFound` ke service."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "err"}, "text": "Service meneruskan error itu apa adanya ke handler."},
+    {"nodes": ["h", "eh"], "edges": ["h>eh"], "token": {"edge": "h>eh", "label": "err"}, "text": "Handler tidak perlu tahu ini 404 atau 500; ia cukup `c.Error(err)` lalu `return`."},
+    {"nodes": ["eh"], "text": "`ErrorHandler` membaca error terakhir di `c.Errors`, dan `errors.Is(err, model.ErrNotFound)` cocok."},
+    {"nodes": ["client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "404"}, "text": "Client menerima `404` dengan body `{\"error\":{\"code\":\"not_found\",\"message\":\"data tidak ditemukan\"}}`."}
+  ]
+}
+```
+
 Hasil percobaan dengan susunan di atas (repository palsu yang meniru `First` GORM: hanya produk `1` yang ada, dan email `budi@mail.com` sudah terdaftar):
 
 | Request | Jalur error | Status | Body |
@@ -491,6 +580,35 @@ router.POST("/products", func(c *gin.Context) {
 ```
 
 `ErrorHandler` dipasang **sebelum** Recovery, jadi Recovery berada di dalamnya: saat panic, Recovery menangkap dan mencatat error, lalu `ErrorHandler` yang menulis responsenya.
+
+```anim
+{
+  "title": "Panic di handler: Recovery menangkap, ErrorHandler yang menjawab",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "eh", "label": "ErrorHandler"},
+    {"id": "rec", "label": "Recovery"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "eh"},
+    {"from": "eh", "to": "rec", "label": "`c.Next()`"},
+    {"from": "rec", "to": "h"},
+    {"from": "h", "to": "rec", "label": "panic", "dashed": true},
+    {"from": "rec", "to": "eh", "label": "`c.Error`", "dashed": true},
+    {"from": "eh", "to": "client", "label": "500"}
+  ],
+  "steps": [
+    {"nodes": ["eh"], "edges": ["client>eh"], "token": {"edge": "client>eh", "label": "request"}, "text": "`ErrorHandler` dipasang lebih dulu, jadi ia lapisan luar: request masuk ke sana dulu."},
+    {"nodes": ["rec"], "edges": ["eh>rec"], "token": {"edge": "eh>rec", "label": "request"}, "text": "`ErrorHandler` memanggil `c.Next()`; Recovery berada di dalamnya."},
+    {"nodes": ["h"], "edges": ["rec>h"], "token": {"edge": "rec>h", "label": "request"}, "text": "Handler jalan, lalu panic karena nil map."},
+    {"nodes": ["rec"], "edges": ["h>rec"], "token": {"edge": "h>rec", "label": "panic"}, "text": "Recovery menangkap panic itu dan mencatatnya sebagai error dengan `c.Error(fmt.Errorf(\"panic: %v\", recovered))`, lalu `c.Abort()`."},
+    {"nodes": ["eh"], "edges": ["rec>eh"], "token": {"edge": "rec>eh", "label": "err"}, "text": "Kembali di `ErrorHandler`, sesudah `c.Next()`: error itu dibaca dan menjadi 500."},
+    {"nodes": ["client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "500"}, "text": "Client menerima `500 {\"error\":{\"code\":\"internal\",\"message\":\"internal server error\"}}`, dan log memuat `panic: assignment to entry in nil map`."}
+  ]
+}
+```
 
 Hasil percobaan (fungsi `find` mengembalikan error sesuai id):
 

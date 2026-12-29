@@ -65,6 +65,35 @@ Contoh untuk key `server.port`. Bayangkan setiap baris ditambahkan satu per satu
 | flag `--port=5000` (sudah di-bind, dan **diisi** user) | 5000 | menimpa env |
 | `v.Set("server.port", 6000)` | 6000 | **menang** |
 
+```anim
+{
+  "title": "Sumber server.port ditambahkan satu per satu: yang lebih kuat menimpa",
+  "layout": "flow",
+  "nodes": [
+    {"id": "def", "label": "`SetDefault`", "sub": "8080"},
+    {"id": "file", "label": "`config.yaml`", "sub": "3000"},
+    {"id": "env", "label": "env var", "sub": "4000"},
+    {"id": "flag", "label": "`--port`", "sub": "5000"},
+    {"id": "set", "label": "`v.Set`", "sub": "6000"}
+  ],
+  "edges": [
+    {"from": "def", "to": "file"},
+    {"from": "file", "to": "env"},
+    {"from": "env", "to": "flag"},
+    {"from": "flag", "to": "set"}
+  ],
+  "steps": [
+    {"nodes": ["def"], "text": "`SetDefault(\"server.port\", 8080)`: hanya dipakai kalau semua sumber lain kosong."},
+    {"nodes": ["file"], "edges": ["def>file"], "token": {"edge": "def>file", "label": "3000"}, "text": "`config.yaml` berisi `server.port: 3000`, jadi menimpa default."},
+    {"nodes": ["env"], "edges": ["file>env"], "token": {"edge": "file>env", "label": "4000"}, "text": "Env `TOKO_SERVER_PORT=4000` (sudah di-bind) menimpa file."},
+    {"nodes": ["flag"], "edges": ["env>flag"], "token": {"edge": "env>flag", "label": "5000"}, "text": "Flag `--port=5000` (sudah di-bind dan diisi user) menimpa env."},
+    {"nodes": ["set"], "edges": ["flag>set"], "token": {"edge": "flag>set", "label": "6000"}, "text": "`v.Set(\"server.port\", 6000)` menang dari semua sumber lain."},
+    {"nodes": ["flag"], "text": "Kalau user tidak mengetik `--port`, nilai default flag ditaruh paling akhir, bahkan di bawah `SetDefault`."},
+    {"nodes": ["def", "file", "env", "flag", "set"], "text": "Pemilihan dilakukan per key, dan urutan baris di kode tidak mengubah prioritas."}
+  ]
+}
+```
+
 Detail yang sering terlewat:
 
 - **Flag hanya menang kalau user benar-benar mengetiknya.** Misalnya flag `--port` punya nilai default `8080`. Kalau user menjalankan program tanpa `--port`, nilai `8080` itu ditaruh di urutan **paling akhir**, bahkan di bawah `SetDefault`. Jadi default flag tidak akan menimpa file atau env var.

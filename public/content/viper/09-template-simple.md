@@ -131,6 +131,32 @@ Empat langkah di `Load()`:
 3. **`SetEnvKeyReplacer` + `AutomaticEnv`**: setiap key juga dicari di env var. Replacer mengubah `database.password` menjadi `DATABASE_PASSWORD`. Kalau env var-nya ada, nilainya **menimpa** nilai dari YAML.
 4. **`Unmarshal`**: salin semua nilai ke struct `Config`. Tag `mapstructure` menunjukkan key mana masuk ke field mana.
 
+```anim
+{
+  "title": "Empat langkah di Load()",
+  "layout": "flow",
+  "nodes": [
+    {"id": "env", "label": "`godotenv.Load()`", "sub": "`.env` → env var"},
+    {"id": "yaml", "label": "`ReadInConfig`", "sub": "`config.yaml`"},
+    {"id": "auto", "label": "`AutomaticEnv`", "sub": "env menimpa YAML"},
+    {"id": "um", "label": "`Unmarshal`", "sub": "`Config`"}
+  ],
+  "edges": [
+    {"from": "env", "to": "yaml"},
+    {"from": "yaml", "to": "auto"},
+    {"from": "auto", "to": "um"}
+  ],
+  "steps": [
+    {"nodes": ["env"], "text": "`godotenv.Load()`: isi `.env` dijadikan env var sungguhan; env var yang sudah ada tidak ditimpa."},
+    {"nodes": ["env"], "text": "Kalau file `.env` tidak ada (misalnya di server), langkah ini dilewati."},
+    {"nodes": ["yaml"], "edges": ["env>yaml"], "text": "`SetConfigFile` + `ReadInConfig` membaca `config.yaml`; kalau file tidak ada atau rusak, `Load` mengembalikan error."},
+    {"nodes": ["auto"], "edges": ["yaml>auto"], "text": "`AutomaticEnv`: setiap key juga dicari di env var, misalnya `database.password` menjadi `DATABASE_PASSWORD`."},
+    {"nodes": ["auto"], "text": "Kalau env var-nya ada, nilainya menimpa nilai dari YAML."},
+    {"nodes": ["um"], "edges": ["auto>um"], "token": {"edge": "auto>um", "label": "cfg"}, "text": "`Unmarshal` menyalin semua nilai ke struct `Config`, mengikuti tag `mapstructure`."}
+  ]
+}
+```
+
 ## `main.go`
 
 ```go

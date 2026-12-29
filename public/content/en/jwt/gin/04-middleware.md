@@ -110,8 +110,29 @@ api.DELETE("/users/:id", RequireRole("admin"), deleteUser)
 
 The order: `JWTMiddleware` runs first (who are you?), then `RequireRole` (are you allowed?), and only then the handler.
 
-```text
-request → JWTMiddleware (check token) → RequireRole("admin") (check role) → deleteUser
+```anim
+{
+  "title": "Two guards in a row: JWTMiddleware, then RequireRole",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request"},
+    {"id": "jwt", "label": "1. JWTMiddleware", "sub": "check token"},
+    {"id": "role", "label": "2. RequireRole", "sub": "`\"admin\"`"},
+    {"id": "h", "label": "`deleteUser`"}
+  ],
+  "edges": [
+    {"from": "req", "to": "jwt"},
+    {"from": "jwt", "to": "role"},
+    {"from": "role", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>jwt"], "token": {"edge": "req>jwt", "label": "request"}, "text": "The request comes in and meets the first guard, `JWTMiddleware`."},
+    {"nodes": ["jwt"], "text": "`JWTMiddleware` takes the token from the header and verifies it; if it's missing or invalid, the answer is `401`."},
+    {"nodes": ["jwt"], "edges": ["jwt>role"], "token": {"edge": "jwt>role", "label": "claims"}, "text": "Valid token: the claims are stored with `c.Set`, then `c.Next()` passes the request on to `RequireRole(\"admin\")`."},
+    {"nodes": ["role"], "text": "`RequireRole` reads the role from the claims; if it isn't `admin`, the answer is `403`."},
+    {"nodes": ["h"], "edges": ["role>h"], "token": {"edge": "role>h", "label": "request"}, "text": "Past both guards, the request reaches the `deleteUser` handler."}
+  ]
+}
 ```
 
 Test results with `httptest`:

@@ -89,6 +89,32 @@ How Viper searches:
 2. In each folder, Viper tries every supported extension: `config.json`, `config.toml`, `config.yaml`, and others.
 3. The **first** file found is used. The search stops.
 
+```anim
+{
+  "title": "Viper looks for the config file in each folder, in order",
+  "layout": "flow",
+  "nodes": [
+    {"id": "a", "label": "`.`"},
+    {"id": "b", "label": "`./config`"},
+    {"id": "c", "label": "`$HOME/.toko-api`"},
+    {"id": "d", "label": "`/etc/toko-api/`"}
+  ],
+  "edges": [
+    {"from": "a", "to": "b"},
+    {"from": "b", "to": "c"},
+    {"from": "c", "to": "d"}
+  ],
+  "steps": [
+    {"nodes": ["a"], "text": "Folders are checked in the order of `AddConfigPath`, starting with `.`."},
+    {"nodes": ["a"], "text": "In each folder, Viper tries every supported extension: `config.json`, `config.toml`, `config.yaml`, and others."},
+    {"nodes": ["b"], "edges": ["a>b"], "text": "If nothing is found, it moves on to `./config`, and so on."},
+    {"nodes": ["c"], "edges": ["b>c"], "text": "`$HOME` in the path is replaced with the value of that env var."},
+    {"nodes": ["d"], "edges": ["c>d"], "text": "The first file found is used, and the search stops."},
+    {"nodes": ["a", "b", "c", "d"], "text": "If the file is in no folder at all, the result is `ConfigFileNotFoundError`; the app may go on with defaults and env vars."}
+  ]
+}
+```
+
 `$HOME` in a path is replaced with the value of that env var (for example `/home/jason`). This works for other env vars too.
 
 How to read the error:
@@ -178,6 +204,29 @@ The difference between the two methods:
 - `MergeInConfig` **merges**. Keys in the second file overwrite the old values. Keys not mentioned in the second file keep the values from the first file. This also works for nested keys.
 
 Example: the base file has `database.host` and `database.port`. The local file has only `database.host`. The result: `database.host` comes from the local file, `database.port` stays from the base file.
+
+```anim
+{
+  "title": "MergeInConfig overrides the keys it names, the rest stay",
+  "layout": "flow",
+  "nodes": [
+    {"id": "base", "label": "`config.yaml`", "sub": "`host`, `port`"},
+    {"id": "v", "label": "`v`"},
+    {"id": "local", "label": "`config.local.yaml`", "sub": "`host`"}
+  ],
+  "edges": [
+    {"from": "base", "to": "v", "label": "`ReadInConfig`"},
+    {"from": "local", "to": "v", "label": "`MergeInConfig`"}
+  ],
+  "steps": [
+    {"nodes": ["base", "v"], "edges": ["base>v"], "token": {"edge": "base>v", "label": "host, port"}, "text": "`ReadInConfig` reads the base file: `database.host` and `database.port` go into `v`."},
+    {"nodes": ["local"], "text": "`config.local.yaml` has only `database.host`."},
+    {"nodes": ["v"], "edges": ["local>v"], "token": {"edge": "local>v", "label": "host"}, "text": "`MergeInConfig` merges: `database.host` from the local file overrides the old value."},
+    {"nodes": ["v"], "text": "`database.port` is not in the second file, so it stays from the base file."},
+    {"nodes": ["base"], "text": "Unlike `ReadInConfig`, which replaces the whole config."}
+  ]
+}
+```
 
 | Method | Source | Effect |
 | --- | --- | --- |

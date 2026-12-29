@@ -69,21 +69,37 @@ func GetProduct(ctx context.Context, id int64) (*Product, error) {
 
 The flow:
 
-```
-500 requests arrive at once for product 1
-        │
-        ▼
-group.Do("shop:product:v1:1")
-        │
-   ┌────┴──────────────────────┐
-request 1                      requests 2 … 500
-runs the function              run nothing,
-  → check Redis (miss)         they just wait
-  → query the DB (once)              │
-  → store in Redis                   │
-   └────────┬──────────────────┘
-            ▼
-all 500 requests get the same *Product
+```anim
+{
+  "title": "singleflight: 500 requests, the database is asked only once",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "r1", "label": "request 1"},
+    {"id": "rn", "label": "requests 2 … 500"},
+    {"id": "g", "label": "`group.Do`"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"}
+  ],
+  "edges": [
+    {"from": "r1", "to": "g", "label": "`Do(key)`"},
+    {"from": "rn", "to": "g", "label": "`Do(key)`"},
+    {"from": "g", "to": "redis", "label": "check"},
+    {"from": "redis", "to": "g", "label": "miss", "dashed": true},
+    {"from": "g", "to": "db", "label": "query (1×)"},
+    {"from": "db", "to": "g", "label": "`*Product`", "dashed": true},
+    {"id": "save", "from": "g", "to": "redis", "label": "store"},
+    {"from": "g", "to": "r1", "label": "`*Product`", "dashed": true},
+    {"from": "g", "to": "rn", "label": "`*Product`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["r1"], "edges": ["r1>g"], "token": {"edge": "r1>g", "label": "key"}, "text": "500 requests arrive at once for product 1; request 1 calls `group.Do(\"shop:product:v1:1\")`."},
+    {"nodes": ["rn"], "edges": ["rn>g"], "token": {"edge": "rn>g", "label": "key"}, "text": "Requests 2 to 500 call `group.Do` with the same key, but run nothing; they just wait."},
+    {"nodes": ["g", "redis"], "edges": ["g>redis", "redis>g"], "token": {"edge": "redis>g", "label": "miss"}, "text": "Only the first caller runs the function: check Redis, and it's a miss."},
+    {"nodes": ["db"], "edges": ["g>db", "db>g"], "token": {"edge": "db>g", "label": "*Product"}, "text": "The database is queried only **once**."},
+    {"nodes": ["redis"], "edges": ["save"], "token": {"edge": "save", "label": "30 min"}, "text": "The result is stored in Redis for 30 minutes."},
+    {"nodes": ["r1", "rn"], "edges": ["g>r1", "g>rn"], "token": {"edge": "g>rn", "label": "*Product"}, "text": "All 500 requests get exactly the same `*Product`."}
+  ]
+}
 ```
 
 #### Proving it with a small program
@@ -283,6 +299,42 @@ func GetWithLock(ctx context.Context, key string, ttl time.Duration,
 
 **Why the token and the Lua script?** If `load` runs for more than 10 seconds, our lock expires and another process can take it. If we then used a plain `Del`, we would delete **the other process's** lock. The Lua script deletes the lock only if it still holds our token, and the check + delete happen in one atomic step (no other process can sneak in between).
 
+```anim
+{
+  "title": "Redis lock: one instance loads, the others wait and read the cache",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "db", "label": "database"},
+    {"id": "a", "label": "instance A"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "b", "label": "instance B"}
+  ],
+  "edges": [
+    {"id": "a1", "from": "a", "to": "redis", "label": "`GET`: miss"},
+    {"id": "a2", "from": "a", "to": "redis", "label": "`SETNX`"},
+    {"from": "redis", "to": "a", "label": "`true`", "dashed": true},
+    {"id": "b2", "from": "b", "to": "redis", "label": "`SETNX`"},
+    {"from": "redis", "to": "b", "label": "`false`", "dashed": true},
+    {"id": "bwait", "from": "b", "to": "b", "label": "wait 50 ms"},
+    {"from": "a", "to": "db", "label": "`load`"},
+    {"from": "db", "to": "a", "label": "data", "dashed": true},
+    {"id": "aset", "from": "a", "to": "redis", "label": "`SET`"},
+    {"id": "unlock", "from": "a", "to": "redis", "label": "release lock"},
+    {"id": "b3", "from": "b", "to": "redis", "label": "`GET`: hit"}
+  ],
+  "steps": [
+    {"nodes": ["a"], "edges": ["a1"], "token": {"edge": "a1", "label": "GET"}, "text": "Instance A checks the cache with `GET`: a miss."},
+    {"nodes": ["a"], "edges": ["a2", "redis>a"], "token": {"edge": "redis>a", "label": "true"}, "text": "A tries `SetNX` with a random token; it only succeeds if `lockKey` doesn't exist, so A gets the lock."},
+    {"nodes": ["b"], "edges": ["b2", "redis>b"], "token": {"edge": "redis>b", "label": "false"}, "text": "Instance B also misses and tries `SetNX`, but A already holds the lock, so B fails."},
+    {"nodes": ["b"], "edges": ["bwait"], "text": "B didn't get the lock: wait 50 ms, then repeat from step 1 (about 1 second at most)."},
+    {"nodes": ["a", "db"], "edges": ["a>db", "db>a"], "token": {"edge": "db>a", "label": "data"}, "text": "A loads the data from the database."},
+    {"nodes": ["redis"], "edges": ["aset"], "token": {"edge": "aset", "label": "SET"}, "text": "A stores the result in the cache."},
+    {"nodes": ["redis"], "edges": ["unlock"], "token": {"edge": "unlock", "label": "Lua"}, "text": "A releases the lock with the Lua script, which deletes it only if it still holds A's token."},
+    {"nodes": ["b"], "edges": ["b3"], "token": {"edge": "b3", "label": "hit"}, "text": "B repeats from step 1: the cache is there now, so B gets the data right away."}
+  ]
+}
+```
+
 **Names from outside this snippet:**
 
 - `rdb`: the Redis client (`*redis.Client`).
@@ -314,6 +366,38 @@ if err == nil {
 - On a cache hit, check how much life the key has left with `PTTL`.
 - If less than 10% of the TTL remains, one process (the one whose `SetNX` succeeds) runs `refresh` in a separate goroutine. The user still gets `val` right away.
 - The `"refresh:"+key` key lives for 30 seconds, so nobody refreshes twice in a short time.
+
+```anim
+{
+  "title": "Refresh-ahead: the user gets the value right away, the refresh runs in the background",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "user", "label": "user"},
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "bg", "label": "`refresh`", "sub": "goroutine"}
+  ],
+  "edges": [
+    {"from": "user", "to": "app", "label": "request"},
+    {"from": "app", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "app", "label": "hit", "dashed": true},
+    {"id": "pttl", "from": "app", "to": "redis", "label": "`PTTL`"},
+    {"id": "nx", "from": "app", "to": "redis", "label": "`SETNX refresh:key`"},
+    {"from": "app", "to": "bg", "label": "`go refresh(key)`"},
+    {"from": "app", "to": "user", "label": "`val`", "dashed": true},
+    {"from": "bg", "to": "redis", "label": "`Set` full TTL"}
+  ],
+  "steps": [
+    {"nodes": ["user", "app"], "edges": ["user>app", "app>redis"], "token": {"edge": "app>redis", "label": "GET"}, "text": "A user asks for data, and the app reads the key from Redis."},
+    {"nodes": ["app"], "edges": ["redis>app"], "token": {"edge": "redis>app", "label": "hit"}, "text": "Hit: the value is in the cache."},
+    {"nodes": ["app"], "edges": ["pttl"], "token": {"edge": "pttl", "label": "PTTL"}, "text": "On a hit, the app checks how much life the key has left with `PTTL`."},
+    {"nodes": ["redis"], "edges": ["nx"], "token": {"edge": "nx", "label": "SETNX"}, "text": "Less than 10% of the TTL is left: the one process whose `SetNX` succeeds may refresh; this key lives 30 seconds."},
+    {"nodes": ["bg"], "edges": ["app>bg"], "token": {"edge": "app>bg", "label": "go"}, "text": "That process runs `refresh` in a separate goroutine."},
+    {"nodes": ["user"], "edges": ["app>user"], "token": {"edge": "app>user", "label": "val"}, "text": "The user still gets `val` right away, without waiting for the refresh."},
+    {"nodes": ["bg", "redis"], "edges": ["bg>redis"], "token": {"edge": "bg>redis", "label": "Set"}, "text": "`refresh` loads the data from the database and `Set`s it in Redis again with the full TTL."}
+  ]
+}
+```
 
 **Names from outside this snippet:**
 
@@ -423,23 +507,38 @@ func (c *ProductCache) Get(ctx context.Context, id int64) (*Product, error) {
 
 The flow:
 
-```
-request for id 999
-   │
-   ▼
-check Redis
-   ├─ holds "__notfound__"  → return "not found"
-   │                          (DB not touched)
-   ├─ holds product JSON    → return the product
-   └─ empty
-        │
-        ▼
-     query DB
-        ├─ not there   → store "__notfound__" for 1 min
-        │                → return "not found"
-        ├─ other error → return the error (not stored)
-        └─ found       → store JSON for 30 min
-                         → return the product
+```anim
+{
+  "title": "Negative caching: \"not found\" is stored in Redis too",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app", "sub": "request id 999"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"}
+  ],
+  "edges": [
+    {"from": "app", "to": "redis", "label": "check"},
+    {"id": "nf", "from": "redis", "to": "app", "label": "`__notfound__`", "dashed": true},
+    {"id": "json", "from": "redis", "to": "app", "label": "product JSON", "dashed": true},
+    {"id": "empty", "from": "redis", "to": "app", "label": "empty", "dashed": true},
+    {"from": "app", "to": "db", "label": "query"},
+    {"id": "none", "from": "db", "to": "app", "label": "not there", "dashed": true},
+    {"id": "savenf", "from": "app", "to": "redis", "label": "`__notfound__` 1 min"},
+    {"id": "dberr", "from": "db", "to": "app", "label": "other error", "dashed": true},
+    {"id": "found", "from": "db", "to": "app", "label": "found", "dashed": true},
+    {"id": "savejson", "from": "app", "to": "redis", "label": "JSON 30 min"}
+  ],
+  "steps": [
+    {"nodes": ["app"], "edges": ["app>redis"], "token": {"edge": "app>redis", "label": "id 999"}, "text": "A request for id 999 arrives, and the app checks Redis first."},
+    {"nodes": ["app"], "edges": ["nf"], "token": {"edge": "nf", "label": "__notfound__"}, "text": "If it holds the `__notfound__` marker, answer \"not found\" right away without touching the database."},
+    {"nodes": ["app"], "edges": ["json"], "token": {"edge": "json", "label": "JSON"}, "text": "If it holds product JSON, return the product."},
+    {"nodes": ["app"], "edges": ["empty"], "token": {"edge": "empty", "label": "empty"}, "text": "If it's empty, the app has to query the database."},
+    {"nodes": ["db"], "edges": ["app>db"], "token": {"edge": "app>db", "label": "query"}, "text": "The app looks the product up in the database."},
+    {"nodes": ["redis"], "edges": ["none", "savenf"], "token": {"edge": "savenf", "label": "1 min"}, "text": "Not there: store `__notfound__` for 1 minute, then answer \"not found\"."},
+    {"nodes": ["app"], "edges": ["dberr"], "token": {"edge": "dberr", "label": "error"}, "text": "Another error: return the error, and **don't** store it."},
+    {"nodes": ["redis"], "edges": ["found", "savejson"], "token": {"edge": "savejson", "label": "30 min"}, "text": "Found: store its JSON for 30 minutes, then return the product."}
+  ]
+}
 ```
 
 #### The trap: a new product stays "hidden"

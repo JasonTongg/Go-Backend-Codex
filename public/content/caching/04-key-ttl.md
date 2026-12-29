@@ -172,6 +172,34 @@ Contoh alurnya:
 | Produk berubah → `INCR` | 4 | (tidak membaca) |
 | Baca daftar lagi | 4 | `shop:products:list:v1:4:cat=5:page=1`: belum ada → miss → muat baru |
 
+```anim
+{
+  "title": "Counter versi: naikkan angkanya, key lama tidak dibaca lagi",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis"}
+  ],
+  "edges": [
+    {"id": "ver", "from": "app", "to": "redis", "label": "`GET shop:products:ver`"},
+    {"id": "r3", "from": "redis", "to": "app", "label": "3", "dashed": true},
+    {"id": "list3", "from": "app", "to": "redis", "label": "baca key versi 3"},
+    {"id": "incr", "from": "app", "to": "redis", "label": "`INCR`"},
+    {"id": "list4", "from": "app", "to": "redis", "label": "baca key versi 4"},
+    {"id": "miss", "from": "redis", "to": "app", "label": "miss", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["app"], "edges": ["ver"], "token": {"edge": "ver", "label": "GET"}, "text": "Setiap membaca, aplikasi mengambil dulu nomor versi grup `shop:products:ver`."},
+    {"nodes": ["app"], "edges": ["r3"], "token": {"edge": "r3", "label": "3"}, "text": "Versinya 3, jadi angka itu dimasukkan ke nama key: `shop:products:list:v1:3:cat=5:page=1`."},
+    {"nodes": ["redis"], "edges": ["list3"], "token": {"edge": "list3", "label": "v1:3"}, "text": "Aplikasi membaca daftar produk dari key versi 3."},
+    {"nodes": ["redis"], "edges": ["incr"], "token": {"edge": "incr", "label": "INCR"}, "text": "Produk berubah: aplikasi menaikkan versinya dengan `INCR`, sekarang 4."},
+    {"nodes": ["redis"], "edges": ["list4"], "token": {"edge": "list4", "label": "v1:4"}, "text": "Baca berikutnya memakai key `shop:products:list:v1:4:cat=5:page=1`."},
+    {"nodes": ["app"], "edges": ["miss"], "token": {"edge": "miss", "label": "miss"}, "text": "Key itu belum ada, jadi miss dan datanya dimuat baru."},
+    {"nodes": ["redis"], "text": "Key versi 3 tidak dibaca lagi dan tidak perlu dihapus manual; ia hilang sendiri saat TTL habis."}
+  ]
+}
+```
+
 Biayanya: satu `GET` tambahan setiap kali membaca (untuk mengambil nomor versi). Ini bisa dihindari dengan `MGet` atau pipeline (mengirim beberapa perintah sekaligus), atau dengan menyimpan nomor versi di memori lokal selama beberapa detik.
 
 ## Jaga nilai tetap kecil

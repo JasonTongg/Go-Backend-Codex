@@ -89,6 +89,32 @@ Cara Viper mencari:
 2. Di setiap folder, Viper mencoba semua ekstensi yang didukung: `config.json`, `config.toml`, `config.yaml`, dan lain-lain.
 3. File **pertama** yang ditemukan yang dipakai. Pencarian berhenti.
 
+```anim
+{
+  "title": "Viper mencari file config di setiap folder, berurutan",
+  "layout": "flow",
+  "nodes": [
+    {"id": "a", "label": "`.`"},
+    {"id": "b", "label": "`./config`"},
+    {"id": "c", "label": "`$HOME/.toko-api`"},
+    {"id": "d", "label": "`/etc/toko-api/`"}
+  ],
+  "edges": [
+    {"from": "a", "to": "b"},
+    {"from": "b", "to": "c"},
+    {"from": "c", "to": "d"}
+  ],
+  "steps": [
+    {"nodes": ["a"], "text": "Folder dicek sesuai urutan `AddConfigPath`, dimulai dari `.`."},
+    {"nodes": ["a"], "text": "Di setiap folder, Viper mencoba semua ekstensi yang didukung: `config.json`, `config.toml`, `config.yaml`, dan lain-lain."},
+    {"nodes": ["b"], "edges": ["a>b"], "text": "Kalau belum ketemu, lanjut ke `./config`, dan seterusnya."},
+    {"nodes": ["c"], "edges": ["b>c"], "text": "`$HOME` di path otomatis diganti dengan isi env var-nya."},
+    {"nodes": ["d"], "edges": ["c>d"], "text": "File pertama yang ditemukan yang dipakai, dan pencarian berhenti."},
+    {"nodes": ["a", "b", "c", "d"], "text": "Kalau file tidak ada di folder mana pun, hasilnya `ConfigFileNotFoundError`; aplikasi boleh lanjut dengan default dan env var."}
+  ]
+}
+```
+
 `$HOME` di path otomatis diganti dengan isi env var-nya (misalnya `/home/jason`). Ini berlaku juga untuk env var lain.
 
 Cara membaca error-nya:
@@ -178,6 +204,29 @@ Bedanya dua method ini:
 - `MergeInConfig` **menggabungkan**. Key yang ada di file kedua menimpa nilai lama. Key yang tidak disebut di file kedua tetap memakai nilai dari file pertama. Ini berlaku juga untuk key bertingkat.
 
 Contoh: file dasar punya `database.host` dan `database.port`. File local hanya punya `database.host`. Hasilnya `database.host` dari file local, `database.port` tetap dari file dasar.
+
+```anim
+{
+  "title": "MergeInConfig menimpa key yang disebut, sisanya tetap",
+  "layout": "flow",
+  "nodes": [
+    {"id": "base", "label": "`config.yaml`", "sub": "`host`, `port`"},
+    {"id": "v", "label": "`v`"},
+    {"id": "local", "label": "`config.local.yaml`", "sub": "`host`"}
+  ],
+  "edges": [
+    {"from": "base", "to": "v", "label": "`ReadInConfig`"},
+    {"from": "local", "to": "v", "label": "`MergeInConfig`"}
+  ],
+  "steps": [
+    {"nodes": ["base", "v"], "edges": ["base>v"], "token": {"edge": "base>v", "label": "host, port"}, "text": "`ReadInConfig` membaca file dasar: `database.host` dan `database.port` masuk ke `v`."},
+    {"nodes": ["local"], "text": "`config.local.yaml` hanya punya `database.host`."},
+    {"nodes": ["v"], "edges": ["local>v"], "token": {"edge": "local>v", "label": "host"}, "text": "`MergeInConfig` menggabungkan: `database.host` dari file local menimpa nilai lama."},
+    {"nodes": ["v"], "text": "`database.port` tidak disebut di file kedua, jadi tetap dari file dasar."},
+    {"nodes": ["base"], "text": "Beda dengan `ReadInConfig`, yang mengganti semua isi config."}
+  ]
+}
+```
 
 | Method | Sumber | Efek |
 | --- | --- | --- |

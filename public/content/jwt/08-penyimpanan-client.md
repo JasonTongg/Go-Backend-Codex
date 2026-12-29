@@ -21,8 +21,25 @@ Untuk aplikasi web, kombinasi ini paling umum dipakai karena menggabungkan keleb
 
 Bagaimana kalau halaman di-refresh? Access token di memori hilang, jadi aplikasi langsung memanggil `/auth/refresh`. Browser mengirim cookie refresh token secara otomatis, dan server mengembalikan access token baru. User tidak perlu login ulang.
 
-```text
-buka halaman → access token kosong → POST /auth/refresh (cookie terkirim otomatis) → access token baru
+```anim
+{
+  "title": "Halaman di-refresh: access token baru dari cookie refresh token",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "br", "label": "browser"},
+    {"id": "api", "label": "API"}
+  ],
+  "edges": [
+    {"id": "open", "from": "br", "to": "br", "label": "buka halaman: access token kosong"},
+    {"id": "ref", "from": "br", "to": "api", "label": "`POST /auth/refresh`"},
+    {"id": "new", "from": "api", "to": "br", "label": "access token baru", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["br"], "edges": ["open"], "text": "Halaman di-refresh, jadi access token di memori JavaScript hilang."},
+    {"nodes": ["api"], "edges": ["ref"], "token": {"edge": "ref", "label": "cookie"}, "text": "Aplikasi langsung memanggil `/auth/refresh`; browser mengirim cookie refresh token secara otomatis."},
+    {"nodes": ["br"], "edges": ["new"], "token": {"edge": "new", "label": "access token"}, "text": "Server mengembalikan access token baru, jadi user tidak perlu login ulang."}
+  ]
+}
 ```
 
 Kode server untuk memasang dan menghapus cookie refresh token:

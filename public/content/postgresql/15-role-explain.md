@@ -60,6 +60,35 @@ Cara membaca contoh di atas, baris per baris:
 4. User `app` ke database `belajar` dari jaringan `10.0.0.0/24` (alamat `10.0.0.0` sampai `10.0.0.255`): pakai password.
 5. Semua koneksi lain dari mana pun: **tolak**.
 
+```anim
+{
+  "title": "pg_hba.conf dibaca dari atas ke bawah",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "r1", "label": "baris 1", "sub": "`local`"},
+    {"id": "r2", "label": "baris 2", "sub": "`127.0.0.1/32`"},
+    {"id": "r3", "label": "baris 3", "sub": "`::1/128`"},
+    {"id": "r4", "label": "baris 4", "sub": "`app` dari `10.0.0.0/24`"},
+    {"id": "r5", "label": "baris 5", "sub": "`0.0.0.0/0`: tolak"}
+  ],
+  "edges": [
+    {"from": "r1", "to": "r2"},
+    {"from": "r2", "to": "r3"},
+    {"from": "r3", "to": "r4"},
+    {"from": "r4", "to": "r5"}
+  ],
+  "steps": [
+    {"nodes": ["r1"], "text": "User `app` konek ke database `belajar` lewat TCP dari jaringan `10.0.0.0/24`; baris 1 hanya untuk socket lokal, jadi tidak cocok."},
+    {"nodes": ["r2"], "edges": ["r1>r2"], "token": {"edge": "r1>r2", "label": "app, 10.0.0.x"}, "text": "Baris 2 hanya untuk `127.0.0.1`, tidak cocok."},
+    {"nodes": ["r3"], "edges": ["r2>r3"], "token": {"edge": "r2>r3", "label": "app, 10.0.0.x"}, "text": "Baris 3 hanya untuk `::1`, tidak cocok."},
+    {"nodes": ["r4"], "edges": ["r3>r4"], "token": {"edge": "r3>r4", "label": "app, 10.0.0.x"}, "text": "Baris 4 cocok: user `app` ke database `belajar` dari `10.0.0.0/24`, pakai password."},
+    {"nodes": ["r4"], "text": "Aturan pertama yang cocok yang dipakai, jadi baris di bawahnya tidak dilihat lagi."},
+    {"nodes": ["r5"], "edges": ["r4>r5"], "token": {"edge": "r4>r5", "label": "lainnya"}, "text": "Koneksi lain yang tidak cocok dengan baris 1 sampai 4 sampai di baris 5 dan ditolak."}
+  ]
+}
+```
+
 | Kolom | Isi |
 | --- | --- |
 | TYPE | `local` (unix socket, koneksi dari mesin yang sama), `host` (TCP, lewat jaringan), `hostssl` (TCP wajib SSL) |

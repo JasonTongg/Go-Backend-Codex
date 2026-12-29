@@ -210,6 +210,35 @@ Fungsi `Translator` membaca header itu seperti ini:
 3. `uni.FindTranslator(...)` mengambil bahasa **pertama** yang didukung. Huruf besar-kecil tidak berpengaruh.
 4. Kalau tidak ada yang cocok, atau header-nya tidak dikirim, hasilnya **fallback**: bahasa Inggris.
 
+```anim
+{
+  "title": "Fungsi Translator memilih bahasa dari Accept-Language",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "h", "label": "header", "sub": "`id-ID,id;q=0.9,en;q=0.8`"},
+    {"id": "split", "label": "pisah koma, buang `;q`", "sub": "`id-ID`, `id`, `en`"},
+    {"id": "base", "label": "coba tanpa kode negara", "sub": "`id-ID` → `id`"},
+    {"id": "find", "label": "`uni.FindTranslator(...)`", "sub": "pertama yang didukung"},
+    {"id": "res", "label": "bahasa pesan"}
+  ],
+  "edges": [
+    {"from": "h", "to": "split"},
+    {"from": "split", "to": "base"},
+    {"from": "base", "to": "find"},
+    {"from": "find", "to": "res"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "Browser mengirim header `Accept-Language` otomatis, misalnya `id-ID,id;q=0.9,en;q=0.8`."},
+    {"nodes": ["split"], "edges": ["h>split"], "text": "Pisahkan berdasarkan koma, lalu buang bagian `;q=...`: hasilnya `id-ID`, `id`, `en`."},
+    {"nodes": ["base"], "edges": ["split>base"], "text": "Setiap bahasa juga dicoba tanpa kode negara: `id-ID` dicoba sebagai `id-ID` lalu `id`."},
+    {"nodes": ["find"], "edges": ["base>find"], "text": "`uni.FindTranslator(...)` mengambil bahasa pertama yang didukung; huruf besar-kecil tidak berpengaruh."},
+    {"nodes": ["res"], "edges": ["find>res"], "token": {"edge": "find>res", "label": "id"}, "text": "Untuk header ini, pesannya bahasa Indonesia."},
+    {"nodes": ["res"], "text": "Kalau tidak ada yang cocok, atau header tidak dikirim, hasilnya fallback: bahasa Inggris."}
+  ]
+}
+```
+
 Hasil tes:
 
 | Header `Accept-Language` | Bahasa pesan |

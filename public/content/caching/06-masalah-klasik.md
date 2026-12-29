@@ -69,21 +69,37 @@ func GetProduct(ctx context.Context, id int64) (*Product, error) {
 
 Alurnya:
 
-```
-500 request datang bersamaan untuk produk 1
-        │
-        ▼
-group.Do("shop:product:v1:1")
-        │
-   ┌────┴──────────────────────┐
-request ke-1                   request ke-2 … ke-500
-menjalankan fungsinya          tidak menjalankan apa-apa,
-  → cek Redis (miss)           hanya menunggu
-  → query DB (1 kali)                │
-  → simpan ke Redis                  │
-   └────────┬──────────────────┘
-            ▼
-semua 500 request mendapat *Product yang sama
+```anim
+{
+  "title": "singleflight: 500 request, database hanya ditanya sekali",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "r1", "label": "request ke-1"},
+    {"id": "rn", "label": "request ke-2 … ke-500"},
+    {"id": "g", "label": "`group.Do`"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"}
+  ],
+  "edges": [
+    {"from": "r1", "to": "g", "label": "`Do(key)`"},
+    {"from": "rn", "to": "g", "label": "`Do(key)`"},
+    {"from": "g", "to": "redis", "label": "cek"},
+    {"from": "redis", "to": "g", "label": "miss", "dashed": true},
+    {"from": "g", "to": "db", "label": "query (1×)"},
+    {"from": "db", "to": "g", "label": "`*Product`", "dashed": true},
+    {"id": "save", "from": "g", "to": "redis", "label": "simpan"},
+    {"from": "g", "to": "r1", "label": "`*Product`", "dashed": true},
+    {"from": "g", "to": "rn", "label": "`*Product`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["r1"], "edges": ["r1>g"], "token": {"edge": "r1>g", "label": "key"}, "text": "500 request datang bersamaan untuk produk 1; request ke-1 memanggil `group.Do(\"shop:product:v1:1\")`."},
+    {"nodes": ["rn"], "edges": ["rn>g"], "token": {"edge": "rn>g", "label": "key"}, "text": "Request ke-2 sampai ke-500 memanggil `group.Do` dengan key yang sama, tapi tidak menjalankan apa-apa, hanya menunggu."},
+    {"nodes": ["g", "redis"], "edges": ["g>redis", "redis>g"], "token": {"edge": "redis>g", "label": "miss"}, "text": "Hanya pemanggil pertama yang menjalankan fungsinya: cek Redis, dan hasilnya miss."},
+    {"nodes": ["db"], "edges": ["g>db", "db>g"], "token": {"edge": "db>g", "label": "*Product"}, "text": "Database di-query **1 kali** saja."},
+    {"nodes": ["redis"], "edges": ["save"], "token": {"edge": "save", "label": "30 menit"}, "text": "Hasilnya disimpan ke Redis selama 30 menit."},
+    {"nodes": ["r1", "rn"], "edges": ["g>r1", "g>rn"], "token": {"edge": "g>rn", "label": "*Product"}, "text": "Semua 500 request mendapat `*Product` yang sama persis."}
+  ]
+}
 ```
 
 #### Membuktikannya dengan program kecil
@@ -283,6 +299,42 @@ func GetWithLock(ctx context.Context, key string, ttl time.Duration,
 
 **Kenapa pakai token dan script Lua?** Kalau `load` berjalan lebih dari 10 detik, lock kita kadaluarsa dan bisa diambil proses lain. Kalau kita lalu memakai `Del` biasa, yang terhapus adalah lock **milik proses lain**. Script Lua ini hanya menghapus lock kalau isinya masih token kita, dan cek + hapus dilakukan dalam satu langkah atomik (tidak bisa disela proses lain).
 
+```anim
+{
+  "title": "Lock di Redis: satu instance memuat, yang lain menunggu lalu membaca cache",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "db", "label": "database"},
+    {"id": "a", "label": "instance A"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "b", "label": "instance B"}
+  ],
+  "edges": [
+    {"id": "a1", "from": "a", "to": "redis", "label": "`GET`: miss"},
+    {"id": "a2", "from": "a", "to": "redis", "label": "`SETNX`"},
+    {"from": "redis", "to": "a", "label": "`true`", "dashed": true},
+    {"id": "b2", "from": "b", "to": "redis", "label": "`SETNX`"},
+    {"from": "redis", "to": "b", "label": "`false`", "dashed": true},
+    {"id": "bwait", "from": "b", "to": "b", "label": "tunggu 50 ms"},
+    {"from": "a", "to": "db", "label": "`load`"},
+    {"from": "db", "to": "a", "label": "data", "dashed": true},
+    {"id": "aset", "from": "a", "to": "redis", "label": "`SET`"},
+    {"id": "unlock", "from": "a", "to": "redis", "label": "lepas lock"},
+    {"id": "b3", "from": "b", "to": "redis", "label": "`GET`: hit"}
+  ],
+  "steps": [
+    {"nodes": ["a"], "edges": ["a1"], "token": {"edge": "a1", "label": "GET"}, "text": "Instance A mengecek cache dengan `GET`: miss."},
+    {"nodes": ["a"], "edges": ["a2", "redis>a"], "token": {"edge": "redis>a", "label": "true"}, "text": "A mencoba `SetNX` dengan token acak; hanya berhasil kalau `lockKey` belum ada, jadi A mendapat lock."},
+    {"nodes": ["b"], "edges": ["b2", "redis>b"], "token": {"edge": "redis>b", "label": "false"}, "text": "Instance B juga miss dan mencoba `SetNX`, tapi lock sudah dipegang A, jadi B gagal."},
+    {"nodes": ["b"], "edges": ["bwait"], "text": "B tidak dapat lock: tunggu 50 ms, lalu ulangi dari langkah 1 (paling lama sekitar 1 detik)."},
+    {"nodes": ["a", "db"], "edges": ["a>db", "db>a"], "token": {"edge": "db>a", "label": "data"}, "text": "A memuat data dari database."},
+    {"nodes": ["redis"], "edges": ["aset"], "token": {"edge": "aset", "label": "SET"}, "text": "A menyimpan hasilnya ke cache."},
+    {"nodes": ["redis"], "edges": ["unlock"], "token": {"edge": "unlock", "label": "Lua"}, "text": "A melepas lock dengan script Lua, yang hanya menghapusnya kalau isinya masih token milik A."},
+    {"nodes": ["b"], "edges": ["b3"], "token": {"edge": "b3", "label": "hit"}, "text": "B mengulang dari langkah 1: cache sudah ada, jadi B langsung mendapat datanya."}
+  ]
+}
+```
+
 **Nama dari luar potongan ini:**
 
 - `rdb`: client Redis (`*redis.Client`).
@@ -314,6 +366,38 @@ if err == nil {
 - Saat cache hit, cek sisa umur key dengan `PTTL`.
 - Kalau sisanya kurang dari 10% TTL, satu proses (yang berhasil `SetNX`) menjalankan `refresh` di goroutine terpisah. User tetap langsung mendapat `val`.
 - Key `"refresh:"+key` berumur 30 detik, supaya tidak ada yang me-refresh dua kali dalam waktu dekat.
+
+```anim
+{
+  "title": "Refresh-ahead: user langsung dapat nilai, refresh jalan di background",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "user", "label": "user"},
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "bg", "label": "`refresh`", "sub": "goroutine"}
+  ],
+  "edges": [
+    {"from": "user", "to": "app", "label": "request"},
+    {"from": "app", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "app", "label": "hit", "dashed": true},
+    {"id": "pttl", "from": "app", "to": "redis", "label": "`PTTL`"},
+    {"id": "nx", "from": "app", "to": "redis", "label": "`SETNX refresh:key`"},
+    {"from": "app", "to": "bg", "label": "`go refresh(key)`"},
+    {"from": "app", "to": "user", "label": "`val`", "dashed": true},
+    {"from": "bg", "to": "redis", "label": "`Set` TTL penuh"}
+  ],
+  "steps": [
+    {"nodes": ["user", "app"], "edges": ["user>app", "app>redis"], "token": {"edge": "app>redis", "label": "GET"}, "text": "User meminta data, dan aplikasi membaca key dari Redis."},
+    {"nodes": ["app"], "edges": ["redis>app"], "token": {"edge": "redis>app", "label": "hit"}, "text": "Hit: nilainya ada di cache."},
+    {"nodes": ["app"], "edges": ["pttl"], "token": {"edge": "pttl", "label": "PTTL"}, "text": "Saat hit, aplikasi mengecek sisa umur key dengan `PTTL`."},
+    {"nodes": ["redis"], "edges": ["nx"], "token": {"edge": "nx", "label": "SETNX"}, "text": "Sisanya kurang dari 10% TTL: satu proses yang berhasil `SetNX` boleh me-refresh; key ini berumur 30 detik."},
+    {"nodes": ["bg"], "edges": ["app>bg"], "token": {"edge": "app>bg", "label": "go"}, "text": "Proses itu menjalankan `refresh` di goroutine terpisah."},
+    {"nodes": ["user"], "edges": ["app>user"], "token": {"edge": "app>user", "label": "val"}, "text": "User tetap langsung mendapat `val`, tanpa menunggu refresh."},
+    {"nodes": ["bg", "redis"], "edges": ["bg>redis"], "token": {"edge": "bg>redis", "label": "Set"}, "text": "`refresh` memuat data dari database lalu `Set` ulang ke Redis dengan TTL penuh."}
+  ]
+}
+```
 
 **Nama dari luar potongan ini:**
 
@@ -423,23 +507,38 @@ func (c *ProductCache) Get(ctx context.Context, id int64) (*Product, error) {
 
 Alurnya:
 
-```
-request id 999
-   │
-   ▼
-cek Redis
-   ├─ isinya "__notfound__" → return "tidak ditemukan"
-   │                          (DB tidak disentuh)
-   ├─ isinya JSON produk    → return produk
-   └─ kosong
-        │
-        ▼
-     query DB
-        ├─ tidak ada  → simpan "__notfound__" 1 menit
-        │               → return "tidak ditemukan"
-        ├─ error lain → return error (tidak disimpan)
-        └─ ada        → simpan JSON 30 menit
-                        → return produk
+```anim
+{
+  "title": "Negative caching: \"tidak ditemukan\" juga disimpan di Redis",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app", "sub": "request id 999"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"}
+  ],
+  "edges": [
+    {"from": "app", "to": "redis", "label": "cek"},
+    {"id": "nf", "from": "redis", "to": "app", "label": "`__notfound__`", "dashed": true},
+    {"id": "json", "from": "redis", "to": "app", "label": "JSON produk", "dashed": true},
+    {"id": "empty", "from": "redis", "to": "app", "label": "kosong", "dashed": true},
+    {"from": "app", "to": "db", "label": "query"},
+    {"id": "none", "from": "db", "to": "app", "label": "tidak ada", "dashed": true},
+    {"id": "savenf", "from": "app", "to": "redis", "label": "`__notfound__` 1 menit"},
+    {"id": "dberr", "from": "db", "to": "app", "label": "error lain", "dashed": true},
+    {"id": "found", "from": "db", "to": "app", "label": "ada", "dashed": true},
+    {"id": "savejson", "from": "app", "to": "redis", "label": "JSON 30 menit"}
+  ],
+  "steps": [
+    {"nodes": ["app"], "edges": ["app>redis"], "token": {"edge": "app>redis", "label": "id 999"}, "text": "Request id 999 datang, dan aplikasi mengecek Redis dulu."},
+    {"nodes": ["app"], "edges": ["nf"], "token": {"edge": "nf", "label": "__notfound__"}, "text": "Kalau isinya penanda `__notfound__`, langsung jawab \"tidak ditemukan\" tanpa menyentuh database."},
+    {"nodes": ["app"], "edges": ["json"], "token": {"edge": "json", "label": "JSON"}, "text": "Kalau isinya JSON produk, kembalikan produknya."},
+    {"nodes": ["app"], "edges": ["empty"], "token": {"edge": "empty", "label": "kosong"}, "text": "Kalau kosong, aplikasi harus query ke database."},
+    {"nodes": ["db"], "edges": ["app>db"], "token": {"edge": "app>db", "label": "query"}, "text": "Aplikasi mencari produknya di database."},
+    {"nodes": ["redis"], "edges": ["none", "savenf"], "token": {"edge": "savenf", "label": "1 menit"}, "text": "Tidak ada: simpan `__notfound__` selama 1 menit, lalu jawab \"tidak ditemukan\"."},
+    {"nodes": ["app"], "edges": ["dberr"], "token": {"edge": "dberr", "label": "error"}, "text": "Error lain: kembalikan errornya, dan **jangan** disimpan."},
+    {"nodes": ["redis"], "edges": ["found", "savejson"], "token": {"edge": "savejson", "label": "30 menit"}, "text": "Ada: simpan JSON-nya 30 menit, lalu kembalikan produknya."}
+  ]
+}
 ```
 
 #### Jebakannya: produk baru jadi "tersembunyi"

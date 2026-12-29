@@ -178,6 +178,35 @@ r.GET("/products/1", func(c *gin.Context) {
 
 The flow: the client keeps the body and the `ETag` from the first reply. The next request carries `If-None-Match`. If the server replies `304`, the client uses the body it already has. In a real project the `ETag` usually comes from an `updated_at` column or a hash of the data, not a fixed string.
 
+```anim
+{
+  "title": "ETag and If-None-Match: the first reply is 200, the next request only needs 304",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "server", "label": "server", "sub": "`/products/1`"}
+  ],
+  "edges": [
+    {"from": "client", "to": "server", "label": "first GET"},
+    {"from": "server", "to": "client", "label": "200 + ETag \"v5\" + body"},
+    {"from": "client", "to": "client", "label": "keep body + ETag"},
+    {"id": "again", "from": "client", "to": "server", "label": "`If-None-Match: \"v5\"`"},
+    {"from": "server", "to": "server", "label": "`If-None-Match == etag`"},
+    {"id": "nm", "from": "server", "to": "client", "label": "304, no body"},
+    {"id": "use", "from": "client", "to": "client", "label": "use the kept body"}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>server"], "token": {"edge": "client>server", "label": "request"}, "text": "The first time, the client asks for `/products/1` without `If-None-Match`."},
+    {"nodes": ["server"], "edges": ["server>client"], "token": {"edge": "server>client", "label": "200"}, "text": "The server replies `200` with `ETag: \"v5\"`, `Cache-Control: max-age=60`, and the product body."},
+    {"nodes": ["client"], "edges": ["client>client"], "text": "The client keeps the body and the `ETag` from the first reply."},
+    {"nodes": ["client"], "edges": ["again"], "token": {"edge": "again", "label": "request"}, "text": "The next request carries `If-None-Match: \"v5\"`, meaning \"I already have version v5\"."},
+    {"nodes": ["server"], "edges": ["server>server"], "text": "The server compares `If-None-Match` with its `ETag`; they match, so the data has not changed."},
+    {"nodes": ["server"], "edges": ["nm"], "token": {"edge": "nm", "label": "304"}, "text": "The server only replies `304` with no body."},
+    {"nodes": ["client"], "edges": ["use"], "text": "The client uses the body it already has, so the body does not have to be sent again."}
+  ]
+}
+```
+
 ## Example: rate limit, 429, and Retry-After
 
 **What it is for:** telling the client **how much quota is left** and **when it may try again**, so a well-behaved client can wait on its own instead of guessing.

@@ -397,14 +397,36 @@ Masalahnya bukan pada method tertentu (`Query`, `String`, `JSON`, dan seterusnya
 
 Urutan waktunya:
 
-| Waktu | Yang terjadi |
-| --- | --- |
-| 0 ms | request `/bad?id=1` masuk, Gin memberikan `c` |
-| 0 ms | goroutine dibuat, tapi isinya belum jalan (masih tidur 50 ms) |
-| 0 ms | `c.String(200, "ok")` jalan, `c` masih milik request ini |
-| 0 ms | handler selesai, Gin mengambil kembali `c` ke pool |
-| 10 ms | request lain `?id=2` masuk, Gin memberikan **objek `c` yang sama** dengan isi baru |
-| 50 ms | goroutine bangun, `c.Query("id")` membaca `2` |
+```anim
+{
+  "title": "Kenapa c di dalam go func() membaca data request lain",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "r1", "label": "request 1", "sub": "`/bad?id=1`"},
+    {"id": "c", "label": "`c`", "sub": "objek dari pool"},
+    {"id": "g", "label": "goroutine"},
+    {"id": "r2", "label": "request 2", "sub": "`?id=2`"}
+  ],
+  "edges": [
+    {"from": "c", "to": "r1", "label": "Gin memberikan c"},
+    {"from": "r1", "to": "g", "label": "`go func()`"},
+    {"from": "r1", "to": "c", "label": "`c.String(200, \"ok\")`"},
+    {"id": "back", "from": "r1", "to": "c", "label": "selesai: c kembali ke pool", "dashed": true},
+    {"id": "reuse", "from": "c", "to": "r2", "label": "objek c yang sama"},
+    {"from": "g", "to": "c", "label": "`c.Query(\"id\")`"},
+    {"id": "read", "from": "c", "to": "g", "label": "`\"2\"`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["r1", "c"], "edges": ["c>r1"], "token": {"edge": "c>r1", "label": "c"}, "text": "0 ms: request `/bad?id=1` masuk, Gin memberikan `c`."},
+    {"nodes": ["g"], "edges": ["r1>g"], "token": {"edge": "r1>g", "label": "go"}, "text": "0 ms: goroutine dibuat, tapi isinya belum jalan (masih tidur 50 ms)."},
+    {"nodes": ["r1"], "edges": ["r1>c"], "text": "0 ms: `c.String(200, \"ok\")` jalan; `c` masih milik request ini."},
+    {"nodes": ["c"], "edges": ["back"], "token": {"edge": "back", "label": "c"}, "text": "0 ms: handler selesai, Gin mengambil kembali `c` ke pool."},
+    {"nodes": ["r2"], "edges": ["reuse"], "token": {"edge": "reuse", "label": "c"}, "text": "10 ms: request lain `?id=2` masuk, Gin memberikan objek `c` yang sama dengan isi baru."},
+    {"nodes": ["g"], "edges": ["g>c"], "token": {"edge": "g>c", "label": "Query"}, "text": "50 ms: goroutine bangun dan memanggil `c.Query(\"id\")`."},
+    {"nodes": ["g"], "edges": ["read"], "token": {"edge": "read", "label": "2"}, "text": "Hasilnya `2`, milik request lain; `c.Copy()` sama dengan memotret isi `c` sebelum diambil kembali."}
+  ]
+}
+```
 
 Bayangkan `c` sebagai nampan di restoran. Begitu kamu selesai, nampan langsung dipakai untuk pelanggan berikutnya. Teman yang baru melihat nampan itu belakangan akan melihat pesanan orang lain. `c.Copy()` sama dengan memotret isi nampan sebelum nampan itu diambil.
 
@@ -467,11 +489,29 @@ router.POST("/bad", func(c *gin.Context) {
 
 Context request **dibatalkan begitu handler selesai**, walaupun client tidak membatalkan apa pun:
 
-| Waktu | Yang terjadi |
-| --- | --- |
-| 0 ms | handler membalas `202`, lalu selesai |
-| 0 ms | context request dibatalkan |
-| 5 ms | goroutine mulai bekerja, tapi `ctx.Err()` sudah `context canceled`, jadi panggilan database atau HTTP langsung gagal |
+```anim
+{
+  "title": "Context request ikut mati begitu handler selesai",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "h", "label": "handler", "sub": "`/bad`"},
+    {"id": "g", "label": "goroutine"}
+  ],
+  "edges": [
+    {"from": "h", "to": "client", "label": "`202`"},
+    {"from": "h", "to": "g", "label": "`go func()` + ctx request"},
+    {"from": "h", "to": "h", "label": "selesai: ctx dibatalkan"},
+    {"from": "g", "to": "g", "label": "`ctx.Err(): context canceled`"}
+  ],
+  "steps": [
+    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "202"}, "text": "0 ms: handler membalas `202`."},
+    {"nodes": ["g"], "edges": ["h>g"], "token": {"edge": "h>g", "label": "ctx"}, "text": "Goroutine dijalankan dengan `ctx := c.Request.Context()`; isinya baru jalan 5 ms kemudian."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "0 ms: handler selesai, dan context request dibatalkan, walaupun client tidak membatalkan apa pun."},
+    {"nodes": ["g"], "edges": ["g>g"], "text": "5 ms: goroutine mulai bekerja, tapi `ctx.Err()` sudah `context canceled`, jadi panggilan database atau HTTP langsung gagal."}
+  ]
+}
+```
 
 Percobaan dengan server sungguhan (`httptest.NewServer`) mencetak `ctx.Err() = context canceled` di goroutine 5 ms sesudah response diterima client.
 
@@ -500,6 +540,35 @@ router.POST("/orders", func(c *gin.Context) {
 | 2. `WithoutCancel` dibuat di handler | alasannya sama, karena `c.Request` ada di dalam `c`. Context baru ini tidak ikut batal |
 | 3. balas client | user langsung dapat jawaban |
 | 4. `WithTimeout` di goroutine | supaya pekerjaan tidak menggantung selamanya kalau server email lambat |
+
+```anim
+{
+  "title": "Pekerjaan sesudah response dengan WithoutCancel dan batas waktu sendiri",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "h", "label": "handler", "sub": "`/orders`"},
+    {"id": "g", "label": "goroutine"},
+    {"id": "api", "label": "API email"}
+  ],
+  "edges": [
+    {"from": "h", "to": "h", "label": "`WithoutCancel(...)`"},
+    {"from": "h", "to": "client", "label": "`202`"},
+    {"from": "h", "to": "g", "label": "`go func()` + parent"},
+    {"id": "done", "from": "h", "to": "h", "label": "selesai: ctx request batal"},
+    {"from": "g", "to": "g", "label": "`WithTimeout(parent, ...)`"},
+    {"from": "g", "to": "api", "label": "`sendEmail(ctx, reqID)`"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "edges": ["h>h"], "text": "1-2. Di handler: ambil `reqID`, lalu buat `parent := context.WithoutCancel(c.Request.Context())`, context yang tidak ikut batal."},
+    {"nodes": ["client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "202"}, "text": "3. Handler membalas `202`, jadi user langsung dapat jawaban."},
+    {"nodes": ["g"], "edges": ["h>g"], "token": {"edge": "h>g", "label": "parent"}, "text": "Goroutine hanya membawa `parent` dan `reqID`, tidak membawa `c`."},
+    {"nodes": ["h"], "edges": ["done"], "text": "Handler selesai dan context request dibatalkan, tetapi `parent` tidak ikut batal."},
+    {"nodes": ["g"], "edges": ["g>g"], "text": "4. Goroutine memberi batas waktu sendiri dengan `context.WithTimeout`, supaya tidak menggantung selamanya kalau server email lambat."},
+    {"nodes": ["api"], "edges": ["g>api"], "token": {"edge": "g>api", "label": "ctx"}, "text": "`sendEmail(ctx, reqID)` jalan dengan `ctx.Err()` = `nil`, jadi pekerjaannya tetap lanjut."}
+  ]
+}
+```
 
 Hasil percobaan:
 

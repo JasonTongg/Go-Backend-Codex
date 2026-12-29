@@ -59,8 +59,31 @@ Begini cara JWT dipakai dari login sampai request berikutnya:
 3. Client menyimpan token itu dan mengirimnya di setiap request, lewat header: `Authorization: Bearer <token>`.
 4. Server mengecek tanda tangan dan waktu kadaluarsa **tanpa query ke database**, lalu memakai claim `sub` sebagai ID user.
 
-```text
-login → server buat JWT → client simpan → setiap request kirim JWT → server cek tanda tangan
+```anim
+{
+  "title": "Alur login dengan JWT",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "server", "label": "server"}
+  ],
+  "edges": [
+    {"id": "login", "from": "client", "to": "server", "label": "`POST /auth/login`"},
+    {"id": "make", "from": "server", "to": "server", "label": "cek password, buat JWT"},
+    {"id": "tok", "from": "server", "to": "client", "label": "JWT", "dashed": true},
+    {"id": "store", "from": "client", "to": "client", "label": "simpan token"},
+    {"id": "req", "from": "client", "to": "server", "label": "`Authorization: Bearer <token>`"},
+    {"id": "verify", "from": "server", "to": "server", "label": "cek tanda tangan + `exp`"}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["login"], "token": {"edge": "login", "label": "login"}, "text": "Client mengirim username dan password ke `POST /auth/login`."},
+    {"nodes": ["server"], "edges": ["make"], "text": "Server mengecek password, lalu membuat JWT yang umurnya pendek dan menandatanganinya."},
+    {"nodes": ["client"], "edges": ["tok"], "token": {"edge": "tok", "label": "JWT"}, "text": "Server mengirim token itu ke client."},
+    {"nodes": ["client"], "edges": ["store"], "text": "Client menyimpan token itu."},
+    {"nodes": ["server"], "edges": ["req"], "token": {"edge": "req", "label": "JWT"}, "text": "Di setiap request, client mengirim token lewat header `Authorization: Bearer <token>`."},
+    {"nodes": ["server"], "edges": ["verify"], "text": "Server mengecek tanda tangan dan waktu kadaluarsa **tanpa query ke database**, lalu memakai claim `sub` sebagai ID user."}
+  ]
+}
 ```
 
 ## JWT vs session token

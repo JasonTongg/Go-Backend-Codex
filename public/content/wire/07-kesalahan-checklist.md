@@ -104,6 +104,31 @@ Wire **tidak** berjalan otomatis setiap kali kamu mengubah kode. Contoh kejadian
 3. `wire_gen.go` masih memanggil `NewUserService` dengan parameter lama.
 4. `go build` gagal dengan error compile biasa di `wire_gen.go`: `not enough arguments in call to NewX`.
 
+```anim
+{
+  "title": "Lupa generate ulang: wire_gen.go masih memakai parameter lama",
+  "layout": "flow",
+  "nodes": [
+    {"id": "prov", "label": "`NewUserService`", "sub": "+ parameter `logger`"},
+    {"id": "w", "label": "`wire`", "sub": "lupa dijalankan"},
+    {"id": "gen", "label": "`wire_gen.go`", "sub": "panggilan lama"},
+    {"id": "b", "label": "`go build`"}
+  ],
+  "edges": [
+    {"from": "prov", "to": "w", "dashed": true},
+    {"from": "w", "to": "gen", "dashed": true},
+    {"from": "gen", "to": "b"}
+  ],
+  "steps": [
+    {"nodes": ["prov"], "text": "Kamu menambah parameter `logger` ke `NewUserService`."},
+    {"nodes": ["w"], "edges": ["prov>w"], "text": "Kamu lupa menjalankan `wire`; Wire tidak berjalan otomatis setiap kali kode berubah."},
+    {"nodes": ["gen"], "edges": ["w>gen"], "text": "`wire_gen.go` masih memanggil `NewUserService` dengan parameter lama."},
+    {"nodes": ["b"], "edges": ["gen>b"], "text": "`go build` gagal dengan error compile biasa di `wire_gen.go`: `not enough arguments in call to NewX`."},
+    {"nodes": ["w"], "text": "Jalankan `wire` lagi, atau `go generate ./...`, supaya `wire_gen.go` sesuai kode terbaru."}
+  ]
+}
+```
+
 Kalau melihat error seperti ini di `wire_gen.go`, hampir pasti kamu lupa generate ulang. Kebiasaan yang membantu:
 
 ```bash

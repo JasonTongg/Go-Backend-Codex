@@ -60,6 +60,35 @@ How to read the example above, line by line:
 4. User `app` to database `belajar` from the `10.0.0.0/24` network (addresses `10.0.0.0` to `10.0.0.255`): with a password.
 5. Every other connection from anywhere: **reject**.
 
+```anim
+{
+  "title": "pg_hba.conf is read from top to bottom",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "r1", "label": "line 1", "sub": "`local`"},
+    {"id": "r2", "label": "line 2", "sub": "`127.0.0.1/32`"},
+    {"id": "r3", "label": "line 3", "sub": "`::1/128`"},
+    {"id": "r4", "label": "line 4", "sub": "`app` from `10.0.0.0/24`"},
+    {"id": "r5", "label": "line 5", "sub": "`0.0.0.0/0`: reject"}
+  ],
+  "edges": [
+    {"from": "r1", "to": "r2"},
+    {"from": "r2", "to": "r3"},
+    {"from": "r3", "to": "r4"},
+    {"from": "r4", "to": "r5"}
+  ],
+  "steps": [
+    {"nodes": ["r1"], "text": "User `app` connects to database `belajar` over TCP from the `10.0.0.0/24` network; line 1 is only for the local socket, so it does not match."},
+    {"nodes": ["r2"], "edges": ["r1>r2"], "token": {"edge": "r1>r2", "label": "app, 10.0.0.x"}, "text": "Line 2 is only for `127.0.0.1`; no match."},
+    {"nodes": ["r3"], "edges": ["r2>r3"], "token": {"edge": "r2>r3", "label": "app, 10.0.0.x"}, "text": "Line 3 is only for `::1`; no match."},
+    {"nodes": ["r4"], "edges": ["r3>r4"], "token": {"edge": "r3>r4", "label": "app, 10.0.0.x"}, "text": "Line 4 matches: user `app` to database `belajar` from `10.0.0.0/24`, with a password."},
+    {"nodes": ["r4"], "text": "The first matching rule is used, so the lines below it are not looked at."},
+    {"nodes": ["r5"], "edges": ["r4>r5"], "token": {"edge": "r4>r5", "label": "others"}, "text": "Any other connection that matches none of lines 1 to 4 reaches line 5 and is rejected."}
+  ]
+}
+```
+
 | Column | Contents |
 | --- | --- |
 | TYPE | `local` (unix socket, connections from the same machine), `host` (TCP, over the network), `hostssl` (TCP, SSL required) |

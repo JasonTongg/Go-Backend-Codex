@@ -213,8 +213,40 @@ SELECT ... FROM ... JOIN ... WHERE ... GROUP BY ... HAVING ... ORDER BY ... LIMI
 
 Tapi MySQL memprosesnya (secara logika) dalam urutan:
 
-```text
-FROM / JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT
+```anim
+{
+  "title": "Urutan MySQL memproses query (secara logika)",
+  "layout": "flow",
+  "nodes": [
+    {"id": "from", "label": "FROM / JOIN"},
+    {"id": "where", "label": "WHERE"},
+    {"id": "group", "label": "GROUP BY"},
+    {"id": "having", "label": "HAVING"},
+    {"id": "select", "label": "SELECT"},
+    {"id": "distinct", "label": "DISTINCT"},
+    {"id": "order", "label": "ORDER BY"},
+    {"id": "limit", "label": "LIMIT"}
+  ],
+  "edges": [
+    {"from": "from", "to": "where"},
+    {"from": "where", "to": "group"},
+    {"from": "group", "to": "having"},
+    {"from": "having", "to": "select"},
+    {"from": "select", "to": "distinct"},
+    {"from": "distinct", "to": "order"},
+    {"from": "order", "to": "limit"}
+  ],
+  "steps": [
+    {"nodes": ["from"], "text": "`FROM` / `JOIN` jalan pertama: ambil bahan dulu."},
+    {"nodes": ["where"], "edges": ["from>where"], "token": {"edge": "from>where", "label": "baris"}, "text": "`WHERE`: buang yang busuk; alias dari `SELECT` belum dibuat di sini."},
+    {"nodes": ["group"], "edges": ["where>group"], "token": {"edge": "where>group", "label": "baris"}, "text": "`GROUP BY`: kelompokkan."},
+    {"nodes": ["having"], "edges": ["group>having"], "token": {"edge": "group>having", "label": "kelompok"}, "text": "Lalu `HAVING`, sesudah `GROUP BY`."},
+    {"nodes": ["select"], "edges": ["having>select"], "token": {"edge": "having>select", "label": "kelompok"}, "text": "`SELECT`: baru disajikan dan diberi label; alias dibuat di sini."},
+    {"nodes": ["distinct"], "edges": ["select>distinct"], "token": {"edge": "select>distinct", "label": "hasil"}, "text": "`DISTINCT` jalan setelah `SELECT`."},
+    {"nodes": ["order"], "edges": ["distinct>order"], "token": {"edge": "distinct>order", "label": "hasil"}, "text": "`ORDER BY`: disusun; alias dari `SELECT` sudah bisa dipakai di sini."},
+    {"nodes": ["limit"], "edges": ["order>limit"], "token": {"edge": "order>limit", "label": "hasil"}, "text": "`LIMIT`: ambil sebagian."}
+  ]
+}
 ```
 
 Bayangkan seperti memasak: ambil bahan dulu (`FROM`), buang yang busuk (`WHERE`), kelompokkan (`GROUP BY`), baru disajikan dan diberi label (`SELECT`), lalu disusun (`ORDER BY`) dan diambil sebagian (`LIMIT`).

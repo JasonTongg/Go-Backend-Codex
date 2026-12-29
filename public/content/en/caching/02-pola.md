@@ -20,17 +20,36 @@ This is the most basic pattern. The application manages the cache itself: check 
 
 It's called *lazy loading* because data enters the cache only **when someone asks for it**, not prepared in advance.
 
-```text
-READ
-  app ──GET key──▶ Redis
-        hit  ◀───── value                → return it
-        miss ◀───── nil
-  app ──SELECT──▶ DB ──▶ value
-  app ──SET key value EX ttl──▶ Redis    → return it
-
-WRITE
-  app ──UPDATE──▶ DB
-  app ──DEL key──▶ Redis                 → next read loads the new value
+```anim
+{
+  "title": "Cache-aside: read (hit or miss), then write",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"}
+  ],
+  "edges": [
+    {"from": "app", "to": "redis", "label": "`GET key`"},
+    {"id": "hit", "from": "redis", "to": "app", "label": "hit: value", "dashed": true},
+    {"id": "miss", "from": "redis", "to": "app", "label": "miss: `nil`", "dashed": true},
+    {"from": "app", "to": "db", "label": "`SELECT`"},
+    {"from": "db", "to": "app", "label": "value", "dashed": true},
+    {"id": "set", "from": "app", "to": "redis", "label": "`SET key value EX ttl`"},
+    {"id": "upd", "from": "app", "to": "db", "label": "`UPDATE`"},
+    {"id": "del", "from": "app", "to": "redis", "label": "`DEL key`"}
+  ],
+  "steps": [
+    {"nodes": ["app"], "edges": ["app>redis"], "token": {"edge": "app>redis", "label": "GET"}, "text": "Read: the app asks Redis for the key first with `GET`."},
+    {"nodes": ["app"], "edges": ["hit"], "token": {"edge": "hit", "label": "value"}, "text": "If it's there (hit), Redis sends the value and the app returns it right away."},
+    {"nodes": ["app"], "edges": ["miss"], "token": {"edge": "miss", "label": "nil"}, "text": "If it's not there (miss), Redis answers `nil`, so the app has to go to the database."},
+    {"nodes": ["db"], "edges": ["app>db"], "token": {"edge": "app>db", "label": "SELECT"}, "text": "The app fetches the data from the database with `SELECT`."},
+    {"nodes": ["app"], "edges": ["db>app"], "token": {"edge": "db>app", "label": "value"}, "text": "The database sends the value back to the app."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "SET"}, "text": "The app stores it in Redis with a TTL, then returns it."},
+    {"nodes": ["db"], "edges": ["upd"], "token": {"edge": "upd", "label": "UPDATE"}, "text": "Write: the app changes the database first with `UPDATE`."},
+    {"nodes": ["redis"], "edges": ["del"], "token": {"edge": "del", "label": "DEL"}, "text": "Then the app deletes the key in Redis, so the next read misses and loads the new value."}
+  ]
+}
 ```
 
 How to read the diagram above:
@@ -102,6 +121,35 @@ if err == nil && n > 0 {
 ```
 
 `GetDel` reads the count and resets the key (deletes it) in one **atomic** step. Atomic means both steps happen together and no other process can sneak in between. So views that arrive between the "read" and the "reset" are not lost.
+
+```anim
+{
+  "title": "Write-behind: views are counted in Redis, a worker moves them to the database",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "view", "label": "each view"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "worker", "label": "worker", "sub": "every minute"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "view", "to": "redis", "label": "`INCR`"},
+    {"from": "worker", "to": "redis", "label": "`GETDEL`"},
+    {"from": "redis", "to": "worker", "label": "n", "dashed": true},
+    {"from": "worker", "to": "db", "label": "`UPDATE`"},
+    {"id": "back", "from": "worker", "to": "redis", "label": "`INCRBY n`"}
+  ],
+  "steps": [
+    {"nodes": ["view"], "edges": ["view>redis"], "token": {"edge": "view>redis", "label": "INCR"}, "text": "On every view, the app runs a single `INCR` in Redis, with no database."},
+    {"nodes": ["redis"], "text": "Writes are very fast, because the count only goes up in Redis."},
+    {"nodes": ["worker"], "edges": ["worker>redis"], "token": {"edge": "worker>redis", "label": "GETDEL"}, "text": "Every minute, the worker reads the count and resets the key in one atomic step with `GetDel`."},
+    {"nodes": ["worker"], "edges": ["redis>worker"], "token": {"edge": "redis>worker", "label": "n"}, "text": "Views that arrive between the read and the reset are not lost, because both happen together."},
+    {"nodes": ["db"], "edges": ["worker>db"], "token": {"edge": "worker>db", "label": "UPDATE"}, "text": "The worker adds that number to the `views` column in the database."},
+    {"nodes": ["redis"], "edges": ["back"], "token": {"edge": "back", "label": "INCRBY"}, "text": "If the `UPDATE` fails, the worker puts the number back with `IncrBy` and tries again next minute."},
+    {"nodes": ["redis"], "text": "The risk: counts not yet copied to the database are lost if Redis loses them."}
+  ]
+}
+```
 
 ## Refresh-ahead
 

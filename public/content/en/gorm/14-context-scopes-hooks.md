@@ -127,6 +127,32 @@ ALTER TABLE `guest_books` ADD `phone` longtext;
 
 Existing data stays. Existing rows get a `phone` column with an empty value (`NULL`).
 
+```anim
+{
+  "title": "AutoMigrate: create the table, then change only what differs",
+  "layout": "flow",
+  "nodes": [
+    {"id": "st", "label": "struct", "sub": "`GuestBook`"},
+    {"id": "am", "label": "`AutoMigrate`"},
+    {"id": "tb", "label": "table", "sub": "`guest_books`"}
+  ],
+  "edges": [
+    {"from": "st", "to": "am"},
+    {"from": "am", "to": "tb", "label": "SQL"},
+    {"from": "tb", "to": "am", "label": "existing columns", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["st"], "text": "Step 1: write the struct."},
+    {"nodes": ["am"], "edges": ["st>am"], "token": {"edge": "st>am", "label": "struct"}, "text": "Step 2: run `db.Migrator().AutoMigrate(&GuestBook{})`."},
+    {"nodes": ["tb"], "edges": ["am>tb"], "token": {"edge": "am>tb", "label": "CREATE TABLE"}, "text": "The `guest_books` table does not exist yet, so GORM runs `CREATE TABLE`."},
+    {"nodes": ["st"], "text": "Then the struct changes: `Name` gets `size:100`, and there is a new field `Phone`."},
+    {"nodes": ["am"], "edges": ["st>am", "tb>am"], "token": {"edge": "tb>am", "label": "columns"}, "text": "`AutoMigrate` again: the table exists, so GORM compares the struct with the columns already in the table."},
+    {"nodes": ["tb"], "edges": ["am>tb"], "token": {"edge": "am>tb", "label": "ALTER TABLE"}, "text": "Only what differs is changed: `MODIFY COLUMN name varchar(100)` and `ADD phone`."},
+    {"nodes": ["tb"], "text": "Existing data stays; old rows get a `phone` column holding `NULL`."}
+  ]
+}
+```
+
 Two things to watch out for:
 
 - **Shrinking a column** can fail if existing data is longer than the new size.
@@ -190,6 +216,34 @@ The call order for each action:
 | `Find`, `First`, `Take`, ... | **SELECT** → `AfterFind` (called once for each row) |
 
 `BeforeSave` and `AfterSave` are called on Create **and** on Update. Use them when some code has to run for both actions.
+
+```anim
+{
+  "title": "The hook order on Create",
+  "layout": "flow",
+  "nodes": [
+    {"id": "bs", "label": "`BeforeSave`"},
+    {"id": "bc", "label": "`BeforeCreate`"},
+    {"id": "ins", "label": "INSERT"},
+    {"id": "ac", "label": "`AfterCreate`"},
+    {"id": "as", "label": "`AfterSave`"}
+  ],
+  "edges": [
+    {"from": "bs", "to": "bc"},
+    {"from": "bc", "to": "ins"},
+    {"from": "ins", "to": "ac"},
+    {"from": "ac", "to": "as"}
+  ],
+  "steps": [
+    {"nodes": ["bs"], "text": "`db.Create(&user)` calls `BeforeSave` first, for example to tidy the first name."},
+    {"nodes": ["bc"], "edges": ["bs>bc"], "token": {"edge": "bs>bc", "label": "user"}, "text": "Then `BeforeCreate`, for example to fill `ID` if it is empty."},
+    {"nodes": ["ins"], "edges": ["bc>ins"], "token": {"edge": "bc>ins", "label": "user"}, "text": "Only then the INSERT to the database."},
+    {"nodes": ["ac"], "edges": ["ins>ac"], "token": {"edge": "ins>ac", "label": "user"}, "text": "`AfterCreate`, for example writing to `user_logs` through `tx`, in the same transaction."},
+    {"nodes": ["as"], "edges": ["ac>as"], "token": {"edge": "ac>as", "label": "user"}, "text": "Last, `AfterSave`, for example clearing the user's cache."},
+    {"nodes": ["bc"], "text": "If `BeforeCreate` returns an error, the INSERT does not run, and `AfterCreate` and `AfterSave` are not called."}
+  ]
+}
+```
 
 ### An example of each hook
 

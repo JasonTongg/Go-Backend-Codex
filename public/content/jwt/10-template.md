@@ -23,14 +23,33 @@ internal/
 
 Alurnya:
 
-```text
-login berhasil ──▶ jwt.Create(userID, role) ──▶ token dikirim ke client
-
-request berikutnya:
-Authorization: Bearer <token> ──▶ NewJWT ──valid──▶ handler (GetClaims)
-                                     │ tidak valid
-                                     ▼
-                                  401 Unauthorized
+```anim
+{
+  "title": "Alur template JWT: buat token saat login, cek di setiap request",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "login", "label": "login"},
+    {"id": "mw", "label": "`NewJWT`"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "login", "label": "login"},
+    {"id": "create", "from": "login", "to": "login", "label": "`jwt.Create(userID, role)`"},
+    {"id": "tok", "from": "login", "to": "client", "label": "token", "dashed": true},
+    {"from": "client", "to": "mw", "label": "`Bearer <token>`"},
+    {"from": "mw", "to": "h", "label": "valid"},
+    {"id": "r401", "from": "mw", "to": "client", "label": "401 Unauthorized", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client", "login"], "edges": ["client>login"], "token": {"edge": "client>login", "label": "login"}, "text": "Login berhasil: password user sudah dicek benar."},
+    {"nodes": ["login"], "edges": ["create"], "text": "Login membuat token dengan `jwt.Create(userID, role)`."},
+    {"nodes": ["client"], "edges": ["tok"], "token": {"edge": "tok", "label": "token"}, "text": "Token dikirim ke client."},
+    {"nodes": ["mw"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "token"}, "text": "Request berikutnya membawa header `Authorization: Bearer <token>` dan melewati `NewJWT`."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "claims"}, "text": "Token valid: claims dititipkan di `c.Locals`, lalu handler mengambil user dengan `GetClaims`."},
+    {"nodes": ["client"], "edges": ["r401"], "token": {"edge": "r401", "label": "401"}, "text": "Token tidak ada atau tidak valid: jawabannya `401 Unauthorized`."}
+  ]
+}
 ```
 
 ## Cara memakai template

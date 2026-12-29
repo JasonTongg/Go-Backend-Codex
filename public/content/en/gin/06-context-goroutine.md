@@ -397,14 +397,36 @@ The problem is not a particular method (`Query`, `String`, `JSON`, and so on). T
 
 The timeline:
 
-| Time | What happens |
-| --- | --- |
-| 0 ms | request `/bad?id=1` arrives, Gin hands out `c` |
-| 0 ms | the goroutine is created, but its body has not run yet (it sleeps 50 ms) |
-| 0 ms | `c.String(200, "ok")` runs, `c` still belongs to this request |
-| 0 ms | the handler finishes, Gin takes `c` back into the pool |
-| 10 ms | another request `?id=2` arrives, Gin hands out **the same `c` object** with new contents |
-| 50 ms | the goroutine wakes up, `c.Query("id")` reads `2` |
+```anim
+{
+  "title": "Why c inside go func() reads another request's data",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "r1", "label": "request 1", "sub": "`/bad?id=1`"},
+    {"id": "c", "label": "`c`", "sub": "object from the pool"},
+    {"id": "g", "label": "goroutine"},
+    {"id": "r2", "label": "request 2", "sub": "`?id=2`"}
+  ],
+  "edges": [
+    {"from": "c", "to": "r1", "label": "Gin hands out c"},
+    {"from": "r1", "to": "g", "label": "`go func()`"},
+    {"from": "r1", "to": "c", "label": "`c.String(200, \"ok\")`"},
+    {"id": "back", "from": "r1", "to": "c", "label": "done: c back to the pool", "dashed": true},
+    {"id": "reuse", "from": "c", "to": "r2", "label": "the same c object"},
+    {"from": "g", "to": "c", "label": "`c.Query(\"id\")`"},
+    {"id": "read", "from": "c", "to": "g", "label": "`\"2\"`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["r1", "c"], "edges": ["c>r1"], "token": {"edge": "c>r1", "label": "c"}, "text": "0 ms: request `/bad?id=1` arrives, Gin hands out `c`."},
+    {"nodes": ["g"], "edges": ["r1>g"], "token": {"edge": "r1>g", "label": "go"}, "text": "0 ms: the goroutine is created, but its body has not run yet (it sleeps 50 ms)."},
+    {"nodes": ["r1"], "edges": ["r1>c"], "text": "0 ms: `c.String(200, \"ok\")` runs; `c` still belongs to this request."},
+    {"nodes": ["c"], "edges": ["back"], "token": {"edge": "back", "label": "c"}, "text": "0 ms: the handler finishes, Gin takes `c` back into the pool."},
+    {"nodes": ["r2"], "edges": ["reuse"], "token": {"edge": "reuse", "label": "c"}, "text": "10 ms: another request `?id=2` arrives, Gin hands out the same `c` object with new contents."},
+    {"nodes": ["g"], "edges": ["g>c"], "token": {"edge": "g>c", "label": "Query"}, "text": "50 ms: the goroutine wakes up and calls `c.Query(\"id\")`."},
+    {"nodes": ["g"], "edges": ["read"], "token": {"edge": "read", "label": "2"}, "text": "The result is `2`, from the other request; `c.Copy()` is like taking a photo of `c` before it is taken back."}
+  ]
+}
+```
 
 Think of `c` as a tray in a restaurant. As soon as you are done, the tray is used for the next customer. A friend who looks at the tray later sees someone else's order. `c.Copy()` is like taking a photo of the tray before it is taken away.
 
@@ -467,11 +489,29 @@ router.POST("/bad", func(c *gin.Context) {
 
 The request context is **canceled as soon as the handler finishes**, even if the client cancels nothing:
 
-| Time | What happens |
-| --- | --- |
-| 0 ms | the handler replies `202` and finishes |
-| 0 ms | the request context is canceled |
-| 5 ms | the goroutine starts working, but `ctx.Err()` is already `context canceled`, so a database or HTTP call fails right away |
+```anim
+{
+  "title": "The request context dies as soon as the handler finishes",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "h", "label": "handler", "sub": "`/bad`"},
+    {"id": "g", "label": "goroutine"}
+  ],
+  "edges": [
+    {"from": "h", "to": "client", "label": "`202`"},
+    {"from": "h", "to": "g", "label": "`go func()` + request ctx"},
+    {"from": "h", "to": "h", "label": "done: ctx canceled"},
+    {"from": "g", "to": "g", "label": "`ctx.Err(): context canceled`"}
+  ],
+  "steps": [
+    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "202"}, "text": "0 ms: the handler replies `202`."},
+    {"nodes": ["g"], "edges": ["h>g"], "token": {"edge": "h>g", "label": "ctx"}, "text": "The goroutine starts with `ctx := c.Request.Context()`; its body only runs 5 ms later."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "0 ms: the handler finishes, and the request context is canceled, even though the client canceled nothing."},
+    {"nodes": ["g"], "edges": ["g>g"], "text": "5 ms: the goroutine starts working, but `ctx.Err()` is already `context canceled`, so a database or HTTP call fails right away."}
+  ]
+}
+```
 
 An experiment with a real server (`httptest.NewServer`) printed `ctx.Err() = context canceled` in the goroutine 5 ms after the client received the response.
 
@@ -500,6 +540,35 @@ router.POST("/orders", func(c *gin.Context) {
 | 2. `WithoutCancel` is created in the handler | same reason, since `c.Request` lives inside `c`. This new context is not canceled |
 | 3. reply to the client | the user gets an answer right away |
 | 4. `WithTimeout` in the goroutine | so the work does not hang forever if the email server is slow |
+
+```anim
+{
+  "title": "Work after the response with WithoutCancel and its own time limit",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "h", "label": "handler", "sub": "`/orders`"},
+    {"id": "g", "label": "goroutine"},
+    {"id": "api", "label": "email API"}
+  ],
+  "edges": [
+    {"from": "h", "to": "h", "label": "`WithoutCancel(...)`"},
+    {"from": "h", "to": "client", "label": "`202`"},
+    {"from": "h", "to": "g", "label": "`go func()` + parent"},
+    {"id": "done", "from": "h", "to": "h", "label": "done: request ctx canceled"},
+    {"from": "g", "to": "g", "label": "`WithTimeout(parent, ...)`"},
+    {"from": "g", "to": "api", "label": "`sendEmail(ctx, reqID)`"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "edges": ["h>h"], "text": "1-2. In the handler: take `reqID`, then make `parent := context.WithoutCancel(c.Request.Context())`, a context that is not canceled with the request."},
+    {"nodes": ["client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "202"}, "text": "3. The handler replies `202`, so the user gets an answer right away."},
+    {"nodes": ["g"], "edges": ["h>g"], "token": {"edge": "h>g", "label": "parent"}, "text": "The goroutine only carries `parent` and `reqID`, not `c`."},
+    {"nodes": ["h"], "edges": ["done"], "text": "The handler finishes and the request context is canceled, but `parent` is not."},
+    {"nodes": ["g"], "edges": ["g>g"], "text": "4. The goroutine sets its own time limit with `context.WithTimeout`, so the work does not hang forever if the email server is slow."},
+    {"nodes": ["api"], "edges": ["g>api"], "token": {"edge": "g>api", "label": "ctx"}, "text": "`sendEmail(ctx, reqID)` runs with `ctx.Err()` = `nil`, so the work carries on."}
+  ]
+}
+```
 
 Experiment results:
 

@@ -48,6 +48,31 @@ Inside a trigger there are two special "rows" for looking at the data:
 
 For example, if the price changes from 10000 to 12000, then `OLD.price` = 10000 and `NEW.price` = 12000.
 
+```anim
+{
+  "title": "A trigger logs a price change",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "cmd", "label": "command", "sub": "`UPDATE`"},
+    {"id": "trg", "label": "trigger", "sub": "`BEFORE UPDATE`"},
+    {"id": "log", "label": "`price_logs`"}
+  ],
+  "edges": [
+    {"from": "cmd", "to": "trg", "label": "price 10000 → 12000", "id": "c-t"},
+    {"from": "trg", "to": "trg", "label": "`NEW.price <> OLD.price`", "id": "t-check"},
+    {"from": "trg", "to": "log", "label": "`INSERT`", "id": "t-log"},
+    {"from": "cmd", "to": "cmd", "label": "`products` row saved", "id": "c-p"}
+  ],
+  "steps": [
+    {"edges": ["c-t"], "token": {"edge": "c-t", "label": "UPDATE"}, "text": "A product's price changes from 10000 to 12000; before the row is saved, the trigger runs."},
+    {"nodes": ["trg"], "text": "Inside the trigger, `OLD.price` = 10000 and `NEW.price` = 12000."},
+    {"edges": ["t-check"], "text": "The price really changed (`NEW.price <> OLD.price`)."},
+    {"nodes": ["log"], "edges": ["t-log"], "token": {"edge": "t-log", "label": "10000, 12000"}, "text": "The trigger saves the old price and the new price to `price_logs`."},
+    {"nodes": ["cmd"], "edges": ["c-p"], "text": "After that the `products` row is saved; this trigger runs once for every changed row."}
+  ]
+}
+```
+
 | Event | `OLD` | `NEW` |
 | --- | --- | --- |
 | `INSERT` | none | the row being/just inserted |

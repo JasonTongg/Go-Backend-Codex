@@ -327,6 +327,34 @@ Alurnya:
 4. `COMMIT`.
 5. Kalau ada error di langkah mana pun, handler di atas menjalankan `ROLLBACK` (batalkan semua) lalu `RESIGNAL` (teruskan error ke pemanggil).
 
+```anim
+{
+  "title": "Alur procedure sp_create_new_order",
+  "layout": "flow",
+  "nodes": [
+    {"id": "lock", "label": "ambil + kunci", "sub": "`FOR UPDATE`"},
+    {"id": "check", "label": "cek stok", "sub": "ada? cukup?"},
+    {"id": "write", "label": "buat order", "sub": "detail, kurangi stok"},
+    {"id": "commit", "label": "COMMIT"},
+    {"id": "handler", "label": "handler", "sub": "`ROLLBACK`, `RESIGNAL`"}
+  ],
+  "edges": [
+    {"from": "lock", "to": "check"},
+    {"from": "check", "to": "write"},
+    {"from": "write", "to": "commit"},
+    {"from": "check", "to": "handler", "label": "`SIGNAL`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["lock"], "text": "Ambil stok dan harga produk, sekaligus kunci barisnya dengan `FOR UPDATE`."},
+    {"nodes": ["check"], "edges": ["lock>check"], "text": "Cek: produknya ada, dan stoknya cukup?"},
+    {"nodes": ["write"], "edges": ["check>write"], "text": "Kalau lolos, buat order, simpan detailnya, lalu kurangi stok."},
+    {"nodes": ["commit"], "edges": ["write>commit"], "token": {"edge": "write>commit", "label": "COMMIT"}, "text": "`COMMIT`: semua perubahan disimpan permanen."},
+    {"nodes": ["check"], "edges": ["check>handler"], "token": {"edge": "check>handler", "label": "error"}, "text": "Kalau produk tidak ada atau stok kurang, `SIGNAL` melempar error."},
+    {"nodes": ["handler"], "text": "Untuk error di langkah mana pun, handler menjalankan `ROLLBACK` lalu `RESIGNAL` ke pemanggil."}
+  ]
+}
+```
+
 Yang diperbaiki dibanding versi sederhana: harga diambil dari tabel (bukan angka tetap), stok dicek dan dikunci di **dalam** transaksi dengan `FOR UPDATE`, dan error apa pun membatalkan seluruh transaksi.
 
 ## Error: `SIGNAL`, handler, `RESIGNAL`
@@ -396,6 +424,33 @@ Cara kerjanya:
 2. `FETCH cur INTO v_id`: ambil satu baris berikutnya.
 3. Kalau baris sudah habis, handler `NOT FOUND` mengubah `done` menjadi `TRUE`, lalu loop berhenti dengan `LEAVE`.
 4. `CLOSE cur`: tutup cursor.
+
+```anim
+{
+  "title": "Cursor: membaca baris satu per satu",
+  "layout": "flow",
+  "nodes": [
+    {"id": "open", "label": "`OPEN cur`"},
+    {"id": "fetch", "label": "`FETCH cur`"},
+    {"id": "proc", "label": "proses `v_id`"},
+    {"id": "close", "label": "`CLOSE cur`"}
+  ],
+  "edges": [
+    {"from": "open", "to": "fetch"},
+    {"from": "fetch", "to": "proc"},
+    {"from": "proc", "to": "fetch", "dashed": true},
+    {"from": "fetch", "to": "close", "label": "habis: `LEAVE`"}
+  ],
+  "steps": [
+    {"nodes": ["open"], "text": "`OPEN cur`: jalankan query-nya."},
+    {"nodes": ["fetch"], "edges": ["open>fetch"], "text": "`FETCH cur INTO v_id`: ambil satu baris berikutnya."},
+    {"nodes": ["proc"], "edges": ["fetch>proc"], "token": {"edge": "fetch>proc", "label": "v_id"}, "text": "Proses `v_id` di dalam loop."},
+    {"nodes": ["fetch"], "edges": ["proc>fetch"], "token": {"edge": "proc>fetch", "label": "berikutnya"}, "text": "Kembali ke `FETCH` untuk baris berikutnya; ulangi untuk setiap baris."},
+    {"nodes": ["fetch"], "text": "Kalau baris sudah habis, handler `NOT FOUND` mengubah `done` menjadi `TRUE`."},
+    {"nodes": ["close"], "edges": ["fetch>close"], "token": {"edge": "fetch>close", "label": "done"}, "text": "Loop berhenti dengan `LEAVE`, lalu `CLOSE cur` menutup cursor."}
+  ]
+}
+```
 
 Catatan:
 

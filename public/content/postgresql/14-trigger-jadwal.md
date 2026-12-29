@@ -99,6 +99,28 @@ Trigger `AFTER` jalan **setelah** barang masuk gudang. Jadi apa pun yang di-`RET
 | `BEFORE DELETE ... FOR EACH ROW` | pakai `RETURN OLD` supaya delete jalan | delete dibatalkan diam-diam |
 | `AFTER ... ` | nilai diabaikan | nilai diabaikan (biasa ditulis `RETURN NULL`) |
 
+```anim
+{
+  "title": "Nilai RETURN menentukan nasib baris",
+  "layout": "flow",
+  "nodes": [
+    {"id": "cmd", "label": "`INSERT` / `UPDATE`"},
+    {"id": "trg", "label": "trigger `BEFORE`", "sub": "pemeriksa di pintu"},
+    {"id": "tbl", "label": "tabel", "sub": "gudang"}
+  ],
+  "edges": [
+    {"from": "cmd", "to": "trg"},
+    {"from": "trg", "to": "tbl", "label": "`RETURN NEW`"}
+  ],
+  "steps": [
+    {"nodes": ["trg"], "edges": ["cmd>trg"], "token": {"edge": "cmd>trg", "label": "NEW"}, "text": "Trigger `BEFORE ... FOR EACH ROW` memeriksa baris (`NEW`) sebelum masuk gudang."},
+    {"nodes": ["tbl"], "edges": ["trg>tbl"], "token": {"edge": "trg>tbl", "label": "NEW"}, "text": "`RETURN NEW`: \"silakan masuk\"; baris disimpan dengan perubahan di `NEW`."},
+    {"nodes": ["trg"], "text": "`RETURN NULL`: \"tidak boleh masuk\"; operasi untuk baris ini dibatalkan diam-diam, tanpa error."},
+    {"nodes": ["trg", "tbl"], "text": "Jebakan: function dari trigger `AFTER` (berakhir `RETURN NULL`) dipakai untuk `BEFORE`, jadi data tidak tersimpan tanpa error sama sekali."}
+  ]
+}
+```
+
 Contoh pemakaian dari tabel di atas:
 
 ```sql

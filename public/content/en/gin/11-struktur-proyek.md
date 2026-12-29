@@ -449,6 +449,31 @@ func main() {
 
 Wiring goes from the bottom up: repository → service → handler → router. There are no global variables and no `init()` quietly configuring something. To move to PostgreSQL, one line changes here: `repository.NewMemoryTaskRepo()` is replaced by a new repository. Server details (timeouts, graceful shutdown) are in the [Server chapter](#gin--server).
 
+```anim
+{
+  "title": "main wires from the bottom up: repository, service, handler, router",
+  "layout": "flow",
+  "nodes": [
+    {"id": "repo", "label": "repository"},
+    {"id": "svc", "label": "service"},
+    {"id": "h", "label": "handler"},
+    {"id": "router", "label": "router"}
+  ],
+  "edges": [
+    {"from": "repo", "to": "svc", "label": "`repo`"},
+    {"from": "svc", "to": "h", "label": "`taskSvc`"},
+    {"from": "h", "to": "router", "label": "`taskHandler`"}
+  ],
+  "steps": [
+    {"nodes": ["repo"], "text": "`main` builds the bottom layer first: `repository.NewMemoryTaskRepo()`."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "The repository goes into the service through its constructor: `service.NewTaskService(repo)`."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "taskSvc"}, "text": "The service goes into the handler: `handler.NewTaskHandler(taskSvc)`."},
+    {"nodes": ["router"], "edges": ["h>router"], "token": {"edge": "h>router", "label": "taskHandler"}, "text": "The handler goes into the router: `handler.NewRouter(...)`; there are no global variables."},
+    {"nodes": ["repo"], "text": "Moving to PostgreSQL? One line changes: `repository.NewMemoryTaskRepo()` is replaced by a new repository."}
+  ]
+}
+```
+
 ## Test result
 
 Started with `ADDR=:18905 ./api`, then tested with `curl`:

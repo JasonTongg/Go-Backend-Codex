@@ -518,6 +518,33 @@ There should be 2 + 50 = **52** products. The result on our machine (the numbers
 
 Look at the step 3 row: only 44 products, and 7 warnings. That means **8 products vanished** without a single error in any response. The cause: two requests read the same `nextID`, then overwrote each other in `append`.
 
+```anim
+{
+  "title": "Two requests write the same data without protection",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "request A"},
+    {"id": "data", "label": "`products`", "sub": "`nextID`"},
+    {"id": "b", "label": "request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "data", "id": "ra", "label": "read `nextID`"},
+    {"from": "b", "to": "data", "id": "rb", "label": "read `nextID`"},
+    {"from": "a", "to": "data", "id": "wa", "label": "`append`"},
+    {"from": "b", "to": "data", "id": "wb", "label": "`append`"},
+    {"from": "data", "to": "data", "id": "lost", "label": "1 product lost"}
+  ],
+  "steps": [
+    {"nodes": ["a", "b"], "text": "Gin runs every request in its own goroutine, so requests A and B are handled at the same time."},
+    {"nodes": ["a", "data"], "edges": ["ra"], "token": {"edge": "ra", "label": "A"}, "text": "Request A reads `nextID`."},
+    {"nodes": ["b", "data"], "edges": ["rb"], "token": {"edge": "rb", "label": "B"}, "text": "Request B reads the same `nextID` before A is done."},
+    {"nodes": ["a", "data"], "edges": ["wa"], "token": {"edge": "wa", "label": "A"}, "text": "Request A adds its product with `append`."},
+    {"nodes": ["b", "data"], "edges": ["wb"], "token": {"edge": "wb", "label": "B"}, "text": "Request B does an `append` too, and the two overwrite each other."},
+    {"nodes": ["data"], "edges": ["lost"], "text": "One product vanishes without a single error in any response; in the run above, 8 vanished."}
+  ]
+}
+```
+
 ## Step 4: adding sync.RWMutex (1/2)
 
 The fix is a **mutex** (short for *mutual exclusion*), a lock for data. Like the lock on a fitting room in a clothes shop: while one person is inside, the others wait outside.
@@ -1275,6 +1302,35 @@ The service is still thin for now: it only tidies the name and passes the call t
 
 - `strings.TrimSpace` and building the `model.Product` disappear from the handlers. A handler only reads the input, calls the service, then sends the response.
 
+```anim
+{
+  "title": "One request through the handler, service, and repository",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "h", "label": "handler"},
+    {"id": "svc", "label": "service"},
+    {"id": "repo", "label": "repository"}
+  ],
+  "edges": [
+    {"from": "client", "to": "h", "label": "`POST /products`"},
+    {"from": "h", "to": "svc"},
+    {"from": "svc", "to": "repo"},
+    {"from": "repo", "to": "svc", "dashed": true},
+    {"from": "svc", "to": "h", "dashed": true},
+    {"from": "h", "to": "client", "label": "201", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>h"], "token": {"edge": "client>h", "label": "JSON"}, "text": "The client sends `POST /products` with the name `\"  Susu  \"`."},
+    {"nodes": ["h"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "input"}, "text": "The handler only reads the input, then calls the service."},
+    {"nodes": ["svc"], "text": "The service tidies the name with `strings.TrimSpace`, then builds the `model.Product`."},
+    {"nodes": ["repo"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "product"}, "text": "The repository stores the product."},
+    {"nodes": ["svc", "h"], "edges": ["repo>svc", "svc>h"], "token": {"edge": "svc>h", "label": "product"}, "text": "The service returns the product and an error to the handler; it does not send a response."},
+    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "JSON"}, "text": "The handler sends the response: 201 `{\"id\":3,\"name\":\"Susu\",\"price\":18000}`."}
+  ]
+}
+```
+
 ## Step 7: run and try it
 
 ```bash
@@ -1950,6 +2006,36 @@ We use the **cache-aside** pattern ("the cache sits beside the database"):
 3. If not (**MISS**), fetch it from the database, store it in Redis with a 60-second TTL, then send it.
 4. When a product is changed or deleted, delete its key so no stale data is served.
 
+```anim
+{
+  "title": "Cache-aside: a MISS, then a HIT, then the key is deleted",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "svc", "label": "service"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "svc", "to": "redis", "id": "get1", "label": "check key"},
+    {"from": "redis", "to": "svc", "id": "miss", "label": "MISS", "dashed": true},
+    {"from": "svc", "to": "db", "label": "fetch"},
+    {"from": "db", "to": "svc", "label": "product", "dashed": true},
+    {"from": "svc", "to": "redis", "id": "set", "label": "store, TTL 60 s"},
+    {"from": "svc", "to": "redis", "id": "get2", "label": "check key"},
+    {"from": "redis", "to": "svc", "id": "hit", "label": "HIT", "dashed": true},
+    {"from": "svc", "to": "redis", "id": "del", "label": "delete key"}
+  ],
+  "steps": [
+    {"nodes": ["svc", "redis"], "edges": ["get1"], "token": {"edge": "get1", "label": "key"}, "text": "First request: the service checks Redis for the key `product:<id>`."},
+    {"nodes": ["redis", "svc"], "edges": ["miss"], "token": {"edge": "miss", "label": "MISS"}, "text": "The key is not there (**MISS**), so it has to go to the database."},
+    {"nodes": ["svc", "db"], "edges": ["svc>db", "db>svc"], "token": {"edge": "db>svc", "label": "product"}, "text": "The service fetches the product from the database."},
+    {"nodes": ["svc", "redis"], "edges": ["set"], "token": {"edge": "set", "label": "product"}, "text": "The product is stored in Redis with a 60-second TTL, then sent."},
+    {"nodes": ["svc", "redis"], "edges": ["get2", "hit"], "token": {"edge": "hit", "label": "HIT"}, "text": "The next request: the key is there (**HIT**), so it is sent right away without touching the database."},
+    {"nodes": ["svc", "redis"], "edges": ["del"], "token": {"edge": "del", "label": "key"}, "text": "When the product is changed or deleted, its key is deleted so no stale data is served."}
+  ]
+}
+```
+
 ```bash
 go get github.com/redis/go-redis/v9
 ```
@@ -2273,6 +2359,30 @@ Middleware is a `func(c *gin.Context)` function, just like a handler. The differ
 
 That is why `c.Writer.Status()` (the response status) is only useful **after** `c.Next()`. Before the handler runs, there is no status yet. `time.Since(start)` measures how long it took since the start time.
 
+```anim
+{
+  "title": "Logger: before and after c.Next()",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "log", "label": "Logger"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "log", "label": "request"},
+    {"from": "log", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "log", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client", "log"], "edges": ["client>log"], "token": {"edge": "client>log", "label": "request"}, "text": "The request comes in; the code before `c.Next()` notes the start time."},
+    {"nodes": ["log"], "edges": ["log>h"], "token": {"edge": "log>h", "label": "request"}, "text": "`c.Next()` runs the next middleware and the handler."},
+    {"nodes": ["h"], "text": "The product handler does its work; Logger waits at `c.Next()`."},
+    {"nodes": ["log"], "edges": ["h>log"], "token": {"edge": "h>log", "label": "done"}, "text": "The handler finishes, then the code after `c.Next()` runs."},
+    {"nodes": ["log"], "text": "The status and duration are known now: `c.Writer.Status()` and `time.Since(start)`."}
+  ]
+}
+```
+
 ## Step 12: attaching the middleware
 
 In `main.go`, `gin.Default()` is replaced by `gin.New()` (an empty router), and we attach the middleware ourselves with `r.Use`:
@@ -2582,6 +2692,33 @@ Like a waiter who just reports "the order failed" to the manager, and the manage
 2. One middleware, `ErrorHandler`, waits at `c.Next()` until the handler is done.
 3. After `c.Next()`, the middleware opens the `c.Errors` notebook, reads the last entry, and writes the response.
 
+```anim
+{
+  "title": "The handler records the error, ErrorHandler answers",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "eh", "label": "ErrorHandler"},
+    {"id": "h", "label": "handler"},
+    {"id": "errs", "label": "`c.Errors`", "sub": "notebook"}
+  ],
+  "edges": [
+    {"from": "eh", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "eh", "label": "`return`", "dashed": true},
+    {"from": "h", "to": "errs", "label": "`c.Error(err)`"},
+    {"from": "eh", "to": "errs", "label": "read"},
+    {"from": "eh", "to": "client", "label": "response", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["eh", "h"], "edges": ["eh>h"], "token": {"edge": "eh>h", "label": "request"}, "text": "`ErrorHandler` runs the handler through `c.Next()`, then waits until the handler is done."},
+    {"nodes": ["h", "errs"], "edges": ["h>errs"], "token": {"edge": "h>errs", "label": "err"}, "text": "The handler finds an error and writes it in the notebook: `c.Error(err)`."},
+    {"nodes": ["h", "eh"], "edges": ["h>eh"], "text": "The handler does `return`; `c.Error` does not write a response."},
+    {"nodes": ["eh", "errs"], "edges": ["eh>errs"], "token": {"edge": "eh>errs", "label": "err", "back": true}, "text": "After `c.Next()`, `ErrorHandler` opens the `c.Errors` notebook and reads the last entry."},
+    {"nodes": ["eh", "client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "JSON"}, "text": "`ErrorHandler` writes the response, from one place only."}
+  ]
+}
+```
+
 | | Before | After |
 | --- | --- | --- |
 | In the handler | `failErr(c, err)` | `c.Error(err)` then `return` |
@@ -2754,8 +2891,37 @@ A panic also becomes an entry in the `c.Errors` notebook, so it goes the same wa
 
 Remember, what is attached first sits on the **outside**, like the layers of an onion. The request travels from left to right, then the answer comes back from right to left:
 
-```text
-RequestID → Logger → ErrorHandler → Recovery → handler
+```anim
+{
+  "title": "Middleware order: the request goes right, the answer comes back left",
+  "layout": "flow",
+  "nodes": [
+    {"id": "rid", "label": "RequestID"},
+    {"id": "log", "label": "Logger"},
+    {"id": "eh", "label": "ErrorHandler"},
+    {"id": "rec", "label": "Recovery"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "rid", "to": "log"},
+    {"from": "log", "to": "eh"},
+    {"from": "eh", "to": "rec"},
+    {"from": "rec", "to": "h"},
+    {"from": "h", "to": "rec", "dashed": true},
+    {"from": "rec", "to": "eh", "dashed": true},
+    {"from": "eh", "to": "log", "dashed": true},
+    {"from": "log", "to": "rid", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["rid"], "edges": ["rid>log"], "token": {"edge": "rid>log", "label": "request"}, "text": "What is attached first sits on the outside: the request goes through `RequestID` first."},
+    {"nodes": ["log", "eh", "rec"], "edges": ["log>eh", "eh>rec"], "token": {"edge": "eh>rec", "label": "request"}, "text": "The request travels from left to right: `Logger`, `ErrorHandler`, `Recovery`."},
+    {"nodes": ["h"], "edges": ["rec>h"], "token": {"edge": "rec>h", "label": "request"}, "text": "Then the handler runs."},
+    {"nodes": ["h", "rec"], "edges": ["h>rec"], "token": {"edge": "h>rec", "label": "panic"}, "text": "On a panic, `Recovery` calls `c.Error`."},
+    {"nodes": ["eh"], "edges": ["rec>eh"], "token": {"edge": "rec>eh", "label": "err"}, "text": "`ErrorHandler` is outside `Recovery`, so it writes the 500 response."},
+    {"nodes": ["log"], "edges": ["eh>log"], "token": {"edge": "eh>log", "label": "500"}, "text": "`Logger` is outside `ErrorHandler`, so the log records the final status `ErrorHandler` picked."},
+    {"nodes": ["rid"], "edges": ["log>rid"], "token": {"edge": "log>rid", "label": "500"}, "text": "The answer comes back from right to left, out through `RequestID`."}
+  ]
+}
 ```
 
 - `ErrorHandler` must be outside `Recovery`. On a panic, Recovery calls `c.Error`, then `ErrorHandler` writes the 500 response.
@@ -3053,6 +3219,29 @@ In this step you will allow other websites to call our API from the browser.
 | **CORS** (*Cross-Origin Resource Sharing*) | a browser rule: a website from another origin may only read an API's response if the API allows it |
 | **preflight** | an `OPTIONS` request the browser sends first to ask "may I?", before the real request |
 
+```anim
+{
+  "title": "Preflight: the browser asks \"may I?\" first",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "br", "label": "browser", "sub": "`localhost:3000`"},
+    {"id": "api", "label": "API"}
+  ],
+  "edges": [
+    {"from": "br", "to": "api", "id": "pre", "label": "`OPTIONS`"},
+    {"from": "api", "to": "br", "id": "preok", "label": "204 + Allow-Origin", "dashed": true},
+    {"from": "br", "to": "api", "id": "post", "label": "`POST`"},
+    {"from": "api", "to": "br", "id": "res", "label": "response + Allow-Origin", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["br"], "edges": ["pre"], "token": {"edge": "pre", "label": "Origin"}, "text": "For a `POST` with a JSON body, the browser first sends a **preflight**: an `OPTIONS` request that asks \"may I?\"."},
+    {"nodes": ["api"], "edges": ["preok"], "token": {"edge": "preok", "label": "204"}, "text": "An API that allows that origin answers with an `Access-Control-Allow-Origin` header."},
+    {"nodes": ["br"], "edges": ["post"], "token": {"edge": "post", "label": "JSON"}, "text": "Only then does the browser send the real request."},
+    {"nodes": ["api", "br"], "edges": ["res"], "token": {"edge": "res", "label": "response"}, "text": "Its response carries `Access-Control-Allow-Origin` too, so the JavaScript on that website may read it."}
+  ]
+}
+```
+
 ## Step 17: the problem
 
 **Problem:** a browser only lets JavaScript (the code running in a website) read responses from the same origin. For a `POST` with a JSON body, the browser first sends a **preflight**. A test with step 16's code, imitating the browser with curl:
@@ -3272,6 +3461,35 @@ APP_RATE_PER_MINUTE=3 go run ./cmd/api
 | 4 | 429 | 0 | 20 |
 
 Look at the `X-Ratelimit-Remaining` column going down 2, 1, 0, then the 4th request is refused with 429. `Retry-After: 20` means "try again in 20 seconds". The body of the 4th response: `{"error":{"code":"rate_limited","message":"too many requests"}}`.
+
+```anim
+{
+  "title": "A limit of 3 per minute: the 4th request is refused",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "rl", "label": "RateLimit"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "rl", "id": "r1", "label": "request 1"},
+    {"from": "rl", "to": "redis", "id": "c1", "label": "count per IP"},
+    {"from": "rl", "to": "h", "label": "`c.Next()`"},
+    {"from": "rl", "to": "client", "id": "ok", "label": "2 left", "dashed": true},
+    {"from": "client", "to": "rl", "id": "r4", "label": "request 4"},
+    {"from": "rl", "to": "redis", "id": "c4", "label": "count per IP"},
+    {"from": "rl", "to": "client", "id": "no", "label": "429", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client", "rl"], "edges": ["r1"], "token": {"edge": "r1", "label": "request"}, "text": "Every request goes through the rate limit middleware first."},
+    {"nodes": ["rl", "redis"], "edges": ["c1"], "token": {"edge": "c1", "label": "IP"}, "text": "The count is kept in Redis per client IP (`c.ClientIP()`)."},
+    {"nodes": ["h", "client"], "edges": ["rl>h", "ok"], "token": {"edge": "ok", "label": "200"}, "text": "There is allowance left: the handler runs, and `X-Ratelimit-Remaining` drops to 2."},
+    {"nodes": ["client", "rl", "redis"], "edges": ["r4", "c4"], "token": {"edge": "r4", "label": "request"}, "text": "Requests 2 and 3 pass too (1 left, then 0), then the 4th request arrives."},
+    {"nodes": ["rl", "client"], "edges": ["no"], "token": {"edge": "no", "label": "429"}, "text": "The allowance is used up: `c.AbortWithStatusJSON` answers 429 and the handler does not run."}
+  ]
+}
+```
 
 A fifth request with a fake `X-Forwarded-For: 1.2.3.4` header still gets **429**, because the IP can't be faked. The meaning of the `Retry-After` header is covered in [Golang Gin: Headers](#gin--header), and how limits work in [Rate Limit Concepts](#rate-limit--pengantar).
 
@@ -3595,6 +3813,35 @@ The fix is a **token**, something like a concert wristband. When login succeeds,
 Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
 ```
 
+```anim
+{
+  "title": "Login hands out a token, the Auth middleware checks it",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "login", "label": "login"},
+    {"id": "auth", "label": "Auth"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "login", "label": "email + password"},
+    {"from": "login", "to": "client", "label": "token", "dashed": true},
+    {"from": "client", "to": "auth", "label": "Bearer token"},
+    {"from": "auth", "to": "auth", "label": "check token"},
+    {"from": "auth", "to": "h", "label": "`c.Next()`"},
+    {"from": "auth", "to": "client", "label": "401", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client", "login"], "edges": ["client>login"], "token": {"edge": "client>login", "label": "login"}, "text": "The client logs in with an email and a password."},
+    {"nodes": ["login", "client"], "edges": ["login>client"], "token": {"edge": "login>client", "label": "token"}, "text": "Login succeeds: the server gives a token, like a concert wristband."},
+    {"nodes": ["client", "auth"], "edges": ["client>auth"], "token": {"edge": "client>auth", "label": "token"}, "text": "The next request, for example `POST /products`, sends the token in the `Authorization` header."},
+    {"nodes": ["auth"], "edges": ["auth>auth"], "text": "The `Auth` middleware checks the token's signature and expiry."},
+    {"nodes": ["auth", "h"], "edges": ["auth>h"], "token": {"edge": "auth>h", "label": "user_id"}, "text": "The token is valid: the user ID is stored with `c.Set(\"user_id\", ...)`, then `c.Next()` passes on to the handler."},
+    {"nodes": ["auth", "client"], "edges": ["auth>client"], "token": {"edge": "auth>client", "label": "401"}, "text": "No token, or an invalid one: answer 401, and the handler never runs."}
+  ]
+}
+```
+
 ## Step 20: what a JWT is
 
 A **JWT** (*JSON Web Token*) is a token that holds data plus a **signature**. The data inside is called **claims**, for example the user ID and the expiry time. The signature is made with a **secret** (a secret key) only the server knows. If the token's content changes even slightly, the signature no longer matches and the token is rejected.
@@ -3813,6 +4060,36 @@ What happens to `GET /products` while the table is locked, with a 2-second limit
 | 5 | GORM hears that bell, stops waiting, then returns an error that wraps `context.DeadlineExceeded` | (inside GORM) |
 | 6 | the handler records that error, then `ErrorHandler` answers 504 | `c.Error(err)` |
 | 7 | the middleware finishes, the stopwatch is released | `defer cancel()` |
+
+```anim
+{
+  "title": "A 2-second stopwatch for GET /products",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "mw", "label": "Timeout"},
+    {"id": "h", "label": "handler", "sub": "down to repository"},
+    {"id": "gorm", "label": "GORM"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "mw", "id": "start", "label": "2 s stopwatch"},
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "gorm", "label": "`ctx`"},
+    {"from": "gorm", "to": "gorm", "id": "bell", "label": "`ctx.Done()`"},
+    {"from": "gorm", "to": "h", "label": "error", "dashed": true},
+    {"from": "h", "to": "h", "id": "ans", "label": "ErrorHandler: 504"},
+    {"from": "mw", "to": "mw", "id": "cancel", "label": "`cancel()`"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "edges": ["start"], "text": "The request comes in; the middleware makes a new context with a 2-second stopwatch."},
+    {"nodes": ["mw", "h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "ctx"}, "text": "That context is attached to the request, then the handler runs."},
+    {"nodes": ["h", "gorm"], "edges": ["h>gorm"], "token": {"edge": "h>gorm", "label": "ctx"}, "text": "The handler, service and repository pass the context on to GORM; the query waits for the table to be released."},
+    {"nodes": ["gorm"], "edges": ["bell"], "text": "Second 2: the stopwatch runs out, the `ctx.Done()` bell rings."},
+    {"nodes": ["gorm", "h"], "edges": ["gorm>h"], "token": {"edge": "gorm>h", "label": "err"}, "text": "GORM stops waiting and returns an error that wraps `context.DeadlineExceeded`."},
+    {"nodes": ["h"], "edges": ["ans"], "text": "The handler records that error, then `ErrorHandler` answers 504."},
+    {"nodes": ["mw"], "edges": ["cancel"], "text": "The middleware finishes, and the stopwatch is released with `defer cancel()`."}
+  ]
+}
+```
 
 The next slides show the code for each number.
 
@@ -4405,6 +4682,35 @@ Remember the result: `multipart-1376977635` (52,428,800 bytes) is **still there*
 
 Like a cleaner who only clears the table written on the original order slip, while the guest has already moved to another table. We checked: without `Timeout`, the file is deleted.
 
+```anim
+{
+  "title": "Why multipart-... is left in the temp folder",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "asli", "label": "original request"},
+    {"id": "copy", "label": "copy"},
+    {"id": "h", "label": "handler"},
+    {"id": "temp", "label": "temp folder"}
+  ],
+  "edges": [
+    {"from": "asli", "to": "copy", "label": "`WithContext(ctx)`"},
+    {"from": "h", "to": "copy", "label": "read form"},
+    {"from": "copy", "to": "temp", "label": "> 32 MiB"},
+    {"from": "asli", "to": "asli", "id": "clean", "label": "clean up form"},
+    {"from": "temp", "to": "temp", "id": "left", "label": "still there"},
+    {"from": "h", "to": "temp", "label": "`RemoveAll()`"}
+  ],
+  "steps": [
+    {"nodes": ["asli", "copy"], "edges": ["asli>copy"], "token": {"edge": "asli>copy", "label": "ctx"}, "text": "The `Timeout` middleware replaces `c.Request` with a copy: `c.Request.WithContext(ctx)`."},
+    {"nodes": ["h", "copy"], "edges": ["h>copy"], "text": "The handler reads the form through that copy."},
+    {"nodes": ["copy", "temp"], "edges": ["copy>temp"], "token": {"edge": "copy>temp", "label": "file"}, "text": "An upload bigger than 32 MiB is written by Go to the temp folder, and recorded on the copy."},
+    {"nodes": ["asli"], "edges": ["clean"], "text": "When the request ends, Go only cleans up the form of the original request."},
+    {"nodes": ["temp"], "edges": ["left"], "text": "The temporary file is missed, and is still there after the response."},
+    {"nodes": ["h", "temp"], "edges": ["h>temp"], "token": {"edge": "h>temp", "label": "delete"}, "text": "The fix in step 25: the handler itself calls `RemoveAll()` once it is done with the form."}
+  ]
+}
+```
+
 ## Step 24: the list of fixes
 
 | Shortcoming | Fix in step 25 |
@@ -4721,6 +5027,33 @@ What happens when `raksasa.png` (50 MB) is sent to `POST /images`:
 | 6 | Go sends the 413 response, then closes the connection. The client stops sending the rest of the file |
 
 The real result is on the "run and try it (2/2)" slide: 413 `too_large` after **1.1 seconds**, only 11,599,872 bytes sent. In step 24, all 52,429,001 bytes were sent first, over 5 seconds.
+
+```anim
+{
+  "title": "MaxBytesReader stops raksasa.png at 11 MiB",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "mbr", "label": "`MaxBytesReader`", "sub": "limit 11 MiB"},
+    {"id": "ff", "label": "`FormFile`"},
+    {"id": "fe", "label": "`formError`"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mbr", "label": "body"},
+    {"from": "mbr", "to": "ff"},
+    {"from": "ff", "to": "fe", "label": "error"},
+    {"from": "fe", "to": "client", "label": "413", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["mbr"], "text": "`limitBody` wraps the body in a `MaxBytesReader` with an 11 MiB limit; no byte has been read yet."},
+    {"nodes": ["mbr", "ff"], "edges": ["mbr>ff"], "text": "`c.FormFile(\"image\")` starts reading the body through that wrapper; every piece is counted."},
+    {"nodes": ["client", "mbr", "ff"], "edges": ["client>mbr", "mbr>ff"], "token": {"edge": "mbr>ff", "label": "bytes"}, "text": "As long as the total is under 11 MiB, pieces are passed on as usual."},
+    {"nodes": ["mbr", "ff"], "edges": ["mbr>ff"], "token": {"edge": "mbr>ff", "label": "err"}, "text": "As soon as it passes 11 MiB, the wrapper stops reading and returns a `*http.MaxBytesError`."},
+    {"nodes": ["ff", "fe"], "edges": ["ff>fe"], "token": {"edge": "ff>fe", "label": "err"}, "text": "`FormFile` fails, then `formError` turns it into an `AppError` 413 `too_large`."},
+    {"nodes": ["fe", "client"], "edges": ["fe>client"], "token": {"edge": "fe>client", "label": "413"}, "text": "Go sends the 413 response, then closes the connection; the client stops sending the rest of the file."}
+  ]
+}
+```
 
 ## Step 25: why checking each file's size is not enough
 
@@ -5132,6 +5465,38 @@ If Redis fails to open, the database that is already open is closed again (`clos
 - Then the repositories, services, handlers, and finally the router.
 - `cleanup` closes Redis, then the database: the reverse of the order they were opened in.
 
+```anim
+{
+  "title": "The wiring order in di.go",
+  "layout": "flow",
+  "nodes": [
+    {"id": "db", "label": "database", "sub": "`NewDB`"},
+    {"id": "redis", "label": "Redis", "sub": "`NewRedis`"},
+    {"id": "repo", "label": "repository"},
+    {"id": "svc", "label": "service"},
+    {"id": "h", "label": "handler"},
+    {"id": "router", "label": "router", "sub": "`NewRouter`"}
+  ],
+  "edges": [
+    {"from": "db", "to": "redis"},
+    {"from": "redis", "to": "repo"},
+    {"from": "repo", "to": "svc"},
+    {"from": "svc", "to": "h"},
+    {"from": "h", "to": "router"},
+    {"from": "redis", "to": "db", "label": "cleanup", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["db"], "text": "The wiring starts with the connections: the database is opened first."},
+    {"nodes": ["redis"], "edges": ["db>redis"], "text": "Then Redis; if Redis fails to open, the database is closed again (`closeDB()`)."},
+    {"nodes": ["repo"], "edges": ["redis>repo"], "text": "Then the repositories."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "text": "Then the services."},
+    {"nodes": ["h"], "edges": ["svc>h"], "text": "Then the handlers."},
+    {"nodes": ["router"], "edges": ["h>router"], "text": "Finally the router, which `di.InitializeRouter(cfg)` returns to `main`."},
+    {"nodes": ["redis", "db"], "edges": ["redis>db"], "token": {"edge": "redis>db", "label": "close"}, "text": "`cleanup` closes Redis, then the database: the reverse of the order they were opened in."}
+  ]
+}
+```
+
 ## Step 27: the new main.go
 
 ```go
@@ -5475,6 +5840,35 @@ The order of things, and the lines in `main.go` that do each one:
 | 4 | the server waits for the running requests, 10 seconds at most | `context.WithTimeout(..., 10*time.Second)` |
 | 5 | Redis and the database are closed, the program exits | `defer cleanup()` |
 
+```anim
+{
+  "title": "Graceful shutdown: no new guests, current guests finish",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "sig", "label": "signal", "sub": "Ctrl+C / SIGTERM"},
+    {"id": "main", "label": "`main`"},
+    {"id": "srv", "label": "server", "sub": "goroutine"},
+    {"id": "res", "label": "Redis + DB"}
+  ],
+  "edges": [
+    {"from": "main", "to": "srv", "label": "`go func()`"},
+    {"from": "main", "to": "main", "id": "wait", "label": "`<-ctx.Done()`"},
+    {"from": "sig", "to": "main", "label": "SIGTERM"},
+    {"from": "main", "to": "srv", "id": "stop", "label": "`Shutdown`"},
+    {"from": "srv", "to": "srv", "id": "drain", "label": "max 10 s"},
+    {"from": "main", "to": "res", "label": "`cleanup()`"}
+  ],
+  "steps": [
+    {"nodes": ["main", "srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "srv"}, "text": "The server starts serving requests in a separate goroutine."},
+    {"nodes": ["main"], "edges": ["wait"], "text": "`main` waits for Ctrl+C or SIGTERM."},
+    {"nodes": ["sig", "main"], "edges": ["sig>main"], "token": {"edge": "sig>main", "label": "signal"}, "text": "The signal arrives: the `ctx` bell rings."},
+    {"nodes": ["main", "srv"], "edges": ["stop"], "token": {"edge": "stop", "label": "Shutdown"}, "text": "`srv.Shutdown` makes the server stop accepting new requests."},
+    {"nodes": ["srv"], "edges": ["drain"], "text": "The server waits for the running requests, 10 seconds at most."},
+    {"nodes": ["main", "res"], "edges": ["main>res"], "token": {"edge": "main>res", "label": "close"}, "text": "Redis and the database are closed (`defer cleanup()`), the program exits."}
+  ]
+}
+```
+
 The next three slides show `main.go` piece by piece.
 
 ## Step 29: graceful shutdown (1/3)
@@ -5674,6 +6068,35 @@ One test is the same as one curl, only without the network. For example, checkin
 | 6 | compare with what is expected. If it differs, report a failure | `t.Errorf(...)` | "huh, why a 404?" |
 
 The `nil` in number 2 means a request with no body.
+
+```anim
+{
+  "title": "One test: a fake request through the real router",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "test", "label": "test"},
+    {"id": "router", "label": "router", "sub": "middleware + handler"},
+    {"id": "w", "label": "`w`", "sub": "recorder"}
+  ],
+  "edges": [
+    {"from": "test", "to": "test", "id": "mk", "label": "`newTestRouter`"},
+    {"from": "test", "to": "test", "id": "req", "label": "`NewRequest`"},
+    {"from": "test", "to": "test", "id": "rec", "label": "`NewRecorder`"},
+    {"from": "test", "to": "router", "label": "`ServeHTTP(w, req)`"},
+    {"from": "router", "to": "w", "label": "status, body"},
+    {"from": "test", "to": "w", "label": "read"},
+    {"from": "test", "to": "test", "id": "cmp", "label": "`t.Errorf`"}
+  ],
+  "steps": [
+    {"nodes": ["test", "router"], "edges": ["mk"], "text": "Build the same router as the app."},
+    {"nodes": ["test"], "edges": ["req"], "text": "Build a fake request, without the network."},
+    {"nodes": ["test", "w"], "edges": ["rec"], "text": "Get an empty notebook `w` ready for the response."},
+    {"nodes": ["router", "w"], "edges": ["test>router", "router>w"], "token": {"edge": "test>router", "label": "req"}, "text": "The request runs through the router; the middleware and handler work, but the answer is written to `w`, not to the network."},
+    {"nodes": ["test", "w"], "edges": ["test>w"], "token": {"edge": "test>w", "label": "w.Code", "back": true}, "text": "Read the notebook: status, headers, and body."},
+    {"nodes": ["test"], "edges": ["cmp"], "text": "Compare with what is expected; if it differs, `t.Errorf` reports a failure."}
+  ]
+}
+```
 
 ## Step 30: a router for tests (1/2)
 
@@ -6477,12 +6900,33 @@ func Translator(uni *ut.UniversalTranslator, header string) ut.Translator {
 
 An example with the header `fr-FR,id;q=0.8` (French first, then Indonesian):
 
-```text
-"fr-FR,id;q=0.8"
-  → split on commas:          "fr-FR", "id;q=0.8"
-  → drop ";q=...":            "fr-FR", "id"
-  → add the part before -:    "fr-FR", "fr", "id", "id"
-  → FindTranslator(...)       → "id" (the first one supported)
+```anim
+{
+  "title": "From the header fr-FR,id;q=0.8 to the id translator",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "raw", "label": "`fr-FR,id;q=0.8`", "sub": "Accept-Language"},
+    {"id": "split", "label": "split on commas", "sub": "fr-FR, id;q=0.8"},
+    {"id": "q", "label": "drop ;q=...", "sub": "fr-FR, id"},
+    {"id": "base", "label": "add the part before -", "sub": "fr-FR, fr, id, id"},
+    {"id": "find", "label": "`FindTranslator`", "sub": "result: id"}
+  ],
+  "edges": [
+    {"from": "raw", "to": "split"},
+    {"from": "split", "to": "q"},
+    {"from": "q", "to": "base"},
+    {"from": "base", "to": "find"}
+  ],
+  "steps": [
+    {"nodes": ["raw"], "text": "The header is `fr-FR,id;q=0.8`: French first, then Indonesian."},
+    {"nodes": ["split"], "edges": ["raw>split"], "text": "Split on commas: `\"fr-FR\"`, `\"id;q=0.8\"`."},
+    {"nodes": ["q"], "edges": ["split>q"], "text": "The `;q=...` part is dropped: `\"fr-FR\"`, `\"id\"`."},
+    {"nodes": ["base"], "edges": ["q>base"], "text": "The part before `-` is added: `\"fr-FR\"`, `\"fr\"`, `\"id\"`, `\"id\"`."},
+    {"nodes": ["find"], "edges": ["base>find"], "token": {"edge": "base>find", "label": "list"}, "text": "`FindTranslator(...)` picks `\"id\"`, the first one supported."},
+    {"nodes": ["find"], "text": "`FindTranslator` never returns nil: if nothing matches, the result is the fallback (English)."}
+  ]
+}
 ```
 
 `FindTranslator` never returns nil. If nothing matches, the result is the fallback (English).
@@ -6975,6 +7419,30 @@ The `password` field from the body `{"email":"budi","password":"123"}`, step by 
 | 31 | `password must be at least 8 characters` | our own sentence, English only |
 | 32 | `panjang minimal Password adalah 8 karakter` (`id`) | the translation package, two languages, but the Go name |
 | 33 | `panjang minimal password adalah 8 karakter` (`id`), `password must be at least 8 characters in length` (`en`) | the name from the `json` tag |
+
+```anim
+{
+  "title": "fields.password from step 30 to step 33",
+  "layout": "flow",
+  "nodes": [
+    {"id": "s30", "label": "step 30", "sub": "`min=8`"},
+    {"id": "s31", "label": "step 31", "sub": "own sentence"},
+    {"id": "s32", "label": "step 32", "sub": "two languages, Go name"},
+    {"id": "s33", "label": "step 33", "sub": "name from json tag"}
+  ],
+  "edges": [
+    {"from": "s30", "to": "s31"},
+    {"from": "s31", "to": "s32"},
+    {"from": "s32", "to": "s33"}
+  ],
+  "steps": [
+    {"nodes": ["s30"], "text": "Step 30: it holds a rule code, `min=8`."},
+    {"nodes": ["s31"], "edges": ["s30>s31"], "token": {"edge": "s30>s31", "label": "password"}, "text": "Step 31: our own sentence, English only: `password must be at least 8 characters`."},
+    {"nodes": ["s32"], "edges": ["s31>s32"], "token": {"edge": "s31>s32", "label": "password"}, "text": "Step 32: the translation package, two languages, but the Go name: `panjang minimal Password adalah 8 karakter`."},
+    {"nodes": ["s33"], "edges": ["s32>s33"], "token": {"edge": "s32>s33", "label": "password"}, "text": "Step 33: the name from the `json` tag: `password must be at least 8 characters in length` (`en`)."}
+  ]
+}
+```
 
 Not covered here: our own rules and aliases (`RegisterAlias`) need their own translated sentences through `RegisterTranslation`. How to do that is in [Golang Gin Validation: Error Messages & Translation](#gin-validation--terjemahan).
 

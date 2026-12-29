@@ -551,6 +551,30 @@ How to read the first example:
 2. For that merchant, run the subquery: payments belonging to `m.id`, sorted from largest, take 3.
 3. Combine the results.
 
+```anim
+{
+  "title": "LATERAL: the subquery runs for each merchant",
+  "layout": "flow",
+  "nodes": [
+    {"id": "m", "label": "`merchants m`"},
+    {"id": "sub", "label": "`LATERAL` subquery", "sub": "`LIMIT 3`"},
+    {"id": "r", "label": "result"}
+  ],
+  "edges": [
+    {"from": "m", "to": "sub", "label": "`m.id`"},
+    {"from": "sub", "to": "r", "label": "top 3"}
+  ],
+  "steps": [
+    {"nodes": ["m"], "text": "Take each merchant `m`."},
+    {"nodes": ["sub"], "edges": ["m>sub"], "token": {"edge": "m>sub", "label": "m.id"}, "text": "For that merchant, run the subquery; it may use `m.id` from the table on its left."},
+    {"nodes": ["sub"], "text": "The subquery takes the payments of `m.id`, largest first, and keeps 3."},
+    {"nodes": ["r"], "edges": ["sub>r"], "token": {"edge": "sub>r", "label": "3 rows"}, "text": "The results are combined with that merchant."},
+    {"edges": ["m>sub"], "token": {"edge": "m>sub", "label": "next merchant"}, "text": "Then repeat for the next merchant, like a loop."},
+    {"nodes": ["r"], "text": "`CROSS JOIN LATERAL`: merchants with no payments do not appear; `LEFT JOIN LATERAL ... ON true`: they still appear, with NULL."}
+  ]
+}
+```
+
 Two versions:
 
 - **`CROSS JOIN LATERAL`**: merchants with no payments **do not appear**.
@@ -699,6 +723,28 @@ SELECT id, 5, 150000, 2 FROM new_order;   -- use that new order id
 
 Because it is one command, you can never end up with "deleted but not yet archived".
 
+```anim
+{
+  "title": "Moving old logs to the archive in one command",
+  "layout": "flow",
+  "nodes": [
+    {"id": "logs", "label": "`user_logs`"},
+    {"id": "moved", "label": "`moved`", "sub": "`RETURNING *`"},
+    {"id": "arch", "label": "`user_logs_archive`"}
+  ],
+  "edges": [
+    {"from": "logs", "to": "moved", "label": "`DELETE`"},
+    {"from": "moved", "to": "arch", "label": "`INSERT`"}
+  ],
+  "steps": [
+    {"nodes": ["logs"], "text": "`DELETE` removes logs older than 90 days."},
+    {"nodes": ["moved"], "edges": ["logs>moved"], "token": {"edge": "logs>moved", "label": "old logs"}, "text": "`RETURNING *` returns the deleted rows, and they become the content of the CTE `moved`."},
+    {"nodes": ["arch"], "edges": ["moved>arch"], "token": {"edge": "moved>arch", "label": "old logs"}, "text": "`INSERT` puts those rows into `user_logs_archive`."},
+    {"nodes": ["logs", "moved", "arch"], "text": "It is all one atomic command, so you can never end up with \"deleted but not yet archived\"."}
+  ]
+}
+```
+
 **Example 2: creating an order and then its details.**
 
 1. `INSERT` creates a new order, and `RETURNING id` returns its id.
@@ -797,6 +843,37 @@ How to read the example above:
 
 A real example: the application runs on 3 servers. Each server has a "send daily report" cron job at 08:00. Without a lock, the report is sent 3 times. With `pg_try_advisory_lock`, only the server that gets `true` sends it. The same trick is used to stop two application instances from running a migration at the same time.
 
+```anim
+{
+  "title": "Three servers, one report",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "s1", "label": "server 1"},
+    {"id": "s2", "label": "server 2"},
+    {"id": "s3", "label": "server 3"},
+    {"id": "pg", "label": "database"}
+  ],
+  "edges": [
+    {"from": "s1", "to": "pg", "label": "try the lock", "id": "t1"},
+    {"from": "pg", "to": "s1", "label": "`true`", "dashed": true, "id": "ok1"},
+    {"from": "s2", "to": "pg", "label": "try the lock", "id": "t2"},
+    {"from": "pg", "to": "s2", "label": "`false`", "dashed": true, "id": "no2"},
+    {"from": "s3", "to": "pg", "label": "try", "id": "t3"},
+    {"from": "pg", "to": "s3", "label": "`false`", "dashed": true, "id": "no3"},
+    {"from": "s1", "to": "s1", "label": "send the report", "id": "send"},
+    {"from": "s1", "to": "pg", "label": "release the lock", "id": "unlock"}
+  ],
+  "steps": [
+    {"nodes": ["s1", "s2", "s3"], "text": "At 08:00, the \"send daily report\" cron job runs on all 3 servers."},
+    {"edges": ["t1", "ok1"], "token": {"edge": "ok1", "label": "true"}, "text": "Say server 1 is first: `pg_try_advisory_lock` returns `true`."},
+    {"edges": ["t2", "no2"], "token": {"edge": "no2", "label": "false"}, "text": "Server 2 tries without waiting and gets `false`, because the lock is taken."},
+    {"edges": ["t3", "no3"], "token": {"edge": "no3", "label": "false"}, "text": "Server 3 also gets `false`."},
+    {"nodes": ["s1"], "edges": ["send"], "text": "Only the server that got `true` sends it, so the report is not sent 3 times."},
+    {"edges": ["unlock"], "token": {"edge": "unlock", "label": "unlock"}, "text": "When the task is done, the lock is released with `pg_advisory_unlock`."}
+  ]
+}
+```
+
 In MySQL, the similar function is `GET_LOCK()`.
 
 ## Materialized views
@@ -836,6 +913,37 @@ How to use it, step by step:
 4. `REFRESH ... CONCURRENTLY`: refresh without blocking readers. The requirement is that the materialized view has a **unique index**.
 
 **Gotcha:** the content of a materialized view does **not** change when the source tables change. If a new payment comes in, it only shows up after a refresh. Refreshes are usually scheduled (cron, `pg_cron`) or called from the application.
+
+```anim
+{
+  "title": "Materialized view: store once, read fast, refresh by hand",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "application"},
+    {"id": "mv", "label": "view", "sub": "materialized"},
+    {"id": "t", "label": "source tables"}
+  ],
+  "edges": [
+    {"from": "app", "to": "mv", "label": "`CREATE`", "id": "create"},
+    {"from": "mv", "to": "t", "label": "heavy query", "id": "run1"},
+    {"from": "t", "to": "mv", "label": "result stored", "dashed": true, "id": "store"},
+    {"from": "app", "to": "mv", "label": "`SELECT`", "id": "sel"},
+    {"from": "mv", "to": "app", "label": "stored result", "dashed": true, "id": "selr"},
+    {"from": "t", "to": "t", "label": "new payment", "id": "newp"},
+    {"from": "app", "to": "mv", "label": "`REFRESH`", "id": "refresh"},
+    {"from": "mv", "to": "t", "label": "run again", "id": "run2"},
+    {"from": "mv", "to": "mv", "label": "readers wait", "id": "wait"}
+  ],
+  "steps": [
+    {"edges": ["create", "run1", "store"], "token": {"edge": "store", "label": "result"}, "text": "`CREATE MATERIALIZED VIEW` runs the heavy query once and stores the result."},
+    {"edges": ["sel", "selr"], "token": {"edge": "selr", "label": "fast"}, "text": "`SELECT` only reads the stored result, so it is fast."},
+    {"nodes": ["t"], "edges": ["newp"], "text": "A new payment comes into the source table."},
+    {"nodes": ["mv"], "text": "The materialized view does not change; that new payment is not visible yet."},
+    {"edges": ["refresh", "run2"], "token": {"edge": "refresh", "label": "REFRESH"}, "text": "`REFRESH MATERIALIZED VIEW` runs the query again to update the result."},
+    {"nodes": ["mv"], "edges": ["wait"], "text": "During the refresh, readers must wait; `REFRESH ... CONCURRENTLY` does not block readers, as long as there is a unique index."}
+  ]
+}
+```
 
 ## Volatility
 
@@ -938,6 +1046,32 @@ Limitations:
 
 - A notification is only sent when the transaction **commits**. If the transaction is rolled back, the notification is not sent.
 - A notification is **lost** if no one is `LISTEN`ing at that moment. Nothing stores it.
+
+```anim
+{
+  "title": "LISTEN / NOTIFY: the database tells the application",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "application"},
+    {"id": "pg", "label": "PostgreSQL"},
+    {"id": "tx", "label": "transaction"}
+  ],
+  "edges": [
+    {"from": "app", "to": "pg", "label": "`LISTEN payment_status`", "id": "listen"},
+    {"from": "tx", "to": "pg", "label": "change payment status", "id": "upd"},
+    {"from": "pg", "to": "pg", "label": "trigger: `pg_notify`", "id": "notify"},
+    {"from": "tx", "to": "pg", "label": "`COMMIT`", "id": "commit"},
+    {"from": "pg", "to": "app", "label": "message", "dashed": true, "id": "deliver"}
+  ],
+  "steps": [
+    {"edges": ["listen"], "token": {"edge": "listen", "label": "LISTEN"}, "text": "The application runs `LISTEN payment_status` to start receiving messages from that channel."},
+    {"edges": ["upd"], "token": {"edge": "upd", "label": "UPDATE"}, "text": "A transaction changes a payment status."},
+    {"nodes": ["pg"], "edges": ["notify"], "text": "A trigger sends the id and new status to the `payment_status` channel with `pg_notify`."},
+    {"edges": ["commit"], "token": {"edge": "commit", "label": "COMMIT"}, "text": "The notification is only sent when the transaction commits; if it is rolled back, nothing is sent."},
+    {"edges": ["deliver"], "token": {"edge": "deliver", "label": "id, status"}, "text": "An application that is `LISTEN`ing receives it right away; if no one is listening at that moment, the message is lost."}
+  ]
+}
+```
 
 So for a queue that must not lose messages, still store the data in a table. Use `NOTIFY` just as a "nudge" that new data has arrived.
 

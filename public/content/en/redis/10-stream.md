@@ -208,6 +208,35 @@ Once taken over, process the message and `XAck` it as usual. `XAutoClaim` needs 
 4. When the app restarts, first read with the ID `"0"`. That returns this consumer's messages that are still pending, so no work is skipped.
 5. Now and then run `XAutoClaim` to pick up messages from consumers that died.
 
+```anim
+{
+  "title": "The consumer workflow in a consumer group",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "c", "label": "consumer"},
+    {"id": "redis", "label": "Redis", "sub": "stream"}
+  ],
+  "edges": [
+    {"id": "read", "from": "c", "to": "redis", "label": "`XReadGroup \">\"`"},
+    {"id": "msg", "from": "redis", "to": "c", "label": "new message", "dashed": true},
+    {"id": "work", "from": "c", "to": "c", "label": "process the message"},
+    {"id": "ack", "from": "c", "to": "redis", "label": "`XAck`"},
+    {"id": "restart", "from": "c", "to": "redis", "label": "`XReadGroup \"0\"`"},
+    {"id": "pend", "from": "redis", "to": "c", "label": "pending messages", "dashed": true},
+    {"id": "claim", "from": "c", "to": "redis", "label": "`XAutoClaim`"}
+  ],
+  "steps": [
+    {"nodes": ["c"], "edges": ["read"], "token": {"edge": "read", "label": "\">\""}, "text": "The consumer reads new messages with `XReadGroup` and ID `\">\"`."},
+    {"nodes": ["c"], "edges": ["msg"], "token": {"edge": "msg", "label": "message"}, "text": "After `XReadGroup`, the message is pending until the consumer calls `XAck`."},
+    {"nodes": ["c"], "edges": ["work"], "text": "The consumer processes the message."},
+    {"nodes": ["redis"], "edges": ["ack"], "token": {"edge": "ack", "label": "ID"}, "text": "The consumer calls `XAck` with that message's ID."},
+    {"nodes": ["c"], "edges": ["restart"], "token": {"edge": "restart", "label": "\"0\""}, "text": "When the app restarts, the consumer first reads with ID `\"0\"`."},
+    {"nodes": ["c"], "edges": ["pend"], "token": {"edge": "pend", "label": "pending"}, "text": "It gets this consumer's messages that are still pending, so no work is missed."},
+    {"nodes": ["redis"], "edges": ["claim"], "token": {"edge": "claim", "label": "XAutoClaim"}, "text": "Now and then, `XAutoClaim` picks up messages from consumers that died."}
+  ]
+}
+```
+
 ```go
 // step 4: my own pending messages
 own := client.XReadGroup(ctx, &redis.XReadGroupArgs{

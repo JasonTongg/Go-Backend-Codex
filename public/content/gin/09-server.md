@@ -136,6 +136,41 @@ Hasil percobaan: program dijalankan, lalu `GET /slow` dikirim (butuh 3 detik). S
 | Request baru setelah `SIGTERM` | tidak dilayani lagi |
 | Proses | berhenti sendiri setelah request terakhir selesai |
 
+```anim
+{
+  "title": "Graceful shutdown: SIGTERM datang saat GET /slow masih berjalan",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "srv", "label": "server", "sub": "`srv`"},
+    {"id": "main", "label": "main"},
+    {"id": "os", "label": "OS"}
+  ],
+  "edges": [
+    {"id": "notify", "from": "main", "to": "main", "label": "`signal.NotifyContext`"},
+    {"from": "main", "to": "srv", "label": "`go srv.ListenAndServe()`"},
+    {"from": "client", "to": "srv", "label": "GET /slow (3 detik)"},
+    {"id": "wait", "from": "main", "to": "main", "label": "`<-ctx.Done()`"},
+    {"from": "os", "to": "main", "label": "`SIGTERM`"},
+    {"id": "shutdown", "from": "main", "to": "srv", "label": "`srv.Shutdown(sctx)`"},
+    {"id": "new", "from": "client", "to": "srv", "label": "request baru", "dashed": true},
+    {"from": "srv", "to": "client", "label": "200 selesai"},
+    {"from": "srv", "to": "main", "label": "Shutdown selesai", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["main"], "edges": ["notify"], "text": "1. `main` membuat context yang batal saat proses menerima `SIGINT` atau `SIGTERM`, dengan `signal.NotifyContext`."},
+    {"nodes": ["srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "go"}, "text": "2. `srv.ListenAndServe()` dijalankan di goroutine."},
+    {"nodes": ["client", "srv"], "edges": ["client>srv"], "token": {"edge": "client>srv", "label": "request"}, "text": "Client mengirim `GET /slow`, yang butuh 3 detik."},
+    {"nodes": ["main"], "edges": ["wait"], "text": "3. `main` menunggu sampai context batal (`<-ctx.Done()`)."},
+    {"nodes": ["os", "main"], "edges": ["os>main"], "token": {"edge": "os>main", "label": "SIGTERM"}, "text": "Satu detik kemudian proses menerima `SIGTERM`; context batal dan log mencetak `shutdown dimulai`."},
+    {"nodes": ["srv"], "edges": ["shutdown"], "token": {"edge": "shutdown", "label": "Shutdown"}, "text": "4. `srv.Shutdown(sctx)` dipanggil dengan batas waktu dari `context.Background()`; listener ditutup, jadi tidak ada koneksi baru."},
+    {"nodes": ["client"], "edges": ["new"], "text": "Request baru setelah `SIGTERM` tidak dilayani lagi."},
+    {"nodes": ["srv", "client"], "edges": ["srv>client"], "token": {"edge": "srv>client", "label": "200"}, "text": "`Shutdown` menunggu request yang sedang jalan: `GET /slow` tetap selesai dengan status `200`, body `selesai`."},
+    {"nodes": ["main"], "edges": ["srv>main"], "token": {"edge": "srv>main", "label": "selesai"}, "text": "Sesudah request terakhir selesai, `Shutdown` kembali, log mencetak `server berhenti`, dan proses berhenti sendiri."}
+  ]
+}
+```
+
 ## Health dan readiness
 
 **Kegunaan:** Kubernetes, Docker, dan load balancer perlu bertanya ke aplikasi "kamu hidup?" dan "kamu siap menerima traffic?". Dua pertanyaan itu berbeda, jadi biasanya ada dua endpoint.

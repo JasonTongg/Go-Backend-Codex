@@ -117,11 +117,32 @@ A plain `SELECT` **locks nothing**. Adding `FOR UPDATE` **locks the rows it read
 
 Only 1 item is left in stock. Two people click "Buy" in the same second. Without a lock, this can happen (called a *lost update*):
 
-```text
-Request A: SELECT stock → 1
-Request B: SELECT stock → 1
-Request A: stock 1 >= 1, UPDATE stock = 0, create order
-Request B: stock 1 >= 1, UPDATE stock = 0, create order   ← item sold twice
+```anim
+{
+  "title": "Without a lock: two requests buy the last item",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Request A"},
+    {"id": "db", "label": "MySQL"},
+    {"id": "b", "label": "Request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "`SELECT stock`", "id": "a-read"},
+    {"from": "db", "to": "a", "label": "1", "dashed": true, "id": "a-got"},
+    {"from": "b", "to": "db", "label": "`SELECT stock`", "id": "b-read"},
+    {"from": "db", "to": "b", "label": "1", "dashed": true, "id": "b-got"},
+    {"from": "a", "to": "db", "label": "`UPDATE stock = 0`", "id": "a-upd"},
+    {"from": "b", "to": "db", "label": "`UPDATE stock = 0`", "id": "b-upd"},
+    {"from": "db", "to": "db", "label": "sold twice", "id": "twice"}
+  ],
+  "steps": [
+    {"edges": ["a-read", "a-got"], "token": {"edge": "a-got", "label": "stock 1"}, "text": "Only 1 item is left; Request A reads the stock and gets 1."},
+    {"edges": ["b-read", "b-got"], "token": {"edge": "b-got", "label": "stock 1"}, "text": "Request B reads the stock before A has reduced it, so B also gets 1."},
+    {"edges": ["a-upd"], "token": {"edge": "a-upd", "label": "UPDATE"}, "text": "Request A: stock 1 >= 1, so A runs `UPDATE stock = 0` and creates an order."},
+    {"edges": ["b-upd"], "token": {"edge": "b-upd", "label": "UPDATE"}, "text": "Request B also thinks there is enough stock (1 >= 1), so B also runs `UPDATE stock = 0` and creates an order."},
+    {"nodes": ["db"], "edges": ["twice"], "text": "The item is sold twice; this is called a lost update."}
+  ]
+}
 ```
 
 Both requests read stock 1 before either had a chance to reduce it, so both think there is enough stock.
@@ -145,11 +166,36 @@ COMMIT;  -- lock released, only now does the second request read the reduced sto
 
 Now the order is:
 
-```text
-Request A: SELECT ... FOR UPDATE → stock 1, row locked
-Request B: SELECT ... FOR UPDATE → waits (A holds the lock)
-Request A: UPDATE stock, create order, COMMIT → lock released
-Request B: continues, reads stock 0 → not enough stock, reject
+```anim
+{
+  "title": "With FOR UPDATE: the second request waits",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Request A"},
+    {"id": "db", "label": "MySQL"},
+    {"id": "b", "label": "Request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "`SELECT ... FOR UPDATE`", "id": "a-lock"},
+    {"from": "db", "to": "a", "label": "stock 1", "dashed": true, "id": "a-got"},
+    {"from": "db", "to": "db", "label": "row locked by A", "id": "locked"},
+    {"from": "b", "to": "db", "label": "`SELECT ... FOR UPDATE`", "id": "b-lock"},
+    {"from": "b", "to": "b", "label": "waits", "id": "b-wait"},
+    {"from": "a", "to": "db", "label": "`UPDATE`, order, `COMMIT`", "id": "a-commit"},
+    {"from": "db", "to": "db", "label": "lock released", "id": "free"},
+    {"from": "db", "to": "b", "label": "stock 0", "dashed": true, "id": "b-got"},
+    {"from": "b", "to": "b", "label": "not enough stock, reject", "id": "b-no"}
+  ],
+  "steps": [
+    {"edges": ["a-lock"], "token": {"edge": "a-lock", "label": "FOR UPDATE"}, "text": "Request A reads the stock with `SELECT ... FOR UPDATE` inside a transaction."},
+    {"nodes": ["db"], "edges": ["a-got", "locked"], "token": {"edge": "a-got", "label": "stock 1"}, "text": "The stock is 1, and the row is locked until A's transaction ends."},
+    {"edges": ["b-lock", "b-wait"], "token": {"edge": "b-lock", "label": "FOR UPDATE"}, "text": "Request B also runs `SELECT ... FOR UPDATE` on the same row, so B waits because A holds the lock."},
+    {"edges": ["a-commit"], "token": {"edge": "a-commit", "label": "COMMIT"}, "text": "Request A reduces the stock, creates the order, then runs `COMMIT`."},
+    {"nodes": ["db"], "edges": ["free"], "text": "After `COMMIT`, the lock is released."},
+    {"edges": ["b-got"], "token": {"edge": "b-got", "label": "stock 0"}, "text": "Only now does Request B continue, and it reads the reduced stock: 0."},
+    {"nodes": ["b"], "edges": ["b-no"], "text": "Not enough stock, so B rejects the order; like a queue at a checkout, one person is served at a time."}
+  ]
+}
 ```
 
 Like a queue at a checkout: only one person is served at a time for the same item.
@@ -209,10 +255,33 @@ Check the **affected rows** (the number of rows changed) in the application. If 
 
 A **deadlock** is a waiting loop that never ends:
 
-```text
-Transaction A: locks row 1, then waits for row 2
-Transaction B: locks row 2, then waits for row 1
-→ A waits for B, B waits for A, forever
+```anim
+{
+  "title": "Deadlock: A and B wait for each other",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Transaction A"},
+    {"id": "db", "label": "InnoDB"},
+    {"id": "b", "label": "Transaction B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "lock row 1", "id": "a1"},
+    {"from": "b", "to": "db", "label": "lock row 2", "id": "b2"},
+    {"from": "a", "to": "db", "label": "wants row 2", "id": "a2"},
+    {"from": "a", "to": "a", "label": "waits for B", "id": "a-wait"},
+    {"from": "b", "to": "db", "label": "wants row 1", "id": "b1"},
+    {"from": "b", "to": "b", "label": "waits for A", "id": "b-wait"},
+    {"from": "db", "to": "db", "label": "deadlock: one transaction cancelled", "id": "detect"}
+  ],
+  "steps": [
+    {"edges": ["a1"], "token": {"edge": "a1", "label": "lock"}, "text": "Transaction A locks row 1."},
+    {"edges": ["b2"], "token": {"edge": "b2", "label": "lock"}, "text": "Transaction B locks row 2."},
+    {"edges": ["a2", "a-wait"], "text": "A then waits for row 2, which B has locked."},
+    {"edges": ["b1", "b-wait"], "text": "B then waits for row 1, which A has locked."},
+    {"nodes": ["a", "b"], "text": "A waits for B and B waits for A, forever; like two cars facing each other on a narrow road."},
+    {"nodes": ["db"], "edges": ["detect"], "text": "InnoDB detects this and cancels one of the transactions with the error `Deadlock found when trying to get lock`."}
+  ]
+}
 ```
 
 Like two cars facing each other on a narrow road where neither will back up. InnoDB detects this and cancels one of the transactions with the error:
@@ -244,6 +313,81 @@ The three read problems that can happen:
 | `READ COMMITTED` | no | possible | possible |
 | `REPEATABLE READ` (**InnoDB default**) | no | no | mostly prevented |
 | `SERIALIZABLE` | no | no | no |
+
+```anim
+{
+  "title": "Dirty read: reading uncommitted data",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Transaction A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "Transaction B"}
+  ],
+  "edges": [
+    {"from": "b", "to": "db", "label": "change data, no commit yet", "id": "b-upd"},
+    {"from": "a", "to": "db", "label": "read that data", "id": "a-read"},
+    {"from": "db", "to": "a", "label": "not committed", "dashed": true, "id": "a-got"},
+    {"from": "b", "to": "db", "label": "`ROLLBACK`", "id": "b-rb"},
+    {"from": "a", "to": "a", "label": "data that never existed", "id": "a-note"}
+  ],
+  "steps": [
+    {"edges": ["b-upd"], "token": {"edge": "b-upd", "label": "UPDATE"}, "text": "Transaction B changes data but has not committed yet."},
+    {"edges": ["a-read", "a-got"], "token": {"edge": "a-got", "label": "uncommitted"}, "text": "Transaction A reads that uncommitted data: a dirty read."},
+    {"edges": ["b-rb"], "token": {"edge": "b-rb", "label": "ROLLBACK"}, "text": "Transaction B then rolls back, so its change is cancelled."},
+    {"nodes": ["a"], "edges": ["a-note"], "text": "A has read data that never really existed; only `READ UNCOMMITTED` allows this."}
+  ]
+}
+```
+
+```anim
+{
+  "title": "Non-repeatable read: same row, different result",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Transaction A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "Transaction B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "read the row", "id": "a-r1"},
+    {"from": "db", "to": "a", "label": "old value", "dashed": true, "id": "a-g1"},
+    {"from": "b", "to": "db", "label": "change it, `COMMIT`", "id": "b-upd"},
+    {"from": "a", "to": "db", "label": "read again", "id": "a-r2"},
+    {"from": "db", "to": "a", "label": "different value", "dashed": true, "id": "a-g2"}
+  ],
+  "steps": [
+    {"edges": ["a-r1", "a-g1"], "token": {"edge": "a-g1", "label": "old value"}, "text": "Transaction A reads a row."},
+    {"edges": ["b-upd"], "token": {"edge": "b-upd", "label": "COMMIT"}, "text": "In between, transaction B changes that row and commits."},
+    {"edges": ["a-r2", "a-g2"], "token": {"edge": "a-g2", "label": "different value"}, "text": "A reads the same row again in the same transaction and gets a different result."},
+    {"nodes": ["a"], "text": "This can happen under `READ COMMITTED`; `REPEATABLE READ` (the InnoDB default) prevents it."}
+  ]
+}
+```
+
+```anim
+{
+  "title": "Phantom read: same query, different row count",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Transaction A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "Transaction B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "run the query", "id": "a-q1"},
+    {"from": "db", "to": "a", "label": "some rows", "dashed": true, "id": "a-n1"},
+    {"from": "b", "to": "db", "label": "add a row, `COMMIT`", "id": "b-ins"},
+    {"from": "a", "to": "db", "label": "the same query", "id": "a-q2"},
+    {"from": "db", "to": "a", "label": "different row count", "dashed": true, "id": "a-n2"}
+  ],
+  "steps": [
+    {"edges": ["a-q1", "a-n1"], "token": {"edge": "a-n1", "label": "rows"}, "text": "Transaction A runs a query and gets some rows."},
+    {"edges": ["b-ins"], "token": {"edge": "b-ins", "label": "INSERT"}, "text": "Transaction B adds (or deletes) rows and commits."},
+    {"edges": ["a-q2", "a-n2"], "token": {"edge": "a-n2", "label": "rows"}, "text": "A runs the same query again and gets a different number of rows."},
+    {"nodes": ["a"], "text": "`REPEATABLE READ` prevents most of it; `SERIALIZABLE` prevents it completely."}
+  ]
+}
+```
 
 How to see and change the isolation level for the current connection:
 
@@ -279,6 +423,33 @@ COMMIT;    -- save and release the lock; session B continues immediately
 ```
 
 Notice: the `UPDATE` in session B does not finish (it hangs) until session A runs `COMMIT`.
+
+```anim
+{
+  "title": "Two sessions change the same row",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Session A"},
+    {"id": "db", "label": "MySQL"},
+    {"id": "b", "label": "Session B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "`UPDATE ... id = 1`", "id": "a-upd"},
+    {"from": "db", "to": "db", "label": "row id=1 locked", "id": "locked"},
+    {"from": "b", "to": "db", "label": "`UPDATE ... id = 1`", "id": "b-upd"},
+    {"from": "b", "to": "b", "label": "hangs", "id": "b-hang"},
+    {"from": "a", "to": "db", "label": "`COMMIT`", "id": "a-commit"},
+    {"from": "db", "to": "b", "label": "continues", "dashed": true, "id": "b-go"}
+  ],
+  "steps": [
+    {"edges": ["a-upd"], "token": {"edge": "a-upd", "label": "UPDATE"}, "text": "Session A starts a transaction and runs `UPDATE` on row id=1, but does not commit yet."},
+    {"nodes": ["db"], "edges": ["locked"], "text": "Row id=1 is now locked."},
+    {"edges": ["b-upd", "b-hang"], "token": {"edge": "b-upd", "label": "UPDATE"}, "text": "Session B runs `UPDATE` on the same row, so the command hangs (waits)."},
+    {"edges": ["a-commit"], "token": {"edge": "a-commit", "label": "COMMIT"}, "text": "Session A runs `COMMIT`: the change is saved and the lock is released."},
+    {"nodes": ["b"], "edges": ["b-go"], "token": {"edge": "b-go", "label": "go"}, "text": "Session B continues immediately, and its `UPDATE` finishes."}
+  ]
+}
+```
 
 ## Summary
 

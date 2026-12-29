@@ -41,6 +41,33 @@ INSERT INTO categories (name) VALUES ('Minuman');   -- ditolak, karena transaksi
 ROLLBACK;                                           -- satu-satunya jalan keluar: batalkan semua
 ```
 
+```anim
+{
+  "title": "Satu error membuat seluruh transaksi rusak",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "aplikasi"},
+    {"id": "pg", "label": "PostgreSQL"}
+  ],
+  "edges": [
+    {"from": "app", "to": "pg", "label": "`BEGIN`", "id": "begin"},
+    {"from": "app", "to": "pg", "label": "`INSERT 'Makanan'`", "id": "i1"},
+    {"from": "pg", "to": "app", "label": "duplicate key", "dashed": true, "id": "e1"},
+    {"from": "pg", "to": "pg", "label": "transaksi rusak", "id": "broken"},
+    {"from": "app", "to": "pg", "label": "`INSERT 'Minuman'`", "id": "i2"},
+    {"from": "pg", "to": "app", "label": "ditolak", "dashed": true, "id": "e2"},
+    {"from": "app", "to": "pg", "label": "`ROLLBACK`", "id": "rb"}
+  ],
+  "steps": [
+    {"edges": ["begin"], "token": {"edge": "begin", "label": "BEGIN"}, "text": "`BEGIN` memulai transaksi."},
+    {"edges": ["i1", "e1"], "token": {"edge": "e1", "label": "error"}, "text": "`INSERT 'Makanan'` gagal, misalnya karena duplicate key."},
+    {"nodes": ["pg"], "edges": ["broken"], "text": "Begitu ada satu error, transaksi dianggap rusak."},
+    {"edges": ["i2", "e2"], "token": {"edge": "e2", "label": "ERROR"}, "text": "`INSERT 'Minuman'` ditolak: `current transaction is aborted`."},
+    {"edges": ["rb"], "token": {"edge": "rb", "label": "ROLLBACK"}, "text": "Satu-satunya jalan keluar adalah `ROLLBACK`; error yang sebenarnya adalah error pertama."}
+  ]
+}
+```
+
 Setelah error, satu-satunya yang bisa dilakukan adalah `ROLLBACK`. Kalau ingin transaksi tetap lanjut walaupun satu perintah gagal, pasang savepoint sebelum perintah yang mungkin gagal. Kalau gagal, kembali ke savepoint itu, dan transaksi pulih:
 
 ```sql
@@ -66,12 +93,27 @@ Analogi: seperti dokumen yang direvisi dengan membuat salinan baru, bukan dengan
 
 Gambaran di bawah menunjukkan isi tabel sebelum dan sesudah satu `UPDATE`:
 
-```text
-UPDATE products SET stock = 8 WHERE id = 1;   -- ubah stok produk 1 menjadi 8
-
-sebelum:  [id=1, stock=10]  ← versi hidup
-sesudah:  [id=1, stock=10]  ← versi mati (masih bisa dilihat transaksi lama)
-          [id=1, stock=8]   ← versi hidup yang baru
+```anim
+{
+  "title": "MVCC: satu UPDATE membuat versi baru",
+  "layout": "flow",
+  "nodes": [
+    {"id": "v10", "label": "`stock=10`", "sub": "versi lama"},
+    {"id": "v8", "label": "`stock=8`", "sub": "versi baru"},
+    {"id": "vac", "label": "autovacuum"}
+  ],
+  "edges": [
+    {"from": "v10", "to": "v8", "label": "`UPDATE`"},
+    {"from": "vac", "to": "v10", "label": "bersihkan", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["v10"], "text": "Sebelum `UPDATE`: hanya ada satu versi hidup, `[id=1, stock=10]`."},
+    {"edges": ["v10>v8"], "token": {"edge": "v10>v8", "label": "UPDATE"}, "text": "`UPDATE products SET stock = 8 WHERE id = 1` tidak menimpa baris lama, tapi membuat versi baru."},
+    {"nodes": ["v8"], "text": "`[id=1, stock=8]` menjadi versi hidup yang baru; orang yang datang belakangan melihat versi ini."},
+    {"nodes": ["v10"], "text": "Versi lama ditandai mati, tapi masih bisa dilihat transaksi lama yang sedang membacanya."},
+    {"nodes": ["vac"], "edges": ["vac>v10"], "token": {"edge": "vac>v10", "label": "bersihkan"}, "text": "Versi mati menumpuk, lalu dibersihkan oleh autovacuum, proses yang berjalan otomatis di belakang."}
+  ]
+}
 ```
 
 Akibatnya:
@@ -105,11 +147,33 @@ SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 
 Contoh beda `READ COMMITTED` dan `REPEATABLE READ`. Transaksi A membaca stok dua kali. Di antaranya, transaksi B mengubah stok dan commit:
 
-```text
-A: BEGIN;
-A: SELECT stock ... → 10
-B: UPDATE stock = 8; COMMIT;
-A: SELECT stock ... → READ COMMITTED: 8   |   REPEATABLE READ: tetap 10
+```anim
+{
+  "title": "A membaca stok dua kali, B mengubahnya di antaranya",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Transaksi A"},
+    {"id": "db", "label": "PostgreSQL"},
+    {"id": "b", "label": "Transaksi B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "`BEGIN`", "id": "begin"},
+    {"from": "a", "to": "db", "label": "`SELECT stock`", "id": "r1"},
+    {"from": "db", "to": "a", "label": "10", "dashed": true, "id": "g1"},
+    {"from": "b", "to": "db", "label": "`UPDATE stock = 8; COMMIT`", "id": "bupd"},
+    {"from": "a", "to": "db", "label": "`SELECT stock`", "id": "r2"},
+    {"from": "db", "to": "a", "label": "`READ COMMITTED`: 8", "dashed": true, "id": "rc"},
+    {"from": "db", "to": "a", "label": "`REPEATABLE READ`: 10", "dashed": true, "id": "rr"}
+  ],
+  "steps": [
+    {"edges": ["begin"], "token": {"edge": "begin", "label": "BEGIN"}, "text": "A memulai transaksi dengan `BEGIN`."},
+    {"edges": ["r1", "g1"], "token": {"edge": "g1", "label": "10"}, "text": "A membaca stok: 10."},
+    {"edges": ["bupd"], "token": {"edge": "bupd", "label": "COMMIT"}, "text": "Di antaranya, B mengubah stok menjadi 8 dan commit."},
+    {"edges": ["r2"], "token": {"edge": "r2", "label": "SELECT"}, "text": "A membaca stok lagi di transaksi yang sama."},
+    {"edges": ["rc"], "token": {"edge": "rc", "label": "8"}, "text": "`READ COMMITTED` (default): setiap perintah melihat data yang sudah di-commit saat perintah itu mulai, jadi A mendapat 8."},
+    {"edges": ["rr"], "token": {"edge": "rr", "label": "10"}, "text": "`REPEATABLE READ`: seluruh transaksi melihat snapshot yang sama, jadi A tetap mendapat 10."}
+  ]
+}
 ```
 
 **Penting:** karena default-nya `READ COMMITTED`, dua `SELECT` yang sama di satu transaksi bisa memberi hasil berbeda. Jadi pola "baca stok → cek cukup → kurangi stok" **tidak aman** hanya dengan transaksi. Dua request bisa sama-sama membaca stok 10 lalu sama-sama mengurangi. Pola seperti ini tetap butuh `FOR UPDATE` atau update bersyarat (dibahas di bawah).
@@ -158,11 +222,36 @@ RETURNING *;   -- kembalikan data job yang didapat worker
 
 Worker A dan Worker B menjalankan query di atas **di saat yang sama**:
 
-| langkah | Worker A | Worker B |
-| --- | --- | --- |
-| 1 | cari job `pending` paling awal: id 1, lalu kunci | cari job `pending` paling awal: id 1 sedang dikunci A, jadi **dilewati**. Ambil id 2, lalu kunci |
-| 2 | ubah id 1 jadi `processing` | ubah id 2 jadi `processing` |
-| 3 | `RETURNING` mengembalikan job 1 | `RETURNING` mengembalikan job 2 |
+```anim
+{
+  "title": "Dua worker mengambil job di saat yang sama",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "wa", "label": "Worker A"},
+    {"id": "db", "label": "tabel `jobs`"},
+    {"id": "wb", "label": "Worker B"}
+  ],
+  "edges": [
+    {"from": "wa", "to": "db", "label": "cari `pending`", "id": "afind"},
+    {"from": "db", "to": "db", "label": "id 1 dikunci A", "id": "alock"},
+    {"from": "wb", "to": "db", "label": "cari `pending`", "id": "bfind"},
+    {"from": "db", "to": "db", "label": "id 1 dilewati, id 2 dikunci B", "id": "block"},
+    {"from": "wa", "to": "db", "label": "id 1 → `processing`", "id": "aupd"},
+    {"from": "wb", "to": "db", "label": "id 2 → `processing`", "id": "bupd"},
+    {"from": "db", "to": "wa", "label": "`RETURNING`: job 1", "dashed": true, "id": "aret"},
+    {"from": "db", "to": "wb", "label": "`RETURNING`: job 2", "dashed": true, "id": "bret"}
+  ],
+  "steps": [
+    {"edges": ["afind"], "token": {"edge": "afind", "label": "SKIP LOCKED"}, "text": "Worker A mencari job `pending` paling awal: id 1."},
+    {"nodes": ["db"], "edges": ["alock"], "text": "Worker A mengunci job 1 (`FOR UPDATE`)."},
+    {"edges": ["bfind"], "token": {"edge": "bfind", "label": "SKIP LOCKED"}, "text": "Di saat yang sama, Worker B juga mencari job `pending` paling awal."},
+    {"nodes": ["db"], "edges": ["block"], "text": "Id 1 sedang dikunci A, jadi dilewati (`SKIP LOCKED`); B mengambil id 2 lalu menguncinya."},
+    {"edges": ["aupd", "bupd"], "text": "Masing-masing mengubah job-nya menjadi `processing`."},
+    {"edges": ["aret"], "token": {"edge": "aret", "label": "job 1"}, "text": "`RETURNING` mengembalikan job 1 ke Worker A."},
+    {"edges": ["bret"], "token": {"edge": "bret", "label": "job 2"}, "text": "`RETURNING` mengembalikan job 2 ke Worker B; job 3 tetap `pending`."}
+  ]
+}
+```
 
 **Hasil** yang diterima Worker A:
 
@@ -173,6 +262,33 @@ Worker A dan Worker B menjalankan query di atas **di saat yang sama**:
 Worker B menerima job 2. Job 3 tetap `pending` dan menunggu worker berikutnya. Kalau tidak ada job lagi, query mengembalikan 0 baris, artinya worker boleh istirahat sebentar lalu mencoba lagi.
 
 **Kalau `SKIP LOCKED` tidak ditulis:** Worker B melihat id 1 sedang dikunci, lalu **menunggu** sampai Worker A selesai. Worker jadi antre satu per satu, padahal job 2 dan 3 menganggur. Setelah Worker A commit, PostgreSQL memeriksa ulang id 1. Karena id 1 sudah bukan `pending`, baris itu dilewati dan Worker B tetap mendapat job 2. Jadi hasilnya benar, tapi Worker B membuang waktu menunggu. Dalam percobaan dengan Worker A yang commit setelah 2 detik, Worker B tertahan sekitar 1,5 detik sebelum mendapat job 2.
+
+```anim
+{
+  "title": "Tanpa SKIP LOCKED: Worker B menunggu",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "wa", "label": "Worker A"},
+    {"id": "db", "label": "tabel `jobs`"},
+    {"id": "wb", "label": "Worker B"}
+  ],
+  "edges": [
+    {"from": "wa", "to": "db", "label": "kunci id 1", "id": "alock"},
+    {"from": "wb", "to": "db", "label": "minta id 1", "id": "bwant"},
+    {"from": "wb", "to": "wb", "label": "menunggu", "id": "bwait"},
+    {"from": "wa", "to": "db", "label": "`COMMIT`", "id": "acommit"},
+    {"from": "db", "to": "db", "label": "id 1 bukan `pending` lagi", "id": "recheck"},
+    {"from": "db", "to": "wb", "label": "job 2", "dashed": true, "id": "bgot"}
+  ],
+  "steps": [
+    {"edges": ["alock"], "token": {"edge": "alock", "label": "FOR UPDATE"}, "text": "Worker A mengunci job 1."},
+    {"edges": ["bwant", "bwait"], "text": "Tanpa `SKIP LOCKED`, Worker B melihat id 1 sedang dikunci lalu menunggu, padahal job 2 dan 3 menganggur."},
+    {"edges": ["acommit"], "token": {"edge": "acommit", "label": "COMMIT"}, "text": "Dalam percobaan, Worker A commit setelah 2 detik."},
+    {"nodes": ["db"], "edges": ["recheck"], "text": "PostgreSQL memeriksa ulang id 1; karena sudah bukan `pending`, baris itu dilewati."},
+    {"edges": ["bgot"], "token": {"edge": "bgot", "label": "job 2"}, "text": "Worker B tetap mendapat job 2, tapi sudah tertahan sekitar 1,5 detik."}
+  ]
+}
+```
 
 **Kalau `RETURNING` tidak ditulis:** `UPDATE` hanya melaporkan "1 baris berubah". Worker tidak tahu **job mana** yang dia dapat, karena id-nya dipilih di dalam subquery. Dia harus menebak dengan `SELECT` lagi, dan di antara dua query itu worker lain bisa ikut mengubah data.
 
@@ -215,11 +331,27 @@ SET idle_in_transaction_session_timeout = '60s';   -- putus transaksi yang diam 
 
 Masalahnya bertingkat seperti antrian:
 
-```text
-1. Transaksi lama sedang memakai tabel products (belum selesai)
-2. ALTER TABLE products ... menunggu transaksi 1 selesai
-3. Semua SELECT/UPDATE baru ke products ikut antre di belakang ALTER
-   → aplikasi terlihat "hang"
+```anim
+{
+  "title": "ALTER TABLE menunggu, semua query lain ikut antre",
+  "layout": "flow",
+  "nodes": [
+    {"id": "old", "label": "transaksi lama", "sub": "belum selesai"},
+    {"id": "alter", "label": "`ALTER TABLE`", "sub": "`ACCESS EXCLUSIVE`"},
+    {"id": "q", "label": "query baru", "sub": "`SELECT` / `UPDATE`"}
+  ],
+  "edges": [
+    {"from": "alter", "to": "old", "label": "menunggu"},
+    {"from": "q", "to": "alter", "label": "antre"}
+  ],
+  "steps": [
+    {"nodes": ["old"], "text": "Transaksi lama sedang memakai tabel `products` dan belum selesai."},
+    {"nodes": ["alter"], "edges": ["alter>old"], "text": "`ALTER TABLE products ...` butuh kunci `ACCESS EXCLUSIVE`, jadi menunggu transaksi itu selesai."},
+    {"nodes": ["q"], "edges": ["q>alter"], "text": "Semua `SELECT`/`UPDATE` baru ke `products` ikut antre di belakang `ALTER`."},
+    {"nodes": ["old", "alter", "q"], "text": "Akibatnya aplikasi terlihat \"hang\"."},
+    {"nodes": ["alter"], "text": "Dengan `SET lock_timeout = '3s'`, `ALTER` menyerah kalau kuncinya tidak didapat dalam 3 detik, dan antrian di belakangnya bebas lagi."}
+  ]
+}
 ```
 
 Karena itu, migration di production biasanya diawali `SET lock_timeout = '3s'`. Kalau dalam 3 detik kuncinya tidak didapat, `ALTER` menyerah (antrian di belakangnya bebas lagi), lalu dicoba ulang nanti.

@@ -179,8 +179,25 @@ The first argument only picks the backup language. For English to also be regist
 
 **Trap: the fallback language needs its sentences registered too.** The fallback only picks a translator. If the fallback is `id` but only `en_translations` is registered, a request for `"ja"` falls to `id`, which has no sentences, and the message turns technical again:
 
-```text
-GetTranslator("ja") → fallback id → "Key: 'X.A' Error:Field validation for 'A' failed on the 'required' tag"
+```anim
+{
+  "title": "Falling back to a language with no registered sentences",
+  "layout": "flow",
+  "nodes": [
+    {"id": "get", "label": "`GetTranslator(\"ja\")`"},
+    {"id": "fb", "label": "fallback `id`", "sub": "no sentences"},
+    {"id": "msg", "label": "technical message"}
+  ],
+  "edges": [
+    {"from": "get", "to": "fb"},
+    {"from": "fb", "to": "msg"}
+  ],
+  "steps": [
+    {"nodes": ["get"], "text": "The requested language, `\"ja\"`, is not registered."},
+    {"nodes": ["fb"], "edges": ["get>fb"], "token": {"edge": "get>fb", "label": "ja"}, "text": "The fallback picks the `id` translator, but only `en_translations` was registered."},
+    {"nodes": ["msg"], "edges": ["fb>msg"], "text": "`id` has no sentences, so the message turns technical again: `Key: 'X.A' Error:Field validation for 'A' failed on the 'required' tag`."}
+  ]
+}
 ```
 
 ## Translating errors in a handler
@@ -358,12 +375,33 @@ func translatorFor(header string) ut.Translator {
 
 How it works with the header `fr-FR,id;q=0.8`:
 
-```text
-"fr-FR,id;q=0.8"
-  → split on commas:          "fr-FR", "id;q=0.8"
-  → drop ";q=...":            "fr-FR", "id"
-  → add the part before "-":  "fr-FR", "fr", "id", "id"
-  → FindTranslator(...)       → "id" (the first registered one)
+```anim
+{
+  "title": "translatorFor working through the header fr-FR,id;q=0.8",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "h", "label": "header", "sub": "`fr-FR,id;q=0.8`"},
+    {"id": "split", "label": "split on commas", "sub": "`\"fr-FR\", \"id;q=0.8\"`"},
+    {"id": "q", "label": "drop \";q=...\"", "sub": "`\"fr-FR\", \"id\"`"},
+    {"id": "base", "label": "add the part before \"-\"", "sub": "`\"fr-FR\", \"fr\", \"id\", \"id\"`"},
+    {"id": "find", "label": "`FindTranslator(...)`", "sub": "`\"id\"`"}
+  ],
+  "edges": [
+    {"from": "h", "to": "split"},
+    {"from": "split", "to": "q"},
+    {"from": "q", "to": "base"},
+    {"from": "base", "to": "find"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "The `Accept-Language` header holds `fr-FR,id;q=0.8`, ordered from the most wanted."},
+    {"nodes": ["split"], "edges": ["h>split"], "text": "The header is split on commas: `\"fr-FR\"` and `\"id;q=0.8\"`."},
+    {"nodes": ["q"], "edges": ["split>q"], "text": "The `;q=...` part is dropped: `\"fr-FR\"` and `\"id\"`; the `q` value is not used for ordering."},
+    {"nodes": ["base"], "edges": ["q>base"], "text": "Each language is also tried without its country code, so the list is `\"fr-FR\"`, `\"fr\"`, `\"id\"`, `\"id\"`."},
+    {"nodes": ["find"], "edges": ["base>find"], "token": {"edge": "base>find", "label": "4 languages"}, "text": "`FindTranslator` tries them in order and returns `\"id\"`, the first registered one."},
+    {"nodes": ["find"], "text": "Since `fr` is not supported, the helper moves on to the next language, so the message is in Indonesian."}
+  ]
+}
 ```
 
 The `q` values are not used for sorting. Browsers already send languages from most to least wanted, so the order in the header is enough.
@@ -416,6 +454,35 @@ Errors that are not validation errors (broken JSON, body too large, wrong type) 
 `createOrder` and `updateProfile` have the same shape as `register`, only with the `CreateOrderRequest` and `ProfileRequest` structs.
 
 `c.MustGet` panics if the `"trans"` key is missing. That only happens when the `Lang()` middleware was not attached, so a panic here actually helps you find that mistake during development.
+
+```anim
+{
+  "title": "Lang() picks the translator once per request, BindErrorLang uses it",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`Accept-Language`"},
+    {"id": "lang", "label": "`Lang()`", "sub": "`c.Set(\"trans\", ...)`"},
+    {"id": "h", "label": "`register`", "sub": "`ShouldBindJSON`"},
+    {"id": "be", "label": "`BindErrorLang`", "sub": "`c.MustGet(\"trans\")`"},
+    {"id": "c", "label": "client"}
+  ],
+  "edges": [
+    {"from": "req", "to": "lang"},
+    {"from": "lang", "to": "h"},
+    {"from": "h", "to": "be"},
+    {"from": "be", "to": "c"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>lang"], "token": {"edge": "req>lang", "label": "request"}, "text": "A request comes in with an `Accept-Language` header, for example `fr-FR,id;q=0.8`."},
+    {"nodes": ["lang"], "text": "The `Lang()` middleware calls `translatorFor`, then stores the translator in the Gin context under the key `\"trans\"`."},
+    {"nodes": ["h"], "edges": ["lang>h"], "token": {"edge": "lang>h", "label": "trans"}, "text": "`c.Next()` passes the request on to the `register` handler, which calls `ShouldBindJSON`."},
+    {"nodes": ["be"], "edges": ["h>be"], "token": {"edge": "h>be", "label": "err"}, "text": "If it fails, the handler calls `BindErrorLang`, which gets the translator with `c.MustGet(\"trans\")`."},
+    {"nodes": ["be"], "text": "Validation errors are translated with `TranslateErrors`; other errors (broken JSON, a body that is too big, a wrong type) go on to `BindError`."},
+    {"nodes": ["c"], "edges": ["be>c"], "token": {"edge": "be>c", "label": "422"}, "text": "The client gets `422` with messages in the chosen language, for example `email harus berupa alamat email yang valid`."},
+    {"nodes": ["lang"], "text": "If `Lang()` was not attached, `c.MustGet` panics, so that mistake shows up during development."}
+  ]
+}
+```
 
 **Data:** the body `{"name":"Jo","email":"jo@","age":15,"password":"abc"}` sent with different headers.
 

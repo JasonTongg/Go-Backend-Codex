@@ -433,6 +433,27 @@ Example result for one user:
 | 5 Jan | 50 | 150 |
 | 9 Jan | 30 | 180 |
 
+```anim
+{
+  "title": "One user's running total, row by row",
+  "layout": "flow",
+  "nodes": [
+    {"id": "d1", "label": "1 Jan", "sub": "spent 100"},
+    {"id": "d2", "label": "5 Jan", "sub": "spent 50"},
+    {"id": "d3", "label": "9 Jan", "sub": "spent 30"}
+  ],
+  "edges": [
+    {"from": "d1", "to": "d2"},
+    {"from": "d2", "to": "d3"}
+  ],
+  "steps": [
+    {"nodes": ["d1"], "text": "First row: running total = 100."},
+    {"nodes": ["d2"], "edges": ["d1>d2"], "token": {"edge": "d1>d2", "label": "100"}, "text": "The second row adds up from the first row to this one: 100 + 50 = 150."},
+    {"nodes": ["d3"], "edges": ["d2>d3"], "token": {"edge": "d2>d3", "label": "150"}, "text": "Third row: 150 + 30 = 180, like the balance in a savings book."}
+  ]
+}
+```
+
 > **The running total trap.** With `ORDER BY`, the default frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. That means rows with the **same** `ORDER BY` value (for example two orders in the same second) are treated as one group, so the running total jumps for all of them at once instead of growing one by one. To make it grow row by row, add a unique column to the ordering (`ORDER BY ordered_at, id`) or write the frame explicitly: `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.
 
 ### Percentage of the total

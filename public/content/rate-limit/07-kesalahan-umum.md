@@ -43,6 +43,33 @@ Kode ini terlihat benar, tapi gagal saat banyak request datang bersamaan. Hasil 
 
 Penyebabnya: banyak goroutine membaca angka yang sama sebelum ada yang sempat menambah. Misalnya sepuluh goroutine membaca `n = 5` bersamaan, semuanya merasa masih di bawah batas, dan semuanya lolos. Masalah seperti ini disebut **race condition**: hasilnya tergantung siapa yang lebih dulu, jadi tidak bisa ditebak.
 
+```anim
+{
+  "title": "Cek dulu, baru tambah: banyak goroutine membaca angka yang sama",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "g1", "label": "goroutine 1"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "gn", "label": "goroutine lain"}
+  ],
+  "edges": [
+    {"from": "g1", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "g1", "label": "5", "dashed": true},
+    {"from": "gn", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "gn", "label": "5", "dashed": true},
+    {"id": "i1", "from": "g1", "to": "redis", "label": "`INCR`"},
+    {"id": "in", "from": "gn", "to": "redis", "label": "`INCR`"}
+  ],
+  "steps": [
+    {"nodes": ["g1"], "edges": ["g1>redis", "redis>g1"], "token": {"edge": "redis>g1", "label": "5"}, "text": "Goroutine 1 membaca counter: `n = 5`."},
+    {"nodes": ["gn"], "edges": ["gn>redis", "redis>gn"], "token": {"edge": "redis>gn", "label": "5"}, "text": "Sebelum ada yang sempat menambah, goroutine lain juga membaca `n = 5`."},
+    {"nodes": ["g1", "gn"], "text": "Semuanya merasa masih di bawah batas, jadi semuanya lolos."},
+    {"nodes": ["redis"], "edges": ["i1", "in"], "token": {"edge": "in", "label": "INCR"}, "text": "Baru setelah itu mereka menambah counter, jadi lebih banyak request lolos dari batas."},
+    {"nodes": ["redis"], "text": "Perbaikannya: tambah dulu, lalu bandingkan hasilnya; dengan `FixedWindow` yang lolos tepat 10."}
+  ]
+}
+```
+
 Dengan `FixedWindow` (tambah dulu, baru bandingkan), yang lolos **tepat 10**.
 
 Aturannya: tambah dulu, lalu bandingkan hasilnya. Atau taruh cek dan tulis di dalam satu Lua script.

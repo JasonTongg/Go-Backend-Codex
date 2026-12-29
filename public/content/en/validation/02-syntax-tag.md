@@ -47,6 +47,27 @@ Email string `validate:"required,email"`
 
 If `Email` is empty, the error is `required`, not `email`. The `email` tag never gets checked.
 
+```anim
+{
+  "title": "Tags are checked left to right and stop at the first one that fails",
+  "layout": "flow",
+  "nodes": [
+    {"id": "v", "label": "`Email`", "sub": "value `\"\"`"},
+    {"id": "req", "label": "`required`"},
+    {"id": "em", "label": "`email`"}
+  ],
+  "edges": [
+    {"from": "v", "to": "req"},
+    {"from": "req", "to": "em", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["v"], "edges": ["v>req"], "token": {"edge": "v>req", "label": "\"\""}, "text": "The empty `Email` goes to the leftmost tag, `required`."},
+    {"nodes": ["req"], "text": "`required` fails, so checking `Email` stops and the error is `required`."},
+    {"nodes": ["em"], "edges": ["req>em"], "text": "The `email` tag never gets checked; one field gives at most one error."}
+  ]
+}
+```
+
 That is why the tags that decide "required or may be empty" (`required`, `omitempty`) always go **first**.
 
 ## Required or optional

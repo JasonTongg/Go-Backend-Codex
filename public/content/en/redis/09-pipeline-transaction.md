@@ -22,6 +22,27 @@ client.TxPipelined(ctx, func(pipeliner redis.Pipeliner) error {
 
 Commands inside the function are queued first, then sent all at once when the function returns. Inside the function, use the `pipeliner` variable, not `client`.
 
+```anim
+{
+  "title": "Pipeline: commands are queued, then sent in 1 round trip",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "fn", "label": "function", "sub": "`pipeliner`"},
+    {"id": "redis", "label": "Redis"}
+  ],
+  "edges": [
+    {"id": "queue", "from": "fn", "to": "fn", "label": "`SetEx` name, `SetEx` address: queued first"},
+    {"from": "fn", "to": "redis", "label": "all commands at once"},
+    {"from": "redis", "to": "fn", "label": "all results", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["fn"], "edges": ["queue"], "text": "Inside the function, `pipeliner.SetEx(...)` isn't sent yet; the commands are queued first."},
+    {"nodes": ["redis"], "edges": ["fn>redis"], "token": {"edge": "fn>redis", "label": "2 commands"}, "text": "When the function returns, all commands are sent at once in **1 round trip**."},
+    {"nodes": ["fn"], "edges": ["redis>fn"], "token": {"edge": "redis>fn", "label": "results"}, "text": "All results are only available after `Pipelined` returns, so a later command can't use an earlier command's result."}
+  ]
+}
+```
+
 |  | `Pipelined` | `TxPipelined` |
 | --- | --- | --- |
 | Purpose | speed | data consistency |
@@ -161,14 +182,35 @@ transfer("poin:a", "poin:b", 500) // error "saldo tidak cukup" (insufficient bal
 
 ### Step by step
 
-| Step | Client A (transfer) | Client B |
-| --- | --- | --- |
-| 1 | `WATCH poin:a` |  |
-| 2 | `GET poin:a` → 100 |  |
-| 3 |  | `SET poin:a 50` |
-| 4 | `MULTI`, `DECRBY`, `INCRBY`, `EXEC` |  |
-| 5 | `EXEC` rejected → `redis.TxFailedErr`, nothing is written |  |
-| 6 | retry from step 1, now `GET` → 50 |  |
+```anim
+{
+  "title": "WATCH: the transaction is cancelled if another client writes the key before EXEC",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "client A", "sub": "transfer"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "b", "label": "client B"}
+  ],
+  "edges": [
+    {"id": "watch", "from": "a", "to": "redis", "label": "`WATCH poin:a`"},
+    {"id": "get", "from": "a", "to": "redis", "label": "`GET poin:a`"},
+    {"id": "v100", "from": "redis", "to": "a", "label": "100", "dashed": true},
+    {"from": "b", "to": "redis", "label": "`SET poin:a 50`"},
+    {"id": "exec", "from": "a", "to": "redis", "label": "`MULTI` … `EXEC`"},
+    {"id": "fail", "from": "redis", "to": "a", "label": "`TxFailedErr`", "dashed": true},
+    {"id": "retry", "from": "a", "to": "redis", "label": "retry: `WATCH`, `GET`"},
+    {"id": "v50", "from": "redis", "to": "a", "label": "50", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["a"], "edges": ["watch"], "token": {"edge": "watch", "label": "WATCH"}, "text": "Step 1: client A watches `poin:a` with `WATCH`; the key is not locked."},
+    {"nodes": ["a"], "edges": ["get", "v100"], "token": {"edge": "v100", "label": "100"}, "text": "Step 2: A reads the balance, `GET poin:a` → 100."},
+    {"nodes": ["b"], "edges": ["b>redis"], "token": {"edge": "b>redis", "label": "SET"}, "text": "Step 3: client B is still free to write, `SET poin:a 50`."},
+    {"nodes": ["a"], "edges": ["exec"], "token": {"edge": "exec", "label": "EXEC"}, "text": "Step 4: A sends `MULTI`, `DECRBY`, `INCRBY`, `EXEC`."},
+    {"nodes": ["a"], "edges": ["fail"], "token": {"edge": "fail", "label": "TxFailedErr"}, "text": "Step 5: `EXEC` is rejected with `redis.TxFailedErr` because `poin:a` was written since it was watched; nothing is written."},
+    {"nodes": ["a"], "edges": ["retry", "v50"], "token": {"edge": "v50", "label": "50"}, "text": "Step 6: A retries from step 1, now `GET` → 50."}
+  ]
+}
+```
 
 | Go code | Redis command |
 | --- | --- |

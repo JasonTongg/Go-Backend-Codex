@@ -38,6 +38,35 @@ Urutan untuk setiap request:
 5. Kalau ditolak (`res.Allowed == 0`): pasang `Retry-After` (detik, dibulatkan ke atas), lalu `return fiber.ErrTooManyRequests`, yaitu error bawaan Fiber dengan status `429`.
 6. Kalau lolos: `c.Next()` meneruskan ke handler.
 
+```anim
+{
+  "title": "Rate limit di middleware: setiap request dicek sebelum handler",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "mw", "label": "limiter", "sub": "middleware"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mw", "label": "request"},
+    {"id": "key", "from": "mw", "to": "mw", "label": "key `login:ip:10.0.0.7`"},
+    {"from": "mw", "to": "redis", "label": "`limiter.Allow`"},
+    {"from": "redis", "to": "mw", "label": "`res`", "dashed": true},
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"id": "deny", "from": "mw", "to": "client", "label": "429 + `Retry-After`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "request"}, "text": "Request masuk ke middleware sebelum sampai ke handler."},
+    {"nodes": ["mw"], "edges": ["key"], "text": "Middleware membuat key dari nama limit + IP, misalnya `login:ip:10.0.0.7`."},
+    {"nodes": ["redis"], "edges": ["mw>redis"], "token": {"edge": "mw>redis", "label": "Allow"}, "text": "`limiter.Allow` mencatat 1 request di Redis dan menjawab boleh lewat atau tidak."},
+    {"nodes": ["mw"], "edges": ["redis>mw"], "token": {"edge": "redis>mw", "label": "res"}, "text": "Kalau Redis error, request diloloskan (fail open); kalau tidak, header `X-RateLimit-Remaining` diisi dari `res.Remaining`."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Lolos: `c.Next()` meneruskan request ke handler."},
+    {"nodes": ["client"], "edges": ["deny"], "token": {"edge": "deny", "label": "429"}, "text": "Ditolak (`res.Allowed == 0`): jawabannya `429` dengan `Retry-After`, misalnya 20 detik untuk `PerMinute(3)`."}
+  ]
+}
+```
+
 Pemasangan, dengan batas berbeda per endpoint:
 
 ```go

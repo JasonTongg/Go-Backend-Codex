@@ -223,6 +223,36 @@ FETCH FIRST 3 ROWS WITH TIES;
 
 Setelah diurutkan, `amount`-nya 50000, 50000, 30000, 30000, 30000, 20000. Tiga baris pertama adalah 50000, 50000, 30000, jadi baris ke-3 bernilai 30000. Dua baris berikutnya juga 30000, jadi ikut diambil. Baris 20000 berbeda, jadi berhenti di situ. Hasilnya 5 baris, bukan 3:
 
+```anim
+{
+  "title": "FETCH FIRST 3 ROWS WITH TIES, langkah demi langkah",
+  "layout": "flow",
+  "nodes": [
+    {"id": "r1", "label": "50000", "sub": "baris 1"},
+    {"id": "r2", "label": "50000", "sub": "baris 2"},
+    {"id": "r3", "label": "30000", "sub": "baris 3"},
+    {"id": "r4", "label": "30000", "sub": "baris 4"},
+    {"id": "r5", "label": "30000", "sub": "baris 5"},
+    {"id": "r6", "label": "20000", "sub": "baris 6"}
+  ],
+  "edges": [
+    {"from": "r1", "to": "r2"},
+    {"from": "r2", "to": "r3"},
+    {"from": "r3", "to": "r4"},
+    {"from": "r4", "to": "r5"},
+    {"from": "r5", "to": "r6"}
+  ],
+  "steps": [
+    {"nodes": ["r1", "r2", "r3", "r4", "r5", "r6"], "text": "Urutkan baris sesuai `ORDER BY amount DESC`."},
+    {"nodes": ["r1", "r2", "r3"], "edges": ["r1>r2", "r2>r3"], "text": "Ambil 3 baris pertama, sama seperti `LIMIT 3`."},
+    {"nodes": ["r3"], "text": "Lihat nilai `ORDER BY` di baris ke-3: 30000."},
+    {"nodes": ["r4"], "edges": ["r3>r4"], "token": {"edge": "r3>r4", "label": "30000"}, "text": "Baris berikutnya juga 30000, jadi ikut diambil."},
+    {"nodes": ["r5"], "edges": ["r4>r5"], "token": {"edge": "r4>r5", "label": "30000"}, "text": "Baris ke-5 juga 30000, ikut diambil."},
+    {"nodes": ["r6"], "edges": ["r5>r6"], "text": "Baris 20000 berbeda, jadi berhenti di situ; hasilnya 5 baris, bukan 3."}
+  ]
+}
+```
+
 | id | amount |
 | --- | --- |
 | 1 | 50000 |

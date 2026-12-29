@@ -152,6 +152,35 @@ func InitializeApp(dbCfg DatabaseConfig, redisCfg RedisConfig) (*App, func(), er
 }
 ```
 
+```anim
+{
+  "title": "Urutan di wire_gen.go: dibuat maju, ditutup mundur",
+  "layout": "flow",
+  "frame": "InitializeApp di wire_gen.go",
+  "nodes": [
+    {"id": "db", "label": "`NewDB`", "sub": "`cleanup`"},
+    {"id": "repo", "label": "`NewUserRepository`"},
+    {"id": "rd", "label": "`NewRedis`", "sub": "`cleanup2`"},
+    {"id": "app", "label": "`NewApp`"}
+  ],
+  "edges": [
+    {"from": "db", "to": "repo"},
+    {"from": "repo", "to": "rd"},
+    {"from": "rd", "to": "app"}
+  ],
+  "steps": [
+    {"nodes": ["db"], "text": "`NewDB` dipanggil pertama dan mengembalikan `cleanup`, yang menutup DB."},
+    {"nodes": ["repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "db"}, "text": "`NewUserRepository(db)` memakai DB itu."},
+    {"nodes": ["rd"], "edges": ["repo>rd"], "text": "`NewRedis` mengembalikan `cleanup2`, yang menutup Redis."},
+    {"nodes": ["app"], "edges": ["rd>app"], "text": "`NewApp(userRepository, client)` dipanggil terakhir."},
+    {"nodes": ["app", "rd", "db"], "text": "Kalau `NewApp` gagal, Redis (`cleanup2`) dan DB (`cleanup`) ditutup dulu, baru error dikembalikan."},
+    {"nodes": ["app"], "text": "Kalau berhasil, injector mengembalikan satu `func()` gabungan semua cleanup, dan `main` memanggilnya dengan `defer`."},
+    {"nodes": ["rd"], "edges": ["rd>app"], "token": {"edge": "rd>app", "label": "cleanup2()", "back": true}, "text": "Saat `main` selesai, urutannya terbalik dari pembuatan: `cleanup2()` menutup Redis duluan."},
+    {"nodes": ["db"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "cleanup()", "back": true}, "text": "Baru `cleanup()` menutup DB, yang dibuat paling awal."}
+  ]
+}
+```
+
 ## Bentuk injector yang diizinkan
 
 **Kegunaan:** memilih return injector yang pas, misalnya injector kecil untuk test (`T`) atau injector utama aplikasi yang membuka database (`(T, func(), error)`).
@@ -227,10 +256,34 @@ Hasil uji: sebuah request yang butuh 2 detik sedang berjalan saat Ctrl+C ditekan
 
 Alurnya:
 
-```text
-server jalan → user menekan Ctrl+C (atau Kubernetes mengirim SIGTERM)
-→ app.ShutdownWithContext: tunggu request yang sedang jalan selesai (maksimal 10 detik)
-→ main selesai → defer cleanup() menutup DB
+```anim
+{
+  "title": "Graceful shutdown: request selesai dulu, baru DB ditutup",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "run", "label": "server jalan", "sub": "`app.Listen`"},
+    {"id": "sig", "label": "Ctrl+C / SIGTERM"},
+    {"id": "sd", "label": "`app.ShutdownWithContext`", "sub": "maksimal 10 detik"},
+    {"id": "mn", "label": "`main` selesai"},
+    {"id": "cl", "label": "`defer cleanup()`", "sub": "menutup DB"}
+  ],
+  "edges": [
+    {"from": "run", "to": "sig"},
+    {"from": "sig", "to": "sd"},
+    {"from": "sd", "to": "mn"},
+    {"from": "mn", "to": "cl"}
+  ],
+  "steps": [
+    {"nodes": ["run"], "text": "`app.Listen` jalan di goroutine selama server hidup, jadi `main` bisa menunggu sinyal."},
+    {"nodes": ["sig"], "edges": ["run>sig"], "text": "User menekan Ctrl+C, atau Kubernetes mengirim SIGTERM."},
+    {"nodes": ["sd"], "edges": ["sig>sd"], "text": "`app.ShutdownWithContext` menutup listener, jadi request baru ditolak."},
+    {"nodes": ["sd"], "text": "Lalu ia menunggu request yang sedang diproses selesai, paling lama sampai `shutdownCtx` habis (10 detik)."},
+    {"nodes": ["sd"], "text": "Hasil uji: request 2 detik yang sedang jalan saat Ctrl+C tetap selesai dengan status `200`."},
+    {"nodes": ["mn"], "edges": ["sd>mn"], "text": "`ShutdownWithContext` baru kembali setelah itu, lalu `main` selesai."},
+    {"nodes": ["cl"], "edges": ["mn>cl"], "text": "`defer cleanup()` jalan dan menutup DB, setelah semua request selesai."}
+  ]
+}
 ```
 
 Urutan ini penting: DB baru ditutup **setelah** semua request selesai, jadi tidak ada request yang tiba-tiba gagal karena koneksinya hilang.

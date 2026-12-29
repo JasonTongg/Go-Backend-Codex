@@ -35,6 +35,30 @@ Output:
 - **Tanpa pointer:** fungsi mengubah fotokopinya. Harga `kopi` yang asli tetap 25000.
 - **Dengan pointer:** fungsi menerima alamatnya, jadi yang diubah adalah `kopi` yang asli.
 
+```anim
+{
+  "title": "Salinan vs alamat: hanya naikkanHarga yang mengubah kopi asli",
+  "layout": "flow",
+  "nodes": [
+    {"id": "cp", "label": "`naikkanHargaCopy`", "sub": "terima salinan"},
+    {"id": "kopi", "label": "`kopi`", "sub": "Price 25000"},
+    {"id": "pt", "label": "`naikkanHarga`", "sub": "terima alamat"}
+  ],
+  "edges": [
+    {"from": "kopi", "to": "cp", "label": "salinan"},
+    {"from": "kopi", "to": "pt", "label": "`&kopi`"}
+  ],
+  "steps": [
+    {"nodes": ["kopi"], "text": "`kopi` dibuat dengan `Price: 25000`."},
+    {"nodes": ["cp"], "edges": ["kopi>cp"], "token": {"edge": "kopi>cp", "label": "fotokopi"}, "text": "`naikkanHargaCopy(kopi)`: yang berpindah adalah salinannya (fotokopi), bukan aslinya."},
+    {"nodes": ["cp"], "text": "Fungsi mengubah fotokopinya: `p.Price = 30000`."},
+    {"nodes": ["kopi"], "text": "Harga `kopi` yang asli tetap 25000, jadi output pertama `25000`."},
+    {"nodes": ["pt"], "edges": ["kopi>pt"], "token": {"edge": "kopi>pt", "label": "alamat"}, "text": "`naikkanHarga(&kopi)`: fungsi menerima alamatnya."},
+    {"nodes": ["pt", "kopi"], "text": "Yang diubah adalah `kopi` yang asli, jadi output kedua `30000`."}
+  ]
+}
+```
+
 ## Method juga menerima salinan
 
 Aturan yang sama berlaku untuk method. Receiver tanpa `*` menerima salinan struct-nya.

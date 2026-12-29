@@ -85,6 +85,30 @@ Id 1 terlalu lama (2025), id 3 `failed`, dan id 4 milik merchant 2. Index tidak 
 
 **Cara kerja composite index:** di dalam index, baris diurutkan dulu per `merchant_id`, lalu per `status` di dalam merchant yang sama, lalu per `created_at`. Mirip buku telepon yang diurutkan per kota, lalu per nama. Untuk `merchant_id = 1` dan `status = 'success'`, semua barisnya berdekatan dan sudah urut berdasarkan `created_at`. Database langsung lompat ke `2026-01-01`, lalu membaca sampai habis.
 
+```anim
+{
+  "title": "Mencari lewat index (merchant_id, status, created_at)",
+  "layout": "flow",
+  "nodes": [
+    {"id": "m", "label": "`merchant_id = 1`"},
+    {"id": "s", "label": "`status = 'success'`"},
+    {"id": "c", "label": "`created_at`", "sub": "mulai 2026-01-01"},
+    {"id": "r", "label": "hasil", "sub": "id 2, 5"}
+  ],
+  "edges": [
+    {"from": "m", "to": "s"},
+    {"from": "s", "to": "c"},
+    {"from": "c", "to": "r"}
+  ],
+  "steps": [
+    {"nodes": ["m"], "text": "Di dalam index, baris diurutkan dulu per `merchant_id`, seperti buku telepon yang diurutkan per kota."},
+    {"nodes": ["s"], "edges": ["m>s"], "text": "Lalu per `status` di dalam merchant yang sama, jadi semua baris merchant 1 yang `success` berdekatan."},
+    {"nodes": ["c"], "edges": ["s>c"], "token": {"edge": "s>c", "label": "lompat"}, "text": "Baris-baris itu sudah urut per `created_at`, jadi database langsung lompat ke `2026-01-01`."},
+    {"nodes": ["r"], "edges": ["c>r"], "token": {"edge": "c>r", "label": "baca"}, "text": "Lalu membaca sampai habis: id 2 dan 5."}
+  ]
+}
+```
+
 **Urutan kolom:** kolom yang dibandingkan dengan `=` di depan, kolom yang memakai rentang (`>=`, `<`) di belakang. Kalau `created_at` ditaruh di depan, baris milik merchant 1 tersebar di seluruh rentang tanggal, dan database harus memeriksa lebih banyak baris.
 
 Index ini juga terpakai untuk query yang hanya memfilter `merchant_id`, atau `merchant_id` + `status`, karena kolom itu ada di depan. Untuk query yang hanya memfilter `status`, index ini tidak bisa dipakai dengan efisien.
@@ -231,11 +255,68 @@ Isinya sama. Bedanya ada di cara database mencarinya:
 1. **`OFFSET 6`**: database membaca 7, 6, 5, 4, 3, 2, membuang keenamnya, baru mengambil 1. Makin belakang halamannya, makin banyak baris yang dibaca lalu dibuang. Untuk halaman ke-5.001 dengan 20 baris per halaman, yang dibuang 100.000 baris.
 2. **`WHERE id < 2`**: database memakai index (di sini primary key `id`) untuk langsung loncat ke posisi id 2, lalu mengambil baris sesudahnya. Kecepatannya sama, di halaman 1 maupun halaman 5.001.
 
+```anim
+{
+  "title": "Halaman 3: OFFSET 6 vs keyset",
+  "layout": "flow",
+  "nodes": [
+    {"id": "st", "label": "awal"},
+    {"id": "p1", "label": "7, 6, 5"},
+    {"id": "p2", "label": "4, 3, 2"},
+    {"id": "p3", "label": "1"}
+  ],
+  "edges": [
+    {"from": "st", "to": "p1"},
+    {"from": "p1", "to": "p2"},
+    {"from": "p2", "to": "p3"},
+    {"from": "st", "to": "p3", "label": "`WHERE id < 2`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["p1"], "edges": ["st>p1"], "token": {"edge": "st>p1", "label": "baca"}, "text": "`OFFSET 6`: database mulai dari awal dan membaca 7, 6, 5."},
+    {"nodes": ["p2"], "edges": ["p1>p2"], "token": {"edge": "p1>p2", "label": "baca"}, "text": "Lalu membaca 4, 3, 2, dan membuang keenamnya."},
+    {"nodes": ["p3"], "edges": ["p2>p3"], "token": {"edge": "p2>p3", "label": "ambil"}, "text": "Baru mengambil 1."},
+    {"nodes": ["p1", "p2"], "text": "Makin belakang halamannya, makin banyak yang dibaca lalu dibuang: di halaman 5.001 (20 baris per halaman), 100.000 baris."},
+    {"nodes": ["p3"], "edges": ["st>p3"], "token": {"edge": "st>p3", "label": "id < 2"}, "text": "Keyset `WHERE id < 2`: database memakai index untuk langsung loncat ke posisi id 2, lalu mengambil baris sesudahnya."},
+    {"nodes": ["p3"], "text": "Kecepatannya sama di halaman 1 maupun 5.001, seperti memakai pembatas buku."}
+  ]
+}
+```
+
 Mirip membaca buku. `OFFSET` seperti menghitung lembar dari halaman pertama setiap kali mau lanjut membaca. Keyset seperti memakai pembatas buku.
 
 `OFFSET` juga punya masalah kedua: **datanya bisa bergeser**. Misalnya user sedang melihat halaman 1 (7, 6, 5), lalu payment baru dengan id 8 masuk. Saat user membuka halaman 2, `OFFSET 3` melewati 8, 7, 6, jadi hasilnya 5, 4, 3, dan payment 5 tampil dua kali. Sebaliknya, kalau payment 6 dihapus, halaman 2 menjadi 3, 2, 1, dan payment 4 tidak pernah tampil. Keyset `WHERE id < 5` tetap menghasilkan 4, 3, 2, karena patokannya id terakhir, bukan nomor urut baris.
 
 Nilai yang diingat (di sini id terakhir) disebut **cursor**. Server mengirim cursor bersama isi halaman, lalu client mengirimkannya kembali saat meminta halaman berikutnya, misalnya `GET /payments?cursor=5`. Karena itu keyset juga disebut *cursor pagination*. Kalau urutannya naik (`ORDER BY id`), tandanya dibalik menjadi `WHERE id > id_terakhir`, seperti query `id > 100020` di bawah.
+
+```anim
+{
+  "title": "Cursor pagination: cursor bolak-balik antara client dan server",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "cl", "label": "client"},
+    {"id": "sv", "label": "server"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "cl", "to": "sv", "label": "`GET /payments`", "id": "g1"},
+    {"from": "sv", "to": "db", "label": "`LIMIT 3`", "id": "q1"},
+    {"from": "db", "to": "sv", "label": "7, 6, 5", "dashed": true, "id": "r1"},
+    {"from": "sv", "to": "cl", "label": "7, 6, 5 + cursor 5", "dashed": true, "id": "s1"},
+    {"from": "cl", "to": "sv", "label": "`?cursor=5`", "id": "g2"},
+    {"from": "sv", "to": "db", "label": "`WHERE id < 5`", "id": "q2"},
+    {"from": "db", "to": "sv", "label": "4, 3, 2", "dashed": true, "id": "r2"},
+    {"from": "sv", "to": "cl", "label": "4, 3, 2 + cursor 2", "dashed": true, "id": "s2"}
+  ],
+  "steps": [
+    {"edges": ["g1"], "token": {"edge": "g1", "label": "halaman 1"}, "text": "Client meminta halaman pertama."},
+    {"edges": ["q1", "r1"], "token": {"edge": "r1", "label": "7, 6, 5"}, "text": "Server menjalankan `ORDER BY id DESC LIMIT 3` dan mendapat 7, 6, 5."},
+    {"edges": ["s1"], "token": {"edge": "s1", "label": "cursor 5"}, "text": "Server mengirim isi halaman bersama cursor, yaitu id terakhir: 5."},
+    {"edges": ["g2"], "token": {"edge": "g2", "label": "cursor 5"}, "text": "Client mengirim cursor itu kembali saat meminta halaman berikutnya: `GET /payments?cursor=5`."},
+    {"edges": ["q2", "r2"], "token": {"edge": "r2", "label": "4, 3, 2"}, "text": "Server menjalankan `WHERE id < 5 ORDER BY id DESC LIMIT 3` dan mendapat 4, 3, 2."},
+    {"edges": ["s2"], "token": {"edge": "s2", "label": "cursor 2"}, "text": "Halaman 2 dikirim bersama cursor baru: 2."}
+  ]
+}
+```
 
 Contoh utama di bawah memakai urutan `created_at` terbaru. Beberapa payment bisa punya `created_at` yang sama persis, jadi posisi terakhir diingat sebagai **pasangan** `(created_at, id)`.
 

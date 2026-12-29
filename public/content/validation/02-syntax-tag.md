@@ -47,6 +47,27 @@ Email string `validate:"required,email"`
 
 Kalau `Email` kosong, error-nya `required`, bukan `email`. Tag `email` tidak sempat dicek.
 
+```anim
+{
+  "title": "Tag dicek dari kiri ke kanan dan berhenti di tag pertama yang gagal",
+  "layout": "flow",
+  "nodes": [
+    {"id": "v", "label": "`Email`", "sub": "isi `\"\"`"},
+    {"id": "req", "label": "`required`"},
+    {"id": "em", "label": "`email`"}
+  ],
+  "edges": [
+    {"from": "v", "to": "req"},
+    {"from": "req", "to": "em", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["v"], "edges": ["v>req"], "token": {"edge": "v>req", "label": "\"\""}, "text": "`Email` yang kosong masuk ke tag paling kiri, `required`."},
+    {"nodes": ["req"], "text": "`required` gagal, jadi pengecekan `Email` berhenti dan error-nya `required`."},
+    {"nodes": ["em"], "edges": ["req>em"], "text": "Tag `email` tidak sempat dicek; satu field paling banyak menghasilkan satu error."}
+  ]
+}
+```
+
 Karena itu, tag yang menentukan "wajib atau boleh kosong" (`required`, `omitempty`) selalu ditaruh **paling depan**.
 
 ## Wajib atau opsional

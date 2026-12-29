@@ -144,6 +144,32 @@ Timeout `0` artinya menunggu selamanya.
 
 Polanya disebut **reliable queue**: job dipindah ke list `processing` dulu. Kalau worker mati di tengah jalan, job masih ada di sana dan tidak hilang.
 
+```anim
+{
+  "title": "Reliable queue: job dipindah ke processing dulu",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "w", "label": "worker"},
+    {"id": "q", "label": "`queue`"},
+    {"id": "p", "label": "`processing`"}
+  ],
+  "edges": [
+    {"from": "w", "to": "q", "label": "`LMove`"},
+    {"from": "q", "to": "p", "label": "job-1"},
+    {"from": "p", "to": "w", "label": "`\"job-1\"`", "dashed": true},
+    {"id": "work", "from": "w", "to": "w", "label": "proses job"},
+    {"id": "rem", "from": "w", "to": "p", "label": "`LRem`"}
+  ],
+  "steps": [
+    {"nodes": ["w"], "edges": ["w>q"], "token": {"edge": "w>q", "label": "LMove"}, "text": "Worker memanggil `LMove`; `queue` berisi `[job-1 job-2]`."},
+    {"nodes": ["q", "p"], "edges": ["q>p"], "token": {"edge": "q>p", "label": "job-1"}, "text": "Dalam satu langkah, `job-1` diambil dari `queue` dan ditaruh di `processing`."},
+    {"nodes": ["w"], "edges": ["p>w"], "token": {"edge": "p>w", "label": "job-1"}, "text": "Worker mendapat `\"job-1\"`; sekarang `queue = [job-2]` dan `processing = [job-1]`."},
+    {"nodes": ["w", "p"], "edges": ["work"], "text": "Worker memproses job-nya; kalau worker mati di sini, job masih ada di `processing` dan tidak hilang."},
+    {"nodes": ["p"], "edges": ["rem"], "token": {"edge": "rem", "label": "LRem"}, "text": "Selesai: `LRem` menghapus job dari `processing`."}
+  ]
+}
+```
+
 ```go
 // queue = [job-1 job-2]
 job := client.LMove(ctx, "queue", "processing", "LEFT", "RIGHT").Val() // "job-1"

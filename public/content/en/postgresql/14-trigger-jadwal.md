@@ -99,6 +99,28 @@ An `AFTER` trigger runs **after** the goods are already inside. So whatever it r
 | `BEFORE DELETE ... FOR EACH ROW` | use `RETURN OLD` so the delete goes through | the delete is silently skipped |
 | `AFTER ... ` | value is ignored | value is ignored (usually written as `RETURN NULL`) |
 
+```anim
+{
+  "title": "The RETURN value decides the row's fate",
+  "layout": "flow",
+  "nodes": [
+    {"id": "cmd", "label": "`INSERT` / `UPDATE`"},
+    {"id": "trg", "label": "`BEFORE` trigger", "sub": "the inspector at the door"},
+    {"id": "tbl", "label": "table", "sub": "the warehouse"}
+  ],
+  "edges": [
+    {"from": "cmd", "to": "trg"},
+    {"from": "trg", "to": "tbl", "label": "`RETURN NEW`"}
+  ],
+  "steps": [
+    {"nodes": ["trg"], "edges": ["cmd>trg"], "token": {"edge": "cmd>trg", "label": "NEW"}, "text": "A `BEFORE ... FOR EACH ROW` trigger inspects the row (`NEW`) before it enters the warehouse."},
+    {"nodes": ["tbl"], "edges": ["trg>tbl"], "token": {"edge": "trg>tbl", "label": "NEW"}, "text": "`RETURN NEW`: \"come in\"; the row is saved with the changes in `NEW`."},
+    {"nodes": ["trg"], "text": "`RETURN NULL`: \"you cannot come in\"; the operation for this row is silently skipped, with no error."},
+    {"nodes": ["trg", "tbl"], "text": "Trap: a function from an `AFTER` trigger (ending in `RETURN NULL`) is used for `BEFORE`, so the data is not saved, with no error at all."}
+  ]
+}
+```
+
 Examples of the items in the table above:
 
 ```sql

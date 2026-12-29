@@ -327,6 +327,34 @@ The flow:
 4. `COMMIT`.
 5. If an error happens at any step, the handler at the top runs `ROLLBACK` (cancel everything) and then `RESIGNAL` (pass the error on to the caller).
 
+```anim
+{
+  "title": "The flow of the sp_create_new_order procedure",
+  "layout": "flow",
+  "nodes": [
+    {"id": "lock", "label": "read + lock", "sub": "`FOR UPDATE`"},
+    {"id": "check", "label": "check stock", "sub": "exists? enough?"},
+    {"id": "write", "label": "create order", "sub": "details, reduce stock"},
+    {"id": "commit", "label": "COMMIT"},
+    {"id": "handler", "label": "handler", "sub": "`ROLLBACK`, `RESIGNAL`"}
+  ],
+  "edges": [
+    {"from": "lock", "to": "check"},
+    {"from": "check", "to": "write"},
+    {"from": "write", "to": "commit"},
+    {"from": "check", "to": "handler", "label": "`SIGNAL`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["lock"], "text": "Get the product's stock and price, and lock the row with `FOR UPDATE`."},
+    {"nodes": ["check"], "edges": ["lock>check"], "text": "Check: does the product exist, and is there enough stock?"},
+    {"nodes": ["write"], "edges": ["check>write"], "text": "If it passes, create the order, save its details, then reduce the stock."},
+    {"nodes": ["commit"], "edges": ["write>commit"], "token": {"edge": "write>commit", "label": "COMMIT"}, "text": "`COMMIT`: all changes are saved permanently."},
+    {"nodes": ["check"], "edges": ["check>handler"], "token": {"edge": "check>handler", "label": "error"}, "text": "If the product does not exist or the stock is too low, `SIGNAL` raises an error."},
+    {"nodes": ["handler"], "text": "For an error at any step, the handler runs `ROLLBACK`, then `RESIGNAL` to the caller."}
+  ]
+}
+```
+
 What is improved compared with a simple version: the price comes from the table (not a fixed number), the stock is checked and locked **inside** the transaction with `FOR UPDATE`, and any error cancels the whole transaction.
 
 ## Errors: `SIGNAL`, handlers, `RESIGNAL`
@@ -396,6 +424,33 @@ How it works:
 2. `FETCH cur INTO v_id`: take the next row.
 3. When there are no rows left, the `NOT FOUND` handler sets `done` to `TRUE`, and the loop stops with `LEAVE`.
 4. `CLOSE cur`: close the cursor.
+
+```anim
+{
+  "title": "A cursor: reading rows one by one",
+  "layout": "flow",
+  "nodes": [
+    {"id": "open", "label": "`OPEN cur`"},
+    {"id": "fetch", "label": "`FETCH cur`"},
+    {"id": "proc", "label": "process `v_id`"},
+    {"id": "close", "label": "`CLOSE cur`"}
+  ],
+  "edges": [
+    {"from": "open", "to": "fetch"},
+    {"from": "fetch", "to": "proc"},
+    {"from": "proc", "to": "fetch", "dashed": true},
+    {"from": "fetch", "to": "close", "label": "no rows: `LEAVE`"}
+  ],
+  "steps": [
+    {"nodes": ["open"], "text": "`OPEN cur`: run the query."},
+    {"nodes": ["fetch"], "edges": ["open>fetch"], "text": "`FETCH cur INTO v_id`: take the next row."},
+    {"nodes": ["proc"], "edges": ["fetch>proc"], "token": {"edge": "fetch>proc", "label": "v_id"}, "text": "Process `v_id` inside the loop."},
+    {"nodes": ["fetch"], "edges": ["proc>fetch"], "token": {"edge": "proc>fetch", "label": "next"}, "text": "Back to `FETCH` for the next row; repeat for every row."},
+    {"nodes": ["fetch"], "text": "When there are no rows left, the `NOT FOUND` handler sets `done` to `TRUE`."},
+    {"nodes": ["close"], "edges": ["fetch>close"], "token": {"edge": "fetch>close", "label": "done"}, "text": "The loop stops with `LEAVE`, then `CLOSE cur` closes the cursor."}
+  ]
+}
+```
 
 Notes:
 

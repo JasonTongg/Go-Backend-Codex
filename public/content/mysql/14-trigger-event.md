@@ -48,6 +48,31 @@ Di dalam trigger, ada dua "baris" khusus untuk melihat data:
 
 Misalnya harga diubah dari 10000 menjadi 12000, maka `OLD.price` = 10000 dan `NEW.price` = 12000.
 
+```anim
+{
+  "title": "Trigger mencatat perubahan harga",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "cmd", "label": "perintah", "sub": "`UPDATE`"},
+    {"id": "trg", "label": "trigger", "sub": "`BEFORE UPDATE`"},
+    {"id": "log", "label": "`price_logs`"}
+  ],
+  "edges": [
+    {"from": "cmd", "to": "trg", "label": "harga 10000 → 12000", "id": "c-t"},
+    {"from": "trg", "to": "trg", "label": "`NEW.price <> OLD.price`", "id": "t-check"},
+    {"from": "trg", "to": "log", "label": "`INSERT`", "id": "t-log"},
+    {"from": "cmd", "to": "cmd", "label": "baris `products` disimpan", "id": "c-p"}
+  ],
+  "steps": [
+    {"edges": ["c-t"], "token": {"edge": "c-t", "label": "UPDATE"}, "text": "Harga produk diubah dari 10000 menjadi 12000; sebelum baris disimpan, trigger jalan."},
+    {"nodes": ["trg"], "text": "Di dalam trigger, `OLD.price` = 10000 dan `NEW.price` = 12000."},
+    {"edges": ["t-check"], "text": "Harganya benar-benar berubah (`NEW.price <> OLD.price`)."},
+    {"nodes": ["log"], "edges": ["t-log"], "token": {"edge": "t-log", "label": "10000, 12000"}, "text": "Trigger menyimpan harga lama dan harga baru ke `price_logs`."},
+    {"nodes": ["cmd"], "edges": ["c-p"], "text": "Sesudah itu baris `products` disimpan; trigger ini jalan sekali untuk setiap baris yang diubah."}
+  ]
+}
+```
+
 | Kejadian | `OLD` | `NEW` |
 | --- | --- | --- |
 | `INSERT` | tidak ada | baris yang akan/baru dimasukkan |

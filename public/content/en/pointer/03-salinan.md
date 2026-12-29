@@ -35,6 +35,30 @@ Output:
 - **Without a pointer:** the function changes the photocopy. The original `coffee` price stays 25000.
 - **With a pointer:** the function gets the address, so it changes the original `coffee`.
 
+```anim
+{
+  "title": "Copy vs address: only raisePrice changes the original coffee",
+  "layout": "flow",
+  "nodes": [
+    {"id": "cp", "label": "`raisePriceCopy`", "sub": "receives a copy"},
+    {"id": "kopi", "label": "`coffee`", "sub": "Price 25000"},
+    {"id": "pt", "label": "`raisePrice`", "sub": "receives the address"}
+  ],
+  "edges": [
+    {"from": "kopi", "to": "cp", "label": "copy"},
+    {"from": "kopi", "to": "pt", "label": "`&coffee`"}
+  ],
+  "steps": [
+    {"nodes": ["kopi"], "text": "`coffee` is created with `Price: 25000`."},
+    {"nodes": ["cp"], "edges": ["kopi>cp"], "token": {"edge": "kopi>cp", "label": "photocopy"}, "text": "`raisePriceCopy(coffee)`: what moves is a copy (a photocopy), not the original."},
+    {"nodes": ["cp"], "text": "The function changes the photocopy: `p.Price = 30000`."},
+    {"nodes": ["kopi"], "text": "The original `coffee` price stays 25000, so the first output is `25000`."},
+    {"nodes": ["pt"], "edges": ["kopi>pt"], "token": {"edge": "kopi>pt", "label": "address"}, "text": "`raisePrice(&coffee)`: the function gets the address."},
+    {"nodes": ["pt", "kopi"], "text": "It changes the original `coffee`, so the second output is `30000`."}
+  ]
+}
+```
+
 ## Methods receive a copy too
 
 The same rule applies to methods. A receiver without `*` gets a copy of the struct.

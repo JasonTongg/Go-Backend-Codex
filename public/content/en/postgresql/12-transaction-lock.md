@@ -41,6 +41,33 @@ INSERT INTO categories (name) VALUES ('Minuman');   -- rejected, the transaction
 ROLLBACK;                                           -- the only way out: cancel everything
 ```
 
+```anim
+{
+  "title": "One error breaks the whole transaction",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "application"},
+    {"id": "pg", "label": "PostgreSQL"}
+  ],
+  "edges": [
+    {"from": "app", "to": "pg", "label": "`BEGIN`", "id": "begin"},
+    {"from": "app", "to": "pg", "label": "`INSERT 'Makanan'`", "id": "i1"},
+    {"from": "pg", "to": "app", "label": "duplicate key", "dashed": true, "id": "e1"},
+    {"from": "pg", "to": "pg", "label": "transaction broken", "id": "broken"},
+    {"from": "app", "to": "pg", "label": "`INSERT 'Minuman'`", "id": "i2"},
+    {"from": "pg", "to": "app", "label": "rejected", "dashed": true, "id": "e2"},
+    {"from": "app", "to": "pg", "label": "`ROLLBACK`", "id": "rb"}
+  ],
+  "steps": [
+    {"edges": ["begin"], "token": {"edge": "begin", "label": "BEGIN"}, "text": "`BEGIN` starts a transaction."},
+    {"edges": ["i1", "e1"], "token": {"edge": "e1", "label": "error"}, "text": "`INSERT 'Makanan'` fails, for example with a duplicate key."},
+    {"nodes": ["pg"], "edges": ["broken"], "text": "As soon as there is one error, the transaction is treated as broken."},
+    {"edges": ["i2", "e2"], "token": {"edge": "e2", "label": "ERROR"}, "text": "`INSERT 'Minuman'` is rejected: `current transaction is aborted`."},
+    {"edges": ["rb"], "token": {"edge": "rb", "label": "ROLLBACK"}, "text": "The only way out is `ROLLBACK`; the real error is the first one."}
+  ]
+}
+```
+
 After an error, the only thing you can do is `ROLLBACK`. If you want the transaction to keep going even when one statement fails, set a savepoint before the statement that might fail. If it fails, go back to that savepoint, and the transaction recovers:
 
 ```sql
@@ -66,12 +93,27 @@ Analogy: it is like revising a document by making a new copy, not by scribbling 
 
 The picture below shows the table contents before and after one `UPDATE`:
 
-```text
-UPDATE products SET stock = 8 WHERE id = 1;   -- change product 1's stock to 8
-
-before:  [id=1, stock=10]  ← live version
-after:   [id=1, stock=10]  ← dead version (older transactions can still see it)
-         [id=1, stock=8]   ← new live version
+```anim
+{
+  "title": "MVCC: one UPDATE makes a new version",
+  "layout": "flow",
+  "nodes": [
+    {"id": "v10", "label": "`stock=10`", "sub": "old version"},
+    {"id": "v8", "label": "`stock=8`", "sub": "new version"},
+    {"id": "vac", "label": "autovacuum"}
+  ],
+  "edges": [
+    {"from": "v10", "to": "v8", "label": "`UPDATE`"},
+    {"from": "vac", "to": "v10", "label": "clean up", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["v10"], "text": "Before the `UPDATE`: there is one live version, `[id=1, stock=10]`."},
+    {"edges": ["v10>v8"], "token": {"edge": "v10>v8", "label": "UPDATE"}, "text": "`UPDATE products SET stock = 8 WHERE id = 1` does not overwrite the old row; it makes a new version."},
+    {"nodes": ["v8"], "text": "`[id=1, stock=8]` becomes the new live version; whoever comes later sees this one."},
+    {"nodes": ["v10"], "text": "The old version is marked dead, but older transactions that are reading it can still see it."},
+    {"nodes": ["vac"], "edges": ["vac>v10"], "token": {"edge": "vac>v10", "label": "clean up"}, "text": "Dead versions pile up and are cleaned up by autovacuum, a process that runs automatically in the background."}
+  ]
+}
 ```
 
 As a result:
@@ -105,11 +147,33 @@ SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 
 An example of the difference between `READ COMMITTED` and `REPEATABLE READ`. Transaction A reads the stock twice. In between, transaction B changes the stock and commits:
 
-```text
-A: BEGIN;
-A: SELECT stock ... → 10
-B: UPDATE stock = 8; COMMIT;
-A: SELECT stock ... → READ COMMITTED: 8   |   REPEATABLE READ: still 10
+```anim
+{
+  "title": "A reads the stock twice, B changes it in between",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Transaction A"},
+    {"id": "db", "label": "PostgreSQL"},
+    {"id": "b", "label": "Transaction B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "`BEGIN`", "id": "begin"},
+    {"from": "a", "to": "db", "label": "`SELECT stock`", "id": "r1"},
+    {"from": "db", "to": "a", "label": "10", "dashed": true, "id": "g1"},
+    {"from": "b", "to": "db", "label": "`UPDATE stock = 8; COMMIT`", "id": "bupd"},
+    {"from": "a", "to": "db", "label": "`SELECT stock`", "id": "r2"},
+    {"from": "db", "to": "a", "label": "`READ COMMITTED`: 8", "dashed": true, "id": "rc"},
+    {"from": "db", "to": "a", "label": "`REPEATABLE READ`: 10", "dashed": true, "id": "rr"}
+  ],
+  "steps": [
+    {"edges": ["begin"], "token": {"edge": "begin", "label": "BEGIN"}, "text": "A starts a transaction with `BEGIN`."},
+    {"edges": ["r1", "g1"], "token": {"edge": "g1", "label": "10"}, "text": "A reads the stock: 10."},
+    {"edges": ["bupd"], "token": {"edge": "bupd", "label": "COMMIT"}, "text": "In between, B changes the stock to 8 and commits."},
+    {"edges": ["r2"], "token": {"edge": "r2", "label": "SELECT"}, "text": "A reads the stock again in the same transaction."},
+    {"edges": ["rc"], "token": {"edge": "rc", "label": "8"}, "text": "`READ COMMITTED` (the default): each statement sees data committed when it started, so A gets 8."},
+    {"edges": ["rr"], "token": {"edge": "rr", "label": "10"}, "text": "`REPEATABLE READ`: the whole transaction sees the same snapshot, so A still gets 10."}
+  ]
+}
 ```
 
 **Important:** because the default is `READ COMMITTED`, two identical `SELECT`s in one transaction can return different results. So the pattern "read stock → check it is enough → subtract stock" is **not safe** with a transaction alone. Two requests can both read a stock of 10 and both subtract. This pattern still needs `FOR UPDATE` or a conditional update (covered below).
@@ -158,11 +222,36 @@ RETURNING *;   -- return the job the worker got
 
 Worker A and Worker B run the query above **at the same moment**:
 
-| step | Worker A | Worker B |
-| --- | --- | --- |
-| 1 | find the earliest `pending` job: id 1, then lock it | find the earliest `pending` job: id 1 is locked by A, so it is **skipped**. Take id 2, then lock it |
-| 2 | change id 1 to `processing` | change id 2 to `processing` |
-| 3 | `RETURNING` sends back job 1 | `RETURNING` sends back job 2 |
+```anim
+{
+  "title": "Two workers take a job at the same moment",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "wa", "label": "Worker A"},
+    {"id": "db", "label": "`jobs` table"},
+    {"id": "wb", "label": "Worker B"}
+  ],
+  "edges": [
+    {"from": "wa", "to": "db", "label": "find `pending`", "id": "afind"},
+    {"from": "db", "to": "db", "label": "id 1 locked by A", "id": "alock"},
+    {"from": "wb", "to": "db", "label": "find `pending`", "id": "bfind"},
+    {"from": "db", "to": "db", "label": "id 1 skipped, id 2 locked by B", "id": "block"},
+    {"from": "wa", "to": "db", "label": "id 1 → `processing`", "id": "aupd"},
+    {"from": "wb", "to": "db", "label": "id 2 → `processing`", "id": "bupd"},
+    {"from": "db", "to": "wa", "label": "`RETURNING`: job 1", "dashed": true, "id": "aret"},
+    {"from": "db", "to": "wb", "label": "`RETURNING`: job 2", "dashed": true, "id": "bret"}
+  ],
+  "steps": [
+    {"edges": ["afind"], "token": {"edge": "afind", "label": "SKIP LOCKED"}, "text": "Worker A looks for the earliest `pending` job: id 1."},
+    {"nodes": ["db"], "edges": ["alock"], "text": "Worker A locks job 1 (`FOR UPDATE`)."},
+    {"edges": ["bfind"], "token": {"edge": "bfind", "label": "SKIP LOCKED"}, "text": "At the same moment, Worker B also looks for the earliest `pending` job."},
+    {"nodes": ["db"], "edges": ["block"], "text": "Id 1 is locked by A, so it is skipped (`SKIP LOCKED`); B takes id 2 and locks it."},
+    {"edges": ["aupd", "bupd"], "text": "Each one changes its job to `processing`."},
+    {"edges": ["aret"], "token": {"edge": "aret", "label": "job 1"}, "text": "`RETURNING` sends job 1 back to Worker A."},
+    {"edges": ["bret"], "token": {"edge": "bret", "label": "job 2"}, "text": "`RETURNING` sends job 2 back to Worker B; job 3 stays `pending`."}
+  ]
+}
+```
 
 **Result** received by Worker A:
 
@@ -173,6 +262,33 @@ Worker A and Worker B run the query above **at the same moment**:
 Worker B receives job 2. Job 3 stays `pending` and waits for the next worker. When there are no jobs left, the query returns 0 rows, which means the worker can rest for a moment and try again.
 
 **Without `SKIP LOCKED`:** Worker B sees that id 1 is locked, then **waits** until Worker A is done. The workers end up queuing one by one, while jobs 2 and 3 sit idle. Once Worker A commits, PostgreSQL re-checks id 1. Since id 1 is no longer `pending`, that row is skipped and Worker B still gets job 2. So the result is correct, but Worker B wastes time waiting. In a test where Worker A committed after 2 seconds, Worker B was held for about 1.5 seconds before getting job 2.
+
+```anim
+{
+  "title": "Without SKIP LOCKED: Worker B waits",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "wa", "label": "Worker A"},
+    {"id": "db", "label": "`jobs` table"},
+    {"id": "wb", "label": "Worker B"}
+  ],
+  "edges": [
+    {"from": "wa", "to": "db", "label": "lock id 1", "id": "alock"},
+    {"from": "wb", "to": "db", "label": "wants id 1", "id": "bwant"},
+    {"from": "wb", "to": "wb", "label": "waits", "id": "bwait"},
+    {"from": "wa", "to": "db", "label": "`COMMIT`", "id": "acommit"},
+    {"from": "db", "to": "db", "label": "id 1 no longer `pending`", "id": "recheck"},
+    {"from": "db", "to": "wb", "label": "job 2", "dashed": true, "id": "bgot"}
+  ],
+  "steps": [
+    {"edges": ["alock"], "token": {"edge": "alock", "label": "FOR UPDATE"}, "text": "Worker A locks job 1."},
+    {"edges": ["bwant", "bwait"], "text": "Without `SKIP LOCKED`, Worker B sees id 1 is locked and waits, while jobs 2 and 3 sit idle."},
+    {"edges": ["acommit"], "token": {"edge": "acommit", "label": "COMMIT"}, "text": "In the test, Worker A commits after 2 seconds."},
+    {"nodes": ["db"], "edges": ["recheck"], "text": "PostgreSQL re-checks id 1; since it is no longer `pending`, that row is skipped."},
+    {"edges": ["bgot"], "token": {"edge": "bgot", "label": "job 2"}, "text": "Worker B still gets job 2, but it was held for about 1.5 seconds."}
+  ]
+}
+```
 
 **Without `RETURNING`:** the `UPDATE` only reports "1 row changed". The worker doesn't know **which job** it got, because the id was picked inside the subquery. It would have to guess with another `SELECT`, and between those two queries another worker could change the data.
 
@@ -215,11 +331,27 @@ SET idle_in_transaction_session_timeout = '60s';   -- end transactions idle for 
 
 The problem stacks up like a queue:
 
-```text
-1. A long transaction is using the products table (not finished yet)
-2. ALTER TABLE products ... waits for transaction 1 to finish
-3. Every new SELECT/UPDATE on products queues up behind the ALTER
-   → the application looks "hung"
+```anim
+{
+  "title": "ALTER TABLE waits, and every other query queues behind it",
+  "layout": "flow",
+  "nodes": [
+    {"id": "old", "label": "long transaction", "sub": "not finished"},
+    {"id": "alter", "label": "`ALTER TABLE`", "sub": "`ACCESS EXCLUSIVE`"},
+    {"id": "q", "label": "new queries", "sub": "`SELECT` / `UPDATE`"}
+  ],
+  "edges": [
+    {"from": "alter", "to": "old", "label": "waits"},
+    {"from": "q", "to": "alter", "label": "queue"}
+  ],
+  "steps": [
+    {"nodes": ["old"], "text": "A long transaction is using the `products` table and has not finished."},
+    {"nodes": ["alter"], "edges": ["alter>old"], "text": "`ALTER TABLE products ...` needs the `ACCESS EXCLUSIVE` lock, so it waits for that transaction to finish."},
+    {"nodes": ["q"], "edges": ["q>alter"], "text": "Every new `SELECT`/`UPDATE` on `products` queues up behind the `ALTER`."},
+    {"nodes": ["old", "alter", "q"], "text": "So the application looks \"hung\"."},
+    {"nodes": ["alter"], "text": "With `SET lock_timeout = '3s'`, `ALTER` gives up if it cannot get the lock within 3 seconds, and the queue behind it is free again."}
+  ]
+}
 ```
 
 That is why production migrations usually start with `SET lock_timeout = '3s'`. If the lock isn't obtained within 3 seconds, the `ALTER` gives up (freeing the queue behind it), and it is retried later.

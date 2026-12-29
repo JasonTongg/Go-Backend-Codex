@@ -167,6 +167,31 @@ The steps in this handler:
 3. **Validate** with `validation.V.Struct`. If it fails, reply with **422** and the list of errors from `validation.Errors`.
 4. If it passes, continue to the service.
 
+```anim
+{
+  "title": "The steps in the CreateUser handler: BodyParser, then V.Struct",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "JSON body"},
+    {"id": "bp", "label": "`BodyParser(&req)`", "sub": "read the body"},
+    {"id": "vs", "label": "`validation.V.Struct`", "sub": "validate"},
+    {"id": "svc", "label": "service"}
+  ],
+  "edges": [
+    {"from": "req", "to": "bp"},
+    {"from": "bp", "to": "vs"},
+    {"from": "vs", "to": "svc"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>bp"], "token": {"edge": "req>bp", "label": "body"}, "text": "A request comes in with a JSON body, for example to `POST /users`."},
+    {"nodes": ["bp"], "text": "`BodyParser` reads the body into the `req` struct; always pass a pointer (`&req`)."},
+    {"nodes": ["bp"], "text": "If the body cannot be read (cut-off JSON, a wrong type, a wrong `Content-Type`), the reply is `400`."},
+    {"nodes": ["vs"], "edges": ["bp>vs"], "token": {"edge": "bp>vs", "label": "req"}, "text": "`validation.V.Struct` validates; if it fails, the reply is `422` with the error list from `validation.Errors`."},
+    {"nodes": ["svc"], "edges": ["vs>svc"], "token": {"edge": "vs>svc", "label": "req"}, "text": "If it passes, continue to the service."}
+  ]
+}
+```
+
 With `{"name":"","email":"jo@","password":"abc"}` the result is 422:
 
 ```json
@@ -272,6 +297,33 @@ func ErrorHandler(c *fiber.Ctx, err error) error {
 - `BindJSON` turns every `BodyParser` error into `fiber.NewError(400, ...)`. Validation errors from `V.Struct` are returned as they are.
 - `ErrorHandler` checks the kind of error with `errors.As` (see the Error Handling chapter): `validator.ValidationErrors` becomes a 422 with the field list, `*fiber.Error` uses its own code and message, everything else is a 500.
 - For a 500, the original error message (for example a database error) is not sent to the client.
+
+```anim
+{
+  "title": "Errors from the handler go to ErrorHandler, which picks the status",
+  "layout": "flow",
+  "nodes": [
+    {"id": "bj", "label": "`BindJSON`", "sub": "`BodyParser` + `V.Struct`"},
+    {"id": "h", "label": "handler", "sub": "`return err`"},
+    {"id": "eh", "label": "`ErrorHandler`", "sub": "`errors.As`"},
+    {"id": "c", "label": "client"}
+  ],
+  "edges": [
+    {"from": "bj", "to": "h", "label": "`err`"},
+    {"from": "h", "to": "eh"},
+    {"from": "eh", "to": "c"}
+  ],
+  "steps": [
+    {"nodes": ["bj"], "text": "`BindJSON` reads the body; every `BodyParser` error becomes `fiber.NewError(400, ...)`."},
+    {"nodes": ["bj"], "text": "Validation errors from `V.Struct` are returned as they are."},
+    {"nodes": ["h"], "edges": ["bj>h"], "token": {"edge": "bj>h", "label": "err"}, "text": "The handler just does `return err`."},
+    {"nodes": ["eh"], "edges": ["h>eh"], "token": {"edge": "h>eh", "label": "err"}, "text": "A returned error goes to the application's `ErrorHandler`."},
+    {"nodes": ["eh"], "text": "`ErrorHandler` checks the kind with `errors.As`: `validator.ValidationErrors` becomes a `422` with the field list."},
+    {"nodes": ["eh"], "text": "`*fiber.Error` uses its own code and message, for example `400`; everything else is a `500` without the original error message."},
+    {"nodes": ["c"], "edges": ["eh>c"], "token": {"edge": "eh>c", "label": "JSON"}, "text": "The client gets JSON; 404 and 405 are JSON too, because Fiber also sends its routing errors to `ErrorHandler`."}
+  ]
+}
+```
 
 Plug in `ErrorHandler` when creating the application:
 

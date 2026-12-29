@@ -8,15 +8,34 @@ Cara kerjanya di Redis:
 
 Contoh dengan batas 3 per window:
 
-| Request | Window | Counter | Hasil |
-| --- | --- | --- | --- |
-| #1 | 1 | 1 | ✓ diterima |
-| #2 | 1 | 2 | ✓ diterima |
-| #3 | 1 | 3 | ✓ diterima |
-| #4 | 1 | 4 | ✗ ditolak (lewat batas 3) |
-| #5 | 1 | 5 | ✗ ditolak |
-| #6 | 2 | 1 | ✓ diterima (window baru, counter mulai lagi dari 1) |
-| #7 | 2 | 2 | ✓ diterima |
+```anim
+{
+  "title": "Fixed window, batas 3: counter naik, lalu mulai lagi di window baru",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis", "sub": "counter + TTL"}
+  ],
+  "edges": [
+    {"from": "client", "to": "app", "label": "request"},
+    {"from": "app", "to": "redis", "label": "`INCR`"},
+    {"from": "redis", "to": "app", "label": "counter", "dashed": true},
+    {"id": "ok", "from": "app", "to": "client", "label": "✓ diterima", "dashed": true},
+    {"id": "no", "from": "app", "to": "client", "label": "✗ ditolak", "dashed": true},
+    {"id": "expire", "from": "redis", "to": "redis", "label": "TTL habis: key hilang"}
+  ],
+  "steps": [
+    {"nodes": ["client", "redis"], "edges": ["client>app", "app>redis"], "token": {"edge": "app>redis", "label": "#1"}, "text": "Request #1 membuat counter, lalu memasang TTL sepanjang window."},
+    {"nodes": ["client"], "edges": ["redis>app", "ok"], "token": {"edge": "redis>app", "label": "1"}, "text": "Counter = 1, masih di bawah batas 3: diterima."},
+    {"nodes": ["client"], "edges": ["client>app", "app>redis", "redis>app", "ok"], "token": {"edge": "redis>app", "label": "2, 3"}, "text": "Request #2 dan #3 menambah counter jadi 2 dan 3: diterima."},
+    {"nodes": ["client"], "edges": ["client>app", "app>redis", "redis>app", "no"], "token": {"edge": "redis>app", "label": "4"}, "text": "Request #4: counter jadi 4, lewat batas 3, jadi ditolak."},
+    {"nodes": ["client"], "edges": ["client>app", "app>redis", "redis>app", "no"], "token": {"edge": "redis>app", "label": "5"}, "text": "Request #5 juga ditolak; request yang ditolak tetap menambah counter."},
+    {"nodes": ["redis"], "edges": ["expire"], "text": "Saat TTL habis, key hilang sendiri dan window 1 selesai."},
+    {"nodes": ["client"], "edges": ["client>app", "app>redis", "redis>app", "ok"], "token": {"edge": "redis>app", "label": "1"}, "text": "Request #6 di window 2: counter mulai lagi dari 1, jadi diterima."}
+  ]
+}
+```
 
 Request #4 dan #5 ditolak karena counter sudah lewat 3. Di window 2, counter mulai dari 1 lagi.
 
@@ -125,11 +144,26 @@ Fixed window punya satu kelemahan. Misalnya batasnya 100 per menit:
 
 Hasilnya **200 request dalam 2 detik**, dua kali batas.
 
-```text
-              window 1               |               window 2
--------------------------------------|-------------------------------------
-                         100 request ✓ | 100 request ✓
-                         └──────── 2 detik ────────┘
+```anim
+{
+  "title": "Burst di pergantian window: 200 request dalam 2 detik",
+  "layout": "flow",
+  "nodes": [
+    {"id": "w1", "label": "window 1", "sub": "detik terakhir"},
+    {"id": "reset", "label": "pergantian window", "sub": "counter → 0"},
+    {"id": "w2", "label": "window 2", "sub": "detik pertama"}
+  ],
+  "edges": [
+    {"from": "w1", "to": "reset"},
+    {"from": "reset", "to": "w2"}
+  ],
+  "steps": [
+    {"nodes": ["w1"], "text": "User mengirim 100 request di detik terakhir window pertama; semua lolos."},
+    {"nodes": ["reset"], "edges": ["w1>reset"], "token": {"edge": "w1>reset", "label": "counter 0"}, "text": "Window berganti, counter kembali ke nol."},
+    {"nodes": ["w2"], "edges": ["reset>w2"], "token": {"edge": "reset>w2", "label": "100 ✓"}, "text": "User mengirim 100 lagi di detik pertama window berikutnya; semua lolos juga."},
+    {"nodes": ["w1", "reset", "w2"], "text": "Hasilnya 200 request dalam 2 detik, dua kali batas."}
+  ]
+}
 ```
 
 Kalau ini jadi masalah, pakai [sliding window](#rate-limit--sliding-window) atau [token bucket](#rate-limit--token-bucket). Untuk banyak kasus, seperti login dan kuota harian, fixed window sudah cukup.

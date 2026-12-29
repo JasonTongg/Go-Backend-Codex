@@ -225,6 +225,34 @@ The timeline:
 | about 8 ms | still waiting for the DB | sends JSON, **done** |
 | about 205 ms | DB answers, sends JSON, done | |
 
+```anim
+{
+  "title": "Goroutine #34 waits for the database, goroutine #5 is still served and finishes first",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "goroutine #34", "sub": "User A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "goroutine #5", "sub": "User B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "a", "label": "check Redis: not there"},
+    {"from": "a", "to": "db", "label": "query"},
+    {"from": "b", "to": "b", "label": "check Redis: found"},
+    {"id": "bdone", "from": "b", "to": "b", "label": "send JSON, done"},
+    {"from": "db", "to": "a", "label": "result", "dashed": true},
+    {"id": "adone", "from": "a", "to": "a", "label": "send JSON, done"}
+  ],
+  "steps": [
+    {"nodes": ["a"], "edges": ["a>a"], "text": "0 ms: User A comes in on goroutine #34 and checks Redis; product 1 is not there."},
+    {"nodes": ["a", "db"], "edges": ["a>db"], "token": {"edge": "a>db", "label": "query"}, "text": "About 2 ms: #34 starts the DB query, then waits."},
+    {"nodes": ["b"], "edges": ["b>b"], "text": "About 5 ms: #34 is still waiting for the DB; User B comes in on goroutine #5 and checks Redis: product 2 is found."},
+    {"nodes": ["b"], "edges": ["bdone"], "text": "About 8 ms: #5 sends JSON and is done, even though #34 is still waiting for the DB."},
+    {"nodes": ["db", "a"], "edges": ["db>a"], "token": {"edge": "db>a", "label": "result"}, "text": "About 205 ms: the DB answers #34."},
+    {"nodes": ["a"], "edges": ["adone"], "text": "#34 sends JSON and is done; B did not wait for A."}
+  ]
+}
+```
+
 The time each client sees (`curl -w '%{time_total}'`):
 
 | User | Data from | Total time |
@@ -369,11 +397,35 @@ The repository stops at 98 ms, not 100 ms, because the clock starts in the middl
 
 The cancellation flow:
 
-```text
-Timeout middleware: ctx with a 100 ms limit → c.SetUserContext(ctx)
-└─ handler: c.UserContext() → usecase → repository (the same ctx)
-   └─ 100 ms pass: ctx.Done() is closed → repository returns context deadline exceeded
-      └─ handler replies 504
+```anim
+{
+  "title": "The time-limit flow: a 100 ms ctx from the middleware to the repository, then 504",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "mw", "label": "Timeout middleware", "sub": "100 ms limit"},
+    {"id": "h", "label": "handler"},
+    {"id": "uc", "label": "usecase"},
+    {"id": "repo", "label": "repository"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h", "label": "`c.SetUserContext(ctx)`"},
+    {"from": "h", "to": "uc", "label": "the same ctx"},
+    {"from": "uc", "to": "repo", "label": "the same ctx"},
+    {"from": "repo", "to": "uc", "label": "err", "dashed": true},
+    {"from": "uc", "to": "h", "label": "err", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "text": "The `Timeout` middleware creates a `ctx` with a 100 ms limit and sets it with `c.SetUserContext(ctx)`."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "ctx"}, "text": "The handler takes it through `c.UserContext()`; the handler, usecase, and repository need no changes."},
+    {"nodes": ["uc"], "edges": ["h>uc"], "token": {"edge": "h>uc", "label": "ctx"}, "text": "The handler passes the same `ctx` to the usecase."},
+    {"nodes": ["repo"], "edges": ["uc>repo"], "token": {"edge": "uc>repo", "label": "ctx"}, "text": "The usecase passes it to the repository, which waits for the DB while checking `ctx.Done()`."},
+    {"nodes": ["repo"], "text": "100 ms pass: `ctx.Done()` is closed, and the repository stops after 98 ms with `context deadline exceeded`."},
+    {"nodes": ["uc"], "edges": ["repo>uc"], "token": {"edge": "repo>uc", "label": "err"}, "text": "The repository returns that error to the usecase."},
+    {"nodes": ["h"], "edges": ["uc>h"], "token": {"edge": "uc>h", "label": "err"}, "text": "The usecase returns it to the handler."},
+    {"nodes": ["h"], "text": "The handler replies `504 {\"error\":\"context deadline exceeded\"}`, about 100 ms after the request came in."}
+  ]
+}
 ```
 
 There are two conditions: every layer passes on **the same `ctx`**, and the slow calls actually use it. A function that uses `time.Sleep` or a query without a context does not stop. Details are in [Context, Goroutines & Timeouts](#fiber--context).

@@ -127,6 +127,32 @@ ALTER TABLE `guest_books` ADD `phone` longtext;
 
 Data lama tetap ada. Baris-baris lama mendapat kolom `phone` yang isinya kosong (`NULL`).
 
+```anim
+{
+  "title": "AutoMigrate: buat tabel, lalu ubah yang berbeda saja",
+  "layout": "flow",
+  "nodes": [
+    {"id": "st", "label": "struct", "sub": "`GuestBook`"},
+    {"id": "am", "label": "`AutoMigrate`"},
+    {"id": "tb", "label": "tabel", "sub": "`guest_books`"}
+  ],
+  "edges": [
+    {"from": "st", "to": "am"},
+    {"from": "am", "to": "tb", "label": "SQL"},
+    {"from": "tb", "to": "am", "label": "kolom yang ada", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["st"], "text": "Langkah 1: tulis struct-nya."},
+    {"nodes": ["am"], "edges": ["st>am"], "token": {"edge": "st>am", "label": "struct"}, "text": "Langkah 2: jalankan `db.Migrator().AutoMigrate(&GuestBook{})`."},
+    {"nodes": ["tb"], "edges": ["am>tb"], "token": {"edge": "am>tb", "label": "CREATE TABLE"}, "text": "Tabel `guest_books` belum ada, jadi GORM menjalankan `CREATE TABLE`."},
+    {"nodes": ["st"], "text": "Lalu struct diubah: `Name` diberi `size:100`, dan ada field baru `Phone`."},
+    {"nodes": ["am"], "edges": ["st>am", "tb>am"], "token": {"edge": "tb>am", "label": "kolom"}, "text": "`AutoMigrate` lagi: tabel sudah ada, jadi GORM membandingkan struct dengan kolom yang sudah ada di tabel."},
+    {"nodes": ["tb"], "edges": ["am>tb"], "token": {"edge": "am>tb", "label": "ALTER TABLE"}, "text": "Hanya bagian yang berbeda yang diubah: `MODIFY COLUMN name varchar(100)` dan `ADD phone`."},
+    {"nodes": ["tb"], "text": "Data lama tetap ada; baris lama mendapat kolom `phone` berisi `NULL`."}
+  ]
+}
+```
+
 Dua hal yang perlu diperhatikan:
 
 - **Mengecilkan ukuran kolom** bisa gagal kalau ada data lama yang lebih panjang dari ukuran barunya.
@@ -190,6 +216,34 @@ Urutan pemanggilannya untuk setiap aksi:
 | `Find`, `First`, `Take`, ... | **SELECT** → `AfterFind` (dipanggil sekali untuk setiap baris) |
 
 `BeforeSave` dan `AfterSave` dipanggil saat Create **dan** saat Update. Pakai keduanya kalau ada kode yang harus jalan di kedua aksi itu.
+
+```anim
+{
+  "title": "Urutan hook saat Create",
+  "layout": "flow",
+  "nodes": [
+    {"id": "bs", "label": "`BeforeSave`"},
+    {"id": "bc", "label": "`BeforeCreate`"},
+    {"id": "ins", "label": "INSERT"},
+    {"id": "ac", "label": "`AfterCreate`"},
+    {"id": "as", "label": "`AfterSave`"}
+  ],
+  "edges": [
+    {"from": "bs", "to": "bc"},
+    {"from": "bc", "to": "ins"},
+    {"from": "ins", "to": "ac"},
+    {"from": "ac", "to": "as"}
+  ],
+  "steps": [
+    {"nodes": ["bs"], "text": "`db.Create(&user)` memanggil `BeforeSave` dulu, misalnya untuk merapikan nama depan."},
+    {"nodes": ["bc"], "edges": ["bs>bc"], "token": {"edge": "bs>bc", "label": "user"}, "text": "Lalu `BeforeCreate`, misalnya untuk mengisi `ID` kalau masih kosong."},
+    {"nodes": ["ins"], "edges": ["bc>ins"], "token": {"edge": "bc>ins", "label": "user"}, "text": "Baru INSERT ke database."},
+    {"nodes": ["ac"], "edges": ["ins>ac"], "token": {"edge": "ins>ac", "label": "user"}, "text": "`AfterCreate`, misalnya mencatat ke `user_logs` lewat `tx`, dalam transaction yang sama."},
+    {"nodes": ["as"], "edges": ["ac>as"], "token": {"edge": "ac>as", "label": "user"}, "text": "Terakhir `AfterSave`, misalnya menghapus cache user."},
+    {"nodes": ["bc"], "text": "Kalau `BeforeCreate` mengembalikan error, INSERT tidak dijalankan, dan `AfterCreate` serta `AfterSave` tidak dipanggil."}
+  ]
+}
+```
 
 ### Contoh setiap hook
 

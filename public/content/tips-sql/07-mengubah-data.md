@@ -93,6 +93,59 @@ Jangan membaca saldo ke aplikasi, menghitung di kode, lalu menulis angka hasilny
 
 Saldo akhirnya 900, padahal seharusnya 400. Potongan 500 dari A hilang. Dengan `SET balance = balance - 500`, request kedua menunggu request pertama selesai, lalu menghitung dari saldo yang sudah berubah.
 
+```anim
+{
+  "title": "Race condition: dua request menulis angka hasil hitungan sendiri",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Request A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "Request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "baca saldo", "id": "ar"},
+    {"from": "db", "to": "a", "label": "1200", "dashed": true, "id": "ag"},
+    {"from": "b", "to": "db", "label": "baca saldo", "id": "br"},
+    {"from": "db", "to": "b", "label": "1200", "dashed": true, "id": "bg"},
+    {"from": "a", "to": "db", "label": "`SET balance = 700`", "id": "aw"},
+    {"from": "b", "to": "db", "label": "`SET balance = 900`", "id": "bw"},
+    {"from": "db", "to": "db", "label": "saldo 900", "id": "end"}
+  ],
+  "steps": [
+    {"edges": ["ar", "ag"], "token": {"edge": "ag", "label": "1200"}, "text": "A membaca saldo: 1200."},
+    {"edges": ["br", "bg"], "token": {"edge": "bg", "label": "1200"}, "text": "B membaca saldo: 1200."},
+    {"edges": ["aw"], "token": {"edge": "aw", "label": "700"}, "text": "A menulis 1200 − 500 = 700."},
+    {"edges": ["bw"], "token": {"edge": "bw", "label": "900"}, "text": "B menulis 1200 − 300 = 900, menimpa tulisan A."},
+    {"nodes": ["db"], "edges": ["end"], "text": "Saldo akhirnya 900, padahal seharusnya 400; potongan 500 dari A hilang."}
+  ]
+}
+```
+
+```anim
+{
+  "title": "Atomic update: request kedua menunggu",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Request A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "Request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "`balance - 500`", "id": "au"},
+    {"from": "db", "to": "db", "label": "1200 → 700", "id": "d1"},
+    {"from": "b", "to": "db", "label": "`balance - 300`", "id": "bu"},
+    {"from": "b", "to": "b", "label": "menunggu A", "id": "bwait"},
+    {"from": "db", "to": "db", "label": "700 → 400", "id": "d2"}
+  ],
+  "steps": [
+    {"edges": ["au"], "token": {"edge": "au", "label": "- 500"}, "text": "Request A menjalankan `SET balance = balance - 500`; database yang menghitung, bukan aplikasi."},
+    {"nodes": ["db"], "edges": ["d1"], "text": "Saldo di tabel berubah: 1200 − 500 = 700."},
+    {"edges": ["bu", "bwait"], "token": {"edge": "bu", "label": "- 300"}, "text": "Request B datang bersamaan, tapi menunggu request pertama selesai."},
+    {"nodes": ["db"], "edges": ["d2"], "text": "B menghitung dari saldo yang sudah berubah: 700 − 300 = 400, sesuai yang seharusnya."}
+  ]
+}
+```
+
 Kalau butuh beberapa langkah (misalnya potong saldo, lalu catat payment), pakai transaksi + `SELECT ... FOR UPDATE` (lihat [bab Transaction & Locking MySQL](#mysql--transaction-lock) dan [bab Transaction, MVCC & Locking PostgreSQL](#postgresql--transaction-lock)).
 
 **Bedanya MySQL dan PostgreSQL:**

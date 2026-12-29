@@ -15,6 +15,29 @@ Fiber provides `app.Test(req, timeout...)`. It takes a plain `*http.Request`, ru
 | `resp.StatusCode`, `resp.Header` | status and headers |
 | `io.ReadAll(resp.Body)` | the body. Do not forget `resp.Body.Close()` |
 
+```anim
+{
+  "title": "A test without a server: a fake request, app.Test, then check the *http.Response",
+  "layout": "flow",
+  "nodes": [
+    {"id": "t", "label": "test", "sub": "`httptest`"},
+    {"id": "app", "label": "app", "sub": "`app.Test`"},
+    {"id": "resp", "label": "response", "sub": "`*http.Response`"}
+  ],
+  "edges": [
+    {"from": "t", "to": "app", "label": "fake request"},
+    {"from": "app", "to": "resp"},
+    {"from": "resp", "to": "t", "label": "`resp.StatusCode`"}
+  ],
+  "steps": [
+    {"nodes": ["t"], "text": "The test makes a fake `*http.Request` with `httptest.NewRequest`."},
+    {"nodes": ["app"], "edges": ["t>app"], "token": {"edge": "t>app", "label": "req"}, "text": "`app.Test(req)` runs it through the router and middleware like the real server, without calling `Listen`."},
+    {"nodes": ["resp"], "edges": ["app>resp"], "token": {"edge": "app>resp", "label": "resp"}, "text": "The result comes back as an `*http.Response`; Fiber has no recorder."},
+    {"nodes": ["t"], "edges": ["resp>t"], "token": {"edge": "resp>t", "label": "resp"}, "text": "The test checks `resp.StatusCode` and `resp.Header`, then reads the body with `io.ReadAll(resp.Body)` and `resp.Body.Close()`."}
+  ]
+}
+```
+
 The difference from frameworks that use `httptest.NewRecorder`: Fiber has no recorder. The response comes back as an `*http.Response`, so the body is read from `resp.Body`.
 
 Small but important facts, all from experiments:

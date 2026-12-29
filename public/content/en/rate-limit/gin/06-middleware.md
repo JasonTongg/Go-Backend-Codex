@@ -41,6 +41,35 @@ What happens for each request:
 5. If rejected (`res.Allowed == 0`): set `Retry-After` (seconds, rounded up), then `c.AbortWithStatusJSON` writes status `429` and a JSON body, and stops the handlers that come after.
 6. If allowed: `c.Next()` passes it on to the handler.
 
+```anim
+{
+  "title": "Rate limiting in middleware: every request is checked before the handler",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "mw", "label": "limiter", "sub": "middleware"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mw", "label": "request"},
+    {"id": "key", "from": "mw", "to": "mw", "label": "key `login:ip:10.0.0.7`"},
+    {"from": "mw", "to": "redis", "label": "`limiter.Allow`"},
+    {"from": "redis", "to": "mw", "label": "`res`", "dashed": true},
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"id": "deny", "from": "mw", "to": "client", "label": "429 + `Retry-After`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "request"}, "text": "The request reaches the middleware before the handler."},
+    {"nodes": ["mw"], "edges": ["key"], "text": "The middleware builds a key from the limit name + IP, for example `login:ip:10.0.0.7`."},
+    {"nodes": ["redis"], "edges": ["mw>redis"], "token": {"edge": "mw>redis", "label": "Allow"}, "text": "`limiter.Allow` records 1 request in Redis and answers whether it may pass."},
+    {"nodes": ["mw"], "edges": ["redis>mw"], "token": {"edge": "redis>mw", "label": "res"}, "text": "If Redis errors, the request is let through (fail open); otherwise the `X-RateLimit-Remaining` header is set from `res.Remaining`."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Allowed: `c.Next()` passes the request on to the handler."},
+    {"nodes": ["client"], "edges": ["deny"], "token": {"edge": "deny", "label": "429"}, "text": "Rejected (`res.Allowed == 0`): the answer is `429` with `Retry-After`, for example 20 seconds for `PerMinute(3)`."}
+  ]
+}
+```
+
 Two things to remember in Gin:
 
 - **Gin handlers don't return an error.** The response is written right in the middleware.

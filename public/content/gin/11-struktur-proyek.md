@@ -449,6 +449,31 @@ func main() {
 
 Rakitan dibuat dari bawah ke atas: repository → service → handler → router. Tidak ada variabel global dan tidak ada `init()` yang diam-diam mengatur sesuatu. Kalau mau pindah ke PostgreSQL, satu baris berubah di sini: `repository.NewMemoryTaskRepo()` diganti repository baru. Detail server (timeout, graceful shutdown) ada di [bab Server](#gin--server).
 
+```anim
+{
+  "title": "main merakit dari bawah ke atas: repository, service, handler, router",
+  "layout": "flow",
+  "nodes": [
+    {"id": "repo", "label": "repository"},
+    {"id": "svc", "label": "service"},
+    {"id": "h", "label": "handler"},
+    {"id": "router", "label": "router"}
+  ],
+  "edges": [
+    {"from": "repo", "to": "svc", "label": "`repo`"},
+    {"from": "svc", "to": "h", "label": "`taskSvc`"},
+    {"from": "h", "to": "router", "label": "`taskHandler`"}
+  ],
+  "steps": [
+    {"nodes": ["repo"], "text": "`main` membuat lapisan paling bawah dulu: `repository.NewMemoryTaskRepo()`."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "Repository dimasukkan ke service lewat constructor: `service.NewTaskService(repo)`."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "taskSvc"}, "text": "Service dimasukkan ke handler: `handler.NewTaskHandler(taskSvc)`."},
+    {"nodes": ["router"], "edges": ["h>router"], "token": {"edge": "h>router", "label": "taskHandler"}, "text": "Handler dimasukkan ke router: `handler.NewRouter(...)`; tidak ada variabel global."},
+    {"nodes": ["repo"], "text": "Mau pindah ke PostgreSQL? Satu baris berubah: `repository.NewMemoryTaskRepo()` diganti repository baru."}
+  ]
+}
+```
+
 ## Hasil percobaan
 
 Dijalankan dengan `ADDR=:18905 ./api`, lalu diuji dengan `curl`:

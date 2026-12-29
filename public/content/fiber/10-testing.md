@@ -15,6 +15,29 @@ Fiber menyediakan `app.Test(req, timeout...)`. Ia menerima `*http.Request` biasa
 | `resp.StatusCode`, `resp.Header` | status dan header |
 | `io.ReadAll(resp.Body)` | isi body. Jangan lupa `resp.Body.Close()` |
 
+```anim
+{
+  "title": "Tes tanpa server: request palsu, app.Test, lalu periksa *http.Response",
+  "layout": "flow",
+  "nodes": [
+    {"id": "t", "label": "tes", "sub": "`httptest`"},
+    {"id": "app", "label": "app", "sub": "`app.Test`"},
+    {"id": "resp", "label": "response", "sub": "`*http.Response`"}
+  ],
+  "edges": [
+    {"from": "t", "to": "app", "label": "request palsu"},
+    {"from": "app", "to": "resp"},
+    {"from": "resp", "to": "t", "label": "`resp.StatusCode`"}
+  ],
+  "steps": [
+    {"nodes": ["t"], "text": "Tes membuat `*http.Request` palsu dengan `httptest.NewRequest`."},
+    {"nodes": ["app"], "edges": ["t>app"], "token": {"edge": "t>app", "label": "req"}, "text": "`app.Test(req)` menjalankannya lewat router dan middleware seperti server asli, tanpa memanggil `Listen`."},
+    {"nodes": ["resp"], "edges": ["app>resp"], "token": {"edge": "app>resp", "label": "resp"}, "text": "Hasilnya kembali sebagai `*http.Response`; di Fiber tidak ada recorder."},
+    {"nodes": ["t"], "edges": ["resp>t"], "token": {"edge": "resp>t", "label": "resp"}, "text": "Tes memeriksa `resp.StatusCode` dan `resp.Header`, lalu membaca body dengan `io.ReadAll(resp.Body)` dan `resp.Body.Close()`."}
+  ]
+}
+```
+
 Perbedaan dengan framework yang memakai `httptest.NewRecorder`: di Fiber tidak ada recorder. Response kembali sebagai `*http.Response`, jadi body dibaca dari `resp.Body`.
 
 Hal kecil tetapi penting, semuanya hasil percobaan:

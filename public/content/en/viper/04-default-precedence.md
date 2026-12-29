@@ -65,6 +65,35 @@ Example for the key `server.port`. Imagine each row being added one at a time, f
 | flag `--port=5000` (bound, and **set** by the user) | 5000 | overrides env |
 | `v.Set("server.port", 6000)` | 6000 | **wins** |
 
+```anim
+{
+  "title": "Sources for server.port added one at a time: the stronger one overrides",
+  "layout": "flow",
+  "nodes": [
+    {"id": "def", "label": "`SetDefault`", "sub": "8080"},
+    {"id": "file", "label": "`config.yaml`", "sub": "3000"},
+    {"id": "env", "label": "env var", "sub": "4000"},
+    {"id": "flag", "label": "`--port`", "sub": "5000"},
+    {"id": "set", "label": "`v.Set`", "sub": "6000"}
+  ],
+  "edges": [
+    {"from": "def", "to": "file"},
+    {"from": "file", "to": "env"},
+    {"from": "env", "to": "flag"},
+    {"from": "flag", "to": "set"}
+  ],
+  "steps": [
+    {"nodes": ["def"], "text": "`SetDefault(\"server.port\", 8080)`: used only when every other source is empty."},
+    {"nodes": ["file"], "edges": ["def>file"], "token": {"edge": "def>file", "label": "3000"}, "text": "`config.yaml` has `server.port: 3000`, so it overrides the default."},
+    {"nodes": ["env"], "edges": ["file>env"], "token": {"edge": "file>env", "label": "4000"}, "text": "The env var `TOKO_SERVER_PORT=4000` (bound) overrides the file."},
+    {"nodes": ["flag"], "edges": ["env>flag"], "token": {"edge": "env>flag", "label": "5000"}, "text": "The flag `--port=5000` (bound and filled in by the user) overrides the env var."},
+    {"nodes": ["set"], "edges": ["flag>set"], "token": {"edge": "flag>set", "label": "6000"}, "text": "`v.Set(\"server.port\", 6000)` wins over every other source."},
+    {"nodes": ["flag"], "text": "If the user does not type `--port`, the flag default goes last, even below `SetDefault`."},
+    {"nodes": ["def", "file", "env", "flag", "set"], "text": "The choice is made per key, and the order of lines in the code does not change the priority."}
+  ]
+}
+```
+
 Details that are often missed:
 
 - **A flag only wins if the user actually types it.** Say the `--port` flag has a default value of `8080`. If the user runs the program without `--port`, that `8080` goes to the **very end** of the order, even below `SetDefault`. So a flag's default will not override the file or an env var.

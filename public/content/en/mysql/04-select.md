@@ -213,8 +213,40 @@ SELECT ... FROM ... JOIN ... WHERE ... GROUP BY ... HAVING ... ORDER BY ... LIMI
 
 But MySQL processes it (logically) in this order:
 
-```text
-FROM / JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT
+```anim
+{
+  "title": "The order MySQL processes a query (logically)",
+  "layout": "flow",
+  "nodes": [
+    {"id": "from", "label": "FROM / JOIN"},
+    {"id": "where", "label": "WHERE"},
+    {"id": "group", "label": "GROUP BY"},
+    {"id": "having", "label": "HAVING"},
+    {"id": "select", "label": "SELECT"},
+    {"id": "distinct", "label": "DISTINCT"},
+    {"id": "order", "label": "ORDER BY"},
+    {"id": "limit", "label": "LIMIT"}
+  ],
+  "edges": [
+    {"from": "from", "to": "where"},
+    {"from": "where", "to": "group"},
+    {"from": "group", "to": "having"},
+    {"from": "having", "to": "select"},
+    {"from": "select", "to": "distinct"},
+    {"from": "distinct", "to": "order"},
+    {"from": "order", "to": "limit"}
+  ],
+  "steps": [
+    {"nodes": ["from"], "text": "`FROM` / `JOIN` runs first: get the ingredients."},
+    {"nodes": ["where"], "edges": ["from>where"], "token": {"edge": "from>where", "label": "rows"}, "text": "`WHERE`: throw away the rotten ones; aliases from `SELECT` do not exist yet here."},
+    {"nodes": ["group"], "edges": ["where>group"], "token": {"edge": "where>group", "label": "rows"}, "text": "`GROUP BY`: group them."},
+    {"nodes": ["having"], "edges": ["group>having"], "token": {"edge": "group>having", "label": "groups"}, "text": "Then `HAVING`, after `GROUP BY`."},
+    {"nodes": ["select"], "edges": ["having>select"], "token": {"edge": "having>select", "label": "groups"}, "text": "`SELECT`: only now is it served and labelled; aliases are created here."},
+    {"nodes": ["distinct"], "edges": ["select>distinct"], "token": {"edge": "select>distinct", "label": "result"}, "text": "`DISTINCT` runs after `SELECT`."},
+    {"nodes": ["order"], "edges": ["distinct>order"], "token": {"edge": "distinct>order", "label": "result"}, "text": "`ORDER BY`: arrange them; aliases from `SELECT` can be used here."},
+    {"nodes": ["limit"], "edges": ["order>limit"], "token": {"edge": "order>limit", "label": "result"}, "text": "`LIMIT`: take part of them."}
+  ]
+}
 ```
 
 Think of cooking: first get the ingredients (`FROM`), throw away the bad ones (`WHERE`), group them (`GROUP BY`), then plate and label them (`SELECT`), arrange them (`ORDER BY`), and serve only some (`LIMIT`).

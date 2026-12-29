@@ -382,6 +382,35 @@ curl -s "localhost:3000/bad?name=alice" \
 
 Isinya **rusak**: ketiga string menunjuk ke buffer yang sama, yang terakhir diisi `carol`. Tidak ada error, tidak ada panic, hasilnya diam-diam salah. Hasilnya sama setiap kali dijalankan.
 
+```anim
+{
+  "title": "Kenapa nilai dari c.Query berubah sendiri: tiga request, satu buffer",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "3 berurutan"},
+    {"id": "buf", "label": "buffer request", "sub": "fasthttp"},
+    {"id": "saved", "label": "`saved`", "sub": "slice global"}
+  ],
+  "edges": [
+    {"from": "req", "to": "buf", "label": "`?name=alice`"},
+    {"id": "s1", "from": "buf", "to": "saved", "label": "tanpa salin"},
+    {"id": "r2", "from": "req", "to": "buf", "label": "`?name=bob`"},
+    {"id": "s2", "from": "buf", "to": "saved", "label": "tanpa salin"},
+    {"id": "r3", "from": "req", "to": "buf", "label": "`?name=carol`"},
+    {"id": "s3", "from": "buf", "to": "saved", "label": "tanpa salin"},
+    {"from": "saved", "to": "saved", "label": "`[\"carol\",\"car\",\"carol\"]`"}
+  ],
+  "steps": [
+    {"nodes": ["req", "buf"], "edges": ["req>buf"], "token": {"edge": "req>buf", "label": "alice"}, "text": "Request pertama `?name=alice` masuk; isinya ada di buffer request milik fasthttp."},
+    {"nodes": ["saved"], "edges": ["s1"], "token": {"edge": "s1", "label": "name"}, "text": "`save(c.Query(\"name\"))` menyimpan string yang menunjuk ke buffer itu, bukan salinan."},
+    {"nodes": ["buf"], "edges": ["r2", "s2"], "token": {"edge": "r2", "label": "bob"}, "text": "Handler selesai, buffer dipakai request berikutnya `?name=bob`, dan string kedua menunjuk ke buffer yang sama."},
+    {"nodes": ["buf"], "edges": ["r3", "s3"], "token": {"edge": "r3", "label": "carol"}, "text": "Request ketiga `?name=carol` mengisi buffer yang sama lagi."},
+    {"nodes": ["saved"], "edges": ["saved>saved"], "text": "Isi `saved` menjadi `[\"carol\",\"car\",\"carol\"]`: ketiganya menunjuk ke buffer yang terakhir diisi `carol`, tanpa error dan tanpa panic."},
+    {"nodes": ["saved"], "text": "Dengan `utils.CopyString(c.Query(\"name\"))` atau `Immutable: true`, hasilnya `[\"alice\",\"bob\",\"carol\"]`."}
+  ]
+}
+```
+
 Hal yang sama diukur pada sumber data lain. Setiap kali tiga request `alice`, `bob`, `carol` dikirim berurutan, lalu nilainya disimpan tanpa salin:
 
 | Nilai yang disimpan | Hasil |

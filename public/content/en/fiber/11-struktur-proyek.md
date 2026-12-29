@@ -444,6 +444,31 @@ func main() {
 
 Assembly goes from the bottom up: repository → service → handler → app. There are no global variables and no `init()` quietly configuring things. To move to PostgreSQL, one line changes here: `repository.NewMemoryTaskRepo()` is replaced by a new repository. This `main` is deliberately short. Connection timeouts, health checks, and trusted proxies are in [the Server chapter](#fiber--server).
 
+```anim
+{
+  "title": "main wires from the bottom up: repository, service, handler, app",
+  "layout": "flow",
+  "nodes": [
+    {"id": "repo", "label": "repository"},
+    {"id": "svc", "label": "service"},
+    {"id": "h", "label": "handler"},
+    {"id": "app", "label": "app"}
+  ],
+  "edges": [
+    {"from": "repo", "to": "svc", "label": "`repo`"},
+    {"from": "svc", "to": "h", "label": "`taskSvc`"},
+    {"from": "h", "to": "app", "label": "`taskHandler`"}
+  ],
+  "steps": [
+    {"nodes": ["repo"], "text": "`main` builds the bottom layer first: `repository.NewMemoryTaskRepo()`."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "The repository goes into the service through its constructor: `service.NewTaskService(repo)`."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "taskSvc"}, "text": "The service goes into the handler: `handler.NewTaskHandler(taskSvc)`."},
+    {"nodes": ["app"], "edges": ["h>app"], "token": {"edge": "h>app", "label": "taskHandler"}, "text": "The handler goes into the app: `handler.NewApp(...)`; there are no global variables."},
+    {"nodes": ["repo"], "text": "Moving to PostgreSQL? One line changes: `repository.NewMemoryTaskRepo()` is replaced by a new repository."}
+  ]
+}
+```
+
 ## Experiment results
 
 Run with `ADDR=:18930 ./api`, then tested with `curl`:

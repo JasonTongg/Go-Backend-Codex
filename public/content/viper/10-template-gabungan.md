@@ -202,6 +202,44 @@ func Load() (*Config, error) {
 
 ## Penjelasan per langkah
 
+```anim
+{
+  "title": "Urutan langkah di Load()",
+  "layout": "flow",
+  "dir": "col",
+  "frame": {"label": "MergeInConfig untuk setiap file", "from": "app", "to": "rd"},
+  "nodes": [
+    {"id": "env", "label": "`godotenv.Load()`", "sub": "`.env` → env var"},
+    {"id": "def", "label": "`SetDefault`", "sub": "nilai cadangan"},
+    {"id": "app", "label": "`app.yaml`"},
+    {"id": "db", "label": "`database.toml`"},
+    {"id": "rd", "label": "`redis.json`"},
+    {"id": "auto", "label": "`AutomaticEnv`", "sub": "env menimpa file"},
+    {"id": "um", "label": "`Unmarshal`", "sub": "`Config`"},
+    {"id": "chk", "label": "cek nilai wajib"}
+  ],
+  "edges": [
+    {"from": "env", "to": "def"},
+    {"from": "def", "to": "app"},
+    {"from": "app", "to": "db"},
+    {"from": "db", "to": "rd"},
+    {"from": "rd", "to": "auto"},
+    {"from": "auto", "to": "um"},
+    {"from": "um", "to": "chk"}
+  ],
+  "steps": [
+    {"nodes": ["env"], "text": "`godotenv.Load()` membaca `.env` dan menjadikan setiap barisnya env var sungguhan; env var yang sudah ada tidak ditimpa."},
+    {"nodes": ["def"], "edges": ["env>def"], "text": "`SetDefault` mengisi nilai cadangan, dan membuat Viper \"kenal\" `database.password` dan `jwt.secret`."},
+    {"nodes": ["app"], "edges": ["def>app"], "text": "`SetConfigFile` + `MergeInConfig` membaca `configs/app.yaml` ke `v`."},
+    {"nodes": ["db"], "edges": ["app>db"], "text": "`database.toml` digabung dengan isi yang sudah ada; isi file sebelumnya tidak hilang."},
+    {"nodes": ["rd"], "edges": ["db>rd"], "text": "`redis.json` digabung terakhir; antar file, file yang dibaca belakangan menang."},
+    {"nodes": ["auto"], "edges": ["rd>auto"], "text": "`AutomaticEnv`: env var seperti `TOKO_DATABASE_PASSWORD` menang dari file, walaupun dipanggil setelah file dibaca."},
+    {"nodes": ["um"], "edges": ["auto>um"], "token": {"edge": "auto>um", "label": "cfg"}, "text": "`Unmarshal` menyalin semua nilai ke struct `Config`; teks `\"15s\"` otomatis menjadi `time.Duration`."},
+    {"nodes": ["chk"], "edges": ["um>chk"], "text": "Kalau secret kosong, `Load` mengembalikan error, jadi aplikasi langsung berhenti saat start dengan pesan yang jelas."}
+  ]
+}
+```
+
 **Langkah 1: `godotenv.Load()`**
 
 - Membaca file `.env`, lalu setiap barisnya dijadikan env var sungguhan. Setelah ini, `TOKO_JWT_SECRET` bisa dibaca seolah-olah diatur dari terminal.

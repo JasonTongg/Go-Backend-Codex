@@ -11,19 +11,39 @@ All the protection lives in **one helper**, `cache.GetOrLoad`, in its own packag
 
 The flow:
 
-```text
-Get from Redis ──hit──▶ return
-     │ ──"__notfound__"──▶ return "doesn't exist"
-     │ miss
-     ▼
-other requests for the same key wait
-     ▼
-wait for a database slot (max 20)
-     ▼
-load from the database ──not found──▶ store "__notfound__" for 1 minute
-     │ found
-     ▼
-store in Redis (TTL + jitter, unless too large) ──▶ return
+```anim
+{
+  "title": "The cache.GetOrLoad flow: hit, \"doesn't exist\", or load from the database",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "req", "label": "request"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "req", "to": "redis", "label": "`Get`"},
+    {"id": "hit", "from": "redis", "to": "req", "label": "hit", "dashed": true},
+    {"id": "nf", "from": "redis", "to": "req", "label": "`__notfound__`", "dashed": true},
+    {"id": "miss", "from": "redis", "to": "req", "label": "miss", "dashed": true},
+    {"id": "wait", "from": "req", "to": "req", "label": "other requests for the same key wait"},
+    {"id": "slot", "from": "req", "to": "req", "label": "wait for a database slot (max 20)"},
+    {"from": "req", "to": "db", "label": "load"},
+    {"id": "none", "from": "db", "to": "req", "label": "not found", "dashed": true},
+    {"id": "savenf", "from": "req", "to": "redis", "label": "`__notfound__` 1 min"},
+    {"id": "found", "from": "db", "to": "req", "label": "found", "dashed": true},
+    {"id": "save", "from": "req", "to": "redis", "label": "TTL + jitter"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>redis"], "token": {"edge": "req>redis", "label": "Get"}, "text": "`GetOrLoad` reads Redis first."},
+    {"nodes": ["req"], "edges": ["hit"], "token": {"edge": "hit", "label": "hit"}, "text": "Hit: returned right away."},
+    {"nodes": ["req"], "edges": ["nf"], "token": {"edge": "nf", "label": "__notfound__"}, "text": "It holds the `__notfound__` marker: answered \"doesn't exist\" right away without the database."},
+    {"nodes": ["req"], "edges": ["miss", "wait"], "token": {"edge": "miss", "label": "miss"}, "text": "Miss: other requests for the same key wait, so only one of them loads."},
+    {"nodes": ["req"], "edges": ["slot"], "text": "The loader waits for a database slot, at most 20 loads at once."},
+    {"nodes": ["db"], "edges": ["req>db"], "token": {"edge": "req>db", "label": "load"}, "text": "The data is loaded from the database."},
+    {"nodes": ["redis"], "edges": ["none", "savenf"], "token": {"edge": "savenf", "label": "1 min"}, "text": "Not found: store the `__notfound__` marker for 1 minute."},
+    {"nodes": ["redis"], "edges": ["found", "save"], "token": {"edge": "save", "label": "TTL + jitter"}, "text": "Found: store it in Redis with TTL + jitter (unless too large), then return it."}
+  ]
+}
 ```
 
 ## How to use it

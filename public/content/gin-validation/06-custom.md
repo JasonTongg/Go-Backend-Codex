@@ -125,6 +125,32 @@ Panggil `SetupValidator()` di `main`, **sebelum** router menerima request. Alasa
 - **Validator menyimpan cache per struct.** Informasi struct (termasuk nama field dari `RegisterTagNameFunc`) disimpan saat struct itu pertama kali divalidasi. Pengaturan yang dipasang sesudahnya tidak berlaku untuk struct yang sudah tersimpan.
 - **`Register...` tidak aman dipanggil bersamaan dengan validasi.** Fungsi-fungsi ini mengubah map di dalam validator tanpa kunci (lock). Memanggilnya di handler, saat request lain sedang divalidasi, adalah data race.
 
+```anim
+{
+  "title": "SetupValidator dipanggil di main, sebelum request pertama",
+  "layout": "flow",
+  "nodes": [
+    {"id": "main", "label": "`main`"},
+    {"id": "setup", "label": "`SetupValidator()`", "sub": "`Register...`"},
+    {"id": "router", "label": "router", "sub": "mulai menerima request"},
+    {"id": "bind", "label": "`ShouldBind...`", "sub": "validasi struct"}
+  ],
+  "edges": [
+    {"from": "main", "to": "setup"},
+    {"from": "setup", "to": "router"},
+    {"from": "router", "to": "bind"}
+  ],
+  "steps": [
+    {"nodes": ["main"], "edges": ["main>setup"], "text": "Program mulai, dan `main` memanggil `SetupValidator()` sebelum router menerima request."},
+    {"nodes": ["setup"], "text": "`SetupValidator` menambah halaman baru di buku aturan validator, lewat `RegisterAlias`, `RegisterValidation`, dan teman-temannya."},
+    {"nodes": ["router"], "edges": ["setup>router"], "text": "Baru setelah itu router mulai menerima request."},
+    {"nodes": ["bind"], "edges": ["router>bind"], "token": {"edge": "router>bind", "label": "request"}, "text": "Request masuk dan `ShouldBind...` memvalidasi struct; tag seperti `username` sudah terdaftar."},
+    {"nodes": ["bind"], "text": "Informasi struct disimpan saat struct itu pertama kali divalidasi; pengaturan yang dipasang sesudahnya tidak berlaku untuk struct itu."},
+    {"nodes": ["bind"], "text": "Kalau `username` belum terdaftar saat struct divalidasi, terjadi panic, dan dengan `gin.Default()` client menerima `500`."}
+  ]
+}
+```
+
 ## RegisterAlias: nama untuk gabungan aturan
 
 **Kegunaan:** aturan password yang sama dipakai di form daftar, ganti password, dan reset password. Kalau aturannya berubah (misalnya minimal 10 karakter), cukup ubah di satu tempat.

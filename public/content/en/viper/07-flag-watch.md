@@ -43,6 +43,32 @@ The flow:
    - `BindPFlags(pflag.CommandLine)`: all flags at once. The key name is the flag name, so `port`, not `server.port`.
    - `BindPFlag("server.port", pflag.Lookup("port"))`: one flag to a key of your choice. Good for nested keys.
 
+```anim
+{
+  "title": "The --port flag from the command line to v.GetInt",
+  "layout": "flow",
+  "nodes": [
+    {"id": "reg", "label": "`pflag.Int`", "sub": "register"},
+    {"id": "parse", "label": "`pflag.Parse()`", "sub": "read the command line"},
+    {"id": "bind", "label": "`BindPFlag`", "sub": "`server.port`"},
+    {"id": "get", "label": "`v.GetInt`"}
+  ],
+  "edges": [
+    {"from": "reg", "to": "parse"},
+    {"from": "parse", "to": "bind"},
+    {"from": "bind", "to": "get"}
+  ],
+  "steps": [
+    {"nodes": ["reg"], "text": "`pflag.Int(\"port\", 8080, \"HTTP port\")` registers the flag: name, default value, and description."},
+    {"nodes": ["parse"], "edges": ["reg>parse"], "text": "The program runs with `--port 9000`, and `pflag.Parse()` reads the command line."},
+    {"nodes": ["bind"], "edges": ["parse>bind"], "token": {"edge": "parse>bind", "label": "--port"}, "text": "`BindPFlag(\"server.port\", pflag.Lookup(\"port\"))` connects that flag to the key you choose."},
+    {"nodes": ["get"], "edges": ["bind>get"], "text": "`v.GetInt(\"server.port\")` now reads that flag too."},
+    {"nodes": ["bind"], "text": "A flag only wins when the user actually fills it in; otherwise the flag default is used last."},
+    {"nodes": ["bind"], "text": "If the name in `pflag.Lookup` is mistyped, the result is `nil`, and `BindPFlag` returns an error."}
+  ]
+}
+```
+
 How to run it:
 
 ```bash
@@ -194,6 +220,34 @@ cfg := current.Load()
 ```
 
 A bonus of this pattern: if the new config file turns out to be wrong, `validate` rejects it, and the app keeps using the old config that still works.
+
+```anim
+{
+  "title": "The config file changes: the new config is checked first, then swapped in",
+  "layout": "flow",
+  "nodes": [
+    {"id": "file", "label": "`config.yaml`", "sub": "edited & saved"},
+    {"id": "w", "label": "`WatchConfig`", "sub": "`ReadInConfig`"},
+    {"id": "load", "label": "`load(v)`", "sub": "`Unmarshal` + `validate`"},
+    {"id": "store", "label": "`current.Store`"},
+    {"id": "h", "label": "handler", "sub": "`current.Load()`"}
+  ],
+  "edges": [
+    {"from": "file", "to": "w"},
+    {"from": "w", "to": "load"},
+    {"from": "load", "to": "store"},
+    {"from": "store", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["file"], "text": "The config file is edited and saved."},
+    {"nodes": ["w"], "edges": ["file>w"], "text": "Viper watches its folder; when the file changes, Viper runs `ReadInConfig` again in another goroutine."},
+    {"nodes": ["load"], "edges": ["w>load"], "text": "The `OnConfigChange` callback calls `load(v)`, which builds a new `Config` struct with `Unmarshal`."},
+    {"nodes": ["load"], "text": "`validate` checks the new config; if it is wrong, it is rejected and the app keeps the old config."},
+    {"nodes": ["store"], "edges": ["load>store"], "token": {"edge": "load>store", "label": "&cfg"}, "text": "If it is right, `current.Store(&cfg)` swaps the pointer to the new struct in one step (atomic)."},
+    {"nodes": ["h"], "edges": ["store>h"], "text": "The handler never reads Viper; it reads the struct through `current.Load()`."}
+  ]
+}
+```
 
 **Not all config can be changed while the app is running.**
 

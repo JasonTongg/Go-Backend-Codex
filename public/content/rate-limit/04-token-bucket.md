@@ -87,6 +87,32 @@ TokenBucket(ctx, rdb, "rate:api:user:42", 5, 1)
 
 Lima request pertama langsung lolos karena ember penuh. Setelah itu ember kosong, jadi #6 dan #7 ditolak. Setelah 2 detik, 2 token terisi lagi, jadi dua request berikutnya lolos.
 
+```anim
+{
+  "title": "Token bucket (kapasitas 5, 1 token per detik): burst, kosong, lalu terisi lagi",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "script", "label": "Lua script", "sub": "di Redis"}
+  ],
+  "edges": [
+    {"from": "client", "to": "script", "label": "request"},
+    {"id": "refill", "from": "script", "to": "script", "label": "token = min(5, token + waktu × rate)"},
+    {"id": "ok", "from": "script", "to": "client", "label": "1 = izinkan", "dashed": true},
+    {"id": "no", "from": "script", "to": "client", "label": "0 = tolak", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>script"], "token": {"edge": "client>script", "label": "#1"}, "text": "Request #1 datang; key belum ada, jadi ember dianggap penuh (5 token)."},
+    {"nodes": ["script"], "edges": ["refill"], "text": "Script menambah token sesuai waktu yang sudah lewat, tapi tidak lebih dari kapasitas."},
+    {"nodes": ["client"], "edges": ["ok"], "token": {"edge": "ok", "label": "1"}, "text": "Ada token: ambil 1, simpan, pasang TTL, lalu izinkan (`return 1`)."},
+    {"nodes": ["client"], "edges": ["client>script", "ok"], "token": {"edge": "ok", "label": "#2–#5"}, "text": "Request #2 sampai #5 juga langsung lolos; sekarang ember kosong."},
+    {"nodes": ["client"], "edges": ["client>script", "no"], "token": {"edge": "no", "label": "#6, #7"}, "text": "Request #6 dan #7: token kurang dari 1, jadi ditolak (`return 0`)."},
+    {"nodes": ["script"], "edges": ["refill"], "text": "Setelah 2 detik, 2 token terisi lagi, tanpa proses pengisi."},
+    {"nodes": ["client"], "edges": ["client>script", "ok"], "token": {"edge": "ok", "label": "2 lolos"}, "text": "Dua request berikutnya lolos."}
+  ]
+}
+```
+
 Kalau tidak mau menulis Lua sendiri, library [redis_rate](#rate-limit--library) memberi perilaku yang sama.
 
 ## Leaky bucket

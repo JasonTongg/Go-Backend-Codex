@@ -91,6 +91,39 @@ Toko C belum punya pembayaran. Di `INNER JOIN` dia hilang, di `LEFT JOIN` dia te
 
 Perhatikan juga: Toko A muncul **dua kali** karena punya dua pembayaran. JOIN menghasilkan satu baris untuk setiap pasangan yang cocok.
 
+```anim
+{
+  "title": "Cara JOIN memasangkan merchants dengan payments",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "m", "label": "merchants"},
+    {"id": "p", "label": "payments"},
+    {"id": "h", "label": "hasil JOIN"}
+  ],
+  "edges": [
+    {"from": "m", "to": "p", "label": "Toko A (id 1)", "id": "ma"},
+    {"from": "p", "to": "p", "label": "cocok: 10, 11", "id": "pa"},
+    {"from": "p", "to": "h", "label": "Toko A · 1000, Toko A · 2000", "id": "ha"},
+    {"from": "m", "to": "p", "label": "Toko B (id 2)", "id": "mb"},
+    {"from": "p", "to": "p", "label": "cocok: 12", "id": "pb"},
+    {"from": "p", "to": "h", "label": "Toko B · 1500", "id": "hb"},
+    {"from": "m", "to": "p", "label": "Toko C (id 3)", "id": "mc"},
+    {"from": "p", "to": "p", "label": "tidak ada pasangan", "id": "pc"},
+    {"from": "m", "to": "h", "label": "LEFT JOIN: Toko C · NULL", "dashed": true, "id": "hc"}
+  ],
+  "steps": [
+    {"edges": ["ma"], "token": {"edge": "ma", "label": "id 1"}, "text": "Toko A (id 1) dicarikan pasangan di `payments`: yang `merchant_id`-nya 1 (`ON m.id = p.merchant_id`)."},
+    {"nodes": ["p"], "edges": ["pa"], "text": "Ada dua yang cocok: payment 10 dan 11."},
+    {"nodes": ["h"], "edges": ["ha"], "token": {"edge": "ha", "label": "2 baris"}, "text": "JOIN menghasilkan satu baris untuk setiap pasangan, jadi Toko A muncul dua kali."},
+    {"edges": ["mb", "pb"], "token": {"edge": "mb", "label": "id 2"}, "text": "Toko B (id 2) cocok dengan payment 12."},
+    {"nodes": ["h"], "edges": ["hb"], "token": {"edge": "hb", "label": "1 baris"}, "text": "Satu pasangan, satu baris: Toko B · 1500."},
+    {"edges": ["mc", "pc"], "token": {"edge": "mc", "label": "id 3"}, "text": "Toko C (id 3) belum punya pembayaran, jadi tidak ada pasangan."},
+    {"nodes": ["m", "h"], "text": "Di `INNER JOIN`, Toko C hilang dari hasil."},
+    {"nodes": ["h"], "edges": ["hc"], "token": {"edge": "hc", "label": "NULL"}, "text": "Di `LEFT JOIN`, Toko C tetap muncul, dengan kolom dari `payments` berisi `NULL`."}
+  ]
+}
+```
+
 ### `INNER JOIN` (`JOIN`)
 
 Menampilkan hanya baris yang punya pasangan di kedua tabel. Menulis `JOIN` saja sama dengan `INNER JOIN`.
@@ -165,6 +198,30 @@ Kenapa (B) salah? Ikuti langkahnya:
 1. `LEFT JOIN` jalan dulu. User yang tidak punya order tetap muncul, dengan `o.status = NULL`.
 2. Lalu `WHERE o.status = 'PAID'` jalan. Untuk user tadi, `NULL = 'PAID'` hasilnya bukan "benar" (bab 4), jadi barisnya dibuang.
 3. Akibatnya semua user tanpa order PAID hilang. `LEFT JOIN`-nya jadi sama saja dengan `INNER JOIN`.
+
+```anim
+{
+  "title": "Query (B): kenapa user tanpa order PAID hilang",
+  "layout": "flow",
+  "nodes": [
+    {"id": "u", "label": "users", "sub": "tabel kiri"},
+    {"id": "lj", "label": "LEFT JOIN", "sub": "`orders`"},
+    {"id": "w", "label": "WHERE", "sub": "`o.status = 'PAID'`"},
+    {"id": "r", "label": "hasil"}
+  ],
+  "edges": [
+    {"from": "u", "to": "lj"},
+    {"from": "lj", "to": "w"},
+    {"from": "w", "to": "r"}
+  ],
+  "steps": [
+    {"nodes": ["lj"], "edges": ["u>lj"], "token": {"edge": "u>lj", "label": "user tanpa order"}, "text": "`LEFT JOIN` jalan dulu: user tanpa order tetap muncul, dengan `o.status = NULL`."},
+    {"nodes": ["w"], "edges": ["lj>w"], "token": {"edge": "lj>w", "label": "o.status NULL"}, "text": "Lalu `WHERE o.status = 'PAID'` jalan: `NULL = 'PAID'` bukan \"benar\", jadi barisnya dibuang."},
+    {"nodes": ["r"], "edges": ["w>r"], "text": "Semua user tanpa order PAID hilang; `LEFT JOIN`-nya jadi sama saja dengan `INNER JOIN`."},
+    {"nodes": ["lj"], "text": "Di (A), syarat `o.status = 'PAID'` ada di `ON`, jadi hanya menentukan pasangan; user tetap muncul dengan `paid_orders = 0`."}
+  ]
+}
+```
 
 Di (A), syarat `o.status = 'PAID'` ikut menentukan **pasangan** saat join, bukan menyaring hasil akhir. User tanpa order PAID tetap muncul, hanya saja tidak punya pasangan (jadi `paid_orders = 0`).
 

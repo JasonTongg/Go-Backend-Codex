@@ -118,8 +118,25 @@ When written twice, the fallback and the `"en"` translator are **the same object
 
 **Gotcha: the fallback language needs its sentences registered too.** Fallback only picks which translator to use. If the sentences for that language were never registered (`RegisterDefaultTranslations`), the message falls back to the technical one. For example, if the fallback is `id` but only `en_translations` was registered:
 
-```text
-GetTranslator("ja") → fallback id → "Key: 'Login.Email' Error:Field validation for 'Email' failed on the 'required' tag"
+```anim
+{
+  "title": "Falling back to a language with no registered sentences",
+  "layout": "flow",
+  "nodes": [
+    {"id": "get", "label": "`GetTranslator(\"ja\")`"},
+    {"id": "fb", "label": "fallback `id`", "sub": "no sentences"},
+    {"id": "msg", "label": "technical message"}
+  ],
+  "edges": [
+    {"from": "get", "to": "fb"},
+    {"from": "fb", "to": "msg"}
+  ],
+  "steps": [
+    {"nodes": ["get"], "text": "The requested language, `\"ja\"`, is not registered."},
+    {"nodes": ["fb"], "edges": ["get>fb"], "token": {"edge": "get>fb", "label": "ja"}, "text": "Fallback only picks the translator: here `id`, but only `en_translations` was registered."},
+    {"nodes": ["msg"], "edges": ["fb>msg"], "text": "The `id` sentences were never registered, so the message falls back to the technical one: `Key: 'Login.Email' Error:Field validation for 'Email' failed on the 'required' tag`."}
+  ]
+}
 ```
 
 ## Using translations
@@ -188,11 +205,30 @@ func translatorFrom(c *fiber.Ctx) ut.Translator {
 
 How it works with the example header above:
 
-```text
-"id-ID,id;q=0.9,en;q=0.8"
-  → take the part before the first comma: "id-ID"
-  → take the part before the dash:        "id"
-  → FindTranslator("id")
+```anim
+{
+  "title": "translatorFrom working through the header id-ID,id;q=0.9,en;q=0.8",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "h", "label": "header", "sub": "`id-ID,id;q=0.9,en;q=0.8`"},
+    {"id": "comma", "label": "before the first comma", "sub": "`\"id-ID\"`"},
+    {"id": "dash", "label": "before the dash", "sub": "`\"id\"`"},
+    {"id": "find", "label": "`FindTranslator(\"id\")`"}
+  ],
+  "edges": [
+    {"from": "h", "to": "comma"},
+    {"from": "comma", "to": "dash"},
+    {"from": "dash", "to": "find"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "The browser sends `id-ID,id;q=0.9,en;q=0.8`, ordered from the most wanted."},
+    {"nodes": ["comma"], "edges": ["h>comma"], "text": "Take the part before the first comma: `\"id-ID\"`."},
+    {"nodes": ["dash"], "edges": ["comma>dash"], "text": "Take the part before the dash: `\"id\"`."},
+    {"nodes": ["find"], "edges": ["dash>find"], "token": {"edge": "dash>find", "label": "id"}, "text": "`FindTranslator(\"id\")` returns the first translator that matches; if nothing matches, it returns the fallback."},
+    {"nodes": ["comma"], "text": "Only the first language is tried: with `fr-FR,id;q=0.8`, `fr` is not supported, so it falls straight back to English."}
+  ]
+}
 ```
 
 `FindTranslator(locales...)` returns the first translator that matches. If none matches, the fallback is returned.

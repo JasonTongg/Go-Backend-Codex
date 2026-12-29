@@ -191,6 +191,28 @@ An important note: a failed constraint produces **`404`**, not `400`. That fits 
 
 In the first row the `/users/new` route **never runs**, because `/users/:id` already caught `new` as the id. The practical rule: **register the more specific (static) routes first, then the ones with parameters**.
 
+```anim
+{
+  "title": "GET /users/new when /users/:id is registered first: the first match wins",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`GET /users/new`"},
+    {"id": "r1", "label": "1. route", "sub": "`/users/:id`"},
+    {"id": "r2", "label": "2. route", "sub": "`/users/new`"}
+  ],
+  "edges": [
+    {"from": "req", "to": "r1"},
+    {"from": "r1", "to": "r2", "label": "`c.Next()`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["r1"], "edges": ["req>r1"], "token": {"edge": "req>r1", "label": "request"}, "text": "Fiber matches routes in order, in the order they were registered: `/users/:id` is checked first."},
+    {"nodes": ["r1"], "text": "`/users/:id` matches and catches `new` as the id, so the answer is `param new`."},
+    {"nodes": ["r2"], "edges": ["r1>r2"], "text": "Fiber stops at the first match; the second route only runs if the first one calls `c.Next()`, so `/users/new` never runs."},
+    {"nodes": ["r2"], "text": "If `/users/new` is registered first, the answer is `static new`: register static routes first, then the ones with parameters."}
+  ]
+}
+```
+
 Some other consequences of ordered matching:
 
 - There is no panic on conflicts. Two routes on the same path may be registered: the first one wins. The second runs only if the first calls `c.Next()`.

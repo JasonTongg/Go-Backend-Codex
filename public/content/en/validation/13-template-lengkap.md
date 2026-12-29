@@ -210,6 +210,35 @@ The `Translator` function reads that header like this:
 3. `uni.FindTranslator(...)` takes the **first** supported language. Upper or lower case does not matter.
 4. If nothing matches, or the header is not sent, the result is the **fallback**: English.
 
+```anim
+{
+  "title": "The Translator function picks the language from Accept-Language",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "h", "label": "header", "sub": "`id-ID,id;q=0.9,en;q=0.8`"},
+    {"id": "split", "label": "split commas, drop `;q`", "sub": "`id-ID`, `id`, `en`"},
+    {"id": "base", "label": "try without country code", "sub": "`id-ID` → `id`"},
+    {"id": "find", "label": "`uni.FindTranslator(...)`", "sub": "first supported"},
+    {"id": "res", "label": "message language"}
+  ],
+  "edges": [
+    {"from": "h", "to": "split"},
+    {"from": "split", "to": "base"},
+    {"from": "base", "to": "find"},
+    {"from": "find", "to": "res"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "The browser sends the `Accept-Language` header automatically, for example `id-ID,id;q=0.9,en;q=0.8`."},
+    {"nodes": ["split"], "edges": ["h>split"], "text": "Split on commas, then drop the `;q=...` part: the result is `id-ID`, `id`, `en`."},
+    {"nodes": ["base"], "edges": ["split>base"], "text": "Each language is also tried without its country code: `id-ID` is tried as `id-ID`, then `id`."},
+    {"nodes": ["find"], "edges": ["base>find"], "text": "`uni.FindTranslator(...)` takes the first supported language; upper or lower case does not matter."},
+    {"nodes": ["res"], "edges": ["find>res"], "token": {"edge": "find>res", "label": "id"}, "text": "For this header, the messages are in Indonesian."},
+    {"nodes": ["res"], "text": "If nothing matches, or the header is not sent, the result is the fallback: English."}
+  ]
+}
+```
+
 Test results:
 
 | `Accept-Language` header | Message language |

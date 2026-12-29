@@ -147,6 +147,33 @@ The type must be `gorm.DeletedAt`, not `time.Time`. This type is how GORM knows 
 
 `First`, `Take`, `Count`, and `Update` also add `deleted_at IS NULL` automatically. To view or change rows that have been deleted, always use `Unscoped()`.
 
+```anim
+{
+  "title": "Soft delete: fill deleted_at, then hide the row",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "code", "label": "GORM"},
+    {"id": "db", "label": "`todos` table"}
+  ],
+  "edges": [
+    {"from": "code", "to": "db", "label": "`db.Delete(&todo)`", "id": "del"},
+    {"from": "db", "to": "db", "label": "`deleted_at` filled", "id": "filled"},
+    {"from": "code", "to": "db", "label": "`db.Find(&todos)`", "id": "find"},
+    {"from": "db", "to": "code", "label": "without deleted rows", "dashed": true, "id": "findr"},
+    {"from": "code", "to": "db", "label": "`Unscoped().Find`", "id": "ufind"},
+    {"from": "db", "to": "code", "label": "including deleted rows", "dashed": true, "id": "ufindr"},
+    {"from": "code", "to": "db", "label": "`Unscoped().Delete`", "id": "udel"}
+  ],
+  "steps": [
+    {"edges": ["del"], "token": {"edge": "del", "label": "UPDATE"}, "text": "`db.Delete(&todo)` does not really delete; GORM runs `UPDATE todos SET deleted_at = ...`."},
+    {"nodes": ["db"], "edges": ["filled"], "text": "The row is still there; its `deleted_at` column now holds the delete time."},
+    {"edges": ["find", "findr"], "token": {"edge": "find", "label": "SELECT"}, "text": "`db.Find(&todos)` adds `WHERE deleted_at IS NULL` automatically, so that row does not show up."},
+    {"edges": ["ufind", "ufindr"], "token": {"edge": "ufind", "label": "SELECT"}, "text": "`Unscoped().Find` runs `SELECT * FROM todos`, including deleted rows."},
+    {"edges": ["udel"], "token": {"edge": "udel", "label": "DELETE"}, "text": "`Unscoped().Delete` runs `DELETE FROM todos WHERE id = 1`: a permanent delete."}
+  ]
+}
+```
+
 Related database column settings: `default current_timestamp` sets the time on INSERT, and `on update current_timestamp` updates the time automatically on every UPDATE that actually changes a value.
 
 ## `Model` vs `Table`

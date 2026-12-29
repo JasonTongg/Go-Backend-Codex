@@ -133,6 +133,31 @@ Langkah rotasi:
 3. Tunggu sampai token terlama yang ditandatangani kunci lama kadaluarsa. Untuk access token 15 menit, cukup tunggu 15 menit.
 4. Hapus kunci lama.
 
+```anim
+{
+  "title": "Rotasi kunci tanpa membuat user ter-logout",
+  "layout": "flow",
+  "nodes": [
+    {"id": "add", "label": "1. tambah kunci baru", "sub": "ke daftar verifikasi"},
+    {"id": "sign", "label": "2. tanda tangan baru", "sub": "token baru"},
+    {"id": "wait", "label": "3. tunggu", "sub": "token lama kadaluarsa"},
+    {"id": "drop", "label": "4. hapus kunci lama"}
+  ],
+  "edges": [
+    {"from": "add", "to": "sign"},
+    {"from": "sign", "to": "wait"},
+    {"from": "wait", "to": "drop"}
+  ],
+  "steps": [
+    {"nodes": ["add"], "text": "Tambahkan kunci baru ke daftar verifikasi; server memilih kunci berdasarkan `kid` di header token."},
+    {"nodes": ["sign"], "edges": ["add>sign"], "token": {"edge": "add>sign", "label": "kid"}, "text": "Mulai tandatangani token baru dengan kunci baru."},
+    {"nodes": ["wait"], "edges": ["sign>wait"], "text": "Tunggu sampai token terlama yang ditandatangani kunci lama kadaluarsa; untuk access token 15 menit, cukup 15 menit."},
+    {"nodes": ["drop"], "edges": ["wait>drop"], "text": "Hapus kunci lama."},
+    {"nodes": ["add", "drop"], "text": "Kalau kunci bocor, lewati langkah 3: hapus kunci lama segera, dan semua user harus login ulang."}
+  ]
+}
+```
+
 **Kalau kunci bocor**, lewati langkah 3: hapus kunci lama segera. Semua user harus login ulang, tapi token palsu juga langsung ditolak.
 
 (Lanjutan, boleh dilewati dulu.) Untuk algoritma asimetris, public key biasanya dibagikan lewat endpoint **JWKS** (*JSON Web Key Set*, daftar public key dalam format JSON), misalnya `/.well-known/jwks.json`. Service lain mengambil kunci dari sana berdasarkan `kid`.

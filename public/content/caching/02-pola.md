@@ -20,17 +20,36 @@ Ini pola paling dasar. Aplikasi sendiri yang mengurus cache: cek cache dulu, kal
 
 Disebut *lazy loading* (memuat dengan malas) karena data baru masuk cache **ketika ada yang memintanya**, bukan disiapkan dari awal.
 
-```text
-BACA
-  app ──GET key──▶ Redis
-        hit  ◀───── nilai                → kembalikan
-        miss ◀───── nil
-  app ──SELECT──▶ DB ──▶ nilai
-  app ──SET key nilai EX ttl──▶ Redis    → kembalikan
-
-TULIS
-  app ──UPDATE──▶ DB
-  app ──DEL key──▶ Redis                 → baca berikutnya memuat nilai baru
+```anim
+{
+  "title": "Cache-aside: baca (hit atau miss), lalu tulis",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"}
+  ],
+  "edges": [
+    {"from": "app", "to": "redis", "label": "`GET key`"},
+    {"id": "hit", "from": "redis", "to": "app", "label": "hit: nilai", "dashed": true},
+    {"id": "miss", "from": "redis", "to": "app", "label": "miss: `nil`", "dashed": true},
+    {"from": "app", "to": "db", "label": "`SELECT`"},
+    {"from": "db", "to": "app", "label": "nilai", "dashed": true},
+    {"id": "set", "from": "app", "to": "redis", "label": "`SET key nilai EX ttl`"},
+    {"id": "upd", "from": "app", "to": "db", "label": "`UPDATE`"},
+    {"id": "del", "from": "app", "to": "redis", "label": "`DEL key`"}
+  ],
+  "steps": [
+    {"nodes": ["app"], "edges": ["app>redis"], "token": {"edge": "app>redis", "label": "GET"}, "text": "Baca: aplikasi minta key ke Redis dulu dengan `GET`."},
+    {"nodes": ["app"], "edges": ["hit"], "token": {"edge": "hit", "label": "nilai"}, "text": "Kalau ada (hit), Redis mengirim nilainya dan aplikasi langsung mengembalikannya."},
+    {"nodes": ["app"], "edges": ["miss"], "token": {"edge": "miss", "label": "nil"}, "text": "Kalau tidak ada (miss), Redis menjawab `nil`, jadi aplikasi harus ke database."},
+    {"nodes": ["db"], "edges": ["app>db"], "token": {"edge": "app>db", "label": "SELECT"}, "text": "Aplikasi mengambil datanya dari database dengan `SELECT`."},
+    {"nodes": ["app"], "edges": ["db>app"], "token": {"edge": "db>app", "label": "nilai"}, "text": "Database mengirim nilainya ke aplikasi."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "SET"}, "text": "Aplikasi menyimpannya ke Redis dengan TTL, lalu mengembalikannya."},
+    {"nodes": ["db"], "edges": ["upd"], "token": {"edge": "upd", "label": "UPDATE"}, "text": "Tulis: aplikasi mengubah database dulu dengan `UPDATE`."},
+    {"nodes": ["redis"], "edges": ["del"], "token": {"edge": "del", "label": "DEL"}, "text": "Lalu aplikasi menghapus key di Redis, jadi baca berikutnya miss dan memuat nilai baru."}
+  ]
+}
 ```
 
 Cara membaca diagram di atas:
@@ -102,6 +121,35 @@ if err == nil && n > 0 {
 ```
 
 `GetDel` membaca angkanya dan me-reset key (menghapusnya) dalam satu langkah **atomik**. Atomik artinya kedua langkah terjadi sekaligus, tidak bisa disela proses lain. Jadi views yang masuk di antara "baca" dan "reset" tidak akan hilang.
+
+```anim
+{
+  "title": "Write-behind: views dihitung di Redis, worker memindahkannya ke database",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "view", "label": "setiap view"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "worker", "label": "worker", "sub": "setiap menit"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "view", "to": "redis", "label": "`INCR`"},
+    {"from": "worker", "to": "redis", "label": "`GETDEL`"},
+    {"from": "redis", "to": "worker", "label": "n", "dashed": true},
+    {"from": "worker", "to": "db", "label": "`UPDATE`"},
+    {"id": "back", "from": "worker", "to": "redis", "label": "`INCRBY n`"}
+  ],
+  "steps": [
+    {"nodes": ["view"], "edges": ["view>redis"], "token": {"edge": "view>redis", "label": "INCR"}, "text": "Setiap ada view, aplikasi cukup menjalankan satu `INCR` di Redis, tanpa database."},
+    {"nodes": ["redis"], "text": "Penulisan jadi sangat cepat, karena angkanya hanya ditambah di Redis."},
+    {"nodes": ["worker"], "edges": ["worker>redis"], "token": {"edge": "worker>redis", "label": "GETDEL"}, "text": "Setiap menit, worker membaca angkanya dan me-reset key dalam satu langkah atomik dengan `GetDel`."},
+    {"nodes": ["worker"], "edges": ["redis>worker"], "token": {"edge": "redis>worker", "label": "n"}, "text": "Views yang masuk di antara baca dan reset tidak hilang, karena keduanya terjadi sekaligus."},
+    {"nodes": ["db"], "edges": ["worker>db"], "token": {"edge": "worker>db", "label": "UPDATE"}, "text": "Worker menambahkan angka itu ke kolom `views` di database."},
+    {"nodes": ["redis"], "edges": ["back"], "token": {"edge": "back", "label": "INCRBY"}, "text": "Kalau `UPDATE` gagal, worker mengembalikan angkanya dengan `IncrBy` dan mencoba lagi menit berikutnya."},
+    {"nodes": ["redis"], "text": "Risikonya: angka yang belum sempat disalin ke database hilang kalau Redis kehilangannya."}
+  ]
+}
+```
 
 ## Refresh-ahead
 

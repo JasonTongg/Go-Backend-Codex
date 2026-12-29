@@ -89,6 +89,34 @@ Kenapa `NOT IN` kosong? Ambil Caca (id 3) sebagai contoh:
 3. Semua perbandingan bernilai true, kecuali `3 <> NULL`. `NULL` artinya "tidak diketahui", jadi database tidak bisa memastikan id tamu itu bukan 3. Hasil perbandingannya juga `NULL`.
 4. `true AND NULL` hasilnya `NULL`. `WHERE` hanya meloloskan baris yang hasilnya true, jadi Caca dibuang.
 
+```anim
+{
+  "title": "Kenapa NOT IN membuang Caca",
+  "layout": "flow",
+  "nodes": [
+    {"id": "sub", "label": "subquery", "sub": "`1, 2, 1, 2, 4, 1, 2, NULL`"},
+    {"id": "exp", "label": "`3 NOT IN (...)`"},
+    {"id": "cmp", "label": "perbandingan", "sub": "`3 <> NULL` → `NULL`"},
+    {"id": "and", "label": "`true AND NULL`", "sub": "→ `NULL`"},
+    {"id": "where", "label": "WHERE", "sub": "Caca dibuang"}
+  ],
+  "edges": [
+    {"from": "sub", "to": "exp"},
+    {"from": "exp", "to": "cmp"},
+    {"from": "cmp", "to": "and"},
+    {"from": "and", "to": "where"}
+  ],
+  "steps": [
+    {"nodes": ["sub"], "text": "Subquery menghasilkan daftar `1, 2, 1, 2, 4, 1, 2, NULL`."},
+    {"nodes": ["exp"], "edges": ["sub>exp"], "token": {"edge": "sub>exp", "label": "Caca (id 3)"}, "text": "Untuk Caca (id 3), `3 NOT IN (...)` sama artinya dengan `3 <> 1 AND 3 <> 2 AND ... AND 3 <> NULL`."},
+    {"nodes": ["cmp"], "edges": ["exp>cmp"], "token": {"edge": "exp>cmp", "label": "Caca (id 3)"}, "text": "Semua perbandingan true, kecuali `3 <> NULL`: hasilnya `NULL`, karena `NULL` artinya \"tidak diketahui\"."},
+    {"nodes": ["and"], "edges": ["cmp>and"], "token": {"edge": "cmp>and", "label": "NULL"}, "text": "`true AND NULL` hasilnya `NULL`."},
+    {"nodes": ["where"], "edges": ["and>where"], "token": {"edge": "and>where", "label": "NULL"}, "text": "`WHERE` hanya meloloskan baris yang hasilnya true, jadi Caca dibuang."},
+    {"nodes": ["where"], "text": "Ani, Beni, dan Dodi dibuang karena id mereka ada di daftar, jadi hasil `NOT IN` kosong."}
+  ]
+}
+```
+
 Ani, Beni, dan Dodi dibuang karena id mereka memang ada di daftar. Hasil akhirnya kosong. Cukup **satu** `NULL` di hasil subquery untuk membuat seluruh `NOT IN` kosong. Penjelasan lengkap tentang `NULL` di subquery ada di [bab Subquery, Union & CTE MySQL](#mysql--subquery-union-cte).
 
 `NOT EXISTS` tidak kena masalah ini. Untuk setiap customer, ia hanya bertanya "adakah payment dengan `customer_id` sama dengan id ini?". Untuk payment id 8, `NULL = 3` tidak bernilai true, jadi payment itu tidak dianggap cocok dengan siapa pun. Caca tidak punya payment yang cocok, jadi ia lolos. `LEFT JOIN payments p ON p.customer_id = c.id WHERE p.id IS NULL` juga aman. Jadi, untuk "yang tidak punya pasangan", selalu pilih `NOT EXISTS`, jangan `NOT IN (SELECT ...)`.

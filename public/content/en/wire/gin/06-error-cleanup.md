@@ -157,6 +157,35 @@ func InitializeApp(dbCfg DatabaseConfig, redisCfg RedisConfig) (*App, func(), er
 }
 ```
 
+```anim
+{
+  "title": "The order in wire_gen.go: built forward, closed backward",
+  "layout": "flow",
+  "frame": "InitializeApp in wire_gen.go",
+  "nodes": [
+    {"id": "db", "label": "`NewDB`", "sub": "`cleanup`"},
+    {"id": "repo", "label": "`NewUserRepository`"},
+    {"id": "rd", "label": "`NewRedis`", "sub": "`cleanup2`"},
+    {"id": "app", "label": "`NewApp`"}
+  ],
+  "edges": [
+    {"from": "db", "to": "repo"},
+    {"from": "repo", "to": "rd"},
+    {"from": "rd", "to": "app"}
+  ],
+  "steps": [
+    {"nodes": ["db"], "text": "`NewDB` is called first and returns `cleanup`, which closes the DB."},
+    {"nodes": ["repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "db"}, "text": "`NewUserRepository(db)` uses that DB."},
+    {"nodes": ["rd"], "edges": ["repo>rd"], "text": "`NewRedis` returns `cleanup2`, which closes Redis."},
+    {"nodes": ["app"], "edges": ["rd>app"], "text": "`NewApp(userRepository, client)` is called last."},
+    {"nodes": ["app", "rd", "db"], "text": "If `NewApp` fails, Redis (`cleanup2`) and the DB (`cleanup`) are closed first, then the error is returned."},
+    {"nodes": ["app"], "text": "If it succeeds, the injector returns one `func()` that combines every cleanup, and `main` calls it with `defer`."},
+    {"nodes": ["rd"], "edges": ["rd>app"], "token": {"edge": "rd>app", "label": "cleanup2()", "back": true}, "text": "When `main` ends, the order is the reverse of creation: `cleanup2()` closes Redis first."},
+    {"nodes": ["db"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "cleanup()", "back": true}, "text": "Then `cleanup()` closes the DB, which was made first."}
+  ]
+}
+```
+
 ## Allowed injector shapes
 
 **What it is for:** picking the right injector return, such as a small injector for tests (`T`) or the app's main injector that opens a database (`(T, func(), error)`).
@@ -233,10 +262,34 @@ Test result: a request that takes 2 seconds was running when Ctrl+C was pressed.
 
 The flow:
 
-```text
-server running → user presses Ctrl+C (or Kubernetes sends SIGTERM)
-→ srv.Shutdown: wait for running requests to finish (at most 10 seconds)
-→ main ends → defer cleanup() closes the DB
+```anim
+{
+  "title": "Graceful shutdown: requests finish first, then the DB is closed",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "run", "label": "server running", "sub": "`srv.ListenAndServe`"},
+    {"id": "sig", "label": "Ctrl+C / SIGTERM"},
+    {"id": "sd", "label": "`srv.Shutdown`", "sub": "at most 10 seconds"},
+    {"id": "mn", "label": "`main` ends"},
+    {"id": "cl", "label": "`defer cleanup()`", "sub": "closes the DB"}
+  ],
+  "edges": [
+    {"from": "run", "to": "sig"},
+    {"from": "sig", "to": "sd"},
+    {"from": "sd", "to": "mn"},
+    {"from": "mn", "to": "cl"}
+  ],
+  "steps": [
+    {"nodes": ["run"], "text": "`srv.ListenAndServe` runs in a goroutine while the server is alive, so `main` can wait for a signal."},
+    {"nodes": ["sig"], "edges": ["run>sig"], "text": "The user presses Ctrl+C, or Kubernetes sends SIGTERM."},
+    {"nodes": ["sd"], "edges": ["sig>sd"], "text": "`srv.Shutdown` closes the listener, so new requests are refused."},
+    {"nodes": ["sd"], "text": "Then it waits for the requests in progress to finish, at most until `shutdownCtx` runs out (10 seconds)."},
+    {"nodes": ["sd"], "text": "Test result: a 2-second request running when Ctrl+C was pressed still finished with status `200`."},
+    {"nodes": ["mn"], "edges": ["sd>mn"], "text": "`Shutdown` returns only after that, and `main` ends."},
+    {"nodes": ["cl"], "edges": ["mn>cl"], "text": "`defer cleanup()` runs and closes the DB, after all requests have finished."}
+  ]
+}
 ```
 
 This order matters: the DB is closed only **after** all requests finish, so no request suddenly fails because its connection disappeared.

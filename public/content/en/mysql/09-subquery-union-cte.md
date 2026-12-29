@@ -325,12 +325,30 @@ SELECT id, name, depth, path FROM tree ORDER BY depth, id;
 
 Round by round:
 
-| round | `tree` holds | looking for | new rows |
-| --- | --- | --- | --- |
-| start | – | category id 1 | Elektronik |
-| 1 | Elektronik | children of id 1 | Laptop, HP |
-| 2 | Laptop, HP | children of ids 2 and 3 | Laptop Gaming, Aksesoris HP |
-| 3 | Laptop Gaming, Aksesoris HP | children of ids 4 and 5 | none, so it stops |
+```anim
+{
+  "title": "The category tree, round by round",
+  "layout": "flow",
+  "nodes": [
+    {"id": "s0", "label": "start", "sub": "Elektronik"},
+    {"id": "r1", "label": "round 1", "sub": "Laptop, HP"},
+    {"id": "r2", "label": "round 2", "sub": "Laptop Gaming, Aksesoris HP"},
+    {"id": "r3", "label": "round 3", "sub": "none"}
+  ],
+  "edges": [
+    {"from": "s0", "to": "r1", "label": "children of id 1"},
+    {"from": "r1", "to": "r2", "label": "children of ids 2, 3"},
+    {"from": "r2", "to": "r3", "label": "children of ids 4, 5"}
+  ],
+  "steps": [
+    {"nodes": ["s0"], "text": "The anchor runs once: category id 1, Elektronik."},
+    {"nodes": ["r1"], "edges": ["s0>r1"], "token": {"edge": "s0>r1", "label": "Elektronik"}, "text": "Round 1: `tree` holds Elektronik; look for children of id 1, found Laptop and HP."},
+    {"nodes": ["r2"], "edges": ["r1>r2"], "token": {"edge": "r1>r2", "label": "Laptop, HP"}, "text": "Round 2: `tree` holds only the new rows from the previous round (Laptop, HP); found Laptop Gaming and Aksesoris HP."},
+    {"nodes": ["r3"], "edges": ["r2>r3"], "token": {"edge": "r2>r3", "label": "id 4, 5"}, "text": "Round 3: look for children of ids 4 and 5; no new rows."},
+    {"nodes": ["r3"], "text": "No new rows, so it stops; Pakaian does not appear because it is not under Elektronik."}
+  ]
+}
+```
 
 **Result:**
 

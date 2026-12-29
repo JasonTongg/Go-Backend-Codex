@@ -173,6 +173,33 @@ How it works:
 2. `LEFT JOIN` keeps every date. A date with no matching payment is still there, with `p.amount` set to `NULL`.
 3. `SUM` over only `NULL` values is `NULL`, and `COALESCE(..., 0)` turns it into 0.
 
+```anim
+{
+  "title": "Why a date with no payments still shows 0",
+  "layout": "flow",
+  "nodes": [
+    {"id": "dates", "label": "31 dates", "sub": "left table"},
+    {"id": "lj", "label": "LEFT JOIN", "sub": "`payments`"},
+    {"id": "sum", "label": "`SUM`"},
+    {"id": "co", "label": "`COALESCE(..., 0)`"},
+    {"id": "out", "label": "result"}
+  ],
+  "edges": [
+    {"from": "dates", "to": "lj"},
+    {"from": "lj", "to": "sum"},
+    {"from": "sum", "to": "co"},
+    {"from": "co", "to": "out"}
+  ],
+  "steps": [
+    {"nodes": ["dates"], "text": "The list of dates is the left table: 31 rows, from March 1 to 31."},
+    {"nodes": ["lj"], "edges": ["dates>lj"], "token": {"edge": "dates>lj", "label": "March 2"}, "text": "`LEFT JOIN` keeps every date; March 2 has no matching payment, so `p.amount` is `NULL`."},
+    {"nodes": ["sum"], "edges": ["lj>sum"], "token": {"edge": "lj>sum", "label": "NULL"}, "text": "`SUM` over only `NULL` values is `NULL`."},
+    {"nodes": ["co"], "edges": ["sum>co"], "token": {"edge": "sum>co", "label": "NULL"}, "text": "`COALESCE(..., 0)` turns it into 0."},
+    {"nodes": ["out"], "edges": ["co>out"], "token": {"edge": "co>out", "label": "0"}, "text": "March 2 still shows up with 0, so the report has no gaps."}
+  ]
+}
+```
+
 Two small but important details:
 
 - The `p.status = 'success'` filter goes in `ON`, not in `WHERE`. In `WHERE`, dates without payments (where `p.status` is `NULL`) are thrown away too, and the report has gaps again (see trick 2).

@@ -433,6 +433,27 @@ Contoh hasil untuk satu user:
 | 5 Jan | 50 | 150 |
 | 9 Jan | 30 | 180 |
 
+```anim
+{
+  "title": "Running total satu user, baris demi baris",
+  "layout": "flow",
+  "nodes": [
+    {"id": "d1", "label": "1 Jan", "sub": "belanja 100"},
+    {"id": "d2", "label": "5 Jan", "sub": "belanja 50"},
+    {"id": "d3", "label": "9 Jan", "sub": "belanja 30"}
+  ],
+  "edges": [
+    {"from": "d1", "to": "d2"},
+    {"from": "d2", "to": "d3"}
+  ],
+  "steps": [
+    {"nodes": ["d1"], "text": "Baris pertama: total berjalan = 100."},
+    {"nodes": ["d2"], "edges": ["d1>d2"], "token": {"edge": "d1>d2", "label": "100"}, "text": "Baris kedua menjumlahkan dari baris pertama sampai baris ini: 100 + 50 = 150."},
+    {"nodes": ["d3"], "edges": ["d2>d3"], "token": {"edge": "d2>d3", "label": "150"}, "text": "Baris ketiga: 150 + 30 = 180, seperti saldo di buku tabungan."}
+  ]
+}
+```
+
 > **Jebakan running total.** Kalau ada `ORDER BY`, frame bawaannya adalah `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. Artinya, baris dengan nilai `ORDER BY` yang **sama** (misalnya dua order di detik yang sama) dianggap satu kelompok, jadi running total-nya langsung melompat bersamaan, bukan bertambah satu per satu. Supaya bertambah per baris, tambahkan kolom unik ke urutan (`ORDER BY ordered_at, id`) atau tulis frame secara eksplisit: `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.
 
 ### Persentase terhadap total

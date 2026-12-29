@@ -55,6 +55,27 @@ With `RegisterRequest` from the Introduction chapter, the body `{"name":"","emai
 
 `Name` fails on `required`, not on `min=3`, because `min` is never reached. That is why `required` or `omitempty` always goes **first**.
 
+```anim
+{
+  "title": "Rules are checked left to right and stop at the first one that fails",
+  "layout": "flow",
+  "nodes": [
+    {"id": "v", "label": "`Name`", "sub": "value `\"\"`"},
+    {"id": "req", "label": "`required`"},
+    {"id": "min", "label": "`min=3`"}
+  ],
+  "edges": [
+    {"from": "v", "to": "req"},
+    {"from": "req", "to": "min", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["v"], "edges": ["v>req"], "token": {"edge": "v>req", "label": "\"\""}, "text": "The empty `Name` value goes to the leftmost rule, `required`."},
+    {"nodes": ["req"], "text": "`required` fails, so checking `Name` stops and it has only one error: `required`."},
+    {"nodes": ["min"], "edges": ["req>min"], "text": "`min=3` is never reached; that is why `required` or `omitempty` always goes first."}
+  ]
+}
+```
+
 ### `-`: skip a field
 
 For plain fields (strings, numbers), `binding:"-"` is the same as writing no `binding` tag. The difference shows on **struct**-typed fields. Gin always checks the rules inside nested structs, unless the field is marked with `-`:
@@ -109,6 +130,31 @@ Every field needs two kinds of tags:
 | automatic, by `Content-Type` | `ShouldBind` | `json` or `form` | see the `ShouldBind` section |
 
 Every method above does the same two steps: **fill the struct from the request, then run the `binding` rules**. If the first step fails (for example `page=abc` cannot become a number), the second step does not run and the error is not a `validator.ValidationErrors`.
+
+```anim
+{
+  "title": "Two steps in every ShouldBind...: fill the struct, then run the binding rules",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request"},
+    {"id": "fill", "label": "1. fill the struct", "sub": "`json` / `form` / `uri`"},
+    {"id": "rules", "label": "2. `binding` rules"},
+    {"id": "h", "label": "handler", "sub": "`err == nil`"}
+  ],
+  "edges": [
+    {"from": "req", "to": "fill"},
+    {"from": "fill", "to": "rules"},
+    {"from": "rules", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>fill"], "token": {"edge": "req>fill", "label": "request"}, "text": "A request comes in, and the handler calls one of the `ShouldBind...` methods."},
+    {"nodes": ["fill"], "text": "Step 1: fill the struct from the request, using the name tag (`json`, `form`, `uri`, `header`)."},
+    {"nodes": ["fill"], "text": "If step 1 fails (for example `page=abc` cannot become a number), step 2 does not run and the error is not a `validator.ValidationErrors`."},
+    {"nodes": ["rules"], "edges": ["fill>rules"], "token": {"edge": "fill>rules", "label": "struct"}, "text": "Step 2: run the rules in the `binding` tag, the same for every source."},
+    {"nodes": ["h"], "edges": ["rules>h"], "token": {"edge": "rules>h", "label": "err == nil"}, "text": "If `err == nil`, the data passed every rule and the handler can go on."}
+  ]
+}
+```
 
 If the name tag is missing, Gin uses **the Go field name as is**. For example, for a query:
 

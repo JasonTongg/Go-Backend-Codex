@@ -172,6 +172,34 @@ An example flow:
 | Product changes → `INCR` | 4 | (no read) |
 | Read the list again | 4 | `shop:products:list:v1:4:cat=5:page=1`: not there yet → miss → load fresh |
 
+```anim
+{
+  "title": "Version counter: bump the number, old keys are no longer read",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis"}
+  ],
+  "edges": [
+    {"id": "ver", "from": "app", "to": "redis", "label": "`GET shop:products:ver`"},
+    {"id": "r3", "from": "redis", "to": "app", "label": "3", "dashed": true},
+    {"id": "list3", "from": "app", "to": "redis", "label": "read the version-3 key"},
+    {"id": "incr", "from": "app", "to": "redis", "label": "`INCR`"},
+    {"id": "list4", "from": "app", "to": "redis", "label": "read the version-4 key"},
+    {"id": "miss", "from": "redis", "to": "app", "label": "miss", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["app"], "edges": ["ver"], "token": {"edge": "ver", "label": "GET"}, "text": "On every read, the app first fetches the group version number `shop:products:ver`."},
+    {"nodes": ["app"], "edges": ["r3"], "token": {"edge": "r3", "label": "3"}, "text": "The version is 3, so that number goes into the key name: `shop:products:list:v1:3:cat=5:page=1`."},
+    {"nodes": ["redis"], "edges": ["list3"], "token": {"edge": "list3", "label": "v1:3"}, "text": "The app reads the product list from the version-3 key."},
+    {"nodes": ["redis"], "edges": ["incr"], "token": {"edge": "incr", "label": "INCR"}, "text": "A product changes: the app bumps the version with `INCR`, now 4."},
+    {"nodes": ["redis"], "edges": ["list4"], "token": {"edge": "list4", "label": "v1:4"}, "text": "The next read uses the key `shop:products:list:v1:4:cat=5:page=1`."},
+    {"nodes": ["app"], "edges": ["miss"], "token": {"edge": "miss", "label": "miss"}, "text": "That key isn't there yet, so it misses and the data is loaded fresh."},
+    {"nodes": ["redis"], "text": "Version-3 keys are no longer read and need no manual delete; they disappear when their TTL runs out."}
+  ]
+}
+```
+
 The cost: one extra `GET` on every read (to fetch the version number). You can avoid it with `MGet` or a pipeline (sending several commands at once), or by keeping the version number in local memory for a few seconds.
 
 ## Keep values small

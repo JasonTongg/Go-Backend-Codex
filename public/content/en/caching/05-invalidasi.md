@@ -28,25 +28,67 @@ The order of "update the database" and "delete the cache" looks minor, but if it
 
 ### Wrong: delete first, then update the DB
 
-| Time | Writer | Reader |
-| --- | --- | --- |
-| 1 | `DEL product:42` | |
-| 2 | | `GET` → miss |
-| 3 | | `SELECT` → **old** value (writer hasn't committed) |
-| 4 | `UPDATE` + commit | |
-| 5 | | `SET product:42` = **old** value |
+```anim
+{
+  "title": "Wrong: delete first, then update the DB",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "w", "label": "writer"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"},
+    {"id": "r", "label": "reader"}
+  ],
+  "edges": [
+    {"from": "w", "to": "redis", "label": "`DEL product:42`"},
+    {"from": "r", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "r", "label": "miss", "dashed": true},
+    {"from": "r", "to": "db", "label": "`SELECT`"},
+    {"from": "db", "to": "r", "label": "old value", "dashed": true},
+    {"from": "w", "to": "db", "label": "`UPDATE` + commit"},
+    {"id": "set", "from": "r", "to": "redis", "label": "`SET product:42`"}
+  ],
+  "steps": [
+    {"nodes": ["w"], "edges": ["w>redis"], "token": {"edge": "w>redis", "label": "DEL"}, "text": "Time 1: the writer deletes `product:42` from the cache first."},
+    {"nodes": ["r"], "edges": ["r>redis", "redis>r"], "token": {"edge": "redis>r", "label": "miss"}, "text": "Time 2: the reader does a `GET` and gets a miss."},
+    {"nodes": ["r"], "edges": ["r>db", "db>r"], "token": {"edge": "db>r", "label": "old"}, "text": "Time 3: the reader runs `SELECT` and gets the **old** value, because the writer hasn't committed."},
+    {"nodes": ["w", "db"], "edges": ["w>db"], "token": {"edge": "w>db", "label": "UPDATE"}, "text": "Time 4: only now does the writer `UPDATE` and commit."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "old"}, "text": "Time 5: the reader stores that **old** value in `product:42`."}
+  ]
+}
+```
 
 The result: the cache now holds the old value until the TTL expires.
 
 ### Right: update the DB, then delete
 
-| Time | Writer | Reader |
-| --- | --- | --- |
-| 1 | `UPDATE` + commit | |
-| 2 | `DEL product:42` | |
-| 3 | | `GET` → miss |
-| 4 | | `SELECT` → **new** value |
-| 5 | | `SET product:42` = new value |
+```anim
+{
+  "title": "Right: update the DB, then delete",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "w", "label": "writer"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"},
+    {"id": "r", "label": "reader"}
+  ],
+  "edges": [
+    {"from": "w", "to": "db", "label": "`UPDATE` + commit"},
+    {"from": "w", "to": "redis", "label": "`DEL product:42`"},
+    {"from": "r", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "r", "label": "miss", "dashed": true},
+    {"from": "r", "to": "db", "label": "`SELECT`"},
+    {"from": "db", "to": "r", "label": "new value", "dashed": true},
+    {"id": "set", "from": "r", "to": "redis", "label": "`SET product:42`"}
+  ],
+  "steps": [
+    {"nodes": ["w", "db"], "edges": ["w>db"], "token": {"edge": "w>db", "label": "UPDATE"}, "text": "Time 1: the writer runs `UPDATE` and commits first."},
+    {"nodes": ["w"], "edges": ["w>redis"], "token": {"edge": "w>redis", "label": "DEL"}, "text": "Time 2: the writer deletes `product:42` from the cache."},
+    {"nodes": ["r"], "edges": ["r>redis", "redis>r"], "token": {"edge": "redis>r", "label": "miss"}, "text": "Time 3: the reader does a `GET` and gets a miss."},
+    {"nodes": ["r"], "edges": ["r>db", "db>r"], "token": {"edge": "db>r", "label": "new"}, "text": "Time 4: the reader runs `SELECT` and gets the **new** value."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "new"}, "text": "Time 5: the reader stores the new value in `product:42`."}
+  ]
+}
+```
 
 ### The rare race that remains (advanced, fine to skip for now)
 
@@ -55,6 +97,33 @@ Even with the right order, one case can still happen:
 1. The reader fetches the old value from the database **before** the writer updates it.
 2. The writer updates the database and deletes the key.
 3. The reader only then writes that old value to the cache, **after** the key was deleted.
+
+```anim
+{
+  "title": "The rare race: a slow reader writes the old value after the key was deleted",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "w", "label": "writer"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "DB"},
+    {"id": "r", "label": "reader"}
+  ],
+  "edges": [
+    {"from": "r", "to": "db", "label": "`SELECT`"},
+    {"from": "db", "to": "r", "label": "old value", "dashed": true},
+    {"from": "w", "to": "db", "label": "`UPDATE` + commit"},
+    {"from": "w", "to": "redis", "label": "`DEL`"},
+    {"id": "set", "from": "r", "to": "redis", "label": "`SET` old value"}
+  ],
+  "steps": [
+    {"nodes": ["r"], "edges": ["r>db", "db>r"], "token": {"edge": "db>r", "label": "old"}, "text": "The reader fetches the old value from the database **before** the writer updates it."},
+    {"nodes": ["w", "db"], "edges": ["w>db"], "token": {"edge": "w>db", "label": "UPDATE"}, "text": "The writer updates the database."},
+    {"nodes": ["w"], "edges": ["w>redis"], "token": {"edge": "w>redis", "label": "DEL"}, "text": "The writer deletes the key in the cache."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "old"}, "text": "Only then does the reader write that old value to the cache, **after** the key was deleted."},
+    {"nodes": ["redis"], "text": "This is rare; the TTL removes that old value at the latest when it expires."}
+  ]
+}
+```
 
 This only happens when the reader is slower than the whole write, so it's rare. How to deal with it:
 

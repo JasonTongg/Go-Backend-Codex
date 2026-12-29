@@ -77,13 +77,36 @@ Cara Wire mencocokkan: **berdasarkan tipe**, bukan nama parameter. Kalau sebuah 
 
 Contoh alurnya untuk `UserService`:
 
-```text
-butuh *UserService
-  → provider NewUserService butuh UserRepository
-    → provider NewUserRepository butuh *sql.DB
-      → provider NewDB butuh config
-        → provider config.Load (tidak butuh apa-apa)
-Wire memanggil dari bawah ke atas: config.Load → NewDB → NewUserRepository → NewUserService
+```anim
+{
+  "title": "Wire menelusuri kebutuhan ke bawah, lalu memanggil provider dari bawah ke atas",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "svc", "label": "`NewUserService`", "sub": "`*UserService`"},
+    {"id": "repo", "label": "`NewUserRepository`", "sub": "`UserRepository`"},
+    {"id": "db", "label": "`NewDB`", "sub": "`*sql.DB`"},
+    {"id": "cfg", "label": "`config.Load`", "sub": "config"}
+  ],
+  "edges": [
+    {"from": "svc", "to": "repo", "label": "butuh"},
+    {"from": "repo", "to": "db", "label": "butuh"},
+    {"from": "db", "to": "cfg", "label": "butuh"},
+    {"from": "cfg", "to": "db"},
+    {"from": "db", "to": "repo"},
+    {"from": "repo", "to": "svc"}
+  ],
+  "steps": [
+    {"nodes": ["svc"], "text": "Yang diminta: `*UserService`, dibuat oleh provider `NewUserService`."},
+    {"nodes": ["repo"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "butuh"}, "text": "`NewUserService` butuh `UserRepository`; Wire mencari provider yang return-nya bertipe itu."},
+    {"nodes": ["db"], "edges": ["repo>db"], "token": {"edge": "repo>db", "label": "butuh"}, "text": "`NewUserRepository` butuh `*sql.DB`, yang dibuat oleh `NewDB`."},
+    {"nodes": ["cfg"], "edges": ["db>cfg"], "token": {"edge": "db>cfg", "label": "butuh"}, "text": "`NewDB` butuh config, dan `config.Load` tidak butuh apa-apa."},
+    {"nodes": ["cfg"], "text": "Wire memanggil dari bawah ke atas, dimulai dari `config.Load`."},
+    {"nodes": ["db"], "edges": ["cfg>db"], "token": {"edge": "cfg>db", "label": "config"}, "text": "Config diberikan ke `NewDB`."},
+    {"nodes": ["repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "*sql.DB"}, "text": "`*sql.DB` diberikan ke `NewUserRepository`."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "`UserRepository` diberikan ke `NewUserService`, dan `*UserService` jadi."}
+  ]
+}
 ```
 
 ## Wire vs cara DI lain
@@ -125,5 +148,33 @@ wire help
 3. Jalankan `wire` di folder package tersebut.
 4. Wire membuat file `wire_gen.go`. File ini ikut di-commit, dan fungsi di dalamnya dipanggil dari `main`.
 5. Setiap kali provider atau injector berubah, jalankan `wire` lagi (atau `go generate ./...`).
+
+```anim
+{
+  "title": "Alur kerja Wire",
+  "layout": "flow",
+  "nodes": [
+    {"id": "prov", "label": "provider", "sub": "constructor biasa"},
+    {"id": "inj", "label": "injector", "sub": "`wireinject`"},
+    {"id": "wire", "label": "`wire`"},
+    {"id": "gen", "label": "`wire_gen.go`"},
+    {"id": "main", "label": "`main`"}
+  ],
+  "edges": [
+    {"from": "prov", "to": "inj"},
+    {"from": "inj", "to": "wire"},
+    {"from": "wire", "to": "gen"},
+    {"from": "gen", "to": "main"}
+  ],
+  "steps": [
+    {"nodes": ["prov"], "text": "Tulis provider, yaitu constructor biasa."},
+    {"nodes": ["inj"], "edges": ["prov>inj"], "text": "Tulis injector di file dengan build tag `wireinject`, biasanya `injector.go` atau `wire.go`."},
+    {"nodes": ["wire"], "edges": ["inj>wire"], "text": "Jalankan `wire` di folder package tersebut."},
+    {"nodes": ["gen"], "edges": ["wire>gen"], "text": "Wire membuat file `wire_gen.go`, yang ikut di-commit."},
+    {"nodes": ["main"], "edges": ["gen>main"], "text": "Fungsi di dalam `wire_gen.go` dipanggil dari `main`."},
+    {"nodes": ["wire"], "text": "Setiap kali provider atau injector berubah, jalankan `wire` lagi (atau `go generate ./...`)."}
+  ]
+}
+```
 
 Detail setiap langkah ada di bab Provider & Injector.

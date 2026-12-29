@@ -23,6 +23,33 @@ for i := 0; i < 10; i++ {
 
 To try it: in terminal 1 run `go test -run TestSubscribePubSub -v`, then in terminal 2 run `go test -run TestPublishPubSub -v`. You can also publish manually with `redis-cli PUBLISH channel-1 "hello"`.
 
+```anim
+{
+  "title": "Pub/Sub: a message goes to the subscribers listening right now, then it's gone",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "sub", "label": "sub A", "sub": "subscriber"},
+    {"id": "redis", "label": "Redis", "sub": "`channel-1`"},
+    {"id": "pub", "label": "publisher"},
+    {"id": "late", "label": "sub B", "sub": "not online yet"}
+  ],
+  "edges": [
+    {"from": "sub", "to": "redis", "label": "`SUBSCRIBE`"},
+    {"from": "pub", "to": "redis", "label": "`PUBLISH`"},
+    {"from": "redis", "to": "sub", "label": "\"Hello 0\"", "dashed": true},
+    {"from": "late", "to": "redis", "label": "`SUBSCRIBE`"},
+    {"id": "missed", "from": "late", "to": "late", "label": "never gets \"Hello 0\""}
+  ],
+  "steps": [
+    {"nodes": ["sub"], "edges": ["sub>redis"], "token": {"edge": "sub>redis", "label": "channel-1"}, "text": "The subscriber starts first and subscribes to `channel-1`."},
+    {"nodes": ["pub"], "edges": ["pub>redis"], "token": {"edge": "pub>redis", "label": "Hello 0"}, "text": "The publisher sends a message to `channel-1` with `Publish`."},
+    {"nodes": ["sub"], "edges": ["redis>sub"], "token": {"edge": "redis>sub", "label": "Hello 0"}, "text": "Redis passes it to **every** subscriber listening right now; `ReceiveMessage` gets it."},
+    {"nodes": ["late"], "edges": ["late>redis"], "token": {"edge": "late>redis", "label": "SUBSCRIBE"}, "text": "A subscriber that wasn't online when the message was sent only subscribes now."},
+    {"nodes": ["late"], "edges": ["missed"], "text": "The message isn't stored, so this subscriber never gets it."}
+  ]
+}
+```
+
 |  | Pub/Sub | Stream |
 | --- | --- | --- |
 | Messages stored | no | yes |

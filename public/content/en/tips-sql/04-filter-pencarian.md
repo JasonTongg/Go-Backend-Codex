@@ -89,6 +89,34 @@ Why is `NOT IN` empty? Take Caca (id 3) as an example:
 3. Every comparison is true, except `3 <> NULL`. `NULL` means "unknown", so the database cannot be sure the guest's id is not 3. The result of that comparison is also `NULL`.
 4. `true AND NULL` gives `NULL`. `WHERE` only keeps rows whose result is true, so Caca is dropped.
 
+```anim
+{
+  "title": "Why NOT IN drops Caca",
+  "layout": "flow",
+  "nodes": [
+    {"id": "sub", "label": "subquery", "sub": "`1, 2, 1, 2, 4, 1, 2, NULL`"},
+    {"id": "exp", "label": "`3 NOT IN (...)`"},
+    {"id": "cmp", "label": "comparisons", "sub": "`3 <> NULL` → `NULL`"},
+    {"id": "and", "label": "`true AND NULL`", "sub": "→ `NULL`"},
+    {"id": "where", "label": "WHERE", "sub": "Caca is dropped"}
+  ],
+  "edges": [
+    {"from": "sub", "to": "exp"},
+    {"from": "exp", "to": "cmp"},
+    {"from": "cmp", "to": "and"},
+    {"from": "and", "to": "where"}
+  ],
+  "steps": [
+    {"nodes": ["sub"], "text": "The subquery returns the list `1, 2, 1, 2, 4, 1, 2, NULL`."},
+    {"nodes": ["exp"], "edges": ["sub>exp"], "token": {"edge": "sub>exp", "label": "Caca (id 3)"}, "text": "For Caca (id 3), `3 NOT IN (...)` means `3 <> 1 AND 3 <> 2 AND ... AND 3 <> NULL`."},
+    {"nodes": ["cmp"], "edges": ["exp>cmp"], "token": {"edge": "exp>cmp", "label": "Caca (id 3)"}, "text": "Every comparison is true except `3 <> NULL`: it gives `NULL`, because `NULL` means \"unknown\"."},
+    {"nodes": ["and"], "edges": ["cmp>and"], "token": {"edge": "cmp>and", "label": "NULL"}, "text": "`true AND NULL` gives `NULL`."},
+    {"nodes": ["where"], "edges": ["and>where"], "token": {"edge": "and>where", "label": "NULL"}, "text": "`WHERE` only keeps rows whose result is true, so Caca is dropped."},
+    {"nodes": ["where"], "text": "Ani, Beni, and Dodi are dropped because their ids are in the list, so the `NOT IN` result is empty."}
+  ]
+}
+```
+
 Ani, Beni, and Dodi are dropped because their ids really are in the list. The final result is empty. **One** `NULL` in the subquery result is enough to make the whole `NOT IN` empty. The full explanation of `NULL` in subqueries is in the [MySQL Subqueries, Union & CTEs chapter](#mysql--subquery-union-cte).
 
 `NOT EXISTS` does not have this problem. For each customer, it only asks "is there a payment whose `customer_id` equals this id?". For payment id 8, `NULL = 3` is not true, so that payment does not match anyone. Caca has no matching payment, so she passes. `LEFT JOIN payments p ON p.customer_id = c.id WHERE p.id IS NULL` is also safe. So, for "rows without a match", always choose `NOT EXISTS`, not `NOT IN (SELECT ...)`.

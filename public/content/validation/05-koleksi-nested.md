@@ -69,6 +69,30 @@ Cara membaca `required,min=1,max=50,dive` dari kiri ke kanan:
 3. `dive`: setelah ini, cek setiap barang satu per satu.
 4. Karena setiap isinya adalah struct `Item`, yang dipakai adalah tag di dalam `Item` (`ProductID` dan `Qty`).
 
+```anim
+{
+  "title": "Membaca required,min=1,max=50,dive dari kiri ke kanan",
+  "layout": "flow",
+  "nodes": [
+    {"id": "r", "label": "`required`", "sub": "tidak `nil`"},
+    {"id": "m", "label": "`min=1,max=50`", "sub": "1 sampai 50 barang"},
+    {"id": "d", "label": "`dive`", "sub": "masuk ke setiap barang"},
+    {"id": "it", "label": "tag di `Item`", "sub": "`ProductID`, `Qty`"}
+  ],
+  "edges": [
+    {"from": "r", "to": "m"},
+    {"from": "m", "to": "d"},
+    {"from": "d", "to": "it"}
+  ],
+  "steps": [
+    {"nodes": ["r"], "text": "`required`: slice tidak boleh `nil`."},
+    {"nodes": ["m"], "edges": ["r>m"], "text": "`min=1,max=50`: jumlah barangnya 1 sampai 50."},
+    {"nodes": ["d"], "edges": ["m>d"], "text": "`dive`: setelah ini, cek setiap barang satu per satu."},
+    {"nodes": ["it"], "edges": ["d>it"], "token": {"edge": "d>it", "label": "Items[2]"}, "text": "Setiap isinya struct `Item`, jadi tag di dalam `Item` yang dipakai: `Order.Items[2].Qty` artinya `Qty` di barang ketiga."}
+  ]
+}
+```
+
 Untuk `Tags []string`, tag sesudah `dive` (`required,max=20`) dipakai untuk setiap string di dalamnya.
 
 **Jebakan: slice berisi struct wajib pakai `dive`.** Tanpa `dive`, struct di dalam slice **tidak dicek sama sekali**. Ini berbeda dengan field struct biasa (bagian sebelumnya), yang otomatis dicek.

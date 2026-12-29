@@ -65,6 +65,32 @@ type CreateOrderRequest struct {
 
 Without `dive`, every body passes, including a `Ship` with wrong contents. The validator never goes into the slice, so the struct inside `Item` is never reached either. The first row also shows that a `ship` that is not sent (`nil`) is skipped.
 
+```anim
+{
+  "title": "The validator goes in level by level: Items, then each Item, then Ship",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "`CreateOrderRequest`"},
+    {"id": "items", "label": "`Items []Item`", "sub": "`required,min=1,dive`"},
+    {"id": "item", "label": "each `Item`", "sub": "`ProductID`, `Qty`"},
+    {"id": "ship", "label": "`Ship *Address`", "sub": "checked automatically"}
+  ],
+  "edges": [
+    {"from": "req", "to": "items"},
+    {"from": "items", "to": "item", "label": "`dive`"},
+    {"from": "item", "to": "ship"}
+  ],
+  "steps": [
+    {"nodes": ["req", "items"], "edges": ["req>items"], "text": "The tags before `dive` (`required,min=1`) apply to the `Items` slice as a whole."},
+    {"nodes": ["item"], "edges": ["items>item"], "token": {"edge": "items>item", "label": "Items[0]"}, "text": "`dive` tells the validator to go in and check each `Item` one by one."},
+    {"nodes": ["item"], "text": "Inside `Item`, its own `binding` tags are used, for example `Items[0].ProductID` (`required`) and `Items[0].Qty` (`gte`)."},
+    {"nodes": ["ship"], "edges": ["item>ship"], "token": {"edge": "item>ship", "label": "Ship"}, "text": "`Ship` is a struct inside `Item`, so it is checked automatically without `dive`, for example `Items[0].Ship.City` (`required`)."},
+    {"nodes": ["ship"], "text": "A `ship` that is not sent (`nil`) is skipped."},
+    {"nodes": ["items"], "text": "Without `dive`, the validator never goes into the slice, so `Item` and the `Ship` inside it are never checked either."}
+  ]
+}
+```
+
 ## Structs used
 
 ```go
@@ -287,6 +313,30 @@ How to read `required,min=1,max=50,dive` from left to right:
 2. `min=1,max=50`: 1 to 50 items.
 3. `dive`: after this, check each item one by one.
 4. Each element is an `Item` struct, so the tags inside `Item` (`ProductID` and `Qty`) are used.
+
+```anim
+{
+  "title": "Reading required,min=1,max=50,dive from left to right",
+  "layout": "flow",
+  "nodes": [
+    {"id": "r", "label": "`required`", "sub": "not `nil`"},
+    {"id": "m", "label": "`min=1,max=50`", "sub": "1 to 50 items"},
+    {"id": "d", "label": "`dive`", "sub": "go into each item"},
+    {"id": "it", "label": "tags in `Item`", "sub": "`ProductID`, `Qty`"}
+  ],
+  "edges": [
+    {"from": "r", "to": "m"},
+    {"from": "m", "to": "d"},
+    {"from": "d", "to": "it"}
+  ],
+  "steps": [
+    {"nodes": ["r"], "text": "`required`: the slice must not be `nil` (not sent or `null`), so `{}` fails at `Items` (`required`)."},
+    {"nodes": ["m"], "edges": ["r>m"], "text": "`min=1,max=50`: 1 to 50 items, so `{\"items\":[]}` fails at `min`."},
+    {"nodes": ["d"], "edges": ["m>d"], "text": "`dive`: after this, check each item one by one."},
+    {"nodes": ["it"], "edges": ["d>it"], "token": {"edge": "d>it", "label": "Items[1]"}, "text": "Each element is an `Item` struct, so the tags inside `Item` are used: `Items[1].Qty` means `Qty` in the second item."}
+  ]
+}
+```
 
 Test results:
 

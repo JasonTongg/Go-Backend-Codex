@@ -104,6 +104,31 @@ Wire does **not** run automatically every time you change code. A typical sequen
 3. `wire_gen.go` still calls `NewUserService` with the old parameters.
 4. `go build` fails with a normal compile error in `wire_gen.go`: `not enough arguments in call to NewX`.
 
+```anim
+{
+  "title": "Forgot to regenerate: wire_gen.go still uses the old parameters",
+  "layout": "flow",
+  "nodes": [
+    {"id": "prov", "label": "`NewUserService`", "sub": "+ `logger` parameter"},
+    {"id": "w", "label": "`wire`", "sub": "not run"},
+    {"id": "gen", "label": "`wire_gen.go`", "sub": "old call"},
+    {"id": "b", "label": "`go build`"}
+  ],
+  "edges": [
+    {"from": "prov", "to": "w", "dashed": true},
+    {"from": "w", "to": "gen", "dashed": true},
+    {"from": "gen", "to": "b"}
+  ],
+  "steps": [
+    {"nodes": ["prov"], "text": "You add a `logger` parameter to `NewUserService`."},
+    {"nodes": ["w"], "edges": ["prov>w"], "text": "You forget to run `wire`; Wire does not run automatically every time the code changes."},
+    {"nodes": ["gen"], "edges": ["w>gen"], "text": "`wire_gen.go` still calls `NewUserService` with the old parameters."},
+    {"nodes": ["b"], "edges": ["gen>b"], "text": "`go build` fails with a normal compile error in `wire_gen.go`: `not enough arguments in call to NewX`."},
+    {"nodes": ["w"], "text": "Run `wire` again, or `go generate ./...`, so that `wire_gen.go` matches the latest code."}
+  ]
+}
+```
+
 If you see an error like this in `wire_gen.go`, you almost certainly forgot to regenerate. Helpful habits:
 
 ```bash

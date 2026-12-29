@@ -43,6 +43,33 @@ This code looks right, but it fails when many requests arrive at once. Test resu
 
 The cause: many goroutines read the same number before any of them had a chance to increment it. For example, ten goroutines read `n = 5` at the same time, all of them think they are under the limit, and all of them pass. This kind of problem is called a **race condition**: the result depends on who gets there first, so it can't be predicted.
 
+```anim
+{
+  "title": "Check first, then increment: many goroutines read the same number",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "g1", "label": "goroutine 1"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "gn", "label": "other goroutines"}
+  ],
+  "edges": [
+    {"from": "g1", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "g1", "label": "5", "dashed": true},
+    {"from": "gn", "to": "redis", "label": "`GET`"},
+    {"from": "redis", "to": "gn", "label": "5", "dashed": true},
+    {"id": "i1", "from": "g1", "to": "redis", "label": "`INCR`"},
+    {"id": "in", "from": "gn", "to": "redis", "label": "`INCR`"}
+  ],
+  "steps": [
+    {"nodes": ["g1"], "edges": ["g1>redis", "redis>g1"], "token": {"edge": "redis>g1", "label": "5"}, "text": "Goroutine 1 reads the counter: `n = 5`."},
+    {"nodes": ["gn"], "edges": ["gn>redis", "redis>gn"], "token": {"edge": "redis>gn", "label": "5"}, "text": "Before anyone gets to increment, the other goroutines also read `n = 5`."},
+    {"nodes": ["g1", "gn"], "text": "They all think they are under the limit, so they all pass."},
+    {"nodes": ["redis"], "edges": ["i1", "in"], "token": {"edge": "in", "label": "INCR"}, "text": "Only then do they increment the counter, so more requests get past the limit."},
+    {"nodes": ["redis"], "text": "The fix: increment first, then compare the result; with `FixedWindow` exactly 10 got through."}
+  ]
+}
+```
+
 With `FixedWindow` (increment first, then compare), **exactly 10 got through**.
 
 The rule: increment first, then compare the result. Or put the check and the write in one Lua script.

@@ -494,6 +494,30 @@ Measured results:
 | header `X-Late` | **sent** |
 | body | only `{"error":"too late"}`. `first` is **gone** |
 
+```anim
+{
+  "title": "Writing the response twice in Fiber: built in memory, the last write wins",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "h", "label": "handler", "sub": "`/twice`"},
+    {"id": "mem", "label": "response", "sub": "in memory"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "mem", "label": "`c.SendString(\"first\")`"},
+    {"id": "hdr", "from": "h", "to": "mem", "label": "`c.Set(\"X-Late\", \"1\")`"},
+    {"id": "json", "from": "h", "to": "mem", "label": "`c.Status(500).JSON(...)`"},
+    {"from": "mem", "to": "client", "label": "500 + X-Late + JSON"}
+  ],
+  "steps": [
+    {"nodes": ["mem"], "edges": ["h>mem"], "token": {"edge": "h>mem", "label": "first"}, "text": "`c.SendString(\"first\")` sends nothing yet; the body `first` is only assembled in memory."},
+    {"nodes": ["mem"], "edges": ["hdr"], "token": {"edge": "hdr", "label": "X-Late"}, "text": "`c.Set(\"X-Late\", \"1\")` is added to the headers in memory."},
+    {"nodes": ["mem"], "edges": ["json"], "token": {"edge": "json", "label": "JSON"}, "text": "`c.Status(500).JSON(...)` replaces the body `first` and sets the status to `500`."},
+    {"nodes": ["client"], "edges": ["mem>client"], "token": {"edge": "mem>client", "label": "500"}, "text": "Only after the handler `return`s does Fiber send it all: status `500`, the `X-Late` header, and the body `{\"error\":\"too late\"}`; `first` is gone."}
+  ]
+}
+```
+
 In `net/http`, by contrast, status `200` and the body `first` would already have been sent, and the two bodies would be joined. In Fiber, "the last one wins".
 
 Three practical consequences:

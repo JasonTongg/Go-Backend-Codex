@@ -274,6 +274,34 @@ The order of checks:
 3. for each file: size (413), then the real type from the first 512 bytes (415). Random names are prepared, but **nothing is saved yet**;
 4. if everything passed, save. If saving fails halfway, the files already saved are deleted again.
 
+```anim
+{
+  "title": "The order of checks for a multi-file upload: check everything first, then save",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "multipart"},
+    {"id": "body", "label": "1. total body", "sub": "`MaxBytesReader`"},
+    {"id": "count", "label": "2. file count", "sub": "1 to 5"},
+    {"id": "each", "label": "3. each file", "sub": "size, then type"},
+    {"id": "save", "label": "4. save"}
+  ],
+  "edges": [
+    {"from": "req", "to": "body"},
+    {"from": "body", "to": "count"},
+    {"from": "count", "to": "each"},
+    {"from": "each", "to": "save"}
+  ],
+  "steps": [
+    {"nodes": ["body"], "edges": ["req>body"], "token": {"edge": "req>body", "label": "request"}, "text": "First, the total body limit is checked with `http.MaxBytesReader`; a body that is too large gets 413."},
+    {"nodes": ["count"], "edges": ["body>count"], "token": {"edge": "body>count", "label": "request"}, "text": "Then the number of files: at least 1, at most 5; anything else gets 400."},
+    {"nodes": ["each"], "edges": ["count>each"], "token": {"edge": "count>each", "label": "files"}, "text": "For each file: the size is checked first (413), then the real type from the first 512 bytes (415)."},
+    {"nodes": ["each"], "text": "Random names are prepared, but nothing is saved yet."},
+    {"nodes": ["each"], "text": "So if file 3 is rejected, files 1 and 2 have not been saved already."},
+    {"nodes": ["save"], "edges": ["each>save"], "token": {"edge": "each>save", "label": "save"}, "text": "If everything passed, save; if saving fails halfway, the files already saved are deleted again."}
+  ]
+}
+```
+
 ```go
 package main
 

@@ -93,6 +93,59 @@ Do not read the balance into the application, calculate in code, then write the 
 
 The final balance is 900, but it should be 400. A's 500 is lost. With `SET balance = balance - 500`, the second request waits for the first one to finish, then calculates from the balance that has already changed.
 
+```anim
+{
+  "title": "Race condition: two requests write a number they calculated themselves",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Request A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "Request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "read balance", "id": "ar"},
+    {"from": "db", "to": "a", "label": "1200", "dashed": true, "id": "ag"},
+    {"from": "b", "to": "db", "label": "read balance", "id": "br"},
+    {"from": "db", "to": "b", "label": "1200", "dashed": true, "id": "bg"},
+    {"from": "a", "to": "db", "label": "`SET balance = 700`", "id": "aw"},
+    {"from": "b", "to": "db", "label": "`SET balance = 900`", "id": "bw"},
+    {"from": "db", "to": "db", "label": "balance 900", "id": "end"}
+  ],
+  "steps": [
+    {"edges": ["ar", "ag"], "token": {"edge": "ag", "label": "1200"}, "text": "A reads the balance: 1200."},
+    {"edges": ["br", "bg"], "token": {"edge": "bg", "label": "1200"}, "text": "B reads the balance: 1200."},
+    {"edges": ["aw"], "token": {"edge": "aw", "label": "700"}, "text": "A writes 1200 − 500 = 700."},
+    {"edges": ["bw"], "token": {"edge": "bw", "label": "900"}, "text": "B writes 1200 − 300 = 900, overwriting A's write."},
+    {"nodes": ["db"], "edges": ["end"], "text": "The final balance is 900, but it should be 400; A's 500 is lost."}
+  ]
+}
+```
+
+```anim
+{
+  "title": "Atomic update: the second request waits",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "Request A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "Request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "label": "`balance - 500`", "id": "au"},
+    {"from": "db", "to": "db", "label": "1200 → 700", "id": "d1"},
+    {"from": "b", "to": "db", "label": "`balance - 300`", "id": "bu"},
+    {"from": "b", "to": "b", "label": "waits for A", "id": "bwait"},
+    {"from": "db", "to": "db", "label": "700 → 400", "id": "d2"}
+  ],
+  "steps": [
+    {"edges": ["au"], "token": {"edge": "au", "label": "- 500"}, "text": "Request A runs `SET balance = balance - 500`; the database does the math, not the application."},
+    {"nodes": ["db"], "edges": ["d1"], "text": "The balance in the table changes: 1200 − 500 = 700."},
+    {"edges": ["bu", "bwait"], "token": {"edge": "bu", "label": "- 300"}, "text": "Request B arrives at the same time, but waits for the first request to finish."},
+    {"nodes": ["db"], "edges": ["d2"], "text": "B calculates from the balance that has already changed: 700 − 300 = 400, as it should be."}
+  ]
+}
+```
+
 If you need several steps (for example, take from the balance, then record a payment), use a transaction + `SELECT ... FOR UPDATE` (see the [MySQL Transaction & Locking chapter](#mysql--transaction-lock) and the [PostgreSQL Transaction, MVCC & Locking chapter](#postgresql--transaction-lock)).
 
 **Difference between MySQL and PostgreSQL:**

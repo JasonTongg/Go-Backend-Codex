@@ -26,6 +26,39 @@ db.Model(&User{}).Where("first_name LIKE ?", "Joko%").Order("id").Limit(10).Find
 // 1  2              3 (syarat)                          3            3          4 (aksi)
 ```
 
+```anim
+{
+  "title": "Satu perintah GORM, dibaca dari kiri ke kanan",
+  "layout": "flow",
+  "nodes": [
+    {"id": "db", "label": "`db`"},
+    {"id": "model", "label": "`Model(&User{})`"},
+    {"id": "where", "label": "`Where(...)`"},
+    {"id": "order", "label": "`Order(\"id\")`"},
+    {"id": "limit", "label": "`Limit(10)`"},
+    {"id": "find", "label": "`Find(&users)`"},
+    {"id": "sql", "label": "database"}
+  ],
+  "edges": [
+    {"from": "db", "to": "model"},
+    {"from": "model", "to": "where"},
+    {"from": "where", "to": "order"},
+    {"from": "order", "to": "limit"},
+    {"from": "limit", "to": "find"},
+    {"from": "find", "to": "sql", "label": "SQL"}
+  ],
+  "steps": [
+    {"nodes": ["db"], "text": "`db` adalah titik awal, bertipe `*gorm.DB`."},
+    {"nodes": ["model"], "edges": ["db>model"], "token": {"edge": "db>model", "label": "*gorm.DB"}, "text": "`Model(&User{})` memilih tabel, lalu mengembalikan `*gorm.DB` lagi."},
+    {"nodes": ["where"], "edges": ["model>where"], "token": {"edge": "model>where", "label": "*gorm.DB"}, "text": "`Where` menambah syarat; belum menjalankan apa-apa."},
+    {"nodes": ["order"], "edges": ["where>order"], "token": {"edge": "where>order", "label": "*gorm.DB"}, "text": "`Order` juga syarat; karena hasilnya tetap `*gorm.DB`, syarat bisa disambung terus."},
+    {"nodes": ["limit"], "edges": ["order>limit"], "token": {"edge": "order>limit", "label": "*gorm.DB"}, "text": "`Limit` juga syarat, masih belum jalan."},
+    {"nodes": ["find"], "edges": ["limit>find"], "token": {"edge": "limit>find", "label": "*gorm.DB"}, "text": "`Find` adalah aksi, jadi ditulis paling akhir."},
+    {"nodes": ["sql"], "edges": ["find>sql"], "token": {"edge": "find>sql", "label": "SQL"}, "text": "SQL dikirim ke database sekarang juga, di `Find`."}
+  ]
+}
+```
+
 `Model` sebenarnya juga termasuk syarat, jadi secara teknis boleh ditaruh di tengah. `db.Where(...).Model(&User{}).Count(&n)` menghasilkan SQL yang sama. Paling depan hanya kebiasaan supaya mudah dibaca.
 
 `Migrator()` dan `DB()` adalah pengecualian. Keduanya dipanggil **langsung dari `db`**, tanpa Model atau syarat.

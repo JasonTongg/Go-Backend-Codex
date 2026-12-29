@@ -325,12 +325,30 @@ SELECT id, name, depth, path FROM tree ORDER BY depth, id;
 
 Putaran demi putaran:
 
-| putaran | `tree` berisi | yang dicari | baris baru |
-| --- | --- | --- | --- |
-| awal | – | kategori id 1 | Elektronik |
-| 1 | Elektronik | anak dari id 1 | Laptop, HP |
-| 2 | Laptop, HP | anak dari id 2 dan 3 | Laptop Gaming, Aksesoris HP |
-| 3 | Laptop Gaming, Aksesoris HP | anak dari id 4 dan 5 | tidak ada, jadi berhenti |
+```anim
+{
+  "title": "Pohon kategori, putaran demi putaran",
+  "layout": "flow",
+  "nodes": [
+    {"id": "s0", "label": "awal", "sub": "Elektronik"},
+    {"id": "r1", "label": "putaran 1", "sub": "Laptop, HP"},
+    {"id": "r2", "label": "putaran 2", "sub": "Laptop Gaming, Aksesoris HP"},
+    {"id": "r3", "label": "putaran 3", "sub": "tidak ada"}
+  ],
+  "edges": [
+    {"from": "s0", "to": "r1", "label": "anak dari id 1"},
+    {"from": "r1", "to": "r2", "label": "anak dari id 2, 3"},
+    {"from": "r2", "to": "r3", "label": "anak dari id 4, 5"}
+  ],
+  "steps": [
+    {"nodes": ["s0"], "text": "Titik awal dijalankan sekali: kategori id 1, yaitu Elektronik."},
+    {"nodes": ["r1"], "edges": ["s0>r1"], "token": {"edge": "s0>r1", "label": "Elektronik"}, "text": "Putaran 1: `tree` berisi Elektronik; cari anak dari id 1, ketemu Laptop dan HP."},
+    {"nodes": ["r2"], "edges": ["r1>r2"], "token": {"edge": "r1>r2", "label": "Laptop, HP"}, "text": "Putaran 2: `tree` hanya berisi baris baru dari putaran sebelumnya (Laptop, HP); ketemu Laptop Gaming dan Aksesoris HP."},
+    {"nodes": ["r3"], "edges": ["r2>r3"], "token": {"edge": "r2>r3", "label": "id 4, 5"}, "text": "Putaran 3: cari anak dari id 4 dan 5, tidak ada baris baru."},
+    {"nodes": ["r3"], "text": "Tidak ada baris baru, jadi berhenti; Pakaian tidak muncul karena bukan turunan Elektronik."}
+  ]
+}
+```
 
 **Hasil:**
 

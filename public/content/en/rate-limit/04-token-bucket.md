@@ -87,6 +87,32 @@ TokenBucket(ctx, rdb, "rate:api:user:42", 5, 1)
 
 The first five requests pass right away because the bucket is full. After that the bucket is empty, so #6 and #7 are rejected. After 2 seconds, 2 tokens have refilled, so the next two requests pass.
 
+```anim
+{
+  "title": "Token bucket (capacity 5, 1 token per second): burst, empty, then refilled",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "script", "label": "Lua script", "sub": "in Redis"}
+  ],
+  "edges": [
+    {"from": "client", "to": "script", "label": "request"},
+    {"id": "refill", "from": "script", "to": "script", "label": "tokens = min(5, tokens + time × rate)"},
+    {"id": "ok", "from": "script", "to": "client", "label": "1 = allow", "dashed": true},
+    {"id": "no", "from": "script", "to": "client", "label": "0 = reject", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>script"], "token": {"edge": "client>script", "label": "#1"}, "text": "Request #1 arrives; the key doesn't exist yet, so the bucket counts as full (5 tokens)."},
+    {"nodes": ["script"], "edges": ["refill"], "text": "The script adds tokens for the time that has passed, but never above the capacity."},
+    {"nodes": ["client"], "edges": ["ok"], "token": {"edge": "ok", "label": "1"}, "text": "There's a token: take 1, save, set the TTL, then allow (`return 1`)."},
+    {"nodes": ["client"], "edges": ["client>script", "ok"], "token": {"edge": "ok", "label": "#2–#5"}, "text": "Requests #2 to #5 also pass right away; now the bucket is empty."},
+    {"nodes": ["client"], "edges": ["client>script", "no"], "token": {"edge": "no", "label": "#6, #7"}, "text": "Requests #6 and #7: fewer than 1 token, so they're rejected (`return 0`)."},
+    {"nodes": ["script"], "edges": ["refill"], "text": "After 2 seconds, 2 tokens have refilled, with no refill process."},
+    {"nodes": ["client"], "edges": ["client>script", "ok"], "token": {"edge": "ok", "label": "2 pass"}, "text": "The next two requests pass."}
+  ]
+}
+```
+
 If you'd rather not write Lua yourself, the [redis_rate library](#rate-limit--library) gives the same behavior.
 
 ## Leaky bucket

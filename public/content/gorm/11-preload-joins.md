@@ -81,6 +81,31 @@ SELECT * FROM addresses WHERE user_id IN ('50');  -- 2 baris alamat
 
 Setelah itu GORM memasukkan setiap alamat ke `user.Addresses` milik user yang `id`-nya sama dengan `user_id` alamat tersebut. Baris user tidak pernah berulang, jadi tidak ada yang perlu digabung.
 
+```anim
+{
+  "title": "Preload: dua query terpisah, lalu digabung di Go",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "go", "label": "GORM"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "go", "to": "db", "label": "query 1: `users`", "id": "q1"},
+    {"from": "db", "to": "go", "label": "1 baris user", "dashed": true, "id": "r1"},
+    {"from": "go", "to": "db", "label": "query 2: `addresses`", "id": "q2"},
+    {"from": "db", "to": "go", "label": "2 baris alamat", "dashed": true, "id": "r2"},
+    {"from": "go", "to": "go", "label": "isi `user.Addresses`", "id": "fill"}
+  ],
+  "steps": [
+    {"edges": ["q1"], "token": {"edge": "q1", "label": "query 1"}, "text": "Query 1 mengambil user: `SELECT * FROM users WHERE id = '50'`."},
+    {"edges": ["r1"], "token": {"edge": "r1", "label": "1 baris"}, "text": "Hasilnya 1 baris user."},
+    {"edges": ["q2"], "token": {"edge": "q2", "label": "query 2"}, "text": "Query 2 mengambil alamatnya: `SELECT * FROM addresses WHERE user_id IN ('50')`."},
+    {"edges": ["r2"], "token": {"edge": "r2", "label": "2 baris"}, "text": "Hasilnya 2 baris alamat."},
+    {"nodes": ["go"], "edges": ["fill"], "text": "GORM memasukkan setiap alamat ke `user.Addresses` milik user yang `id`-nya sama dengan `user_id` alamat itu; baris user tidak pernah berulang."}
+  ]
+}
+```
+
 ## Variasi Preload
 
 ```go

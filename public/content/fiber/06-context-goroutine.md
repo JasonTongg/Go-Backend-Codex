@@ -285,6 +285,36 @@ Percobaan dengan server sungguhan, `sendEmail` menunggu 100 ms lalu mencatat `ct
 | `POST /t/naif` | `c.UserContext()` | `context canceled` |
 | `POST /t/benar` | `WithoutCancel` + `WithTimeout` baru | `nil` |
 
+```anim
+{
+  "title": "Pekerjaan sesudah response di grup /t: context request batal, WithoutCancel tidak",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "mw", "label": "middleware Timeout"},
+    {"id": "h", "label": "handler"},
+    {"id": "g", "label": "goroutine"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "h", "label": "`WithoutCancel(...)`"},
+    {"from": "h", "to": "g", "label": "`go func()` + parent"},
+    {"from": "h", "to": "mw", "label": "`202`", "dashed": true},
+    {"from": "mw", "to": "mw", "label": "`defer cancel()`"},
+    {"from": "g", "to": "g", "label": "naif: `context canceled`"},
+    {"id": "ok", "from": "g", "to": "g", "label": "benar: `nil`"}
+  ],
+  "steps": [
+    {"nodes": ["mw", "h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "ctx"}, "text": "Middleware `Timeout` memasang context dengan batas waktu lewat `c.SetUserContext(ctx)`, lalu memanggil `c.Next()`."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "Handler membuat `parent := context.WithoutCancel(c.UserContext())`: tetap membawa nilainya, tetapi tidak ikut dibatalkan."},
+    {"nodes": ["g"], "edges": ["h>g"], "token": {"edge": "h>g", "label": "parent"}, "text": "Goroutine dijalankan dengan `parent`, lalu memberi batas sendiri dengan `context.WithTimeout(parent, 2*time.Second)`."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "202"}, "text": "Handler membalas `202` lalu selesai, dan jalannya kembali ke middleware."},
+    {"nodes": ["mw"], "edges": ["mw>mw"], "text": "`defer cancel()` di middleware membatalkan context request begitu handler selesai."},
+    {"nodes": ["g"], "edges": ["g>g"], "text": "Goroutine yang memakai `c.UserContext()` langsung (`/t/naif`) ikut terputus: `ctx.Err()` = `context canceled`."},
+    {"nodes": ["g"], "edges": ["ok"], "text": "Goroutine dengan `WithoutCancel` + `WithTimeout` baru (`/t/benar`) tetap jalan: `ctx.Err()` = `nil`."}
+  ]
+}
+```
+
 Jadi tanpa middleware timeout `UserContext` memang tidak pernah dibatalkan, tetapi begitu seseorang menambahkan middleware timeout, kode "naif" mulai gagal. Pola `WithoutCancel` aman di kedua keadaan. Tiga catatan:
 
 - Beri **batas waktu sendiri** (`WithTimeout`) pada context baru, kalau tidak, kerja bisa menggantung selamanya.

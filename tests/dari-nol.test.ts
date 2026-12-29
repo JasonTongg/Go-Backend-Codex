@@ -66,7 +66,7 @@ test('dari-nol: the English page shows exactly the same code, only the comments 
   a.forEach((x, i) => {
     assert.equal(b[i].lang, x.lang, `block ${i}: language`);
     /* text blocks (folder trees with notes, logs) are prose and are translated on purpose */
-    if (x.lang === 'text') return;
+    if (x.lang === 'text' || x.lang === 'anim') return; // anim: translated captions; structure checked in anim.test.ts
     assert.equal(strip(b[i]), strip(x), `block ${i} (${x.lang}) differs beyond comments`);
   });
 });

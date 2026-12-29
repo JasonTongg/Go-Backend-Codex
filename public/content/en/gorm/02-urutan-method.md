@@ -26,6 +26,39 @@ db.Model(&User{}).Where("first_name LIKE ?", "Joko%").Order("id").Limit(10).Find
 // 1  2              3 (conditions)                      3            3          4 (action)
 ```
 
+```anim
+{
+  "title": "One GORM command, read from left to right",
+  "layout": "flow",
+  "nodes": [
+    {"id": "db", "label": "`db`"},
+    {"id": "model", "label": "`Model(&User{})`"},
+    {"id": "where", "label": "`Where(...)`"},
+    {"id": "order", "label": "`Order(\"id\")`"},
+    {"id": "limit", "label": "`Limit(10)`"},
+    {"id": "find", "label": "`Find(&users)`"},
+    {"id": "sql", "label": "database"}
+  ],
+  "edges": [
+    {"from": "db", "to": "model"},
+    {"from": "model", "to": "where"},
+    {"from": "where", "to": "order"},
+    {"from": "order", "to": "limit"},
+    {"from": "limit", "to": "find"},
+    {"from": "find", "to": "sql", "label": "SQL"}
+  ],
+  "steps": [
+    {"nodes": ["db"], "text": "`db` is the starting point, of type `*gorm.DB`."},
+    {"nodes": ["model"], "edges": ["db>model"], "token": {"edge": "db>model", "label": "*gorm.DB"}, "text": "`Model(&User{})` picks the table, then returns `*gorm.DB` again."},
+    {"nodes": ["where"], "edges": ["model>where"], "token": {"edge": "model>where", "label": "*gorm.DB"}, "text": "`Where` adds a condition; nothing runs yet."},
+    {"nodes": ["order"], "edges": ["where>order"], "token": {"edge": "where>order", "label": "*gorm.DB"}, "text": "`Order` is a condition too; since it still returns `*gorm.DB`, conditions can keep chaining."},
+    {"nodes": ["limit"], "edges": ["order>limit"], "token": {"edge": "order>limit", "label": "*gorm.DB"}, "text": "`Limit` is a condition too; still nothing runs."},
+    {"nodes": ["find"], "edges": ["limit>find"], "token": {"edge": "limit>find", "label": "*gorm.DB"}, "text": "`Find` is an action, so it is written last."},
+    {"nodes": ["sql"], "edges": ["find>sql"], "token": {"edge": "find>sql", "label": "SQL"}, "text": "The SQL is sent to the database right now, at `Find`."}
+  ]
+}
+```
+
 `Model` is actually a condition too, so technically it can go in the middle. `db.Where(...).Model(&User{}).Count(&n)` produces the same SQL. Putting it first is just a habit that makes it easier to read.
 
 `Migrator()` and `DB()` are the exceptions. Both are called **directly on `db`**, without Model or conditions.

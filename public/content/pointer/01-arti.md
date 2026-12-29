@@ -85,6 +85,28 @@ fmt.Println(*p)  // buka loker → 10
 fmt.Println(x)   // 20
 ```
 
+```anim
+{
+  "title": "p menyimpan nomor loker x, lalu *p mengganti isinya",
+  "layout": "flow",
+  "nodes": [
+    {"id": "p", "label": "`p`", "sub": "kertas nomor loker"},
+    {"id": "x", "label": "`x`", "sub": "loker"}
+  ],
+  "edges": [
+    {"from": "p", "to": "x", "label": "`&x`"}
+  ],
+  "steps": [
+    {"nodes": ["x"], "text": "`x := 10`: loker `x` isinya 10."},
+    {"nodes": ["p"], "text": "`var p *int`: `p` adalah kertas untuk nomor loker."},
+    {"nodes": ["p"], "edges": ["p>x"], "text": "`p = &x`: tulis nomor loker `x` di kertas `p`."},
+    {"nodes": ["x"], "edges": ["p>x"], "token": {"edge": "p>x", "label": "buka"}, "text": "`fmt.Println(*p)`: buka loker yang nomornya tertulis di `p`, isinya 10."},
+    {"nodes": ["x"], "edges": ["p>x"], "token": {"edge": "p>x", "label": "20"}, "text": "`*p = 20`: buka loker, ganti isinya jadi 20."},
+    {"nodes": ["x"], "text": "`fmt.Println(x)` mencetak 20: `x` ikut berubah karena `p` menunjuk ke loker yang sama."}
+  ]
+}
+```
+
 ## `*p` hanya bisa kalau `p` itu pointer
 
 Kamu hanya bisa "membuka loker" kalau yang kamu pegang itu **kertas berisi nomor loker**. Kalau yang kamu pegang langsung isinya, tidak ada loker yang bisa dibuka.

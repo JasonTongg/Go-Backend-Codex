@@ -191,6 +191,28 @@ Catatan penting: constraint yang gagal menghasilkan **`404`**, bukan `400`. Itu 
 
 Pada baris pertama, route `/users/new` **tidak pernah jalan**, karena `/users/:id` sudah menangkap `new` sebagai id. Aturan praktisnya: **daftarkan route yang lebih spesifik (statis) lebih dulu, baru yang berparameter**.
 
+```anim
+{
+  "title": "GET /users/new saat /users/:id didaftarkan lebih dulu: yang pertama cocok menang",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`GET /users/new`"},
+    {"id": "r1", "label": "1. route", "sub": "`/users/:id`"},
+    {"id": "r2", "label": "2. route", "sub": "`/users/new`"}
+  ],
+  "edges": [
+    {"from": "req", "to": "r1"},
+    {"from": "r1", "to": "r2", "label": "`c.Next()`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["r1"], "edges": ["req>r1"], "token": {"edge": "req>r1", "label": "request"}, "text": "Fiber mencocokkan route berurutan, sesuai urutan pendaftaran: `/users/:id` dicek lebih dulu."},
+    {"nodes": ["r1"], "text": "`/users/:id` cocok dan menangkap `new` sebagai id, jadi jawabannya `param new`."},
+    {"nodes": ["r2"], "edges": ["r1>r2"], "text": "Fiber berhenti di yang pertama cocok; route kedua hanya jalan kalau yang pertama memanggil `c.Next()`, jadi `/users/new` tidak pernah jalan."},
+    {"nodes": ["r2"], "text": "Kalau `/users/new` didaftarkan lebih dulu, jawabannya `static new`: daftarkan route statis dulu, baru yang berparameter."}
+  ]
+}
+```
+
 Beberapa akibat lain dari pencocokan berurutan:
 
 - Tidak ada panic karena bentrok. Dua route di path yang sama boleh didaftarkan: yang pertama menang. Yang kedua hanya jalan kalau yang pertama memanggil `c.Next()`.

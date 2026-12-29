@@ -71,6 +71,32 @@ The flow has 3 steps:
 2. `SetConfigFile` says which file to read, then `ReadInConfig` actually reads it.
 3. `GetString`, `GetInt`, and friends get the values.
 
+```anim
+{
+  "title": "config.yaml is read into v, then its values are fetched",
+  "layout": "flow",
+  "nodes": [
+    {"id": "file", "label": "`config.yaml`", "sub": "on disk"},
+    {"id": "rc", "label": "`ReadInConfig()`"},
+    {"id": "v", "label": "`v`", "sub": "config container"},
+    {"id": "get", "label": "get values", "sub": "`GetString`, `GetInt`"}
+  ],
+  "edges": [
+    {"from": "file", "to": "rc"},
+    {"from": "rc", "to": "v"},
+    {"from": "v", "to": "get"}
+  ],
+  "steps": [
+    {"nodes": ["v"], "text": "`viper.New()` creates a new config \"container\", `v`."},
+    {"nodes": ["file"], "text": "`SetConfigFile(\"config.yaml\")` only says the file name; nothing has been read yet."},
+    {"nodes": ["rc"], "edges": ["file>rc"], "token": {"edge": "file>rc", "label": "config.yaml"}, "text": "`ReadInConfig()` opens `config.yaml` from disk and reads its content by format (YAML, JSON, and others)."},
+    {"nodes": ["v"], "edges": ["rc>v"], "token": {"edge": "rc>v", "label": "values"}, "text": "All the values are stored inside `v`."},
+    {"nodes": ["get"], "edges": ["v>get"], "token": {"edge": "v>get", "label": "toko-api"}, "text": "`v.GetString(\"app.name\")` gets the value, `toko-api`; nested keys are read with a dot."},
+    {"nodes": ["rc"], "text": "If `ReadInConfig` is not called, there is no error, but every value is empty: `app.name=\"\"`, `server.port=0`."}
+  ]
+}
+```
+
 In the YAML, `host` sits **inside** `database`. Keys like this (*nested* keys) are read with a dot: `database.host`.
 
 ### What are `ReadInConfig` and `panic(err)` for?

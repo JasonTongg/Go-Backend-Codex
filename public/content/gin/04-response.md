@@ -431,6 +431,28 @@ Content-Length: 25
 first{"error":"too late"}
 ```
 
+```anim
+{
+  "title": "Header sudah terkirim: status dan header berangkat bersama body pertama",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "h", "label": "handler", "sub": "`/late`"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "client", "label": "200 + header + first"},
+    {"from": "h", "to": "h", "label": "`c.Header(\"X-Late\", \"1\")`"},
+    {"id": "json", "from": "h", "to": "client", "label": "JSON error"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "first"}, "text": "`c.String(200, \"first\")` mulai menulis body, jadi status `200` dan header langsung dikirim bersama `first`."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "`c.Header(\"X-Late\", \"1\")` terlambat: header sudah terkirim dan tidak bisa ditarik kembali, jadi `X-Late` tidak terkirim."},
+    {"nodes": ["h"], "edges": ["json"], "token": {"edge": "json", "label": "JSON"}, "text": "`c.JSON(500, ...)` tidak bisa mengubah status yang sudah terkirim; JSON error hanya ditambahkan ke body."},
+    {"nodes": ["client"], "text": "Client menerima status `200` dengan body gabungan `first{\"error\":\"too late\"}`."}
+  ]
+}
+```
+
 | Yang diharapkan | Yang terjadi |
 | --- | --- |
 | status `500` | tetap `200`, karena sudah terkirim |

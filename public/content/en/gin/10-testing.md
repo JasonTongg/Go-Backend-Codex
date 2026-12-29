@@ -14,6 +14,29 @@ Three parts are always used:
 | `httptest.NewRecorder()` | collects the response: `w.Code`, `w.Header()`, `w.Body` |
 | `router.ServeHTTP(w, req)` | runs the request through the router, exactly like the real server |
 
+```anim
+{
+  "title": "A test without a server: a fake request, router.ServeHTTP, then check the recorder",
+  "layout": "flow",
+  "nodes": [
+    {"id": "t", "label": "test", "sub": "`httptest`"},
+    {"id": "r", "label": "router", "sub": "`ServeHTTP`"},
+    {"id": "w", "label": "recorder", "sub": "`w`"}
+  ],
+  "edges": [
+    {"from": "t", "to": "r", "label": "fake request"},
+    {"from": "r", "to": "w", "label": "response"},
+    {"from": "w", "to": "t", "label": "`w.Code`, `w.Body`"}
+  ],
+  "steps": [
+    {"nodes": ["t", "w"], "text": "The test makes a fake request with `httptest.NewRequest` and a response holder with `httptest.NewRecorder()`."},
+    {"nodes": ["r"], "edges": ["t>r"], "token": {"edge": "t>r", "label": "req"}, "text": "`router.ServeHTTP(w, req)` runs the request through the router, exactly like the real server, with no port and no `curl`."},
+    {"nodes": ["w"], "edges": ["r>w"], "token": {"edge": "r>w", "label": "response"}, "text": "The response written through the router is recorded in the recorder `w`."},
+    {"nodes": ["t"], "edges": ["w>t"], "token": {"edge": "w>t", "label": "w"}, "text": "The test checks `w.Code`, `w.Header()`, and `w.Body`, in milliseconds."}
+  ]
+}
+```
+
 Two small but important things:
 
 - `httptest.NewRequest` uses the client address `192.0.2.1:1234`, so `c.ClientIP()` in a test is `192.0.2.1`.

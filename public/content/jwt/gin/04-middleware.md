@@ -110,8 +110,29 @@ api.DELETE("/users/:id", RequireRole("admin"), deleteUser)
 
 Urutannya: `JWTMiddleware` jalan dulu (siapa kamu?), lalu `RequireRole` (boleh atau tidak?), baru handler.
 
-```text
-request → JWTMiddleware (cek token) → RequireRole("admin") (cek role) → deleteUser
+```anim
+{
+  "title": "Dua penjaga berurutan: JWTMiddleware, lalu RequireRole",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request"},
+    {"id": "jwt", "label": "1. JWTMiddleware", "sub": "cek token"},
+    {"id": "role", "label": "2. RequireRole", "sub": "`\"admin\"`"},
+    {"id": "h", "label": "`deleteUser`"}
+  ],
+  "edges": [
+    {"from": "req", "to": "jwt"},
+    {"from": "jwt", "to": "role"},
+    {"from": "role", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>jwt"], "token": {"edge": "req>jwt", "label": "request"}, "text": "Request masuk dan bertemu penjaga pertama, `JWTMiddleware`."},
+    {"nodes": ["jwt"], "text": "`JWTMiddleware` mengambil token dari header lalu memverifikasinya; kalau tidak ada atau tidak valid, jawabannya `401`."},
+    {"nodes": ["jwt"], "edges": ["jwt>role"], "token": {"edge": "jwt>role", "label": "claims"}, "text": "Token valid: claims dititipkan dengan `c.Set`, lalu `c.Next()` meneruskan request ke `RequireRole(\"admin\")`."},
+    {"nodes": ["role"], "text": "`RequireRole` membaca role dari claims; kalau bukan `admin`, jawabannya `403`."},
+    {"nodes": ["h"], "edges": ["role>h"], "token": {"edge": "role>h", "label": "request"}, "text": "Lolos dua penjaga, request sampai di handler `deleteUser`."}
+  ]
+}
 ```
 
 Hasil percobaan dengan `httptest`:

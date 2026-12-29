@@ -285,6 +285,36 @@ Experiment with a real server, where `sendEmail` waits 100 ms and then records `
 | `POST /t/naif` | `c.UserContext()` | `context canceled` |
 | `POST /t/benar` | `WithoutCancel` + a new `WithTimeout` | `nil` |
 
+```anim
+{
+  "title": "Work after the response in the /t group: the request context is cancelled, WithoutCancel is not",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "mw", "label": "Timeout middleware"},
+    {"id": "h", "label": "handler"},
+    {"id": "g", "label": "goroutine"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "h", "label": "`WithoutCancel(...)`"},
+    {"from": "h", "to": "g", "label": "`go func()` + parent"},
+    {"from": "h", "to": "mw", "label": "`202`", "dashed": true},
+    {"from": "mw", "to": "mw", "label": "`defer cancel()`"},
+    {"from": "g", "to": "g", "label": "naive: `context canceled`"},
+    {"id": "ok", "from": "g", "to": "g", "label": "correct: `nil`"}
+  ],
+  "steps": [
+    {"nodes": ["mw", "h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "ctx"}, "text": "The `Timeout` middleware sets a context with a time limit through `c.SetUserContext(ctx)`, then calls `c.Next()`."},
+    {"nodes": ["h"], "edges": ["h>h"], "text": "The handler makes `parent := context.WithoutCancel(c.UserContext())`: it still carries the values but is not cancelled along with its parent."},
+    {"nodes": ["g"], "edges": ["h>g"], "token": {"edge": "h>g", "label": "parent"}, "text": "The goroutine starts with `parent`, then sets its own limit with `context.WithTimeout(parent, 2*time.Second)`."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "202"}, "text": "The handler replies `202` and finishes, and control returns to the middleware."},
+    {"nodes": ["mw"], "edges": ["mw>mw"], "text": "`defer cancel()` in the middleware cancels the request context as soon as the handler finishes."},
+    {"nodes": ["g"], "edges": ["g>g"], "text": "A goroutine that uses `c.UserContext()` directly (`/t/naif`) is cut off with it: `ctx.Err()` = `context canceled`."},
+    {"nodes": ["g"], "edges": ["ok"], "text": "The goroutine with `WithoutCancel` + a new `WithTimeout` (`/t/benar`) keeps running: `ctx.Err()` = `nil`."}
+  ]
+}
+```
+
 So without a timeout middleware the `UserContext` is indeed never cancelled, but as soon as someone adds a timeout middleware, the "naive" code starts to fail. The `WithoutCancel` pattern is safe in both situations. Three notes:
 
 - Give the new context **its own time limit** (`WithTimeout`), otherwise the work can hang forever.

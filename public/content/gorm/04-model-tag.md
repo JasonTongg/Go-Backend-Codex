@@ -147,6 +147,33 @@ Tipenya harus `gorm.DeletedAt`, bukan `time.Time`. Dari tipe inilah GORM tahu mo
 
 `First`, `Take`, `Count`, `Update` juga otomatis menambahkan `deleted_at IS NULL`. Untuk melihat atau mengubah baris yang sudah terhapus, selalu pakai `Unscoped()`.
 
+```anim
+{
+  "title": "Soft delete: isi deleted_at, lalu sembunyikan barisnya",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "code", "label": "GORM"},
+    {"id": "db", "label": "tabel `todos`"}
+  ],
+  "edges": [
+    {"from": "code", "to": "db", "label": "`db.Delete(&todo)`", "id": "del"},
+    {"from": "db", "to": "db", "label": "`deleted_at` terisi", "id": "filled"},
+    {"from": "code", "to": "db", "label": "`db.Find(&todos)`", "id": "find"},
+    {"from": "db", "to": "code", "label": "tanpa yang terhapus", "dashed": true, "id": "findr"},
+    {"from": "code", "to": "db", "label": "`Unscoped().Find`", "id": "ufind"},
+    {"from": "db", "to": "code", "label": "termasuk yang terhapus", "dashed": true, "id": "ufindr"},
+    {"from": "code", "to": "db", "label": "`Unscoped().Delete`", "id": "udel"}
+  ],
+  "steps": [
+    {"edges": ["del"], "token": {"edge": "del", "label": "UPDATE"}, "text": "`db.Delete(&todo)` tidak benar-benar menghapus; GORM menjalankan `UPDATE todos SET deleted_at = ...`."},
+    {"nodes": ["db"], "edges": ["filled"], "text": "Barisnya masih ada; kolom `deleted_at` sekarang berisi waktu hapus."},
+    {"edges": ["find", "findr"], "token": {"edge": "find", "label": "SELECT"}, "text": "`db.Find(&todos)` otomatis menambahkan `WHERE deleted_at IS NULL`, jadi baris itu tidak muncul."},
+    {"edges": ["ufind", "ufindr"], "token": {"edge": "ufind", "label": "SELECT"}, "text": "`Unscoped().Find` menjalankan `SELECT * FROM todos`, termasuk yang terhapus."},
+    {"edges": ["udel"], "token": {"edge": "udel", "label": "DELETE"}, "text": "`Unscoped().Delete` menjalankan `DELETE FROM todos WHERE id = 1`: hapus permanen."}
+  ]
+}
+```
+
 Kolom database yang berkaitan: `default current_timestamp` mengisi waktu saat INSERT, `on update current_timestamp` mengganti waktu otomatis setiap UPDATE yang benar-benar mengubah nilai.
 
 ## `Model` vs `Table`

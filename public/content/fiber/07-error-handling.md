@@ -286,6 +286,31 @@ Kalau `ErrorHandler` sendiri mengembalikan error, Fiber menyerah dan membalas `5
 
 Panic ditangkap oleh middleware `recover` (dipasang di `newApp` di atas). Ia mengubah panic menjadi error biasa, lalu jalurnya sama dengan error lain: sampai di `ErrorHandler`, tidak cocok dengan apa pun, jadi menjadi `500` generik.
 
+```anim
+{
+  "title": "Panic: recover mengubahnya jadi error, lalu ErrorHandler menjawab 500",
+  "layout": "flow",
+  "nodes": [
+    {"id": "h", "label": "handler", "sub": "`/boom`"},
+    {"id": "rec", "label": "recover", "sub": "middleware"},
+    {"id": "eh", "label": "ErrorHandler"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "rec", "label": "panic"},
+    {"from": "rec", "to": "eh", "label": "error"},
+    {"from": "eh", "to": "client", "label": "500"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "Handler panic: `assignment to entry in nil map`."},
+    {"nodes": ["rec"], "edges": ["h>rec"], "token": {"edge": "h>rec", "label": "panic"}, "text": "Middleware `recover` menangkap panic itu dan mengubahnya menjadi error biasa."},
+    {"nodes": ["eh"], "edges": ["rec>eh"], "token": {"edge": "rec>eh", "label": "err"}, "text": "Lalu jalurnya sama dengan error lain: error itu sampai di `ErrorHandler`."},
+    {"nodes": ["eh"], "text": "Error itu tidak cocok dengan apa pun, jadi menjadi `500` generik, dan pesan aslinya hanya masuk log."},
+    {"nodes": ["client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "500"}, "text": "Client menerima `500 {\"error\":{\"code\":\"internal\",\"message\":\"internal server error\"}}`."}
+  ]
+}
+```
+
 | | Error | Panic |
 | --- | --- | --- |
 | Contoh | produk tidak ada, email sudah dipakai | `m["a"] = 1` pada nil map |

@@ -225,6 +225,34 @@ Urutan waktunya:
 | sekitar 8 ms | masih menunggu DB | kirim JSON, **selesai** |
 | sekitar 205 ms | DB menjawab, kirim JSON, selesai | |
 
+```anim
+{
+  "title": "Goroutine #34 menunggu database, goroutine #5 tetap dilayani dan selesai lebih dulu",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "goroutine #34", "sub": "User A"},
+    {"id": "db", "label": "database"},
+    {"id": "b", "label": "goroutine #5", "sub": "User B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "a", "label": "cek Redis: tidak ada"},
+    {"from": "a", "to": "db", "label": "query"},
+    {"from": "b", "to": "b", "label": "cek Redis: ada"},
+    {"id": "bdone", "from": "b", "to": "b", "label": "kirim JSON, selesai"},
+    {"from": "db", "to": "a", "label": "hasil", "dashed": true},
+    {"id": "adone", "from": "a", "to": "a", "label": "kirim JSON, selesai"}
+  ],
+  "steps": [
+    {"nodes": ["a"], "edges": ["a>a"], "text": "0 ms: User A masuk di goroutine #34 dan mengecek Redis; produk 1 tidak ada."},
+    {"nodes": ["a", "db"], "edges": ["a>db"], "token": {"edge": "a>db", "label": "query"}, "text": "Sekitar 2 ms: #34 mulai query DB, lalu menunggu."},
+    {"nodes": ["b"], "edges": ["b>b"], "text": "Sekitar 5 ms: #34 masih menunggu DB; User B masuk di goroutine #5 dan mengecek Redis: produk 2 ada."},
+    {"nodes": ["b"], "edges": ["bdone"], "text": "Sekitar 8 ms: #5 mengirim JSON dan selesai, walaupun #34 masih menunggu DB."},
+    {"nodes": ["db", "a"], "edges": ["db>a"], "token": {"edge": "db>a", "label": "hasil"}, "text": "Sekitar 205 ms: DB menjawab #34."},
+    {"nodes": ["a"], "edges": ["adone"], "text": "#34 mengirim JSON dan selesai; B tidak menunggu A."}
+  ]
+}
+```
+
 Waktu yang dirasakan client (`curl -w '%{time_total}'`):
 
 | User | Data dari | Waktu total |
@@ -369,11 +397,35 @@ Repository berhenti di 98 ms, bukan 100 ms, karena waktunya mulai dihitung di mi
 
 Alur pembatalannya:
 
-```text
-middleware Timeout: ctx dengan batas 100 ms → c.SetUserContext(ctx)
-└─ handler: c.UserContext() → usecase → repository (ctx yang sama)
-   └─ 100 ms lewat: ctx.Done() tertutup → repository return context deadline exceeded
-      └─ handler membalas 504
+```anim
+{
+  "title": "Alur batas waktu: ctx 100 ms dari middleware sampai repository, lalu 504",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "mw", "label": "middleware Timeout", "sub": "batas 100 ms"},
+    {"id": "h", "label": "handler"},
+    {"id": "uc", "label": "usecase"},
+    {"id": "repo", "label": "repository"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h", "label": "`c.SetUserContext(ctx)`"},
+    {"from": "h", "to": "uc", "label": "ctx yang sama"},
+    {"from": "uc", "to": "repo", "label": "ctx yang sama"},
+    {"from": "repo", "to": "uc", "label": "err", "dashed": true},
+    {"from": "uc", "to": "h", "label": "err", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "text": "Middleware `Timeout` membuat `ctx` dengan batas 100 ms dan memasangnya lewat `c.SetUserContext(ctx)`."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "ctx"}, "text": "Handler mengambilnya lewat `c.UserContext()`; handler, usecase, dan repository tidak perlu diubah."},
+    {"nodes": ["uc"], "edges": ["h>uc"], "token": {"edge": "h>uc", "label": "ctx"}, "text": "Handler meneruskan `ctx` yang sama ke usecase."},
+    {"nodes": ["repo"], "edges": ["uc>repo"], "token": {"edge": "uc>repo", "label": "ctx"}, "text": "Usecase meneruskannya ke repository, yang menunggu DB sambil memeriksa `ctx.Done()`."},
+    {"nodes": ["repo"], "text": "100 ms lewat: `ctx.Done()` tertutup, dan repository berhenti setelah 98 ms dengan `context deadline exceeded`."},
+    {"nodes": ["uc"], "edges": ["repo>uc"], "token": {"edge": "repo>uc", "label": "err"}, "text": "Repository mengembalikan error itu ke usecase."},
+    {"nodes": ["h"], "edges": ["uc>h"], "token": {"edge": "uc>h", "label": "err"}, "text": "Usecase mengembalikannya ke handler."},
+    {"nodes": ["h"], "text": "Handler membalas `504 {\"error\":\"context deadline exceeded\"}`, sekitar 100 ms setelah request masuk."}
+  ]
+}
 ```
 
 Syaratnya dua: setiap lapisan meneruskan **`ctx` yang sama**, dan pemanggilan yang lambat memakainya. Fungsi yang memakai `time.Sleep` atau query tanpa context tidak ikut berhenti. Detailnya ada di [Context, Goroutine & Timeout](#fiber--context).

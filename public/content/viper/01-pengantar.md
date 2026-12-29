@@ -71,6 +71,32 @@ Alurnya ada 3 langkah:
 2. `SetConfigFile` memberi tahu file mana yang dibaca, lalu `ReadInConfig` benar-benar membacanya.
 3. `GetString`, `GetInt`, dan teman-temannya mengambil nilainya.
 
+```anim
+{
+  "title": "config.yaml dibaca ke v, lalu nilainya diambil",
+  "layout": "flow",
+  "nodes": [
+    {"id": "file", "label": "`config.yaml`", "sub": "di disk"},
+    {"id": "rc", "label": "`ReadInConfig()`"},
+    {"id": "v", "label": "`v`", "sub": "wadah config"},
+    {"id": "get", "label": "ambil nilai", "sub": "`GetString`, `GetInt`"}
+  ],
+  "edges": [
+    {"from": "file", "to": "rc"},
+    {"from": "rc", "to": "v"},
+    {"from": "v", "to": "get"}
+  ],
+  "steps": [
+    {"nodes": ["v"], "text": "`viper.New()` membuat \"wadah\" config baru, `v`."},
+    {"nodes": ["file"], "text": "`SetConfigFile(\"config.yaml\")` hanya memberi tahu nama file-nya; belum ada yang dibaca."},
+    {"nodes": ["rc"], "edges": ["file>rc"], "token": {"edge": "file>rc", "label": "config.yaml"}, "text": "`ReadInConfig()` membuka `config.yaml` dari disk dan membaca isinya sesuai format (YAML, JSON, dan lain-lain)."},
+    {"nodes": ["v"], "edges": ["rc>v"], "token": {"edge": "rc>v", "label": "nilai"}, "text": "Semua nilainya disimpan di dalam `v`."},
+    {"nodes": ["get"], "edges": ["v>get"], "token": {"edge": "v>get", "label": "toko-api"}, "text": "`v.GetString(\"app.name\")` mengambil nilainya, `toko-api`; key bertingkat dibaca dengan titik."},
+    {"nodes": ["rc"], "text": "Kalau `ReadInConfig` tidak dipanggil, tidak ada error, tapi semua nilai kosong: `app.name=\"\"`, `server.port=0`."}
+  ]
+}
+```
+
 Di YAML, `host` berada **di dalam** `database`. Key bertingkat seperti ini (*nested*) dibaca dengan titik: `database.host`.
 
 ### Apa gunanya `ReadInConfig` dan `panic(err)`?

@@ -286,6 +286,31 @@ If the `ErrorHandler` itself returns an error, Fiber gives up and answers `500` 
 
 Panics are caught by the `recover` middleware (attached in `newApp` above). It turns the panic into a plain error, and then the path is the same as for any other error: it reaches the `ErrorHandler`, matches nothing, and so becomes a generic `500`.
 
+```anim
+{
+  "title": "A panic: recover turns it into an error, then ErrorHandler answers 500",
+  "layout": "flow",
+  "nodes": [
+    {"id": "h", "label": "handler", "sub": "`/boom`"},
+    {"id": "rec", "label": "recover", "sub": "middleware"},
+    {"id": "eh", "label": "ErrorHandler"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "h", "to": "rec", "label": "panic"},
+    {"from": "rec", "to": "eh", "label": "error"},
+    {"from": "eh", "to": "client", "label": "500"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "The handler panics: `assignment to entry in nil map`."},
+    {"nodes": ["rec"], "edges": ["h>rec"], "token": {"edge": "h>rec", "label": "panic"}, "text": "The `recover` middleware catches the panic and turns it into a plain error."},
+    {"nodes": ["eh"], "edges": ["rec>eh"], "token": {"edge": "rec>eh", "label": "err"}, "text": "From there the path is the same as for any other error: it reaches the `ErrorHandler`."},
+    {"nodes": ["eh"], "text": "The error matches nothing, so it becomes a generic `500`, and the original message only goes to the log."},
+    {"nodes": ["client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "500"}, "text": "The client receives `500 {\"error\":{\"code\":\"internal\",\"message\":\"internal server error\"}}`."}
+  ]
+}
+```
+
 | | Error | Panic |
 | --- | --- | --- |
 | Example | product not found, email already used | `m["a"] = 1` on a nil map |

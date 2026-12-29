@@ -179,8 +179,25 @@ Argumen pertama hanya menentukan bahasa cadangan. Supaya Inggris juga terdaftar 
 
 **Jebakan: bahasa fallback juga harus didaftarkan kalimatnya.** Fallback hanya memilih translator. Kalau fallback-nya `id` tapi yang didaftarkan hanya `en_translations`, permintaan `"ja"` jatuh ke `id` yang belum punya kalimat, dan pesannya kembali teknis:
 
-```text
-GetTranslator("ja") → fallback id → "Key: 'X.A' Error:Field validation for 'A' failed on the 'required' tag"
+```anim
+{
+  "title": "Fallback ke bahasa yang kalimatnya belum didaftarkan",
+  "layout": "flow",
+  "nodes": [
+    {"id": "get", "label": "`GetTranslator(\"ja\")`"},
+    {"id": "fb", "label": "fallback `id`", "sub": "belum punya kalimat"},
+    {"id": "msg", "label": "pesan teknis"}
+  ],
+  "edges": [
+    {"from": "get", "to": "fb"},
+    {"from": "fb", "to": "msg"}
+  ],
+  "steps": [
+    {"nodes": ["get"], "text": "Bahasa yang diminta, `\"ja\"`, tidak terdaftar."},
+    {"nodes": ["fb"], "edges": ["get>fb"], "token": {"edge": "get>fb", "label": "ja"}, "text": "Fallback memilih translator `id`, padahal yang didaftarkan hanya `en_translations`."},
+    {"nodes": ["msg"], "edges": ["fb>msg"], "text": "`id` belum punya kalimat, jadi pesannya kembali teknis: `Key: 'X.A' Error:Field validation for 'A' failed on the 'required' tag`."}
+  ]
+}
 ```
 
 ## Menerjemahkan error di handler
@@ -358,12 +375,33 @@ func translatorFor(header string) ut.Translator {
 
 Cara kerjanya dengan header `fr-FR,id;q=0.8`:
 
-```text
-"fr-FR,id;q=0.8"
-  → dipotong per koma:       "fr-FR", "id;q=0.8"
-  → buang ";q=...":          "fr-FR", "id"
-  → tambah bagian sebelum -: "fr-FR", "fr", "id", "id"
-  → FindTranslator(...)      → "id" (yang pertama terdaftar)
+```anim
+{
+  "title": "translatorFor memproses header fr-FR,id;q=0.8",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "h", "label": "header", "sub": "`fr-FR,id;q=0.8`"},
+    {"id": "split", "label": "potong per koma", "sub": "`\"fr-FR\", \"id;q=0.8\"`"},
+    {"id": "q", "label": "buang \";q=...\"", "sub": "`\"fr-FR\", \"id\"`"},
+    {"id": "base", "label": "tambah bagian sebelum -", "sub": "`\"fr-FR\", \"fr\", \"id\", \"id\"`"},
+    {"id": "find", "label": "`FindTranslator(...)`", "sub": "`\"id\"`"}
+  ],
+  "edges": [
+    {"from": "h", "to": "split"},
+    {"from": "split", "to": "q"},
+    {"from": "q", "to": "base"},
+    {"from": "base", "to": "find"}
+  ],
+  "steps": [
+    {"nodes": ["h"], "text": "Header `Accept-Language` berisi `fr-FR,id;q=0.8`, urut dari yang paling diinginkan."},
+    {"nodes": ["split"], "edges": ["h>split"], "text": "Header dipotong per koma: `\"fr-FR\"` dan `\"id;q=0.8\"`."},
+    {"nodes": ["q"], "edges": ["split>q"], "text": "Bagian `;q=...` dibuang: `\"fr-FR\"` dan `\"id\"`; nilai `q` tidak dipakai untuk mengurutkan."},
+    {"nodes": ["base"], "edges": ["q>base"], "text": "Setiap bahasa juga dicoba tanpa kode negara, jadi daftarnya `\"fr-FR\"`, `\"fr\"`, `\"id\"`, `\"id\"`."},
+    {"nodes": ["find"], "edges": ["base>find"], "token": {"edge": "base>find", "label": "4 bahasa"}, "text": "`FindTranslator` mencoba berurutan dan mengembalikan `\"id\"`, yang pertama terdaftar."},
+    {"nodes": ["find"], "text": "Karena `fr` tidak didukung, helper lanjut ke bahasa berikutnya, jadi pesannya bahasa Indonesia."}
+  ]
+}
 ```
 
 Nilai `q` tidak dipakai untuk mengurutkan. Browser sudah mengirim bahasa dari yang paling diinginkan, jadi urutan di header cukup.
@@ -416,6 +454,35 @@ Error yang bukan error validasi (JSON rusak, body terlalu besar, tipe salah) dit
 `createOrder` dan `updateProfile` bentuknya sama dengan `register`, hanya struct-nya `CreateOrderRequest` dan `ProfileRequest`.
 
 `c.MustGet` panic kalau key `"trans"` tidak ada. Itu hanya terjadi kalau middleware `Lang()` lupa dipasang, jadi panic di sini justru membantu menemukan kesalahan itu saat development.
+
+```anim
+{
+  "title": "Lang() memilih translator sekali per request, BindErrorLang memakainya",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`Accept-Language`"},
+    {"id": "lang", "label": "`Lang()`", "sub": "`c.Set(\"trans\", ...)`"},
+    {"id": "h", "label": "`register`", "sub": "`ShouldBindJSON`"},
+    {"id": "be", "label": "`BindErrorLang`", "sub": "`c.MustGet(\"trans\")`"},
+    {"id": "c", "label": "client"}
+  ],
+  "edges": [
+    {"from": "req", "to": "lang"},
+    {"from": "lang", "to": "h"},
+    {"from": "h", "to": "be"},
+    {"from": "be", "to": "c"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>lang"], "token": {"edge": "req>lang", "label": "request"}, "text": "Request masuk dengan header `Accept-Language`, misalnya `fr-FR,id;q=0.8`."},
+    {"nodes": ["lang"], "text": "Middleware `Lang()` memanggil `translatorFor`, lalu menyimpan translator-nya di context Gin dengan key `\"trans\"`."},
+    {"nodes": ["h"], "edges": ["lang>h"], "token": {"edge": "lang>h", "label": "trans"}, "text": "`c.Next()` meneruskan request ke handler `register`, yang memanggil `ShouldBindJSON`."},
+    {"nodes": ["be"], "edges": ["h>be"], "token": {"edge": "h>be", "label": "err"}, "text": "Kalau gagal, handler memanggil `BindErrorLang`, yang mengambil translator dengan `c.MustGet(\"trans\")`."},
+    {"nodes": ["be"], "text": "Error validasi diterjemahkan dengan `TranslateErrors`; error lain (JSON rusak, body terlalu besar, tipe salah) diteruskan ke `BindError`."},
+    {"nodes": ["c"], "edges": ["be>c"], "token": {"edge": "be>c", "label": "422"}, "text": "Client menerima `422` dengan pesan dalam bahasa yang dipilih, misalnya `email harus berupa alamat email yang valid`."},
+    {"nodes": ["lang"], "text": "Kalau `Lang()` lupa dipasang, `c.MustGet` panic, jadi kesalahan itu ketahuan saat development."}
+  ]
+}
+```
 
 **Data:** body `{"name":"Jo","email":"jo@","age":15,"password":"abc"}` dikirim dengan header berbeda-beda.
 

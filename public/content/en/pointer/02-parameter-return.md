@@ -50,13 +50,29 @@ Step by step:
 
 The sender and the receiver write different things because they play different roles:
 
-```
-sender                             receiver
-──────                             ────────
-raisePrice(&coffee)    ───────►    func raisePrice(p *Product)
-           ▲                                       ▲
-   take coffee's address               "p holds a Product's address"
-      (this is a value)                     (this is a type)
+```anim
+{
+  "title": "raisePrice(&coffee): the address of coffee is sent to p",
+  "layout": "flow",
+  "nodes": [
+    {"id": "kopi", "label": "`coffee`", "sub": "Price 25000"},
+    {"id": "s", "label": "sender", "sub": "`raisePrice(&coffee)`"},
+    {"id": "r", "label": "receiver", "sub": "`p *Product`"}
+  ],
+  "edges": [
+    {"from": "kopi", "to": "s", "label": "`&coffee`"},
+    {"from": "s", "to": "r", "label": "address"},
+    {"from": "r", "to": "kopi", "label": "`p.Price = 30000`", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["kopi"], "text": "`coffee` is created with price 25000."},
+    {"nodes": ["s"], "edges": ["kopi>s"], "token": {"edge": "kopi>s", "label": "&coffee"}, "text": "`&coffee` takes the address of `coffee`; on the sender side, `&coffee` is a value."},
+    {"nodes": ["r"], "edges": ["s>r"], "token": {"edge": "s>r", "label": "address"}, "text": "That address is passed to the function and stored in `p`; that is why the type of `p` is written `*Product`: \"address of a Product\"."},
+    {"nodes": ["r"], "text": "On the receiver side, `*Product` is a type: \"p holds a Product's address\"."},
+    {"nodes": ["kopi"], "edges": ["r>kopi"], "token": {"edge": "r>kopi", "label": "30000"}, "text": "`p.Price = 30000` means: go to that address and change the price."},
+    {"nodes": ["kopi"], "text": "Since that address belongs to `coffee`, the original `coffee` price becomes 30000."}
+  ]
+}
 ```
 
 Go has no `&Product` type. The type for "address of a Product" is always written `*Product`. `&` is only used to **take** the address of a variable.
@@ -79,6 +95,30 @@ Step by step:
 3. That address is returned. That's why the return type is written `*Product`: "address of a Product".
 4. Outside, `result` receives that address.
 5. `result.Name` means: go to that address and look at the name.
+
+```anim
+{
+  "title": "find(42) returns the address of p to result",
+  "layout": "flow",
+  "nodes": [
+    {"id": "p", "label": "`p`", "sub": "inside `find`"},
+    {"id": "ret", "label": "`return &p`", "sub": "`*Product`"},
+    {"id": "hasil", "label": "`result`", "sub": "outside"}
+  ],
+  "edges": [
+    {"from": "p", "to": "ret"},
+    {"from": "ret", "to": "hasil", "label": "address"}
+  ],
+  "steps": [
+    {"nodes": ["p"], "text": "Inside `find`, `p` is created with price 25000."},
+    {"nodes": ["ret"], "edges": ["p>ret"], "text": "`&p` takes the address of `p`."},
+    {"nodes": ["ret"], "text": "That address is returned; that is why the return type is written `*Product`: \"address of a Product\"."},
+    {"nodes": ["hasil"], "edges": ["ret>hasil"], "token": {"edge": "ret>hasil", "label": "address of p"}, "text": "Outside, `result` receives that address."},
+    {"nodes": ["hasil", "p"], "text": "`result.Name` means: go to that address and look at the name."},
+    {"nodes": ["p"], "text": "Returning `&p` is safe: Go keeps the data alive as long as something still holds its address."}
+  ]
+}
+```
 
 In Go, returning the address of a local variable like `&p` is safe. Go keeps the data alive as long as something still holds its address.
 

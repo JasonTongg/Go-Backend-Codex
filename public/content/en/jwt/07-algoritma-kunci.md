@@ -133,6 +133,31 @@ Rotation steps:
 3. Wait until the last token signed with the old key has expired. For 15-minute access tokens, 15 minutes is enough.
 4. Remove the old key.
 
+```anim
+{
+  "title": "Rotating keys without logging users out",
+  "layout": "flow",
+  "nodes": [
+    {"id": "add", "label": "1. add the new key", "sub": "to the verify list"},
+    {"id": "sign", "label": "2. sign with it", "sub": "new tokens"},
+    {"id": "wait", "label": "3. wait", "sub": "old tokens expire"},
+    {"id": "drop", "label": "4. remove old key"}
+  ],
+  "edges": [
+    {"from": "add", "to": "sign"},
+    {"from": "sign", "to": "wait"},
+    {"from": "wait", "to": "drop"}
+  ],
+  "steps": [
+    {"nodes": ["add"], "text": "Add the new key to the verification list; the server picks the key by the `kid` in the token header."},
+    {"nodes": ["sign"], "edges": ["add>sign"], "token": {"edge": "add>sign", "label": "kid"}, "text": "Start signing new tokens with the new key."},
+    {"nodes": ["wait"], "edges": ["sign>wait"], "text": "Wait until the oldest token signed with the old key expires; for 15-minute access tokens, 15 minutes is enough."},
+    {"nodes": ["drop"], "edges": ["wait>drop"], "text": "Remove the old key."},
+    {"nodes": ["add", "drop"], "text": "If a key leaks, skip step 3: remove the old key right away, and every user has to log in again."}
+  ]
+}
+```
+
 **If a key leaks**, skip step 3: remove the old key immediately. Every user has to log in again, but forged tokens are rejected right away.
 
 (Advanced, fine to skip for now.) For asymmetric algorithms, public keys are usually published at a **JWKS** endpoint (*JSON Web Key Set*, a list of public keys in JSON format), such as `/.well-known/jwks.json`. Other services fetch the key from there by `kid`.

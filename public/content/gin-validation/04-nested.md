@@ -65,6 +65,32 @@ type CreateOrderRequest struct {
 
 Tanpa `dive`, semua body lolos, termasuk `Ship` yang isinya salah. Validator tidak pernah masuk ke slice, jadi struct di dalam `Item` juga tidak pernah dicapai. Baris pertama juga menunjukkan bahwa `ship` yang tidak dikirim (`nil`) dilewati.
 
+```anim
+{
+  "title": "Validator masuk bertingkat: Items, lalu setiap Item, lalu Ship",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "`CreateOrderRequest`"},
+    {"id": "items", "label": "`Items []Item`", "sub": "`required,min=1,dive`"},
+    {"id": "item", "label": "setiap `Item`", "sub": "`ProductID`, `Qty`"},
+    {"id": "ship", "label": "`Ship *Address`", "sub": "otomatis dicek"}
+  ],
+  "edges": [
+    {"from": "req", "to": "items"},
+    {"from": "items", "to": "item", "label": "`dive`"},
+    {"from": "item", "to": "ship"}
+  ],
+  "steps": [
+    {"nodes": ["req", "items"], "edges": ["req>items"], "text": "Tag sebelum `dive` (`required,min=1`) berlaku untuk slice `Items` secara keseluruhan."},
+    {"nodes": ["item"], "edges": ["items>item"], "token": {"edge": "items>item", "label": "Items[0]"}, "text": "`dive` menyuruh validator masuk dan mengecek setiap `Item` satu per satu."},
+    {"nodes": ["item"], "text": "Di dalam `Item`, tag `binding` miliknya dipakai, misalnya `Items[0].ProductID` (`required`) dan `Items[0].Qty` (`gte`)."},
+    {"nodes": ["ship"], "edges": ["item>ship"], "token": {"edge": "item>ship", "label": "Ship"}, "text": "`Ship` adalah struct di dalam `Item`, jadi dicek otomatis tanpa `dive`, misalnya `Items[0].Ship.City` (`required`)."},
+    {"nodes": ["ship"], "text": "`ship` yang tidak dikirim (`nil`) dilewati."},
+    {"nodes": ["items"], "text": "Tanpa `dive`, validator tidak pernah masuk ke slice, jadi `Item` dan `Ship` di dalamnya juga tidak pernah dicek."}
+  ]
+}
+```
+
 ## Struct yang dipakai
 
 ```go
@@ -287,6 +313,30 @@ Cara membaca `required,min=1,max=50,dive` dari kiri ke kanan:
 2. `min=1,max=50`: jumlah barangnya 1 sampai 50.
 3. `dive`: setelah ini, cek setiap barang satu per satu.
 4. Setiap isinya adalah struct `Item`, jadi yang dipakai adalah tag di dalam `Item` (`ProductID` dan `Qty`).
+
+```anim
+{
+  "title": "Membaca required,min=1,max=50,dive dari kiri ke kanan",
+  "layout": "flow",
+  "nodes": [
+    {"id": "r", "label": "`required`", "sub": "tidak `nil`"},
+    {"id": "m", "label": "`min=1,max=50`", "sub": "1 sampai 50 barang"},
+    {"id": "d", "label": "`dive`", "sub": "masuk ke setiap barang"},
+    {"id": "it", "label": "tag di `Item`", "sub": "`ProductID`, `Qty`"}
+  ],
+  "edges": [
+    {"from": "r", "to": "m"},
+    {"from": "m", "to": "d"},
+    {"from": "d", "to": "it"}
+  ],
+  "steps": [
+    {"nodes": ["r"], "text": "`required`: slice tidak boleh `nil` (tidak dikirim atau `null`), jadi `{}` gagal di `Items` (`required`)."},
+    {"nodes": ["m"], "edges": ["r>m"], "text": "`min=1,max=50`: jumlah barangnya 1 sampai 50, jadi `{\"items\":[]}` gagal di `min`."},
+    {"nodes": ["d"], "edges": ["m>d"], "text": "`dive`: setelah ini, cek setiap barang satu per satu."},
+    {"nodes": ["it"], "edges": ["d>it"], "token": {"edge": "d>it", "label": "Items[1]"}, "text": "Setiap isinya adalah struct `Item`, jadi tag di dalam `Item` dipakai: `Items[1].Qty` artinya `Qty` di barang kedua."}
+  ]
+}
+```
 
 Hasil tesnya:
 

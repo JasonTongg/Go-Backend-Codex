@@ -118,6 +118,38 @@ The flow:
 2. In L2 (Redis)? Also store it in L1 for the next reads, then return it.
 3. In neither (or a Redis error)? Load from the database, store it in L2 and L1.
 
+```anim
+{
+  "title": "Reading through two layers: L1, then Redis, then the database",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "app", "label": "app"},
+    {"id": "l1", "label": "L1", "sub": "memory"},
+    {"id": "l2", "label": "L2", "sub": "Redis"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "app", "to": "l1", "label": "check"},
+    {"id": "l1hit", "from": "l1", "to": "app", "label": "hit", "dashed": true},
+    {"from": "app", "to": "l2", "label": "`GET`"},
+    {"id": "l2hit", "from": "l2", "to": "app", "label": "hit", "dashed": true},
+    {"id": "fill1", "from": "app", "to": "l1", "label": "store 30 s"},
+    {"from": "app", "to": "db", "label": "`load`"},
+    {"from": "db", "to": "app", "label": "data", "dashed": true},
+    {"id": "fill2", "from": "app", "to": "l2", "label": "store 30 min"},
+    {"id": "fill3", "from": "app", "to": "l1", "label": "store 30 s"}
+  ],
+  "steps": [
+    {"nodes": ["app", "l1"], "edges": ["app>l1", "l1hit"], "token": {"edge": "l1hit", "label": "hit"}, "text": "In L1? Return it right away, no network at all."},
+    {"nodes": ["l2"], "edges": ["app>l2"], "token": {"edge": "app>l2", "label": "GET"}, "text": "Not in L1: the app asks L2 (Redis)."},
+    {"nodes": ["app", "l1"], "edges": ["l2hit", "fill1"], "token": {"edge": "fill1", "label": "30 s"}, "text": "In L2? Also store it in L1 for the next reads, then return it."},
+    {"nodes": ["db"], "edges": ["app>db", "db>app"], "token": {"edge": "db>app", "label": "data"}, "text": "In neither (or a Redis error)? Load from the database."},
+    {"nodes": ["l1", "l2"], "edges": ["fill2", "fill3"], "token": {"edge": "fill2", "label": "30 min"}, "text": "Store it in L2 for 30 minutes and in L1 for 30 seconds."},
+    {"nodes": ["l1"], "text": "The L1 TTL is much shorter, because each instance's memory can't see changes made elsewhere."}
+  ]
+}
+```
+
 The L1 TTL (30 s) is much shorter than the L2 TTL (30 min). The reason: Redis has a single copy shared by every instance, so one `Del` is enough to fix it. Each instance's memory, on the other hand, can't see changes made elsewhere.
 
 ## Invalidating every instance with Pub/Sub
@@ -142,6 +174,34 @@ go func() {
 ```
 
 **Gotcha:** Pub/Sub doesn't store messages. If an instance is reconnecting to Redis when the message is sent, it misses the message and keeps its old copy. That's why L1 still needs a short TTL as a safety net.
+
+```anim
+{
+  "title": "Invalidating L1 on every instance with Pub/Sub",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "instance A", "sub": "changes data"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "b", "label": "instance B"},
+    {"id": "c", "label": "instance C", "sub": "reconnecting"}
+  ],
+  "edges": [
+    {"from": "a", "to": "redis", "label": "`DEL key`"},
+    {"id": "pub", "from": "a", "to": "redis", "label": "`PUBLISH`"},
+    {"from": "redis", "to": "b", "label": "key", "dashed": true},
+    {"id": "bdel", "from": "b", "to": "b", "label": "delete from L1"},
+    {"id": "cmiss", "from": "c", "to": "c", "label": "message missed"}
+  ],
+  "steps": [
+    {"nodes": ["a"], "edges": ["a>redis"], "token": {"edge": "a>redis", "label": "DEL"}, "text": "After the database commit, instance A deletes the key in Redis."},
+    {"nodes": ["redis"], "edges": ["pub"], "token": {"edge": "pub", "label": "key"}, "text": "A sends that key name to the `cache:invalidate` channel with `Publish`."},
+    {"nodes": ["b"], "edges": ["redis>b"], "token": {"edge": "redis>b", "label": "key"}, "text": "Every instance subscribed to that channel receives the message."},
+    {"nodes": ["b"], "edges": ["bdel"], "text": "Instance B deletes that key from its own memory."},
+    {"nodes": ["c"], "edges": ["cmiss"], "text": "Pub/Sub doesn't store messages: an instance that is reconnecting misses it and keeps its old copy."},
+    {"nodes": ["c"], "text": "That's why L1 still needs a short TTL as a safety net."}
+  ]
+}
+```
 
 *(Advanced, fine to skip for now.)* There is a feature called **server-assisted client-side caching** (Redis 6+, `CLIENT TRACKING`) that does this automatically: Redis itself tells the client which keys changed. It needs support from the client library. For example, the `rueidis` client offers it through `DoCache`.
 
@@ -188,5 +248,30 @@ router.GET("/products", func(c *gin.Context) {
 | `ETag` + `If-None-Match` | the client asks "changed?"; the server answers `304 Not Modified` with no body |
 
 About the last row: an `ETag` is a kind of "fingerprint" of the response content. The browser sends that fingerprint back in `If-None-Match`. If the content hasn't changed, the server just answers `304` without sending the data again.
+
+```anim
+{
+  "title": "ETag: the browser asks \"changed?\", the server answers 304",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "br", "label": "browser"},
+    {"id": "srv", "label": "server"}
+  ],
+  "edges": [
+    {"id": "g1", "from": "br", "to": "srv", "label": "`GET /products`"},
+    {"id": "r1", "from": "srv", "to": "br", "label": "body + `ETag`", "dashed": true},
+    {"id": "g2", "from": "br", "to": "srv", "label": "`If-None-Match`"},
+    {"id": "cmp", "from": "srv", "to": "srv", "label": "same fingerprint?"},
+    {"id": "r2", "from": "srv", "to": "br", "label": "304", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["br"], "edges": ["g1"], "token": {"edge": "g1", "label": "GET"}, "text": "The browser asks for `/products`."},
+    {"nodes": ["srv"], "edges": ["r1"], "token": {"edge": "r1", "label": "ETag"}, "text": "The server sends the content with an `ETag`, a kind of fingerprint of the response."},
+    {"nodes": ["br"], "edges": ["g2"], "token": {"edge": "g2", "label": "ETag"}, "text": "Next time, the browser sends that fingerprint back in `If-None-Match`."},
+    {"nodes": ["srv"], "edges": ["cmp"], "text": "The server compares that fingerprint with the current content."},
+    {"nodes": ["br"], "edges": ["r2"], "token": {"edge": "r2", "label": "304"}, "text": "The content hasn't changed, so the server just answers `304 Not Modified` without sending the data again."}
+  ]
+}
+```
 
 **Gotcha:** once a response with `max-age` has left the server, you can't delete it from users' browsers. So keep `max-age` short for data that can change.

@@ -23,14 +23,33 @@ internal/
 
 The flow:
 
-```text
-login succeeds ──▶ jwt.Create(userID, role) ──▶ token sent to the client
-
-later requests:
-Authorization: Bearer <token> ──▶ NewJWT ──valid──▶ handler (GetClaims)
-                                     │ invalid
-                                     ▼
-                                  401 Unauthorized
+```anim
+{
+  "title": "The JWT template flow: make a token at login, check it on every request",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "login", "label": "login"},
+    {"id": "mw", "label": "`NewJWT`"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "login", "label": "login"},
+    {"id": "create", "from": "login", "to": "login", "label": "`jwt.Create(userID, role)`"},
+    {"id": "tok", "from": "login", "to": "client", "label": "token", "dashed": true},
+    {"from": "client", "to": "mw", "label": "`Bearer <token>`"},
+    {"from": "mw", "to": "h", "label": "valid"},
+    {"id": "r401", "from": "mw", "to": "client", "label": "401 Unauthorized", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client", "login"], "edges": ["client>login"], "token": {"edge": "client>login", "label": "login"}, "text": "Login succeeds: the user's password checked out."},
+    {"nodes": ["login"], "edges": ["create"], "text": "Login makes a token with `jwt.Create(userID, role)`."},
+    {"nodes": ["client"], "edges": ["tok"], "token": {"edge": "tok", "label": "token"}, "text": "The token is sent to the client."},
+    {"nodes": ["mw"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "token"}, "text": "The next request carries the `Authorization: Bearer <token>` header and goes through `NewJWT`."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "claims"}, "text": "Valid token: the claims are stored with `c.Set(\"claims\", claims)`, then the handler gets the user with `GetClaims`."},
+    {"nodes": ["client"], "edges": ["r401"], "token": {"edge": "r401", "label": "401"}, "text": "Token missing or invalid: the answer is `401 Unauthorized`."}
+  ]
+}
 ```
 
 ## How to use the template

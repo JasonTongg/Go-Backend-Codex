@@ -223,6 +223,36 @@ FETCH FIRST 3 ROWS WITH TIES;
 
 After sorting, the amounts are 50000, 50000, 30000, 30000, 30000, 20000. The first three rows are 50000, 50000, 30000, so row 3 is 30000. The next two rows are also 30000, so they are taken too. The 20000 row is different, so it stops there. The result has 5 rows, not 3:
 
+```anim
+{
+  "title": "FETCH FIRST 3 ROWS WITH TIES, step by step",
+  "layout": "flow",
+  "nodes": [
+    {"id": "r1", "label": "50000", "sub": "row 1"},
+    {"id": "r2", "label": "50000", "sub": "row 2"},
+    {"id": "r3", "label": "30000", "sub": "row 3"},
+    {"id": "r4", "label": "30000", "sub": "row 4"},
+    {"id": "r5", "label": "30000", "sub": "row 5"},
+    {"id": "r6", "label": "20000", "sub": "row 6"}
+  ],
+  "edges": [
+    {"from": "r1", "to": "r2"},
+    {"from": "r2", "to": "r3"},
+    {"from": "r3", "to": "r4"},
+    {"from": "r4", "to": "r5"},
+    {"from": "r5", "to": "r6"}
+  ],
+  "steps": [
+    {"nodes": ["r1", "r2", "r3", "r4", "r5", "r6"], "text": "Sort the rows by `ORDER BY amount DESC`."},
+    {"nodes": ["r1", "r2", "r3"], "edges": ["r1>r2", "r2>r3"], "text": "Take the first 3 rows, just like `LIMIT 3`."},
+    {"nodes": ["r3"], "text": "Look at the `ORDER BY` value of row 3: 30000."},
+    {"nodes": ["r4"], "edges": ["r3>r4"], "token": {"edge": "r3>r4", "label": "30000"}, "text": "The next row is also 30000, so it is taken too."},
+    {"nodes": ["r5"], "edges": ["r4>r5"], "token": {"edge": "r4>r5", "label": "30000"}, "text": "Row 5 is also 30000, so it is taken too."},
+    {"nodes": ["r6"], "edges": ["r5>r6"], "text": "The 20000 row is different, so it stops there; the result has 5 rows, not 3."}
+  ]
+}
+```
+
 | id | amount |
 | --- | --- |
 | 1 | 50000 |

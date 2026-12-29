@@ -124,6 +124,36 @@ Hal penting di kode ini:
 
 `GetDel` butuh Redis 6.2 ke atas. Di versi lama, pakai `TxPipelined` berisi `Get` dan `Del`.
 
+```anim
+{
+  "title": "Refresh dengan rotasi: token lama dipakai sekali, lalu diganti",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "server", "label": "server"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "client", "to": "server", "label": "`POST /auth/refresh`"},
+    {"id": "getdel", "from": "server", "to": "redis", "label": "`GETDEL refresh:<hash>`"},
+    {"id": "uid", "from": "redis", "to": "server", "label": "ID user", "dashed": true},
+    {"from": "server", "to": "db", "label": "`findUser`"},
+    {"from": "db", "to": "server", "label": "user", "dashed": true},
+    {"id": "save", "from": "server", "to": "redis", "label": "`SET` refresh baru"},
+    {"id": "pair", "from": "server", "to": "client", "label": "token baru", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>server"], "token": {"edge": "client>server", "label": "refresh"}, "text": "Access token kadaluarsa: client mengirim refresh token ke endpoint refresh."},
+    {"nodes": ["redis"], "edges": ["getdel"], "token": {"edge": "getdel", "label": "hash"}, "text": "Server mengambil sekaligus menghapus `refresh:<hash>` dengan `GetDel`, dalam satu langkah atomic."},
+    {"nodes": ["server"], "edges": ["uid"], "token": {"edge": "uid", "label": "ID"}, "text": "Redis mengembalikan ID user; kalau hasilnya `redis.Nil`, token sudah dipakai, dicabut, atau kadaluarsa."},
+    {"nodes": ["db"], "edges": ["server>db", "db>server"], "token": {"edge": "db>server", "label": "user"}, "text": "Data user diambil ulang dari database, jadi role yang berubah atau akun yang diblokir langsung berlaku."},
+    {"nodes": ["redis"], "edges": ["save"], "token": {"edge": "save", "label": "hash"}, "text": "Server membuat refresh token baru dan menyimpan hash-nya di Redis."},
+    {"nodes": ["client"], "edges": ["pair"], "token": {"edge": "pair", "label": "access+refresh"}, "text": "Server membalas dengan pasangan token baru; refresh token lama tidak bisa dipakai lagi."}
+  ]
+}
+```
+
 ### Deteksi pemakaian ulang (lanjutan, boleh dilewati dulu)
 
 Karena rotasi, refresh token lama seharusnya tidak pernah dipakai lagi. Kalau token yang sudah dirotasi tiba-tiba muncul lagi, kemungkinan besar token itu **dicuri**: pencuri dan user asli sama-sama memegangnya.
@@ -139,8 +169,31 @@ Begini yang dilakukan client (aplikasi web atau mobile):
 3. Simpan pasangan token baru, lalu ulangi request tadi **sekali**.
 4. Kalau refresh juga gagal, arahkan user ke halaman login.
 
-```text
-GET /api/orders → 401 (kadaluarsa) → POST /auth/refresh → token baru → GET /api/orders lagi
+```anim
+{
+  "title": "Alur di client: 401, refresh, lalu ulangi sekali",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "api", "label": "API"}
+  ],
+  "edges": [
+    {"id": "g1", "from": "client", "to": "api", "label": "`GET /api/orders`"},
+    {"id": "r401", "from": "api", "to": "client", "label": "401 (kadaluarsa)", "dashed": true},
+    {"id": "ref", "from": "client", "to": "api", "label": "`POST /auth/refresh`"},
+    {"id": "new", "from": "api", "to": "client", "label": "token baru", "dashed": true},
+    {"id": "g2", "from": "client", "to": "api", "label": "`GET /api/orders`"},
+    {"id": "login", "from": "client", "to": "client", "label": "refresh gagal: halaman login"}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["g1"], "token": {"edge": "g1", "label": "access token"}, "text": "Client memanggil API dengan access token."},
+    {"nodes": ["client"], "edges": ["r401"], "token": {"edge": "r401", "label": "401"}, "text": "Access token kadaluarsa, jadi API menjawab `401`."},
+    {"nodes": ["api"], "edges": ["ref"], "token": {"edge": "ref", "label": "refresh token"}, "text": "Client memanggil `POST /auth/refresh` dengan refresh token."},
+    {"nodes": ["client"], "edges": ["new"], "token": {"edge": "new", "label": "token baru"}, "text": "Client menyimpan pasangan token baru."},
+    {"nodes": ["api"], "edges": ["g2"], "token": {"edge": "g2", "label": "access token"}, "text": "Client mengulangi request tadi **sekali**."},
+    {"nodes": ["client"], "edges": ["login"], "text": "Kalau refresh juga gagal, arahkan user ke halaman login."}
+  ]
+}
 ```
 
 **Jebakan:** kalau beberapa request gagal bersamaan, cukup **satu** yang memanggil refresh. Request lain menunggu hasilnya. Kalau semuanya memanggil refresh, rotasi membuat refresh kedua gagal, karena tokennya sudah dihapus oleh refresh pertama.

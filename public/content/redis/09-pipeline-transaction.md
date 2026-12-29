@@ -22,6 +22,27 @@ client.TxPipelined(ctx, func(pipeliner redis.Pipeliner) error {
 
 Perintah di dalam fungsi dikumpulkan dulu, lalu dikirim sekaligus saat fungsi selesai. Pakai variabel `pipeliner`, bukan `client`, di dalam fungsi.
 
+```anim
+{
+  "title": "Pipeline: perintah dikumpulkan, lalu dikirim dalam 1 round trip",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "fn", "label": "fungsi", "sub": "`pipeliner`"},
+    {"id": "redis", "label": "Redis"}
+  ],
+  "edges": [
+    {"id": "queue", "from": "fn", "to": "fn", "label": "`SetEx` name, `SetEx` address: dikumpulkan dulu"},
+    {"from": "fn", "to": "redis", "label": "semua perintah sekaligus"},
+    {"from": "redis", "to": "fn", "label": "semua hasil", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["fn"], "edges": ["queue"], "text": "Di dalam fungsi, `pipeliner.SetEx(...)` belum dikirim; perintahnya dikumpulkan dulu."},
+    {"nodes": ["redis"], "edges": ["fn>redis"], "token": {"edge": "fn>redis", "label": "2 perintah"}, "text": "Saat fungsi selesai, semua perintah dikirim sekaligus dalam **1 round trip**."},
+    {"nodes": ["fn"], "edges": ["redis>fn"], "token": {"edge": "redis>fn", "label": "hasil"}, "text": "Semua hasil baru tersedia setelah `Pipelined` selesai, jadi perintah berikutnya tidak bisa memakai hasil perintah sebelumnya."}
+  ]
+}
+```
+
 |  | `Pipelined` | `TxPipelined` |
 | --- | --- | --- |
 | Tujuan | kecepatan | konsistensi data |
@@ -161,14 +182,35 @@ transfer("poin:a", "poin:b", 500) // error "saldo tidak cukup"
 
 ### Langkah demi langkah
 
-| Langkah | Client A (transfer) | Client B |
-| --- | --- | --- |
-| 1 | `WATCH poin:a` |  |
-| 2 | `GET poin:a` → 100 |  |
-| 3 |  | `SET poin:a 50` |
-| 4 | `MULTI`, `DECRBY`, `INCRBY`, `EXEC` |  |
-| 5 | `EXEC` ditolak → `redis.TxFailedErr`, tidak ada yang ditulis |  |
-| 6 | ulangi dari langkah 1, sekarang `GET` → 50 |  |
+```anim
+{
+  "title": "WATCH: transaksi dibatalkan kalau key ditulis client lain sebelum EXEC",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "client A", "sub": "transfer"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "b", "label": "client B"}
+  ],
+  "edges": [
+    {"id": "watch", "from": "a", "to": "redis", "label": "`WATCH poin:a`"},
+    {"id": "get", "from": "a", "to": "redis", "label": "`GET poin:a`"},
+    {"id": "v100", "from": "redis", "to": "a", "label": "100", "dashed": true},
+    {"from": "b", "to": "redis", "label": "`SET poin:a 50`"},
+    {"id": "exec", "from": "a", "to": "redis", "label": "`MULTI` … `EXEC`"},
+    {"id": "fail", "from": "redis", "to": "a", "label": "`TxFailedErr`", "dashed": true},
+    {"id": "retry", "from": "a", "to": "redis", "label": "ulangi: `WATCH`, `GET`"},
+    {"id": "v50", "from": "redis", "to": "a", "label": "50", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["a"], "edges": ["watch"], "token": {"edge": "watch", "label": "WATCH"}, "text": "Langkah 1: client A mengawasi `poin:a` dengan `WATCH`; key tidak dikunci."},
+    {"nodes": ["a"], "edges": ["get", "v100"], "token": {"edge": "v100", "label": "100"}, "text": "Langkah 2: A membaca saldo, `GET poin:a` → 100."},
+    {"nodes": ["b"], "edges": ["b>redis"], "token": {"edge": "b>redis", "label": "SET"}, "text": "Langkah 3: client B tetap bebas menulis, `SET poin:a 50`."},
+    {"nodes": ["a"], "edges": ["exec"], "token": {"edge": "exec", "label": "EXEC"}, "text": "Langkah 4: A mengirim `MULTI`, `DECRBY`, `INCRBY`, `EXEC`."},
+    {"nodes": ["a"], "edges": ["fail"], "token": {"edge": "fail", "label": "TxFailedErr"}, "text": "Langkah 5: `EXEC` ditolak dengan `redis.TxFailedErr`, karena `poin:a` ditulis sejak diawasi; tidak ada yang ditulis."},
+    {"nodes": ["a"], "edges": ["retry", "v50"], "token": {"edge": "v50", "label": "50"}, "text": "Langkah 6: A mengulang dari langkah 1, sekarang `GET` → 50."}
+  ]
+}
+```
 
 | Kode Go | Perintah Redis |
 | --- | --- |

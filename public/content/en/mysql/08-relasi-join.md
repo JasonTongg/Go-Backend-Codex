@@ -91,6 +91,39 @@ Toko C has no payments yet. In the `INNER JOIN` it disappears, in the `LEFT JOIN
 
 Notice too: Toko A shows up **twice** because it has two payments. A JOIN produces one row for every matching pair.
 
+```anim
+{
+  "title": "How a JOIN pairs merchants with payments",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "m", "label": "merchants"},
+    {"id": "p", "label": "payments"},
+    {"id": "h", "label": "JOIN result"}
+  ],
+  "edges": [
+    {"from": "m", "to": "p", "label": "Toko A (id 1)", "id": "ma"},
+    {"from": "p", "to": "p", "label": "match: 10, 11", "id": "pa"},
+    {"from": "p", "to": "h", "label": "Toko A · 1000, Toko A · 2000", "id": "ha"},
+    {"from": "m", "to": "p", "label": "Toko B (id 2)", "id": "mb"},
+    {"from": "p", "to": "p", "label": "match: 12", "id": "pb"},
+    {"from": "p", "to": "h", "label": "Toko B · 1500", "id": "hb"},
+    {"from": "m", "to": "p", "label": "Toko C (id 3)", "id": "mc"},
+    {"from": "p", "to": "p", "label": "no match", "id": "pc"},
+    {"from": "m", "to": "h", "label": "LEFT JOIN: Toko C · NULL", "dashed": true, "id": "hc"}
+  ],
+  "steps": [
+    {"edges": ["ma"], "token": {"edge": "ma", "label": "id 1"}, "text": "Toko A (id 1) looks for partners in `payments`: the ones with `merchant_id` 1 (`ON m.id = p.merchant_id`)."},
+    {"nodes": ["p"], "edges": ["pa"], "text": "Two match: payments 10 and 11."},
+    {"nodes": ["h"], "edges": ["ha"], "token": {"edge": "ha", "label": "2 rows"}, "text": "A JOIN produces one row for every matching pair, so Toko A shows up twice."},
+    {"edges": ["mb", "pb"], "token": {"edge": "mb", "label": "id 2"}, "text": "Toko B (id 2) matches payment 12."},
+    {"nodes": ["h"], "edges": ["hb"], "token": {"edge": "hb", "label": "1 row"}, "text": "One pair, one row: Toko B · 1500."},
+    {"edges": ["mc", "pc"], "token": {"edge": "mc", "label": "id 3"}, "text": "Toko C (id 3) has no payments yet, so there is no match."},
+    {"nodes": ["m", "h"], "text": "In the `INNER JOIN`, Toko C disappears from the result."},
+    {"nodes": ["h"], "edges": ["hc"], "token": {"edge": "hc", "label": "NULL"}, "text": "In the `LEFT JOIN`, Toko C still shows up, with the `payments` columns set to `NULL`."}
+  ]
+}
+```
+
 ### `INNER JOIN` (`JOIN`)
 
 Shows only rows that have a match in both tables. Writing just `JOIN` is the same as `INNER JOIN`.
@@ -165,6 +198,30 @@ Why is (B) wrong? Follow the steps:
 1. The `LEFT JOIN` runs first. Users without orders still show up, with `o.status = NULL`.
 2. Then `WHERE o.status = 'PAID'` runs. For those users, `NULL = 'PAID'` is not "true" (chapter 4), so the row is thrown away.
 3. As a result, every user without a PAID order disappears. The `LEFT JOIN` ends up the same as an `INNER JOIN`.
+
+```anim
+{
+  "title": "Query (B): why users without a PAID order disappear",
+  "layout": "flow",
+  "nodes": [
+    {"id": "u", "label": "users", "sub": "left table"},
+    {"id": "lj", "label": "LEFT JOIN", "sub": "`orders`"},
+    {"id": "w", "label": "WHERE", "sub": "`o.status = 'PAID'`"},
+    {"id": "r", "label": "result"}
+  ],
+  "edges": [
+    {"from": "u", "to": "lj"},
+    {"from": "lj", "to": "w"},
+    {"from": "w", "to": "r"}
+  ],
+  "steps": [
+    {"nodes": ["lj"], "edges": ["u>lj"], "token": {"edge": "u>lj", "label": "user, no orders"}, "text": "The `LEFT JOIN` runs first: a user without orders still shows up, with `o.status = NULL`."},
+    {"nodes": ["w"], "edges": ["lj>w"], "token": {"edge": "lj>w", "label": "o.status NULL"}, "text": "Then `WHERE o.status = 'PAID'` runs: `NULL = 'PAID'` is not \"true\", so the row is thrown away."},
+    {"nodes": ["r"], "edges": ["w>r"], "text": "Every user without a PAID order disappears; the `LEFT JOIN` ends up the same as an `INNER JOIN`."},
+    {"nodes": ["lj"], "text": "In (A), `o.status = 'PAID'` is in `ON`, so it only decides the match; the user still shows up with `paid_orders = 0`."}
+  ]
+}
+```
 
 In (A), the condition `o.status = 'PAID'` helps decide the **match** during the join, rather than filtering the final result. Users without a PAID order still show up, they just have no match (so `paid_orders = 0`).
 

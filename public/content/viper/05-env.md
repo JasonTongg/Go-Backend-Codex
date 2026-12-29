@@ -27,12 +27,31 @@ Ada tiga baris di sana:
 
 Begini cara Viper mengubah key menjadi nama env var:
 
-| Langkah | Hasil |
-| --- | --- |
-| key aslinya | `database.max_open_conns` |
-| replacer `.` → `_` | `database_max_open_conns` |
-| huruf besar | `DATABASE_MAX_OPEN_CONNS` |
-| + prefix | `TOKO_DATABASE_MAX_OPEN_CONNS` |
+```anim
+{
+  "title": "Key database.max_open_conns diubah menjadi nama env var",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "k", "label": "key asli", "sub": "`database.max_open_conns`"},
+    {"id": "r", "label": "replacer `.` → `_`", "sub": "`database_max_open_conns`"},
+    {"id": "u", "label": "huruf besar", "sub": "`DATABASE_MAX_OPEN_CONNS`"},
+    {"id": "p", "label": "+ prefix", "sub": "`TOKO_DATABASE_MAX_OPEN_CONNS`"}
+  ],
+  "edges": [
+    {"from": "k", "to": "r"},
+    {"from": "r", "to": "u"},
+    {"from": "u", "to": "p"}
+  ],
+  "steps": [
+    {"nodes": ["k"], "text": "Key aslinya `database.max_open_conns`."},
+    {"nodes": ["r"], "edges": ["k>r"], "text": "Replacer mengganti titik dengan garis bawah, karena nama env var tidak boleh pakai titik: `database_max_open_conns`."},
+    {"nodes": ["u"], "edges": ["r>u"], "text": "Lalu diubah ke huruf besar: `DATABASE_MAX_OPEN_CONNS`."},
+    {"nodes": ["p"], "edges": ["u>p"], "text": "Terakhir ditambah prefix dari `SetEnvPrefix(\"TOKO\")`: `TOKO_DATABASE_MAX_OPEN_CONNS`."},
+    {"nodes": ["p"], "text": "Dengan `AutomaticEnv`, setiap kali `Get` dipanggil, Viper mengecek env var dengan nama itu."}
+  ]
+}
+```
 
 Hal yang perlu diketahui:
 

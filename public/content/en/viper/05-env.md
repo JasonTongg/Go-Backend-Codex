@@ -27,12 +27,31 @@ There are three lines there:
 
 Here is how Viper turns a key into an env var name:
 
-| Step | Result |
-| --- | --- |
-| the original key | `database.max_open_conns` |
-| replacer `.` → `_` | `database_max_open_conns` |
-| uppercase | `DATABASE_MAX_OPEN_CONNS` |
-| + prefix | `TOKO_DATABASE_MAX_OPEN_CONNS` |
+```anim
+{
+  "title": "The key database.max_open_conns turned into an env var name",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "k", "label": "original key", "sub": "`database.max_open_conns`"},
+    {"id": "r", "label": "replacer `.` → `_`", "sub": "`database_max_open_conns`"},
+    {"id": "u", "label": "uppercase", "sub": "`DATABASE_MAX_OPEN_CONNS`"},
+    {"id": "p", "label": "+ prefix", "sub": "`TOKO_DATABASE_MAX_OPEN_CONNS`"}
+  ],
+  "edges": [
+    {"from": "k", "to": "r"},
+    {"from": "r", "to": "u"},
+    {"from": "u", "to": "p"}
+  ],
+  "steps": [
+    {"nodes": ["k"], "text": "The original key is `database.max_open_conns`."},
+    {"nodes": ["r"], "edges": ["k>r"], "text": "The replacer turns dots into underscores, because env var names cannot use dots: `database_max_open_conns`."},
+    {"nodes": ["u"], "edges": ["r>u"], "text": "Then it is uppercased: `DATABASE_MAX_OPEN_CONNS`."},
+    {"nodes": ["p"], "edges": ["u>p"], "text": "Last, the prefix from `SetEnvPrefix(\"TOKO\")` is added: `TOKO_DATABASE_MAX_OPEN_CONNS`."},
+    {"nodes": ["p"], "text": "With `AutomaticEnv`, every time `Get` is called, Viper checks for an env var with that name."}
+  ]
+}
+```
 
 Things to know:
 

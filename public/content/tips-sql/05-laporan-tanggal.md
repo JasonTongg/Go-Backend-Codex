@@ -173,6 +173,33 @@ Cara kerjanya:
 2. `LEFT JOIN` mempertahankan semua tanggal. Tanggal yang tidak punya payment cocok tetap ada, dengan kolom `p.amount` bernilai `NULL`.
 3. `SUM` dari `NULL` saja hasilnya `NULL`, lalu `COALESCE(..., 0)` mengubahnya menjadi 0.
 
+```anim
+{
+  "title": "Kenapa tanggal tanpa payment tetap muncul dengan 0",
+  "layout": "flow",
+  "nodes": [
+    {"id": "dates", "label": "31 tanggal", "sub": "tabel kiri"},
+    {"id": "lj", "label": "LEFT JOIN", "sub": "`payments`"},
+    {"id": "sum", "label": "`SUM`"},
+    {"id": "co", "label": "`COALESCE(..., 0)`"},
+    {"id": "out", "label": "hasil"}
+  ],
+  "edges": [
+    {"from": "dates", "to": "lj"},
+    {"from": "lj", "to": "sum"},
+    {"from": "sum", "to": "co"},
+    {"from": "co", "to": "out"}
+  ],
+  "steps": [
+    {"nodes": ["dates"], "text": "Daftar tanggal menjadi tabel kiri: 31 baris, dari 1 sampai 31 Maret."},
+    {"nodes": ["lj"], "edges": ["dates>lj"], "token": {"edge": "dates>lj", "label": "2 Maret"}, "text": "`LEFT JOIN` mempertahankan semua tanggal; 2 Maret tidak punya payment cocok, jadi `p.amount` bernilai `NULL`."},
+    {"nodes": ["sum"], "edges": ["lj>sum"], "token": {"edge": "lj>sum", "label": "NULL"}, "text": "`SUM` dari `NULL` saja hasilnya `NULL`."},
+    {"nodes": ["co"], "edges": ["sum>co"], "token": {"edge": "sum>co", "label": "NULL"}, "text": "`COALESCE(..., 0)` mengubahnya menjadi 0."},
+    {"nodes": ["out"], "edges": ["co>out"], "token": {"edge": "co>out", "label": "0"}, "text": "2 Maret tetap muncul dengan 0, jadi laporannya tidak bolong."}
+  ]
+}
+```
+
 Dua hal kecil yang penting:
 
 - Filter `p.status = 'success'` ditaruh di `ON`, bukan di `WHERE`. Kalau ditaruh di `WHERE`, tanggal tanpa payment (yang `p.status`-nya `NULL`) ikut dibuang, dan laporannya bolong lagi (lihat trik 2).

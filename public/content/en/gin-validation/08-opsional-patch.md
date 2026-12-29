@@ -311,6 +311,37 @@ func main() {
 
 `encoding/json` is used by `updateUserNull` in the next section. In a real app, `users` becomes a database query, and `Apply` becomes an `UPDATE` that only touches the columns that were sent.
 
+```anim
+{
+  "title": "The updateUser flow for PATCH /users/1 with the body {\"age\":30}",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`PATCH /users/1`"},
+    {"id": "uri", "label": "`ShouldBindUri`", "sub": "`id`"},
+    {"id": "body", "label": "`ShouldBindJSON`", "sub": "`omitnil`"},
+    {"id": "find", "label": "find the user", "sub": "`users[uri.ID]`"},
+    {"id": "apply", "label": "`Apply`", "sub": "only non-`nil` fields"},
+    {"id": "c", "label": "client"}
+  ],
+  "edges": [
+    {"from": "req", "to": "uri"},
+    {"from": "uri", "to": "body"},
+    {"from": "body", "to": "find"},
+    {"from": "find", "to": "apply"},
+    {"from": "apply", "to": "c"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>uri"], "token": {"edge": "req>uri", "label": "PATCH"}, "text": "`PATCH /users/1` arrives with the body `{\"age\":30}`."},
+    {"nodes": ["uri"], "text": "`ShouldBindUri` reads `id` from the path; if it is not valid (for example `/users/abc`), the reply is `400` `invalid id`."},
+    {"nodes": ["body"], "edges": ["uri>body"], "text": "`ShouldBindJSON` fills `UpdateUserRequest`: only `Age` is not `nil`, and validation still runs for the fields that were sent."},
+    {"nodes": ["body"], "text": "A wrong body is rejected here (`422` or `400`), before touching the storage."},
+    {"nodes": ["find"], "edges": ["body>find"], "text": "The user is looked up in `users`; if it does not exist (for example `/users/9`), the reply is `404`."},
+    {"nodes": ["apply"], "edges": ["find>apply"], "token": {"edge": "find>apply", "label": "age = 30"}, "text": "`Apply` copies only the fields whose pointer is not `nil`, so only `Age` changes, to 30."},
+    {"nodes": ["c"], "edges": ["apply>c"], "token": {"edge": "apply>c", "label": "200"}, "text": "The client gets `200` with the name and email unchanged: `{\"id\":1,\"name\":\"Budi\",\"email\":\"budi@mail.com\",\"age\":30,\"bio\":null}`."}
+  ]
+}
+```
+
 **Data:** the stored user before the first request.
 
 | id | name | email | age | bio |

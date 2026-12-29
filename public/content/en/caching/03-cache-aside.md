@@ -224,6 +224,39 @@ You **don't need to write** `GetOrLoad[*Product](...)`. Go sees that `load` retu
 5. If `load` fails, return the error and **store nothing** in the cache. At that point `v` holds the zero value of `T` (`nil` for pointers and slices), so the caller just checks `err` as usual.
 6. If it succeeds, turn `v` into JSON with `Marshal`, store it with `Set`, and return `v`.
 
+```anim
+{
+  "title": "The flow inside GetOrLoad",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "gol", "label": "`GetOrLoad`"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "load", "label": "`load(ctx)`", "sub": "database"}
+  ],
+  "edges": [
+    {"from": "gol", "to": "redis", "label": "`Get`"},
+    {"id": "hit", "from": "redis", "to": "gol", "label": "there: JSON", "dashed": true},
+    {"id": "miss", "from": "redis", "to": "gol", "label": "`redis.Nil`", "dashed": true},
+    {"id": "err", "from": "redis", "to": "gol", "label": "other error", "dashed": true},
+    {"id": "log", "from": "gol", "to": "gol", "label": "log it"},
+    {"from": "gol", "to": "load", "label": "call"},
+    {"id": "lerr", "from": "load", "to": "gol", "label": "error", "dashed": true},
+    {"id": "lok", "from": "load", "to": "gol", "label": "`v`", "dashed": true},
+    {"id": "set", "from": "gol", "to": "redis", "label": "`Marshal` + `Set`"}
+  ],
+  "steps": [
+    {"nodes": ["gol"], "edges": ["gol>redis"], "token": {"edge": "gol>redis", "label": "Get"}, "text": "`rdb.Get(...).Bytes()` tries to read from Redis."},
+    {"nodes": ["gol"], "edges": ["hit"], "token": {"edge": "hit", "label": "JSON"}, "text": "If it's there, the JSON becomes a `T` with `Unmarshal` and is returned right away; the database isn't touched."},
+    {"nodes": ["gol"], "edges": ["miss"], "token": {"edge": "miss", "label": "redis.Nil"}, "text": "If the key doesn't exist (`redis.Nil`), continue to the database."},
+    {"nodes": ["gol"], "edges": ["err", "log"], "token": {"edge": "err", "label": "error"}, "text": "If the error is not `redis.Nil`, Redis has a problem: just log it and continue to the database."},
+    {"nodes": ["load"], "edges": ["gol>load"], "token": {"edge": "gol>load", "label": "ctx"}, "text": "`load(ctx)` is called to fetch from the database."},
+    {"nodes": ["gol"], "edges": ["lerr"], "token": {"edge": "lerr", "label": "error"}, "text": "If `load` fails, the error is returned and nothing is stored in the cache."},
+    {"nodes": ["gol"], "edges": ["lok"], "token": {"edge": "lok", "label": "v"}, "text": "If it succeeds, `load` returns `v`."},
+    {"nodes": ["redis"], "edges": ["set"], "token": {"edge": "set", "label": "JSON"}, "text": "`v` is turned into JSON with `Marshal`, stored with `Set`, then returned."}
+  ]
+}
+```
+
 ### What it prints
 
 The small program below calls `GetOrLoad` twice for a product, once for categories, and once for a product that isn't in the DB. Here `load` only pretends to read from the DB and prints a message so you can see when it's called.

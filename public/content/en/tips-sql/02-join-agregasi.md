@@ -530,6 +530,30 @@ Read it from the inside out:
 2. `SUM(COUNT(*)) OVER ()` adds up the `COUNT(*)` column of those three rows, 4 + 2 + 1 = 7, then attaches the number 7 to every row.
 3. `100.0 * COUNT(*) / 7` computes each row's percentage.
 
+```anim
+{
+  "title": "From 7 payments to a percentage per status",
+  "layout": "flow",
+  "nodes": [
+    {"id": "pay", "label": "`payments`", "sub": "7 rows"},
+    {"id": "grp", "label": "`GROUP BY status`", "sub": "3 rows"},
+    {"id": "win", "label": "`SUM(COUNT(*)) OVER ()`"},
+    {"id": "pct", "label": "percent"}
+  ],
+  "edges": [
+    {"from": "pay", "to": "grp"},
+    {"from": "grp", "to": "win"},
+    {"from": "win", "to": "pct"}
+  ],
+  "steps": [
+    {"nodes": ["pay"], "text": "The `payments` table holds 7 payments."},
+    {"nodes": ["grp"], "edges": ["pay>grp"], "token": {"edge": "pay>grp", "label": "7 rows"}, "text": "`GROUP BY status` and `COUNT(*)`: `success` 4, `failed` 2, `pending` 1; only 3 rows are left."},
+    {"nodes": ["win"], "edges": ["grp>win"], "token": {"edge": "grp>win", "label": "4, 2, 1"}, "text": "The window function runs after `GROUP BY`: `SUM(COUNT(*)) OVER ()` adds 4 + 2 + 1 = 7."},
+    {"nodes": ["pct"], "edges": ["win>pct"], "token": {"edge": "win>pct", "label": "7"}, "text": "The number 7 is attached to every row, then `100.0 * COUNT(*) / 7` computes the percentage: `success` = 57.14."}
+  ]
+}
+```
+
 If step 2 is shown as its own column, `SUM(COUNT(*)) OVER () AS grand_total`, the result looks like this:
 
 | status | total | grand_total |

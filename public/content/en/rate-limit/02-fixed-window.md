@@ -8,15 +8,34 @@ How it works in Redis:
 
 An example with a limit of 3 per window:
 
-| Request | Window | Counter | Result |
-| --- | --- | --- | --- |
-| #1 | 1 | 1 | ✓ allowed |
-| #2 | 1 | 2 | ✓ allowed |
-| #3 | 1 | 3 | ✓ allowed |
-| #4 | 1 | 4 | ✗ rejected (over the limit of 3) |
-| #5 | 1 | 5 | ✗ rejected |
-| #6 | 2 | 1 | ✓ allowed (new window, the counter starts again at 1) |
-| #7 | 2 | 2 | ✓ allowed |
+```anim
+{
+  "title": "Fixed window, limit 3: the counter goes up, then starts over in a new window",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "app", "label": "app"},
+    {"id": "redis", "label": "Redis", "sub": "counter + TTL"}
+  ],
+  "edges": [
+    {"from": "client", "to": "app", "label": "request"},
+    {"from": "app", "to": "redis", "label": "`INCR`"},
+    {"from": "redis", "to": "app", "label": "counter", "dashed": true},
+    {"id": "ok", "from": "app", "to": "client", "label": "✓ allowed", "dashed": true},
+    {"id": "no", "from": "app", "to": "client", "label": "✗ rejected", "dashed": true},
+    {"id": "expire", "from": "redis", "to": "redis", "label": "TTL ends: key gone"}
+  ],
+  "steps": [
+    {"nodes": ["client", "redis"], "edges": ["client>app", "app>redis"], "token": {"edge": "app>redis", "label": "#1"}, "text": "Request #1 creates the counter, then sets a TTL as long as the window."},
+    {"nodes": ["client"], "edges": ["redis>app", "ok"], "token": {"edge": "redis>app", "label": "1"}, "text": "Counter = 1, within the limit of 3: allowed."},
+    {"nodes": ["client"], "edges": ["client>app", "app>redis", "redis>app", "ok"], "token": {"edge": "redis>app", "label": "2, 3"}, "text": "Requests #2 and #3 bump the counter to 2 and 3: allowed."},
+    {"nodes": ["client"], "edges": ["client>app", "app>redis", "redis>app", "no"], "token": {"edge": "redis>app", "label": "4"}, "text": "Request #4: the counter becomes 4, over the limit of 3, so it's rejected."},
+    {"nodes": ["client"], "edges": ["client>app", "app>redis", "redis>app", "no"], "token": {"edge": "redis>app", "label": "5"}, "text": "Request #5 is rejected too; rejected requests still bump the counter."},
+    {"nodes": ["redis"], "edges": ["expire"], "text": "When the TTL ends, the key disappears and window 1 is over."},
+    {"nodes": ["client"], "edges": ["client>app", "app>redis", "redis>app", "ok"], "token": {"edge": "redis>app", "label": "1"}, "text": "Request #6 in window 2: the counter starts again at 1, so it's allowed."}
+  ]
+}
+```
 
 Requests #4 and #5 are rejected because the counter is already past 3. In window 2, the counter starts from 1 again.
 
@@ -125,11 +144,26 @@ A fixed window has one weakness. Say the limit is 100 per minute:
 
 The result is **200 requests in 2 seconds**, twice the limit.
 
-```text
-              window 1               |               window 2
--------------------------------------|-------------------------------------
-                       100 requests ✓ | 100 requests ✓
-                         └──────── 2 seconds ────────┘
+```anim
+{
+  "title": "Burst at the window change: 200 requests in 2 seconds",
+  "layout": "flow",
+  "nodes": [
+    {"id": "w1", "label": "window 1", "sub": "last second"},
+    {"id": "reset", "label": "window change", "sub": "counter → 0"},
+    {"id": "w2", "label": "window 2", "sub": "first second"}
+  ],
+  "edges": [
+    {"from": "w1", "to": "reset"},
+    {"from": "reset", "to": "w2"}
+  ],
+  "steps": [
+    {"nodes": ["w1"], "text": "The user sends 100 requests in the last second of the first window; all pass."},
+    {"nodes": ["reset"], "edges": ["w1>reset"], "token": {"edge": "w1>reset", "label": "counter 0"}, "text": "The window changes and the counter goes back to zero."},
+    {"nodes": ["w2"], "edges": ["reset>w2"], "token": {"edge": "reset>w2", "label": "100 ✓"}, "text": "The user sends 100 more in the first second of the next window; all pass too."},
+    {"nodes": ["w1", "reset", "w2"], "text": "The result: 200 requests in 2 seconds, twice the limit."}
+  ]
+}
 ```
 
 If that matters, use a [sliding window](#rate-limit--sliding-window) or a [token bucket](#rate-limit--token-bucket). For many cases, such as login and daily quotas, a fixed window is enough.

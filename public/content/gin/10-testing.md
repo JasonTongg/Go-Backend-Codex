@@ -14,6 +14,29 @@ Tiga bagian yang selalu dipakai:
 | `httptest.NewRecorder()` | penampung response: `w.Code`, `w.Header()`, `w.Body` |
 | `router.ServeHTTP(w, req)` | menjalankan request lewat router, persis seperti server asli |
 
+```anim
+{
+  "title": "Tes tanpa server: request palsu, router.ServeHTTP, lalu periksa recorder",
+  "layout": "flow",
+  "nodes": [
+    {"id": "t", "label": "tes", "sub": "`httptest`"},
+    {"id": "r", "label": "router", "sub": "`ServeHTTP`"},
+    {"id": "w", "label": "recorder", "sub": "`w`"}
+  ],
+  "edges": [
+    {"from": "t", "to": "r", "label": "request palsu"},
+    {"from": "r", "to": "w", "label": "response"},
+    {"from": "w", "to": "t", "label": "`w.Code`, `w.Body`"}
+  ],
+  "steps": [
+    {"nodes": ["t", "w"], "text": "Tes membuat request palsu dengan `httptest.NewRequest` dan penampung response dengan `httptest.NewRecorder()`."},
+    {"nodes": ["r"], "edges": ["t>r"], "token": {"edge": "t>r", "label": "req"}, "text": "`router.ServeHTTP(w, req)` menjalankan request lewat router, persis seperti server asli, tanpa port dan tanpa `curl`."},
+    {"nodes": ["w"], "edges": ["r>w"], "token": {"edge": "r>w", "label": "response"}, "text": "Response yang ditulis lewat router tercatat di recorder `w`."},
+    {"nodes": ["t"], "edges": ["w>t"], "token": {"edge": "w>t", "label": "w"}, "text": "Tes memeriksa `w.Code`, `w.Header()`, dan `w.Body`, dalam hitungan milidetik."}
+  ]
+}
+```
+
 Dua hal kecil tetapi penting:
 
 - `httptest.NewRequest` memakai alamat client `192.0.2.1:1234`, jadi `c.ClientIP()` di tes bernilai `192.0.2.1`.

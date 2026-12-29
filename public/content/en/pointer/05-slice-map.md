@@ -90,6 +90,31 @@ Output:
 - `add`: the new note is returned and stored back in `list`. This is the most common way, and it's how `append` itself works.
 - `addPointer`: the function gets the address of the note, so it can replace the caller's note. This is one of the few cases where `*[]T` is used.
 
+```anim
+{
+  "title": "append inside a function: the new note is lost unless it is returned",
+  "layout": "flow",
+  "nodes": [
+    {"id": "salah", "label": "`addWrong`"},
+    {"id": "list", "label": "`list`", "sub": "length 1"},
+    {"id": "tambah", "label": "`add`"}
+  ],
+  "edges": [
+    {"from": "list", "to": "salah", "label": "copied note"},
+    {"from": "list", "to": "tambah", "label": "copied note"},
+    {"from": "tambah", "to": "list", "label": "new note"}
+  ],
+  "steps": [
+    {"nodes": ["list"], "text": "`list` holds 1 item, so its length is 1."},
+    {"nodes": ["salah"], "edges": ["list>salah"], "token": {"edge": "list>salah", "label": "note"}, "text": "`addWrong(list, ...)`: the function gets a copy of the note."},
+    {"nodes": ["salah"], "text": "`append` makes a new note with a new length, but that note only exists inside the function."},
+    {"nodes": ["list"], "text": "The function ends and the new note is lost: `len(list)` stays 1."},
+    {"nodes": ["tambah"], "edges": ["list>tambah"], "token": {"edge": "list>tambah", "label": "note"}, "text": "`add(list, ...)` also gets a copy of the note, then calls `append`."},
+    {"nodes": ["list"], "edges": ["tambah>list"], "token": {"edge": "tambah>list", "label": "new note"}, "text": "The new note is returned and stored back in `list`: `len(list)` becomes 2."}
+  ]
+}
+```
+
 ## Maps work the same way
 
 A map also holds an address to its data, so changes inside a function are visible outside without `&`:

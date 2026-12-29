@@ -125,6 +125,32 @@ Call `SetupValidator()` in `main`, **before** the router receives requests. The 
 - **The validator caches per struct.** A struct's information (including field names from `RegisterTagNameFunc`) is stored the first time that struct is validated. Settings installed afterwards do not apply to structs already stored.
 - **`Register...` is not safe to call while validation runs.** These functions change maps inside the validator without a lock. Calling them in a handler, while other requests are being validated, is a data race.
 
+```anim
+{
+  "title": "SetupValidator is called in main, before the first request",
+  "layout": "flow",
+  "nodes": [
+    {"id": "main", "label": "`main`"},
+    {"id": "setup", "label": "`SetupValidator()`", "sub": "`Register...`"},
+    {"id": "router", "label": "router", "sub": "starts taking requests"},
+    {"id": "bind", "label": "`ShouldBind...`", "sub": "validates the struct"}
+  ],
+  "edges": [
+    {"from": "main", "to": "setup"},
+    {"from": "setup", "to": "router"},
+    {"from": "router", "to": "bind"}
+  ],
+  "steps": [
+    {"nodes": ["main"], "edges": ["main>setup"], "text": "The program starts, and `main` calls `SetupValidator()` before the router takes requests."},
+    {"nodes": ["setup"], "text": "`SetupValidator` adds new pages to the validator's rule book, through `RegisterAlias`, `RegisterValidation`, and the rest."},
+    {"nodes": ["router"], "edges": ["setup>router"], "text": "Only after that does the router start taking requests."},
+    {"nodes": ["bind"], "edges": ["router>bind"], "token": {"edge": "router>bind", "label": "request"}, "text": "A request comes in and `ShouldBind...` validates the struct; tags such as `username` are already registered."},
+    {"nodes": ["bind"], "text": "A struct's information is stored the first time it is validated; settings installed afterwards do not apply to that struct."},
+    {"nodes": ["bind"], "text": "If `username` is not registered yet when the struct is validated, it panics, and with `gin.Default()` the client gets `500`."}
+  ]
+}
+```
+
 ## RegisterAlias: a name for a combination of rules
 
 **What it is for:** the same password rule is used in the sign-up, change-password, and reset-password forms. When the rule changes (for example at least 10 characters), you change it in one place.

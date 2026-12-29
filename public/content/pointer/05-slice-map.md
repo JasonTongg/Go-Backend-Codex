@@ -90,6 +90,31 @@ Output:
 - `tambah`: kertas baru dikembalikan, lalu disimpan lagi ke `list`. Cara ini yang paling umum, dan sama seperti cara kerja `append` itu sendiri.
 - `tambahPointer`: fungsi menerima alamat kertasnya, jadi bisa mengganti kertas milik pemanggil. Ini salah satu dari sedikit kasus `*[]T` dipakai.
 
+```anim
+{
+  "title": "append di dalam fungsi: kertas baru hilang kecuali dikembalikan",
+  "layout": "flow",
+  "nodes": [
+    {"id": "salah", "label": "`tambahSalah`"},
+    {"id": "list", "label": "`list`", "sub": "panjang 1"},
+    {"id": "tambah", "label": "`tambah`"}
+  ],
+  "edges": [
+    {"from": "list", "to": "salah", "label": "salinan kertas"},
+    {"from": "list", "to": "tambah", "label": "salinan kertas"},
+    {"from": "tambah", "to": "list", "label": "kertas baru"}
+  ],
+  "steps": [
+    {"nodes": ["list"], "text": "`list` berisi 1 data, jadi panjangnya 1."},
+    {"nodes": ["salah"], "edges": ["list>salah"], "token": {"edge": "list>salah", "label": "kertas"}, "text": "`tambahSalah(list, ...)`: fungsi menerima salinan kertasnya."},
+    {"nodes": ["salah"], "text": "`append` membuat kertas baru dengan panjang baru, tapi kertas itu hanya ada di dalam fungsi."},
+    {"nodes": ["list"], "text": "Fungsi selesai dan kertas baru hilang: `len(list)` tetap 1."},
+    {"nodes": ["tambah"], "edges": ["list>tambah"], "token": {"edge": "list>tambah", "label": "kertas"}, "text": "`tambah(list, ...)` juga menerima salinan kertas, lalu memanggil `append`."},
+    {"nodes": ["list"], "edges": ["tambah>list"], "token": {"edge": "tambah>list", "label": "kertas baru"}, "text": "Kertas baru dikembalikan, lalu disimpan lagi ke `list`: `len(list)` menjadi 2."}
+  ]
+}
+```
+
 ## Map juga begitu
 
 Map juga berisi alamat ke datanya, jadi perubahan di dalam fungsi terlihat dari luar tanpa `&`:

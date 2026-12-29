@@ -59,8 +59,31 @@ This is how a JWT is used, from login to the requests that follow:
 3. The client stores the token and sends it with every request, in a header: `Authorization: Bearer <token>`.
 4. The server checks the signature and expiry **without a database query**, then uses the `sub` claim as the user ID.
 
-```text
-login → server creates JWT → client stores it → every request sends the JWT → server checks the signature
+```anim
+{
+  "title": "The login flow with JWT",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "server", "label": "server"}
+  ],
+  "edges": [
+    {"id": "login", "from": "client", "to": "server", "label": "`POST /auth/login`"},
+    {"id": "make", "from": "server", "to": "server", "label": "check password, make JWT"},
+    {"id": "tok", "from": "server", "to": "client", "label": "JWT", "dashed": true},
+    {"id": "store", "from": "client", "to": "client", "label": "store the token"},
+    {"id": "req", "from": "client", "to": "server", "label": "`Authorization: Bearer <token>`"},
+    {"id": "verify", "from": "server", "to": "server", "label": "check signature + `exp`"}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["login"], "token": {"edge": "login", "label": "login"}, "text": "The client sends the username and password to `POST /auth/login`."},
+    {"nodes": ["server"], "edges": ["make"], "text": "The server checks the password, then makes a short-lived JWT and signs it."},
+    {"nodes": ["client"], "edges": ["tok"], "token": {"edge": "tok", "label": "JWT"}, "text": "The server sends the token to the client."},
+    {"nodes": ["client"], "edges": ["store"], "text": "The client stores the token."},
+    {"nodes": ["server"], "edges": ["req"], "token": {"edge": "req", "label": "JWT"}, "text": "On every request, the client sends the token in the `Authorization: Bearer <token>` header."},
+    {"nodes": ["server"], "edges": ["verify"], "text": "The server checks the signature and expiry **without a database query**, then uses the `sub` claim as the user ID."}
+  ]
+}
 ```
 
 ## JWT vs session token

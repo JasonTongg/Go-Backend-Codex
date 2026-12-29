@@ -274,6 +274,34 @@ Urutan pemeriksaannya:
 3. untuk setiap file: ukuran (413), lalu tipe asli dari 512 byte pertama (415). Nama acak disiapkan, tapi **belum ada yang disimpan**;
 4. kalau semua lolos, baru simpan. Kalau penyimpanan gagal di tengah, file yang sudah tersimpan dihapus lagi.
 
+```anim
+{
+  "title": "Urutan pemeriksaan upload banyak file: semua dicek dulu, baru disimpan",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "multipart"},
+    {"id": "body", "label": "1. total body", "sub": "`MaxBytesReader`"},
+    {"id": "count", "label": "2. jumlah file", "sub": "1 sampai 5"},
+    {"id": "each", "label": "3. tiap file", "sub": "ukuran, lalu tipe"},
+    {"id": "save", "label": "4. simpan"}
+  ],
+  "edges": [
+    {"from": "req", "to": "body"},
+    {"from": "body", "to": "count"},
+    {"from": "count", "to": "each"},
+    {"from": "each", "to": "save"}
+  ],
+  "steps": [
+    {"nodes": ["body"], "edges": ["req>body"], "token": {"edge": "req>body", "label": "request"}, "text": "Pertama, batas total body dicek dengan `http.MaxBytesReader`; body yang terlalu besar dijawab 413."},
+    {"nodes": ["count"], "edges": ["body>count"], "token": {"edge": "body>count", "label": "request"}, "text": "Lalu jumlah file: minimal 1, maksimal 5; di luar itu dijawab 400."},
+    {"nodes": ["each"], "edges": ["count>each"], "token": {"edge": "count>each", "label": "file"}, "text": "Untuk setiap file: ukuran dicek dulu (413), lalu tipe asli dari 512 byte pertama (415)."},
+    {"nodes": ["each"], "text": "Nama acak disiapkan, tapi belum ada file yang disimpan."},
+    {"nodes": ["each"], "text": "Jadi kalau file ke-3 ditolak, file ke-1 dan ke-2 tidak terlanjur tersimpan."},
+    {"nodes": ["save"], "edges": ["each>save"], "token": {"edge": "each>save", "label": "simpan"}, "text": "Kalau semua lolos, baru simpan; kalau penyimpanan gagal di tengah, file yang sudah tersimpan dihapus lagi."}
+  ]
+}
+```
+
 ```go
 package main
 

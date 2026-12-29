@@ -444,6 +444,31 @@ func main() {
 
 Rakitan dibuat dari bawah ke atas: repository → service → handler → app. Tidak ada variabel global dan tidak ada `init()` yang diam-diam mengatur sesuatu. Kalau mau pindah ke PostgreSQL, satu baris berubah di sini: `repository.NewMemoryTaskRepo()` diganti repository baru. `main` ini sengaja dibuat singkat. Timeout koneksi, health check, dan proxy tepercaya ada di [bab Server](#fiber--server).
 
+```anim
+{
+  "title": "main merakit dari bawah ke atas: repository, service, handler, app",
+  "layout": "flow",
+  "nodes": [
+    {"id": "repo", "label": "repository"},
+    {"id": "svc", "label": "service"},
+    {"id": "h", "label": "handler"},
+    {"id": "app", "label": "app"}
+  ],
+  "edges": [
+    {"from": "repo", "to": "svc", "label": "`repo`"},
+    {"from": "svc", "to": "h", "label": "`taskSvc`"},
+    {"from": "h", "to": "app", "label": "`taskHandler`"}
+  ],
+  "steps": [
+    {"nodes": ["repo"], "text": "`main` membuat lapisan paling bawah dulu: `repository.NewMemoryTaskRepo()`."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "Repository dimasukkan ke service lewat constructor: `service.NewTaskService(repo)`."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "taskSvc"}, "text": "Service dimasukkan ke handler: `handler.NewTaskHandler(taskSvc)`."},
+    {"nodes": ["app"], "edges": ["h>app"], "token": {"edge": "h>app", "label": "taskHandler"}, "text": "Handler dimasukkan ke aplikasi: `handler.NewApp(...)`; tidak ada variabel global."},
+    {"nodes": ["repo"], "text": "Mau pindah ke PostgreSQL? Satu baris berubah: `repository.NewMemoryTaskRepo()` diganti repository baru."}
+  ]
+}
+```
+
 ## Hasil percobaan
 
 Dijalankan dengan `ADDR=:18929 ./api`, lalu diuji dengan `curl`:

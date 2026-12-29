@@ -106,6 +106,38 @@ Test data: Redis fails for products `2` and `3`, and product `3` is not in the d
 | `GET /products/2` | `redis: connection refused` | 1 line | `200 {"id":"2","name":"Kopi"}` |
 | `GET /products/3` | `redis: connection refused`, `produk tidak ditemukan` | 2 lines | `404 {"error":"produk tidak ditemukan"}` |
 
+```anim
+{
+  "title": "GET /products/3: two errors recorded, the client gets one answer",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "mw", "label": "Error Middleware"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mw", "label": "`GET /products/3`"},
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"id": "redis", "from": "h", "to": "h", "label": "c.Error: redis failed, go on"},
+    {"id": "nf", "from": "h", "to": "h", "label": "c.Error: not found, return"},
+    {"from": "h", "to": "mw", "label": "back", "dashed": true},
+    {"id": "log", "from": "mw", "to": "mw", "label": "log 2 errors"},
+    {"id": "last", "from": "mw", "to": "mw", "label": "`c.Errors.Last()`"},
+    {"from": "mw", "to": "client", "label": "`404`"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "request"}, "text": "The `GET /products/3` request enters `ErrorMiddleware`."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Step 1: the middleware calls `c.Next()`, so the handler runs first."},
+    {"nodes": ["h"], "edges": ["redis"], "text": "Redis fails: the handler records `redis: connection refused` with `c.Error`, then carries on to the database."},
+    {"nodes": ["h"], "edges": ["nf"], "text": "Product 3 does not exist: the handler records `produk tidak ditemukan` with `c.Error`, then `return`s."},
+    {"nodes": ["mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "2 errors"}, "text": "The handler finishes without writing a response; control returns to the middleware after `c.Next()`."},
+    {"nodes": ["mw"], "edges": ["log"], "text": "Step 2: the middleware logs both errors through `range c.Errors`."},
+    {"nodes": ["mw"], "edges": ["last"], "text": "Step 3 does not stop, because no response was written and there are errors; step 4 uses the last error, `c.Errors.Last()`."},
+    {"nodes": ["client"], "edges": ["mw>client"], "token": {"edge": "mw>client", "label": "404"}, "text": "`errors.Is(last, ErrNotFound)` matches, so the client gets only one answer: `404 {\"error\":\"produk tidak ditemukan\"}`."}
+  ]
+}
+```
+
 Three things to notice in that table:
 
 - **Product `2` still gets 200.** The cache error is logged, but the handler already wrote its own response, so step 3 stops the middleware before it writes anything.
@@ -152,8 +184,33 @@ The PostgreSQL message never reaches the client. In a real project, the cleaner 
 
 A user requests `GET /products/99`, but product 99 does not exist:
 
-```text
-handler → service → repository → database: "no rows"
+```anim
+{
+  "title": "The problem: product 99 does not exist, who decides on 404?",
+  "layout": "flow",
+  "nodes": [
+    {"id": "h", "label": "handler"},
+    {"id": "svc", "label": "service"},
+    {"id": "repo", "label": "repository"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "h", "to": "svc"},
+    {"from": "svc", "to": "repo"},
+    {"from": "repo", "to": "db"},
+    {"from": "db", "to": "repo", "label": "no rows", "dashed": true},
+    {"from": "repo", "to": "svc", "label": "error", "dashed": true},
+    {"from": "svc", "to": "h", "label": "error", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["h"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "id 99"}, "text": "The user asks for `GET /products/99`; the handler calls the service."},
+    {"nodes": ["svc"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "id 99"}, "text": "The service calls the repository."},
+    {"nodes": ["repo"], "edges": ["repo>db"], "token": {"edge": "repo>db", "label": "query"}, "text": "The repository asks the database."},
+    {"nodes": ["db"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "empty"}, "text": "The database answers \"no rows\": product 99 does not exist."},
+    {"nodes": ["repo"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "err"}, "text": "The repository must not write `c.JSON(404, ...)`, because its only job is the database; it just returns an error."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "err"}, "text": "The error reaches the HTTP layer, and that is where \"this means 404\" is decided, not \"the database is down\"."}
+  ]
+}
 ```
 
 The repository knows the data is missing, but the repository **must not** write `c.JSON(404, ...)`. Its only job is the database. So the repository just **returns an error**, and the HTTP layer decides "this means 404".
@@ -373,6 +430,38 @@ Who imports whom:
 
 `model` and `apperror` import no other package of the project, so an *import cycle* cannot happen.
 
+```anim
+{
+  "title": "The error path of GET /products/99: from GORM to ErrorHandler, then 404",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "db", "label": "GORM", "sub": "`First`"},
+    {"id": "repo", "label": "repository"},
+    {"id": "svc", "label": "service"},
+    {"id": "h", "label": "handler"},
+    {"id": "eh", "label": "ErrorHandler", "sub": "middleware"},
+    {"id": "client", "label": "client"}
+  ],
+  "edges": [
+    {"from": "db", "to": "repo", "label": "`gorm.ErrRecordNotFound`"},
+    {"from": "repo", "to": "svc", "label": "`model.ErrNotFound`"},
+    {"from": "svc", "to": "h", "label": "`return err`"},
+    {"from": "h", "to": "eh", "label": "`c.Error(err)`"},
+    {"from": "eh", "to": "client", "label": "404"}
+  ],
+  "steps": [
+    {"nodes": ["db", "repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "err"}, "text": "Product 99 does not exist, so GORM's `First` returns `gorm.ErrRecordNotFound` to the repository."},
+    {"nodes": ["repo"], "text": "The repository swaps the GORM error for our own error, `model.ErrNotFound`, so the layers above need not know GORM."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "err"}, "text": "The repository returns `model.ErrNotFound` to the service."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "err"}, "text": "The service passes that error on as it is to the handler."},
+    {"nodes": ["h", "eh"], "edges": ["h>eh"], "token": {"edge": "h>eh", "label": "err"}, "text": "The handler does not need to know whether this is 404 or 500; it just does `c.Error(err)` and `return`."},
+    {"nodes": ["eh"], "text": "`ErrorHandler` reads the last error in `c.Errors`, and `errors.Is(err, model.ErrNotFound)` matches."},
+    {"nodes": ["client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "404"}, "text": "The client receives `404` with the body `{\"error\":{\"code\":\"not_found\",\"message\":\"data tidak ditemukan\"}}`."}
+  ]
+}
+```
+
 Test results with the layout above (a fake repository that mimics GORM's `First`: only product `1` exists, and the email `budi@mail.com` is already registered; the program's messages are in Indonesian, `data tidak ditemukan` means "data not found" and `email sudah terdaftar` means "email already registered"):
 
 | Request | Error path | Status | Body |
@@ -491,6 +580,35 @@ router.POST("/products", func(c *gin.Context) {
 ```
 
 `ErrorHandler` is installed **before** Recovery, so Recovery sits inside it: on a panic, Recovery catches it and records an error, then `ErrorHandler` writes the response.
+
+```anim
+{
+  "title": "A panic in the handler: Recovery catches it, ErrorHandler answers",
+  "layout": "flow",
+  "nodes": [
+    {"id": "client", "label": "client"},
+    {"id": "eh", "label": "ErrorHandler"},
+    {"id": "rec", "label": "Recovery"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "client", "to": "eh"},
+    {"from": "eh", "to": "rec", "label": "`c.Next()`"},
+    {"from": "rec", "to": "h"},
+    {"from": "h", "to": "rec", "label": "panic", "dashed": true},
+    {"from": "rec", "to": "eh", "label": "`c.Error`", "dashed": true},
+    {"from": "eh", "to": "client", "label": "500"}
+  ],
+  "steps": [
+    {"nodes": ["eh"], "edges": ["client>eh"], "token": {"edge": "client>eh", "label": "request"}, "text": "`ErrorHandler` is installed first, so it is the outer layer: the request reaches it first."},
+    {"nodes": ["rec"], "edges": ["eh>rec"], "token": {"edge": "eh>rec", "label": "request"}, "text": "`ErrorHandler` calls `c.Next()`; Recovery sits inside it."},
+    {"nodes": ["h"], "edges": ["rec>h"], "token": {"edge": "rec>h", "label": "request"}, "text": "The handler runs, then panics on a nil map."},
+    {"nodes": ["rec"], "edges": ["h>rec"], "token": {"edge": "h>rec", "label": "panic"}, "text": "Recovery catches the panic and records it as an error with `c.Error(fmt.Errorf(\"panic: %v\", recovered))`, then `c.Abort()`."},
+    {"nodes": ["eh"], "edges": ["rec>eh"], "token": {"edge": "rec>eh", "label": "err"}, "text": "Back in `ErrorHandler`, after `c.Next()`: the error is read and becomes a 500."},
+    {"nodes": ["client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "500"}, "text": "The client receives `500 {\"error\":{\"code\":\"internal\",\"message\":\"internal server error\"}}`, and the log contains `panic: assignment to entry in nil map`."}
+  ]
+}
+```
 
 Results of the experiment (the `find` function returns an error depending on the id):
 

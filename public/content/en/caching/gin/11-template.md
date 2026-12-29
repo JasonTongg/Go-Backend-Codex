@@ -12,15 +12,35 @@ In this template `c.Redis` is a `*redis.Client` and `c.Log` is a logger. Rename 
 
 They are always used in the same order:
 
-```text
-2/3. read cache  ──hit──▶ return
-        │ miss / error
-        ▼
-   load from the database (your existing code)
-        ▼
-4.  store in cache ──▶ return
-
-When the data changes: database commit ──▶ 6. delete cache
+```anim
+{
+  "title": "The order of the template parts",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "fn", "label": "your function"},
+    {"id": "redis", "label": "Redis"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "fn", "to": "redis", "label": "2/3. read"},
+    {"id": "hit", "from": "redis", "to": "fn", "label": "hit", "dashed": true},
+    {"id": "miss", "from": "redis", "to": "fn", "label": "miss / error", "dashed": true},
+    {"from": "fn", "to": "db", "label": "query"},
+    {"from": "db", "to": "fn", "label": "data", "dashed": true},
+    {"id": "save", "from": "fn", "to": "redis", "label": "4. store"},
+    {"id": "commit", "from": "fn", "to": "db", "label": "commit"},
+    {"id": "del", "from": "fn", "to": "redis", "label": "6. delete"}
+  ],
+  "steps": [
+    {"nodes": ["fn"], "edges": ["fn>redis"], "token": {"edge": "fn>redis", "label": "GET"}, "text": "Part 2 or 3 at the start of the function reads the cache."},
+    {"nodes": ["fn"], "edges": ["hit"], "token": {"edge": "hit", "label": "hit"}, "text": "Hit: `return` right away."},
+    {"nodes": ["fn"], "edges": ["miss"], "token": {"edge": "miss", "label": "miss"}, "text": "Miss or a Redis error: continue to the database."},
+    {"nodes": ["db"], "edges": ["fn>db", "db>fn"], "token": {"edge": "db>fn", "label": "data"}, "text": "Load from the database with your existing code."},
+    {"nodes": ["redis"], "edges": ["save"], "token": {"edge": "save", "label": "SET"}, "text": "Part 4 stores the result in the cache right before `return`."},
+    {"nodes": ["db"], "edges": ["commit"], "token": {"edge": "commit", "label": "commit"}, "text": "When the data changes: commit the database first."},
+    {"nodes": ["redis"], "edges": ["del"], "token": {"edge": "del", "label": "DEL"}, "text": "After the commit succeeds, part 6 deletes the cache."}
+  ]
+}
 ```
 
 ## How to use the template
