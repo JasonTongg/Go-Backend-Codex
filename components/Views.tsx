@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { A, T, type Lang } from '@/lib/i18n';
-import { colShort, colTitle, groups, hasGin, href, initial, norm, pageText, pgTitle, type Col, type Fw, type Page } from '@/lib/docs';
+import { colShort, colTitle, groups, hasGin, href, initial, kids, navTitle, norm, pageText, pgTitle, topLevel, type Col, type Fw, type Page } from '@/lib/docs';
 import { renderDoc, renderInline } from '@/lib/markdown';
 import { mountGuide } from '@/lib/guide';
 import { mountAnim } from '@/lib/anim';
@@ -118,7 +118,7 @@ export function Home({
           <span>{A[lang].open}</span>
         </button>
       </section>
-      {groups(cols, lang).map((g, gi) => (
+      {groups(topLevel(cols), lang).map((g, gi) => (
         <Fragment key={g.key}>
           <h2 className={cx(GROUP, gi === 0 ? 'mt-0' : 'mt-9')}>{g.name}</h2>
           <div className="mx-auto grid max-w-[1040px] grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
@@ -127,7 +127,7 @@ export function Home({
                 key={col.id}
                 className="col-card group relative flex min-h-[190px] flex-col overflow-hidden rounded-[14px] border border-[color:color-mix(in_srgb,var(--acc)_45%,var(--line))] bg-[color:color-mix(in_srgb,var(--acc)_9%,var(--bg))] p-6 text-ink no-underline transition-[border-color,translate] duration-150 before:absolute before:inset-x-0 before:top-0 before:h-[6px] before:bg-acc hover:-translate-y-[2px] hover:border-acc hover:shadow-[0_8px_24px_color-mix(in_srgb,var(--acc)_35%,transparent)] motion-reduce:transition-none"
                 style={col.style}
-                href={col.kind !== 'project' && col.pages.length === 1 ? href(col.id, col.pages[0].id) : href(col.id)}
+                href={col.kind !== 'project' && col.pages.length === 1 && !kids(cols, col.id).length ? href(col.id, col.pages[0].id) : href(col.id)}
               >
                 <span className="col-tile mb-4 grid h-11 w-11 place-items-center rounded-[11px] bg-acc font-display text-[18px] leading-none font-bold text-tile-ink">
                   {initial(col, lang)}
@@ -135,7 +135,7 @@ export function Home({
                 <h2 className="mt-0 mb-[6px] font-display text-[22px] leading-[1.2] font-semibold">{colTitle(col, lang)}</h2>
                 <p className="m-0 text-[15px] leading-[1.5] text-mute">{colShort(col, lang)}</p>
                 <span className="mt-auto flex items-center gap-1 pt-5 text-[14px] font-semibold text-acc-ink">
-                  {col.kind === 'project' ? t.files(col.pages.length) : t.ch(col.pages.length)}
+                  {col.kind === 'project' ? t.files(col.pages.length) : t.ch(col.pages.length + kids(cols, col.id).length)}
                   <ArrowRight className="h-4 w-4 transition-[translate] duration-150 group-hover:translate-x-[3px] motion-reduce:transition-none" aria-hidden />
                 </span>
               </a>
@@ -147,7 +147,8 @@ export function Home({
   );
 }
 
-export function Overview({ lang, col, pages }: { lang: Lang; col: Col; pages: Page[] }) {
+/* sub: collections shown inside this one (manifest `parent`), listed after its own chapters */
+export function Overview({ lang, col, pages, sub = [] }: { lang: Lang; col: Col; pages: Page[]; sub?: Col[] }) {
   const t = T[lang];
   const { split, toTop } = useContext(PaneCtx);
   useEffect(() => {
@@ -172,6 +173,20 @@ export function Overview({ lang, col, pages }: { lang: Lang; col: Col; pages: Pa
               >
                 <span className="font-mono text-[13px] leading-[normal] font-semibold text-acc-ink">{num(x.n)}</span>
                 {pgTitle(x, lang)}
+                <ChevronRight className="h-4 w-4 text-mute group-hover:text-acc-ink" aria-hidden />
+              </a>
+            </li>
+          ))}
+          {sub.map((k, i) => (
+            <li key={k.id}>
+              <a
+                className="group grid grid-cols-[44px_1fr_auto] items-center border-b border-line px-1 py-[13px] font-medium text-ink no-underline hover:text-acc-ink"
+                href={href(k.id)}
+              >
+                <span className="font-mono text-[13px] leading-[normal] font-semibold text-acc-ink">
+                  {num(pages.filter((x) => x.col === col).length + i + 1)}
+                </span>
+                {navTitle(k, lang)}
                 <ChevronRight className="h-4 w-4 text-mute group-hover:text-acc-ink" aria-hidden />
               </a>
             </li>

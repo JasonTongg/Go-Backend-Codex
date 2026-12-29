@@ -1,10 +1,19 @@
-**What it is for:** the one place that reads configuration and hands it out as typed structs. No other code calls Viper directly. The rule: the file is read first, then `APP_...` environment variables override it (`jwt.secret` becomes `APP_JWT_SECRET`, through `SetEnvKeyReplacer`). `validate()` makes the app **fail at startup** if the secret is empty or too short, instead of failing quietly later. See [Viper Introduction](#viper--pengantar), [Env](#viper--env), [Unmarshal](#viper--unmarshal).
+**What it is for:** reads `config.yaml` with Viper and fills the `Config` struct. Each section of the YAML file has its own struct (`ServerConfig`, `DatabaseConfig`, ...), so each part of the app asks only for the section it needs (see `wire.FieldsOf` in `di/wire.go`).
+
+`Load` works in three steps:
+
+1. `SetConfigFile` + `ReadInConfig`: read the file.
+2. `SetEnvPrefix("APP")` + `SetEnvKeyReplacer` + `AutomaticEnv`: the env `APP_SERVER_ADDR` overrides `server.addr`.
+3. `Unmarshal`: fill the struct through the `mapstructure` tags. Text such as `"60s"` becomes a `time.Duration` automatically.
+
+Hover over a `mapstructure` tag to see the key and the env that fill each field. See [Environment Variables](#viper--env) and [Unmarshalling into Structs](#viper--unmarshal).
+
+**In the slides:** created in step 10, then given new sections together with `config.yaml` (steps 11, 17, 18, 20, 21, 25) ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package config
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -12,55 +21,62 @@ import (
 	"github.com/spf13/viper"
 )
 
+// Config: every app setting in one struct.
+// The mapstructure tag = the key name in config.yaml.
 type Config struct {
-	Server    Server    `mapstructure:"server"`
-	Database  Database  `mapstructure:"database"`
-	Redis     Redis     `mapstructure:"redis"`
-	JWT       JWT       `mapstructure:"jwt"`
-	Cache     Cache     `mapstructure:"cache"`
-	RateLimit RateLimit `mapstructure:"rate_limit"`
+	Server   ServerConfig   `mapstructure:"server"`
+	Database DatabaseConfig `mapstructure:"database"`
+	Redis    RedisConfig    `mapstructure:"redis"`
+	Cache    CacheConfig    `mapstructure:"cache"`
+	CORS     CORSConfig     `mapstructure:"cors"`
+	Rate     RateConfig     `mapstructure:"rate"`
+	Auth     AuthConfig     `mapstructure:"auth"`
+	Upload   UploadConfig   `mapstructure:"upload"`
 }
 
-type Server struct {
-	Addr            string        `mapstructure:"addr"`
-	Mode            string        `mapstructure:"mode"`
-	ReadTimeout     time.Duration `mapstructure:"read_timeout"`
-	WriteTimeout    time.Duration `mapstructure:"write_timeout"`
-	ShutdownTimeout time.Duration `mapstructure:"shutdown_timeout"`
+type ServerConfig struct {
+	Addr           string        `mapstructure:"addr"`
+	Mode           string        `mapstructure:"mode"`
+	RequestTimeout time.Duration `mapstructure:"request_timeout"`
 }
 
-type Database struct {
+type DatabaseConfig struct {
 	DSN string `mapstructure:"dsn"`
 }
 
-type Redis struct {
-	Addr     string `mapstructure:"addr"`
-	Password string `mapstructure:"password"`
-	DB       int    `mapstructure:"db"`
+type RedisConfig struct {
+	Addr string `mapstructure:"addr"`
 }
 
-type JWT struct {
-	Secret string        `mapstructure:"secret"`
-	Issuer string        `mapstructure:"issuer"`
-	TTL    time.Duration `mapstructure:"ttl"`
+type CacheConfig struct {
+	TTL time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
 }
 
-type Cache struct {
-	ProductTTL time.Duration `mapstructure:"product_ttl"`
+type CORSConfig struct {
+	Origins []string `mapstructure:"origins"`
 }
 
-type RateLimit struct {
-	APIPerMinute   int `mapstructure:"api_per_minute"`
-	LoginPerMinute int `mapstructure:"login_per_minute"`
+type RateConfig struct {
+	PerMinute int `mapstructure:"per_minute"`
 }
 
-// Load reads the YAML file, then overrides it with environment variables
-// that start with APP_ (server.addr -> APP_SERVER_ADDR).
+type AuthConfig struct {
+	Secret   string        `mapstructure:"secret"`    // the key that signs tokens
+	TokenTTL time.Duration `mapstructure:"token_ttl"` // how long a token is valid
+}
+
+type UploadConfig struct {
+	Dir         string `mapstructure:"dir"`
+	MaxFileSize int64  `mapstructure:"max_file_size"` // bytes per file
+	MaxFiles    int    `mapstructure:"max_files"`
+}
+
+// Load reads the config file, then APP_... env vars override the same keys.
 func Load(path string) (*Config, error) {
 	v := viper.New()
 	v.SetConfigFile(path)
-	v.SetEnvPrefix("APP")
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.SetEnvPrefix("APP")                              // every env var starts with APP_
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_")) // server.addr -> APP_SERVER_ADDR
 	v.AutomaticEnv()
 
 	if err := v.ReadInConfig(); err != nil {
@@ -68,25 +84,8 @@ func Load(path string) (*Config, error) {
 	}
 	var cfg Config
 	if err := v.Unmarshal(&cfg); err != nil {
-		return nil, fmt.Errorf("unmarshal config: %w", err)
-	}
-	if err := cfg.validate(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parse config: %w", err)
 	}
 	return &cfg, nil
-}
-
-func (c *Config) validate() error {
-	var errs []error
-	if c.Database.DSN == "" {
-		errs = append(errs, errors.New("database.dsn (APP_DATABASE_DSN) is required"))
-	}
-	if len(c.JWT.Secret) < 32 {
-		errs = append(errs, errors.New("jwt.secret (APP_JWT_SECRET) must be at least 32 characters"))
-	}
-	if c.JWT.TTL <= 0 {
-		errs = append(errs, errors.New("jwt.ttl must be positive"))
-	}
-	return errors.Join(errs...)
 }
 ```

@@ -4,7 +4,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { A, T, type Lang } from '@/lib/i18n';
 import {
-  buildDocs, colTitle, forFw, paint, groups, href, joinHash, loadManifest, loadTexts, pageText, parseHash, pgTitle, setNavigate, splitHash,
+  buildDocs, colTitle, forFw, paint, groups, href, joinHash, kids, loadManifest, loadTexts, navTitle, pageText, parseHash, pgTitle, setNavigate, splitHash,
+  topLevel,
   store, type Col, type Fw, type Page,
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
@@ -393,7 +394,7 @@ export default function Codex() {
     if (c?.kind === 'project')
       return <ProjectView lang={lang} fw={fw} col={c} pages={docs.pages.filter((x) => x.col === c)} pg={p} />;
     if (p) return <DocPage lang={lang} fw={fw} pg={p} pages={docs.pages} pendingH={pend} jumpTick={tick} />;
-    if (c) return <Overview lang={lang} col={c} pages={docs.pages} />;
+    if (c) return <Overview lang={lang} col={c} pages={docs.pages} sub={kids(shown!.cols, c.id)} />;
     return (
       <Home lang={lang} cols={shown!.cols} pages={shown!.pages} ready={ready} onAsk={openAsk} searchRef={side === 'L' ? homeSearch : undefined} />
     );
@@ -555,11 +556,13 @@ export default function Codex() {
                 <House className="h-4 w-4" aria-hidden />
                 {t.home}
               </a>
-              {groups(shown!.cols, lang).map((g) => (
+              {groups(topLevel(shown!.cols), lang).map((g) => (
                 <Fragment key={g.key}>
                   <p className="mx-2 mt-[18px] mb-[2px] font-sans text-[11px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase">{g.name}</p>
-                  {g.cols.map((c) =>
-                    c.kind === 'project' || c.pages.length === 1 ? (
+                  {g.cols.map((c) => {
+                    /* collections shown inside this one, after its own chapters (manifest `parent`) */
+                    const sub = kids(shown!.cols, c.id);
+                    return (c.kind === 'project' || c.pages.length === 1) && !sub.length ? (
                       /* A project opens straight into its editor view (files are picked there, not here);
                          a collection with one chapter opens straight into that chapter: no dropdown */
                       <a
@@ -582,13 +585,13 @@ export default function Codex() {
                       key={c.id}
                       className="group mt-[6px]"
                       style={c.style}
-                      open={openCols.has(c.id) || c.id === route.c}
+                      open={openCols.has(c.id) || c.id === route.c || sub.some((k) => k.id === route.c)}
                       onToggle={(e) => toggleCol(c.id, e.currentTarget.open)}
                     >
                       <summary className="flex cursor-pointer list-none items-center gap-[10px] rounded-lg p-2 font-sans text-[14px] leading-[1.3] font-semibold text-ink select-none hover:bg-hover [&::-webkit-details-marker]:hidden before:mr-[2px] before:ml-1 before:h-[6px] before:w-[6px] before:flex-none before:-rotate-45 before:border-r-[1.5px] before:border-b-[1.5px] before:border-mute before:transition-[rotate] before:duration-150 group-open:before:rotate-45 motion-reduce:before:transition-none">
                         <i className="h-[10px] w-[10px] flex-none rounded-[2px] bg-acc" />
                         {colTitle(c, lang)}
-                        <span className="ml-auto font-mono text-[12px] leading-[normal] font-normal text-mute">{c.pages.length}</span>
+                        <span className="ml-auto font-mono text-[12px] leading-[normal] font-normal text-mute">{c.pages.length + sub.length}</span>
                       </summary>
                       <ol className="m-0 list-none px-0 pt-[2px] pb-2">
                         {docs.pages.filter((x) => x.col === c).map((x) => {
@@ -610,10 +613,26 @@ export default function Codex() {
                             </li>
                           );
                         })}
+                        {sub.map((k, i) => (
+                          <li key={k.id}>
+                            <a
+                              href={href(k.id)}
+                              className={cx(
+                                'ml-3 grid grid-cols-[24px_1fr] gap-1 px-2 py-[6px] text-[14px] leading-[1.4] no-underline',
+                                k.id === route.c
+                                  ? 'border-l-[3px] border-acc-ink bg-acc/26 font-semibold text-acc-ink'
+                                  : 'border-l border-line text-mute hover:bg-hover hover:text-ink',
+                              )}
+                            >
+                              <span className="font-mono text-[12px] leading-[1.65] opacity-75">{String(c.pages.length + i + 1).padStart(2, '0')}</span>
+                              {navTitle(k, lang)}
+                            </a>
+                          </li>
+                        ))}
                       </ol>
                     </details>
-                    ),
-                  )}
+                    );
+                  })}
                 </Fragment>
               ))}
             </>

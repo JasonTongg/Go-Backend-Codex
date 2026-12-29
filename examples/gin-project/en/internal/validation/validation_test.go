@@ -1,0 +1,25 @@
+package validation
+
+import (
+	"reflect"
+	"testing"
+)
+
+// fieldName must pick the name from the tag, including two-word names like min_price.
+func TestFieldName(t *testing.T) {
+	type sample struct {
+		Name     string `json:"name"`
+		Limit    int    `form:"limit,default=10"`
+		MinPrice int64  `json:"min_price"` // strings.ToLower would give "minprice"
+		Secret   string `json:"-"`
+		Note     string // no tag
+	}
+	want := []string{"name", "limit", "min_price", "", ""}
+	typ := reflect.TypeOf(sample{})
+	for i, w := range want {
+		f := typ.Field(i)
+		if got := fieldName(f); got != w {
+			t.Errorf("%s: got %q, want %q", f.Name, got, w)
+		}
+	}
+}

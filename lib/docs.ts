@@ -38,7 +38,11 @@ export type ManifestCol = {
   symbols?: string;
   summary?: string;
   short?: string;
-  en?: { title?: string; short?: string; summary?: string; titles?: Record<string, string> };
+  en?: { title?: string; short?: string; summary?: string; titles?: Record<string, string>; navTitle?: string };
+  /* shown inside another collection (its id) in the sidebar, the home page and its overview, after that
+     collection's own chapters, instead of on its own; navTitle is its shorter name there */
+  parent?: string;
+  navTitle?: string;
   /* shown only with this web framework selected (Fiber/Gin switch); alt = the collection that takes its
      place with the other framework, opened instead when the reader switches */
   fw?: Fw;
@@ -195,6 +199,11 @@ function langName(l: string, lang: Lang) {
 }
 
 /* Sidebar and home groups: the learning stages (group), or the kind (lang) for a collection without one */
+/* collections listed inside another one (parent), and the ones listed on their own */
+export const kids = (cols: Col[], id: string) => cols.filter((c) => c.parent === id);
+export const topLevel = (cols: Col[]) => cols.filter((c) => !c.parent || !cols.some((p) => p.id === c.parent));
+export const navTitle = (c: Col, lang: Lang) => (lang === 'en' ? c.en?.navTitle : c.navTitle) || colTitle(c, lang);
+
 export function groups(cols: Col[], lang: Lang) {
   const m = new Map<string, Col[]>();
   cols.forEach((c) => {

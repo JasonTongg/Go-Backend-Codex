@@ -1,6 +1,126 @@
 {
   "collections": [
     {
+      "id": "dasar-go",
+      "title": "Dasar Golang",
+      "lang": "go",
+      "group": "s1",
+      "color": "#8cc8ff",
+      "colorInk": "#1b62b5",
+      "colorGin": "#1e63b8",
+      "colorInkGin": "#1e63b8",
+      "colorDkGin": "#8cc8ff",
+      "summary": "Go dari nol sebelum masuk ke Gin dan database, dengan contoh toko online kecil yang semuanya dijalankan: setup dan go run, variabel dan tipe, if/for/switch, fungsi dan defer, slice dan map, struct dan method, interface, error (%w, errors.Is/As), package dan module, goroutine dan channel, context, JSON, dan testing.",
+      "short": "Semua dasar Go: variabel, fungsi, slice, struct, interface, error, goroutine, context, JSON, dan testing.",
+      "pages": [
+        {
+          "id": "pengantar",
+          "title": "Pengantar & Setup",
+          "file": "content/dasar-go/01-pengantar.md",
+          "file_en": "content/en/dasar-go/01-pengantar.md"
+        },
+        {
+          "id": "variabel-tipe",
+          "title": "Variabel, Tipe & Konstanta",
+          "file": "content/dasar-go/02-variabel-tipe.md",
+          "file_en": "content/en/dasar-go/02-variabel-tipe.md"
+        },
+        {
+          "id": "kontrol-alur",
+          "title": "Kontrol Alur",
+          "file": "content/dasar-go/03-kontrol-alur.md",
+          "file_en": "content/en/dasar-go/03-kontrol-alur.md"
+        },
+        {
+          "id": "fungsi",
+          "title": "Fungsi",
+          "file": "content/dasar-go/04-fungsi.md",
+          "file_en": "content/en/dasar-go/04-fungsi.md"
+        },
+        {
+          "id": "slice-map",
+          "title": "Array, Slice & Map",
+          "file": "content/dasar-go/05-slice-map.md",
+          "file_en": "content/en/dasar-go/05-slice-map.md"
+        },
+        {
+          "id": "struct-method",
+          "title": "Struct & Method",
+          "file": "content/dasar-go/06-struct-method.md",
+          "file_en": "content/en/dasar-go/06-struct-method.md"
+        },
+        {
+          "id": "interface",
+          "title": "Interface",
+          "file": "content/dasar-go/07-interface.md",
+          "file_en": "content/en/dasar-go/07-interface.md"
+        },
+        {
+          "id": "error",
+          "title": "Error",
+          "file": "content/dasar-go/08-error.md",
+          "file_en": "content/en/dasar-go/08-error.md"
+        },
+        {
+          "id": "package-module",
+          "title": "Package & Module",
+          "file": "content/dasar-go/09-package-module.md",
+          "file_en": "content/en/dasar-go/09-package-module.md"
+        },
+        {
+          "id": "goroutine-channel",
+          "title": "Goroutine & Channel",
+          "file": "content/dasar-go/10-goroutine-channel.md",
+          "file_en": "content/en/dasar-go/10-goroutine-channel.md"
+        },
+        {
+          "id": "context",
+          "title": "Context",
+          "file": "content/dasar-go/11-context.md",
+          "file_en": "content/en/dasar-go/11-context.md"
+        },
+        {
+          "id": "json",
+          "title": "JSON",
+          "file": "content/dasar-go/12-json.md",
+          "file_en": "content/en/dasar-go/12-json.md"
+        },
+        {
+          "id": "testing",
+          "title": "Testing Dasar",
+          "file": "content/dasar-go/13-testing.md",
+          "file_en": "content/en/dasar-go/13-testing.md"
+        },
+        {
+          "id": "cheat-sheet",
+          "title": "Cheat Sheet",
+          "file": "content/dasar-go/14-cheat-sheet.md",
+          "file_en": "content/en/dasar-go/14-cheat-sheet.md"
+        }
+      ],
+      "en": {
+        "title": "Go Basics",
+        "short": "All the Go basics: variables, functions, slices, structs, interfaces, errors, goroutines, context, JSON, and testing.",
+        "summary": "Go from scratch before Gin and databases, using a small online shop as the example, with every program actually run: setup and go run, variables and types, if/for/switch, functions and defer, slices and maps, structs and methods, interfaces, errors (%w, errors.Is/As), packages and modules, goroutines and channels, context, JSON, and testing.",
+        "titles": {
+          "pengantar": "Introduction & Setup",
+          "variabel-tipe": "Variables, Types & Constants",
+          "kontrol-alur": "Control Flow",
+          "fungsi": "Functions",
+          "slice-map": "Arrays, Slices & Maps",
+          "struct-method": "Structs & Methods",
+          "interface": "Interfaces",
+          "error": "Errors",
+          "package-module": "Packages & Modules",
+          "goroutine-channel": "Goroutines & Channels",
+          "context": "Context",
+          "json": "JSON",
+          "testing": "Testing Basics",
+          "cheat-sheet": "Cheat Sheet"
+        }
+      }
+    },
+    {
       "id": "pointer",
       "title": "Golang Pointer",
       "lang": "go",
@@ -1651,7 +1771,7 @@
     },
     {
       "id": "dari-nol",
-      "title": "API Toko Online: Dari Nol",
+      "title": "API Toko Online",
       "lang": "project",
       "group": "s7",
       "color": "#6d28d9",
@@ -1659,19 +1779,19 @@
       "colorDk": "#c4b5fd",
       "fw": "gin",
       "summary": "Slide 33 langkah yang membangun API toko online dengan Gin (produk, akun user dengan register dan login, upload gambar produk), dari nol sampai API proper. Setiap langkah menambah satu hal: CRUD di memori, validasi, struktur handler, service, dan repository, PostgreSQL + GORM, Viper, Redis untuk cache dan rate limit, middleware, error handling terpusat, CORS, JWT, timeout, upload file, Wire, graceful shutdown, testing, serta pesan error validasi dalam bahasa Inggris dan Indonesia. Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
-      "short": "Dari nol sampai API proper: membangun API toko online dengan Gin dalam 33 langkah kecil, sampai memakai PostgreSQL, Redis, Viper, JWT, dan Wire.",
+      "short": "Membangun API toko online dengan Gin dari nol sampai API proper: slide langkah demi langkah, lalu kode jadinya file per file.",
       "en": {
-        "title": "Online Shop API: From Zero",
-        "short": "From zero to a proper API: building an online shop API with Gin in 33 small steps, up to PostgreSQL, Redis, Viper, JWT, and Wire.",
+        "title": "Online Shop API",
+        "short": "Building an online shop API with Gin from zero to a proper API: step-by-step slides, then the finished code file by file.",
         "summary": "33-step slides that build an online shop API with Gin (products, user accounts with register and login, product image uploads), from zero to a proper API. Each step adds one thing: in-memory CRUD, validation, a handler, service, and repository structure, PostgreSQL + GORM, Viper, Redis for caching and rate limiting, middleware, central error handling, CORS, JWT, timeouts, file uploads, Wire, graceful shutdown, testing, and validation error messages in English and Indonesian. All code was run and every result is real.",
         "titles": {
-          "slides": "Online Shop API: From Zero"
+          "slides": "From Zero to a Proper API"
         }
       },
       "pages": [
         {
           "id": "slides",
-          "title": "API Toko Online: Dari Nol",
+          "title": "Dari Nol sampai API Proper",
           "file": "content/dari-nol/01-slides.md",
           "file_en": "content/en/dari-nol/01-slides.md",
           "slides": true
@@ -1683,34 +1803,54 @@
       "title": "API Toko Online: Project Jadi",
       "lang": "project",
       "group": "s7",
-      "color": "#c2410c",
-      "colorInk": "#c2410c",
-      "colorDk": "#ffb38a",
+      "color": "#6d28d9",
+      "colorInk": "#6d28d9",
+      "colorDk": "#c4b5fd",
       "fw": "gin",
-      "summary": "Satu project kecil yang bisa dijalankan, menggabungkan materi di Go Backend Codex: API toko online dengan register, login, dan produk. Memakai Gin, binding tag untuk validasi, Viper untuk config, Wire untuk dependency injection, GORM + PostgreSQL, Redis untuk cache-aside dan rate limit, serta JWT + bcrypt. Semua file ditampilkan utuh, lengkap dengan hasil asli saat dicoba dengan curl.",
-      "short": "Project jadi yang bisa dijalankan: API toko online dengan Gin, validasi, Viper, Wire, GORM + PostgreSQL, Redis (cache + rate limit), dan JWT.",
+      "summary": "Kode akhir slide API Toko Online: Dari Nol (hasil langkah 33), ditampilkan file demi file: API toko online dengan Gin untuk produk (CRUD), akun user (register dan login dengan bcrypt + JWT), dan upload gambar produk. Memakai PostgreSQL + GORM, Redis untuk cache-aside dan rate limit, Viper, Wire, request ID, log slog, error handling terpusat, CORS, timeout, pesan validasi bahasa Inggris dan Indonesia, graceful shutdown, dan test dengan httptest. Setiap file punya penjelasan dan popup untuk setiap nama di kode, dan docs/curl.md berisi hasil asli saat dicoba dengan curl.",
+      "short": "Kode akhir slide Dari Nol (langkah 33), file demi file: API toko online dengan Gin, PostgreSQL, Redis, JWT, upload gambar, Wire, dan test.",
       "en": {
         "title": "Online Shop API: Finished Project",
-        "short": "A finished project you can run: an online shop API with Gin, validation, Viper, Wire, GORM + PostgreSQL, Redis (cache + rate limit), and JWT.",
-        "summary": "One small runnable project that combines the material in Go Backend Codex: an online shop API with register, login, and products. It uses Gin, binding tags for validation, Viper for config, Wire for dependency injection, GORM + PostgreSQL, Redis for cache-aside and rate limiting, and JWT + bcrypt. Every file is shown in full, with real results from trying it with curl.",
+        "short": "The final code of the From Zero slides (step 33), file by file: an online shop API with Gin, PostgreSQL, Redis, JWT, image uploads, Wire, and tests.",
+        "summary": "The final code of the Online Shop API: From Zero slides (the result of step 33), shown file by file: an online shop API with Gin for products (CRUD), user accounts (register and login with bcrypt + JWT), and product image uploads. It uses PostgreSQL + GORM, Redis for cache-aside and rate limiting, Viper, Wire, request IDs, slog logging, central error handling, CORS, timeouts, validation messages in English and Indonesian, graceful shutdown, and tests with httptest. Every file has an explanation and a popup for every name in the code, and docs/curl.md holds real results from trying it with curl.",
         "titles": {
           "readme-md": "README.md",
           "docs-curl-md": "docs/curl.md",
           "go-mod": "go.mod",
           "config-yaml": "config.yaml",
           "internal-config-config-go": "internal/config/config.go",
-          "internal-model-model-go": "internal/model/model.go",
-          "internal-repository-repository-go": "internal/repository/repository.go",
+          "internal-model-product-go": "internal/model/product.go",
+          "internal-model-user-go": "internal/model/user.go",
+          "internal-apperror-apperror-go": "internal/apperror/apperror.go",
+          "internal-repository-product-go": "internal/repository/product.go",
+          "internal-repository-memory-go": "internal/repository/memory.go",
+          "internal-repository-gorm-go": "internal/repository/gorm.go",
+          "internal-repository-user-go": "internal/repository/user.go",
           "internal-platform-platform-go": "internal/platform/platform.go",
-          "internal-service-service-go": "internal/service/service.go",
-          "internal-middleware-middleware-go": "internal/middleware/middleware.go",
-          "internal-handler-handler-go": "internal/handler/handler.go",
-          "internal-server-server-go": "internal/server/server.go",
-          "internal-di-app-go": "internal/di/app.go",
+          "internal-validation-validation-go": "internal/validation/validation.go",
+          "internal-service-product-go": "internal/service/product.go",
+          "internal-service-auth-go": "internal/service/auth.go",
+          "internal-service-upload-go": "internal/service/upload.go",
+          "internal-middleware-requestid-go": "internal/middleware/requestid.go",
+          "internal-middleware-logger-go": "internal/middleware/logger.go",
+          "internal-middleware-errors-go": "internal/middleware/errors.go",
+          "internal-middleware-ratelimit-go": "internal/middleware/ratelimit.go",
+          "internal-middleware-timeout-go": "internal/middleware/timeout.go",
+          "internal-middleware-auth-go": "internal/middleware/auth.go",
+          "internal-handler-response-go": "internal/handler/response.go",
+          "internal-handler-product-go": "internal/handler/product.go",
+          "internal-handler-auth-go": "internal/handler/auth.go",
+          "internal-handler-upload-go": "internal/handler/upload.go",
+          "internal-server-router-go": "internal/server/router.go",
+          "internal-server-http-go": "internal/server/http.go",
           "internal-di-wire-go": "internal/di/wire.go",
           "internal-di-wire-gen-go": "internal/di/wire_gen.go",
-          "cmd-api-main-go": "cmd/api/main.go"
-        }
+          "cmd-api-main-go": "cmd/api/main.go",
+          "internal-validation-validation-test-go": "internal/validation/validation_test.go",
+          "internal-middleware-errors-test-go": "internal/middleware/errors_test.go",
+          "internal-server-router-test-go": "internal/server/router_test.go"
+        },
+        "navTitle": "Finished Project"
       },
       "pages": [
         {
@@ -1744,16 +1884,46 @@
           "file_en": "content/en/gin-project/internal-config-config-go.md"
         },
         {
-          "id": "internal-model-model-go",
-          "title": "internal/model/model.go",
-          "file": "content/gin-project/internal-model-model-go.md",
-          "file_en": "content/en/gin-project/internal-model-model-go.md"
+          "id": "internal-model-product-go",
+          "title": "internal/model/product.go",
+          "file": "content/gin-project/internal-model-product-go.md",
+          "file_en": "content/en/gin-project/internal-model-product-go.md"
         },
         {
-          "id": "internal-repository-repository-go",
-          "title": "internal/repository/repository.go",
-          "file": "content/gin-project/internal-repository-repository-go.md",
-          "file_en": "content/en/gin-project/internal-repository-repository-go.md"
+          "id": "internal-model-user-go",
+          "title": "internal/model/user.go",
+          "file": "content/gin-project/internal-model-user-go.md",
+          "file_en": "content/en/gin-project/internal-model-user-go.md"
+        },
+        {
+          "id": "internal-apperror-apperror-go",
+          "title": "internal/apperror/apperror.go",
+          "file": "content/gin-project/internal-apperror-apperror-go.md",
+          "file_en": "content/en/gin-project/internal-apperror-apperror-go.md"
+        },
+        {
+          "id": "internal-repository-product-go",
+          "title": "internal/repository/product.go",
+          "file": "content/gin-project/internal-repository-product-go.md",
+          "file_en": "content/en/gin-project/internal-repository-product-go.md"
+        },
+        {
+          "id": "internal-repository-memory-go",
+          "title": "internal/repository/memory.go",
+          "file": "content/gin-project/internal-repository-memory-go.md",
+          "file_en": "content/en/gin-project/internal-repository-memory-go.md"
+        },
+        {
+          "id": "internal-repository-gorm-go",
+          "title": "internal/repository/gorm.go",
+          "file": "content/gin-project/internal-repository-gorm-go.md",
+          "file_en": "content/en/gin-project/internal-repository-gorm-go.md"
+        },
+        {
+          "id": "internal-repository-user-go",
+          "title": "internal/repository/user.go",
+          "file": "content/gin-project/internal-repository-user-go.md",
+          "file_en": "content/en/gin-project/internal-repository-user-go.md"
         },
         {
           "id": "internal-platform-platform-go",
@@ -1762,34 +1932,100 @@
           "file_en": "content/en/gin-project/internal-platform-platform-go.md"
         },
         {
-          "id": "internal-service-service-go",
-          "title": "internal/service/service.go",
-          "file": "content/gin-project/internal-service-service-go.md",
-          "file_en": "content/en/gin-project/internal-service-service-go.md"
+          "id": "internal-validation-validation-go",
+          "title": "internal/validation/validation.go",
+          "file": "content/gin-project/internal-validation-validation-go.md",
+          "file_en": "content/en/gin-project/internal-validation-validation-go.md"
         },
         {
-          "id": "internal-middleware-middleware-go",
-          "title": "internal/middleware/middleware.go",
-          "file": "content/gin-project/internal-middleware-middleware-go.md",
-          "file_en": "content/en/gin-project/internal-middleware-middleware-go.md"
+          "id": "internal-service-product-go",
+          "title": "internal/service/product.go",
+          "file": "content/gin-project/internal-service-product-go.md",
+          "file_en": "content/en/gin-project/internal-service-product-go.md"
         },
         {
-          "id": "internal-handler-handler-go",
-          "title": "internal/handler/handler.go",
-          "file": "content/gin-project/internal-handler-handler-go.md",
-          "file_en": "content/en/gin-project/internal-handler-handler-go.md"
+          "id": "internal-service-auth-go",
+          "title": "internal/service/auth.go",
+          "file": "content/gin-project/internal-service-auth-go.md",
+          "file_en": "content/en/gin-project/internal-service-auth-go.md"
         },
         {
-          "id": "internal-server-server-go",
-          "title": "internal/server/server.go",
-          "file": "content/gin-project/internal-server-server-go.md",
-          "file_en": "content/en/gin-project/internal-server-server-go.md"
+          "id": "internal-service-upload-go",
+          "title": "internal/service/upload.go",
+          "file": "content/gin-project/internal-service-upload-go.md",
+          "file_en": "content/en/gin-project/internal-service-upload-go.md"
         },
         {
-          "id": "internal-di-app-go",
-          "title": "internal/di/app.go",
-          "file": "content/gin-project/internal-di-app-go.md",
-          "file_en": "content/en/gin-project/internal-di-app-go.md"
+          "id": "internal-middleware-requestid-go",
+          "title": "internal/middleware/requestid.go",
+          "file": "content/gin-project/internal-middleware-requestid-go.md",
+          "file_en": "content/en/gin-project/internal-middleware-requestid-go.md"
+        },
+        {
+          "id": "internal-middleware-logger-go",
+          "title": "internal/middleware/logger.go",
+          "file": "content/gin-project/internal-middleware-logger-go.md",
+          "file_en": "content/en/gin-project/internal-middleware-logger-go.md"
+        },
+        {
+          "id": "internal-middleware-errors-go",
+          "title": "internal/middleware/errors.go",
+          "file": "content/gin-project/internal-middleware-errors-go.md",
+          "file_en": "content/en/gin-project/internal-middleware-errors-go.md"
+        },
+        {
+          "id": "internal-middleware-ratelimit-go",
+          "title": "internal/middleware/ratelimit.go",
+          "file": "content/gin-project/internal-middleware-ratelimit-go.md",
+          "file_en": "content/en/gin-project/internal-middleware-ratelimit-go.md"
+        },
+        {
+          "id": "internal-middleware-timeout-go",
+          "title": "internal/middleware/timeout.go",
+          "file": "content/gin-project/internal-middleware-timeout-go.md",
+          "file_en": "content/en/gin-project/internal-middleware-timeout-go.md"
+        },
+        {
+          "id": "internal-middleware-auth-go",
+          "title": "internal/middleware/auth.go",
+          "file": "content/gin-project/internal-middleware-auth-go.md",
+          "file_en": "content/en/gin-project/internal-middleware-auth-go.md"
+        },
+        {
+          "id": "internal-handler-response-go",
+          "title": "internal/handler/response.go",
+          "file": "content/gin-project/internal-handler-response-go.md",
+          "file_en": "content/en/gin-project/internal-handler-response-go.md"
+        },
+        {
+          "id": "internal-handler-product-go",
+          "title": "internal/handler/product.go",
+          "file": "content/gin-project/internal-handler-product-go.md",
+          "file_en": "content/en/gin-project/internal-handler-product-go.md"
+        },
+        {
+          "id": "internal-handler-auth-go",
+          "title": "internal/handler/auth.go",
+          "file": "content/gin-project/internal-handler-auth-go.md",
+          "file_en": "content/en/gin-project/internal-handler-auth-go.md"
+        },
+        {
+          "id": "internal-handler-upload-go",
+          "title": "internal/handler/upload.go",
+          "file": "content/gin-project/internal-handler-upload-go.md",
+          "file_en": "content/en/gin-project/internal-handler-upload-go.md"
+        },
+        {
+          "id": "internal-server-router-go",
+          "title": "internal/server/router.go",
+          "file": "content/gin-project/internal-server-router-go.md",
+          "file_en": "content/en/gin-project/internal-server-router-go.md"
+        },
+        {
+          "id": "internal-server-http-go",
+          "title": "internal/server/http.go",
+          "file": "content/gin-project/internal-server-http-go.md",
+          "file_en": "content/en/gin-project/internal-server-http-go.md"
         },
         {
           "id": "internal-di-wire-go",
@@ -1808,11 +2044,31 @@
           "title": "cmd/api/main.go",
           "file": "content/gin-project/cmd-api-main-go.md",
           "file_en": "content/en/gin-project/cmd-api-main-go.md"
+        },
+        {
+          "id": "internal-validation-validation-test-go",
+          "title": "internal/validation/validation_test.go",
+          "file": "content/gin-project/internal-validation-validation-test-go.md",
+          "file_en": "content/en/gin-project/internal-validation-validation-test-go.md"
+        },
+        {
+          "id": "internal-middleware-errors-test-go",
+          "title": "internal/middleware/errors_test.go",
+          "file": "content/gin-project/internal-middleware-errors-test-go.md",
+          "file_en": "content/en/gin-project/internal-middleware-errors-test-go.md"
+        },
+        {
+          "id": "internal-server-router-test-go",
+          "title": "internal/server/router_test.go",
+          "file": "content/gin-project/internal-server-router-test-go.md",
+          "file_en": "content/en/gin-project/internal-server-router-test-go.md"
         }
       ],
       "kind": "project",
-      "root": "shop",
-      "symbols": "content/gin-project.symbols.{lang}.json"
+      "root": "toko",
+      "symbols": "content/gin-project.symbols.{lang}.json",
+      "parent": "dari-nol",
+      "navTitle": "Project Jadi"
     }
   ]
 }

@@ -3817,7 +3817,7 @@ Cara membaca tabel ini:
 - Password salah dan email tidak terdaftar mendapat jawaban yang **sama persis**, sesuai rencana.
 - Response register dan login tidak pernah memuat `password_hash`.
 
-Login sudah bisa memeriksa password, tapi **belum memberi apa-apa** yang bisa dipakai di request berikutnya. Itu tugas langkah 20. Contoh project yang lebih lengkap dengan bcrypt ada di [Contoh Project: Project API Toko (Gin)](#gin-project--readme-md).
+Login sudah bisa memeriksa password, tapi **belum memberi apa-apa** yang bisa dipakai di request berikutnya. Itu tugas langkah 20.
 
 ## Langkah 19: tapi masih ada kekurangan
 
@@ -7873,4 +7873,4 @@ Yang belum dibahas di slide ini, dan di mana mempelajarinya:
 - **Upload, unduhan, dan file statis** lebih lengkap (nama asli di header unduhan, `embed.FS`): [Golang Gin: Upload, File & Static](#gin--file-static).
 - **Health check** (`/healthz` dan `/readyz`, alamat untuk mengecek "apakah server sehat?"), dibutuhkan saat API dijalankan oleh load balancer, Docker, atau Kubernetes: [Golang Gin: Server](#gin--server).
 
-Ingin melihat versi yang lebih lengkap? Buka [Contoh Project: Project API Toko (Gin)](#gin-project--readme-md). Strukturnya mirip dengan hasil akhir slide ini.
+Kode hasil akhir slide ini bisa dibuka file per file, lengkap dengan penjelasannya, di [Project Jadi](#gin-project--readme-md), bab berikutnya di materi API Toko Online ini.

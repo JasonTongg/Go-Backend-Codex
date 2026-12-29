@@ -1,15 +1,12 @@
-Koleksi ini menggabungkan hampir semua materi di Go Backend Codex menjadi **satu project kecil yang bisa dijalankan**: API toko online dengan satu resource, **products**, ditambah register dan login. Project sengaja dibuat sederhana: satu resource, satu jenis token, tanpa role, tanpa refresh token.
+Ini adalah **kode akhir slide [API Toko Online: Dari Nol](#dari-nol--slides)**, persis hasil langkah 33, ditampilkan file demi file. Tidak ada kode tambahan dan tidak ada yang dikurangi: kalau Anda mengikuti slide sampai selesai, hasilnya adalah project ini.
 
-Yang dipakai, dan semuanya benar-benar dijalankan:
+Aplikasinya adalah API toko online:
 
-- **Gin** untuk HTTP, **binding tag Gin** (validator v10) untuk validasi;
-- **Viper** untuk konfigurasi (`config.yaml` + environment variable);
-- **Wire** untuk merakit semua objek, dengan `wire_gen.go` hasil generate asli;
-- **GORM + PostgreSQL** untuk data;
-- **Redis** untuk cache-aside produk, dan **redis_rate** untuk rate limit per IP;
-- **JWT** (HS256) untuk login, dan **bcrypt** untuk password.
+- **Produk**: CRUD lengkap (lihat daftar, lihat satu, buat, ubah, hapus). Membaca boleh siapa saja, menulis harus login.
+- **Akun user**: register dan login. Password disimpan sebagai hash **bcrypt**, dan login memberi token **JWT** yang berlaku 15 menit.
+- **Upload gambar produk**: satu file, atau sampai 5 file sekaligus. Hanya PNG dan JPEG, maksimal 2 MiB per file. Gambar bisa dibuka lagi di `/uploads/<nama>`.
 
-Semua kode di koleksi ini sudah dibangun dan dijalankan dengan Go 1.26, `gofmt` dan `go vet` bersih, dan `wire` menghasilkan file yang sama persis saat dijalankan ulang. Status code, header, dan JSON di [docs/curl.md](#gin-project--docs-curl-md) adalah hasil asli `curl` ke binary yang sedang berjalan dengan PostgreSQL 16 dan Redis sungguhan.
+Semua kode sudah dibangun dan dijalankan dengan Go 1.26. `go vet` bersih dan semua test lulus. Status code, header, dan JSON di [docs/curl.md](#gin-project--docs-curl-md) adalah hasil asli `curl` ke server yang sedang berjalan dengan PostgreSQL 16 dan Redis sungguhan.
 
 ## Gambaran besar
 
@@ -40,135 +37,172 @@ Satu request melewati lapisan yang sama setiap kali:
   ],
   "steps": [
     {"nodes": ["client"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "request"}, "text": "Client mengirim request ke router Gin."},
-    {"nodes": ["mw"], "text": "Middleware berjalan berurutan: Recovery, ErrorHandler, RateLimit, lalu Auth (hanya route tulis)."},
-    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Handler membaca dan memvalidasi input dengan binding."},
-    {"nodes": ["svc"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "panggil"}, "text": "Handler memanggil service, tempat aturan bisnis: bcrypt, JWT, dan cache-aside."},
-    {"nodes": ["redis"], "edges": ["svc>redis"], "token": {"edge": "svc>redis", "label": "cek"}, "text": "Untuk produk, service memakai Redis sebagai cache."},
+    {"nodes": ["mw"], "text": "Middleware berjalan berurutan: RequestID, Logger, ErrorHandler, Recovery, CORS, RateLimit, Timeout, lalu Auth (hanya route tulis)."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Handler membaca input dan memvalidasinya dengan tag `binding`."},
+    {"nodes": ["svc"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "panggil"}, "text": "Handler memanggil service, tempat aturan bisnis: bcrypt, JWT, cache, dan pemeriksaan upload."},
+    {"nodes": ["redis"], "edges": ["svc>redis"], "token": {"edge": "svc>redis", "label": "cek"}, "text": "Untuk satu produk, service mengecek cache Redis dulu."},
     {"nodes": ["repo"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "panggil"}, "text": "Untuk data dari database, service memanggil repository."},
     {"nodes": ["pg"], "edges": ["repo>pg"], "token": {"edge": "repo>pg", "label": "query"}, "text": "Repository menjalankan query GORM ke PostgreSQL."},
-    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "JSON"}, "text": "Handler menulis response ke client."},
+    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "JSON"}, "text": "Kalau berhasil, handler menulis response JSON ke client."},
     {"nodes": ["h", "mw"], "edges": ["h>mw"], "token": {"edge": "h>mw", "label": "err"}, "text": "Kalau ada error, handler hanya memanggil `c.Error(err)`, dan middleware `ErrorHandler` mengubahnya menjadi status code dan JSON."}
   ]
 }
 ```
 
-Error tidak ditulis di handler. Handler hanya memanggil `c.Error(err)`, dan satu middleware `ErrorHandler` mengubahnya menjadi status code dan JSON.
+| Kebutuhan | Library | Ada di |
+|---|---|---|
+| HTTP, router, middleware | `gin` v1.12.0 | `server/router.go`, `middleware/`, `handler/` |
+| Validasi + pesan bahasa Inggris/Indonesia | tag `binding` (validator v10), `universal-translator`, `locales` | `model/`, `validation/validation.go`, `middleware/errors.go` |
+| Konfigurasi | `viper` v1.21.0 | `config.yaml`, `config/config.go` |
+| Database | `gorm` v1.31.2 + `driver/postgres` v1.6.3 | `platform/platform.go`, `repository/` |
+| Cache dan rate limit | `go-redis/v9` v9.24.1, `redis_rate/v10` v10.0.1 | `service/product.go`, `middleware/ratelimit.go` |
+| Login | bcrypt (`x/crypto`), `jwt/v5` v5.4.0 | `service/auth.go`, `middleware/auth.go` |
+| CORS | `gin-contrib/cors` v1.7.9 | `server/router.go` |
+| Merakit semua objek | `wire` v0.7.0 | `di/wire.go`, `di/wire_gen.go` |
 
-| Kebutuhan | Library | Ada di | Bab yang menjelaskan |
-|---|---|---|---|
-| HTTP, router, middleware | `gin` v1.12.0 | `server.go`, `middleware.go`, `handler.go` | [Pengantar](#gin--pengantar), [Middleware](#gin--middleware), [Server](#gin--server) |
-| Validasi | tag `binding` Gin (validator v10) | `handler.go`, `middleware.go` | [Pengantar](#gin-validation--pengantar), [Binding Sumber](#gin-validation--binding-sumber), [Error Handling](#gin-validation--error-handling) |
-| Konfigurasi | `viper` v1.21.0 | `config.go`, `config.yaml` | [Pengantar](#viper--pengantar), [Env](#viper--env), [Unmarshal](#viper--unmarshal) |
-| Dependency injection | `wire` v0.7.0 | `internal/di/` | [Pengantar](#wire--pengantar), [Provider Set](#wire--provider-set), [Binding Interface](#wire--binding-interface), [Error & Cleanup](#wire--error-cleanup) |
-| Database | `gorm` v1.31.2 + `driver/postgres` v1.6.3 | `platform.go`, `repository.go`, `model.go` | [Koneksi](#gorm--koneksi), [Model & Tag](#gorm--model-tag), [PostgreSQL](#postgresql--pengantar) |
-| Cache | `go-redis/v9` v9.24.1 | `service.go` | [Cache-Aside](#caching--cache-aside), [Invalidasi](#caching--invalidasi), [Key & TTL](#caching--key-ttl), [Redis String](#redis--string) |
-| Rate limit | `redis_rate/v10` v10.0.1 | `middleware.go` | [Middleware](#rate-limit--middleware), [Library](#rate-limit--library) |
-| Autentikasi | `jwt/v5` v5.3.1 + `x/crypto` bcrypt | `service.go`, `middleware.go` | [Membuat Token](#jwt--membuat-token), [Verifikasi](#jwt--verifikasi), [Middleware](#jwt--middleware) |
-
-Endpoint yang dibuat:
+## Endpoint
 
 | Method | Path | Akses | Keterangan |
 |---|---|---|---|
-| `POST` | `/api/v1/auth/register` | publik | buat user |
-| `POST` | `/api/v1/auth/login` | publik, **5 per menit per IP** | mengembalikan access token |
-| `GET` | `/api/v1/products` | publik, di-cache | daftar, `?page=&per_page=` |
-| `GET` | `/api/v1/products/:id` | publik, di-cache | satu produk |
-| `POST` | `/api/v1/products` | **JWT** | buat produk |
-| `PUT` | `/api/v1/products/:id` | **JWT** | ubah produk |
-| `DELETE` | `/api/v1/products/:id` | **JWT** | hapus produk |
-| `GET` | `/healthz` | publik | cek PostgreSQL dan Redis |
+| `GET` | `/products` | publik | daftar produk, `?q=` mencari nama, `?limit=` 1 sampai 100 (bawaan 10) |
+| `GET` | `/products/:id` | publik | satu produk, di-cache Redis (header `X-Cache: HIT` atau `MISS`) |
+| `POST` | `/products` | **login** | buat produk |
+| `PUT` | `/products/:id` | **login** | ubah produk |
+| `DELETE` | `/products/:id` | **login** | hapus produk (204 tanpa body) |
+| `POST` | `/auth/register` | publik | buat akun |
+| `POST` | `/auth/login` | publik | mengembalikan token |
+| `POST` | `/images` | **login** | upload satu gambar, field form `image` |
+| `POST` | `/images/many` | **login** | upload sampai 5 gambar, field form `images` |
+| `GET` | `/uploads/<nama>` | publik | gambar yang sudah di-upload |
 
-Semua route di bawah `/api/v1` dibatasi **60 request per menit per IP**.
+- **Login** artinya request membawa header `Authorization: Bearer <token>` dari `/auth/login`.
+- Semua route dibatasi **60 request per menit per IP** dan **5 detik per request**.
+- Semua error punya bentuk yang sama: `{"error": {"code": "...", "message": "..."}}`.
 
 ## Struktur folder
 
 ```text
-shop/
-├── cmd/api/main.go                   ← memuat config, membuat app lewat Wire, graceful shutdown
-├── config.yaml                       ← nilai bawaan (rahasia datang dari environment)
-├── go.mod
+toko/
+├── cmd/api/main.go                    ← memuat config, merakit lewat Wire, graceful shutdown
+├── config.yaml                        ← semua pengaturan (bisa ditimpa env APP_...)
+├── go.mod, go.sum
 └── internal/
-    ├── config/config.go              ← Viper: file + env, Unmarshal, cek nilai wajib
-    ├── model/model.go                ← User, Product (tag GORM) dan error domain
-    ├── repository/repository.go      ← interface + implementasi GORM
-    ├── platform/platform.go          ← koneksi PostgreSQL dan Redis (+ cleanup)
-    ├── service/service.go            ← AuthService (bcrypt, JWT) dan ProductService (cache-aside)
-    ├── middleware/middleware.go      ← ErrorHandler, Auth (JWT), RateLimit
-    ├── handler/handler.go            ← handler auth, products, health
-    ├── server/server.go              ← router dan http.Server
-    └── di/
-        ├── app.go                    ← struct App
-        ├── wire.go                   ← daftar provider (build tag wireinject)
-        └── wire_gen.go               ← dihasilkan oleh perintah wire
+    ├── apperror/apperror.go           ← AppError: error yang membawa status dan kode
+    ├── config/config.go               ← Viper: config.yaml + env → struct Config
+    ├── di/
+    │   ├── wire.go                    ← daftar bahan untuk Wire
+    │   └── wire_gen.go                ← hasil perintah wire
+    ├── handler/
+    │   ├── auth.go                    ← /auth/register, /auth/login
+    │   ├── product.go                 ← /products
+    │   ├── upload.go                  ← /images, /images/many
+    │   └── response.go                ← paramID, panic, 404, 405
+    ├── middleware/
+    │   ├── requestid.go               ← ID per request
+    │   ├── logger.go                  ← satu baris log per request
+    │   ├── errors.go                  ← c.Errors → response JSON
+    │   ├── errors_test.go
+    │   ├── ratelimit.go               ← batas request per IP
+    │   ├── timeout.go                 ← batas waktu per request
+    │   └── auth.go                    ← wajib login (JWT)
+    ├── model/
+    │   ├── product.go                 ← Product, ProductInput, ListQuery
+    │   └── user.go                    ← User, AuthInput
+    ├── platform/platform.go           ← membuka PostgreSQL, Redis, limiter, logger
+    ├── repository/
+    │   ├── product.go                 ← interface ProductRepository
+    │   ├── gorm.go                    ← produk di PostgreSQL
+    │   ├── memory.go                  ← produk di memori (dipakai test)
+    │   └── user.go                    ← user di PostgreSQL
+    ├── server/
+    │   ├── router.go                  ← middleware dan semua route
+    │   ├── router_test.go
+    │   └── http.go                    ← http.Server dengan batas waktu
+    ├── service/
+    │   ├── product.go                 ← aturan produk + cache-aside
+    │   ├── auth.go                    ← bcrypt dan JWT
+    │   └── upload.go                  ← pemeriksaan dan penyimpanan gambar
+    └── validation/
+        ├── validation.go              ← pesan validasi bahasa Inggris dan Indonesia
+        └── validation_test.go
 ```
 
-Arah ketergantungan satu arah: `handler` memakai `service`, `service` memakai `repository`, dan hanya `di` yang tahu semuanya. Cara membagi project seperti ini dibahas di [Struktur Proyek](#gin--struktur-proyek).
+Arah ketergantungan hanya satu arah: `handler` memakai `service`, `service` memakai `repository`, dan hanya `di` yang mengenal semuanya.
 
-Klik file di panel **Explorer** untuk melihat kodenya. Penjelasan setiap file ada di panel **Penjelasan** di bawah kode. Urutan membaca yang disarankan: dari yang paling bawah (`config.yaml`, `config.go`) ke yang paling atas (`cmd/api/main.go`).
+Klik file di panel **Explorer** untuk melihat kodenya, lalu buka **Penjelasan** untuk keterangan file itu dan langkah slide yang membuatnya. Arahkan kursor ke nama apa pun di kode untuk melihat artinya. Urutan membaca yang disarankan: `config.yaml` dan `model/`, lalu `repository/`, `service/`, `middleware/`, `handler/`, `server/`, `di/`, dan terakhir `cmd/api/main.go`.
 
 ## Cara menjalankan
 
-Yang dibutuhkan: Go 1.26, **PostgreSQL 16** dan **Redis** yang bisa dijangkau dari mesin Anda, dan database kosong bernama `shop`.
+Yang dibutuhkan: Go 1.26, **PostgreSQL**, dan **Redis**.
 
-**1. Siapkan module.**
+**1. Siapkan database.** Jalankan sebagai superuser PostgreSQL (misalnya user `postgres`), sama seperti langkah 9:
 
-```bash
-go mod init example.com/shop
-go get github.com/gin-gonic/gin@v1.12.0 \
-       github.com/spf13/viper@v1.21.0 \
-       github.com/google/wire@v0.7.0 \
-       gorm.io/gorm@v1.31.2 \
-       gorm.io/driver/postgres@v1.6.3 \
-       github.com/redis/go-redis/v9@v9.24.1 \
-       github.com/go-redis/redis_rate/v10@v10.0.1 \
-       github.com/golang-jwt/jwt/v5@v5.3.1 \
-       golang.org/x/crypto
-go mod tidy
+```sql
+CREATE USER toko WITH PASSWORD 'toko';
+CREATE DATABASE toko OWNER toko;
 ```
 
-**2. Buat `wire_gen.go`** (sekali, dan ulangi setiap provider berubah). Jika belum punya perintah `wire`: `go install github.com/google/wire/cmd/wire@v0.7.0`.
+Tabel `products` dan `users` dibuat otomatis oleh `AutoMigrate` saat aplikasi start.
 
-```bash
-cd internal/di && wire && cd ../..
-```
-
-**3. Isi environment variable.** Hanya dua yang wajib. Sisanya sudah punya nilai di `config.yaml`.
-
-| Variable | Wajib | Contoh |
-|---|---|---|
-| `APP_DATABASE_DSN` | ya | `host=localhost port=5432 user=shop password=rahasia dbname=shop sslmode=disable` |
-| `APP_JWT_SECRET` | ya, minimal 32 karakter | hasil `openssl rand -hex 32` |
-| `APP_REDIS_ADDR` | tidak | `localhost:6379` (bawaan) |
-| `APP_SERVER_ADDR` | tidak | `:8080` (bawaan) |
-
-```bash
-export APP_DATABASE_DSN="host=localhost port=5432 user=shop password=rahasia dbname=shop sslmode=disable"
-export APP_JWT_SECRET="$(openssl rand -hex 32)"
-```
-
-**4. Jalankan** dari folder yang berisi `config.yaml`, karena `main.go` membaca `config.yaml` dari folder kerja.
+**2. Jalankan** dari folder yang berisi `config.yaml`, karena `main.go` membaca `config.yaml` dari folder kerja. Library diunduh otomatis karena `go.mod` dan `go.sum` sudah ada.
 
 ```bash
 go run ./cmd/api
 ```
 
-```text
-INFO listening addr=:8080
-```
-
-Jika secret kosong, aplikasi langsung berhenti dengan pesan yang jelas:
+Baris terakhir output saat start:
 
 ```text
-ERROR fatal err="jwt.secret (APP_JWT_SECRET) must be at least 32 characters"
+2026/12/29 11:45:38 listening on :8080
 ```
+
+Sebelum baris itu, mode debug Gin mencetak peringatan dan daftar semua route.
+
+**3. Kalau PostgreSQL atau Redis tidak di alamat bawaan**, timpa lewat environment variable, tanpa mengubah file. Saat project ini dicoba untuk [docs/curl.md](#gin-project--docs-curl-md), PostgreSQL berjalan di port 15433 dan Redis di port 16390:
+
+```bash
+APP_DATABASE_DSN="postgres://toko:toko@localhost:15433/toko?sslmode=disable" \
+APP_REDIS_ADDR="localhost:16390" \
+go run ./cmd/api
+```
+
+Setiap key di `config.yaml` bisa ditimpa dengan cara yang sama: `server.mode` menjadi `APP_SERVER_MODE`, `auth.secret` menjadi `APP_AUTH_SECRET`, dan seterusnya.
+
+**4. Jalankan test.** Test tidak butuh PostgreSQL dan Redis:
+
+```bash
+go test ./...
+```
+
+```text
+?   	toko/cmd/api	[no test files]
+?   	toko/internal/apperror	[no test files]
+?   	toko/internal/config	[no test files]
+?   	toko/internal/di	[no test files]
+?   	toko/internal/handler	[no test files]
+ok  	toko/internal/middleware	0.008s
+?   	toko/internal/model	[no test files]
+?   	toko/internal/platform	[no test files]
+?   	toko/internal/repository	[no test files]
+ok  	toko/internal/server	0.032s
+?   	toko/internal/service	[no test files]
+ok  	toko/internal/validation	0.004s
+```
+
+**5. Setelah mengubah `internal/di/wire.go`**, buat ulang `wire_gen.go`. Jika belum punya perintah `wire`: `go install github.com/google/wire/cmd/wire@v0.7.0`.
+
+```bash
+wire ./internal/di
+```
+
+Gambar yang di-upload disimpan di folder `uploads/` di folder tempat aplikasi dijalankan.
 
 ## Yang perlu diubah untuk production
 
-- **Migration, bukan `AutoMigrate`.** Skema database dikelola dengan file migration yang punya versi ([PostgreSQL: Tabel](#postgresql--tabel), [Koneksi GORM](#gorm--koneksi)).
-- **Rahasia dari secret manager.** `APP_JWT_SECRET` dan password database jangan ditulis di file atau di riwayat shell ([Env](#viper--env)).
-- **Token lebih pendek + refresh token, dan cara mencabut token.** Access token berlaku 15 menit dan tidak bisa dicabut sebelum habis. Tambahkan refresh token dan daftar cabut jika dibutuhkan ([Refresh Token](#jwt--refresh-token), [Logout & Revoke](#jwt--logout-revoke)).
-- **Reverse proxy dan IP client.** Rate limit per IP hanya benar jika `ClientIP()` benar. Isi `SetTrustedProxies` dengan proxy Anda ([Server](#gin--server), [Kesalahan Umum Rate Limit](#rate-limit--kesalahan-umum)).
-- **TLS.** Jalankan lewat HTTPS, langsung atau di balik proxy ([Server](#gin--server)).
-- **Cache yang lebih rapi.** Pertimbangkan perlindungan cache stampede pada data yang sangat sering dibaca ([Masalah Klasik Caching](#caching--masalah-klasik)).
-- **Tes.** Tambahkan tes handler dengan `httptest` dan repository palsu ([Testing](#gin--testing)).
-- **Log dan monitoring.** Tambahkan log request dan metrik. Bab ini sengaja tidak memuatnya agar tetap pendek.
+- **Mode release**: `APP_SERVER_MODE=release`, supaya Gin tidak mencetak daftar route (langkah 29).
+- **Secret dari environment**: isi `APP_AUTH_SECRET` dengan teks acak yang panjang, jangan memakai nilai di `config.yaml`.
+- **Di belakang proxy** (Nginx, load balancer): ganti `SetTrustedProxies(nil)` dengan IP proxy Anda, supaya rate limit melihat IP client yang benar (langkah 29).
+- **Migration, bukan `AutoMigrate`**: skema database dikelola dengan file migration ([Context, Scopes, Migrator & Hooks](#gorm--context-scopes-hooks)).
+- **Health check** untuk load balancer, Docker, atau Kubernetes ([Server, Graceful Shutdown & Konfigurasi](#gin--server)).
+- **Refresh token dan logout** kalau token 15 menit terasa terlalu pendek ([Apa itu JWT](#jwt--pengantar)).
+- **Object storage** (misalnya S3) untuk gambar kalau server lebih dari satu (langkah 26).

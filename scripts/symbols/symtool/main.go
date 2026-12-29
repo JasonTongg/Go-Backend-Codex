@@ -5,6 +5,10 @@
 //
 //	go run . <module dir> [build tags]   > out.json
 //
+// Test files are included (go list -test): a package's internal tests are checked together with it, an
+// external test package (package x_test) on its own. Fields of structs declared inside a function (a table
+// test's []struct{...}, var got struct{...}) are owned by Func.name: the type or variable name.
+//
 // Output: {"symbols": {key: Sym}, "refs": [Ref], "skipped": [Ref]}. Columns are 1-based bytes.
 package main
 
@@ -21,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -29,6 +34,7 @@ type listPkg struct {
 	Dir        string
 	Export     string
 	GoFiles    []string
+	ForTest    string
 	Module     *struct {
 		Path string
 		Main bool
@@ -85,12 +91,14 @@ var (
 	q       = func(p *types.Package) string { return p.Name() }
 	owners  = map[*types.Package]map[*types.Var]string{}
 	tags    = map[*types.Var]string{}
+	// fields of structs declared inside a function: Func.name (see localStructs)
+	localOwner = map[*types.Var]string{}
 )
 
 func main() {
 	d, _ := filepath.Abs(os.Args[1])
 	dir = d
-	args := []string{"list", "-export", "-deps", "-json"}
+	args := []string{"list", "-test", "-export", "-deps", "-json"}
 	if len(os.Args) > 2 {
 		args = append(args, "-tags", os.Args[2])
 	}
@@ -110,11 +118,27 @@ func main() {
 			panic(err)
 		}
 		exports[p.ImportPath] = p.Export
-		if p.Module != nil && p.Module.Main {
+		if p.Module != nil && p.Module.Main && !strings.HasSuffix(p.ImportPath, ".test") {
 			mine = append(mine, p)
 			modPath = p.Module.Path
 		}
 	}
+	// a package with internal tests is listed twice: plain, and "p [p.test]" with the _test.go files too;
+	// keep the second. An external test package is "p_test [p.test]".
+	withTests := map[string]bool{}
+	for _, p := range mine {
+		if p.ForTest != "" && plain(p.ImportPath) == p.ForTest {
+			withTests[p.ForTest] = true
+		}
+	}
+	keep := mine[:0]
+	for _, p := range mine {
+		if p.ForTest == "" && withTests[p.ImportPath] {
+			continue
+		}
+		keep = append(keep, p)
+	}
+	mine = keep
 	imp := importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) {
 		f, ok := exports[path]
 		if !ok || f == "" {
@@ -135,7 +159,8 @@ func main() {
 			files = append(files, f)
 		}
 		info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Implicits: map[ast.Node]types.Object{}}
-		pkg, err := (&types.Config{Importer: imp.(types.ImporterFrom)}).Check(p.ImportPath, fset, files, info)
+		info.Types = map[ast.Expr]types.TypeAndValue{}
+		pkg, err := (&types.Config{Importer: imp.(types.ImporterFrom)}).Check(plain(p.ImportPath), fset, files, info)
 		if err != nil {
 			panic(err)
 		}
@@ -153,9 +178,13 @@ func main() {
 			rel, _ := filepath.Rel(dir, pos.Filename)
 			skipped = append(skipped, Ref{File: rel, Line: pos.Line, Col: pos.Column, Len: len(id.Name), Key: id.Name, Why: why})
 		}
-		// struct tags: every field with a tag, in named struct types
+		// struct tags: every field with a tag, in named struct types and in structs declared inside functions
+		tagList = append(tagList, localStructs(files, info, pkg)...)
 		for _, f := range files {
 			ast.Inspect(f, func(n ast.Node) bool {
+				if _, ok := n.(*ast.FuncDecl); ok {
+					return false // structs inside functions: localStructs
+				}
 				ts, ok := n.(*ast.TypeSpec)
 				if !ok {
 					return true
@@ -236,6 +265,95 @@ func main() {
 	sortRefs(refs)
 	sortRefs(skipped)
 	json.NewEncoder(os.Stdout).Encode(map[string]any{"symbols": syms, "refs": refs, "skipped": skipped, "tags": tagList})
+}
+
+// plain drops the " [p.test]" that go list -test adds to a test variant's import path
+func plain(path string) string {
+	if i := strings.Index(path, " ["); i >= 0 {
+		return path[:i]
+	}
+	return path
+}
+
+// localStructs names the structs declared inside functions: Func.T for type T struct{...}, Func.v for
+// var v struct{...} or v := []struct{...}{...}, and Func.v.F for a struct nested in field F. It records the
+// owner and tag of every field, and returns the tags for the tag popups.
+func localStructs(files []*ast.File, info *types.Info, pkg *types.Package) []Tag {
+	var out []Tag
+	var visit func(st *ast.StructType, owner string)
+	visit = func(st *ast.StructType, owner string) {
+		for _, fl := range st.Fields.List {
+			tag := ""
+			if fl.Tag != nil {
+				tag, _ = strconv.Unquote(fl.Tag.Value)
+			}
+			for _, nm := range fl.Names {
+				v, ok := info.Defs[nm].(*types.Var)
+				if !ok {
+					continue
+				}
+				localOwner[v] = owner
+				tags[v] = tag
+				if fl.Tag != nil && nm == fl.Names[0] {
+					pos := fset.Position(fl.Tag.Pos())
+					rel, _ := filepath.Rel(dir, pos.Filename)
+					out = append(out, Tag{File: rel, Line: pos.Line, Col: pos.Column, Raw: fl.Tag.Value, Pkg: pkg.Path(),
+						Owner: owner, Field: nm.Name, Type: types.TypeString(v.Type(), q), Under: types.TypeString(v.Type().Underlying(), q)})
+				}
+			}
+			t := fl.Type
+			for {
+				if x, ok := t.(*ast.StarExpr); ok {
+					t = x.X
+				} else if x, ok := t.(*ast.ArrayType); ok {
+					t = x.Elt
+				} else {
+					break
+				}
+			}
+			if inner, ok := t.(*ast.StructType); ok && len(fl.Names) > 0 {
+				visit(inner, owner+"."+fl.Names[0].Name)
+			}
+		}
+	}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil {
+				continue
+			}
+			var stack []ast.Node
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				if n == nil {
+					stack = stack[:len(stack)-1]
+					return true
+				}
+				if st, ok := n.(*ast.StructType); ok {
+					label := "struct"
+					for i := len(stack) - 1; i >= 0; i-- {
+						switch x := stack[i].(type) {
+						case *ast.TypeSpec:
+							label = x.Name.Name
+						case *ast.ValueSpec:
+							label = x.Names[0].Name
+						case *ast.AssignStmt:
+							if id, ok := x.Lhs[0].(*ast.Ident); ok {
+								label = id.Name
+							}
+						default:
+							continue
+						}
+						break
+					}
+					visit(st, fd.Name.Name+"."+label)
+					return false
+				}
+				stack = append(stack, n)
+				return true
+			})
+		}
+	}
+	return out
 }
 
 // localKeys names every parameter and local variable by its function: pkg.Func.name, or
@@ -391,6 +509,9 @@ func pkgSym(p *types.Package, local string) (string, *Sym) {
 // fieldOwner finds the struct that declares a field, looking through the named types of its package
 // (and structs nested inside them).
 func fieldOwner(v *types.Var) string {
+	if o, ok := localOwner[v]; ok {
+		return o
+	}
 	p := v.Pkg()
 	m, ok := owners[p]
 	if !ok {

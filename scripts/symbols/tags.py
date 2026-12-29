@@ -16,43 +16,44 @@ LIB = {
     'json': 'encoding/json',
     'binding': 'github.com/go-playground/validator/v10',
     'gorm': 'gorm.io/gorm',
-    'uri': 'github.com/gin-gonic/gin/binding',
     'form': 'github.com/gin-gonic/gin/binding',
     'mapstructure': 'github.com/go-viper/mapstructure/v2',
 }
 EXAMPLE = {
-    'json': 'json:"name,omitempty"', 'binding': 'binding:"required,min=3"', 'gorm': 'gorm:"size:100;not null"',
-    'uri': 'uri:"id"', 'form': 'form:"page,default=1"', 'mapstructure': 'mapstructure:"read_timeout"',
+    'json': 'json:"name"', 'binding': 'binding:"required,min=2"', 'gorm': 'gorm:"size:100;not null"',
+    'form': 'form:"limit,default=10"', 'mapstructure': 'mapstructure:"request_timeout"',
 }
 KEY = {
     'json': ('Tag json dibaca encoding/json: nama key di JSON untuk field ini. Gin memakainya saat c.JSON menulis response '
              'dan saat ShouldBindJSON membaca body; project ini juga memakainya saat menyimpan dan membaca cache Redis '
-             '(json.Marshal / json.Unmarshal). Contoh: Price int64 `json:"price"` menjadi {"price": 15000}.',
+             '(json.Marshal / json.Unmarshal), dan validation.fieldName memakainya sebagai nama field di pesan error. '
+             'Contoh: Price int64 `json:"price"` menjadi {"price": 15000}.',
              'Read by encoding/json: the key name in JSON for this field. Gin uses it when c.JSON writes a response and '
              'when ShouldBindJSON reads a body; this project also uses it for the Redis cache (json.Marshal / '
-             'json.Unmarshal). Example: Price int64 `json:"price"` becomes {"price": 15000}.'),
+             'json.Unmarshal), and validation.fieldName uses it as the field name in error messages. '
+             'Example: Price int64 `json:"price"` becomes {"price": 15000}.'),
     'binding': ('Tag binding berisi aturan validasi go-playground/validator v10 (Gin memakai nama tag binding, bukan validate). '
-                'Aturan dicek setelah ShouldBindJSON, ShouldBindQuery, atau ShouldBindUri mengisi struct. Kalau ada yang gagal, '
-                'hasilnya validator.ValidationErrors, yang di project ini dijawab 422 oleh ErrorHandler. Aturan dipisah koma.',
+                'Aturan dicek setelah ShouldBindJSON atau ShouldBindQuery mengisi struct. Kalau ada yang gagal, hasilnya '
+                'validator.ValidationErrors, yang di project ini dijawab 400 oleh ErrorHandler dengan kalimat per field dalam '
+                'bahasa client. Aturan dipisah koma.',
                 'Validation rules for go-playground/validator v10 (Gin uses the tag name binding, not validate). They run after '
-                'ShouldBindJSON, ShouldBindQuery or ShouldBindUri fill the struct. If one fails the result is '
-                'validator.ValidationErrors, which ErrorHandler answers with 422 here. Rules are separated by commas.'),
+                'ShouldBindJSON or ShouldBindQuery fill the struct. If one fails the result is validator.ValidationErrors, '
+                'which ErrorHandler answers here with 400 and one sentence per field in the client\'s language. Rules are '
+                'separated by commas.'),
     'gorm': ('Tag gorm dibaca GORM saat menyusun schema model: AutoMigrate memakainya untuk tipe kolom, NOT NULL, DEFAULT, '
              'primary key, dan index; Create dan query memakainya untuk primary key dan nilai default. Opsi dipisah titik koma.',
              'Read by GORM when it builds the model schema: AutoMigrate uses it for column types, NOT NULL, DEFAULT, the '
              'primary key and indexes; Create and queries use it for the primary key and defaults. Options are separated by semicolons.'),
-    'uri': ('Tag uri dibaca Gin saat ShouldBindUri: field diisi dari path parameter dengan nama itu. Contoh: route '
-            '/products/:id dengan `uri:"id"`.',
-            'Read by Gin in ShouldBindUri: the field is filled from the path parameter with that name. Example: route '
-            '/products/:id with `uri:"id"`.'),
     'form': ('Tag form dibaca Gin saat ShouldBindQuery (query string) dan ShouldBind untuk form: field diisi dari parameter '
-             'dengan nama itu. Opsi default= dipakai kalau parameter tidak ada atau kosong.',
+             'dengan nama itu. Opsi default= dipakai kalau parameter tidak ada atau kosong. validation.fieldName juga memakai '
+             'namanya di pesan error.',
              'Read by Gin in ShouldBindQuery (query string) and ShouldBind for forms: the field is filled from the parameter '
-             'with that name. The default= option is used when the parameter is missing or empty.'),
+             'with that name. The default= option is used when the parameter is missing or empty. validation.fieldName also '
+             'uses the name in error messages.'),
     'mapstructure': ('Tag mapstructure dibaca viper.Unmarshal (lewat library go-viper/mapstructure): nama key config yang '
-                     'mengisi field ini. Contoh: `mapstructure:"read_timeout"` membaca read_timeout di config.yaml.',
+                     'mengisi field ini. Contoh: `mapstructure:"request_timeout"` membaca request_timeout di config.yaml.',
                      'Read by viper.Unmarshal (through the go-viper/mapstructure library): the config key that fills this '
-                     'field. Example: `mapstructure:"read_timeout"` reads read_timeout from config.yaml.'),
+                     'field. Example: `mapstructure:"request_timeout"` reads request_timeout from config.yaml.'),
 }
 TABLE = {'User': 'users', 'Product': 'products'}
 
@@ -77,18 +78,21 @@ def name_words(key, t, v, sections):
     F = t['field']
     if key == 'json':
         if v == '-':
-            return (f'"-" berarti field {F} tidak pernah ikut JSON: tidak ditulis ke response atau cache, dan tidak dibaca dari body. '
-                    'Di sini dipakai supaya hash password tidak pernah terkirim ke client.',
-                    f'"-" means field {F} never takes part in JSON: it is not written to responses or the cache and not read '
-                    'from a body. Here it keeps the password hash from ever reaching a client.')
+            base = (f'"-" berarti field {F} tidak pernah ikut JSON: tidak ditulis ke response atau cache, dan tidak dibaca dari body.',
+                    f'"-" means field {F} never takes part in JSON: it is not written to responses or the cache and not read from a body.')
+            if F == 'PasswordHash':
+                why = ('Di sini dipakai supaya hash password tidak pernah terkirim ke client.',
+                       'Here it keeps the password hash from ever reaching a client.')
+            else:
+                why = (f'Di test ini: fieldName harus mengembalikan "" untuk field seperti ini, jadi pesan error memakai nama Go ({F}).',
+                       f'In this test: fieldName must return "" for such a field, so error messages use the Go name ({F}).')
+            return base[0] + ' ' + why[0], base[1] + ' ' + why[1]
         return (f'Di JSON, field {F} ditulis dan dibaca dengan nama "{v}", misalnya {{"{v}": …}}.',
                 f'In JSON, field {F} is written and read under the name "{v}", e.g. {{"{v}": …}}.')
-    if key == 'uri':
-        return (f'Field {F} diisi dari path parameter :{v}. Route-nya /products/:{v}, jadi /products/7 mengisi {F} = 7.',
-                f'Field {F} is filled from the path parameter :{v}. The route is /products/:{v}, so /products/7 sets {F} = 7.')
     if key == 'form':
-        return (f'Field {F} diisi dari query string ?{v}=…, misalnya /products?{v}=2.',
-                f'Field {F} is filled from the query string ?{v}=…, e.g. /products?{v}=2.')
+        ex = {'q': 'kopi'}.get(v, '2')
+        return (f'Field {F} diisi dari query string ?{v}=…, misalnya /products?{v}={ex}.',
+                f'Field {F} is filled from the query string ?{v}=…, e.g. /products?{v}={ex}.')
     if key == 'mapstructure':
         if t['owner'] == 'Config':
             return (f'Field {F} diisi dari bagian {v}: di config.yaml.', f'Field {F} is filled from the {v}: section of config.yaml.')
@@ -176,7 +180,7 @@ def parts(key, value, voff):
     sep, eq = (';', ':') if key == 'gorm' else (',', '=')
     out, at = [], voff
     for n, p in enumerate(value.split(sep)):
-        if n == 0 and key in ('json', 'uri', 'form', 'mapstructure'):
+        if n == 0 and key in ('json', 'form', 'mapstructure'):
             if p:
                 out.append(('name', p, at, None, None))
         elif p:

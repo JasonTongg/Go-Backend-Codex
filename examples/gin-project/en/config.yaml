@@ -1,26 +1,22 @@
 server:
   addr: ":8080"
-  mode: release
-  read_timeout: 5s
-  write_timeout: 10s
-  shutdown_timeout: 10s
-
+  mode: debug # debug or release
+  request_timeout: 5s # time limit for one request
 database:
-  dsn: "" # required, set it with APP_DATABASE_DSN
-
+  dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
 redis:
-  addr: localhost:6379
-  password: ""
-  db: 0
-
-jwt:
-  secret: "" # required, set it with APP_JWT_SECRET
-  issuer: shop-api
-  ttl: 15m
-
+  addr: "localhost:6379"
 cache:
-  product_ttl: 5m
-
-rate_limit:
-  api_per_minute: 60
-  login_per_minute: 5
+  ttl: 60s # how long one product stays in Redis
+cors:
+  origins: # websites (frontends) allowed to call this API from a browser
+    - "http://localhost:3000"
+rate:
+  per_minute: 60 # request limit per IP per minute
+auth:
+  secret: "ganti-dengan-rahasia-panjang" # in production set it with the APP_AUTH_SECRET env var
+  token_ttl: 15m # the token is valid for 15 minutes
+upload:
+  dir: uploads # target folder for image files
+  max_file_size: 2097152 # limit for one file in bytes (2 MiB)
+  max_files: 5 # most files per request

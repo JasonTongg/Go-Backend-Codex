@@ -1,11 +1,17 @@
-**Kegunaan:** membuka koneksi ke PostgreSQL dan Redis, dan mengembalikan **fungsi cleanup** yang menutupnya. Wire memanggil cleanup itu saat aplikasi berhenti, atau saat ada langkah perakitan yang gagal (lihat [Error & Cleanup](#wire--error-cleanup)). Beberapa keputusan kecil:
+**Kegunaan:** membuka semua koneksi ke luar aplikasi. Setiap fungsi di sini adalah **provider** untuk Wire.
 
-- `TranslateError: true` membuat GORM mengubah error unique PostgreSQL menjadi `gorm.ErrDuplicatedKey`. Tanpa ini, repository tidak bisa mengenali email kembar.
-- `AutoMigrate` dipakai supaya contoh ini bisa langsung jalan. Project sungguhan memakai migration (lihat [PostgreSQL: Tabel](#postgresql--tabel)).
-- `NewRedis` memanggil `Ping` saat start, jadi Redis yang mati ketahuan di awal.
-- `NewLimiter` ditulis sendiri karena `redis_rate.NewLimiter` menerima interface yang tidak diekspor, jadi Wire tidak bisa memakainya langsung.
+| Fungsi | Membuat | Cleanup |
+|---|---|---|
+| `NewDB` | `*gorm.DB` ke PostgreSQL, lalu `AutoMigrate` tabel `products` dan `users` | menutup koneksi database |
+| `NewRedis` | `*redis.Client`, langsung dicek dengan `Ping` | menutup Redis |
+| `NewLimiter` | `*redis_rate.Limiter` dari client Redis | - |
+| `NewLogger` | `*slog.Logger` dengan format `key=value` ke stdout | - |
 
-Lihat [Koneksi GORM](#gorm--koneksi).
+- Fungsi yang membuka koneksi mengembalikan `(nilai, cleanup, error)`. Wire memakai bentuk ini untuk menutup semuanya dengan urutan terbalik (lihat `di/wire_gen.go`).
+- `TranslateError: true`: error "duplicate key" PostgreSQL menjadi `gorm.ErrDuplicatedKey`, dipakai `repository/user.go`.
+- `AutoMigrate` cukup untuk belajar. Di production biasanya memakai file migration.
+
+**Di slide:** dibuat di langkah 27 (merakit dengan tangan), isinya dipindah dari `main.go` ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package platform
@@ -13,24 +19,22 @@ package platform
 import (
 	"context"
 	"fmt"
-	"time"
+	"log/slog"
+	"os"
 
-	"example.com/shop/internal/config"
-	"example.com/shop/internal/model"
 	"github.com/go-redis/redis_rate/v10"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
+
+	"toko/internal/config"
+	"toko/internal/model"
 )
 
-// NewDB membuka PostgreSQL. Fungsi kedua dipanggil Wire saat aplikasi berhenti.
-func NewDB(cfg config.Database) (*gorm.DB, func(), error) {
+// NewDB membuka PostgreSQL. Fungsi kedua (cleanup) dipanggil saat aplikasi berhenti.
+func NewDB(cfg config.DatabaseConfig) (*gorm.DB, func(), error) {
 	db, err := gorm.Open(postgres.Open(cfg.DSN), &gorm.Config{
-		TranslateError: true, // unique violation menjadi gorm.ErrDuplicatedKey
-		// Error sudah dikembalikan ke atas dan dicatat sekali di ErrorHandler.
-		// Tanpa ini, "record not found" (404 biasa) ikut tercetak sebagai error.
-		Logger: logger.Default.LogMode(logger.Silent),
+		TranslateError: true, // error "duplicate key" PostgreSQL -> gorm.ErrDuplicatedKey
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("open database: %w", err)
@@ -39,30 +43,29 @@ func NewDB(cfg config.Database) (*gorm.DB, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	cleanup := func() { _ = sqlDB.Close() }
-
-	// Cukup untuk belajar. Project sungguhan memakai migration.
-	if err := db.AutoMigrate(&model.User{}, &model.Product{}); err != nil {
+	cleanup := func() { sqlDB.Close() }
+	// buat tabel products dan users dari struct-nya (cukup untuk belajar)
+	if err := db.AutoMigrate(&model.Product{}, &model.User{}); err != nil {
 		cleanup()
 		return nil, nil, fmt.Errorf("migrate: %w", err)
 	}
 	return db, cleanup, nil
 }
 
-func NewRedis(cfg config.Redis) (*redis.Client, func(), error) {
-	rdb := redis.NewClient(&redis.Options{Addr: cfg.Addr, Password: cfg.Password, DB: cfg.DB})
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	if err := rdb.Ping(ctx).Err(); err != nil {
-		_ = rdb.Close()
-		return nil, nil, fmt.Errorf("ping redis: %w", err)
+func NewRedis(cfg config.RedisConfig) (*redis.Client, func(), error) {
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.Addr})
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		rdb.Close()
+		return nil, nil, fmt.Errorf("redis: %w", err)
 	}
-	return rdb, func() { _ = rdb.Close() }, nil
+	return rdb, func() { rdb.Close() }, nil
 }
 
-// NewLimiter dibuat sendiri karena redis_rate.NewLimiter menerima interface
-// yang tidak diekspor, sehingga Wire tidak bisa memakainya langsung.
 func NewLimiter(rdb *redis.Client) *redis_rate.Limiter {
 	return redis_rate.NewLimiter(rdb)
+}
+
+func NewLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(os.Stdout, nil)) // format key=value
 }
 ```

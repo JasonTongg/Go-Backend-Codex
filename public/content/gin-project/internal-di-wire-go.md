@@ -1,11 +1,14 @@
-**Kegunaan:** daftar semua provider di satu tempat. File ini hanya dibaca oleh perintah `wire` (build tag `wireinject`) dan tidak ikut dikompilasi ke program. Beberapa hal yang dipakai:
+**Kegunaan:** daftar bahan untuk Wire. Isinya hanya `wire.Build(...)` dengan semua provider. Perintah `wire ./internal/di` membaca file ini lalu menulis `wire_gen.go`.
 
-- `wire.FieldsOf` mengambil bagian-bagian `*config.Config` (`Server`, `Database`, ...) sebagai provider, jadi `NewDB` cukup meminta `config.Database`, bukan seluruh config.
-- `wire.Bind` memberi tahu Wire bahwa `*service.AuthService` memenuhi `middleware.TokenVerifier`.
-- `wire.Struct(new(App), "*")` mengisi semua field `App`.
-- Repository mengembalikan **interface** (`UserRepository`), jadi tidak perlu `Bind` tambahan untuk itu.
+- `//go:build wireinject`: file ini tidak ikut di-compile ke program. Yang dipakai program adalah `wire_gen.go`.
+- `wire.FieldsOf(new(*config.Config), "Server", ...)`: setiap field `Config` yang disebut menjadi bahan sendiri, jadi `NewDB` cukup meminta `config.DatabaseConfig`. `NewRouter` meminta seluruh `*config.Config`, jadi `CORS` dan `Rate` tidak perlu disebut.
+- Urutan provider di sini tidak penting. Wire mencari sendiri siapa butuh apa, lalu menyusun urutannya.
+- `return nil, nil, nil` hanya supaya file ini tetap kode Go yang valid.
+- Kalau ada bahan yang kurang, `wire` gagal dengan pesan yang menyebut tipe yang tidak ada.
 
-Lihat [Provider Set](#wire--provider-set) dan [Binding Interface](#wire--binding-interface).
+Lihat [Apa itu Wire & Dependency Injection](#wire--pengantar) dan [Struct Provider, Value & FieldsOf](#wire--struct-value).
+
+**Di slide:** dibuat di langkah 28, `NewHTTPServer` ditambah di langkah 29, `validation.Setup` di langkah 32 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 //go:build wireinject
@@ -13,43 +16,41 @@ Lihat [Provider Set](#wire--provider-set) dan [Binding Interface](#wire--binding
 package di
 
 import (
-	"example.com/shop/internal/config"
-	"example.com/shop/internal/handler"
-	"example.com/shop/internal/middleware"
-	"example.com/shop/internal/platform"
-	"example.com/shop/internal/repository"
-	"example.com/shop/internal/server"
-	"example.com/shop/internal/service"
+	"net/http"
+
 	"github.com/google/wire"
+
+	"toko/internal/config"
+	"toko/internal/handler"
+	"toko/internal/platform"
+	"toko/internal/repository"
+	"toko/internal/server"
+	"toko/internal/service"
+	"toko/internal/validation"
 )
 
-var providers = wire.NewSet(
-	// bagian config menjadi provider masing-masing
-	wire.FieldsOf(new(*config.Config), "Server", "Database", "Redis", "JWT", "Cache", "RateLimit"),
-
-	platform.NewDB,
-	platform.NewRedis,
-	platform.NewLimiter,
-
-	repository.NewUserRepository,
-	repository.NewProductRepository,
-
-	service.NewAuthService,
-	service.NewProductService,
-	wire.Bind(new(middleware.TokenVerifier), new(*service.AuthService)),
-
-	handler.NewAuthHandler,
-	handler.NewProductHandler,
-	handler.NewHealthHandler,
-
-	server.NewRouter,
-	server.NewHTTPServer,
-
-	wire.Struct(new(App), "*"),
-)
-
-func InitializeApp(cfg *config.Config) (*App, func(), error) {
-	wire.Build(providers)
+// InitializeServer hanya daftar bahan. Perintah `wire` membaca file ini
+// lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
+func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+	wire.Build(
+		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
+		wire.FieldsOf(new(*config.Config), "Server", "Database", "Redis", "Cache", "Auth", "Upload"),
+		platform.NewDB,
+		platform.NewRedis,
+		platform.NewLimiter,
+		platform.NewLogger,
+		validation.Setup,
+		repository.NewGorm,
+		repository.NewGormUser,
+		service.NewProductService,
+		service.NewAuthService,
+		service.NewUploadService,
+		handler.NewProductHandler,
+		handler.NewAuthHandler,
+		handler.NewUploadHandler,
+		server.NewRouter,
+		server.NewHTTPServer,
+	)
 	return nil, nil, nil
 }
 ```

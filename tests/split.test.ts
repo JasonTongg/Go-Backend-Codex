@@ -36,3 +36,14 @@ test('renamed pages: an alias never hides a real page, and always points to one'
     assert.ok(pages.has(target), `alias ${from} points to missing page ${target}`);
   }
 });
+
+test('child collections: shown inside their parent, never on their own', async () => {
+  const { kids, topLevel } = await import('../lib/docs.ts');
+  const m = JSON.parse(readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8'));
+  const cols = m.collections;
+  for (const c of cols.filter((x: { parent?: string }) => x.parent)) {
+    assert.ok(cols.some((p: { id: string }) => p.id === c.parent), `${c.id}: parent ${c.parent} does not exist`);
+    assert.ok(!topLevel(cols).some((x: { id: string }) => x.id === c.id), `${c.id} is listed on its own`);
+    assert.ok(kids(cols, c.parent).some((x: { id: string }) => x.id === c.id), `${c.id} missing from ${c.parent}`);
+  }
+});

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the hover docs for the Shop API example project.
+"""Builds the hover docs for "API Toko Online: Project Jadi" (examples/gin-project, module toko).
 
 Runs symtool (the Go type checker, see symtool/main.go) on examples/gin-project/id and /en, joins the
 result with the words in text.py, and writes public/content/gin-project.symbols.<lang>.json:
@@ -7,7 +7,8 @@ result with the words in text.py, and writes public/content/gin-project.symbols.
    "refs": {page id: [[line, col, len, key], ...]}}
 line is 1-based, col is 0-based in UTF-16 units (JavaScript string positions) inside the page's code.
 
-Every identifier in the code gets a popup except the blank identifier _. The script stops with a list
+Test files (_test.go, also external test packages such as server_test) and the wireinject file internal/di/wire.go
+are included. Every identifier in the code gets a popup except the blank identifier _. The script stops with a list
 when a symbol has no words, or when the number of parameter/result texts does not match the code.
 Usage (from the repo root, with a Go toolchain and the modules in the module cache):
   python3 scripts/symbols/gen.py
@@ -46,11 +47,15 @@ def tag_words(tag, lang):
     L = {
         'json': ('nama di JSON: {}', 'JSON name: {}'), 'mapstructure': ('dibaca dari config key {}', 'read from config key {}'),
         'binding': ('aturan validasi: {}', 'validation: {}'), 'gorm': ('aturan GORM: {}', 'GORM rules: {}'),
-        'uri': ('diambil dari path parameter :{}', 'taken from path parameter :{}'), 'form': ('diambil dari query ?{}=', 'taken from query ?{}='),
+        'form': ('diambil dari query ?{}=', 'taken from query ?{}='),
     }
     for k, (i, e) in L.items():
         if k in parts:
-            w.append((i if lang == 'id' else e).format(parts[k]))
+            v = parts[k] if k in ('binding', 'gorm') else parts[k].split(',')[0]  # name only, without ",default=10"
+            if k == 'json' and v == '-':
+                w.append(('tidak ikut JSON (json:"-")', 'left out of JSON (json:"-")')[lang != 'id'])
+            else:
+                w.append((i if lang == 'id' else e).format(v))
     return w
 
 
@@ -64,9 +69,14 @@ def words(d, s, lang):
         return what.format(n=s['name'], o=s['owner'], t=s['type']), [], []
     t = T.get(d)
     if t is None and kind == 'field' and cat == 'own':
-        base = ('Field {n} di struct {o}, bertipe {t}.', 'Field {n} of struct {o}, of type {t}.')[i].format(n=s['name'], o=s['owner'], t=s['type'])
+        o = s['owner']
+        if '.' in o:  # a struct declared inside a function: Func.struct (symtool's localStructs)
+            fn, st = o.split('.', 1)
+            o = (f'{st} (di dalam fungsi {fn})', f'{st} (inside func {fn})')[i]
+        base = ('Field {n} di struct {o}, bertipe {t}.', 'Field {n} of struct {o}, of type {t}.')[i].format(n=s['name'], o=o, t=s['type'])
         extra = tag_words(s.get('tag'), lang)
-        return base + (' ' + ('; '.join(extra)).capitalize() + '.' if extra else ''), [], []
+        joined = '; '.join(extra)
+        return base + (' ' + joined[0].upper() + joined[1:] + '.' if extra else ''), [], []
     if t is None:
         return None
     return t[lang], [p[i] for p in t['p']], [r[i] for r in t['r']]
@@ -90,6 +100,9 @@ for lang in ('id', 'en'):
         d = names[k]
         sig, params, results = s['sig'], s['params'], s['results']
         if s['cat'] == 'builtin':
+            if s['name'] not in BUILTIN_SIG:
+                problems.append(f'{lang}: no BUILTIN_SIG for {k}')
+                continue
             b = BUILTIN_SIG[s['name']]
             sig = b[0]
             if len(b) > 1:
@@ -109,6 +122,19 @@ for lang in ('id', 'en'):
         if s.get('decl'):
             e['decl'] = page_of[s['decl']]
         symbols[d] = e
+    # an import alias (en_translations "…/translations/en") is the name the code shows for that package
+    for r in refs:
+        s = syms[r['key']]
+        if s['kind'] == 'pkg' and names[r['key']] in symbols:
+            line = open(os.path.join(src, r['file']), encoding='utf-8').read().split('\n')[r['line'] - 1]
+            shown = line.encode('utf-8')[r['col'] - 1:r['col'] - 1 + r['len']].decode('utf-8')
+            symbols[names[r['key']]].setdefault('shown', set()).add(shown)
+    for e in symbols.values():
+        shown = e.pop('shown', None)
+        if shown:
+            if len(shown) != 1:
+                problems.append(f"{lang}: package {e['pkg']} is shown as {sorted(shown)}")
+            e['name'] = shown.pop()
     byPage = {}
     for r in refs:
         line = open(os.path.join(src, r['file']), encoding='utf-8').read().split('\n')[r['line'] - 1]

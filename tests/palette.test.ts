@@ -14,7 +14,8 @@ test('palette: Fiber and Gin colour every shared collection differently', () => 
     assert.notEqual(c.tones.gin[0], c.tones.fiber[0], `${c.id}: same pastel in both modes`);
   }
   for (const fw of ['fiber', 'gin'] as const) {
-    const shown = cols.filter((c) => !c.fw || c.fw === fw).map((c) => c.tones[fw][0]);
+    /* a collection shown inside another one (parent) takes its parent's colour on purpose */
+    const shown = cols.filter((c) => (!c.fw || c.fw === fw) && !c.parent).map((c) => c.tones[fw][0]);
     assert.equal(new Set(shown).size, shown.length, `${fw}: two collections share a colour`);
   }
 });

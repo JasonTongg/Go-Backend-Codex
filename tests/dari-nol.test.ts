@@ -56,6 +56,11 @@ test('dari-nol: the slides are their own collection in the example-project stage
   assert.equal((page as { slides?: boolean }).slides, true);
   assert.ok(deck.en?.titles?.['slides'], 'EN title missing');
   assert.ok(!collections.find((c) => c.id === 'gin')!.pages.some((p) => p.id === 'dari-nol'), 'still listed in Gin');
+  /* the finished project is shown inside this collection (manifest parent), not as its own entry */
+  const project = collections.find((c) => c.id === 'gin-project')!;
+  assert.equal(project.parent, 'dari-nol');
+  assert.ok(project.navTitle && project.en?.navTitle, 'short sidebar name missing');
+  assert.equal(project.fw, deck.fw, 'parent and child must show with the same framework');
   const count = (md: string) => md.split('\n').filter((l) => l.startsWith('## ')).length;
   assert.ok(count(id) >= 20, 'too few slides');
   assert.equal(count(en), count(id), 'ID and EN have a different number of slides');

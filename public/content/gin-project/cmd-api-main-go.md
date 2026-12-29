@@ -1,33 +1,44 @@
-**Kegunaan:** titik masuk yang tipis. `main` hanya memuat config, meminta Wire merakit `App`, menjalankan server, dan menangani **graceful shutdown**: saat menerima `SIGINT` atau `SIGTERM`, server berhenti menerima request baru dan menunggu request yang sedang jalan selesai (maksimal `shutdown_timeout`). `defer cleanup()` baru berjalan setelah itu, jadi database dan Redis ditutup **setelah** server selesai memakainya. Lihat [Server](#gin--server).
+**Kegunaan:** titik masuk program. `main` hanya:
+
+1. memuat `config.yaml` dengan `config.Load`;
+2. meminta Wire merakit server (`di.InitializeServer`), lalu `defer cleanup()`;
+3. menjalankan `srv.ListenAndServe()` di goroutine lain;
+4. menunggu Ctrl+C (`SIGINT`) atau `SIGTERM`;
+5. **graceful shutdown**: `srv.Shutdown` berhenti menerima request baru dan menunggu request yang sedang berjalan, paling lama 10 detik;
+6. setelah `main` selesai, `defer cleanup()` menutup database dan Redis.
 
 ```anim
 {
-  "title": "Graceful shutdown: SIGTERM, Shutdown, lalu defer cleanup()",
+  "title": "Graceful shutdown: request baru ditolak, request lama selesai",
   "layout": "sequence",
   "nodes": [
-    {"id": "os", "label": "OS"},
-    {"id": "run", "label": "`run()`"},
-    {"id": "srv", "label": "server"},
-    {"id": "deps", "label": "DB + Redis"}
+    {"id": "sig", "label": "sinyal", "sub": "Ctrl+C / SIGTERM"},
+    {"id": "main", "label": "`main`"},
+    {"id": "srv", "label": "server", "sub": "goroutine"},
+    {"id": "res", "label": "Redis + DB"}
   ],
   "edges": [
-    {"from": "run", "to": "srv", "label": "`ListenAndServe`"},
-    {"from": "os", "to": "run", "label": "`SIGTERM`"},
-    {"id": "shut", "from": "run", "to": "srv", "label": "`Shutdown`"},
-    {"from": "srv", "to": "srv", "label": "tunggu request"},
-    {"from": "srv", "to": "run", "label": "selesai", "dashed": true},
-    {"from": "run", "to": "deps", "label": "`cleanup()`"}
+    {"from": "main", "to": "srv", "label": "`go func()`"},
+    {"from": "main", "to": "main", "id": "wait", "label": "`<-ctx.Done()`"},
+    {"from": "sig", "to": "main", "label": "SIGTERM"},
+    {"from": "main", "to": "srv", "id": "stop", "label": "`Shutdown`"},
+    {"from": "srv", "to": "srv", "id": "drain", "label": "maks 10 dtk"},
+    {"from": "main", "to": "res", "label": "`cleanup()`"}
   ],
   "steps": [
-    {"nodes": ["srv"], "edges": ["run>srv"], "token": {"edge": "run>srv", "label": "start"}, "text": "`run()` menjalankan `ListenAndServe` di goroutine lain, lalu menunggu di `select`."},
-    {"nodes": ["run"], "edges": ["os>run"], "token": {"edge": "os>run", "label": "sinyal"}, "text": "Saat `SIGINT` atau `SIGTERM` datang, `<-ctx.Done()` terpenuhi dan `select` berhenti menunggu."},
-    {"nodes": ["srv"], "edges": ["shut"], "token": {"edge": "shut", "label": "ctx"}, "text": "`run()` memanggil `Shutdown` dengan batas waktu `shutdown_timeout`."},
-    {"nodes": ["srv"], "edges": ["srv>srv"], "text": "Server berhenti menerima request baru dan menunggu request yang sedang jalan selesai."},
-    {"nodes": ["run"], "edges": ["srv>run"], "token": {"edge": "srv>run", "label": "return"}, "text": "`Shutdown` selesai, dan `run()` mengembalikan hasilnya."},
-    {"nodes": ["deps"], "edges": ["run>deps"], "token": {"edge": "run>deps", "label": "defer"}, "text": "Baru setelah itu `defer cleanup()` berjalan dan menutup database dan Redis."}
+    {"nodes": ["main", "srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "srv"}, "text": "Server mulai melayani request di goroutine terpisah."},
+    {"nodes": ["main"], "edges": ["wait"], "text": "`main` menunggu Ctrl+C atau SIGTERM."},
+    {"nodes": ["sig", "main"], "edges": ["sig>main"], "token": {"edge": "sig>main", "label": "sinyal"}, "text": "Sinyal datang: `ctx` dari `signal.NotifyContext` selesai, dan log menulis `shutting down...`."},
+    {"nodes": ["main", "srv"], "edges": ["stop"], "token": {"edge": "stop", "label": "Shutdown"}, "text": "`srv.Shutdown` membuat server berhenti menerima request baru."},
+    {"nodes": ["srv"], "edges": ["drain"], "text": "Server menunggu request yang sedang berjalan, paling lama 10 detik. Lalu log menulis `server stopped`."},
+    {"nodes": ["main", "res"], "edges": ["main>res"], "token": {"edge": "main>res", "label": "tutup"}, "text": "`main` selesai, `defer cleanup()` menutup database dan Redis, lalu program keluar."}
   ]
 }
 ```
+
+`ListenAndServe` selalu mengembalikan error. `http.ErrServerClosed` berarti berhenti normal karena `Shutdown`, jadi tidak dianggap gagal. Lihat [Server, Graceful Shutdown & Konfigurasi](#gin--server).
+
+**Di slide:** dibuat di langkah 8 dan berubah di banyak langkah. Sejak langkah 28 isinya tinggal config dan Wire, dan graceful shutdown ditambah di langkah 29 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package main
@@ -35,54 +46,55 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
-	"example.com/shop/internal/config"
-	"example.com/shop/internal/di"
+	"toko/internal/config"
+	"toko/internal/di"
 )
 
 func main() {
-	if err := run(); err != nil {
-		slog.Error("fatal", "err", err)
-		os.Exit(1)
-	}
-}
-
-func run() error {
 	cfg, err := config.Load("config.yaml")
 	if err != nil {
-		return err
+		log.Fatalf("config: %v", err)
 	}
-	app, cleanup, err := di.InitializeApp(cfg)
+	srv, cleanup, err := di.InitializeServer(cfg) // dibuat oleh Wire
 	if err != nil {
-		return err
+		log.Fatalf("init: %v", err)
 	}
-	defer cleanup() // menutup Redis dan database setelah server berhenti
+	defer cleanup() // tutup Redis lalu database
 
+	// ctx batal saat Ctrl+C (SIGINT) atau saat platform mematikan app (SIGTERM)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "addr", app.Server.Addr)
-		if err := app.Server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+		log.Printf("listening on %s", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("listen: %v", err)
 		}
 	}()
 
-	select {
-	case err := <-errCh:
-		return err
-	case <-ctx.Done():
-	}
+	<-ctx.Done() // tunggu sinyal berhenti
+	log.Println("shutting down...")
 
-	slog.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.Server.ShutdownTimeout)
+	// berhenti menerima request baru, tunggu yang sedang berjalan (maks. 10 detik)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return app.Server.Shutdown(shutdownCtx)
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+	log.Println("server stopped")
 }
+```
+
+Hasil asli saat server dihentikan dengan `kill -TERM <pid>`:
+
+```text
+2026/12/29 11:46:23 shutting down...
+2026/12/29 11:46:23 server stopped
 ```

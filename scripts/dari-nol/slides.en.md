@@ -2278,7 +2278,7 @@ How to read this table:
 - A wrong password and an unknown email get **exactly the same** answer, as planned.
 - The register and login responses never contain `password_hash`.
 
-Login can already check the password, but it **doesn't give back anything yet** that can be used in the next request. That is step 20's job. A fuller example project with bcrypt is in [Example Project: Shop API Project (Gin)](#gin-project--readme-md).
+Login can already check the password, but it **doesn't give back anything yet** that can be used in the next request. That is step 20's job.
 
 ## Step 19: but something is still missing
 
@@ -4907,4 +4907,4 @@ What these slides don't cover, and where to learn it:
 - Fuller **uploads, downloads, and static files** (the original name in a download header, `embed.FS`): [Golang Gin: Uploads, Files & Static](#gin--file-static).
 - **Health checks** (`/healthz` and `/readyz`, addresses for asking "is the server healthy?"), needed when the API is run by a load balancer, Docker, or Kubernetes: [Golang Gin: Server](#gin--server).
 
-Want to see a fuller version? Open [Example Project: Shop API Project (Gin)](#gin-project--readme-md). Its structure is similar to the end result of these slides.
+The final code of these slides can be opened file by file, with explanations, in [Finished Project](#gin-project--readme-md), the next chapter of this Online Shop API collection.

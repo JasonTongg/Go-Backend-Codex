@@ -1,11 +1,17 @@
-**What it is for:** opens the PostgreSQL and Redis connections and returns a **cleanup function** that closes them. Wire calls that cleanup when the app stops, or when a later assembly step fails (see [Error & Cleanup](#wire--error-cleanup)). A few small decisions:
+**What it is for:** opens every connection to the outside of the app. Each function here is a **provider** for Wire.
 
-- `TranslateError: true` makes GORM turn the PostgreSQL unique error into `gorm.ErrDuplicatedKey`. Without it, the repository cannot recognise a duplicate email.
-- `AutoMigrate` is used so this example runs right away. A real project uses migrations (see [PostgreSQL: Tables](#postgresql--tabel)).
-- `NewRedis` calls `Ping` at startup, so a dead Redis is noticed immediately.
-- `NewLimiter` is written by hand because `redis_rate.NewLimiter` takes an unexported interface, so Wire cannot use it directly.
+| Function | Creates | Cleanup |
+|---|---|---|
+| `NewDB` | a `*gorm.DB` to PostgreSQL, then runs `AutoMigrate` for the `products` and `users` tables | closes the database connection |
+| `NewRedis` | a `*redis.Client`, checked right away with `Ping` | closes Redis |
+| `NewLimiter` | a `*redis_rate.Limiter` from the Redis client | - |
+| `NewLogger` | a `*slog.Logger` writing `key=value` to stdout | - |
 
-See [GORM Connection](#gorm--koneksi).
+- Functions that open a connection return `(value, cleanup, error)`. Wire uses this shape to close everything in reverse order (see `di/wire_gen.go`).
+- `TranslateError: true`: PostgreSQL's "duplicate key" error becomes `gorm.ErrDuplicatedKey`, used by `repository/user.go`.
+- `AutoMigrate` is enough for learning. Production usually uses migration files.
+
+**In the slides:** created in step 27 (wiring by hand), its contents moved out of `main.go` ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package platform
@@ -13,24 +19,22 @@ package platform
 import (
 	"context"
 	"fmt"
-	"time"
+	"log/slog"
+	"os"
 
-	"example.com/shop/internal/config"
-	"example.com/shop/internal/model"
 	"github.com/go-redis/redis_rate/v10"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
+
+	"toko/internal/config"
+	"toko/internal/model"
 )
 
-// NewDB opens PostgreSQL. Wire calls the second function when the app stops.
-func NewDB(cfg config.Database) (*gorm.DB, func(), error) {
+// NewDB opens PostgreSQL. The second function (cleanup) is called when the app stops.
+func NewDB(cfg config.DatabaseConfig) (*gorm.DB, func(), error) {
 	db, err := gorm.Open(postgres.Open(cfg.DSN), &gorm.Config{
-		TranslateError: true, // a unique violation becomes gorm.ErrDuplicatedKey
-		// Errors are already returned upward and logged once in ErrorHandler.
-		// Without this, "record not found" (a normal 404) is also printed as an error.
-		Logger: logger.Default.LogMode(logger.Silent),
+		TranslateError: true, // PostgreSQL "duplicate key" error -> gorm.ErrDuplicatedKey
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("open database: %w", err)
@@ -39,30 +43,29 @@ func NewDB(cfg config.Database) (*gorm.DB, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	cleanup := func() { _ = sqlDB.Close() }
-
-	// Fine for learning. A real project uses migrations.
-	if err := db.AutoMigrate(&model.User{}, &model.Product{}); err != nil {
+	cleanup := func() { sqlDB.Close() }
+	// create the products and users tables from their structs (enough for learning)
+	if err := db.AutoMigrate(&model.Product{}, &model.User{}); err != nil {
 		cleanup()
 		return nil, nil, fmt.Errorf("migrate: %w", err)
 	}
 	return db, cleanup, nil
 }
 
-func NewRedis(cfg config.Redis) (*redis.Client, func(), error) {
-	rdb := redis.NewClient(&redis.Options{Addr: cfg.Addr, Password: cfg.Password, DB: cfg.DB})
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	if err := rdb.Ping(ctx).Err(); err != nil {
-		_ = rdb.Close()
-		return nil, nil, fmt.Errorf("ping redis: %w", err)
+func NewRedis(cfg config.RedisConfig) (*redis.Client, func(), error) {
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.Addr})
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		rdb.Close()
+		return nil, nil, fmt.Errorf("redis: %w", err)
 	}
-	return rdb, func() { _ = rdb.Close() }, nil
+	return rdb, func() { rdb.Close() }, nil
 }
 
-// NewLimiter is written by hand because redis_rate.NewLimiter takes an
-// unexported interface, so Wire cannot use it directly.
 func NewLimiter(rdb *redis.Client) *redis_rate.Limiter {
 	return redis_rate.NewLimiter(rdb)
+}
+
+func NewLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(os.Stdout, nil)) // key=value format
 }
 ```

@@ -206,6 +206,22 @@ test('project symbols: the sources in examples/ (used to rebuild the docs) match
   }
 });
 
+/* every one-line raw string literal (`...`) outside comments and other literals: [line index, col, text] */
+function rawStrings(code: string): [number, number, string][] {
+  const out: [number, number, string][] = [];
+  let line = 0, col = 0;
+  for (let i = 0; i < code.length; ) {
+    const m = code.slice(i).match(/^(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|`[^`]*`|'(?:\\.|[^'\\\n])+')/);
+    const tok = m ? m[0] : code[i];
+    if (tok.startsWith('`') && !tok.includes('\n')) out.push([line, col, tok]);
+    for (const ch of tok) {
+      if (ch === '\n') { line++; col = 0; } else col += ch.length;
+    }
+    i += tok.length;
+  }
+  return out;
+}
+
 /* Struct tags: parsed like reflect.StructTag. Every key, the name in each value and every option (with its
    value: min=8 -> "min" and "8") must have its own popup. */
 function tagPieces(raw: string, key: string, value: string, voff: number): [string, number][] {
@@ -214,7 +230,7 @@ function tagPieces(raw: string, key: string, value: string, voff: number): [stri
   let at = voff;
   value.split(sep).forEach((p, n) => {
     if (p) {
-      if (n === 0 && ['json', 'uri', 'form', 'mapstructure'].includes(key)) out.push([p, at]);
+      if (n === 0 && ['json', 'form', 'mapstructure'].includes(key)) out.push([p, at]);
       else {
         const i = p.indexOf(eq);
         if (i < 0) out.push([p, at]);
@@ -234,28 +250,28 @@ test('project symbols: every struct tag key, name and option has its own popup, 
       const keys = new Set<string>(), opts = new Set<string>();
       for (const p of c.pages.filter((x) => x.title.endsWith('.go'))) {
         const at = new Map((d.refs[p.id] ?? []).map((r) => [r[0] + ':' + r[1], r]));
-        codeOf(c, p.id, lang).split('\n').forEach((text, li) => {
-          for (const m of text.matchAll(/`[^`]*`/g)) {
-            const raw = m[0], base = m.index!;
-            for (const t of raw.matchAll(/(\w+):"([^"]*)"/g)) {
-              const key = t[1], koff = t.index!, voff = koff + key.length + 2;
-              keys.add(key);
-              for (const [piece, off] of [[key, koff] as [string, number], ...tagPieces(raw, key, t[2], voff)]) {
-                const r = at.get(li + 1 + ':' + (base + off));
-                assert.ok(r, `${p.title} (${lang}) ${li + 1}: "${piece}" in ${raw} has no popup`);
-                assert.equal(text.slice(r[1], r[1] + r[2]), piece);
-                const s = d.symbols[r[3]];
-                assert.equal(s.cat, 'tag');
-                assert.ok(s.d.length > 20, `${r[3]}: no words`);
-                if (s.kind === 'tagopt') opts.add(key + ' ' + s.name);
-                pieces++;
-              }
+        const code = codeOf(c, p.id, lang), lines = code.split('\n');
+        /* raw strings in the code only: a tag-like text inside a comment is not a tag */
+        rawStrings(code).forEach(([li, base, raw]) => {
+          const text = lines[li];
+          for (const t of raw.matchAll(/(\w+):"([^"]*)"/g)) {
+            const key = t[1], koff = t.index!, voff = koff + key.length + 2;
+            keys.add(key);
+            for (const [piece, off] of [[key, koff] as [string, number], ...tagPieces(raw, key, t[2], voff)]) {
+              const r = at.get(li + 1 + ':' + (base + off));
+              assert.ok(r, `${p.title} (${lang}) ${li + 1}: "${piece}" in ${raw} has no popup`);
+              assert.equal(text.slice(r[1], r[1] + r[2]), piece);
+              const s = d.symbols[r[3]];
+              assert.equal(s.cat, 'tag');
+              assert.ok(s.d.length > 20, `${r[3]}: no words`);
+              if (s.kind === 'tagopt') opts.add(key + ' ' + s.name);
+              pieces++;
             }
           }
         });
       }
       assert.equal(pieces, Object.values(d.refs).reduce((n, r) => n + r.filter((x) => d.symbols[x[3]].cat === 'tag').length, 0), `${lang}: tag pieces vs tag references`);
-      assert.ok(keys.size >= 6 && opts.size >= 10, `${lang}: tags found ${[...keys]} ${[...opts]}`);
+      assert.ok(keys.size >= 5 && opts.size >= 10, `${lang}: tags found ${[...keys]} ${[...opts]}`);
     }
   }
 });

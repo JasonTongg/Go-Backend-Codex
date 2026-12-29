@@ -1,33 +1,44 @@
-**What it is for:** a thin entry point. `main` only loads the config, asks Wire to assemble `App`, runs the server, and handles **graceful shutdown**: on `SIGINT` or `SIGTERM` the server stops accepting new requests and waits for running ones to finish (at most `shutdown_timeout`). `defer cleanup()` runs only after that, so the database and Redis are closed **after** the server is done using them. See [Server](#gin--server).
+**What it is for:** the program's entry point. `main` only:
+
+1. loads `config.yaml` with `config.Load`;
+2. asks Wire to build the server (`di.InitializeServer`), then `defer cleanup()`;
+3. runs `srv.ListenAndServe()` in another goroutine;
+4. waits for Ctrl+C (`SIGINT`) or `SIGTERM`;
+5. **graceful shutdown**: `srv.Shutdown` stops accepting new requests and waits for the running ones, 10 seconds at most;
+6. once `main` returns, `defer cleanup()` closes the database and Redis.
 
 ```anim
 {
-  "title": "Graceful shutdown: SIGTERM, Shutdown, then defer cleanup()",
+  "title": "Graceful shutdown: new requests refused, running requests finish",
   "layout": "sequence",
   "nodes": [
-    {"id": "os", "label": "OS"},
-    {"id": "run", "label": "`run()`"},
-    {"id": "srv", "label": "server"},
-    {"id": "deps", "label": "DB + Redis"}
+    {"id": "sig", "label": "signal", "sub": "Ctrl+C / SIGTERM"},
+    {"id": "main", "label": "`main`"},
+    {"id": "srv", "label": "server", "sub": "goroutine"},
+    {"id": "res", "label": "Redis + DB"}
   ],
   "edges": [
-    {"from": "run", "to": "srv", "label": "`ListenAndServe`"},
-    {"from": "os", "to": "run", "label": "`SIGTERM`"},
-    {"id": "shut", "from": "run", "to": "srv", "label": "`Shutdown`"},
-    {"from": "srv", "to": "srv", "label": "wait for requests"},
-    {"from": "srv", "to": "run", "label": "done", "dashed": true},
-    {"from": "run", "to": "deps", "label": "`cleanup()`"}
+    {"from": "main", "to": "srv", "label": "`go func()`"},
+    {"from": "main", "to": "main", "id": "wait", "label": "`<-ctx.Done()`"},
+    {"from": "sig", "to": "main", "label": "SIGTERM"},
+    {"from": "main", "to": "srv", "id": "stop", "label": "`Shutdown`"},
+    {"from": "srv", "to": "srv", "id": "drain", "label": "max 10 s"},
+    {"from": "main", "to": "res", "label": "`cleanup()`"}
   ],
   "steps": [
-    {"nodes": ["srv"], "edges": ["run>srv"], "token": {"edge": "run>srv", "label": "start"}, "text": "`run()` starts `ListenAndServe` in another goroutine, then waits in `select`."},
-    {"nodes": ["run"], "edges": ["os>run"], "token": {"edge": "os>run", "label": "signal"}, "text": "When `SIGINT` or `SIGTERM` arrives, `<-ctx.Done()` is ready and `select` stops waiting."},
-    {"nodes": ["srv"], "edges": ["shut"], "token": {"edge": "shut", "label": "ctx"}, "text": "`run()` calls `Shutdown` with a time limit of `shutdown_timeout`."},
-    {"nodes": ["srv"], "edges": ["srv>srv"], "text": "The server stops accepting new requests and waits for the running ones to finish."},
-    {"nodes": ["run"], "edges": ["srv>run"], "token": {"edge": "srv>run", "label": "return"}, "text": "`Shutdown` returns, and `run()` returns its result."},
-    {"nodes": ["deps"], "edges": ["run>deps"], "token": {"edge": "run>deps", "label": "defer"}, "text": "Only then does `defer cleanup()` run and close the database and Redis."}
+    {"nodes": ["main", "srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "srv"}, "text": "The server starts serving requests in a separate goroutine."},
+    {"nodes": ["main"], "edges": ["wait"], "text": "`main` waits for Ctrl+C or SIGTERM."},
+    {"nodes": ["sig", "main"], "edges": ["sig>main"], "token": {"edge": "sig>main", "label": "signal"}, "text": "The signal arrives: the `ctx` from `signal.NotifyContext` is done, and the log writes `shutting down...`."},
+    {"nodes": ["main", "srv"], "edges": ["stop"], "token": {"edge": "stop", "label": "Shutdown"}, "text": "`srv.Shutdown` makes the server stop accepting new requests."},
+    {"nodes": ["srv"], "edges": ["drain"], "text": "The server waits for the running requests, 10 seconds at most. Then the log writes `server stopped`."},
+    {"nodes": ["main", "res"], "edges": ["main>res"], "token": {"edge": "main>res", "label": "close"}, "text": "`main` returns, `defer cleanup()` closes the database and Redis, and the program exits."}
   ]
 }
 ```
+
+`ListenAndServe` always returns an error. `http.ErrServerClosed` means a normal stop caused by `Shutdown`, so it doesn't count as a failure. See [Server, Graceful Shutdown & Config](#gin--server).
+
+**In the slides:** created in step 8 and changed in many steps. Since step 28 it only holds config and Wire, and graceful shutdown was added in step 29 ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package main
@@ -35,54 +46,55 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
-	"example.com/shop/internal/config"
-	"example.com/shop/internal/di"
+	"toko/internal/config"
+	"toko/internal/di"
 )
 
 func main() {
-	if err := run(); err != nil {
-		slog.Error("fatal", "err", err)
-		os.Exit(1)
-	}
-}
-
-func run() error {
 	cfg, err := config.Load("config.yaml")
 	if err != nil {
-		return err
+		log.Fatalf("config: %v", err)
 	}
-	app, cleanup, err := di.InitializeApp(cfg)
+	srv, cleanup, err := di.InitializeServer(cfg) // generated by Wire
 	if err != nil {
-		return err
+		log.Fatalf("init: %v", err)
 	}
-	defer cleanup() // closes Redis and the database after the server stops
+	defer cleanup() // close Redis, then the database
 
+	// ctx is cancelled on Ctrl+C (SIGINT) or when the platform stops the app (SIGTERM)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "addr", app.Server.Addr)
-		if err := app.Server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+		log.Printf("listening on %s", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("listen: %v", err)
 		}
 	}()
 
-	select {
-	case err := <-errCh:
-		return err
-	case <-ctx.Done():
-	}
+	<-ctx.Done() // wait for the stop signal
+	log.Println("shutting down...")
 
-	slog.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.Server.ShutdownTimeout)
+	// stop taking new requests, wait for running ones (10 seconds at most)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return app.Server.Shutdown(shutdownCtx)
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+	log.Println("server stopped")
 }
+```
+
+The real output when the server was stopped with `kill -TERM <pid>`:
+
+```text
+2026/12/29 11:46:23 shutting down...
+2026/12/29 11:46:23 server stopped
 ```

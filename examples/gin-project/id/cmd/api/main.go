@@ -3,53 +3,47 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
-	"example.com/shop/internal/config"
-	"example.com/shop/internal/di"
+	"toko/internal/config"
+	"toko/internal/di"
 )
 
 func main() {
-	if err := run(); err != nil {
-		slog.Error("fatal", "err", err)
-		os.Exit(1)
-	}
-}
-
-func run() error {
 	cfg, err := config.Load("config.yaml")
 	if err != nil {
-		return err
+		log.Fatalf("config: %v", err)
 	}
-	app, cleanup, err := di.InitializeApp(cfg)
+	srv, cleanup, err := di.InitializeServer(cfg) // dibuat oleh Wire
 	if err != nil {
-		return err
+		log.Fatalf("init: %v", err)
 	}
-	defer cleanup() // menutup Redis dan database setelah server berhenti
+	defer cleanup() // tutup Redis lalu database
 
+	// ctx batal saat Ctrl+C (SIGINT) atau saat platform mematikan app (SIGTERM)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "addr", app.Server.Addr)
-		if err := app.Server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+		log.Printf("listening on %s", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("listen: %v", err)
 		}
 	}()
 
-	select {
-	case err := <-errCh:
-		return err
-	case <-ctx.Done():
-	}
+	<-ctx.Done() // tunggu sinyal berhenti
+	log.Println("shutting down...")
 
-	slog.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.Server.ShutdownTimeout)
+	// berhenti menerima request baru, tunggu yang sedang berjalan (maks. 10 detik)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return app.Server.Shutdown(shutdownCtx)
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+	log.Println("server stopped")
 }

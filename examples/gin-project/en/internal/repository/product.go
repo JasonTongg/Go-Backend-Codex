@@ -1,0 +1,17 @@
+package repository
+
+import (
+	"context"
+
+	"toko/internal/model"
+)
+
+// ProductRepository: how products are stored. The service only knows this interface,
+// so the storage (memory, PostgreSQL) can be swapped without changing the service.
+type ProductRepository interface {
+	List(ctx context.Context, q string, limit int) ([]model.Product, error)
+	Get(ctx context.Context, id int64) (model.Product, error)
+	Create(ctx context.Context, p *model.Product) error
+	Update(ctx context.Context, p *model.Product) error
+	Delete(ctx context.Context, id int64) error
+}

@@ -3,42 +3,40 @@
 package di
 
 import (
-	"example.com/shop/internal/config"
-	"example.com/shop/internal/handler"
-	"example.com/shop/internal/middleware"
-	"example.com/shop/internal/platform"
-	"example.com/shop/internal/repository"
-	"example.com/shop/internal/server"
-	"example.com/shop/internal/service"
+	"net/http"
+
 	"github.com/google/wire"
+
+	"toko/internal/config"
+	"toko/internal/handler"
+	"toko/internal/platform"
+	"toko/internal/repository"
+	"toko/internal/server"
+	"toko/internal/service"
+	"toko/internal/validation"
 )
 
-var providers = wire.NewSet(
-	// each part of the config becomes its own provider
-	wire.FieldsOf(new(*config.Config), "Server", "Database", "Redis", "JWT", "Cache", "RateLimit"),
-
-	platform.NewDB,
-	platform.NewRedis,
-	platform.NewLimiter,
-
-	repository.NewUserRepository,
-	repository.NewProductRepository,
-
-	service.NewAuthService,
-	service.NewProductService,
-	wire.Bind(new(middleware.TokenVerifier), new(*service.AuthService)),
-
-	handler.NewAuthHandler,
-	handler.NewProductHandler,
-	handler.NewHealthHandler,
-
-	server.NewRouter,
-	server.NewHTTPServer,
-
-	wire.Struct(new(App), "*"),
-)
-
-func InitializeApp(cfg *config.Config) (*App, func(), error) {
-	wire.Build(providers)
+// InitializeServer is just a list of ingredients. The `wire` command reads this file
+// and writes wire_gen.go: the wiring code that calls everything in order.
+func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+	wire.Build(
+		// split Config into its parts; each provider asks only for what it needs
+		wire.FieldsOf(new(*config.Config), "Server", "Database", "Redis", "Cache", "Auth", "Upload"),
+		platform.NewDB,
+		platform.NewRedis,
+		platform.NewLimiter,
+		platform.NewLogger,
+		validation.Setup,
+		repository.NewGorm,
+		repository.NewGormUser,
+		service.NewProductService,
+		service.NewAuthService,
+		service.NewUploadService,
+		handler.NewProductHandler,
+		handler.NewAuthHandler,
+		handler.NewUploadHandler,
+		server.NewRouter,
+		server.NewHTTPServer,
+	)
 	return nil, nil, nil
 }

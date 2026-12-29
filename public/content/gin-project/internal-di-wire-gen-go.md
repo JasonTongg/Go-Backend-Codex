@@ -1,13 +1,14 @@
-**Kegunaan:** inilah hasil perintah `wire`: kode Go biasa yang membuat semua objek **dalam urutan yang benar**. File ini ikut di-commit, tidak boleh diedit tangan, dan dibuat ulang setiap provider berubah. Perhatikan dua hal:
+**Kegunaan:** hasil perintah `wire`: kode Go biasa yang membuat semua objek dalam urutan yang benar. Jangan diubah dengan tangan. Buat ulang dengan `wire ./internal/di` setiap `wire.go` atau provider berubah.
 
-- Urutannya diatur Wire: Redis dibuat lebih dulu, lalu database, lalu repository, service, handler, router, dan server.
-- **Cleanup**: kalau `NewDB` gagal, `cleanup()` milik Redis dipanggil lebih dulu. Kalau semuanya berhasil, fungsi cleanup yang dikembalikan menutup database lalu Redis, **kebalikan** dari urutan pembuatan. Lihat [Error & Cleanup](#wire--error-cleanup).
+- Kalau `NewDB` gagal, `cleanup()` milik Redis dipanggil lebih dulu, baru error dikembalikan.
+- Fungsi cleanup yang dikembalikan menutup database (`cleanup2`) lalu Redis (`cleanup`): **kebalikan** dari urutan pembuatan.
 
 ```anim
 {
-  "title": "Urutan yang dibuat InitializeApp, lalu cleanup terbalik",
+  "title": "Urutan yang dibuat InitializeServer, lalu cleanup terbalik",
   "layout": "flow",
   "nodes": [
+    {"id": "log", "label": "logger", "sub": "+ translator"},
     {"id": "redis", "label": "Redis", "sub": "`NewRedis`"},
     {"id": "db", "label": "database", "sub": "`NewDB`"},
     {"id": "repo", "label": "repository"},
@@ -17,6 +18,7 @@
     {"id": "server", "label": "server", "sub": "`http.Server`"}
   ],
   "edges": [
+    {"from": "log", "to": "redis"},
     {"from": "redis", "to": "db"},
     {"from": "db", "to": "repo"},
     {"from": "repo", "to": "svc"},
@@ -26,19 +28,24 @@
     {"from": "db", "to": "redis", "label": "cleanup", "dashed": true}
   ],
   "steps": [
-    {"nodes": ["redis"], "text": "Redis dibuat lebih dulu dengan `platform.NewRedis`, lalu `NewLimiter` memakai client-nya."},
-    {"nodes": ["db"], "edges": ["redis>db"], "token": {"edge": "redis>db", "label": "lalu"}, "text": "Berikutnya database dibuat dengan `platform.NewDB`."},
-    {"nodes": ["redis"], "edges": ["db>redis"], "token": {"edge": "db>redis", "label": "err"}, "text": "Kalau `NewDB` gagal, `cleanup()` milik Redis dipanggil lebih dulu, lalu error dikembalikan."},
-    {"nodes": ["repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "db"}, "text": "Kalau berhasil, `db` dipakai untuk membuat repository."},
-    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "Repository dipakai untuk membuat service."},
-    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "service"}, "text": "Service dipakai untuk membuat handler."},
-    {"nodes": ["router"], "edges": ["h>router"], "token": {"edge": "h>router", "label": "handler"}, "text": "Handler dipakai untuk membuat router dengan `server.NewRouter`."},
-    {"nodes": ["server"], "edges": ["router>server"], "token": {"edge": "router>server", "label": "engine"}, "text": "Router dipakai untuk membuat `http.Server`, lalu server dimasukkan ke `App`."},
+    {"nodes": ["log"], "text": "`NewLogger` dan `validation.Setup` dibuat lebih dulu; keduanya tidak butuh bahan lain."},
+    {"nodes": ["redis"], "edges": ["log>redis"], "token": {"edge": "log>redis", "label": "lalu"}, "text": "Lalu Redis dengan `platform.NewRedis`, dan `NewLimiter` memakai client-nya."},
+    {"nodes": ["db"], "edges": ["redis>db"], "token": {"edge": "redis>db", "label": "lalu"}, "text": "Berikutnya database dengan `platform.NewDB`."},
+    {"nodes": ["redis"], "edges": ["db>redis"], "token": {"edge": "db>redis", "label": "err"}, "text": "Kalau `NewDB` gagal, `cleanup()` milik Redis dipanggil dulu, lalu error dikembalikan."},
+    {"nodes": ["repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "db"}, "text": "Kalau berhasil, `db` dipakai untuk membuat repository user dan produk."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "Repository dipakai untuk membuat `AuthService` dan `ProductService`; `ProductService` juga mendapat client Redis."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "service"}, "text": "Service dipakai untuk membuat handler. `UploadService` dan handlernya juga dibuat di sini."},
+    {"nodes": ["router"], "edges": ["h>router"], "token": {"edge": "h>router", "label": "handler"}, "text": "Semua handler, logger, translator, limiter, dan `AuthService` masuk ke `server.NewRouter`."},
+    {"nodes": ["server"], "edges": ["router>server"], "token": {"edge": "router>server", "label": "engine"}, "text": "`server.NewHTTPServer` membungkus router menjadi `http.Server`, yang dikembalikan ke `main`."},
     {"nodes": ["db"], "text": "Fungsi cleanup yang dikembalikan menutup database dulu dengan `cleanup2()`."},
-    {"nodes": ["redis"], "edges": ["db>redis"], "token": {"edge": "db>redis", "label": "cleanup"}, "text": "Lalu `cleanup()` menutup Redis, kebalikan dari urutan pembuatan."}
+    {"nodes": ["redis"], "edges": ["db>redis"], "token": {"edge": "db>redis", "label": "cleanup"}, "text": "Lalu `cleanup()` menutup Redis: kebalikan dari urutan pembuatan."}
   ]
 }
 ```
+
+Lihat [Error, Cleanup & Parameter Injector](#wire--error-cleanup).
+
+**Di slide:** dibuat di langkah 28, dibuat ulang di langkah 29 dan 32 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 // Code generated by Wire. DO NOT EDIT.
@@ -50,61 +57,55 @@
 package di
 
 import (
-	"example.com/shop/internal/config"
-	"example.com/shop/internal/handler"
-	"example.com/shop/internal/middleware"
-	"example.com/shop/internal/platform"
-	"example.com/shop/internal/repository"
-	"example.com/shop/internal/server"
-	"example.com/shop/internal/service"
-	"github.com/google/wire"
+	"net/http"
+	"toko/internal/config"
+	"toko/internal/handler"
+	"toko/internal/platform"
+	"toko/internal/repository"
+	"toko/internal/server"
+	"toko/internal/service"
+	"toko/internal/validation"
 )
 
 // Injectors from wire.go:
 
-func InitializeApp(cfg *config.Config) (*App, func(), error) {
-	configServer := cfg.Server
-	rateLimit := cfg.RateLimit
-	redis := cfg.Redis
-	client, cleanup, err := platform.NewRedis(redis)
+// InitializeServer hanya daftar bahan. Perintah `wire` membaca file ini
+// lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
+func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+	serverConfig := cfg.Server
+	logger := platform.NewLogger()
+	universalTranslator, err := validation.Setup()
+	if err != nil {
+		return nil, nil, err
+	}
+	redisConfig := cfg.Redis
+	client, cleanup, err := platform.NewRedis(redisConfig)
 	if err != nil {
 		return nil, nil, err
 	}
 	limiter := platform.NewLimiter(client)
-	database := cfg.Database
-	db, cleanup2, err := platform.NewDB(database)
+	databaseConfig := cfg.Database
+	db, cleanup2, err := platform.NewDB(databaseConfig)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	userRepository := repository.NewUserRepository(db)
-	jwt := cfg.JWT
-	authService := service.NewAuthService(userRepository, jwt)
-	authHandler := handler.NewAuthHandler(authService)
-	productRepository := repository.NewProductRepository(db)
-	cache := cfg.Cache
-	productService := service.NewProductService(productRepository, client, cache)
+	userRepository := repository.NewGormUser(db)
+	authConfig := cfg.Auth
+	authService := service.NewAuthService(userRepository, authConfig)
+	productRepository := repository.NewGorm(db)
+	cacheConfig := cfg.Cache
+	productService := service.NewProductService(productRepository, client, cacheConfig)
 	productHandler := handler.NewProductHandler(productService)
-	healthHandler := handler.NewHealthHandler(db, client)
-	engine := server.NewRouter(configServer, rateLimit, limiter, authService, authHandler, productHandler, healthHandler)
-	httpServer := server.NewHTTPServer(configServer, engine)
-	app := &App{
-		Server: httpServer,
-	}
-	return app, func() {
+	authHandler := handler.NewAuthHandler(authService)
+	uploadConfig := cfg.Upload
+	uploadService := service.NewUploadService(uploadConfig)
+	uploadHandler := handler.NewUploadHandler(uploadService)
+	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler)
+	httpServer := server.NewHTTPServer(serverConfig, engine)
+	return httpServer, func() {
 		cleanup2()
 		cleanup()
 	}, nil
 }
-
-// wire.go:
-
-var providers = wire.NewSet(wire.FieldsOf(new(*config.Config), "Server", "Database", "Redis", "JWT", "Cache", "RateLimit"), platform.NewDB, platform.NewRedis, platform.NewLimiter, repository.NewUserRepository, repository.NewProductRepository, service.NewAuthService, service.NewProductService, wire.Bind(new(middleware.TokenVerifier), new(*service.AuthService)), handler.NewAuthHandler, handler.NewProductHandler, handler.NewHealthHandler, server.NewRouter, server.NewHTTPServer, wire.Struct(new(App), "*"))
-```
-
-File ini dibuat dengan:
-
-```bash
-cd internal/di
-wire
 ```
