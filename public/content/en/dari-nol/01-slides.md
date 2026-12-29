@@ -3128,6 +3128,44 @@ If that `switch` were written with `if`, it would look like this. It is read fro
 
 The `default` branch is the safety net. An unknown error always becomes a 500 with a general message. We never send `err.Error()` (the raw error text) to the client.
 
+```anim
+{
+  "title": "ErrorHandler: the first match wins",
+  "layout": "graph",
+  "nodes": [
+    {"id": "last", "label": "`c.Errors.Last()`"},
+    {"id": "app", "label": "an `AppError`?", "kind": "decision"},
+    {"id": "appS", "label": "that error's `Status` and `Code`", "kind": "end"},
+    {"id": "ve", "label": "a `binding` rule broken?", "kind": "decision"},
+    {"id": "s400v", "label": "400", "sub": "`validation_failed` + `fields`", "kind": "end"},
+    {"id": "bind", "label": "another binding error?", "sub": "broken JSON, wrong type", "kind": "decision"},
+    {"id": "s400b", "label": "400", "sub": "`bad_request`", "kind": "end"},
+    {"id": "nf", "label": "the product is missing?", "sub": "`ErrNotFound`", "kind": "decision"},
+    {"id": "s404", "label": "404", "sub": "`not_found`", "kind": "end"},
+    {"id": "s500", "label": "500", "sub": "`internal`, details only in the log", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "last", "to": "app"},
+    {"from": "app", "to": "appS", "label": "yes", "beside": true},
+    {"from": "app", "to": "ve", "label": "no"},
+    {"from": "ve", "to": "s400v", "label": "yes", "beside": true},
+    {"from": "ve", "to": "bind", "label": "no"},
+    {"from": "bind", "to": "s400b", "label": "yes", "beside": true},
+    {"from": "bind", "to": "nf", "label": "no"},
+    {"from": "nf", "to": "s404", "label": "yes", "beside": true},
+    {"from": "nf", "to": "s500", "label": "no"}
+  ],
+  "steps": [
+    {"nodes": ["last", "app"], "edges": ["last>app"], "token": {"edge": "last>app", "label": "err"}, "text": "`last` is the last entry in the `c.Errors` book; the questions are read from the top, and the first match wins."},
+    {"nodes": ["appS"], "edges": ["app>appS"], "token": {"edge": "app>appS", "label": "AppError"}, "text": "`errors.As(last.Err, &appErr)`: if it is an `AppError`, the client gets that error's `Status` and `Code`."},
+    {"nodes": ["ve", "s400v"], "edges": ["app>ve", "ve>s400v"], "token": {"edge": "app>ve", "label": "err"}, "text": "`errors.As(last.Err, &ve)`: a `binding` rule is broken → 400 `validation_failed` + `fields`."},
+    {"nodes": ["bind", "s400b"], "edges": ["ve>bind", "bind>s400b"], "token": {"edge": "ve>bind", "label": "err"}, "text": "`last.IsType(gin.ErrorTypeBind)`: another binding error (broken JSON, wrong type) → 400 `bad_request`."},
+    {"nodes": ["nf", "s404"], "edges": ["bind>nf", "nf>s404"], "token": {"edge": "bind>nf", "label": "err"}, "text": "`errors.Is(last.Err, model.ErrNotFound)`: the product is missing → 404 `not_found`."},
+    {"nodes": ["s500"], "edges": ["nf>s500"], "token": {"edge": "nf>s500", "label": "500"}, "text": "None of the above: `default` is the safety net, 500 `internal` with a general message, the details only in the log."}
+  ]
+}
+```
+
 The old body of `failBind` moves into a small function `fieldErrors` in the same file, unchanged. `fieldErrors` still sends rule codes (`gt=0`). Steps 31 to 33 turn them into sentences.
 
 ## Step 16: handlers label input errors
@@ -5113,6 +5151,34 @@ An error from `FormFile` or `MultipartForm` is turned into an `AppError`. Read f
 | `errors.As(err, &tooBig)`: is this an error from `MaxBytesReader`? (number 5) | 413 `too_large` |
 | `errors.Is(err, http.ErrMissingFile)`: is the `image` field missing? | 400 `no_file` |
 | neither: the body isn't multipart, or is broken | 400 `bad_request` |
+
+```anim
+{
+  "title": "formError: the first match wins",
+  "layout": "graph",
+  "nodes": [
+    {"id": "err", "label": "error from `FormFile`", "sub": "or `MultipartForm`"},
+    {"id": "big", "label": "from `MaxBytesReader`?", "sub": "`errors.As(err, &tooBig)`", "kind": "decision"},
+    {"id": "s413", "label": "413", "sub": "`too_large`", "kind": "end"},
+    {"id": "miss", "label": "the `image` field missing?", "sub": "`http.ErrMissingFile`", "kind": "decision"},
+    {"id": "s400n", "label": "400", "sub": "`no_file`", "kind": "end"},
+    {"id": "s400b", "label": "400", "sub": "`bad_request`: not multipart, or broken", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "err", "to": "big"},
+    {"from": "big", "to": "s413", "label": "yes", "beside": true},
+    {"from": "big", "to": "miss", "label": "no"},
+    {"from": "miss", "to": "s400n", "label": "yes", "beside": true},
+    {"from": "miss", "to": "s400b", "label": "no"}
+  ],
+  "steps": [
+    {"nodes": ["err", "big"], "edges": ["err>big"], "token": {"edge": "err>big", "label": "err"}, "text": "An error from `FormFile` or `MultipartForm` is turned into an `AppError`; read from the top, the first match wins."},
+    {"nodes": ["s413"], "edges": ["big>s413"], "token": {"edge": "big>s413", "label": "413"}, "text": "`errors.As(err, &tooBig)`: an error from `MaxBytesReader` (number 5) → 413 `too_large`."},
+    {"nodes": ["miss", "s400n"], "edges": ["big>miss", "miss>s400n"], "token": {"edge": "big>miss", "label": "err"}, "text": "`errors.Is(err, http.ErrMissingFile)`: the `image` field is missing → 400 `no_file`."},
+    {"nodes": ["s400b"], "edges": ["miss>s400b"], "token": {"edge": "miss>s400b", "label": "400"}, "text": "Neither: the body isn't multipart, or is broken → 400 `bad_request`."}
+  ]
+}
+```
 
 - `var tooBig *http.MaxBytesError` is an empty spot for `errors.As`, just like `var appErr` in step 16.
 - The `ErrorHandler` middleware doesn't need to change at all: what reaches it is already an `AppError`.

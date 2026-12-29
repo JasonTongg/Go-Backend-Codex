@@ -510,33 +510,34 @@ Alurnya:
 ```anim
 {
   "title": "Negative caching: \"tidak ditemukan\" juga disimpan di Redis",
-  "layout": "sequence",
+  "layout": "graph",
   "nodes": [
-    {"id": "app", "label": "app", "sub": "request id 999"},
-    {"id": "redis", "label": "Redis"},
-    {"id": "db", "label": "DB"}
+    {"id": "req", "label": "request", "sub": "id 999"},
+    {"id": "r", "label": "isi Redis?", "kind": "decision"},
+    {"id": "nfOut", "label": "jawab \"tidak ditemukan\"", "sub": "tanpa database", "kind": "end"},
+    {"id": "jsOut", "label": "kembalikan produk", "kind": "end"},
+    {"id": "q", "label": "cari di database", "sub": "`First(&p, id)`", "kind": "decision"},
+    {"id": "saveNf", "label": "simpan `__notfound__`", "sub": "1 menit", "kind": "end"},
+    {"id": "errOut", "label": "kembalikan error", "sub": "jangan disimpan", "kind": "end"},
+    {"id": "saveJs", "label": "simpan JSON", "sub": "30 menit", "kind": "end"}
   ],
   "edges": [
-    {"from": "app", "to": "redis", "label": "cek"},
-    {"id": "nf", "from": "redis", "to": "app", "label": "`__notfound__`", "dashed": true},
-    {"id": "json", "from": "redis", "to": "app", "label": "JSON produk", "dashed": true},
-    {"id": "empty", "from": "redis", "to": "app", "label": "kosong", "dashed": true},
-    {"from": "app", "to": "db", "label": "query"},
-    {"id": "none", "from": "db", "to": "app", "label": "tidak ada", "dashed": true},
-    {"id": "savenf", "from": "app", "to": "redis", "label": "`__notfound__` 1 menit"},
-    {"id": "dberr", "from": "db", "to": "app", "label": "error lain", "dashed": true},
-    {"id": "found", "from": "db", "to": "app", "label": "ada", "dashed": true},
-    {"id": "savejson", "from": "app", "to": "redis", "label": "JSON 30 menit"}
+    {"from": "req", "to": "r"},
+    {"from": "r", "to": "nfOut", "label": "`__notfound__`"},
+    {"from": "r", "to": "jsOut", "label": "JSON produk"},
+    {"from": "r", "to": "q", "label": "kosong / rusak"},
+    {"from": "q", "to": "saveNf", "label": "tidak ada"},
+    {"from": "q", "to": "errOut", "label": "error lain"},
+    {"from": "q", "to": "saveJs", "label": "ada"}
   ],
   "steps": [
-    {"nodes": ["app"], "edges": ["app>redis"], "token": {"edge": "app>redis", "label": "id 999"}, "text": "Request id 999 datang, dan aplikasi mengecek Redis dulu."},
-    {"nodes": ["app"], "edges": ["nf"], "token": {"edge": "nf", "label": "__notfound__"}, "text": "Kalau isinya penanda `__notfound__`, langsung jawab \"tidak ditemukan\" tanpa menyentuh database."},
-    {"nodes": ["app"], "edges": ["json"], "token": {"edge": "json", "label": "JSON"}, "text": "Kalau isinya JSON produk, kembalikan produknya."},
-    {"nodes": ["app"], "edges": ["empty"], "token": {"edge": "empty", "label": "kosong"}, "text": "Kalau kosong, aplikasi harus query ke database."},
-    {"nodes": ["db"], "edges": ["app>db"], "token": {"edge": "app>db", "label": "query"}, "text": "Aplikasi mencari produknya di database."},
-    {"nodes": ["redis"], "edges": ["none", "savenf"], "token": {"edge": "savenf", "label": "1 menit"}, "text": "Tidak ada: simpan `__notfound__` selama 1 menit, lalu jawab \"tidak ditemukan\"."},
-    {"nodes": ["app"], "edges": ["dberr"], "token": {"edge": "dberr", "label": "error"}, "text": "Error lain: kembalikan errornya, dan **jangan** disimpan."},
-    {"nodes": ["redis"], "edges": ["found", "savejson"], "token": {"edge": "savejson", "label": "30 menit"}, "text": "Ada: simpan JSON-nya 30 menit, lalu kembalikan produknya."}
+    {"nodes": ["req", "r"], "edges": ["req>r"], "token": {"edge": "req>r", "label": "id 999"}, "text": "Request id 999 datang, dan aplikasi mengecek Redis dulu."},
+    {"nodes": ["nfOut"], "edges": ["r>nfOut"], "token": {"edge": "r>nfOut", "label": "__notfound__"}, "text": "Kalau isinya penanda `__notfound__`, langsung jawab \"tidak ditemukan\" tanpa menyentuh database."},
+    {"nodes": ["jsOut"], "edges": ["r>jsOut"], "token": {"edge": "r>jsOut", "label": "JSON"}, "text": "Kalau isinya JSON produk, kembalikan produknya."},
+    {"nodes": ["q"], "edges": ["r>q"], "token": {"edge": "r>q", "label": "query"}, "text": "Kalau kosong, atau JSON-nya rusak, lanjut ke database: `First(&p, id)` mencari produk dengan primary key `id`."},
+    {"nodes": ["saveNf"], "edges": ["q>saveNf"], "token": {"edge": "q>saveNf", "label": "1 menit"}, "text": "Tidak ada (`gorm.ErrRecordNotFound`): simpan `__notfound__` selama 1 menit, lalu jawab \"tidak ditemukan\"."},
+    {"nodes": ["errOut"], "edges": ["q>errOut"], "token": {"edge": "q>errOut", "label": "error"}, "text": "Error lain (misalnya database mati): kembalikan errornya, dan **jangan** disimpan."},
+    {"nodes": ["saveJs"], "edges": ["q>saveJs"], "token": {"edge": "q>saveJs", "label": "30 menit"}, "text": "Ada: simpan JSON-nya 30 menit seperti cache-aside biasa, lalu kembalikan produknya."}
   ]
 }
 ```

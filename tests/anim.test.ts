@@ -46,6 +46,41 @@ function sane(sc: Scene, where: string) {
   }
 }
 
+/* A graph is checked harder: no label sits on a box, another label or another edge, no edge runs through
+   a box it does not join, and a decision's text stays clear of its slanted sides */
+type R = { x0: number; y0: number; x1: number; y1: number };
+const meets = (p: R, q: R) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
+const labelRect = (r: Scene['arrows'][number]): R => {
+  const wide = Math.max(...r.label.map((l) => l.length)) * (r.mono ? 6.95 : 6.6);
+  const x0 = r.anchor === 'start' ? r.lx : r.anchor === 'end' ? r.lx - wide : r.lx - wide / 2;
+  return { x0, y0: r.ly - 10, x1: x0 + wide, y1: r.ly + (r.label.length - 1) * 13 + 3 };
+};
+const segRect = (p: [number, number], q: [number, number]): R => ({
+  x0: Math.min(p[0], q[0]) - 0.5, y0: Math.min(p[1], q[1]) - 0.5, x1: Math.max(p[0], q[0]) + 0.5, y1: Math.max(p[1], q[1]) + 0.5,
+});
+function graphSane(sc: Scene, a: Anim, where: string) {
+  sane(sc, where);
+  const ends = new Map(a.edges.map((e) => [e.id || e.from + '>' + e.to, [e.from, e.to]]));
+  const boxR = (b: Scene['boxes'][number], m: number): R => ({ x0: b.x + m, y0: b.y + m, x1: b.x + b.w - m, y1: b.y + b.h - m });
+  for (const b of sc.boxes)
+    if (b.kind === 'decision')
+      for (const l of b.label) assert.ok(l.length * (b.mono ? 7.9 : 7.6) <= b.w - 24, `${where}: label "${l}" is too wide for decision ${b.id}`);
+  const labs = sc.arrows.filter((r) => r.label.length).map((r) => ({ id: r.id, r: labelRect(r) }));
+  for (const l of labs) {
+    for (const b of sc.boxes) assert.ok(!meets(l.r, boxR(b, 0)), `${where}: the label of ${l.id} sits on box ${b.id}`);
+    for (const o of labs) if (o !== l) assert.ok(!meets(l.r, o.r), `${where}: the labels of ${l.id} and ${o.id} overlap`);
+  }
+  for (const r of sc.arrows) {
+    const [f, t] = ends.get(r.id)!;
+    for (let k = 1; k < r.pts.length; k++) {
+      const s = segRect(r.pts[k - 1], r.pts[k]);
+      assert.ok(r.pts[k - 1][0] === r.pts[k][0] || r.pts[k - 1][1] === r.pts[k][1], `${where}: ${r.id} has a slanted segment`);
+      for (const b of sc.boxes) if (b.id !== f && b.id !== t) assert.ok(!meets(s, boxR(b, 1)), `${where}: ${r.id} runs through box ${b.id}`);
+      for (const l of labs) if (l.id !== r.id) assert.ok(!meets(s, l.r), `${where}: ${r.id} runs through the label of ${l.id}`);
+    }
+  }
+}
+
 test('anim: every ```anim block in the content is valid and fits at desktop and phone widths', () => {
   let n = 0;
   for (const f of files) {
@@ -59,7 +94,11 @@ test('anim: every ```anim block in the content is valid and fits at desktop and 
       assert.doesNotThrow(() => (spec = JSON.parse(src)), `${where}: not valid JSON`);
       const r = checkAnim(spec);
       assert.deepEqual(r.errors, [], `${where}:\n  ${r.errors.join('\n  ')}`);
-      for (const w of [760, 480, 320]) sane(layout(spec as Anim, w), `${where} at ${w}px`);
+      for (const w of [760, 480, 320]) {
+        const a = spec as Anim;
+        if (a.layout === 'graph') graphSane(layout(a, w), a, `${where} at ${w}px`);
+        else sane(layout(a, w), `${where} at ${w}px`);
+      }
       n++;
     });
   }
@@ -279,4 +318,182 @@ test('anim: a block becomes its title, boxes and numbered captions for search', 
   assert.match(txt, /^3\. three$/m);
   assert.ok(!txt.includes('{'));
   assert.equal(animToText('```anim\nnot json\n```'), '');
+});
+
+/* ---------- graph ---------- */
+
+/* the "first match wins" chain: each question has its "yes" beside it and its "no" below */
+const chain = (extra: Partial<Anim> = {}): Anim => ({
+  title: 'g',
+  layout: 'graph',
+  nodes: [
+    { id: 'err', label: 'error' },
+    { id: 'app', label: '`*AppError`?', kind: 'decision' },
+    { id: 'appS', label: 'status dari AppError', kind: 'end' },
+    { id: 'nf', label: '`ErrNotFound`?', kind: 'decision' },
+    { id: 's404', label: '404', kind: 'end' },
+    { id: 's500', label: '500', kind: 'end' },
+  ],
+  edges: [
+    { from: 'err', to: 'app' },
+    { from: 'app', to: 'appS', label: 'ya', beside: true },
+    { from: 'app', to: 'nf', label: 'tidak' },
+    { from: 'nf', to: 's404', label: 'ya', beside: true },
+    { from: 'nf', to: 's500', label: 'tidak' },
+  ],
+  steps: [
+    { nodes: ['app'], edges: ['err>app'], token: { edge: 'err>app', label: 'err' }, text: 'one' },
+    { nodes: ['nf'], edges: ['app>nf'], token: { edge: 'app>nf', label: 'err' }, text: 'two' },
+    { nodes: ['s404'], edges: ['nf>s404'], token: { edge: 'nf>s404', label: '404' }, text: 'three' },
+  ],
+  ...extra,
+});
+const box = (sc: Scene, id: string) => sc.boxes.find((b) => b.id === id)!;
+const cy = (sc: Scene, id: string) => box(sc, id).y + box(sc, id).h / 2;
+const cx = (sc: Scene, id: string) => box(sc, id).x + box(sc, id).w / 2;
+
+test('anim: the graph validator', () => {
+  assert.deepEqual(checkAnim(chain()).errors, []);
+  const bad = (a: Anim, has: RegExp) => assert.match(checkAnim(a).errors.join('\n'), has);
+  const base = chain();
+  bad(chain({ edges: [...base.edges, { from: 's500', to: 'err' }] }), /loop through/);
+  bad(chain({ edges: [...base.edges, { from: 'err', to: 'appS' }] }), /drawn beside its source/);
+  bad(chain({ edges: [...base.edges, { from: 'app', to: 's500', beside: true }] }), /more than one edge with "beside"/);
+  bad(chain({ edges: [...base.edges, { id: 'again', from: 'app', to: 'nf' }] }), /joined twice/);
+  bad(chain({ frame: { label: 'x', from: 'err', to: 'nf' } }), /only work in "layout": "flow"/);
+  bad(flow({ nodes: [{ id: 'a', label: 'x', kind: 'decision' }, ...flow().nodes.slice(1)] }), /"kind" is "decision" or "end", and only for "layout": "graph"/);
+  bad(flow({ edges: [{ from: 'a', to: 'b', beside: true }] }), /"beside" is true or false, and only for "layout": "graph"/);
+  /* the kind and "beside" are structure: ID and EN must agree on them */
+  const plainBox = chain({ nodes: base.nodes.map((n) => ({ id: n.id, label: n.label })) });
+  assert.notEqual(checkAnim(plainBox).shape, checkAnim(base).shape);
+  assert.notEqual(checkAnim(chain({ edges: base.edges.map((e) => ({ ...e, beside: undefined })) })).shape, checkAnim(base).shape);
+});
+
+test('anim: a graph puts each node one layer below the nodes it comes from', () => {
+  const sc = layout(chain(), 760);
+  assert.equal(sc.kind, 'graph');
+  assert.ok(cy(sc, 'err') < cy(sc, 'app') && cy(sc, 'app') < cy(sc, 'nf') && cy(sc, 'nf') < cy(sc, 's500'));
+  /* an edge that skips a layer passes beside the box in between, not through it */
+  const skip = chain({ nodes: [...chain().nodes, { id: 'log', label: 'log' }], edges: [...chain().edges, { from: 'err', to: 'log' }, { from: 'log', to: 's500' }] });
+  for (const w of [760, 320]) graphSane(layout(skip, w), skip, `skip at ${w}px`);
+  const s2 = layout(skip, 760);
+  assert.ok(cy(s2, 'log') < cy(s2, 's500') && cy(s2, 'log') > cy(s2, 'err'));
+  graphSane(sc, chain(), 'chain');
+  /* a frame written as a string holds the whole graph */
+  const framed = layout(chain({ frame: 'ErrorHandler' }), 480);
+  graphSane(framed, chain(), 'framed chain');
+  assert.ok(framed.boxes.every((b) => b.x >= framed.frame!.x && b.y >= framed.frame!.y && b.x + b.w <= framed.frame!.x + framed.frame!.w));
+});
+
+test('anim: a decision has its "beside" exit on its right, on the same line, the label above the arrow', () => {
+  for (const w of [760, 480, 320]) {
+    const sc = layout(chain(), w);
+    graphSane(sc, chain(), `chain at ${w}px`);
+    assert.equal(box(sc, 'app').kind, 'decision');
+    assert.equal(box(sc, 's404').kind, 'end');
+    assert.equal(cy(sc, 'appS'), cy(sc, 'app'));
+    assert.ok(box(sc, 'appS').x > box(sc, 'app').x + box(sc, 'app').w);
+    const yes = sc.arrows.find((r) => r.id === 'app>appS')!;
+    assert.equal(yes.pts.length, 2);
+    assert.equal(yes.pts[0][1], yes.pts[1][1]);
+    assert.ok(yes.ly < yes.pts[0][1] && yes.lx > yes.pts[0][0] && yes.lx < yes.pts[1][0]);
+    /* "no" goes straight down to the next question, its label just under the box it leaves */
+    const no = sc.arrows.find((r) => r.id === 'app>nf')!;
+    assert.equal(no.pts.length, 2);
+    assert.equal(cx(sc, 'app'), cx(sc, 'nf'));
+    assert.ok(no.ly > box(sc, 'app').y + box(sc, 'app').h && no.ly < box(sc, 'nf').y);
+  }
+});
+
+test('anim: a graph keeps the author\'s order unless another order has fewer crossings', () => {
+  const g = (edges: Anim['edges']): Anim => ({
+    title: 'o',
+    layout: 'graph',
+    nodes: ['a', 'b', 'c', 'd'].map((id) => ({ id, label: id })),
+    edges,
+    steps: [{ nodes: ['a'], text: 'x' }],
+  });
+  /* a tie keeps the order of the node list (not of the edges) */
+  const tie = layout(g([{ from: 'a', to: 'd' }, { from: 'a', to: 'c' }, { from: 'b', to: 'd' }, { from: 'b', to: 'c' }]), 760);
+  assert.ok(cx(tie, 'a') < cx(tie, 'b') && cx(tie, 'c') < cx(tie, 'd'));
+  /* a→d and b→c would cross in list order: the bottom layer turns round */
+  const swap = layout(g([{ from: 'a', to: 'd' }, { from: 'b', to: 'c' }]), 760);
+  assert.ok(cx(swap, 'd') < cx(swap, 'c'));
+  /* two-way branch: the question sits in the middle above both outcomes */
+  const two: Anim = {
+    title: 't',
+    layout: 'graph',
+    nodes: [
+      { id: 'v', label: 'valid?', kind: 'decision' },
+      { id: 'bad', label: '422', kind: 'end' },
+      { id: 'ok', label: 'service' },
+    ],
+    edges: [
+      { from: 'v', to: 'bad', label: 'tidak' },
+      { from: 'v', to: 'ok', label: 'ya' },
+    ],
+    steps: [{ nodes: ['v'], text: 'x' }],
+  };
+  const sc = layout(two, 760);
+  graphSane(sc, two, 'two-way');
+  assert.ok(cx(sc, 'bad') < cx(sc, 'ok'));
+  assert.ok(Math.abs(cx(sc, 'v') - (cx(sc, 'bad') + cx(sc, 'ok')) / 2) < 1);
+  /* the labels sit after the fork, one beside each branch */
+  const [no, yes] = ['v>bad', 'v>ok'].map((id) => sc.arrows.find((r) => r.id === id)!);
+  assert.ok(no.lx < yes.lx && no.ly === yes.ly);
+});
+
+test('anim: a wide tree narrows on a phone, then scrolls; a merge sits under its sources', () => {
+  const tree: Anim = {
+    title: 'tree',
+    layout: 'graph',
+    nodes: [
+      { id: 'c', label: 'cluster' },
+      ...['toko', 'blog', 'gudang'].map((d) => ({ id: d, label: 'database ' + d })),
+      ...['a', 'b', 'c2', 'd', 'e'].map((s) => ({ id: 's' + s, label: 'schema ' + s })),
+    ],
+    edges: [
+      { from: 'c', to: 'toko' },
+      { from: 'c', to: 'blog' },
+      { from: 'c', to: 'gudang' },
+      { from: 'toko', to: 'sa' },
+      { from: 'toko', to: 'sb' },
+      { from: 'blog', to: 'sc2' },
+      { from: 'gudang', to: 'sd' },
+      { from: 'gudang', to: 'se' },
+    ],
+    steps: [{ nodes: ['c'], text: 'x' }],
+  };
+  const wide = layout(tree, 760),
+    phone = layout(tree, 320);
+  for (const [sc, w] of [[wide, 760], [phone, 320]] as const) graphSane(sc, tree, `tree at ${w}px`);
+  assert.ok(phone.w < wide.w, 'the phone layout is narrower');
+  assert.ok(Math.max(...phone.boxes.map((b) => b.w)) <= Math.max(...wide.boxes.map((b) => b.w)));
+  /* the root is in the middle above its children */
+  assert.ok(Math.abs(cx(wide, 'c') - (cx(wide, 'toko') + cx(wide, 'gudang')) / 2) < 1);
+
+  const merge: Anim = {
+    title: 'm',
+    layout: 'graph',
+    nodes: [
+      { id: 'a', label: 'config.yaml' },
+      { id: 'b', label: 'config.dev.yaml' },
+      { id: 'e', label: '.env' },
+      { id: 'v', label: '`v`' },
+      { id: 'u', label: '`Unmarshal`' },
+    ],
+    edges: [
+      { from: 'a', to: 'v' },
+      { from: 'b', to: 'v' },
+      { from: 'e', to: 'v' },
+      { from: 'v', to: 'u' },
+    ],
+    steps: [{ nodes: ['v'], text: 'x' }],
+  };
+  const m = layout(merge, 760);
+  graphSane(m, merge, 'merge');
+  assert.ok(cx(m, 'v') > cx(m, 'a') && cx(m, 'v') < cx(m, 'e'));
+  /* each source has its own arrow head on top of the merge box */
+  const heads = ['a>v', 'b>v', 'e>v'].map((id) => m.arrows.find((r) => r.id === id)!.pts.at(-1)![0]);
+  assert.equal(new Set(heads).size, 3);
 });

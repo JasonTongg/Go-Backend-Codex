@@ -7,6 +7,29 @@ read the JSON body → validate → failed? reply with the list of errors per fi
                               → passed? continue to the service
 ```
 
+```anim
+{
+  "title": "The pattern of every endpoint: validate, then reply with errors or continue",
+  "layout": "graph",
+  "nodes": [
+    {"id": "body", "label": "read the JSON body"},
+    {"id": "v", "label": "passes validation?", "kind": "decision"},
+    {"id": "bad", "label": "list of errors per field", "kind": "end"},
+    {"id": "svc", "label": "service"}
+  ],
+  "edges": [
+    {"from": "body", "to": "v"},
+    {"from": "v", "to": "bad", "label": "failed"},
+    {"from": "v", "to": "svc", "label": "passed"}
+  ],
+  "steps": [
+    {"nodes": ["body", "v"], "edges": ["body>v"], "token": {"edge": "body>v", "label": "JSON"}, "text": "The handler reads the JSON body, then validates it."},
+    {"nodes": ["bad"], "edges": ["v>bad"], "token": {"edge": "v>bad", "label": "errors"}, "text": "Failed: reply with the list of errors per field."},
+    {"nodes": ["svc"], "edges": ["v>svc"], "token": {"edge": "v>svc", "label": "OK"}, "text": "Passed: continue to the service."}
+  ]
+}
+```
+
 ## Put the setup in one package
 
 **What it is for:** an application with many handlers that must all use the same rules, field names, and error messages.
@@ -300,27 +323,33 @@ func ErrorHandler(c *fiber.Ctx, err error) error {
 
 ```anim
 {
-  "title": "Errors from the handler go to ErrorHandler, which picks the status",
-  "layout": "flow",
+  "title": "An error from the handler goes to ErrorHandler, which picks its status",
+  "layout": "graph",
   "nodes": [
     {"id": "bj", "label": "`BindJSON`", "sub": "`BodyParser` + `V.Struct`"},
     {"id": "h", "label": "handler", "sub": "`return err`"},
-    {"id": "eh", "label": "`ErrorHandler`", "sub": "`errors.As`"},
-    {"id": "c", "label": "client"}
+    {"id": "ve", "label": "`ValidationErrors`?", "sub": "`errors.As`", "kind": "decision"},
+    {"id": "s422", "label": "422", "sub": "list of fields", "kind": "end"},
+    {"id": "fe", "label": "`*fiber.Error`?", "sub": "`errors.As`", "kind": "decision"},
+    {"id": "feS", "label": "its own code and message", "sub": "for example 400", "kind": "end"},
+    {"id": "s500", "label": "500", "sub": "without the original message", "kind": "end"}
   ],
   "edges": [
     {"from": "bj", "to": "h", "label": "`err`"},
-    {"from": "h", "to": "eh"},
-    {"from": "eh", "to": "c"}
+    {"from": "h", "to": "ve"},
+    {"from": "ve", "to": "s422", "label": "yes", "beside": true},
+    {"from": "ve", "to": "fe", "label": "no"},
+    {"from": "fe", "to": "feS", "label": "yes", "beside": true},
+    {"from": "fe", "to": "s500", "label": "no"}
   ],
   "steps": [
     {"nodes": ["bj"], "text": "`BindJSON` reads the body; every `BodyParser` error becomes `fiber.NewError(400, ...)`."},
-    {"nodes": ["bj"], "text": "Validation errors from `V.Struct` are returned as they are."},
-    {"nodes": ["h"], "edges": ["bj>h"], "token": {"edge": "bj>h", "label": "err"}, "text": "The handler just does `return err`."},
-    {"nodes": ["eh"], "edges": ["h>eh"], "token": {"edge": "h>eh", "label": "err"}, "text": "A returned error goes to the application's `ErrorHandler`."},
-    {"nodes": ["eh"], "text": "`ErrorHandler` checks the kind with `errors.As`: `validator.ValidationErrors` becomes a `422` with the field list."},
-    {"nodes": ["eh"], "text": "`*fiber.Error` uses its own code and message, for example `400`; everything else is a `500` without the original error message."},
-    {"nodes": ["c"], "edges": ["eh>c"], "token": {"edge": "eh>c", "label": "JSON"}, "text": "The client gets JSON; 404 and 405 are JSON too, because Fiber also sends its routing errors to `ErrorHandler`."}
+    {"nodes": ["bj"], "text": "A validation error from `V.Struct` is returned as it is."},
+    {"nodes": ["h", "ve"], "edges": ["bj>h", "h>ve"], "token": {"edge": "h>ve", "label": "err"}, "text": "The handler just does `return err`; that error goes to the app's `ErrorHandler`."},
+    {"nodes": ["ve", "s422"], "edges": ["ve>s422"], "token": {"edge": "ve>s422", "label": "422"}, "text": "`ErrorHandler` checks the kind with `errors.As`: `validator.ValidationErrors` becomes `422` with the list of fields."},
+    {"nodes": ["fe", "feS"], "edges": ["ve>fe", "fe>feS"], "token": {"edge": "ve>fe", "label": "err"}, "text": "`*fiber.Error` uses its own code and message, for example `400` from `BindJSON`."},
+    {"nodes": ["s500"], "edges": ["fe>s500"], "token": {"edge": "fe>s500", "label": "500"}, "text": "Everything else is `500`; the original error message (for example a database error) is not sent to the client."},
+    {"nodes": ["s422", "feS", "s500"], "text": "The client gets JSON; 404 and 405 are JSON too, because Fiber also sends routing errors to `ErrorHandler`."}
   ]
 }
 ```

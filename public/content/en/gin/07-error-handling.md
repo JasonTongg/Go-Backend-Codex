@@ -550,6 +550,49 @@ func toResponse(ge *gin.Error) (int, errBody) {
 
 The `default` branch is the safety net: an unknown error (for example a database driver message) always becomes a `500` with a generic message. We never write `err.Error()` to the response.
 
+```anim
+{
+  "title": "toResponse: read from the top, the first match wins",
+  "layout": "graph",
+  "nodes": [
+    {"id": "err", "label": "`c.Errors.Last()`", "sub": "the last error"},
+    {"id": "app", "label": "`*AppError`?", "kind": "decision"},
+    {"id": "appS", "label": "that error's `Status`", "sub": "that error's `Code`", "kind": "end"},
+    {"id": "nf", "label": "wraps `ErrNotFound`?", "kind": "decision"},
+    {"id": "s404", "label": "404", "sub": "`not_found`", "kind": "end"},
+    {"id": "cf", "label": "wraps `ErrConflict`?", "kind": "decision"},
+    {"id": "s409", "label": "409", "sub": "`conflict`", "kind": "end"},
+    {"id": "dl", "label": "wraps `DeadlineExceeded`?", "kind": "decision"},
+    {"id": "s504", "label": "504", "sub": "`timeout`", "kind": "end"},
+    {"id": "bind", "label": "of type `ErrorTypeBind`?", "kind": "decision"},
+    {"id": "s400", "label": "400", "sub": "`invalid_request`", "kind": "end"},
+    {"id": "s500", "label": "500", "sub": "`internal`", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "err", "to": "app"},
+    {"from": "app", "to": "appS", "label": "yes", "beside": true},
+    {"from": "app", "to": "nf", "label": "no"},
+    {"from": "nf", "to": "s404", "label": "yes", "beside": true},
+    {"from": "nf", "to": "cf", "label": "no"},
+    {"from": "cf", "to": "s409", "label": "yes", "beside": true},
+    {"from": "cf", "to": "dl", "label": "no"},
+    {"from": "dl", "to": "s504", "label": "yes", "beside": true},
+    {"from": "dl", "to": "bind", "label": "no"},
+    {"from": "bind", "to": "s400", "label": "yes", "beside": true},
+    {"from": "bind", "to": "s500", "label": "no"}
+  ],
+  "steps": [
+    {"nodes": ["err", "app"], "edges": ["err>app"], "token": {"edge": "err>app", "label": "err"}, "text": "`ErrorHandler` passes the last error in `c.Errors` to `toResponse`; the rules are read from top to bottom, and the first match wins."},
+    {"nodes": ["app", "appS"], "edges": ["app>appS"], "token": {"edge": "app>appS", "label": "AppError"}, "text": "`*AppError`: the status and `code` come from that error itself. An `AppError` that wraps `ErrConflict` also stops here, so the `AppError` wins."},
+    {"nodes": ["nf", "s404"], "edges": ["app>nf", "nf>s404"], "token": {"edge": "app>nf", "label": "err"}, "text": "Not an `AppError`, but it wraps `ErrNotFound`: `404` with code `not_found`."},
+    {"nodes": ["cf", "s409"], "edges": ["nf>cf", "cf>s409"], "token": {"edge": "nf>cf", "label": "err"}, "text": "Wraps `ErrConflict`: `409` with code `conflict`."},
+    {"nodes": ["dl", "s504"], "edges": ["cf>dl", "dl>s504"], "token": {"edge": "cf>dl", "label": "err"}, "text": "Wraps `context.DeadlineExceeded`: `504` with code `timeout`."},
+    {"nodes": ["bind", "s400"], "edges": ["dl>bind", "bind>s400"], "token": {"edge": "dl>bind", "label": "err"}, "text": "Of type `ErrorTypeBind`: `400` with code `invalid_request`."},
+    {"nodes": ["s500"], "edges": ["bind>s500"], "token": {"edge": "bind>s500", "label": "500"}, "text": "Nothing matched: the `default` branch is the safety net, an unknown error always becomes `500` with a generic message."}
+  ]
+}
+```
+
 `errors.As` and `errors.Is` can find the original error even when it has been wrapped in several layers (`fmt.Errorf("...: %w", err)`) and even after `c.Error` wraps it in a `*gin.Error`.
 
 Installation and the handlers that use it:

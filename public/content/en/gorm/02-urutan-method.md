@@ -12,6 +12,47 @@ Bottom row    AutoMigrate,         Ping, Close,          Find, Append, Replace, 
 
 The top row is the normal flow: `db`, then `Model`, then as many conditions as you need, and finally one action. The middle row is a **type switch**. `Migrator()` and `DB()` are called directly on `db`, while `Association(...)` and `Rows()` are called after the conditions. After a type switch, what you're holding is no longer a `*gorm.DB`, so you can only call the actions that belong to that type (the bottom row). Conditions such as `Where` can't be added.
 
+```anim
+{
+  "title": "Where db can go: the normal flow, or a type switch",
+  "layout": "graph",
+  "nodes": [
+    {"id": "db", "label": "`db` / `tx`", "sub": "`*gorm.DB`"},
+    {"id": "mig", "label": "`Migrator()`"},
+    {"id": "sql", "label": "`DB()`"},
+    {"id": "model", "label": "`Model` / `Table`"},
+    {"id": "migA", "label": "AutoMigrate, CreateTable, HasTable …", "kind": "end"},
+    {"id": "sqlA", "label": "Ping, Close, SetMaxOpenConns …", "kind": "end"},
+    {"id": "cond", "label": "conditions", "sub": "Where, Joins, Preload, Order, Limit …"},
+    {"id": "act", "label": "action", "sub": "Find, First, Create, Delete …", "kind": "end"},
+    {"id": "assoc", "label": "`Association(\"X\")`"},
+    {"id": "rows", "label": "`Rows()` / `Row()`"},
+    {"id": "assocA", "label": "Find, Append, Replace, Delete, Clear, Count", "kind": "end"},
+    {"id": "rowsA", "label": "Next, Scan", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "db", "to": "mig"},
+    {"from": "db", "to": "sql"},
+    {"from": "db", "to": "model"},
+    {"from": "mig", "to": "migA"},
+    {"from": "sql", "to": "sqlA"},
+    {"from": "model", "to": "cond"},
+    {"from": "cond", "to": "act"},
+    {"from": "cond", "to": "assoc"},
+    {"from": "cond", "to": "rows"},
+    {"from": "assoc", "to": "assocA"},
+    {"from": "rows", "to": "rowsA"}
+  ],
+  "steps": [
+    {"nodes": ["db", "model", "cond"], "edges": ["db>model", "model>cond"], "token": {"edge": "model>cond", "label": "*gorm.DB"}, "text": "The normal flow: `db`, then `Model`, then as many conditions as you need."},
+    {"nodes": ["act"], "edges": ["cond>act"], "token": {"edge": "cond>act", "label": "SQL"}, "text": "Finally one action, for example `Find`: the SQL runs, done."},
+    {"nodes": ["mig", "sql", "migA", "sqlA"], "edges": ["db>mig", "db>sql", "mig>migA", "sql>sqlA"], "text": "A type switch straight from `db`: `Migrator()` and `DB()`, with no Model or conditions."},
+    {"nodes": ["assoc", "rows"], "edges": ["cond>assoc", "cond>rows"], "text": "A type switch after the conditions: `Association(...)` and `Rows()`."},
+    {"nodes": ["assocA", "rowsA", "migA", "sqlA"], "edges": ["assoc>assocA", "rows>rowsA"], "text": "After a type switch, what you hold is no longer a `*gorm.DB`: only that type's actions can be called, and `Where` can't be added."}
+  ]
+}
+```
+
 ## Full order
 
 1. **`db` or `tx`**: the starting point, of type `*gorm.DB`.

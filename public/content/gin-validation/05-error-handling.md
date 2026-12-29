@@ -369,26 +369,38 @@ Cara kerjanya:
 ```anim
 {
   "title": "Urutan pengecekan di BindError",
-  "layout": "flow",
+  "layout": "graph",
   "nodes": [
     {"id": "h", "label": "handler", "sub": "`ShouldBindJSON` gagal"},
-    {"id": "fe", "label": "`FieldErrors`", "sub": "gagal validasi?"},
-    {"id": "ie", "label": "`inputError`", "sub": "status dari tipe error"},
-    {"id": "c", "label": "client"}
+    {"id": "fe", "label": "`FieldErrors` bukan `nil`?", "sub": "gagal validasi", "kind": "decision"},
+    {"id": "s422", "label": "422", "sub": "map error per field", "kind": "end"},
+    {"id": "big", "label": "`*http.MaxBytesError`?", "sub": "body terlalu besar", "kind": "decision"},
+    {"id": "s413", "label": "413", "kind": "end"},
+    {"id": "known", "label": "error input yang dikenal?", "sub": "kosong, JSON rusak, tipe salah, …", "kind": "decision"},
+    {"id": "s400", "label": "400", "sub": "pesan sesuai error", "kind": "end"},
+    {"id": "bug", "label": "lupa `&`?", "sub": "`InvalidUnmarshalError`", "kind": "decision"},
+    {"id": "s500", "label": "500", "sub": "`c.Error(err)` mencatatnya", "kind": "end"},
+    {"id": "def", "label": "400", "sub": "`input tidak valid`", "kind": "end"}
   ],
   "edges": [
     {"from": "h", "to": "fe", "label": "`err`"},
-    {"from": "fe", "to": "ie", "label": "`nil`"},
-    {"from": "ie", "to": "c"}
+    {"from": "fe", "to": "s422", "label": "ya", "beside": true},
+    {"from": "fe", "to": "big", "label": "tidak"},
+    {"from": "big", "to": "s413", "label": "ya", "beside": true},
+    {"from": "big", "to": "known", "label": "tidak"},
+    {"from": "known", "to": "s400", "label": "ya", "beside": true},
+    {"from": "known", "to": "bug", "label": "tidak"},
+    {"from": "bug", "to": "s500", "label": "ya", "beside": true},
+    {"from": "bug", "to": "def", "label": "tidak"}
   ],
   "steps": [
-    {"nodes": ["h"], "edges": ["h>fe"], "token": {"edge": "h>fe", "label": "err"}, "text": "`ShouldBindJSON` gagal, jadi handler memanggil `BindError(c, err)` lalu `return`."},
-    {"nodes": ["fe"], "text": "`BindError` mencoba `FieldErrors` dulu; kalau hasilnya bukan `nil`, berarti gagal validasi → `422` dengan map error."},
-    {"nodes": ["ie"], "edges": ["fe>ie"], "token": {"edge": "fe>ie", "label": "err"}, "text": "Selain itu, `inputError` memilih status dan pesan berdasarkan tipe error, dengan `errors.As` dan `errors.Is`."},
-    {"nodes": ["ie"], "text": "`*http.MaxBytesError` dicek pertama (`413`), karena body yang terlalu besar juga membuat decoder berhenti di tengah."},
-    {"nodes": ["ie"], "text": "Body kosong, JSON terpotong atau rusak, tipe salah, field tidak dikenal, format waktu salah, atau query bukan angka dibalas `400`."},
-    {"nodes": ["ie"], "text": "`*json.InvalidUnmarshalError` (lupa `&`) adalah bug di kode kita: `c.Error(err)` mencatatnya, lalu dibalas `500`."},
-    {"nodes": ["c"], "edges": ["ie>c"], "token": {"edge": "ie>c", "label": "400/413/500"}, "text": "Client menerima status itu dengan body `{\"message\": \"...\"}`."}
+    {"nodes": ["h", "fe"], "edges": ["h>fe"], "token": {"edge": "h>fe", "label": "err"}, "text": "`ShouldBindJSON` gagal, jadi handler memanggil `BindError(c, err)` lalu `return`."},
+    {"nodes": ["fe", "s422"], "edges": ["fe>s422"], "token": {"edge": "fe>s422", "label": "422"}, "text": "`BindError` mencoba `FieldErrors` dulu; kalau hasilnya bukan `nil`, berarti gagal validasi → `422` dengan map error."},
+    {"nodes": ["big", "s413"], "edges": ["fe>big", "big>s413"], "token": {"edge": "fe>big", "label": "err"}, "text": "Selain itu, `inputError` memilih status dari tipe error. `*http.MaxBytesError` dicek pertama (`413`), karena body yang terlalu besar juga membuat decoder berhenti di tengah."},
+    {"nodes": ["known", "s400"], "edges": ["big>known", "known>s400"], "token": {"edge": "big>known", "label": "err"}, "text": "Body kosong, JSON terpotong atau rusak, tipe salah, field tidak dikenal, format waktu salah, atau query bukan angka dibalas `400`."},
+    {"nodes": ["bug", "s500"], "edges": ["known>bug", "bug>s500"], "token": {"edge": "known>bug", "label": "err"}, "text": "`*json.InvalidUnmarshalError` (lupa `&`) adalah bug di kode kita: `c.Error(err)` mencatatnya, lalu dibalas `500`."},
+    {"nodes": ["def"], "edges": ["bug>def"], "token": {"edge": "bug>def", "label": "400"}, "text": "Tidak ada yang cocok: cabang `default` membalas `400` dengan pesan `input tidak valid`."},
+    {"nodes": ["s413", "s400", "s500", "def"], "text": "Selain `422`, client menerima status itu dengan body `{\"message\": \"...\"}`."}
   ]
 }
 ```

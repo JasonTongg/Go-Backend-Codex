@@ -183,6 +183,54 @@ func codeOf(status int) string {
 
 The `default` branch is the safety net: an unknown error (for example a database driver message) always becomes `500` with a generic message. We never write `err.Error()` into the response. A `*fiber.Error` with a `5xx` code also falls into `default`, so its message does not leak. If you want to delegate unknown errors to Fiber's default, call `return fiber.DefaultErrorHandler(c, err)` in that branch, but that returns the original message.
 
+```anim
+{
+  "title": "toResponse: read from the top, the first match wins",
+  "layout": "graph",
+  "nodes": [
+    {"id": "err", "label": "`err`", "sub": "from a handler, a middleware, or Fiber"},
+    {"id": "app", "label": "`*AppError`?", "kind": "decision"},
+    {"id": "appS", "label": "that error's `Status`", "sub": "that error's `Code`", "kind": "end"},
+    {"id": "nf", "label": "wraps `ErrNotFound`?", "kind": "decision"},
+    {"id": "s404", "label": "404", "sub": "`not_found`", "kind": "end"},
+    {"id": "cf", "label": "wraps `ErrConflict`?", "kind": "decision"},
+    {"id": "s409", "label": "409", "sub": "`conflict`", "kind": "end"},
+    {"id": "dl", "label": "wraps `DeadlineExceeded`?", "kind": "decision"},
+    {"id": "s504", "label": "504", "sub": "`timeout`", "kind": "end"},
+    {"id": "js", "label": "broken JSON body?", "sub": "`SyntaxError` or `UnmarshalTypeError`", "kind": "decision"},
+    {"id": "s400", "label": "400", "sub": "`invalid_request`", "kind": "end"},
+    {"id": "fe", "label": "`*fiber.Error` below 500?", "kind": "decision"},
+    {"id": "feS", "label": "that error's code", "sub": "code from `codeOf`", "kind": "end"},
+    {"id": "s500", "label": "500", "sub": "`internal`", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "err", "to": "app"},
+    {"from": "app", "to": "appS", "label": "yes", "beside": true},
+    {"from": "app", "to": "nf", "label": "no"},
+    {"from": "nf", "to": "s404", "label": "yes", "beside": true},
+    {"from": "nf", "to": "cf", "label": "no"},
+    {"from": "cf", "to": "s409", "label": "yes", "beside": true},
+    {"from": "cf", "to": "dl", "label": "no"},
+    {"from": "dl", "to": "s504", "label": "yes", "beside": true},
+    {"from": "dl", "to": "js", "label": "no"},
+    {"from": "js", "to": "s400", "label": "yes", "beside": true},
+    {"from": "js", "to": "fe", "label": "no"},
+    {"from": "fe", "to": "feS", "label": "yes", "beside": true},
+    {"from": "fe", "to": "s500", "label": "no"}
+  ],
+  "steps": [
+    {"nodes": ["err", "app"], "edges": ["err>app"], "token": {"edge": "err>app", "label": "err"}, "text": "`ErrorHandler` passes the error to `toResponse`; the rules are read from top to bottom, and the first match wins."},
+    {"nodes": ["app", "appS"], "edges": ["app>appS"], "token": {"edge": "app>appS", "label": "AppError"}, "text": "`*AppError`: the status and `code` come from that error itself."},
+    {"nodes": ["nf", "s404"], "edges": ["app>nf", "nf>s404"], "token": {"edge": "app>nf", "label": "err"}, "text": "Wraps `ErrNotFound`: `404` with code `not_found`."},
+    {"nodes": ["cf", "s409"], "edges": ["nf>cf", "cf>s409"], "token": {"edge": "nf>cf", "label": "err"}, "text": "Wraps `ErrConflict`: `409` with code `conflict`."},
+    {"nodes": ["dl", "s504"], "edges": ["cf>dl", "dl>s504"], "token": {"edge": "cf>dl", "label": "err"}, "text": "Wraps `context.DeadlineExceeded`: `504` with code `timeout`."},
+    {"nodes": ["js", "s400"], "edges": ["dl>js", "js>s400"], "token": {"edge": "dl>js", "label": "err"}, "text": "`*json.SyntaxError` or `*json.UnmarshalTypeError` (a broken JSON body): `400` with code `invalid_request`."},
+    {"nodes": ["fe", "feS"], "edges": ["js>fe", "fe>feS"], "token": {"edge": "js>fe", "label": "err"}, "text": "A `*fiber.Error` with a code below 500 (for example Fiber's own 404 and 405): that error's code, with the code from `codeOf`."},
+    {"nodes": ["s500"], "edges": ["fe>s500"], "token": {"edge": "fe>s500", "label": "500"}, "text": "Anything else, including a `*fiber.Error` with a `5xx` code: the `default` branch answers `500` with a generic message, so the original message does not leak."}
+  ]
+}
+```
+
 `errors.As` and `errors.Is` can find the original error even when it has been wrapped in many layers (`fmt.Errorf("...: %w", err)`).
 
 Wiring and the routes that use it:

@@ -25,6 +25,41 @@ configs/redis.json     ─┘                           ├─► v ─► Unmar
 .env ─ godotenv ─► env var ─ AutomaticEnv ──────────┘
 ```
 
+```anim
+{
+  "title": "Semua sumber masuk ke satu Viper, lalu ke satu struct",
+  "layout": "graph",
+  "nodes": [
+    {"id": "app", "label": "`configs/app.yaml`"},
+    {"id": "dbf", "label": "`configs/database.toml`"},
+    {"id": "rd", "label": "`configs/redis.json`"},
+    {"id": "envf", "label": "`.env`"},
+    {"id": "merge", "label": "`MergeInConfig`"},
+    {"id": "ev", "label": "env var"},
+    {"id": "v", "label": "`v`"},
+    {"id": "um", "label": "`Unmarshal`"},
+    {"id": "cfg", "label": "`cfg`", "sub": "`Config`", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "app", "to": "merge"},
+    {"from": "dbf", "to": "merge"},
+    {"from": "rd", "to": "merge"},
+    {"from": "envf", "to": "ev", "label": "`godotenv`"},
+    {"from": "merge", "to": "v"},
+    {"from": "ev", "to": "v", "label": "`AutomaticEnv`"},
+    {"from": "v", "to": "um"},
+    {"from": "um", "to": "cfg"}
+  ],
+  "steps": [
+    {"nodes": ["app", "dbf", "rd", "merge"], "edges": ["app>merge", "dbf>merge", "rd>merge"], "text": "Tiga file config dibaca dan digabung dengan `MergeInConfig`: `app` dan `server`, `database` (tanpa password), dan `redis`."},
+    {"nodes": ["envf", "ev"], "edges": ["envf>ev"], "token": {"edge": "envf>ev", "label": "secret"}, "text": "`.env` berisi secret dan tidak di-commit; `godotenv` memuatnya menjadi env var sungguhan."},
+    {"nodes": ["v"], "edges": ["merge>v"], "token": {"edge": "merge>v", "label": "config"}, "text": "Isi file masuk ke `v`."},
+    {"nodes": ["v"], "edges": ["ev>v"], "token": {"edge": "ev>v", "label": "env"}, "text": "`AutomaticEnv`: env var, termasuk env var asli dari server atau Docker, boleh menimpa key apa saja."},
+    {"nodes": ["um", "cfg"], "edges": ["v>um", "um>cfg"], "token": {"edge": "um>cfg", "label": "cfg"}, "text": "`Unmarshal` menyalin semua nilai dari `v` ke satu struct `Config`."}
+  ]
+}
+```
+
 **Catatan:** di project sungguhan biasanya cukup satu format, misalnya YAML saja. Template ini berguna kalau file config-mu memang datang dalam format yang berbeda-beda, misalnya file dari tim lain atau dari tool lain. Kalau kamu hanya pakai satu format, cukup hapus file yang tidak dipakai dari daftar `files`.
 
 ## Struktur folder

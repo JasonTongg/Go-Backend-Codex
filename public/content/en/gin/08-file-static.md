@@ -277,27 +277,43 @@ The order of checks:
 ```anim
 {
   "title": "The order of checks for a multi-file upload: check everything first, then save",
-  "layout": "flow",
+  "layout": "graph",
   "nodes": [
     {"id": "req", "label": "request", "sub": "multipart"},
-    {"id": "body", "label": "1. total body", "sub": "`MaxBytesReader`"},
-    {"id": "count", "label": "2. file count", "sub": "1 to 5"},
-    {"id": "each", "label": "3. each file", "sub": "size, then type"},
-    {"id": "save", "label": "4. save"}
+    {"id": "body", "label": "1. body over the total limit?", "sub": "`MaxBytesReader`", "kind": "decision"},
+    {"id": "r413a", "label": "413", "sub": "total upload too large", "kind": "end"},
+    {"id": "count", "label": "2. file count outside 1 to 5?", "kind": "decision"},
+    {"id": "r400", "label": "400", "sub": "at least 1, at most 5", "kind": "end"},
+    {"id": "size", "label": "3. is any file too large?", "kind": "decision"},
+    {"id": "r413b", "label": "413", "sub": "file too large", "kind": "end"},
+    {"id": "type", "label": "is any real type unsupported?", "sub": "first 512 bytes", "kind": "decision"},
+    {"id": "r415", "label": "415", "sub": "unsupported type", "kind": "end"},
+    {"id": "save", "label": "4. save: does one fail?", "kind": "decision"},
+    {"id": "r500", "label": "500", "sub": "the saved files are deleted", "kind": "end"},
+    {"id": "r201", "label": "201", "sub": "`count` + `files`", "kind": "end"}
   ],
   "edges": [
     {"from": "req", "to": "body"},
-    {"from": "body", "to": "count"},
-    {"from": "count", "to": "each"},
-    {"from": "each", "to": "save"}
+    {"from": "body", "to": "r413a", "label": "yes", "beside": true},
+    {"from": "body", "to": "count", "label": "no"},
+    {"from": "count", "to": "r400", "label": "yes", "beside": true},
+    {"from": "count", "to": "size", "label": "no"},
+    {"from": "size", "to": "r413b", "label": "yes", "beside": true},
+    {"from": "size", "to": "type", "label": "no"},
+    {"from": "type", "to": "r415", "label": "yes", "beside": true},
+    {"from": "type", "to": "save", "label": "no"},
+    {"from": "save", "to": "r500", "label": "yes", "beside": true},
+    {"from": "save", "to": "r201", "label": "no"}
   ],
   "steps": [
-    {"nodes": ["body"], "edges": ["req>body"], "token": {"edge": "req>body", "label": "request"}, "text": "First, the total body limit is checked with `http.MaxBytesReader`; a body that is too large gets 413."},
-    {"nodes": ["count"], "edges": ["body>count"], "token": {"edge": "body>count", "label": "request"}, "text": "Then the number of files: at least 1, at most 5; anything else gets 400."},
-    {"nodes": ["each"], "edges": ["count>each"], "token": {"edge": "count>each", "label": "files"}, "text": "For each file: the size is checked first (413), then the real type from the first 512 bytes (415)."},
-    {"nodes": ["each"], "text": "Random names are prepared, but nothing is saved yet."},
-    {"nodes": ["each"], "text": "So if file 3 is rejected, files 1 and 2 have not been saved already."},
-    {"nodes": ["save"], "edges": ["each>save"], "token": {"edge": "each>save", "label": "save"}, "text": "If everything passed, save; if saving fails halfway, the files already saved are deleted again."}
+    {"nodes": ["body", "r413a"], "edges": ["req>body", "body>r413a"], "token": {"edge": "req>body", "label": "request"}, "text": "First, the total body limit is checked with `http.MaxBytesReader`; a body that is too large gets 413."},
+    {"nodes": ["count", "r400"], "edges": ["body>count", "count>r400"], "token": {"edge": "body>count", "label": "request"}, "text": "Then the number of files: at least 1, at most 5; anything else gets 400."},
+    {"nodes": ["size", "r413b"], "edges": ["count>size", "size>r413b"], "token": {"edge": "count>size", "label": "files"}, "text": "For each file, the size is checked first; a file that is too large gets 413."},
+    {"nodes": ["type", "r415"], "edges": ["size>type", "type>r415"], "token": {"edge": "size>type", "label": "files"}, "text": "Then the real type from the first 512 bytes; an unsupported type gets 415."},
+    {"nodes": ["size", "type"], "text": "Random names are prepared, but nothing is saved yet; so if file 3 is rejected, files 1 and 2 have not been saved already."},
+    {"nodes": ["save"], "edges": ["type>save"], "token": {"edge": "type>save", "label": "save"}, "text": "If everything passed, save."},
+    {"nodes": ["r500"], "edges": ["save>r500"], "token": {"edge": "save>r500", "label": "500"}, "text": "If saving fails halfway, the files already saved are deleted again, and the reply is 500."},
+    {"nodes": ["r201"], "edges": ["save>r201"], "token": {"edge": "save>r201", "label": "201"}, "text": "Everything saved: 201 with the count and the new file names."}
   ]
 }
 ```

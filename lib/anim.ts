@@ -9,7 +9,8 @@
        "title": "One request, one goroutine",      what the diagram shows (the SVG's title, read aloud)
        "layout": "flow",                            "flow": boxes in a line, left to right on a wide screen,
                                                     top to bottom on a narrow one; "sequence": one column per
-                                                    node and the edges as messages from top to bottom
+                                                    node and the edges as messages from top to bottom;
+                                                    "graph": branches, see below
        "dir": "auto",                               flow only: "auto" (default), "row" or "col"
        "frame": "goroutine #23",                    optional: a dashed frame around everything, with this label;
                                                     in a flow also { "label": "...", "from": "mw", "to": "repo" }:
@@ -26,16 +27,33 @@
    In a sequence, an edge from a node to itself is a note on that column ("check Redis"). A token moves
    from `from` to `to`, or back when "back" is true. A label or sub written entirely in backticks is shown
    in code type. tests/anim.test.ts checks every block and that the ID and EN blocks of a chapter have the
-   same structure (only labels and captions differ). */
+   same structure (only labels and captions differ).
 
-export type AnimNode = { id: string; label: string; sub?: string };
-export type AnimEdge = { id?: string; from: string; to: string; label?: string; dashed?: boolean };
+   "layout": "graph" draws branches: decisions, trees and merges, in layers from top to bottom. Each node
+   sits one layer below the lowest node that has an edge to it (an edge that skips layers passes beside the
+   boxes in between). Inside a layer the node list gives the order, unless another order has fewer crossing
+   edges, so list the nodes in the order you want them read. The edges must not go round in a loop.
+     { "id": "nf", "label": "membungkus `ErrNotFound`?", "kind": "decision" }   a question: a hexagon
+     { "id": "s404", "label": "404", "sub": "`not_found`", "kind": "end" }      an outcome: a pill
+     { "from": "nf", "to": "s404", "label": "ya", "beside": true }     the target stands on the right of the
+                                     node, on the same line, and this must be its only edge in (one per node)
+     { "from": "nf", "to": "cf", "label": "tidak" }                    the usual edge: down to the next layer
+   A chain of questions ("the first match wins") is written as decisions, each with its "yes" outcome
+   beside it and its "no" going down to the next question. Without "beside", a node with several edges
+   down stands over the middle of them, and a node with several edges in stands under the middle of its
+   sources. A label sits just under the box the edge leaves, or, when several edges leave one box through
+   one stem, just after the fork, beside its branch. "kind" and "beside" only exist in a graph; a graph
+   frame is a string. On a narrow screen the boxes wrap their text sooner and the gaps narrow; a wide tree
+   then shrinks a little and the stage scrolls sideways. */
+
+export type AnimNode = { id: string; label: string; sub?: string; kind?: 'decision' | 'end' };
+export type AnimEdge = { id?: string; from: string; to: string; label?: string; dashed?: boolean; beside?: boolean };
 export type AnimToken = { edge: string; label: string; back?: boolean };
 export type AnimStep = { nodes?: string[]; edges?: string[]; token?: AnimToken; text: string };
 export type AnimFrame = string | { label: string; from: string; to: string };
 export type Anim = {
   title: string;
-  layout: 'flow' | 'sequence';
+  layout: 'flow' | 'sequence' | 'graph';
   dir?: 'auto' | 'row' | 'col';
   frame?: AnimFrame;
   nodes: AnimNode[];
@@ -82,7 +100,7 @@ export function checkAnim(spec: unknown): { errors: string[]; shape: string } {
   if (!a || typeof a !== 'object' || Array.isArray(a)) return { errors: ['not an object'], shape: '?' };
   keys(a, ['title', 'layout', 'dir', 'frame', 'nodes', 'edges', 'steps'], '(top)', errors);
   if (!str(a.title)) errors.push('missing "title"');
-  if (a.layout !== 'flow' && a.layout !== 'sequence') errors.push('"layout" must be "flow" or "sequence"');
+  if (a.layout !== 'flow' && a.layout !== 'sequence' && a.layout !== 'graph') errors.push('"layout" must be "flow", "sequence" or "graph"');
   if (a.dir !== undefined && (a.layout !== 'flow' || !['auto', 'row', 'col'].includes(a.dir as string)))
     errors.push('"dir" is "auto", "row" or "col", and only for "layout": "flow"');
 
@@ -92,12 +110,14 @@ export function checkAnim(spec: unknown): { errors: string[]; shape: string } {
   nodes.forEach((n, i) => {
     const w = `node ${i + 1}`;
     if (!n || typeof n !== 'object') return void errors.push(`${w}: not an object`);
-    keys(n, ['id', 'label', 'sub'], w, errors);
+    keys(n, ['id', 'label', 'sub', 'kind'], w, errors);
     if (typeof n.id !== 'string' || !ID.test(n.id)) errors.push(`${w}: "id" must be letters, digits, _ or -`);
     else if (ids.has(n.id)) errors.push(`${w}: id "${n.id}" is used twice`);
     else ids.add(n.id);
     if (!str(n.label)) errors.push(`${w}: missing "label"`);
     if (n.sub !== undefined && !str(n.sub)) errors.push(`${w}: "sub" must be a non-empty string`);
+    if (n.kind !== undefined && (a.layout !== 'graph' || (n.kind !== 'decision' && n.kind !== 'end')))
+      errors.push(`${w}: "kind" is "decision" or "end", and only for "layout": "graph"`);
   });
 
   let frameShape: unknown = false;
@@ -124,7 +144,7 @@ export function checkAnim(spec: unknown): { errors: string[]; shape: string } {
   edges.forEach((e, i) => {
     const w = `edge ${i + 1}`;
     if (!e || typeof e !== 'object') return void errors.push(`${w}: not an object`);
-    keys(e, ['id', 'from', 'to', 'label', 'dashed'], w, errors);
+    keys(e, ['id', 'from', 'to', 'label', 'dashed', 'beside'], w, errors);
     for (const k of ['from', 'to'] as const)
       if (typeof e[k] !== 'string' || !ids.has(e[k] as string)) errors.push(`${w}: "${k}" is not a node id: ${String(e[k])}`);
     if (e.from === e.to && a.layout !== 'sequence') errors.push(`${w}: an edge to itself only works in a sequence`);
@@ -132,10 +152,13 @@ export function checkAnim(spec: unknown): { errors: string[]; shape: string } {
       errors.push(`${w}: "id" must be letters, digits, _, - or >`);
     if (e.label !== undefined && !str(e.label)) errors.push(`${w}: "label" must be a non-empty string`);
     if (e.dashed !== undefined && typeof e.dashed !== 'boolean') errors.push(`${w}: "dashed" is true or false`);
+    if (e.beside !== undefined && (a.layout !== 'graph' || typeof e.beside !== 'boolean'))
+      errors.push(`${w}: "beside" is true or false, and only for "layout": "graph"`);
     const id = edgeId(e as AnimEdge);
     if (eids.has(id)) errors.push(`${w}: edge id "${id}" is used twice (give one of them its own "id")`);
     else eids.set(id, { from: e.from as string, to: e.to as string });
   });
+  if (a.layout === 'graph') checkGraph(edges as AnimEdge[], ids, errors);
 
   const steps = Array.isArray(a.steps) ? (a.steps as Record<string, unknown>[]) : [];
   if (!steps.length) errors.push('"steps" needs at least 1 step');
@@ -176,17 +199,52 @@ export function checkAnim(spec: unknown): { errors: string[]; shape: string } {
     layout: a.layout,
     dir: a.dir ?? 'auto',
     frame: frameShape,
-    nodes: nodes.map((n) => [n?.id, n?.sub !== undefined]),
-    edges: edges.map((e) => [e && edgeId(e as AnimEdge), e?.from, e?.to, e?.dashed === true, e?.label !== undefined]),
+    nodes: nodes.map((n) => (n?.kind ? [n.id, n.sub !== undefined, n.kind] : [n?.id, n?.sub !== undefined])),
+    edges: edges.map((e) => {
+      const r = [e && edgeId(e as AnimEdge), e?.from, e?.to, e?.dashed === true, e?.label !== undefined];
+      return e?.beside ? [...r, 'beside'] : r;
+    }),
     steps: shapeSteps,
   });
   return { errors, shape };
 }
 
+/* A graph's edges never go round back to a node (the layers run one way: down), two nodes are joined
+   once, and a node drawn beside another has that edge as its only way in */
+function checkGraph(edges: AnimEdge[], ids: Set<string>, errors: string[]) {
+  const ok = edges.filter((e) => e && ids.has(e.from) && ids.has(e.to) && e.from !== e.to);
+  const pairs = new Set<string>();
+  for (const e of ok) {
+    const p = [e.from, e.to].sort().join(' ');
+    if (pairs.has(p)) errors.push(`graph: "${e.from}" and "${e.to}" are joined twice (a graph joins two nodes once)`);
+    pairs.add(p);
+  }
+  for (const id of ids) {
+    const ins = ok.filter((e) => e.to === id);
+    if (ins.some((e) => e.beside) && ins.length > 1) errors.push(`graph: "${id}" is drawn beside its source, so that edge must be its only way in`);
+    if (ok.filter((e) => e.from === id && e.beside).length > 1) errors.push(`graph: "${id}" has more than one edge with "beside"`);
+  }
+  /* remove nodes without a way in until none are left; what stays is a loop */
+  const left = new Set(ids);
+  for (let again = true; again; ) {
+    again = false;
+    for (const id of left)
+      if (!ok.some((e) => e.to === id && left.has(e.from))) {
+        left.delete(id);
+        again = true;
+      }
+  }
+  if (left.size) errors.push(`graph: the edges go round in a loop through ${[...left].join(', ')} (a graph only goes down)`);
+}
+
 /* ---------- layout (pure: positions only, tested in tests/anim.test.ts) ---------- */
 
 export type Pt = [number, number];
-export type Box = { id: string; x: number; y: number; w: number; h: number; label: string[]; mono: boolean; sub: string[]; subMono: boolean };
+export type Box = {
+  id: string; x: number; y: number; w: number; h: number; label: string[]; mono: boolean; sub: string[]; subMono: boolean;
+  /* graph only: drawn as a hexagon (a question) or a pill (an outcome) */
+  kind?: 'decision' | 'end';
+};
 export type Arrow = {
   id: string;
   pts: Pt[];
@@ -204,7 +262,7 @@ export type Frame = { x: number; y: number; w: number; h: number; label: string[
 export type Scene = {
   w: number;
   h: number;
-  kind: 'row' | 'col' | 'seq';
+  kind: 'row' | 'col' | 'seq' | 'graph';
   boxes: Box[];
   arrows: Arrow[];
   lifelines: { x: number; y1: number; y2: number }[];
@@ -290,9 +348,10 @@ export function partial(pts: Pt[], f: number): Pt[] {
 
 /* `avail`: the width the diagram may use, in px. A flow with "dir": "auto" lies in a row when the row fits,
    otherwise in a column. A sequence narrows its columns to fit, down to a minimum (then the SVG scales
-   a little, then scrolls sideways). */
+   a little, then scrolls sideways). A graph wraps its boxes sooner and narrows its gaps to fit, also down
+   to a minimum. */
 export function layout(a: Anim, avail: number): Scene {
-  return a.layout === 'sequence' ? layoutSequence(a, avail) : layoutFlow(a, avail);
+  return a.layout === 'sequence' ? layoutSequence(a, avail) : a.layout === 'graph' ? layoutGraph(a, avail) : layoutFlow(a, avail);
 }
 
 /* the framed nodes of a flow, as positions in the node list */
@@ -584,6 +643,373 @@ function layoutSequence(a: Anim, avail: number): Scene {
   return addFrame({ w, h: y + PAD, kind: 'seq', boxes, arrows, lifelines }, typeof a.frame === 'string' ? a.frame : undefined);
 }
 
+/* ---------- graph: layers from top to bottom, for decisions, trees and merges ---------- */
+
+/* A node of the drawing: a box, or a point that an edge crossing a layer passes through (id '') */
+type GV = {
+  k: number;
+  id: string;
+  n?: AnimNode;
+  /* the author's order: the node's place in the list (a passing point takes its edge's source) */
+  i: number;
+  L: number;
+  up: GV[];
+  down: GV[];
+  /* the node drawn on its right by a "beside" edge, and the other way round */
+  next?: GV;
+  prev?: GV;
+  pos: number;
+  w: number;
+  h: number;
+  /* x is the centre */
+  x: number;
+  y: number;
+  /* how far right of its centre the labels of its edges reach, so the next box keeps clear of them */
+  need: number;
+  t?: ReturnType<typeof boxText>;
+};
+type GCfg = { lc: number; sc: number; gap: number };
+/* the room a decision's slanted sides and an outcome's round ends take from the text */
+const padFor = (n: AnimNode) => (n.kind === 'decision' ? 44 : n.kind === 'end' ? 32 : 24);
+
+function layoutGraph(a: Anim, avail: number): Scene {
+  const room = avail - (a.frame ? 16 : 0);
+  /* wider boxes and gaps first; when that is too wide, text wraps sooner and the gaps narrow. The tightest
+     version (more lines per box) only when the middle one does not fit even shrunk to 85% (the player's
+     limit before the stage scrolls sideways) */
+  let sc = graphScene(a, { lc: 18, sc: 22, gap: 36 });
+  if (sc.w > room) sc = graphScene(a, { lc: 14, sc: 17, gap: 26 });
+  if (sc.w * 0.85 > room) sc = graphScene(a, { lc: 11, sc: 13, gap: 18 });
+  return addFrame(sc, typeof a.frame === 'string' ? a.frame : undefined);
+}
+
+function graphScene(a: Anim, cfg: GCfg): Scene {
+  const idx = new Map(a.nodes.map((x, i) => [x.id, i]));
+  /* layers: the longest path from a node with no way in; a "beside" edge stays in its layer */
+  const L = a.nodes.map(() => 0);
+  const indeg = a.nodes.map(() => 0);
+  for (const e of a.edges) indeg[idx.get(e.to)!]++;
+  const ready = a.nodes.map((_, i) => i).filter((i) => !indeg[i]);
+  while (ready.length) {
+    const i = ready.shift()!;
+    for (const e of a.edges)
+      if (idx.get(e.from) === i) {
+        const j = idx.get(e.to)!;
+        L[j] = Math.max(L[j], L[i] + (e.beside ? 0 : 1));
+        if (!--indeg[j]) ready.push(j);
+      }
+  }
+  const all: GV[] = [];
+  const mk = (id: string, i: number, lay: number, n?: AnimNode) => {
+    const v: GV = { k: all.length, id, n, i, L: lay, up: [], down: [], pos: 0, w: 0, h: 0, x: 0, y: 0, need: 0 };
+    all.push(v);
+    return v;
+  };
+  const vs = a.nodes.map((n, i) => mk(n.id, i, L[i], n));
+  /* each edge as the nodes it passes: an edge that skips layers gets a point in each layer between */
+  const chains = new Map<string, GV[]>();
+  for (const e of a.edges) {
+    const s = vs[idx.get(e.from)!],
+      t = vs[idx.get(e.to)!];
+    if (e.beside) {
+      s.next = t;
+      t.prev = s;
+      chains.set(edgeId(e), [s, t]);
+      continue;
+    }
+    const path = [s];
+    for (let k = s.L + 1; k < t.L; k++) path.push(mk('', s.i + 0.5, k));
+    path.push(t);
+    for (let k = 1; k < path.length; k++) path[k - 1].down.push(path[k]), path[k].up.push(path[k - 1]);
+    chains.set(edgeId(e), path);
+  }
+  const depth = Math.max(...all.map((v) => v.L)) + 1;
+
+  /* order inside each layer: boxes joined by "beside" move as one unit. Each layer starts sorted by where
+     its edges come from, ties in the author's order; then a few sweeps down and up sort by the average
+     place of the neighbours, kept only when there are fewer crossing edges */
+  const U: GV[][][] = Array.from({ length: depth }, () => []);
+  for (const v of [...all].sort((p, q) => p.i - q.i))
+    if (!v.prev) {
+      const unit = [v];
+      for (let u = v; u.next; u = u.next) unit.push(u.next);
+      U[v.L].push(unit);
+    }
+  const expand = (k: number) => {
+    let p = 0;
+    for (const u of U[k]) for (const v of u) v.pos = p++;
+  };
+  const meanPos = (u: GV[]) => sum(u.map((v) => v.pos)) / u.length;
+  const bary = (u: GV[], dir: 'up' | 'down') => {
+    const ps = u.flatMap((v) => v[dir].map((w) => w.pos));
+    return ps.length ? sum(ps) / ps.length : null;
+  };
+  const minI = (u: GV[]) => Math.min(...u.map((v) => v.i));
+  U[0].sort((p, q) => minI(p) - minI(q));
+  expand(0);
+  for (let k = 1; k < depth; k++) {
+    U[k].sort((p, q) => (bary(p, 'up') ?? Infinity) - (bary(q, 'up') ?? Infinity) || minI(p) - minI(q));
+    expand(k);
+  }
+  const crossings = () => {
+    let c = 0;
+    const es = all.flatMap((v) => v.down.map((w) => [v.L, v.pos, w.pos]));
+    for (let i = 0; i < es.length; i++)
+      for (let j = i + 1; j < es.length; j++)
+        if (es[i][0] === es[j][0] && (es[i][1] - es[j][1]) * (es[i][2] - es[j][2]) < 0) c++;
+    return c;
+  };
+  let best = crossings();
+  for (let it = 0; it < 4 && best; it++) {
+    const dir = it % 2 ? 'down' : 'up';
+    const ks = Array.from({ length: depth - 1 }, (_, j) => (dir === 'up' ? j + 1 : depth - 2 - j));
+    for (const k of ks) {
+      const old = U[k];
+      const cur = new Map(old.map((u) => [u, meanPos(u)]));
+      const key = (u: GV[]) => bary(u, dir) ?? cur.get(u)!;
+      U[k] = [...old].sort((p, q) => key(p) - key(q) || cur.get(p)! - cur.get(q)!);
+      expand(k);
+      const c = crossings();
+      if (c < best) best = c;
+      else (U[k] = old), expand(k);
+    }
+  }
+  const layers = U.map((us) => us.flat());
+
+  /* sizes, and the labels: beside a "beside" edge; under the box where an edge leaves ("start"); or,
+     when several edges leave one box through one stem, just after the fork, beside each branch */
+  for (const v of vs) {
+    const t = boxText(v.n!, cfg.lc, cfg.sc);
+    v.t = t;
+    v.w = Math.max(84, t.w + padFor(v.n!));
+    v.h = Math.max(46, t.h);
+  }
+  type Lab = { lines: string[]; mono: boolean; w: number; at: 'beside' | 'start' | 'fork' };
+  const labs = new Map<string, Lab>();
+  const besideGap = new Map<GV, number>();
+  for (const e of a.edges) {
+    const path = chains.get(edgeId(e))!;
+    if (!e.label) continue;
+    const c = codeText(e.label);
+    const lines = wrap(c.text, e.beside ? 14 : 16);
+    const lab: Lab = { lines, mono: c.mono, w: widest(lines, smCh(c.mono)), at: e.beside ? 'beside' : path[0].down.length > 1 ? 'fork' : 'start' };
+    labs.set(edgeId(e), lab);
+    if (lab.at === 'beside') besideGap.set(path[0], Math.max(cfg.gap, lab.w + 24));
+    else if (lab.at === 'start') path[0].need = Math.max(path[0].need, lab.w + 14);
+    else path[1].need = Math.max(path[1].need, lab.w + 13);
+  }
+  const sep = (l: GV, r: GV) => {
+    const g = l.next === r ? (besideGap.get(l) ?? cfg.gap) : !l.n || !r.n ? 16 : cfg.gap;
+    return Math.max(l.w / 2 + g + r.w / 2, l.need + 8 + Math.max(0, r.w / 2 - 12));
+  };
+
+  /* x: a box with one edge down to a box with one edge in stands straight above it (they form a block);
+     blocks are pushed as far left as their neighbours allow ... */
+  const above = new Map<GV, GV>();
+  for (let k = 1; k < depth; k++) {
+    let r = -1;
+    for (const v of layers[k]) {
+      const u = v.up[0];
+      if (v.up.length !== 1 || u.down.length !== 1 || u.pos <= r) continue;
+      above.set(v, u);
+      r = u.pos;
+    }
+  }
+  const root = (v: GV): GV => {
+    while (above.has(v)) v = above.get(v)!;
+    return v;
+  };
+  const members = new Map<GV, GV[]>();
+  for (const v of all) members.set(root(v), [...(members.get(root(v)) || []), v]);
+  const bx = new Map<GV, number>();
+  const place = (r: GV): number => {
+    if (bx.has(r)) return bx.get(r)!;
+    let x = 0;
+    for (const v of members.get(r)!) {
+      x = Math.max(x, v.w / 2);
+      const w = layers[v.L][v.pos - 1];
+      if (w) x = Math.max(x, place(root(w)) + sep(w, v));
+    }
+    bx.set(r, x);
+    return x;
+  };
+  for (const v of all) v.x = place(root(v));
+  /* ... then a box with several edges down moves to the middle above them, and a box with several edges
+     in to the middle below them, as far as its neighbours allow. Boxes joined by "beside" move together. */
+  const gOf = new Map<GV, GV[]>();
+  for (const r of members.keys()) gOf.set(r, members.get(r)!);
+  for (const v of all)
+    if (v.next) {
+      const g1 = gOf.get(root(v))!,
+        g2 = gOf.get(root(v.next))!;
+      if (g1 !== g2) {
+        const g = [...g1, ...g2];
+        for (const r of gOf.keys()) if (gOf.get(r) === g1 || gOf.get(r) === g2) gOf.set(r, g);
+      }
+    }
+  const groups = [...new Set(gOf.values())];
+  const mid = (ws: GV[]) => (Math.min(...ws.map((w) => w.x)) + Math.max(...ws.map((w) => w.x))) / 2;
+  const shift = (g: GV[]) => {
+    const ds: number[] = [];
+    for (const v of g)
+      if (v.n) {
+        if (v.down.length > 1) ds.push(mid(v.down) - v.x);
+        if (v.up.length > 1) ds.push(mid(v.up) - v.x);
+      }
+    if (!ds.length) return;
+    let d = sum(ds) / ds.length,
+      lo = -Infinity,
+      hi = Infinity;
+    const inG = new Set(g);
+    for (const v of g) {
+      const l = layers[v.L][v.pos - 1],
+        r = layers[v.L][v.pos + 1];
+      if (l && !inG.has(l)) lo = Math.max(lo, l.x + sep(l, v) - v.x);
+      if (r && !inG.has(r)) hi = Math.min(hi, r.x - sep(v, r) - v.x);
+    }
+    d = Math.max(Math.min(lo, 0), Math.min(Math.max(hi, 0), d));
+    if (Math.abs(d) > 0.5) for (const v of g) v.x += d;
+  };
+  const lowest = (g: GV[]) => Math.max(...g.map((v) => v.L)),
+    highest = (g: GV[]) => Math.min(...g.map((v) => v.L));
+  const upward = [...groups].sort((p, q) => lowest(q) - lowest(p)),
+    downward = [...groups].sort((p, q) => highest(p) - highest(q));
+  for (let it = 0; it < 3; it++) {
+    upward.forEach(shift);
+    downward.forEach(shift);
+  }
+  const x0 = Math.min(...all.map((v) => v.x - v.w / 2));
+  for (const v of all) v.x += PAD - x0;
+
+  /* where each edge leaves and enters: several edges into one box spread over its top; several edges out
+     of one box share one stem from its middle; a single edge goes straight down when the boxes overlap */
+  const lo = (v: GV) => (v.n ? v.x - v.w / 2 + 12 : v.x),
+    hi = (v: GV) => (v.n ? v.x + v.w / 2 - 12 : v.x);
+  const within = (x: number, v: GV) => x >= lo(v) - 0.5 && x <= hi(v) + 0.5;
+  type Sub = { u: GV; v: GV; sx: number; tx: number; track: number };
+  const subs = new Map<string, Sub>();
+  const sk = (u: GV, v: GV) => u.k + '>' + v.k;
+  const inPort = new Map<string, number>();
+  for (const v of all)
+    if (v.n && v.up.length > 1)
+      [...v.up].sort((p, q) => p.x - q.x).forEach((u, i, ups) => inPort.set(sk(u, v), v.x - v.w / 2 + (v.w * (i + 1)) / (ups.length + 1)));
+  for (const u of all)
+    for (const v of u.down) {
+      let tx = inPort.get(sk(u, v)),
+        sx: number;
+      if (u.down.length > 1) (sx = u.x), (tx ??= within(u.x, v) ? u.x : v.x);
+      else if (tx !== undefined) sx = within(tx, u) ? tx : u.x;
+      else if (within(u.x, v)) sx = tx = u.x;
+      else if (within(v.x, u)) sx = tx = v.x;
+      else if (Math.max(lo(u), lo(v)) <= Math.min(hi(u), hi(v))) sx = tx = (Math.max(lo(u), lo(v)) + Math.min(hi(u), hi(v))) / 2;
+      else (sx = u.x), (tx = v.x);
+      subs.set(sk(u, v), { u, v, sx, tx, track: 0 });
+    }
+  /* an edge that bends runs sideways in the gap below its layer, on a track; edges from one stem share
+     a track, others that would overlap get their own (the widest lowest) */
+  const T: number[] = [];
+  const stems = new Map<string, Sub[]>();
+  for (const s of subs.values()) {
+    const key = s.u.k + '@' + Math.round(s.sx);
+    stems.set(key, [...(stems.get(key) || []), s]);
+  }
+  for (let k = 0; k < depth - 1; k++) {
+    const gs = [...stems.values()]
+      .filter((g) => g[0].u.L === k && g.some((s) => Math.abs(s.sx - s.tx) > 0.5))
+      .map((g) => {
+        const xs = g.flatMap((s) => [s.sx, s.tx]);
+        return { g, a: Math.min(...xs), b: Math.max(...xs) };
+      })
+      .sort((p, q) => q.b - q.a - (p.b - p.a));
+    const tracks: { a: number; b: number }[][] = [];
+    for (const it of gs) {
+      let t = tracks.findIndex((tr) => tr.every((o) => it.b + 8 < o.a || o.b + 8 < it.a));
+      if (t < 0) t = tracks.push([]) - 1;
+      tracks[t].push(it);
+      for (const s of it.g) s.track = t;
+    }
+    T[k] = tracks.length;
+  }
+  /* y: each layer is a band as tall as its tallest box, boxes centred in it; each gap is tall enough for
+     the labels under the boxes, the tracks, and the labels after the forks */
+  const lines = (at: Lab['at'], k: number) =>
+    Math.max(0, ...a.edges.map((e) => {
+      const lab = labs.get(edgeId(e)),
+        path = chains.get(edgeId(e))!;
+      return lab && lab.at === at && path[0].L === k ? lab.lines.length : 0;
+    }));
+  const topZ: number[] = [],
+    botZ: number[] = [],
+    bandTop: number[] = [],
+    bandH: number[] = [];
+  let y = PAD;
+  for (let k = 0; k < depth; k++) {
+    bandTop[k] = y;
+    bandH[k] = Math.max(...layers[k].filter((v) => v.n).map((v) => v.h));
+    y += bandH[k];
+    if (k < depth - 1) {
+      topZ[k] = 12 + 13 * lines('start', k);
+      botZ[k] = 12 + 13 * lines('fork', k);
+      y += Math.max(36, topZ[k] + Math.max(0, T[k] - 1) * 12 + botZ[k]);
+    }
+  }
+  const height = y + PAD;
+  for (const v of all) {
+    if (v.n) v.y = bandTop[v.L] + (bandH[v.L] - v.h) / 2;
+    else (v.y = bandTop[v.L]), (v.h = bandH[v.L]);
+  }
+  const gapTop = (k: number) => bandTop[k] + bandH[k];
+  const trackY = (s: Sub) => gapTop(s.u.L) + topZ[s.u.L] + (T[s.u.L] - 1 - s.track) * 12;
+
+  const boxes: Box[] = vs.map((v) => ({
+    id: v.id, x: v.x - v.w / 2, y: v.y, w: v.w, h: v.h, label: v.t!.label, mono: v.t!.mono, sub: v.t!.sub, subMono: v.t!.subMono,
+    ...(v.n!.kind ? { kind: v.n!.kind } : {}),
+  }));
+  const arrows: Arrow[] = a.edges.map((e) => {
+    const path = chains.get(edgeId(e))!,
+      lab = labs.get(edgeId(e)),
+      label = lab ? lab.lines : [],
+      mono = !!lab?.mono,
+      dashed = !!e.dashed;
+    const [s, t] = path;
+    if (e.beside) {
+      const my = s.y + s.h / 2,
+        x1 = s.x + s.w / 2 + 3,
+        x2 = t.x - t.w / 2 - 3;
+      return { id: edgeId(e), pts: [[x1, my], [x2, my]], label, mono, lx: (x1 + x2) / 2, ly: my - 7 - (label.length - 1) * 13, anchor: 'middle', dashed };
+    }
+    const pts: Pt[] = [];
+    for (let k = 1; k < path.length; k++) {
+      const u = path[k - 1],
+        v = path[k],
+        sb = subs.get(sk(u, v))!;
+      pts.push([sb.sx, u.n ? u.y + u.h + 2 : u.y + u.h]);
+      if (Math.abs(sb.sx - sb.tx) > 0.5) pts.push([sb.sx, trackY(sb)], [sb.tx, trackY(sb)]);
+      if (v.n) pts.push([sb.tx, v.y - 3]);
+      else pts.push([sb.tx, v.y]);
+    }
+    /* points in one straight line become one segment */
+    const clean = pts.filter((p, k) => {
+      const q = pts[k - 1],
+        r = pts[k + 1];
+      if (q && q[0] === p[0] && q[1] === p[1]) return false;
+      return !(q && r && ((q[0] === p[0] && p[0] === r[0]) || (q[1] === p[1] && p[1] === r[1])));
+    });
+    const first = subs.get(sk(s, t))!;
+    const fork = lab?.at === 'fork';
+    return {
+      id: edgeId(e), pts: clean, label, mono, dashed, anchor: 'start',
+      lx: fork ? first.tx + 5 : first.sx + 6,
+      ly: fork ? trackY(first) + 15 : gapTop(s.L) + 15,
+    };
+  });
+  const right = Math.max(
+    ...boxes.map((b) => b.x + b.w),
+    ...arrows.map((r) => (r.anchor === 'start' ? r.lx + widest(r.label, smCh(r.mono)) : 0)),
+  );
+  return { w: right + PAD, h: height, kind: 'graph', boxes, arrows, lifelines: [] };
+}
+
 /* What step `i` shows: the active nodes and edges, those active in an earlier step ("seen", drawn a
    little stronger than the rest so the path so far stays visible), and the token */
 export function stepState(a: Anim, i: number) {
@@ -767,7 +1193,11 @@ export function mountAnim(box: HTMLElement, t: AnimText, inline: (md: string) =>
     }
     for (const b of scene.boxes) {
       const g = sv('g', { class: 'a-node', 'data-id': b.id }, svg);
-      sv('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 10 }, g);
+      /* a question is a hexagon (its pointed ends leave room for the text, unlike a diamond); an outcome a pill */
+      if (b.kind === 'decision') {
+        const [x1, x2, y2] = [b.x + b.w, b.x + b.w - 12, b.y + b.h];
+        sv('polygon', { points: `${b.x + 12},${b.y} ${x2},${b.y} ${x1},${b.y + b.h / 2} ${x2},${y2} ${b.x + 12},${y2} ${b.x},${b.y + b.h / 2}` }, g);
+      } else sv('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: b.kind === 'end' ? Math.min(b.h / 2, 22) : 10 }, g);
       const tl = b.label.length * LH + b.sub.length * LH_SM;
       let y = b.y + (b.h - tl) / 2 + 13;
       lines(g, b.x + b.w / 2, y, b.label, 'a-label' + (b.mono ? ' a-mono' : ''), 'middle', LH);

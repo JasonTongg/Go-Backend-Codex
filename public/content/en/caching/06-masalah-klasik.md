@@ -510,33 +510,34 @@ The flow:
 ```anim
 {
   "title": "Negative caching: \"not found\" is stored in Redis too",
-  "layout": "sequence",
+  "layout": "graph",
   "nodes": [
-    {"id": "app", "label": "app", "sub": "request id 999"},
-    {"id": "redis", "label": "Redis"},
-    {"id": "db", "label": "DB"}
+    {"id": "req", "label": "request", "sub": "id 999"},
+    {"id": "r", "label": "what's in Redis?", "kind": "decision"},
+    {"id": "nfOut", "label": "answer \"not found\"", "sub": "no database", "kind": "end"},
+    {"id": "jsOut", "label": "return the product", "kind": "end"},
+    {"id": "q", "label": "look in the database", "sub": "`First(&p, id)`", "kind": "decision"},
+    {"id": "saveNf", "label": "store `__notfound__`", "sub": "1 minute", "kind": "end"},
+    {"id": "errOut", "label": "return the error", "sub": "don't store it", "kind": "end"},
+    {"id": "saveJs", "label": "store the JSON", "sub": "30 minutes", "kind": "end"}
   ],
   "edges": [
-    {"from": "app", "to": "redis", "label": "check"},
-    {"id": "nf", "from": "redis", "to": "app", "label": "`__notfound__`", "dashed": true},
-    {"id": "json", "from": "redis", "to": "app", "label": "product JSON", "dashed": true},
-    {"id": "empty", "from": "redis", "to": "app", "label": "empty", "dashed": true},
-    {"from": "app", "to": "db", "label": "query"},
-    {"id": "none", "from": "db", "to": "app", "label": "not there", "dashed": true},
-    {"id": "savenf", "from": "app", "to": "redis", "label": "`__notfound__` 1 min"},
-    {"id": "dberr", "from": "db", "to": "app", "label": "other error", "dashed": true},
-    {"id": "found", "from": "db", "to": "app", "label": "found", "dashed": true},
-    {"id": "savejson", "from": "app", "to": "redis", "label": "JSON 30 min"}
+    {"from": "req", "to": "r"},
+    {"from": "r", "to": "nfOut", "label": "`__notfound__`"},
+    {"from": "r", "to": "jsOut", "label": "product JSON"},
+    {"from": "r", "to": "q", "label": "empty / broken"},
+    {"from": "q", "to": "saveNf", "label": "not there"},
+    {"from": "q", "to": "errOut", "label": "other error"},
+    {"from": "q", "to": "saveJs", "label": "found"}
   ],
   "steps": [
-    {"nodes": ["app"], "edges": ["app>redis"], "token": {"edge": "app>redis", "label": "id 999"}, "text": "A request for id 999 arrives, and the app checks Redis first."},
-    {"nodes": ["app"], "edges": ["nf"], "token": {"edge": "nf", "label": "__notfound__"}, "text": "If it holds the `__notfound__` marker, answer \"not found\" right away without touching the database."},
-    {"nodes": ["app"], "edges": ["json"], "token": {"edge": "json", "label": "JSON"}, "text": "If it holds product JSON, return the product."},
-    {"nodes": ["app"], "edges": ["empty"], "token": {"edge": "empty", "label": "empty"}, "text": "If it's empty, the app has to query the database."},
-    {"nodes": ["db"], "edges": ["app>db"], "token": {"edge": "app>db", "label": "query"}, "text": "The app looks the product up in the database."},
-    {"nodes": ["redis"], "edges": ["none", "savenf"], "token": {"edge": "savenf", "label": "1 min"}, "text": "Not there: store `__notfound__` for 1 minute, then answer \"not found\"."},
-    {"nodes": ["app"], "edges": ["dberr"], "token": {"edge": "dberr", "label": "error"}, "text": "Another error: return the error, and **don't** store it."},
-    {"nodes": ["redis"], "edges": ["found", "savejson"], "token": {"edge": "savejson", "label": "30 min"}, "text": "Found: store its JSON for 30 minutes, then return the product."}
+    {"nodes": ["req", "r"], "edges": ["req>r"], "token": {"edge": "req>r", "label": "id 999"}, "text": "A request for id 999 arrives, and the app checks Redis first."},
+    {"nodes": ["nfOut"], "edges": ["r>nfOut"], "token": {"edge": "r>nfOut", "label": "__notfound__"}, "text": "If it holds the `__notfound__` marker, answer \"not found\" right away without touching the database."},
+    {"nodes": ["jsOut"], "edges": ["r>jsOut"], "token": {"edge": "r>jsOut", "label": "JSON"}, "text": "If it holds product JSON, return the product."},
+    {"nodes": ["q"], "edges": ["r>q"], "token": {"edge": "r>q", "label": "query"}, "text": "If it is empty, or the JSON is broken, go on to the database: `First(&p, id)` looks up the product by primary key `id`."},
+    {"nodes": ["saveNf"], "edges": ["q>saveNf"], "token": {"edge": "q>saveNf", "label": "1 minute"}, "text": "Not there (`gorm.ErrRecordNotFound`): store `__notfound__` for 1 minute, then answer \"not found\"."},
+    {"nodes": ["errOut"], "edges": ["q>errOut"], "token": {"edge": "q>errOut", "label": "error"}, "text": "Another error (for example the database is down): return the error, and do **not** store it."},
+    {"nodes": ["saveJs"], "edges": ["q>saveJs"], "token": {"edge": "q>saveJs", "label": "30 min"}, "text": "Found: store its JSON for 30 minutes like plain cache-aside, then return the product."}
   ]
 }
 ```

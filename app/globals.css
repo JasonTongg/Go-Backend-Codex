@@ -684,7 +684,7 @@ body::after,
   .md .a-svg .a-mono {
     font-family: var(--font-jetbrains), 'JetBrains Mono', monospace;
   }
-  .md .a-node rect {
+  .md .a-node :is(rect, polygon) {
     fill: var(--bg);
     stroke: color-mix(in srgb, var(--mute) 45%, var(--line));
     stroke-width: 1.5;
@@ -706,11 +706,11 @@ body::after,
     font-size: 11.5px;
   }
   /* seen: active in an earlier step, so the path so far stays visible */
-  .md .a-node.seen rect {
+  .md .a-node.seen :is(rect, polygon) {
     fill: color-mix(in srgb, var(--acc) 7%, var(--bg));
     stroke: color-mix(in srgb, var(--acc-ink) 45%, var(--line));
   }
-  .md .a-node.on rect {
+  .md .a-node.on :is(rect, polygon) {
     fill: color-mix(in srgb, var(--acc) 24%, var(--bg));
     stroke: var(--acc-ink);
     stroke-width: 2.5;
@@ -916,7 +916,7 @@ body::after,
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .md .a-node rect,
+    .md .a-node :is(rect, polygon),
     .md .a-line {
       transition: none;
     }

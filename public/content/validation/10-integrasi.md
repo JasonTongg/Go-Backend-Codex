@@ -7,6 +7,29 @@ baca body JSON → validasi → gagal? balas daftar error per field
                           → lolos? lanjut ke service
 ```
 
+```anim
+{
+  "title": "Pola setiap endpoint: validasi, lalu balas error atau lanjut",
+  "layout": "graph",
+  "nodes": [
+    {"id": "body", "label": "baca body JSON"},
+    {"id": "v", "label": "lolos validasi?", "kind": "decision"},
+    {"id": "bad", "label": "daftar error per field", "kind": "end"},
+    {"id": "svc", "label": "service"}
+  ],
+  "edges": [
+    {"from": "body", "to": "v"},
+    {"from": "v", "to": "bad", "label": "gagal"},
+    {"from": "v", "to": "svc", "label": "lolos"}
+  ],
+  "steps": [
+    {"nodes": ["body", "v"], "edges": ["body>v"], "token": {"edge": "body>v", "label": "JSON"}, "text": "Handler membaca body JSON, lalu memvalidasinya."},
+    {"nodes": ["bad"], "edges": ["v>bad"], "token": {"edge": "v>bad", "label": "errors"}, "text": "Gagal: balas daftar error per field."},
+    {"nodes": ["svc"], "edges": ["v>svc"], "token": {"edge": "v>svc", "label": "OK"}, "text": "Lolos: lanjut ke service."}
+  ]
+}
+```
+
 ## Kumpulkan setup di satu package
 
 **Kegunaan:** aplikasi dengan banyak handler yang semuanya harus memakai aturan, nama field, dan pesan error yang sama.
@@ -301,26 +324,32 @@ func ErrorHandler(c *fiber.Ctx, err error) error {
 ```anim
 {
   "title": "Error dari handler dikirim ke ErrorHandler, yang memilih statusnya",
-  "layout": "flow",
+  "layout": "graph",
   "nodes": [
     {"id": "bj", "label": "`BindJSON`", "sub": "`BodyParser` + `V.Struct`"},
     {"id": "h", "label": "handler", "sub": "`return err`"},
-    {"id": "eh", "label": "`ErrorHandler`", "sub": "`errors.As`"},
-    {"id": "c", "label": "client"}
+    {"id": "ve", "label": "`ValidationErrors`?", "sub": "`errors.As`", "kind": "decision"},
+    {"id": "s422", "label": "422", "sub": "daftar field", "kind": "end"},
+    {"id": "fe", "label": "`*fiber.Error`?", "sub": "`errors.As`", "kind": "decision"},
+    {"id": "feS", "label": "kode dan pesannya sendiri", "sub": "misalnya 400", "kind": "end"},
+    {"id": "s500", "label": "500", "sub": "tanpa pesan asli error", "kind": "end"}
   ],
   "edges": [
     {"from": "bj", "to": "h", "label": "`err`"},
-    {"from": "h", "to": "eh"},
-    {"from": "eh", "to": "c"}
+    {"from": "h", "to": "ve"},
+    {"from": "ve", "to": "s422", "label": "ya", "beside": true},
+    {"from": "ve", "to": "fe", "label": "tidak"},
+    {"from": "fe", "to": "feS", "label": "ya", "beside": true},
+    {"from": "fe", "to": "s500", "label": "tidak"}
   ],
   "steps": [
     {"nodes": ["bj"], "text": "`BindJSON` membaca body; semua error `BodyParser` diubah menjadi `fiber.NewError(400, ...)`."},
     {"nodes": ["bj"], "text": "Error validasi dari `V.Struct` dikembalikan apa adanya."},
-    {"nodes": ["h"], "edges": ["bj>h"], "token": {"edge": "bj>h", "label": "err"}, "text": "Handler cukup `return err`."},
-    {"nodes": ["eh"], "edges": ["h>eh"], "token": {"edge": "h>eh", "label": "err"}, "text": "Error yang di-`return` dikirim ke `ErrorHandler` milik aplikasi."},
-    {"nodes": ["eh"], "text": "`ErrorHandler` mengecek jenisnya dengan `errors.As`: `validator.ValidationErrors` menjadi `422` dengan daftar field."},
-    {"nodes": ["eh"], "text": "`*fiber.Error` memakai kode dan pesannya sendiri, misalnya `400`; sisanya `500` tanpa pesan asli error."},
-    {"nodes": ["c"], "edges": ["eh>c"], "token": {"edge": "eh>c", "label": "JSON"}, "text": "Client menerima JSON; 404 dan 405 ikut berbentuk JSON karena Fiber juga mengirim error routing ke `ErrorHandler`."}
+    {"nodes": ["h", "ve"], "edges": ["bj>h", "h>ve"], "token": {"edge": "h>ve", "label": "err"}, "text": "Handler cukup `return err`; error itu dikirim ke `ErrorHandler` milik aplikasi."},
+    {"nodes": ["ve", "s422"], "edges": ["ve>s422"], "token": {"edge": "ve>s422", "label": "422"}, "text": "`ErrorHandler` mengecek jenisnya dengan `errors.As`: `validator.ValidationErrors` menjadi `422` dengan daftar field."},
+    {"nodes": ["fe", "feS"], "edges": ["ve>fe", "fe>feS"], "token": {"edge": "ve>fe", "label": "err"}, "text": "`*fiber.Error` memakai kode dan pesannya sendiri, misalnya `400` dari `BindJSON`."},
+    {"nodes": ["s500"], "edges": ["fe>s500"], "token": {"edge": "fe>s500", "label": "500"}, "text": "Sisanya `500`; pesan asli error (misalnya error database) tidak dikirim ke client."},
+    {"nodes": ["s422", "feS", "s500"], "text": "Client menerima JSON; 404 dan 405 ikut berbentuk JSON karena Fiber juga mengirim error routing ke `ErrorHandler`."}
   ]
 }
 ```

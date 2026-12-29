@@ -24,14 +24,34 @@ This section explains how PostgreSQL groups tables. There is one extra level tha
 
 A **schema** is a "folder" inside a database for grouping tables. Every database has a built-in schema called `public`. If you create a table without naming a schema, it goes into `public`.
 
-```text
-server (cluster)
-└── database: belajar
-    ├── schema: public          ← default
-    │   ├── table: products
-    │   └── table: orders
-    └── schema: audit
-        └── table: price_history
+```anim
+{
+  "title": "PostgreSQL structure: cluster → database → schema → table",
+  "layout": "graph",
+  "nodes": [
+    {"id": "srv", "label": "server", "sub": "cluster"},
+    {"id": "db", "label": "database", "sub": "`belajar`"},
+    {"id": "pub", "label": "schema `public`", "sub": "default"},
+    {"id": "aud", "label": "schema `audit`"},
+    {"id": "prod", "label": "`products`", "sub": "table", "kind": "end"},
+    {"id": "ord", "label": "`orders`", "sub": "table", "kind": "end"},
+    {"id": "ph", "label": "`price_history`", "sub": "table", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "srv", "to": "db"},
+    {"from": "db", "to": "pub"},
+    {"from": "db", "to": "aud"},
+    {"from": "pub", "to": "prod"},
+    {"from": "pub", "to": "ord"},
+    {"from": "aud", "to": "ph"}
+  ],
+  "steps": [
+    {"nodes": ["srv", "db"], "edges": ["srv>db"], "text": "One server (cluster) holds the database `belajar`."},
+    {"nodes": ["pub", "aud"], "edges": ["db>pub", "db>aud"], "text": "Inside the database there are schemas, \"folders\" for grouping tables. The built-in schema is called `public`."},
+    {"nodes": ["prod", "ord"], "edges": ["pub>prod", "pub>ord"], "text": "A table created without naming a schema goes into `public`: here `products` and `orders`."},
+    {"nodes": ["ph"], "edges": ["aud>ph"], "text": "The schema `audit` holds `price_history`. From the same database, a query to another schema works directly: `audit.price_history`."}
+  ]
+}
 ```
 
 In this example, one server holds the database `belajar`. Inside it there are two schemas: `public` (with `products` and `orders`) and `audit` (with `price_history`).

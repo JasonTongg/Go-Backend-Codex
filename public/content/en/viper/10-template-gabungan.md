@@ -25,6 +25,41 @@ configs/redis.json     ─┘                           ├─► v ─► Unmar
 .env ─ godotenv ─► env var ─ AutomaticEnv ──────────┘
 ```
 
+```anim
+{
+  "title": "Every source goes into one Viper, then into one struct",
+  "layout": "graph",
+  "nodes": [
+    {"id": "app", "label": "`configs/app.yaml`"},
+    {"id": "dbf", "label": "`configs/database.toml`"},
+    {"id": "rd", "label": "`configs/redis.json`"},
+    {"id": "envf", "label": "`.env`"},
+    {"id": "merge", "label": "`MergeInConfig`"},
+    {"id": "ev", "label": "env var"},
+    {"id": "v", "label": "`v`"},
+    {"id": "um", "label": "`Unmarshal`"},
+    {"id": "cfg", "label": "`cfg`", "sub": "`Config`", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "app", "to": "merge"},
+    {"from": "dbf", "to": "merge"},
+    {"from": "rd", "to": "merge"},
+    {"from": "envf", "to": "ev", "label": "`godotenv`"},
+    {"from": "merge", "to": "v"},
+    {"from": "ev", "to": "v", "label": "`AutomaticEnv`"},
+    {"from": "v", "to": "um"},
+    {"from": "um", "to": "cfg"}
+  ],
+  "steps": [
+    {"nodes": ["app", "dbf", "rd", "merge"], "edges": ["app>merge", "dbf>merge", "rd>merge"], "text": "Three config files are read and merged with `MergeInConfig`: `app` and `server`, `database` (without the password), and `redis`."},
+    {"nodes": ["envf", "ev"], "edges": ["envf>ev"], "token": {"edge": "envf>ev", "label": "secret"}, "text": "`.env` holds the secrets and is not committed; `godotenv` loads it as real environment variables."},
+    {"nodes": ["v"], "edges": ["merge>v"], "token": {"edge": "merge>v", "label": "config"}, "text": "The file contents go into `v`."},
+    {"nodes": ["v"], "edges": ["ev>v"], "token": {"edge": "ev>v", "label": "env"}, "text": "`AutomaticEnv`: environment variables, including real ones from the server or Docker, may override any key."},
+    {"nodes": ["um", "cfg"], "edges": ["v>um", "um>cfg"], "token": {"edge": "um>cfg", "label": "cfg"}, "text": "`Unmarshal` copies every value from `v` into one `Config` struct."}
+  ]
+}
+```
+
 **Note:** in a real project one format is usually enough, for example YAML only. This template is useful when your config files really do come in different formats, for example files from another team or another tool. If you only use one format, just remove the unused files from the `files` list.
 
 ## Folder structure

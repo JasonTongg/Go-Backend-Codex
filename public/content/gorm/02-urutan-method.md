@@ -12,6 +12,47 @@ Baris bawah   AutoMigrate,         Ping, Close,          Find, Append, Replace, 
 
 Baris atas adalah alur biasa: `db`, lalu `Model`, lalu syarat sebanyak yang dibutuhkan, dan terakhir satu aksi. Baris tengah adalah **pindah tipe**. `Migrator()` dan `DB()` dipanggil langsung dari `db`, sedangkan `Association(...)` dan `Rows()` dipanggil setelah syarat. Setelah pindah tipe, yang kamu pegang bukan `*gorm.DB` lagi, jadi yang bisa dipanggil hanya aksi milik tipe itu (baris paling bawah). Syarat seperti `Where` tidak bisa dipasang.
 
+```anim
+{
+  "title": "Dari db ke mana saja: alur biasa, atau pindah tipe",
+  "layout": "graph",
+  "nodes": [
+    {"id": "db", "label": "`db` / `tx`", "sub": "`*gorm.DB`"},
+    {"id": "mig", "label": "`Migrator()`"},
+    {"id": "sql", "label": "`DB()`"},
+    {"id": "model", "label": "`Model` / `Table`"},
+    {"id": "migA", "label": "AutoMigrate, CreateTable, HasTable …", "kind": "end"},
+    {"id": "sqlA", "label": "Ping, Close, SetMaxOpenConns …", "kind": "end"},
+    {"id": "cond", "label": "syarat", "sub": "Where, Joins, Preload, Order, Limit …"},
+    {"id": "act", "label": "aksi", "sub": "Find, First, Create, Delete …", "kind": "end"},
+    {"id": "assoc", "label": "`Association(\"X\")`"},
+    {"id": "rows", "label": "`Rows()` / `Row()`"},
+    {"id": "assocA", "label": "Find, Append, Replace, Delete, Clear, Count", "kind": "end"},
+    {"id": "rowsA", "label": "Next, Scan", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "db", "to": "mig"},
+    {"from": "db", "to": "sql"},
+    {"from": "db", "to": "model"},
+    {"from": "mig", "to": "migA"},
+    {"from": "sql", "to": "sqlA"},
+    {"from": "model", "to": "cond"},
+    {"from": "cond", "to": "act"},
+    {"from": "cond", "to": "assoc"},
+    {"from": "cond", "to": "rows"},
+    {"from": "assoc", "to": "assocA"},
+    {"from": "rows", "to": "rowsA"}
+  ],
+  "steps": [
+    {"nodes": ["db", "model", "cond"], "edges": ["db>model", "model>cond"], "token": {"edge": "model>cond", "label": "*gorm.DB"}, "text": "Alur biasa: `db`, lalu `Model`, lalu syarat sebanyak yang dibutuhkan."},
+    {"nodes": ["act"], "edges": ["cond>act"], "token": {"edge": "cond>act", "label": "SQL"}, "text": "Terakhir satu aksi, misalnya `Find`: SQL dijalankan, selesai."},
+    {"nodes": ["mig", "sql", "migA", "sqlA"], "edges": ["db>mig", "db>sql", "mig>migA", "sql>sqlA"], "text": "Pindah tipe langsung dari `db`: `Migrator()` dan `DB()`, tanpa Model atau syarat."},
+    {"nodes": ["assoc", "rows"], "edges": ["cond>assoc", "cond>rows"], "text": "Pindah tipe setelah syarat: `Association(...)` dan `Rows()`."},
+    {"nodes": ["assocA", "rowsA", "migA", "sqlA"], "edges": ["assoc>assocA", "rows>rowsA"], "text": "Setelah pindah tipe, yang dipegang bukan `*gorm.DB` lagi: hanya aksi milik tipe itu yang bisa dipanggil, dan `Where` tidak bisa dipasang."}
+  ]
+}
+```
+
 ## Urutan lengkap
 
 1. **`db` atau `tx`**: titik awal, bertipe `*gorm.DB`.

@@ -277,27 +277,43 @@ Urutan pemeriksaannya:
 ```anim
 {
   "title": "Urutan pemeriksaan upload banyak file: semua dicek dulu, baru disimpan",
-  "layout": "flow",
+  "layout": "graph",
   "nodes": [
     {"id": "req", "label": "request", "sub": "multipart"},
-    {"id": "body", "label": "1. total body", "sub": "`MaxBytesReader`"},
-    {"id": "count", "label": "2. jumlah file", "sub": "1 sampai 5"},
-    {"id": "each", "label": "3. tiap file", "sub": "ukuran, lalu tipe"},
-    {"id": "save", "label": "4. simpan"}
+    {"id": "body", "label": "1. body lewat batas total?", "sub": "`MaxBytesReader`", "kind": "decision"},
+    {"id": "r413a", "label": "413", "sub": "total upload terlalu besar", "kind": "end"},
+    {"id": "count", "label": "2. jumlah file di luar 1 sampai 5?", "kind": "decision"},
+    {"id": "r400", "label": "400", "sub": "minimal 1, maksimal 5", "kind": "end"},
+    {"id": "size", "label": "3. ada file yang terlalu besar?", "kind": "decision"},
+    {"id": "r413b", "label": "413", "sub": "file terlalu besar", "kind": "end"},
+    {"id": "type", "label": "ada tipe asli yang tidak didukung?", "sub": "512 byte pertama", "kind": "decision"},
+    {"id": "r415", "label": "415", "sub": "tipe tidak didukung", "kind": "end"},
+    {"id": "save", "label": "4. simpan: ada yang gagal?", "kind": "decision"},
+    {"id": "r500", "label": "500", "sub": "yang sudah tersimpan dihapus", "kind": "end"},
+    {"id": "r201", "label": "201", "sub": "`count` + `files`", "kind": "end"}
   ],
   "edges": [
     {"from": "req", "to": "body"},
-    {"from": "body", "to": "count"},
-    {"from": "count", "to": "each"},
-    {"from": "each", "to": "save"}
+    {"from": "body", "to": "r413a", "label": "ya", "beside": true},
+    {"from": "body", "to": "count", "label": "tidak"},
+    {"from": "count", "to": "r400", "label": "ya", "beside": true},
+    {"from": "count", "to": "size", "label": "tidak"},
+    {"from": "size", "to": "r413b", "label": "ya", "beside": true},
+    {"from": "size", "to": "type", "label": "tidak"},
+    {"from": "type", "to": "r415", "label": "ya", "beside": true},
+    {"from": "type", "to": "save", "label": "tidak"},
+    {"from": "save", "to": "r500", "label": "ya", "beside": true},
+    {"from": "save", "to": "r201", "label": "tidak"}
   ],
   "steps": [
-    {"nodes": ["body"], "edges": ["req>body"], "token": {"edge": "req>body", "label": "request"}, "text": "Pertama, batas total body dicek dengan `http.MaxBytesReader`; body yang terlalu besar dijawab 413."},
-    {"nodes": ["count"], "edges": ["body>count"], "token": {"edge": "body>count", "label": "request"}, "text": "Lalu jumlah file: minimal 1, maksimal 5; di luar itu dijawab 400."},
-    {"nodes": ["each"], "edges": ["count>each"], "token": {"edge": "count>each", "label": "file"}, "text": "Untuk setiap file: ukuran dicek dulu (413), lalu tipe asli dari 512 byte pertama (415)."},
-    {"nodes": ["each"], "text": "Nama acak disiapkan, tapi belum ada file yang disimpan."},
-    {"nodes": ["each"], "text": "Jadi kalau file ke-3 ditolak, file ke-1 dan ke-2 tidak terlanjur tersimpan."},
-    {"nodes": ["save"], "edges": ["each>save"], "token": {"edge": "each>save", "label": "simpan"}, "text": "Kalau semua lolos, baru simpan; kalau penyimpanan gagal di tengah, file yang sudah tersimpan dihapus lagi."}
+    {"nodes": ["body", "r413a"], "edges": ["req>body", "body>r413a"], "token": {"edge": "req>body", "label": "request"}, "text": "Pertama, batas total body dicek dengan `http.MaxBytesReader`; body yang terlalu besar dijawab 413."},
+    {"nodes": ["count", "r400"], "edges": ["body>count", "count>r400"], "token": {"edge": "body>count", "label": "request"}, "text": "Lalu jumlah file: minimal 1, maksimal 5; di luar itu dijawab 400."},
+    {"nodes": ["size", "r413b"], "edges": ["count>size", "size>r413b"], "token": {"edge": "count>size", "label": "files"}, "text": "Untuk setiap file, ukuran dicek dulu; file yang terlalu besar dijawab 413."},
+    {"nodes": ["type", "r415"], "edges": ["size>type", "type>r415"], "token": {"edge": "size>type", "label": "files"}, "text": "Lalu tipe asli dari 512 byte pertama; tipe yang tidak didukung dijawab 415."},
+    {"nodes": ["size", "type"], "text": "Nama acak disiapkan, tapi belum ada file yang disimpan; jadi kalau file ke-3 ditolak, file ke-1 dan ke-2 tidak terlanjur tersimpan."},
+    {"nodes": ["save"], "edges": ["type>save"], "token": {"edge": "type>save", "label": "simpan"}, "text": "Kalau semua lolos, baru simpan."},
+    {"nodes": ["r500"], "edges": ["save>r500"], "token": {"edge": "save>r500", "label": "500"}, "text": "Kalau penyimpanan gagal di tengah, file yang sudah tersimpan dihapus lagi, lalu dijawab 500."},
+    {"nodes": ["r201"], "edges": ["save>r201"], "token": {"edge": "save>r201", "label": "201"}, "text": "Semua tersimpan: 201 dengan jumlah dan nama file barunya."}
   ]
 }
 ```

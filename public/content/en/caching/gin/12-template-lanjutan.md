@@ -13,35 +13,38 @@ The flow:
 
 ```anim
 {
-  "title": "The cache.GetOrLoad flow: hit, \"doesn't exist\", or load from the database",
-  "layout": "sequence",
+  "title": "The cache.GetOrLoad flow: hit, \"not found\", or load from the database",
+  "layout": "graph",
   "nodes": [
-    {"id": "req", "label": "request"},
-    {"id": "redis", "label": "Redis"},
-    {"id": "db", "label": "database"}
+    {"id": "req", "label": "`GetOrLoad`"},
+    {"id": "r", "label": "what's in Redis?", "kind": "decision"},
+    {"id": "hit", "label": "return the value", "kind": "end"},
+    {"id": "nf", "label": "answer \"not found\"", "sub": "no database", "kind": "end"},
+    {"id": "one", "label": "one load per key", "sub": "the others wait"},
+    {"id": "slot", "label": "queue for a database slot", "sub": "max 20"},
+    {"id": "db", "label": "fetch from the database", "kind": "decision"},
+    {"id": "saveNf", "label": "store `__notfound__`", "sub": "1 minute", "kind": "end"},
+    {"id": "save", "label": "store, then return", "sub": "TTL + jitter", "kind": "end"}
   ],
   "edges": [
-    {"from": "req", "to": "redis", "label": "`Get`"},
-    {"id": "hit", "from": "redis", "to": "req", "label": "hit", "dashed": true},
-    {"id": "nf", "from": "redis", "to": "req", "label": "`__notfound__`", "dashed": true},
-    {"id": "miss", "from": "redis", "to": "req", "label": "miss", "dashed": true},
-    {"id": "wait", "from": "req", "to": "req", "label": "other requests for the same key wait"},
-    {"id": "slot", "from": "req", "to": "req", "label": "wait for a database slot (max 20)"},
-    {"from": "req", "to": "db", "label": "load"},
-    {"id": "none", "from": "db", "to": "req", "label": "not found", "dashed": true},
-    {"id": "savenf", "from": "req", "to": "redis", "label": "`__notfound__` 1 min"},
-    {"id": "found", "from": "db", "to": "req", "label": "found", "dashed": true},
-    {"id": "save", "from": "req", "to": "redis", "label": "TTL + jitter"}
+    {"from": "req", "to": "r", "label": "`Get`"},
+    {"from": "r", "to": "hit", "label": "hit"},
+    {"from": "r", "to": "nf", "label": "`__notfound__`"},
+    {"from": "r", "to": "one", "label": "miss"},
+    {"from": "one", "to": "slot"},
+    {"from": "slot", "to": "db"},
+    {"from": "db", "to": "saveNf", "label": "not there"},
+    {"from": "db", "to": "save", "label": "found"}
   ],
   "steps": [
-    {"nodes": ["req"], "edges": ["req>redis"], "token": {"edge": "req>redis", "label": "Get"}, "text": "`GetOrLoad` reads Redis first."},
-    {"nodes": ["req"], "edges": ["hit"], "token": {"edge": "hit", "label": "hit"}, "text": "Hit: returned right away."},
-    {"nodes": ["req"], "edges": ["nf"], "token": {"edge": "nf", "label": "__notfound__"}, "text": "It holds the `__notfound__` marker: answered \"doesn't exist\" right away without the database."},
-    {"nodes": ["req"], "edges": ["miss", "wait"], "token": {"edge": "miss", "label": "miss"}, "text": "Miss: other requests for the same key wait, so only one of them loads."},
-    {"nodes": ["req"], "edges": ["slot"], "text": "The loader waits for a database slot, at most 20 loads at once."},
-    {"nodes": ["db"], "edges": ["req>db"], "token": {"edge": "req>db", "label": "load"}, "text": "The data is loaded from the database."},
-    {"nodes": ["redis"], "edges": ["none", "savenf"], "token": {"edge": "savenf", "label": "1 min"}, "text": "Not found: store the `__notfound__` marker for 1 minute."},
-    {"nodes": ["redis"], "edges": ["found", "save"], "token": {"edge": "save", "label": "TTL + jitter"}, "text": "Found: store it in Redis with TTL + jitter (unless too large), then return it."}
+    {"nodes": ["req", "r"], "edges": ["req>r"], "token": {"edge": "req>r", "label": "Get"}, "text": "`GetOrLoad` reads Redis first."},
+    {"nodes": ["hit"], "edges": ["r>hit"], "token": {"edge": "r>hit", "label": "hit"}, "text": "Hit: returned right away."},
+    {"nodes": ["nf"], "edges": ["r>nf"], "token": {"edge": "r>nf", "label": "__notfound__"}, "text": "It holds the `__notfound__` marker: answered \"not found\" right away, without going to the database."},
+    {"nodes": ["one"], "edges": ["r>one"], "token": {"edge": "r>one", "label": "miss"}, "text": "Miss: other requests for the same key wait along, so only one of them loads."},
+    {"nodes": ["slot"], "edges": ["one>slot"], "token": {"edge": "one>slot", "label": "load"}, "text": "The one loading queues for a database slot, at most 20 loads at once."},
+    {"nodes": ["db"], "edges": ["slot>db"], "token": {"edge": "slot>db", "label": "fetch"}, "text": "The data is fetched from the database."},
+    {"nodes": ["saveNf"], "edges": ["db>saveNf"], "token": {"edge": "db>saveNf", "label": "1 minute"}, "text": "Not there: store the `__notfound__` marker for 1 minute."},
+    {"nodes": ["save"], "edges": ["db>save"], "token": {"edge": "db>save", "label": "TTL + jitter"}, "text": "Found: store it in Redis with TTL + jitter (if it is not too big), then return it."}
   ]
 }
 ```

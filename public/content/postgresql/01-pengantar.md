@@ -24,14 +24,34 @@ Bagian ini menjelaskan cara PostgreSQL mengelompokkan tabel. Ada satu tingkat ta
 
 **Schema** adalah "folder" di dalam database untuk mengelompokkan tabel. Setiap database punya schema bawaan bernama `public`. Kalau kita membuat tabel tanpa menyebut schema, tabelnya masuk ke `public`.
 
-```text
-server (cluster)
-└── database: belajar
-    ├── schema: public          ← default
-    │   ├── table: products
-    │   └── table: orders
-    └── schema: audit
-        └── table: price_history
+```anim
+{
+  "title": "Struktur PostgreSQL: cluster → database → schema → tabel",
+  "layout": "graph",
+  "nodes": [
+    {"id": "srv", "label": "server", "sub": "cluster"},
+    {"id": "db", "label": "database", "sub": "`belajar`"},
+    {"id": "pub", "label": "schema `public`", "sub": "default"},
+    {"id": "aud", "label": "schema `audit`"},
+    {"id": "prod", "label": "`products`", "sub": "tabel", "kind": "end"},
+    {"id": "ord", "label": "`orders`", "sub": "tabel", "kind": "end"},
+    {"id": "ph", "label": "`price_history`", "sub": "tabel", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "srv", "to": "db"},
+    {"from": "db", "to": "pub"},
+    {"from": "db", "to": "aud"},
+    {"from": "pub", "to": "prod"},
+    {"from": "pub", "to": "ord"},
+    {"from": "aud", "to": "ph"}
+  ],
+  "steps": [
+    {"nodes": ["srv", "db"], "edges": ["srv>db"], "text": "Satu server (cluster) berisi database `belajar`."},
+    {"nodes": ["pub", "aud"], "edges": ["db>pub", "db>aud"], "text": "Di dalam database ada schema, \"folder\" untuk mengelompokkan tabel. Schema bawaan bernama `public`."},
+    {"nodes": ["prod", "ord"], "edges": ["pub>prod", "pub>ord"], "text": "Tabel yang dibuat tanpa menyebut schema masuk ke `public`: di sini `products` dan `orders`."},
+    {"nodes": ["ph"], "edges": ["aud>ph"], "text": "Schema `audit` berisi `price_history`. Dari database yang sama, query ke schema lain bisa langsung: `audit.price_history`."}
+  ]
+}
 ```
 
 Di contoh ini, satu server berisi database `belajar`. Di dalamnya ada dua schema: `public` (berisi `products` dan `orders`) dan `audit` (berisi `price_history`).

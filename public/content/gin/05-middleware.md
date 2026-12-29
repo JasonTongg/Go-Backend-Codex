@@ -221,6 +221,33 @@ func APIKey(key string) gin.HandlerFunc {
 }
 ```
 
+```anim
+{
+  "title": "Middleware API key: tolak dengan 401, atau teruskan ke handler",
+  "layout": "graph",
+  "nodes": [
+    {"id": "req", "label": "request"},
+    {"id": "key", "label": "`X-API-Key` cocok?", "kind": "decision"},
+    {"id": "r401", "label": "401", "sub": "`{\"error\":\"unauthorized\"}`", "kind": "end"},
+    {"id": "next", "label": "`c.Next()`"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "req", "to": "key"},
+    {"from": "key", "to": "r401", "label": "tidak", "beside": true},
+    {"from": "key", "to": "next", "label": "ya"},
+    {"from": "next", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["req", "key"], "edges": ["req>key"], "token": {"edge": "req>key", "label": "request"}, "text": "Middleware `APIKey` membaca header `X-API-Key` dan membandingkannya dengan key yang benar."},
+    {"nodes": ["r401"], "edges": ["key>r401"], "token": {"edge": "key>r401", "label": "401"}, "text": "Tidak cocok: `c.AbortWithStatusJSON(401, ...)` menulis `401` dan menghentikan rantai, jadi handler tidak jalan."},
+    {"nodes": ["key", "r401"], "edges": ["key>r401"], "text": "`return` sesudahnya tetap wajib: `Abort` hanya mencegah handler berikutnya, baris sesudahnya di fungsi yang sama tetap jalan."},
+    {"nodes": ["next"], "edges": ["key>next"], "token": {"edge": "key>next", "label": "request"}, "text": "Cocok: middleware memanggil `c.Next()`."},
+    {"nodes": ["h"], "edges": ["next>h"], "token": {"edge": "next>h", "label": "request"}, "text": "Handler berikutnya jalan dan menjawab request."}
+  ]
+}
+```
+
 **`Abort` bukan `return`.** `Abort` hanya mencegah handler **berikutnya**. Baris sesudah `Abort` di fungsi yang sama tetap jalan. Percobaan dengan middleware yang lupa `return` lalu memanggil `c.Next()`:
 
 | Request | Status | Body | Handler jalan? |

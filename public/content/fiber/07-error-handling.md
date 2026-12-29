@@ -183,6 +183,54 @@ func codeOf(status int) string {
 
 Cabang `default` adalah pengaman: error yang tidak dikenal (misalnya pesan driver database) selalu menjadi `500` dengan pesan generik. Kita tidak pernah menulis `err.Error()` ke response. `*fiber.Error` dengan kode `5xx` juga jatuh ke `default`, jadi pesannya tidak bocor. Kalau mau mendelegasikan error yang tidak dikenal ke bawaan Fiber, panggil `return fiber.DefaultErrorHandler(c, err)` di cabang itu, tetapi itu mengembalikan pesan aslinya.
 
+```anim
+{
+  "title": "toResponse: dibaca dari atas, yang cocok pertama menang",
+  "layout": "graph",
+  "nodes": [
+    {"id": "err", "label": "`err`", "sub": "dari handler, middleware, atau Fiber"},
+    {"id": "app", "label": "`*AppError`?", "kind": "decision"},
+    {"id": "appS", "label": "`Status` milik error itu", "sub": "`Code` milik error itu", "kind": "end"},
+    {"id": "nf", "label": "membungkus `ErrNotFound`?", "kind": "decision"},
+    {"id": "s404", "label": "404", "sub": "`not_found`", "kind": "end"},
+    {"id": "cf", "label": "membungkus `ErrConflict`?", "kind": "decision"},
+    {"id": "s409", "label": "409", "sub": "`conflict`", "kind": "end"},
+    {"id": "dl", "label": "membungkus `DeadlineExceeded`?", "kind": "decision"},
+    {"id": "s504", "label": "504", "sub": "`timeout`", "kind": "end"},
+    {"id": "js", "label": "body JSON rusak?", "sub": "`SyntaxError` atau `UnmarshalTypeError`", "kind": "decision"},
+    {"id": "s400", "label": "400", "sub": "`invalid_request`", "kind": "end"},
+    {"id": "fe", "label": "`*fiber.Error` di bawah 500?", "kind": "decision"},
+    {"id": "feS", "label": "kode error itu", "sub": "code dari `codeOf`", "kind": "end"},
+    {"id": "s500", "label": "500", "sub": "`internal`", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "err", "to": "app"},
+    {"from": "app", "to": "appS", "label": "ya", "beside": true},
+    {"from": "app", "to": "nf", "label": "tidak"},
+    {"from": "nf", "to": "s404", "label": "ya", "beside": true},
+    {"from": "nf", "to": "cf", "label": "tidak"},
+    {"from": "cf", "to": "s409", "label": "ya", "beside": true},
+    {"from": "cf", "to": "dl", "label": "tidak"},
+    {"from": "dl", "to": "s504", "label": "ya", "beside": true},
+    {"from": "dl", "to": "js", "label": "tidak"},
+    {"from": "js", "to": "s400", "label": "ya", "beside": true},
+    {"from": "js", "to": "fe", "label": "tidak"},
+    {"from": "fe", "to": "feS", "label": "ya", "beside": true},
+    {"from": "fe", "to": "s500", "label": "tidak"}
+  ],
+  "steps": [
+    {"nodes": ["err", "app"], "edges": ["err>app"], "token": {"edge": "err>app", "label": "err"}, "text": "`ErrorHandler` memberikan error ke `toResponse`; aturannya dibaca dari atas ke bawah, yang cocok pertama menang."},
+    {"nodes": ["app", "appS"], "edges": ["app>appS"], "token": {"edge": "app>appS", "label": "AppError"}, "text": "`*AppError`: status dan `code` diambil dari error itu sendiri."},
+    {"nodes": ["nf", "s404"], "edges": ["app>nf", "nf>s404"], "token": {"edge": "app>nf", "label": "err"}, "text": "Membungkus `ErrNotFound`: `404` dengan code `not_found`."},
+    {"nodes": ["cf", "s409"], "edges": ["nf>cf", "cf>s409"], "token": {"edge": "nf>cf", "label": "err"}, "text": "Membungkus `ErrConflict`: `409` dengan code `conflict`."},
+    {"nodes": ["dl", "s504"], "edges": ["cf>dl", "dl>s504"], "token": {"edge": "cf>dl", "label": "err"}, "text": "Membungkus `context.DeadlineExceeded`: `504` dengan code `timeout`."},
+    {"nodes": ["js", "s400"], "edges": ["dl>js", "js>s400"], "token": {"edge": "dl>js", "label": "err"}, "text": "`*json.SyntaxError` atau `*json.UnmarshalTypeError` (body JSON rusak): `400` dengan code `invalid_request`."},
+    {"nodes": ["fe", "feS"], "edges": ["js>fe", "fe>feS"], "token": {"edge": "js>fe", "label": "err"}, "text": "`*fiber.Error` dengan kode di bawah 500 (misalnya 404 dan 405 buatan Fiber): kode error itu, dengan code dari `codeOf`."},
+    {"nodes": ["s500"], "edges": ["fe>s500"], "token": {"edge": "fe>s500", "label": "500"}, "text": "Lainnya, termasuk `*fiber.Error` dengan kode `5xx`: cabang `default` menjawab `500` dengan pesan generik, jadi pesan aslinya tidak bocor."}
+  ]
+}
+```
+
 `errors.As` dan `errors.Is` bisa menemukan error asli walau sudah dibungkus berlapis (`fmt.Errorf("...: %w", err)`).
 
 Pemasangan dan route yang memakainya:

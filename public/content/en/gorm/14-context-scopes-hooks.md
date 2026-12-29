@@ -130,25 +130,37 @@ Existing data stays. Existing rows get a `phone` column with an empty value (`NU
 ```anim
 {
   "title": "AutoMigrate: create the table, then change only what differs",
-  "layout": "flow",
+  "layout": "graph",
   "nodes": [
     {"id": "st", "label": "struct", "sub": "`GuestBook`"},
     {"id": "am", "label": "`AutoMigrate`"},
-    {"id": "tb", "label": "table", "sub": "`guest_books`"}
+    {"id": "ex", "label": "table exists?", "sub": "`guest_books`", "kind": "decision"},
+    {"id": "create", "label": "`CREATE TABLE`", "kind": "end"},
+    {"id": "cmp", "label": "compare the struct with the table's columns"},
+    {"id": "add", "label": "column missing", "sub": "`ADD`", "kind": "end"},
+    {"id": "mod", "label": "type differs", "sub": "`MODIFY COLUMN`", "kind": "end"},
+    {"id": "same", "label": "already the same", "sub": "no change", "kind": "end"},
+    {"id": "gone", "label": "field removed", "sub": "column left alone", "kind": "end"}
   ],
   "edges": [
     {"from": "st", "to": "am"},
-    {"from": "am", "to": "tb", "label": "SQL"},
-    {"from": "tb", "to": "am", "label": "existing columns", "dashed": true}
+    {"from": "am", "to": "ex"},
+    {"from": "ex", "to": "create", "label": "no", "beside": true},
+    {"from": "ex", "to": "cmp", "label": "yes"},
+    {"from": "cmp", "to": "add"},
+    {"from": "cmp", "to": "mod"},
+    {"from": "cmp", "to": "same"},
+    {"from": "cmp", "to": "gone"}
   ],
   "steps": [
     {"nodes": ["st"], "text": "Step 1: write the struct."},
     {"nodes": ["am"], "edges": ["st>am"], "token": {"edge": "st>am", "label": "struct"}, "text": "Step 2: run `db.Migrator().AutoMigrate(&GuestBook{})`."},
-    {"nodes": ["tb"], "edges": ["am>tb"], "token": {"edge": "am>tb", "label": "CREATE TABLE"}, "text": "The `guest_books` table does not exist yet, so GORM runs `CREATE TABLE`."},
+    {"nodes": ["ex", "create"], "edges": ["am>ex", "ex>create"], "token": {"edge": "ex>create", "label": "CREATE TABLE"}, "text": "The `guest_books` table doesn't exist yet, so GORM runs `CREATE TABLE`."},
     {"nodes": ["st"], "text": "Then the struct changes: `Name` gets `size:100`, and there is a new field `Phone`."},
-    {"nodes": ["am"], "edges": ["st>am", "tb>am"], "token": {"edge": "tb>am", "label": "columns"}, "text": "`AutoMigrate` again: the table exists, so GORM compares the struct with the columns already in the table."},
-    {"nodes": ["tb"], "edges": ["am>tb"], "token": {"edge": "am>tb", "label": "ALTER TABLE"}, "text": "Only what differs is changed: `MODIFY COLUMN name varchar(100)` and `ADD phone`."},
-    {"nodes": ["tb"], "text": "Existing data stays; old rows get a `phone` column holding `NULL`."}
+    {"nodes": ["ex", "cmp"], "edges": ["st>am", "am>ex", "ex>cmp"], "token": {"edge": "ex>cmp", "label": "columns"}, "text": "`AutoMigrate` again: the table exists, so GORM doesn't create a new one, it compares the struct with the existing columns."},
+    {"nodes": ["add", "mod"], "edges": ["cmp>add", "cmp>mod"], "token": {"edge": "cmp>add", "label": "ALTER TABLE"}, "text": "Only what differs is changed: `ADD phone` for the new field, and `MODIFY COLUMN name varchar(100)` because its type differs."},
+    {"nodes": ["same"], "edges": ["cmp>same"], "text": "Columns that already match aren't changed. The old data stays; old rows get a `phone` column holding `NULL`."},
+    {"nodes": ["gone"], "edges": ["cmp>gone"], "text": "A column whose field was removed from the struct is left alone: the column and its data are not deleted."}
   ]
 }
 ```

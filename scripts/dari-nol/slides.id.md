@@ -1871,6 +1871,44 @@ Kalau `switch` tadi ditulis dengan `if`, bentuknya seperti ini. Dibaca dari atas
 
 Cabang `default` adalah pengaman. Error yang tidak dikenal selalu menjadi 500 dengan pesan umum. Kita tidak pernah mengirim `err.Error()` (teks asli error) ke client.
 
+```anim
+{
+  "title": "ErrorHandler: yang cocok pertama menang",
+  "layout": "graph",
+  "nodes": [
+    {"id": "last", "label": "`c.Errors.Last()`"},
+    {"id": "app", "label": "`AppError`?", "kind": "decision"},
+    {"id": "appS", "label": "`Status` dan `Code` milik error itu", "kind": "end"},
+    {"id": "ve", "label": "aturan `binding` dilanggar?", "kind": "decision"},
+    {"id": "s400v", "label": "400", "sub": "`validation_failed` + `fields`", "kind": "end"},
+    {"id": "bind", "label": "error binding lain?", "sub": "JSON rusak, tipe salah", "kind": "decision"},
+    {"id": "s400b", "label": "400", "sub": "`bad_request`", "kind": "end"},
+    {"id": "nf", "label": "produknya tidak ada?", "sub": "`ErrNotFound`", "kind": "decision"},
+    {"id": "s404", "label": "404", "sub": "`not_found`", "kind": "end"},
+    {"id": "s500", "label": "500", "sub": "`internal`, detail hanya di log", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "last", "to": "app"},
+    {"from": "app", "to": "appS", "label": "ya", "beside": true},
+    {"from": "app", "to": "ve", "label": "tidak"},
+    {"from": "ve", "to": "s400v", "label": "ya", "beside": true},
+    {"from": "ve", "to": "bind", "label": "tidak"},
+    {"from": "bind", "to": "s400b", "label": "ya", "beside": true},
+    {"from": "bind", "to": "nf", "label": "tidak"},
+    {"from": "nf", "to": "s404", "label": "ya", "beside": true},
+    {"from": "nf", "to": "s500", "label": "tidak"}
+  ],
+  "steps": [
+    {"nodes": ["last", "app"], "edges": ["last>app"], "token": {"edge": "last>app", "label": "err"}, "text": "`last` adalah catatan terakhir di buku `c.Errors`; pertanyaannya dibaca dari atas, yang cocok pertama menang."},
+    {"nodes": ["appS"], "edges": ["app>appS"], "token": {"edge": "app>appS", "label": "AppError"}, "text": "`errors.As(last.Err, &appErr)`: kalau ini `AppError`, client menerima `Status` dan `Code` milik error itu."},
+    {"nodes": ["ve", "s400v"], "edges": ["app>ve", "ve>s400v"], "token": {"edge": "app>ve", "label": "err"}, "text": "`errors.As(last.Err, &ve)`: aturan `binding` dilanggar → 400 `validation_failed` + `fields`."},
+    {"nodes": ["bind", "s400b"], "edges": ["ve>bind", "bind>s400b"], "token": {"edge": "ve>bind", "label": "err"}, "text": "`last.IsType(gin.ErrorTypeBind)`: error lain dari binding (JSON rusak, tipe salah) → 400 `bad_request`."},
+    {"nodes": ["nf", "s404"], "edges": ["bind>nf", "nf>s404"], "token": {"edge": "bind>nf", "label": "err"}, "text": "`errors.Is(last.Err, model.ErrNotFound)`: produknya tidak ada → 404 `not_found`."},
+    {"nodes": ["s500"], "edges": ["nf>s500"], "token": {"edge": "nf>s500", "label": "500"}, "text": "Bukan semuanya: `default` adalah pengaman, 500 `internal` dengan pesan umum, detailnya hanya di log."}
+  ]
+}
+```
+
 Isi `failBind` yang lama pindah ke fungsi kecil `fieldErrors` di file yang sama, tanpa perubahan. `fieldErrors` masih mengirim kode aturan (`gt=0`). Langkah 31 sampai 33 mengubahnya menjadi kalimat.
 
 ## Langkah 16: handler memberi label pada error input
@@ -3093,6 +3131,34 @@ Error dari `FormFile` atau `MultipartForm` diubah menjadi `AppError`. Dibaca dar
 | `errors.As(err, &tooBig)`: apakah ini error dari `MaxBytesReader`? (nomor 5) | 413 `too_large` |
 | `errors.Is(err, http.ErrMissingFile)`: apakah field `image` tidak ada? | 400 `no_file` |
 | bukan keduanya: body bukan multipart, atau rusak | 400 `bad_request` |
+
+```anim
+{
+  "title": "formError: yang cocok pertama menang",
+  "layout": "graph",
+  "nodes": [
+    {"id": "err", "label": "error dari `FormFile`", "sub": "atau `MultipartForm`"},
+    {"id": "big", "label": "dari `MaxBytesReader`?", "sub": "`errors.As(err, &tooBig)`", "kind": "decision"},
+    {"id": "s413", "label": "413", "sub": "`too_large`", "kind": "end"},
+    {"id": "miss", "label": "field `image` tidak ada?", "sub": "`http.ErrMissingFile`", "kind": "decision"},
+    {"id": "s400n", "label": "400", "sub": "`no_file`", "kind": "end"},
+    {"id": "s400b", "label": "400", "sub": "`bad_request`: bukan multipart, atau rusak", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "err", "to": "big"},
+    {"from": "big", "to": "s413", "label": "ya", "beside": true},
+    {"from": "big", "to": "miss", "label": "tidak"},
+    {"from": "miss", "to": "s400n", "label": "ya", "beside": true},
+    {"from": "miss", "to": "s400b", "label": "tidak"}
+  ],
+  "steps": [
+    {"nodes": ["err", "big"], "edges": ["err>big"], "token": {"edge": "err>big", "label": "err"}, "text": "Error dari `FormFile` atau `MultipartForm` diubah menjadi `AppError`; dibaca dari atas, yang cocok pertama menang."},
+    {"nodes": ["s413"], "edges": ["big>s413"], "token": {"edge": "big>s413", "label": "413"}, "text": "`errors.As(err, &tooBig)`: error dari `MaxBytesReader` (nomor 5) → 413 `too_large`."},
+    {"nodes": ["miss", "s400n"], "edges": ["big>miss", "miss>s400n"], "token": {"edge": "big>miss", "label": "err"}, "text": "`errors.Is(err, http.ErrMissingFile)`: field `image` tidak ada → 400 `no_file`."},
+    {"nodes": ["s400b"], "edges": ["miss>s400b"], "token": {"edge": "miss>s400b", "label": "400"}, "text": "Bukan keduanya: body bukan multipart, atau rusak → 400 `bad_request`."}
+  ]
+}
+```
 
 - `var tooBig *http.MaxBytesError` adalah tempat kosong untuk `errors.As`, sama seperti `var appErr` di langkah 16.
 - Middleware `ErrorHandler` tidak perlu diubah sama sekali: yang sampai ke sana sudah berupa `AppError`.

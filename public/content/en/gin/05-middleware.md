@@ -221,6 +221,33 @@ func APIKey(key string) gin.HandlerFunc {
 }
 ```
 
+```anim
+{
+  "title": "API key middleware: reject with 401, or pass on to the handler",
+  "layout": "graph",
+  "nodes": [
+    {"id": "req", "label": "request"},
+    {"id": "key", "label": "`X-API-Key` matches?", "kind": "decision"},
+    {"id": "r401", "label": "401", "sub": "`{\"error\":\"unauthorized\"}`", "kind": "end"},
+    {"id": "next", "label": "`c.Next()`"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "req", "to": "key"},
+    {"from": "key", "to": "r401", "label": "no", "beside": true},
+    {"from": "key", "to": "next", "label": "yes"},
+    {"from": "next", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["req", "key"], "edges": ["req>key"], "token": {"edge": "req>key", "label": "request"}, "text": "The `APIKey` middleware reads the `X-API-Key` header and compares it with the right key."},
+    {"nodes": ["r401"], "edges": ["key>r401"], "token": {"edge": "key>r401", "label": "401"}, "text": "No match: `c.AbortWithStatusJSON(401, ...)` writes `401` and stops the chain, so the handler doesn't run."},
+    {"nodes": ["key", "r401"], "edges": ["key>r401"], "text": "`return` right after it is still required: `Abort` only prevents the next handlers, the lines after it in the same function still run."},
+    {"nodes": ["next"], "edges": ["key>next"], "token": {"edge": "key>next", "label": "request"}, "text": "A match: the middleware calls `c.Next()`."},
+    {"nodes": ["h"], "edges": ["next>h"], "token": {"edge": "next>h", "label": "request"}, "text": "The next handler runs and answers the request."}
+  ]
+}
+```
+
 **`Abort` is not `return`.** `Abort` only prevents the **next** handlers. Lines after `Abort` in the same function still run. Experiment with a middleware that forgets `return` and then calls `c.Next()`:
 
 | Request | Status | Body | Handler ran? |

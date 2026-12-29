@@ -369,26 +369,38 @@ How it works:
 ```anim
 {
   "title": "The order of checks in BindError",
-  "layout": "flow",
+  "layout": "graph",
   "nodes": [
     {"id": "h", "label": "handler", "sub": "`ShouldBindJSON` fails"},
-    {"id": "fe", "label": "`FieldErrors`", "sub": "validation failure?"},
-    {"id": "ie", "label": "`inputError`", "sub": "status from the error type"},
-    {"id": "c", "label": "client"}
+    {"id": "fe", "label": "`FieldErrors` not `nil`?", "sub": "validation failure", "kind": "decision"},
+    {"id": "s422", "label": "422", "sub": "error map per field", "kind": "end"},
+    {"id": "big", "label": "`*http.MaxBytesError`?", "sub": "body too big", "kind": "decision"},
+    {"id": "s413", "label": "413", "kind": "end"},
+    {"id": "known", "label": "a known input error?", "sub": "empty, broken JSON, wrong type, …", "kind": "decision"},
+    {"id": "s400", "label": "400", "sub": "message per error", "kind": "end"},
+    {"id": "bug", "label": "forgot the `&`?", "sub": "`InvalidUnmarshalError`", "kind": "decision"},
+    {"id": "s500", "label": "500", "sub": "`c.Error(err)` records it", "kind": "end"},
+    {"id": "def", "label": "400", "sub": "`invalid input`", "kind": "end"}
   ],
   "edges": [
     {"from": "h", "to": "fe", "label": "`err`"},
-    {"from": "fe", "to": "ie", "label": "`nil`"},
-    {"from": "ie", "to": "c"}
+    {"from": "fe", "to": "s422", "label": "yes", "beside": true},
+    {"from": "fe", "to": "big", "label": "no"},
+    {"from": "big", "to": "s413", "label": "yes", "beside": true},
+    {"from": "big", "to": "known", "label": "no"},
+    {"from": "known", "to": "s400", "label": "yes", "beside": true},
+    {"from": "known", "to": "bug", "label": "no"},
+    {"from": "bug", "to": "s500", "label": "yes", "beside": true},
+    {"from": "bug", "to": "def", "label": "no"}
   ],
   "steps": [
-    {"nodes": ["h"], "edges": ["h>fe"], "token": {"edge": "h>fe", "label": "err"}, "text": "`ShouldBindJSON` fails, so the handler calls `BindError(c, err)` and then returns."},
-    {"nodes": ["fe"], "text": "`BindError` tries `FieldErrors` first; if the result is not `nil`, it is a validation failure → `422` with the error map."},
-    {"nodes": ["ie"], "edges": ["fe>ie"], "token": {"edge": "fe>ie", "label": "err"}, "text": "Otherwise, `inputError` picks the status and message from the error type, with `errors.As` and `errors.Is`."},
-    {"nodes": ["ie"], "text": "`*http.MaxBytesError` is checked first (`413`), because a body that is too big also stops the decoder halfway."},
-    {"nodes": ["ie"], "text": "An empty body, cut-off or broken JSON, a wrong type, an unknown field, a wrong time format, or a query that is not a number gets `400`."},
-    {"nodes": ["ie"], "text": "`*json.InvalidUnmarshalError` (a forgotten `&`) is a bug in our code: `c.Error(err)` records it, and the reply is `500`."},
-    {"nodes": ["c"], "edges": ["ie>c"], "token": {"edge": "ie>c", "label": "400/413/500"}, "text": "The client gets that status with a `{\"message\": \"...\"}` body."}
+    {"nodes": ["h", "fe"], "edges": ["h>fe"], "token": {"edge": "h>fe", "label": "err"}, "text": "`ShouldBindJSON` fails, so the handler calls `BindError(c, err)` and then returns."},
+    {"nodes": ["fe", "s422"], "edges": ["fe>s422"], "token": {"edge": "fe>s422", "label": "422"}, "text": "`BindError` tries `FieldErrors` first; if the result is not `nil`, it is a validation failure → `422` with the error map."},
+    {"nodes": ["big", "s413"], "edges": ["fe>big", "big>s413"], "token": {"edge": "fe>big", "label": "err"}, "text": "Otherwise, `inputError` picks the status from the error type. `*http.MaxBytesError` is checked first (`413`), because a body that is too big also stops the decoder halfway."},
+    {"nodes": ["known", "s400"], "edges": ["big>known", "known>s400"], "token": {"edge": "big>known", "label": "err"}, "text": "An empty body, cut-off or broken JSON, a wrong type, an unknown field, a wrong time format, or a query that is not a number gets `400`."},
+    {"nodes": ["bug", "s500"], "edges": ["known>bug", "bug>s500"], "token": {"edge": "known>bug", "label": "err"}, "text": "`*json.InvalidUnmarshalError` (a forgotten `&`) is a bug in our code: `c.Error(err)` records it, and the reply is `500`."},
+    {"nodes": ["def"], "edges": ["bug>def"], "token": {"edge": "bug>def", "label": "400"}, "text": "Nothing matched: the `default` branch replies `400` with the message `invalid input`."},
+    {"nodes": ["s413", "s400", "s500", "def"], "text": "Apart from `422`, the client gets that status with a `{\"message\": \"...\"}` body."}
   ]
 }
 ```

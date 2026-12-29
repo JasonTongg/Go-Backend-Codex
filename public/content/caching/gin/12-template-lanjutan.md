@@ -14,34 +14,37 @@ Alurnya:
 ```anim
 {
   "title": "Alur cache.GetOrLoad: hit, \"tidak ada\", atau muat dari database",
-  "layout": "sequence",
+  "layout": "graph",
   "nodes": [
-    {"id": "req", "label": "request"},
-    {"id": "redis", "label": "Redis"},
-    {"id": "db", "label": "database"}
+    {"id": "req", "label": "`GetOrLoad`"},
+    {"id": "r", "label": "isi Redis?", "kind": "decision"},
+    {"id": "hit", "label": "kembalikan nilainya", "kind": "end"},
+    {"id": "nf", "label": "jawab \"tidak ada\"", "sub": "tanpa database", "kind": "end"},
+    {"id": "one", "label": "satu load per key", "sub": "yang lain menunggu"},
+    {"id": "slot", "label": "antre slot database", "sub": "maks 20"},
+    {"id": "db", "label": "ambil dari database", "kind": "decision"},
+    {"id": "saveNf", "label": "simpan `__notfound__`", "sub": "1 menit", "kind": "end"},
+    {"id": "save", "label": "simpan, lalu kembalikan", "sub": "TTL + jitter", "kind": "end"}
   ],
   "edges": [
-    {"from": "req", "to": "redis", "label": "`Get`"},
-    {"id": "hit", "from": "redis", "to": "req", "label": "hit", "dashed": true},
-    {"id": "nf", "from": "redis", "to": "req", "label": "`__notfound__`", "dashed": true},
-    {"id": "miss", "from": "redis", "to": "req", "label": "miss", "dashed": true},
-    {"id": "wait", "from": "req", "to": "req", "label": "request lain untuk key yang sama ikut menunggu"},
-    {"id": "slot", "from": "req", "to": "req", "label": "antre slot database (maks 20)"},
-    {"from": "req", "to": "db", "label": "ambil"},
-    {"id": "none", "from": "db", "to": "req", "label": "tidak ada", "dashed": true},
-    {"id": "savenf", "from": "req", "to": "redis", "label": "`__notfound__` 1 menit"},
-    {"id": "found", "from": "db", "to": "req", "label": "ada", "dashed": true},
-    {"id": "save", "from": "req", "to": "redis", "label": "TTL + jitter"}
+    {"from": "req", "to": "r", "label": "`Get`"},
+    {"from": "r", "to": "hit", "label": "hit"},
+    {"from": "r", "to": "nf", "label": "`__notfound__`"},
+    {"from": "r", "to": "one", "label": "miss"},
+    {"from": "one", "to": "slot"},
+    {"from": "slot", "to": "db"},
+    {"from": "db", "to": "saveNf", "label": "tidak ada"},
+    {"from": "db", "to": "save", "label": "ada"}
   ],
   "steps": [
-    {"nodes": ["req"], "edges": ["req>redis"], "token": {"edge": "req>redis", "label": "Get"}, "text": "`GetOrLoad` membaca Redis dulu."},
-    {"nodes": ["req"], "edges": ["hit"], "token": {"edge": "hit", "label": "hit"}, "text": "Hit: langsung dikembalikan."},
-    {"nodes": ["req"], "edges": ["nf"], "token": {"edge": "nf", "label": "__notfound__"}, "text": "Isinya penanda `__notfound__`: langsung dijawab \"tidak ada\" tanpa ke database."},
-    {"nodes": ["req"], "edges": ["miss", "wait"], "token": {"edge": "miss", "label": "miss"}, "text": "Miss: request lain untuk key yang sama ikut menunggu, jadi hanya satu yang memuat."},
-    {"nodes": ["req"], "edges": ["slot"], "text": "Yang memuat antre slot database, paling banyak 20 load sekaligus."},
-    {"nodes": ["db"], "edges": ["req>db"], "token": {"edge": "req>db", "label": "ambil"}, "text": "Data diambil dari database."},
-    {"nodes": ["redis"], "edges": ["none", "savenf"], "token": {"edge": "savenf", "label": "1 menit"}, "text": "Tidak ada: simpan penanda `__notfound__` selama 1 menit."},
-    {"nodes": ["redis"], "edges": ["found", "save"], "token": {"edge": "save", "label": "TTL + jitter"}, "text": "Ada: simpan ke Redis dengan TTL + jitter (kalau tidak terlalu besar), lalu kembalikan."}
+    {"nodes": ["req", "r"], "edges": ["req>r"], "token": {"edge": "req>r", "label": "Get"}, "text": "`GetOrLoad` membaca Redis dulu."},
+    {"nodes": ["hit"], "edges": ["r>hit"], "token": {"edge": "r>hit", "label": "hit"}, "text": "Hit: langsung dikembalikan."},
+    {"nodes": ["nf"], "edges": ["r>nf"], "token": {"edge": "r>nf", "label": "__notfound__"}, "text": "Isinya penanda `__notfound__`: langsung dijawab \"tidak ada\" tanpa ke database."},
+    {"nodes": ["one"], "edges": ["r>one"], "token": {"edge": "r>one", "label": "miss"}, "text": "Miss: request lain untuk key yang sama ikut menunggu, jadi hanya satu yang memuat."},
+    {"nodes": ["slot"], "edges": ["one>slot"], "token": {"edge": "one>slot", "label": "load"}, "text": "Yang memuat antre slot database, paling banyak 20 load sekaligus."},
+    {"nodes": ["db"], "edges": ["slot>db"], "token": {"edge": "slot>db", "label": "ambil"}, "text": "Data diambil dari database."},
+    {"nodes": ["saveNf"], "edges": ["db>saveNf"], "token": {"edge": "db>saveNf", "label": "1 menit"}, "text": "Tidak ada: simpan penanda `__notfound__` selama 1 menit."},
+    {"nodes": ["save"], "edges": ["db>save"], "token": {"edge": "db>save", "label": "TTL + jitter"}, "text": "Ada: simpan ke Redis dengan TTL + jitter (kalau tidak terlalu besar), lalu kembalikan."}
   ]
 }
 ```

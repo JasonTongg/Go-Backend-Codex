@@ -14,28 +14,28 @@ err := db.Transaction(func(tx *gorm.DB) error {
 
 ```anim
 {
-  "title": "db.Transaction: error berarti ROLLBACK",
-  "layout": "sequence",
+  "title": "db.Transaction: nil berarti COMMIT, error berarti ROLLBACK",
+  "layout": "graph",
   "nodes": [
-    {"id": "gorm", "label": "GORM"},
+    {"id": "tx", "label": "`db.Transaction`"},
     {"id": "fn", "label": "fungsi", "sub": "`func(tx)`"},
-    {"id": "db", "label": "database"}
+    {"id": "res", "label": "fungsi mengembalikan?", "kind": "decision"},
+    {"id": "commit", "label": "COMMIT", "kind": "end"},
+    {"id": "rb", "label": "ROLLBACK", "sub": "insert ID 8 juga batal", "kind": "end"}
   ],
   "edges": [
-    {"from": "gorm", "to": "fn", "label": "`tx`", "id": "call"},
-    {"from": "fn", "to": "db", "label": "`Create` ID 8", "id": "c8"},
-    {"from": "fn", "to": "db", "label": "`Create` ID 9", "id": "c9"},
-    {"from": "db", "to": "fn", "label": "error", "dashed": true, "id": "e9"},
-    {"from": "fn", "to": "gorm", "label": "`return err`", "dashed": true, "id": "ret"},
-    {"from": "gorm", "to": "db", "label": "ROLLBACK", "id": "rb"}
+    {"from": "tx", "to": "fn", "label": "`tx`"},
+    {"from": "fn", "to": "res"},
+    {"from": "res", "to": "commit", "label": "`nil`"},
+    {"from": "res", "to": "rb", "label": "error / panic"}
   ],
   "steps": [
-    {"edges": ["call"], "token": {"edge": "call", "label": "tx"}, "text": "`db.Transaction` memanggil fungsi dengan `tx`; semua query di dalamnya harus lewat `tx`, bukan `db`."},
-    {"edges": ["c8"], "token": {"edge": "c8", "label": "INSERT"}, "text": "`tx.Create` menyimpan user ID 8."},
-    {"edges": ["c9", "e9"], "token": {"edge": "e9", "label": "error"}, "text": "Misalnya `tx.Create` untuk user ID 9 gagal dan mengembalikan error."},
-    {"edges": ["ret"], "token": {"edge": "ret", "label": "err"}, "text": "Fungsi mengembalikan error itu."},
-    {"edges": ["rb"], "token": {"edge": "rb", "label": "ROLLBACK"}, "text": "Karena fungsi mengembalikan error, GORM menjalankan ROLLBACK; insert ID 8 juga dibatalkan."},
-    {"nodes": ["gorm"], "text": "Kalau fungsi mengembalikan `nil`, GORM menjalankan COMMIT; kalau error atau panic, ROLLBACK."}
+    {"nodes": ["tx", "fn"], "edges": ["tx>fn"], "token": {"edge": "tx>fn", "label": "tx"}, "text": "`db.Transaction` memanggil fungsi dengan `tx`; semua query di dalamnya harus lewat `tx`, bukan `db`."},
+    {"nodes": ["fn"], "text": "`tx.Create` menyimpan user ID 8."},
+    {"nodes": ["fn", "res"], "edges": ["fn>res"], "token": {"edge": "fn>res", "label": "err"}, "text": "Misalnya `tx.Create` untuk user ID 9 gagal, dan fungsi mengembalikan error itu."},
+    {"nodes": ["rb"], "edges": ["res>rb"], "token": {"edge": "res>rb", "label": "ROLLBACK"}, "text": "Karena fungsi mengembalikan error, GORM menjalankan ROLLBACK; insert ID 8 juga dibatalkan."},
+    {"nodes": ["res", "rb"], "edges": ["res>rb"], "text": "Panic di dalam fungsi juga berakhir dengan ROLLBACK."},
+    {"nodes": ["commit"], "edges": ["res>commit"], "token": {"edge": "res>commit", "label": "nil"}, "text": "Kalau fungsi mengembalikan `nil`, GORM menjalankan COMMIT."}
   ]
 }
 ```

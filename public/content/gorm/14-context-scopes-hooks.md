@@ -130,25 +130,37 @@ Data lama tetap ada. Baris-baris lama mendapat kolom `phone` yang isinya kosong 
 ```anim
 {
   "title": "AutoMigrate: buat tabel, lalu ubah yang berbeda saja",
-  "layout": "flow",
+  "layout": "graph",
   "nodes": [
     {"id": "st", "label": "struct", "sub": "`GuestBook`"},
     {"id": "am", "label": "`AutoMigrate`"},
-    {"id": "tb", "label": "tabel", "sub": "`guest_books`"}
+    {"id": "ex", "label": "tabel sudah ada?", "sub": "`guest_books`", "kind": "decision"},
+    {"id": "create", "label": "`CREATE TABLE`", "kind": "end"},
+    {"id": "cmp", "label": "bandingkan struct dengan kolom tabel"},
+    {"id": "add", "label": "kolom belum ada", "sub": "`ADD`", "kind": "end"},
+    {"id": "mod", "label": "tipe beda", "sub": "`MODIFY COLUMN`", "kind": "end"},
+    {"id": "same", "label": "sudah sama", "sub": "tidak diubah", "kind": "end"},
+    {"id": "gone", "label": "field dihapus", "sub": "kolom dibiarkan", "kind": "end"}
   ],
   "edges": [
     {"from": "st", "to": "am"},
-    {"from": "am", "to": "tb", "label": "SQL"},
-    {"from": "tb", "to": "am", "label": "kolom yang ada", "dashed": true}
+    {"from": "am", "to": "ex"},
+    {"from": "ex", "to": "create", "label": "tidak", "beside": true},
+    {"from": "ex", "to": "cmp", "label": "ya"},
+    {"from": "cmp", "to": "add"},
+    {"from": "cmp", "to": "mod"},
+    {"from": "cmp", "to": "same"},
+    {"from": "cmp", "to": "gone"}
   ],
   "steps": [
     {"nodes": ["st"], "text": "Langkah 1: tulis struct-nya."},
     {"nodes": ["am"], "edges": ["st>am"], "token": {"edge": "st>am", "label": "struct"}, "text": "Langkah 2: jalankan `db.Migrator().AutoMigrate(&GuestBook{})`."},
-    {"nodes": ["tb"], "edges": ["am>tb"], "token": {"edge": "am>tb", "label": "CREATE TABLE"}, "text": "Tabel `guest_books` belum ada, jadi GORM menjalankan `CREATE TABLE`."},
+    {"nodes": ["ex", "create"], "edges": ["am>ex", "ex>create"], "token": {"edge": "ex>create", "label": "CREATE TABLE"}, "text": "Tabel `guest_books` belum ada, jadi GORM menjalankan `CREATE TABLE`."},
     {"nodes": ["st"], "text": "Lalu struct diubah: `Name` diberi `size:100`, dan ada field baru `Phone`."},
-    {"nodes": ["am"], "edges": ["st>am", "tb>am"], "token": {"edge": "tb>am", "label": "kolom"}, "text": "`AutoMigrate` lagi: tabel sudah ada, jadi GORM membandingkan struct dengan kolom yang sudah ada di tabel."},
-    {"nodes": ["tb"], "edges": ["am>tb"], "token": {"edge": "am>tb", "label": "ALTER TABLE"}, "text": "Hanya bagian yang berbeda yang diubah: `MODIFY COLUMN name varchar(100)` dan `ADD phone`."},
-    {"nodes": ["tb"], "text": "Data lama tetap ada; baris lama mendapat kolom `phone` berisi `NULL`."}
+    {"nodes": ["ex", "cmp"], "edges": ["st>am", "am>ex", "ex>cmp"], "token": {"edge": "ex>cmp", "label": "kolom"}, "text": "`AutoMigrate` lagi: tabel sudah ada, jadi GORM tidak membuat tabel baru, tapi membandingkan struct dengan kolom yang sudah ada."},
+    {"nodes": ["add", "mod"], "edges": ["cmp>add", "cmp>mod"], "token": {"edge": "cmp>add", "label": "ALTER TABLE"}, "text": "Hanya bagian yang berbeda yang diubah: `ADD phone` untuk field baru, dan `MODIFY COLUMN name varchar(100)` karena tipenya beda."},
+    {"nodes": ["same"], "edges": ["cmp>same"], "text": "Kolom yang sudah sama tidak diubah. Data lama tetap ada; baris lama mendapat kolom `phone` berisi `NULL`."},
+    {"nodes": ["gone"], "edges": ["cmp>gone"], "text": "Kolom yang field-nya sudah dihapus dari struct dibiarkan: kolom dan datanya tidak dihapus."}
   ]
 }
 ```
