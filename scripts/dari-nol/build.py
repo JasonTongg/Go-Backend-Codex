@@ -120,7 +120,7 @@ def build(lang):
         args = m.group(2).split()
         fn = code_block if m.group(1) == 'code' else diff_block
         out.extend(fn(args, lang == 'en'))
-    dest = os.path.join(ROOT, 'public', 'content', *(['en'] if lang == 'en' else []), 'gin', '14-dari-nol.md')
+    dest = os.path.join(ROOT, 'public', 'content', *(['en'] if lang == 'en' else []), 'dari-nol', '01-slides.md')
     text = '\n'.join(out).rstrip('\n') + '\n'
     open(dest, 'w', encoding='utf-8').write(text)
     slides = sum(1 for x in text.split('\n') if x.startswith('## '))

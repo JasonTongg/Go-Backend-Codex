@@ -1,4 +1,4 @@
-/* The Gin "Dari Nol sampai API Proper" slides (public/content/{,en/}gin/14-dari-nol.md, built by
+/* The Gin "Dari Nol sampai API Proper" slides (public/content/{,en/}dari-nol/01-slides.md, built by
    scripts/dari-nol/build.py). Every code block must be code that was really run: a slice of a file in
    examples/gin-dari-nol. The English page must show the same code, only with translated comments. */
 import { test } from 'node:test';
@@ -9,8 +9,8 @@ import type { ManifestCol } from '../lib/docs.ts';
 const pub = new URL('../public/', import.meta.url);
 const read = (f: string) => readFileSync(new URL(f, pub), 'utf8');
 const { collections }: { collections: ManifestCol[] } = JSON.parse(read('manifest.json'));
-const gin = collections.find((c) => c.id === 'gin')!;
-const page = gin.pages.find((p) => p.id === 'dari-nol')!;
+const deck = collections.find((c) => c.id === 'dari-nol')!;
+const page = deck.pages.find((p) => p.id === 'slides')!;
 const id = read(page.file);
 const en = read(page.file_en!);
 
@@ -49,11 +49,13 @@ const inSomeFile = (lines: string[]) =>
     return false;
   });
 
-test('dari-nol: the slides page sits right after the cheat sheet, in both languages', () => {
-  const ids = gin.pages.map((p) => p.id);
-  assert.equal(ids[ids.indexOf('cheat-sheet') + 1], 'dari-nol');
+test('dari-nol: the slides are their own collection in the example-project stage, before the shop project', () => {
+  const ids = collections.map((c) => c.id);
+  assert.equal(ids[ids.indexOf('gin-project') - 1], 'dari-nol');
+  assert.equal(deck.group, collections.find((c) => c.id === 'gin-project')!.group);
   assert.equal((page as { slides?: boolean }).slides, true);
-  assert.ok(gin.en?.titles?.['dari-nol'], 'EN title missing');
+  assert.ok(deck.en?.titles?.['slides'], 'EN title missing');
+  assert.ok(!collections.find((c) => c.id === 'gin')!.pages.some((p) => p.id === 'dari-nol'), 'still listed in Gin');
   const count = (md: string) => md.split('\n').filter((l) => l.startsWith('## ')).length;
   assert.ok(count(id) >= 20, 'too few slides');
   assert.equal(count(en), count(id), 'ID and EN have a different number of slides');

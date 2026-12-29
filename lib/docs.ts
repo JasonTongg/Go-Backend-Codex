@@ -130,10 +130,12 @@ const pgFile = (p: Page, lang: Lang, fw: Fw = 'fiber') =>
 /* Routes live in the hash as plain names: #caching, #caching--pengantar */
 export const href = (c: string, p?: string) => '#' + c + (p ? '--' + p : '');
 /* Pages that were renamed: old links and bookmarks still open the new page.
+   The value is the new page id in the same collection, or `collection--page` for a page that moved.
    Remove an entry as soon as a real page takes the old id again (tests/split.test.ts checks this),
    otherwise the alias hides that page. */
 export const RENAMED: Record<string, string> = {
   'postgresql--mysql-vs-cheat-sheet': 'mysql-vs-ringkasan',
+  'gin--dari-nol': 'dari-nol--slides',
 };
 export function parseHash(hash: string): { c: string | null; p: string | null } {
   const h = decodeURIComponent(hash.replace(/^#/, ''));
@@ -147,7 +149,10 @@ export function parseHash(hash: string): { c: string | null; p: string | null } 
     c = i < 0 ? h || null : h.slice(0, i);
     p = i < 0 ? null : h.slice(i + 2);
   }
-  return { c, p: (c && p && RENAMED[c + '--' + p]) || p };
+  const to = c && p ? RENAMED[c + '--' + p] : undefined;
+  if (!to) return { c, p };
+  const j = to.indexOf('--');
+  return j < 0 ? { c, p: to } : { c: to.slice(0, j), p: to.slice(j + 2) };
 }
 
 /* Split view keeps two routes in the hash, left and right: #mysql--select|postgresql--select.

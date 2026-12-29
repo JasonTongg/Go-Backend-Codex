@@ -20,6 +20,7 @@ test('split hash: one page, two pages, empty sides', () => {
 test('renamed pages: old links open the new page', () => {
   assert.deepEqual(parseHash('#mysql--cheat-sheet'), { c: 'mysql', p: 'cheat-sheet' });
   assert.deepEqual(parseHash('#/postgresql/mysql-vs-cheat-sheet'), { c: 'postgresql', p: 'mysql-vs-ringkasan' });
+  assert.deepEqual(parseHash('#gin--dari-nol'), { c: 'dari-nol', p: 'slides' }); // moved to its own collection
   assert.deepEqual(parseHash('#gorm--cheat-sheet'), { c: 'gorm', p: 'cheat-sheet' });
   assert.deepEqual(parseHash('#redis--cheat-sheet'), { c: 'redis', p: 'cheat-sheet' });
   assert.deepEqual(parseHash('#validation--cheat-sheet'), { c: 'validation', p: 'cheat-sheet' });
@@ -31,6 +32,7 @@ test('renamed pages: an alias never hides a real page, and always points to one'
   for (const c of m.collections) for (const p of c.pages) pages.add(c.id + '--' + p.id);
   for (const [from, to] of Object.entries(RENAMED)) {
     assert.ok(!pages.has(from), `alias ${from} hides a real page; remove it from RENAMED`);
-    assert.ok(pages.has(from.split('--')[0] + '--' + to), `alias ${from} points to missing page ${to}`);
+    const target = to.includes('--') ? to : from.split('--')[0] + '--' + to;
+    assert.ok(pages.has(target), `alias ${from} points to missing page ${target}`);
   }
 });

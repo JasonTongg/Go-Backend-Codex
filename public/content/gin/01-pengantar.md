@@ -214,7 +214,6 @@ Koleksi ini membawa kita dari server pertama sampai API yang siap production. Ur
 | [Struktur Proyek](#gin--struktur-proyek) | handler, service, repository |
 | [Template Lengkap](#gin--template) | REST API utuh yang bisa dijalankan |
 | [Cheat Sheet](#gin--cheat-sheet) | ringkasan semua bab |
-| [Dari Nol sampai API Proper](#gin--dari-nol) | slide 33 langkah (paling enak setelah tahap 5): dari API paling sederhana sampai PostgreSQL, Redis, Viper, middleware, error handling terpusat, CORS, JWT, timeout, upload file, Wire, testing, dan pesan validasi dalam bahasa Inggris dan Indonesia |
 
 Topik yang sudah punya koleksi sendiri tidak diulang panjang di sini:
 
@@ -222,3 +221,4 @@ Topik yang sudah punya koleksi sendiri tidak diulang panjang di sini:
 - autentikasi JWT: [JWT Middleware](#jwt--middleware)
 - pembatasan request: [Rate Limit Middleware](#rate-limit--middleware)
 - caching: [Caching](#caching--pengantar)
+- seluruh materi digabung jadi satu API, langkah demi langkah: slide [Dari Nol sampai API Proper](#dari-nol--slides) di tahap 7 · Contoh Project (paling enak setelah tahap 5)

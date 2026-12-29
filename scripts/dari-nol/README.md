@@ -1,6 +1,6 @@
 # Gin slides: Dari Nol sampai API Proper
 
-`build.py` writes `public/content/gin/14-dari-nol.md` and `public/content/en/gin/14-dari-nol.md` from
+`build.py` writes `public/content/dari-nol/01-slides.md` and `public/content/en/dari-nol/01-slides.md` from
 `slides.id.md` / `slides.en.md`. Code is pulled in from `examples/gin-dari-nol/stepNN/` (each step is its
 own Go module, `module toko`) with `@@code ...@@` and `@@diff ...@@` lines; see the docstring in `build.py`.
 English comments come from `comments.en.json`; a missing translation stops the build.

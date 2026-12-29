@@ -66,12 +66,12 @@
       "colorInk": "#187e6f",
       "colorDk": "#7fe8d8",
       "fw": "gin",
-      "summary": "Membangun REST API dengan Gin dari awal sampai siap produksi: setup dan mode, routing dan group, membaca request, response JSON dan file, kegunaan header di request dan response, middleware, alur request dari handler sampai repository dan peran goroutine, context dan goroutine, error handling terpusat, upload dan file statis, server dengan timeout dan graceful shutdown, testing, struktur proyek, template API lengkap, cheat sheet dengan beberapa versi dan rekomendasinya, serta slide 33 langkah dari API paling sederhana sampai API proper dengan PostgreSQL, GORM, Viper, Redis, middleware, error handling terpusat, CORS, rate limit, JWT, timeout, upload file, Wire, graceful shutdown, testing, dan pesan error validasi dalam bahasa Inggris dan Indonesia.",
+      "summary": "Membangun REST API dengan Gin dari awal sampai siap produksi: setup dan mode, routing dan group, membaca request, response JSON dan file, kegunaan header di request dan response, middleware, alur request dari handler sampai repository dan peran goroutine, context dan goroutine, error handling terpusat, upload dan file statis, server dengan timeout dan graceful shutdown, testing, struktur proyek, template API lengkap, serta cheat sheet dengan beberapa versi dan rekomendasinya.",
       "short": "Membangun REST API dengan Gin: routing, request, response, middleware, error handling, server, dan testing.",
       "en": {
         "title": "Golang Gin",
         "short": "Building REST APIs with Gin: routing, requests, responses, middleware, error handling, the server, and testing.",
-        "summary": "Building a REST API with Gin from scratch to production: setup and modes, routing and groups, reading requests, JSON and file responses, what request and response headers are for, middleware, the request flow from handler to repository and the role of goroutines, context and goroutines, central error handling, uploads and static files, a server with timeouts and graceful shutdown, testing, project structure, a full API template, a cheat sheet with several versions and recommendations, and 33-step slides from the simplest API to a proper one with PostgreSQL, GORM, Viper, Redis, middleware, central error handling, CORS, rate limiting, JWT, timeouts, file uploads, Wire, graceful shutdown, testing, and validation error messages in English and Indonesian.",
+        "summary": "Building a REST API with Gin from scratch to production: setup and modes, routing and groups, reading requests, JSON and file responses, what request and response headers are for, middleware, the request flow from handler to repository and the role of goroutines, context and goroutines, central error handling, uploads and static files, a server with timeouts and graceful shutdown, testing, project structure, a full API template, and a cheat sheet with several versions and recommendations.",
         "titles": {
           "pengantar": "Introduction & Setup",
           "routing": "Routing",
@@ -87,8 +87,7 @@
           "testing": "Testing",
           "struktur-proyek": "Project Structure",
           "template": "Full Template",
-          "cheat-sheet": "Cheat Sheet",
-          "dari-nol": "From Zero to a Proper API"
+          "cheat-sheet": "Cheat Sheet"
         }
       },
       "pages": [
@@ -181,13 +180,6 @@
           "title": "Cheat Sheet",
           "file": "content/gin/13-cheat-sheet.md",
           "file_en": "content/en/gin/13-cheat-sheet.md"
-        },
-        {
-          "id": "dari-nol",
-          "title": "Dari Nol sampai API Proper",
-          "file": "content/gin/14-dari-nol.md",
-          "file_en": "content/en/gin/14-dari-nol.md",
-          "slides": true
         }
       ],
       "alt": "fiber"
@@ -1656,6 +1648,35 @@
           "cheat-sheet": "Cheat Sheet"
         }
       }
+    },
+    {
+      "id": "dari-nol",
+      "title": "Dari Nol sampai API Proper (Gin)",
+      "lang": "project",
+      "group": "s7",
+      "color": "#6d28d9",
+      "colorInk": "#6d28d9",
+      "colorDk": "#c4b5fd",
+      "fw": "gin",
+      "summary": "Slide 33 langkah yang membangun satu API toko dengan Gin, dari versi paling sederhana sampai API proper. Setiap langkah menambah satu hal: CRUD di memori, validasi, struktur handler, service, dan repository, PostgreSQL + GORM, Viper, Redis untuk cache dan rate limit, middleware, error handling terpusat, CORS, JWT, timeout, upload file, Wire, graceful shutdown, testing, serta pesan error validasi dalam bahasa Inggris dan Indonesia. Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
+      "short": "Slide 33 langkah: membangun API toko dengan Gin dari nol sampai memakai PostgreSQL, Redis, Viper, JWT, dan Wire.",
+      "en": {
+        "title": "From Zero to a Proper API (Gin)",
+        "short": "33-step slides: building a shop API with Gin from zero up to PostgreSQL, Redis, Viper, JWT, and Wire.",
+        "summary": "33-step slides that build one shop API with Gin, from the simplest version to a proper API. Each step adds one thing: in-memory CRUD, validation, a handler, service, and repository structure, PostgreSQL + GORM, Viper, Redis for caching and rate limiting, middleware, central error handling, CORS, JWT, timeouts, file uploads, Wire, graceful shutdown, testing, and validation error messages in English and Indonesian. All code was run and every result is real.",
+        "titles": {
+          "slides": "From Zero to a Proper API"
+        }
+      },
+      "pages": [
+        {
+          "id": "slides",
+          "title": "Dari Nol sampai API Proper",
+          "file": "content/dari-nol/01-slides.md",
+          "file_en": "content/en/dari-nol/01-slides.md",
+          "slides": true
+        }
+      ]
     },
     {
       "id": "gin-project",
