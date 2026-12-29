@@ -2,6 +2,7 @@
 import type { CSSProperties } from 'react';
 import { T, type Lang } from './i18n.ts';
 import { dropGuide } from './guide.ts';
+import { animToText } from './anim.ts';
 
 /* file_gin / file_en_gin: the same chapter with Gin instead of Fiber, for pages with web code */
 /* `slides`: shown one slide per `## ` heading (lib/slides.ts, components/SlideDeck.tsx) instead of one long page */
@@ -195,7 +196,7 @@ export const initial = (c: Col, lang: Lang) =>
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export function plain(md: string) {
-  return dropGuide(md)
+  return animToText(dropGuide(md))
     .replace(/```[a-z]*\n?/g, '')
     .replace(/^<\/?div[^>]*>$/gm, '')
     .replace(/[#*_`>|]/g, ' ')

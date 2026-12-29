@@ -12,6 +12,7 @@ import { ArrowLeft, ArrowRight, ListOrdered, X } from 'lucide-react';
 import { T, type Lang } from '@/lib/i18n';
 import { colTitle, hasGin, href, pgTitle, type Fw, type Page } from '@/lib/docs';
 import { renderDoc, renderInline } from '@/lib/markdown';
+import { mountAnim } from '@/lib/anim';
 import { findSlide, splitSlides } from '@/lib/slides';
 import { cx } from './cx';
 
@@ -91,6 +92,15 @@ export function SlideDeck({
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
   }, [slide]);
+  /* animated diagrams (```anim) on the slide: a step-by-step player for each (its ← → keys step the
+     diagram while focus is inside it, and the deck leaves them alone) */
+  useEffect(() => {
+    const page = body.current;
+    if (!html || !page) return;
+    const text = { prev: t.aPrev, next: t.aNext, play: t.aPlay, pause: t.aPause, restart: t.aRestart, all: t.aAll, step: t.aStep };
+    const stops = [...page.querySelectorAll<HTMLElement>('.anim')].map((a) => mountAnim(a, text, renderInline));
+    return () => stops.forEach((s) => s());
+  }, [html, t]);
 
   /* the slide list */
   const [menu, setMenu] = useState(false);
@@ -153,7 +163,7 @@ export function SlideDeck({
   const touch = useRef<{ x: number; y: number } | null>(null);
   const onTouchStart = (e: TouchEvent) => {
     const el = e.target as HTMLElement;
-    touch.current = e.touches.length === 1 && !el.closest('.pre, .tbl, pre') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    touch.current = e.touches.length === 1 && !el.closest('.pre, .tbl, pre, .a-stage') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
   };
   const onTouchEnd = (e: TouchEvent) => {
     const s = touch.current;

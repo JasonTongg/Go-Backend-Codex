@@ -58,9 +58,33 @@ This means `db.QueryContext(c, ...)` with `c` passed directly **will never be ca
 
 As soon as a request comes in, the middleware gives it a **stopwatch** that counts down, for example 2 seconds. In Go, this stopwatch is a `context.Context` with a time limit. The stopwatch is **passed from hand to hand** until it reaches the part that waits:
 
-```text
-middleware Timeout  →  handler  →  service  →  repository  →  database (GORM)
-  (starts stopwatch)    (passes)    (passes)     (passes)      (waits while watching the stopwatch)
+```anim
+{
+  "title": "The stopwatch (a ctx with a time limit) is passed from the Timeout middleware to the database",
+  "layout": "flow",
+  "nodes": [
+    {"id": "mw", "label": "middleware Timeout", "sub": "starts stopwatch"},
+    {"id": "h", "label": "handler", "sub": "passes"},
+    {"id": "svc", "label": "service", "sub": "passes"},
+    {"id": "repo", "label": "repository", "sub": "passes"},
+    {"id": "db", "label": "database (GORM)", "sub": "waits while watching the stopwatch"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h"},
+    {"from": "h", "to": "svc"},
+    {"from": "svc", "to": "repo"},
+    {"from": "repo", "to": "db"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "text": "The request comes in; the Timeout middleware creates a stopwatch, a `ctx` with a time limit (for example 2 seconds)."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "ctx"}, "text": "The middleware attaches the stopwatch to the request and calls `c.Next()`; the handler gets it from `c.Request.Context()`."},
+    {"nodes": ["svc"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "ctx"}, "text": "The handler passes the same stopwatch to the service."},
+    {"nodes": ["repo"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "ctx"}, "text": "The service passes it on to the repository."},
+    {"nodes": ["db"], "edges": ["repo>db"], "token": {"edge": "repo>db", "label": "ctx"}, "text": "The repository hands it to GORM with `WithContext(ctx)`."},
+    {"nodes": ["db"], "text": "GORM waits for the database while it keeps watching the stopwatch."},
+    {"nodes": ["db"], "text": "As soon as time runs out, GORM stops waiting and returns an error that wraps `context.DeadlineExceeded`."}
+  ]
+}
 ```
 
 The part that waits the longest is usually the database. While waiting, GORM keeps watching the stopwatch. As soon as time runs out, GORM **stops waiting** and returns an error that wraps `context.DeadlineExceeded` ("time ran out").
@@ -173,16 +197,36 @@ If only some routes need a different time limit (for example uploads need longer
 
 The example above answers `504` directly in the handler. In a project with handler, service, and repository layers (like step 21 in the "From Zero to a Proper API" slides), the error **travels up** to the one place that answers:
 
-```text
-GORM (stopwatch runs out → error)
-   ↓ return err
-repository   → just return err
-   ↓
-service      → just return err
-   ↓
-handler      → c.Error(err); return
-   ↓
-ErrorHandler → errors.Is(err, context.DeadlineExceeded) → 504
+```anim
+{
+  "title": "The timeout error travels up from GORM to the ErrorHandler, which answers 504",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "gorm", "label": "GORM", "sub": "stopwatch runs out → error"},
+    {"id": "repo", "label": "repository", "sub": "just return err"},
+    {"id": "svc", "label": "service", "sub": "just return err"},
+    {"id": "h", "label": "handler", "sub": "`c.Error(err); return`"},
+    {"id": "eh", "label": "ErrorHandler", "sub": "`errors.Is(err, context.DeadlineExceeded)`"},
+    {"id": "client", "label": "client", "sub": "gets 504"}
+  ],
+  "edges": [
+    {"from": "gorm", "to": "repo", "label": "`return err`"},
+    {"from": "repo", "to": "svc", "label": "`return err`"},
+    {"from": "svc", "to": "h", "label": "`return err`"},
+    {"from": "h", "to": "eh", "label": "`c.Error(err)`"},
+    {"from": "eh", "to": "client", "label": "504"}
+  ],
+  "steps": [
+    {"nodes": ["gorm"], "text": "The stopwatch runs out: GORM stops waiting and creates an error that wraps `context.DeadlineExceeded`."},
+    {"nodes": ["repo"], "edges": ["gorm>repo"], "token": {"edge": "gorm>repo", "label": "err"}, "text": "GORM returns that error to the repository."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "err"}, "text": "The repository checks nothing and just does `return err` to the service."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "err"}, "text": "The service also just does `return err` to the handler."},
+    {"nodes": ["h"], "edges": ["h>eh"], "token": {"edge": "h>eh", "label": "err"}, "text": "The handler does not write the 504 itself; it records the error with `c.Error(err)` and returns."},
+    {"nodes": ["eh"], "text": "The ErrorHandler spots the timeout with `errors.Is(err, context.DeadlineExceeded)`, because GORM wraps the error."},
+    {"nodes": ["client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "504"}, "text": "The ErrorHandler answers `504 Gateway Timeout`, so the user gets an answer as soon as the time limit is up."}
+  ]
+}
 ```
 
 **1. The repository and service only pass it on.** `WithContext(ctx)` makes GORM watch the stopwatch too. When time runs out, `err` already holds the timeout error, so there is nothing to check here:

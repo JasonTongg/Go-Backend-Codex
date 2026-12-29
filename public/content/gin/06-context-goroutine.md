@@ -58,9 +58,33 @@ Artinya `db.QueryContext(c, ...)` dengan `c` langsung **tidak akan pernah dibata
 
 Begitu request masuk, middleware memberinya **stopwatch** yang menghitung mundur, misalnya 2 detik. Di Go, stopwatch ini adalah `context.Context` yang punya batas waktu. Stopwatch itu **dioper dari tangan ke tangan** sampai ke bagian yang menunggu:
 
-```text
-middleware Timeout  →  handler  →  service  →  repository  →  database (GORM)
-  (mulai stopwatch)     (oper)      (oper)       (oper)        (menunggu sambil melihat stopwatch)
+```anim
+{
+  "title": "Stopwatch (ctx dengan batas waktu) dioper dari middleware Timeout sampai database",
+  "layout": "flow",
+  "nodes": [
+    {"id": "mw", "label": "middleware Timeout", "sub": "mulai stopwatch"},
+    {"id": "h", "label": "handler", "sub": "oper"},
+    {"id": "svc", "label": "service", "sub": "oper"},
+    {"id": "repo", "label": "repository", "sub": "oper"},
+    {"id": "db", "label": "database (GORM)", "sub": "menunggu sambil melihat stopwatch"}
+  ],
+  "edges": [
+    {"from": "mw", "to": "h"},
+    {"from": "h", "to": "svc"},
+    {"from": "svc", "to": "repo"},
+    {"from": "repo", "to": "db"}
+  ],
+  "steps": [
+    {"nodes": ["mw"], "text": "Request masuk; middleware Timeout membuat stopwatch, yaitu `ctx` dengan batas waktu (misalnya 2 detik)."},
+    {"nodes": ["h"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "ctx"}, "text": "Middleware menempelkan stopwatch ke request lalu memanggil `c.Next()`; handler mendapatkannya dari `c.Request.Context()`."},
+    {"nodes": ["svc"], "edges": ["h>svc"], "token": {"edge": "h>svc", "label": "ctx"}, "text": "Handler mengoper stopwatch yang sama ke service."},
+    {"nodes": ["repo"], "edges": ["svc>repo"], "token": {"edge": "svc>repo", "label": "ctx"}, "text": "Service mengopernya lagi ke repository."},
+    {"nodes": ["db"], "edges": ["repo>db"], "token": {"edge": "repo>db", "label": "ctx"}, "text": "Repository memberikannya ke GORM lewat `WithContext(ctx)`."},
+    {"nodes": ["db"], "text": "GORM menunggu jawaban database sambil terus melihat stopwatch."},
+    {"nodes": ["db"], "text": "Begitu waktunya habis, GORM berhenti menunggu dan mengembalikan error yang membungkus `context.DeadlineExceeded`."}
+  ]
+}
 ```
 
 Bagian yang paling lama menunggu biasanya database. Selama menunggu, GORM terus melihat stopwatch. Begitu waktunya habis, GORM **berhenti menunggu** dan mengembalikan error yang membungkus `context.DeadlineExceeded` ("waktunya habis").
@@ -173,16 +197,36 @@ Kalau hanya sebagian route yang butuh batas waktu berbeda (misalnya upload lebih
 
 Contoh di atas menjawab `504` langsung di handler. Di project yang memakai lapisan handler, service, dan repository (seperti langkah 21 di slide "Dari Nol sampai API Proper"), error **naik ke atas** sampai ke satu tempat yang menjawab:
 
-```text
-GORM (stopwatch habis → error)
-   ↓ return err
-repository   → langsung return err
-   ↓
-service      → langsung return err
-   ↓
-handler      → c.Error(err); return
-   ↓
-ErrorHandler → errors.Is(err, context.DeadlineExceeded) → 504
+```anim
+{
+  "title": "Error timeout naik dari GORM sampai ErrorHandler, lalu dijawab 504",
+  "layout": "flow",
+  "dir": "col",
+  "nodes": [
+    {"id": "gorm", "label": "GORM", "sub": "stopwatch habis → error"},
+    {"id": "repo", "label": "repository", "sub": "langsung return err"},
+    {"id": "svc", "label": "service", "sub": "langsung return err"},
+    {"id": "h", "label": "handler", "sub": "`c.Error(err); return`"},
+    {"id": "eh", "label": "ErrorHandler", "sub": "`errors.Is(err, context.DeadlineExceeded)`"},
+    {"id": "client", "label": "client", "sub": "menerima 504"}
+  ],
+  "edges": [
+    {"from": "gorm", "to": "repo", "label": "`return err`"},
+    {"from": "repo", "to": "svc", "label": "`return err`"},
+    {"from": "svc", "to": "h", "label": "`return err`"},
+    {"from": "h", "to": "eh", "label": "`c.Error(err)`"},
+    {"from": "eh", "to": "client", "label": "504"}
+  ],
+  "steps": [
+    {"nodes": ["gorm"], "text": "Stopwatch habis: GORM berhenti menunggu dan membuat error yang membungkus `context.DeadlineExceeded`."},
+    {"nodes": ["repo"], "edges": ["gorm>repo"], "token": {"edge": "gorm>repo", "label": "err"}, "text": "GORM mengembalikan error itu ke repository."},
+    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "err"}, "text": "Repository tidak mengecek apa-apa, langsung `return err` ke service."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "err"}, "text": "Service juga langsung `return err` ke handler."},
+    {"nodes": ["h"], "edges": ["h>eh"], "token": {"edge": "h>eh", "label": "err"}, "text": "Handler tidak menulis 504 sendiri; ia mencatat error dengan `c.Error(err)` lalu `return`."},
+    {"nodes": ["eh"], "text": "ErrorHandler mengenali timeout dengan `errors.Is(err, context.DeadlineExceeded)`, karena GORM membungkus error-nya."},
+    {"nodes": ["client"], "edges": ["eh>client"], "token": {"edge": "eh>client", "label": "504"}, "text": "ErrorHandler menjawab `504 Gateway Timeout`, jadi user mendapat jawaban begitu batas waktunya habis."}
+  ]
+}
 ```
 
 **1. Repository dan service hanya mengoper.** `WithContext(ctx)` membuat GORM ikut melihat stopwatch. Saat waktunya habis, `err` sudah berisi error timeout, jadi tidak perlu dicek di sini:

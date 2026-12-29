@@ -4,8 +4,9 @@ import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { A, T, type Lang } from '@/lib/i18n';
 import { colShort, colTitle, groups, hasGin, href, initial, norm, pageText, pgTitle, type Col, type Fw, type Page } from '@/lib/docs';
-import { renderDoc } from '@/lib/markdown';
+import { renderDoc, renderInline } from '@/lib/markdown';
 import { mountGuide } from '@/lib/guide';
+import { mountAnim } from '@/lib/anim';
 import SearchBox from './SearchBox';
 import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark, RotateCw, X } from 'lucide-react';
 import { cx } from './cx';
@@ -274,6 +275,14 @@ export function DocPage({
       close: t.gClose,
     };
     const stops = [...page.querySelectorAll<HTMLElement>('.guide')].map((g) => mountGuide(g, page, text));
+    return () => stops.forEach((s) => s());
+  }, [doc, t]);
+  /* animated diagrams (```anim): a step-by-step player for each */
+  useEffect(() => {
+    const page = body.current;
+    if (!doc || !page) return;
+    const text = { prev: t.aPrev, next: t.aNext, play: t.aPlay, pause: t.aPause, restart: t.aRestart, all: t.aAll, step: t.aStep };
+    const stops = [...page.querySelectorAll<HTMLElement>('.anim')].map((a) => mountAnim(a, text, renderInline));
     return () => stops.forEach((s) => s());
   }, [doc, t]);
   /* While a card is open: Esc closes it, the page behind does not scroll, focus starts on Close */

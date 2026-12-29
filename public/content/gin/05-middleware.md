@@ -279,8 +279,29 @@ Library ini juga otomatis menambahkan `Vary: Origin`. Header itu memberi tahu ca
 
 Di contoh di atas, setiap request ke `/api/items` melewati **dua penjaga** yang berbeda, berurutan:
 
-```text
-request → [1. CORS] → [2. AuthMiddleware] → handler
+```anim
+{
+  "title": "Dua penjaga berurutan sebelum handler: CORS, lalu AuthMiddleware",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`/api/items`"},
+    {"id": "cors", "label": "1. CORS", "sub": "cek Origin"},
+    {"id": "auth", "label": "2. AuthMiddleware", "sub": "cek token"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "req", "to": "cors"},
+    {"from": "cors", "to": "auth"},
+    {"from": "auth", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>cors"], "token": {"edge": "req>cors", "label": "request"}, "text": "Request ke `/api/items` masuk dan bertemu penjaga pertama, CORS."},
+    {"nodes": ["cors"], "text": "CORS mengecek header `Origin`: website asalnya ada di daftar atau tidak; kalau tidak, jawabannya 403."},
+    {"nodes": ["cors"], "edges": ["cors>auth"], "token": {"edge": "cors>auth", "label": "request"}, "text": "Lolos CORS, request lanjut ke penjaga kedua, `AuthMiddleware()` dari grup `/api`."},
+    {"nodes": ["auth"], "text": "`AuthMiddleware()` mengecek header `Authorization`: ada token atau tidak; kalau tidak, jawabannya 401."},
+    {"nodes": ["h"], "edges": ["auth>h"], "token": {"edge": "auth>h", "label": "request"}, "text": "Lolos dua penjaga, request sampai di handler."}
+  ]
+}
 ```
 
 | Penjaga | Dipasang lewat | Yang dicek | Kalau gagal |

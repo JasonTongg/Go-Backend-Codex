@@ -144,13 +144,44 @@ handler     #23  JSON terkirim id=1
 
 Semua lapisan mencetak nomor yang sama: **#23**. Alurnya:
 
-```text
-goroutine #23 (User A, GET /products/1)
-├─ middleware   → c.Next()
-├─ handler      → uc.Get(ctx, "1")
-├─ usecase      → cek Redis (tunggu) → u.repo.Find(ctx, "1")
-├─ repository   → query DB (tunggu 200 ms)
-└─ kembali naik: repository → usecase → handler → kirim JSON → selesai
+```anim
+{
+  "title": "Satu request di goroutine #23: dari client sampai database, lalu kembali",
+  "layout": "flow",
+  "dir": "col",
+  "frame": {"label": "goroutine #23 (User A, GET /products/1)", "from": "mw", "to": "repo"},
+  "nodes": [
+    {"id": "client", "label": "client", "sub": "User A"},
+    {"id": "mw", "label": "middleware"},
+    {"id": "h", "label": "handler"},
+    {"id": "uc", "label": "usecase", "sub": "cek Redis"},
+    {"id": "repo", "label": "repository"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mw", "label": "`GET /products/1`"},
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "uc", "label": "`uc.Get(ctx, \"1\")`"},
+    {"from": "uc", "to": "repo", "label": "`u.repo.Find(ctx, \"1\")`"},
+    {"from": "repo", "to": "db", "label": "query"},
+    {"from": "db", "to": "repo", "dashed": true},
+    {"from": "repo", "to": "uc", "label": "`return`", "dashed": true},
+    {"from": "uc", "to": "h", "label": "`return`", "dashed": true},
+    {"from": "h", "to": "client", "label": "JSON", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "request"}, "text": "User A memanggil `GET /products/1`; `net/http` membuat goroutine baru, #23, dan menjalankan router Gin di sana."},
+    {"nodes": ["mw"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "Middleware mencetak path, lalu `c.Next()` menjalankan handler."},
+    {"nodes": ["h"], "edges": ["h>uc"], "token": {"edge": "h>uc", "label": "ctx"}, "text": "Handler memanggil `uc.Get(ctx, \"1\")` dan menunggu hasilnya, seperti memanggil fungsi biasa."},
+    {"nodes": ["uc"], "text": "Usecase mengecek Redis dulu (menunggu sebentar); produk 1 tidak ada di cache, jadi harus ke database."},
+    {"nodes": ["uc"], "edges": ["uc>repo"], "token": {"edge": "uc>repo", "label": "ctx"}, "text": "Usecase memanggil `u.repo.Find(ctx, \"1\")`, masih di goroutine #23 yang sama."},
+    {"nodes": ["repo"], "edges": ["repo>db"], "token": {"edge": "repo>db", "label": "query"}, "text": "Repository mengirim query ke database lalu menunggu sekitar 200 ms."},
+    {"nodes": ["db"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "hasil"}, "text": "Database selesai (di log: `DB selesai setelah 209ms`), hasilnya kembali ke repository."},
+    {"nodes": ["repo"], "edges": ["repo>uc"], "token": {"edge": "repo>uc", "label": "hasil"}, "text": "Repository mengembalikan hasilnya ke usecase lewat `return`."},
+    {"nodes": ["uc"], "edges": ["uc>h"], "token": {"edge": "uc>h", "label": "hasil"}, "text": "Usecase mengembalikan hasilnya ke handler lewat `return`."},
+    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "JSON"}, "text": "Handler mengirim JSON ke User A; semua langkah tadi jalan di goroutine yang sama, #23."}
+  ]
+}
 ```
 
 | Pertanyaan | Jawaban |

@@ -114,6 +114,14 @@ export function renderDoc(md: string, copyLabel: string): { html: string; toc: T
     g.dataset.guide = code.textContent || '';
     code.parentElement!.replaceWith(g);
   });
+  /* an ```anim block becomes an animated diagram, built in the browser by mountAnim (lib/anim.ts) from
+     the JSON kept in data-anim */
+  root.querySelectorAll<HTMLElement>('pre>code.language-anim').forEach((code) => {
+    const g = doc.createElement('div');
+    g.className = 'anim';
+    g.dataset.anim = code.textContent || '';
+    code.parentElement!.replaceWith(g);
+  });
   root.querySelectorAll<HTMLElement>('pre>code').forEach((code) => {
     const pre = code.parentElement!,
       w = doc.createElement('div');

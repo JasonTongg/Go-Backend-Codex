@@ -2,6 +2,7 @@
 import type { Lang } from './i18n.ts';
 import { colTitle, norm, pgTitle, type Col, type Page, type Section } from './docs.ts';
 import { dropGuide } from './guide.ts';
+import { animToText } from './anim.ts';
 
 export type AskCtx = { lang: Lang; pages: Page[]; cols: Col[] };
 export type Hit = { p: Page; s: Section; sc: number; strong: boolean };
@@ -45,7 +46,8 @@ export function sections(p: Page, lang: Lang): Section[] {
   const out: Section[] = [];
   let cur: Section = { h: '', lvl: 1, lines: [], body: '', lo: '', hl: '' };
   let fence = false;
-  for (const line of dropGuide(p.md || '').split('\n')) {
+  /* an animated diagram counts as its title and steps, never its JSON */
+  for (const line of animToText(dropGuide(p.md || '')).split('\n')) {
     if (/^\s*```/.test(line)) fence = !fence;
     /* the <div class="versions"> wrapper of cheat-sheet cards is layout, not text */
     if (!fence && /^<\/?div[^>]*>$/.test(line)) continue;

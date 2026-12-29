@@ -144,13 +144,44 @@ handler     #23  JSON terkirim id=1
 
 Every layer prints the same number: **#23**. The flow:
 
-```text
-goroutine #23 (User A, GET /products/1)
-├─ middleware   → c.Next()
-├─ handler      → uc.Get(ctx, "1")
-├─ usecase      → check Redis (wait) → u.repo.Find(ctx, "1")
-├─ repository   → query DB (wait 200 ms)
-└─ back up: repository → usecase → handler → send JSON → done
+```anim
+{
+  "title": "One request in goroutine #23: from the client to the database and back",
+  "layout": "flow",
+  "dir": "col",
+  "frame": {"label": "goroutine #23 (User A, GET /products/1)", "from": "mw", "to": "repo"},
+  "nodes": [
+    {"id": "client", "label": "client", "sub": "User A"},
+    {"id": "mw", "label": "middleware"},
+    {"id": "h", "label": "handler"},
+    {"id": "uc", "label": "usecase", "sub": "check Redis"},
+    {"id": "repo", "label": "repository"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "client", "to": "mw", "label": "`GET /products/1`"},
+    {"from": "mw", "to": "h", "label": "`c.Next()`"},
+    {"from": "h", "to": "uc", "label": "`uc.Get(ctx, \"1\")`"},
+    {"from": "uc", "to": "repo", "label": "`u.repo.Find(ctx, \"1\")`"},
+    {"from": "repo", "to": "db", "label": "query"},
+    {"from": "db", "to": "repo", "dashed": true},
+    {"from": "repo", "to": "uc", "label": "`return`", "dashed": true},
+    {"from": "uc", "to": "h", "label": "`return`", "dashed": true},
+    {"from": "h", "to": "client", "label": "JSON", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["client"], "edges": ["client>mw"], "token": {"edge": "client>mw", "label": "request"}, "text": "User A calls `GET /products/1`; `net/http` creates a new goroutine, #23, and runs the Gin router in it."},
+    {"nodes": ["mw"], "edges": ["mw>h"], "token": {"edge": "mw>h", "label": "request"}, "text": "The middleware prints the path, then `c.Next()` runs the handler."},
+    {"nodes": ["h"], "edges": ["h>uc"], "token": {"edge": "h>uc", "label": "ctx"}, "text": "The handler calls `uc.Get(ctx, \"1\")` and waits for the result, just like calling an ordinary function."},
+    {"nodes": ["uc"], "text": "The usecase checks Redis first (a short wait); product 1 is not in the cache, so it has to go to the database."},
+    {"nodes": ["uc"], "edges": ["uc>repo"], "token": {"edge": "uc>repo", "label": "ctx"}, "text": "The usecase calls `u.repo.Find(ctx, \"1\")`, still in the same goroutine #23."},
+    {"nodes": ["repo"], "edges": ["repo>db"], "token": {"edge": "repo>db", "label": "query"}, "text": "The repository sends the query to the database and waits about 200 ms."},
+    {"nodes": ["db"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "result"}, "text": "The database is done (in the log: `DB selesai setelah 209ms`) and the result goes back to the repository."},
+    {"nodes": ["repo"], "edges": ["repo>uc"], "token": {"edge": "repo>uc", "label": "result"}, "text": "The repository returns the result to the usecase with `return`."},
+    {"nodes": ["uc"], "edges": ["uc>h"], "token": {"edge": "uc>h", "label": "result"}, "text": "The usecase returns the result to the handler with `return`."},
+    {"nodes": ["h", "client"], "edges": ["h>client"], "token": {"edge": "h>client", "label": "JSON"}, "text": "The handler sends JSON to User A; every step above ran in the same goroutine, #23."}
+  ]
+}
 ```
 
 | Question | Answer |

@@ -279,8 +279,29 @@ The library also adds `Vary: Origin` automatically. That header tells caches (a 
 
 In the example above, every request to `/api/items` passes **two different guards**, in order:
 
-```text
-request → [1. CORS] → [2. AuthMiddleware] → handler
+```anim
+{
+  "title": "Two guards in order before the handler: CORS, then AuthMiddleware",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request", "sub": "`/api/items`"},
+    {"id": "cors", "label": "1. CORS", "sub": "checks Origin"},
+    {"id": "auth", "label": "2. AuthMiddleware", "sub": "checks the token"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "req", "to": "cors"},
+    {"from": "cors", "to": "auth"},
+    {"from": "auth", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "edges": ["req>cors"], "token": {"edge": "req>cors", "label": "request"}, "text": "A request to `/api/items` comes in and meets the first guard, CORS."},
+    {"nodes": ["cors"], "text": "CORS checks the `Origin` header: is the calling website on the list? If not, the answer is 403."},
+    {"nodes": ["cors"], "edges": ["cors>auth"], "token": {"edge": "cors>auth", "label": "request"}, "text": "Past CORS, the request moves on to the second guard, `AuthMiddleware()` on the `/api` group."},
+    {"nodes": ["auth"], "text": "`AuthMiddleware()` checks the `Authorization` header: is there a token? If not, the answer is 401."},
+    {"nodes": ["h"], "edges": ["auth>h"], "token": {"edge": "auth>h", "label": "request"}, "text": "Past both guards, the request reaches the handler."}
+  ]
+}
 ```
 
 | Guard | Installed with | What it checks | If it fails |
