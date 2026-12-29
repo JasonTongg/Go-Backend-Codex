@@ -180,7 +180,8 @@ const LANGS: Record<string, string | { id: string; en: string }> = {
   s3: { id: '3 · Database', en: '3 · Databases' },
   s4: { id: '4 · Config & Redis', en: '4 · Config & Redis' },
   s5: { id: '5 · Konsep Backend', en: '5 · Backend Concepts' },
-  s6: { id: '6 · Merakit Aplikasi', en: '6 · Putting It Together' },
+  s6: { id: '6 · Dependency Injection', en: '6 · Dependency Injection' },
+  s7: { id: '7 · Contoh Project', en: '7 · Example Project' },
 };
 function langName(l: string, lang: Lang) {
   const v = LANGS[l];

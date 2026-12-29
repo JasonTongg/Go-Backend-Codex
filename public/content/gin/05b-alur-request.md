@@ -2,6 +2,8 @@ Bab ini menjawab satu pertanyaan: **saat user memanggil API, apa yang terjadi da
 
 Semua hasil diukur dengan Gin v1.12.0 dan Go 1.26, memakai server sungguhan di `:8080` yang dipanggil dengan `curl`. Database dan Redis ditiru dengan `time.Sleep` dan `select`, jadi angkanya mudah dibaca. Semua potongan kode berasal dari satu program yang sama.
 
+> **Sebelum mulai:** bab ini menyebut database dan Redis, tapi keduanya hanya ditiru dengan `time.Sleep`. Kamu belum perlu bisa memakainya. Cukup tahu bahwa database adalah tempat data disimpan permanen, dan Redis adalah tempat menyimpan data sementara yang cepat dibaca (cache). Cara memakainya ada di tahap 3 ([MySQL](#mysql--pengantar)) dan tahap 4 ([Redis](#redis--setup)).
+
 ## Kenapa perlu paham alurnya
 
 **Kegunaan:**

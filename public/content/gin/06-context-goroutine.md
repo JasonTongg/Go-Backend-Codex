@@ -2,6 +2,8 @@ Di Gin ada dua "context" yang mudah tertukar: `*gin.Context` (variabel `c`) dan 
 
 Semua hasil diukur dengan Gin v1.12.0. Tabel dan output berasal dari `httptest`, kecuali percobaan dengan server atau database sungguhan yang ditandai.
 
+> **Sebelum mulai:** beberapa contoh di bab ini memakai GORM, library Go untuk menjalankan query database. Kamu belum perlu bisa GORM. Cukup tahu satu hal: `db.WithContext(ctx)` mengirim `ctx` ke query, jadi query ikut berhenti saat waktunya habis. Redis juga disebut sebagai contoh pemanggilan lain yang bisa lambat. GORM dipelajari di tahap 3 ([GORM](#gorm--ringkasan)), Redis di tahap 4 ([Redis](#redis--setup)).
+
 ## `c` dan `c.Request.Context()`
 
 **Kegunaan:** memanggil database, HTTP client, atau Redis supaya query ikut berhenti kalau client sudah menutup koneksi atau waktunya habis, bukan terus jalan sia-sia.

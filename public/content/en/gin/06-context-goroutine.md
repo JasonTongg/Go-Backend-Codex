@@ -2,6 +2,8 @@ Gin has two "contexts" that are easy to mix up: `*gin.Context` (the variable `c`
 
 All results were measured with Gin v1.12.0. Tables and output come from `httptest`, except for experiments with a real server or database, which are marked.
 
+> **Before you start:** some examples in this chapter use GORM, a Go library for running database queries. You do not need to know GORM yet. It is enough to know one thing: `db.WithContext(ctx)` passes `ctx` to the query, so the query also stops when time runs out. Redis is also mentioned as another call that can be slow. GORM is covered in stage 3 ([GORM](#gorm--ringkasan)), Redis in stage 4 ([Redis](#redis--setup)).
+
 ## `c` and `c.Request.Context()`
 
 **What it is for:** calling a database, an HTTP client, or Redis so the query also stops when the client has closed the connection or time is up, instead of running on for nothing.

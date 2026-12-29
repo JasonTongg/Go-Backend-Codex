@@ -2,6 +2,8 @@ This chapter answers one question: **when a user calls the API, what happens fro
 
 All results were measured with Fiber v2.52.9 (fasthttp v1.51.0) and Go 1.26, using a real server on `:8080` called with `curl`. The database and Redis are faked with `time.Sleep` and `select`, so the numbers are easy to read. All code snippets come from the same program.
 
+> **Before you start:** this chapter mentions a database and Redis, but both are only faked with `time.Sleep`. You do not need to know how to use them yet. It is enough to know that a database stores data permanently, and Redis stores temporary data that is fast to read (a cache). How to use them is covered in stage 3 ([MySQL](#mysql--pengantar)) and stage 4 ([Redis](#redis--setup)).
+
 ## Why the flow matters
 
 **What it is for:**

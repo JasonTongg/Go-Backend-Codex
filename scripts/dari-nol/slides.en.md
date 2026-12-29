@@ -14,6 +14,8 @@ All the code in these slides was run, and every result shown is a real result. T
 
 Move between slides with the arrow buttons, or the ← → keys on your keyboard.
 
+> **When to read these slides?** Steps 1 to 8 only need Go and Gin basics. From step 9, the slides use PostgreSQL, GORM, Viper, Redis, JWT, and Wire, which are stages 3 to 6 in the menu. They are best read after stage 5, as practice that brings everything together. Reading them now is fine too: each new tool is introduced slowly in its own step.
+
 ## Words you will see a lot
 
 Picture a restaurant. You (the customer) order from a waiter, the waiter passes it to the kitchen, then brings your order back. An API works in a similar way.

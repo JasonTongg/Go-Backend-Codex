@@ -2,6 +2,8 @@ Handler Gin tidak mengembalikan `error`. Tiap handler harus menulis jawabannya s
 
 Semua status dan body di bab ini diukur dengan Gin v1.12.0 lewat `httptest`.
 
+> **Sebelum mulai:** contoh di bab ini menyebut GORM dan Redis. Kamu belum perlu bisa keduanya, karena yang dibahas di sini hanya error yang mereka kembalikan. Cukup tahu dua hal: `gorm.ErrRecordNotFound` adalah error dari GORM saat data yang dicari tidak ada, dan Redis adalah cache, jadi kalau Redis gagal, request masih bisa lanjut ke database. GORM dipelajari di tahap 3 ([GORM](#gorm--ringkasan)), Redis di tahap 4 ([Redis](#redis--setup)).
+
 Bentuk response error yang dipakai di seluruh koleksi ini:
 
 ```json

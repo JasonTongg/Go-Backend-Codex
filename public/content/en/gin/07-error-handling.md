@@ -2,6 +2,8 @@ A Gin handler does not return an `error`. Each handler has to write its own answ
 
 All statuses and bodies in this chapter were measured with Gin v1.12.0 through `httptest`.
 
+> **Before you start:** the examples in this chapter mention GORM and Redis. You do not need to know either yet, because this chapter only looks at the errors they return. It is enough to know two things: `gorm.ErrRecordNotFound` is the error GORM returns when the data you look for does not exist, and Redis is a cache, so if Redis fails, the request can still go on to the database. GORM is covered in stage 3 ([GORM](#gorm--ringkasan)), Redis in stage 4 ([Redis](#redis--setup)).
+
 The error response shape used throughout this collection:
 
 ```json

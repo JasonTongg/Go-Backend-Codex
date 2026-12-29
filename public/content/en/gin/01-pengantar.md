@@ -214,7 +214,7 @@ This collection takes us from the first server to a production-ready API. The or
 | [Project Structure](#gin--struktur-proyek) | handler, service, repository |
 | [Full Template](#gin--template) | a complete REST API you can run |
 | [Cheat Sheet](#gin--cheat-sheet) | a summary of every chapter |
-| [From Zero to a Proper API](#gin--dari-nol) | 33-step slides: from the simplest API to PostgreSQL, Redis, Viper, middleware, central error handling, CORS, JWT, timeouts, file uploads, Wire, testing, and validation messages in English and Indonesian |
+| [From Zero to a Proper API](#gin--dari-nol) | 33-step slides (best after stage 5): from the simplest API to PostgreSQL, Redis, Viper, middleware, central error handling, CORS, JWT, timeouts, file uploads, Wire, testing, and validation messages in English and Indonesian |
 
 Topics that already have their own collection are not repeated at length here:
 
