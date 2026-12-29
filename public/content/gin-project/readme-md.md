@@ -1,4 +1,4 @@
-Koleksi ini menggabungkan hampir semua materi di Go Backend Codex menjadi **satu project kecil yang bisa dijalankan**: API toko dengan satu resource, **products**, ditambah register dan login. Project sengaja dibuat sederhana: satu resource, satu jenis token, tanpa role, tanpa refresh token.
+Koleksi ini menggabungkan hampir semua materi di Go Backend Codex menjadi **satu project kecil yang bisa dijalankan**: API toko online dengan satu resource, **products**, ditambah register dan login. Project sengaja dibuat sederhana: satu resource, satu jenis token, tanpa role, tanpa refresh token.
 
 Yang dipakai, dan semuanya benar-benar dijalankan:
 

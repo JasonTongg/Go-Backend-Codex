@@ -221,4 +221,4 @@ Topics that already have their own collection are not repeated at length here:
 - JWT authentication: [JWT Middleware](#jwt--middleware)
 - request limiting: [Rate Limit Middleware](#rate-limit--middleware)
 - caching: [Caching](#caching--pengantar)
-- all the material combined into one API, step by step: the [Building an Online Shop API](#dari-nol--slides) slides in stage 7 · Example Project (best after stage 5)
+- all the material combined into one API, step by step: the [Online Shop API: From Zero](#dari-nol--slides) slides in stage 7 · Example Project (best after stage 5)

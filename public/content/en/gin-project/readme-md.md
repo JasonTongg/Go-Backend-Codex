@@ -1,4 +1,4 @@
-This collection combines almost everything in Go Backend Codex into **one small project you can run**: a shop API with a single resource, **products**, plus register and login. It is deliberately simple: one resource, one kind of token, no roles, no refresh tokens.
+This collection combines almost everything in Go Backend Codex into **one small project you can run**: an online shop API with a single resource, **products**, plus register and login. It is deliberately simple: one resource, one kind of token, no roles, no refresh tokens.
 
 What it uses, all of it really run:
 

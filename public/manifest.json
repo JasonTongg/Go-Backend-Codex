@@ -1651,7 +1651,7 @@
     },
     {
       "id": "dari-nol",
-      "title": "Membangun API Toko Online",
+      "title": "API Toko Online: Dari Nol",
       "lang": "project",
       "group": "s7",
       "color": "#6d28d9",
@@ -1661,17 +1661,17 @@
       "summary": "Slide 33 langkah yang membangun API toko online dengan Gin (produk, akun user dengan register dan login, upload gambar produk), dari nol sampai API proper. Setiap langkah menambah satu hal: CRUD di memori, validasi, struktur handler, service, dan repository, PostgreSQL + GORM, Viper, Redis untuk cache dan rate limit, middleware, error handling terpusat, CORS, JWT, timeout, upload file, Wire, graceful shutdown, testing, serta pesan error validasi dalam bahasa Inggris dan Indonesia. Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
       "short": "Dari nol sampai API proper: membangun API toko online dengan Gin dalam 33 langkah kecil, sampai memakai PostgreSQL, Redis, Viper, JWT, dan Wire.",
       "en": {
-        "title": "Building an Online Shop API",
+        "title": "Online Shop API: From Zero",
         "short": "From zero to a proper API: building an online shop API with Gin in 33 small steps, up to PostgreSQL, Redis, Viper, JWT, and Wire.",
         "summary": "33-step slides that build an online shop API with Gin (products, user accounts with register and login, product image uploads), from zero to a proper API. Each step adds one thing: in-memory CRUD, validation, a handler, service, and repository structure, PostgreSQL + GORM, Viper, Redis for caching and rate limiting, middleware, central error handling, CORS, JWT, timeouts, file uploads, Wire, graceful shutdown, testing, and validation error messages in English and Indonesian. All code was run and every result is real.",
         "titles": {
-          "slides": "Building an Online Shop API"
+          "slides": "Online Shop API: From Zero"
         }
       },
       "pages": [
         {
           "id": "slides",
-          "title": "Membangun API Toko Online",
+          "title": "API Toko Online: Dari Nol",
           "file": "content/dari-nol/01-slides.md",
           "file_en": "content/en/dari-nol/01-slides.md",
           "slides": true
@@ -1680,19 +1680,19 @@
     },
     {
       "id": "gin-project",
-      "title": "Project API Toko (Gin)",
+      "title": "API Toko Online: Project Jadi",
       "lang": "project",
       "group": "s7",
       "color": "#c2410c",
       "colorInk": "#c2410c",
       "colorDk": "#ffb38a",
       "fw": "gin",
-      "summary": "Satu project kecil yang bisa dijalankan, menggabungkan materi di Go Backend Codex: API toko dengan register, login, dan produk. Memakai Gin, binding tag untuk validasi, Viper untuk config, Wire untuk dependency injection, GORM + PostgreSQL, Redis untuk cache-aside dan rate limit, serta JWT + bcrypt. Semua file ditampilkan utuh, lengkap dengan hasil asli saat dicoba dengan curl.",
-      "short": "API toko dengan Gin, validasi, Viper, Wire, GORM + PostgreSQL, Redis (cache + rate limit), dan JWT.",
+      "summary": "Satu project kecil yang bisa dijalankan, menggabungkan materi di Go Backend Codex: API toko online dengan register, login, dan produk. Memakai Gin, binding tag untuk validasi, Viper untuk config, Wire untuk dependency injection, GORM + PostgreSQL, Redis untuk cache-aside dan rate limit, serta JWT + bcrypt. Semua file ditampilkan utuh, lengkap dengan hasil asli saat dicoba dengan curl.",
+      "short": "Project jadi yang bisa dijalankan: API toko online dengan Gin, validasi, Viper, Wire, GORM + PostgreSQL, Redis (cache + rate limit), dan JWT.",
       "en": {
-        "title": "Shop API Project (Gin)",
-        "short": "A shop API with Gin, validation, Viper, Wire, GORM + PostgreSQL, Redis (cache + rate limit), and JWT.",
-        "summary": "One small runnable project that combines the material in Go Backend Codex: a shop API with register, login, and products. It uses Gin, binding tags for validation, Viper for config, Wire for dependency injection, GORM + PostgreSQL, Redis for cache-aside and rate limiting, and JWT + bcrypt. Every file is shown in full, with real results from trying it with curl.",
+        "title": "Online Shop API: Finished Project",
+        "short": "A finished project you can run: an online shop API with Gin, validation, Viper, Wire, GORM + PostgreSQL, Redis (cache + rate limit), and JWT.",
+        "summary": "One small runnable project that combines the material in Go Backend Codex: an online shop API with register, login, and products. It uses Gin, binding tags for validation, Viper for config, Wire for dependency injection, GORM + PostgreSQL, Redis for cache-aside and rate limiting, and JWT + bcrypt. Every file is shown in full, with real results from trying it with curl.",
         "titles": {
           "readme-md": "README.md",
           "docs-curl-md": "docs/curl.md",

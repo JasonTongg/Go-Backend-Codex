@@ -221,4 +221,4 @@ Topik yang sudah punya koleksi sendiri tidak diulang panjang di sini:
 - autentikasi JWT: [JWT Middleware](#jwt--middleware)
 - pembatasan request: [Rate Limit Middleware](#rate-limit--middleware)
 - caching: [Caching](#caching--pengantar)
-- seluruh materi digabung jadi satu API, langkah demi langkah: slide [Membangun API Toko Online](#dari-nol--slides) di tahap 7 · Contoh Project (paling enak setelah tahap 5)
+- seluruh materi digabung jadi satu API, langkah demi langkah: slide [API Toko Online: Dari Nol](#dari-nol--slides) di tahap 7 · Contoh Project (paling enak setelah tahap 5)
