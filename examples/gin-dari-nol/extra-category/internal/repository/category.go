@@ -29,7 +29,7 @@ func (r *gormCategoryRepo) List(ctx context.Context) ([]model.Category, error) {
 
 func (r *gormCategoryRepo) Create(ctx context.Context, c *model.Category) error {
 	err := r.db.WithContext(ctx).Create(c).Error
-	if errors.Is(err, gorm.ErrDuplicatedKey) { // nama sudah ada (uniqueIndex)
+	if errors.Is(err, gorm.ErrDuplicatedKey) { // nama sudah ada (UNIQUE di migration)
 		return model.ErrCategoryExists
 	}
 	return err

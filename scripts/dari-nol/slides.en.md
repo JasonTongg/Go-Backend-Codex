@@ -10,11 +10,11 @@ Every step follows the same pattern:
 4. **But something is still missing:** we try what isn't handled yet, look at the result, then decide what the next step adds.
 5. **Now our API can ...:** a one-sentence summary.
 
-All the code in these slides was run, and every result shown is a real result. The full code of each step is in `examples/gin-dari-nol/step01` to `step33` in this docs repo.
+All the code in these slides was run, and every result shown is a real result. The full code of each step is in `examples/gin-dari-nol/step01` to `step53` in this docs repo.
 
 Move between slides with the arrow buttons, or the ← → keys on your keyboard.
 
-> **When to read these slides?** Steps 1 to 8 only need Go and Gin basics. From step 9, the slides use PostgreSQL, GORM, Viper, Redis, JWT, and Wire, which are stages 3 to 6 in the menu. They are best read after stage 5, as practice that brings everything together. Reading them now is fine too: each new tool is introduced slowly in its own step.
+> **When to read these slides?** Steps 1 to 8 only need Go and Gin basics. From step 9, the slides use PostgreSQL, GORM, goose, Viper, Redis, JWT, and Wire, which are stages 3 to 6 in the menu. They are best read after stage 5, as practice that brings everything together. Reading them now is fine too: each new tool is introduced slowly in its own step.
 
 ## Words you will see a lot
 
@@ -46,35 +46,55 @@ Picture a restaurant. You (the customer) order from a waiter, the waiter passes 
 | 6 | `model` + `repository` | data storage is separated from the routes |
 | 7 | `service` | business rules get their own place |
 | 8 | `handler` + `cmd/api` | `main.go` only wires things together |
-| 9 | PostgreSQL + GORM | data survives a server restart |
-| 10 | Viper | the database address and port are no longer in the code |
-| 11 | Redis cache | faster product GETs, a lighter database |
-| 12 | Our own logger middleware | understand how middleware and `c.Next()` work |
-| 13 | Request ID + `slog` logs | every request can be traced in the log |
-| 14 | Recovery, 404, 405 in JSON | the client always receives JSON |
-| 15 | `c.Error` + error middleware | errors are answered in one place, the cause of a 500 is logged |
-| 16 | `AppError` | every kind of error goes the same way |
-| 17 | CORS | a frontend at another address may call the API |
-| 18 | Rate limit | one client can't flood the API |
-| 19 | User, register, login + bcrypt | accounts with safely stored passwords |
-| 20 | JWT token + auth middleware | only logged-in users may write data |
-| 21 | Per-request timeout | a slow query doesn't hold the client forever |
-| 22 | Uploading one file | products can have photos |
-| 23 | Uploading many files | several photos in one request |
-| 24 | Simple upload checks | clearly wrong files are rejected, names don't clash |
-| 25 | A complete upload | body limit, real content check, login required, all or nothing |
-| 26 | `r.Static` | uploaded images can be opened through a URL |
-| 27 | Wiring by hand (providers) | a short `main.go`, every component has its own constructor |
-| 28 | Google Wire | the wiring code is generated |
-| 29 | `http.Server` + graceful shutdown | a server that is safe in production |
-| 30 | Testing with `httptest` | the API's behaviour is checked automatically, without a database |
-| 31 | Our own error messages | `min=8` becomes a readable sentence |
-| 32 | The validator's translation package | validation messages in English or Indonesian, following `Accept-Language` |
-| 33 | Field names from the `json` tag | the key and the sentence use the same name as the JSON |
+| 9 | PostgreSQL + GORM | data isn't lost when the server stops |
+| 10 | Migrations with goose | table changes are recorded and in order |
+| 11 | `created_at` and `updated_at` | know when data was created and changed |
+| 12 | Connection pool | many requests don't flood PostgreSQL |
+| 13 | Pagination with `after_id` | the product list comes in pages, nothing is skipped |
+| 14 | Viper | the database address, port, and pool are no longer written in the code |
+| 15 | Checking the config at start | the server refuses to run with a wrong config |
+| 16 | Redis cache | product GETs are faster, the database does less work |
+| 17 | Redis time limits | a stuck Redis doesn't hold requests |
+| 18 | Versioned keys + random TTLs | cache entries don't clash and don't expire all at once |
+| 19 | Remembering missing products | ids that don't exist stop going to the database |
+| 20 | `singleflight` | many simultaneous requests need only one query |
+| 21 | Our own logger middleware | understand how middleware and `c.Next()` work |
+| 22 | Request ID + `slog` logs | every request can be traced in the log |
+| 23 | A logger through the context | service logs carry the request ID too |
+| 24 | Recovery, 404, 405 in JSON | the client always receives JSON |
+| 25 | `c.Error` + error middleware | errors are answered in one place, the cause of a 500 is logged |
+| 26 | `AppError` | every kind of error goes the same way |
+| 27 | CORS | a frontend on another address may call the API |
+| 28 | Rate limit | one client can't flood the API |
+| 29 | Users, register, login + bcrypt | accounts with safe passwords |
+| 30 | Login always takes the same time | an attacker can't guess which emails are registered |
+| 31 | Limiting login attempts | a password can't be guessed over and over |
+| 32 | JWT tokens + auth middleware | only logged-in users may write data |
+| 33 | The admin role | only admins may change products |
+| 34 | Rate limit per user | users on one Wi-Fi don't use up each other's allowance |
+| 35 | Refresh tokens + logout | short access tokens, yet users don't have to log in often |
+| 36 | Per-request timeout | a slow query doesn't hold the client forever |
+| 37 | Uploading one file | products can have a photo |
+| 38 | Uploading many files | several photos in one request |
+| 39 | Simple upload checks | clearly wrong files are refused, names don't clash |
+| 40 | A complete upload | a body limit, a real content check, admins only, all or nothing |
+| 41 | `r.Static` | uploaded images can be opened through a URL |
+| 42 | Attaching the image to the product | a product stores its image address |
+| 43 | Wiring by hand (providers) | a short `main.go`, every component has a constructor |
+| 44 | Google Wire | the wiring code is generated |
+| 45 | `http.Server` + graceful shutdown | a server that is safe in production |
+| 46 | Health checks `/healthz` and `/readyz` | the load balancer knows when the server is ready or stopping |
+| 47 | Testing with `httptest` | the API's behaviour is checked automatically, no database |
+| 48 | Service tests with a fake Redis | the cache and auth are checked automatically |
+| 49 | Our own error messages | `min=8` becomes a readable sentence |
+| 50 | The validator's translation package | validation messages in English or Indonesian, following `Accept-Language` |
+| 51 | Field names from the `json` tag | keys and sentences use the same names as the JSON |
+| 52 | Field mistakes as objects | the client reads `rule` and `param`, full paths for nested input |
+| 53 | Every message follows the client's language | every error in the client's language, with a `Content-Language` header |
 
 You may not know many of the terms in this table yet. That's fine: every term is explained the first time it is used.
 
-What you need: Go 1.26 or later and curl. PostgreSQL (a database) comes in at step 9, and Redis at step 11. Steps 1 to 11 build the API. Steps 12 to 33 make it ready for real use. Note: some outputs in these slides show ports 15433 (PostgreSQL) and 16390 (Redis), because the experiments ran on separate databases. On your computer, use the default ports 5432 and 6379 as in `config.yaml`.
+What you need: Go 1.26 or later and curl. PostgreSQL (a database) comes in at step 9, and Redis at step 16. Steps 1 to 16 build the API. Steps 17 to 53 make it ready for real use. Note: some outputs in these slides show ports 15433 (PostgreSQL) and 16390 (Redis), because the experiments ran on separate databases. On your computer, use the default ports 5432 and 6379 as in `config.yaml`.
 
 ## Step 1: the simplest API
 
@@ -1032,18 +1052,418 @@ The proof that the data really lives in PostgreSQL, not in memory:
 
 ## Step 9: but something is still missing
 
-The server settings (the database address and the port) are still written in the code:
+`AutoMigrate` can only **add** columns, and it knows nothing about the data that is already there. An experiment: Kopi and Teh are already saved. Then we temporarily add a field `Stock int64` with the tag `gorm:"not null"` to `Product`, and start the server again:
+
+```text
+ERROR: column "stock" of relation "products" contains null values (SQLSTATE 23502)
+[2.004ms] [rows:0] ALTER TABLE "products" ADD "stock" bigint NOT NULL
+2026/12/29 12:07:20 migrate: ERROR: column "stock" of relation "products" contains null values (SQLSTATE 23502)
+```
+
+How to read this output:
+
+- The second line is the SQL `AutoMigrate` made: add a `stock` column that may not be empty (`NOT NULL`).
+- The first line is PostgreSQL's answer: Kopi and Teh have no stock yet, so the new column would be empty (`null`). PostgreSQL refuses.
+- The third line: the server stops. We can't tell `AutoMigrate` "fill the stock of old products with 0". For that we have to write the SQL ourselves.
+
+A second shortcoming: table changes are not recorded anywhere. The `\dt` command in psql (list tables) shows a single table:
+
+```text
+ public | products | table | toko
+```
+
+There is no record of which changes have run, or in what order. With two programmers and three servers, it is hard to know which table shape is the right one.
+
+In step 10 we replace `AutoMigrate` with real **migrations**: numbered SQL files we write ourselves, run in order, and recorded in the database.
+
+**Now our API can** store data permanently in PostgreSQL.
+
+## Step 10: migrations with goose
+
+In this step you will replace `AutoMigrate` with SQL migration files that our own program runs.
+
+**What it is for:** every table change is written as a numbered file. Every server and every programmer runs the same files, in the same order, and the database records which files have already run.
+
+| New term | Meaning |
+| --- | --- |
+| **migration file** | an SQL file holding one table change, with a sequence number, for example `00001_create_products.sql` |
+| **Up** / **Down** | `Up`: the SQL that applies the change. `Down`: the SQL that undoes it again |
+| **goose** | a Go library that runs migration files and records the ones that ran |
+| **embed** | a Go feature that puts files (here the `.sql` files) inside the program at build time, so they don't have to be shipped separately |
 
 ```bash
-grep -n 'postgres://\|Run(' cmd/api/main.go
+go get github.com/pressly/goose/v3
+```
+
+The first file, `internal/migrations/00001_create_products.sql`:
+
+@@code step10/internal/migrations/00001_create_products.sql@@
+
+- The `-- +goose Up` and `-- +goose Down` lines tell goose which part applies the change, and which part undoes it.
+- `BIGSERIAL PRIMARY KEY`: the id is filled automatically with 1, 2, 3, and so on.
+- `CHECK (price > 0)`: the database itself also refuses a zero or negative price, even if some code forgets to check.
+
+## Step 10: the migrations package
+
+The file `internal/migrations/migrations.go`, in the same folder as the SQL files:
+
+@@code step10/internal/migrations/migrations.go@@
+
+- `//go:embed *.sql` puts every `.sql` file in this folder into the `files` variable.
+- `goose.NewProvider` prepares goose for PostgreSQL, with the files from `files`.
+- `p.Up(ctx)` runs the files that have not run yet, from the lowest number. Files that already ran are skipped.
+- **Session locker**: a lock in PostgreSQL. If two servers start at once, the second one waits until the first has finished migrating.
+- Every result is printed to the log, so we know which file was just run.
+
+## Step 10: main.go and the model
+
+`AutoMigrate` is replaced by `migrations.Up`:
+
+@@diff step09/cmd/api/main.go step10/cmd/api/main.go@@
+
+- `db.DB()` takes the standard Go `*sql.DB` connection behind GORM. goose uses this connection.
+
+The `gorm` tags in `Product` are no longer needed, because the table shape is now written in the SQL file:
+
+@@diff step09/internal/model/product.go step10/internal/model/product.go@@
+
+## Step 10: run and try it
+
+If you followed step 9, the `products` table made by `AutoMigrate` is still there. The step 10 server refuses to start:
+
+```text
+2026/12/29 12:07:33 migrate: partial migration error (type:sql,version:1): ERROR: relation "products" already exists (SQLSTATE 42P07)
+```
+
+File `00001` wants to create the `products` table, but the table already exists. Drop the old table once in psql (`DROP TABLE products;`), then run it again:
+
+```bash
+go run ./cmd/api
 ```
 
 ```text
-21:		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
-38:	r.Run(":8080")
+2026/12/29 12:11:54 migrate: OK    up 00001_create_products.sql (6.2ms)
 ```
 
-The port can't be changed without editing the code. An experiment: one step 9 server is already running, then we start a second server with `PORT=9090`:
+| Request | Status | Response |
+| --- | --- | --- |
+| `POST /products` `{"name":"Kopi","price":20000}` | 201 | `{"id":1,"name":"Kopi","price":20000}` |
+| `POST /products` `{"name":"Teh","price":15000}` | 201 | `{"id":2,"name":"Teh","price":15000}` |
+| `GET /products` | 200 | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
+
+Restart the server: this time there is **no** `migrate:` line in the log, because there is no new file.
+
+## Step 10: the record in the database
+
+`\dt` in psql now shows two tables: `goose_db_version` and `products`. The contents of `goose_db_version`:
+
+| `version_id` | `is_applied` |
+| --- | --- |
+| 0 | t |
+| 1 | t |
+
+Version 0 is made by goose itself the first time it runs. Version 1 is file `00001`. `\d products` shows the same columns as in step 9, plus the rule from our SQL file:
+
+| Column | Type | Nullable | Default |
+| --- | --- | --- | --- |
+| `id` | `bigint` | not null | `nextval('products_id_seq'::regclass)` |
+| `name` | `character varying(100)` | not null | |
+| `price` | `bigint` | not null | |
+
+Below them: the primary key `products_pkey`, and the check constraint `products_price_check` `CHECK (price > 0)`.
+
+What proves the migration works:
+
+- The line `OK up 00001_create_products.sql`: goose ran our file.
+- No `migrate:` line after the restart: a file that already ran is not run twice.
+- The `goose_db_version` table records version 1.
+
+## Step 10: but something is still missing
+
+We want to know when each product was created. The **wrong** experiment: we add the line `created_at TIMESTAMPTZ NOT NULL DEFAULT now()` straight into file `00001` (which already ran), then restart the server.
+
+The result: the server log has no `migrate:` line at all. The table contents with `SELECT * FROM products`:
+
+| id | name | price |
+| --- | --- | --- |
+| 1 | Kopi | 20000 |
+| 2 | Teh | 15000 |
+
+There is no `created_at` column. goose sees that version 1 is already recorded in `goose_db_version`, so the file is not read again. This is on purpose: a file that already ran on other servers must not change silently.
+
+The rule: a migration file that already ran is **never edited**. A new change always goes into a new file with the next number.
+
+In step 11 we add the `created_at` and `updated_at` columns the right way: file `00002`.
+
+**Now our API can** create and change tables through migration files recorded in the database.
+
+## Step 11: created_at and updated_at
+
+In this step you will add the columns `created_at` (when a product was created) and `updated_at` (when it was last changed) through a second migration file.
+
+**What it is for:** creation and change times are almost always needed: showing "newest products", finding when a price was changed, or investigating odd data.
+
+Following the rule from step 10, file `00001` is not touched. We make a new file `internal/migrations/00002_add_product_timestamps.sql`:
+
+@@code step11/internal/migrations/00002_add_product_timestamps.sql@@
+
+- `TIMESTAMPTZ` is a full time type with a time zone.
+- `DEFAULT now()`: rows that already exist (Kopi and Teh) are filled right away with the time the migration runs. This is what `AutoMigrate` could not do in step 9.
+- The `Down` part removes both columns again.
+
+No Go code has to change to run it: `//go:embed *.sql` picks up this new file automatically.
+
+## Step 11: the model and the repository
+
+Two new fields in `Product`:
+
+@@diff step10/internal/model/product.go step11/internal/model/product.go@@
+
+- GORM recognises the names `CreatedAt` and `UpdatedAt`: both are filled automatically when a product is created, and `UpdatedAt` is refreshed every time the product changes.
+- `omitzero`: if the time is empty (the memory repository doesn't fill it), the field is left out of the JSON.
+
+@@diff step10/internal/repository/gorm.go step11/internal/repository/gorm.go@@
+
+- `clause.Returning{}` adds `RETURNING *` to the SQL: the database sends back the contents of the row it just saved, and GORM fills them into `p`.
+- Without it, `p` in `Update` only holds the data from the request, so `created_at` in the `PUT` response would be empty.
+
+## Step 11: run and try it
+
+```bash
+go run ./cmd/api
+```
+
+```text
+2026/12/29 12:11:56 migrate: OK    up 00002_add_product_timestamps.sql (4.23ms)
+```
+
+Only file `00002` runs, because `00001` is already recorded. Then:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/1
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' -d '{"name":"Susu","price":18000}'
+curl -s -w ' [%{http_code}]\n' -X PUT localhost:8080/products/3 \
+  -H 'Content-Type: application/json' -d '{"name":"Susu Coklat","price":21000}'
+```
+
+```text
+{"id":1,"name":"Kopi","price":20000,"created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T12:11:56.602429+07:00"} [200]
+{"id":3,"name":"Susu","price":18000,"created_at":"2026-12-29T12:11:57.025637+07:00","updated_at":"2026-12-29T12:11:57.025637+07:00"} [201]
+{"id":3,"name":"Susu Coklat","price":21000,"created_at":"2026-12-29T12:11:57.025637+07:00","updated_at":"2026-12-29T12:11:58.03826+07:00"} [200]
+```
+
+| Part | Meaning |
+| --- | --- |
+| Kopi: `12:11:56.602429` in both columns | the old row was filled by `DEFAULT now()`, right when the migration ran |
+| Susu: `created_at` = `updated_at` | a new product, never changed yet |
+| Susu Coklat: `updated_at` moves to `12:11:58`, `created_at` stays | `PUT` refreshes the change time, the creation time is untouched |
+
+`goose_db_version` now holds versions 0, 1, and 2.
+
+## Step 11: but something is still missing
+
+What happens when many requests arrive at once while the database is slow? An experiment:
+
+1. In psql, we lock the `products` table for 6 seconds, pretending a query is slow.
+2. During that time, 150 `GET /products/1` requests are sent at once.
+3. After 2 seconds, we count the server's connections to PostgreSQL.
+
+```bash
+psql -U toko -c "BEGIN; LOCK TABLE products IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(6); COMMIT;" &
+for i in $(seq 150); do curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/products/1 >> codes.txt & done
+wait; sort codes.txt | uniq -c
+```
+
+```sql
+SELECT count(*) FROM pg_stat_activity WHERE datname = 'toko' AND usename = 'toko' AND application_name <> 'psql';
+```
+
+| What we look at | Result |
+| --- | --- |
+| connections while the table is locked | 96 |
+| statuses | `200` 96 times, `500` 54 times |
+| server log | `FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute (SQLSTATE 53300)` |
+
+Every waiting request opens a **new connection** to PostgreSQL. This database accepts only 100 connections (`max_connections = 100`, PostgreSQL's default). Once it is full, PostgreSQL refuses, and 54 customers get a `500`. Worse: other programs (for example an admin's psql) can't get in either.
+
+In step 12 we limit the number of connections with a **connection pool**.
+
+**Now our API can** record when each product was created and last changed.
+
+## Step 12: connection pool
+
+In this step you will limit how many connections the server may open to PostgreSQL.
+
+**What it is for:** a database can only serve a certain number of connections. With a limit, requests that arrive at once **queue up** waiting for a free connection, instead of opening new connections until the database is full.
+
+| New term | Meaning |
+| --- | --- |
+| **connection** | an open line between our server and PostgreSQL. Opening one takes time, so it is better reused |
+| **connection pool** | a set of connections that are kept and used in turn. The `*sql.DB` behind GORM already has a pool, but by default it has **no limit** |
+
+For now we write the values straight in `main.go`:
+
+@@diff step11/cmd/api/main.go step12/cmd/api/main.go@@
+
+- `SetMaxOpenConns(20)`: at most 20 open connections. The 21st request waits until a connection is free.
+- `SetMaxIdleConns(10)`: after a busy moment, 10 connections are kept for the next requests. The rest are closed.
+- `SetConnMaxLifetime(30 * time.Minute)`: a connection that is 30 minutes old is replaced by a new one. This stops old connections that the network or the database already cut from being used.
+
+## Step 12: run and try it
+
+The same experiment as at the end of step 11: the table is locked for 6 seconds, 150 requests at once, then the connections are counted.
+
+| What we look at | Step 11 (no limit) | Step 12 (`SetMaxOpenConns(20)`) |
+| --- | --- | --- |
+| connections while the table is locked | 96 | 20 |
+| statuses | `200` 96 times, `500` 54 times | `200` 150 times |
+
+What proves the pool works:
+
+- The connections stop at **20**, however many requests there are.
+- All 150 requests succeed. They just wait their turn, then get served once the lock is released.
+- PostgreSQL still has connections left for other servers and for the admin.
+
+## Step 12: but something is still missing
+
+Our shop grows. In psql we add 150 test products, so there are now 153 products:
+
+```sql
+INSERT INTO products (name, price) SELECT 'Produk ' || g, 1000 * g FROM generate_series(1, 150) g;
+```
+
+`jq` is a program for reading JSON in the terminal. `length` counts the items in the list, `.[0].id` and `.[-1].id` are the first and last id:
+
+```bash
+curl -s 'localhost:8080/products?limit=100' | jq 'length, .[0].id, .[-1].id'
+curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?limit=101'
+```
+
+```text
+100
+1
+100
+{"error":{"code":"validation_failed","fields":{"limit":"max=100"},"message":"input is not valid"}} [400]
+```
+
+The list stops at product 100, and `limit` is at most 100 (the rule from step 5). Products 101 to 153 **can't be read at all** through `GET /products`. Raising the limit is no way out either: the bigger the list, the heavier for the database and the slower for the client.
+
+In step 13 we add **pagination**: the list is read page by page.
+
+**Now our API can** serve many requests at once without flooding PostgreSQL with connections.
+
+## Step 13: pagination with after_id
+
+In this step you will make `GET /products` readable page by page with `?after_id=`.
+
+**What it is for:** a long list is split into small pages. The client asks for the first page, then the next one, until the end. Every request stays light, however many products there are.
+
+| New term | Meaning |
+| --- | --- |
+| **pagination** | splitting a long list into several pages |
+| **offset** | the old way: "skip the first 100 rows, take the next 100" (`OFFSET 100`) |
+| **keyset** | the way we use: "take the products with an id greater than the last id you have seen" (`WHERE id > 100`) |
+
+A new query string `after_id`:
+
+@@diff step12/internal/model/product.go step13/internal/model/product.go@@
+
+- `after_id` is optional. If it isn't sent, it is 0, so the list starts at the first product.
+- `min=0`: a negative id is refused.
+
+## Step 13: the repository and the service
+
+The `List` interface gets an `afterID` parameter:
+
+@@diff step12/internal/repository/product.go step13/internal/repository/product.go@@
+
+In GORM one extra `Where` is enough. The list is already sorted with `Order("id")`, so "after the last id" is always clear:
+
+@@diff step12/internal/repository/gorm.go step13/internal/repository/gorm.go@@
+
+The memory repository and the service follow along:
+
+@@diff step12/internal/repository/memory.go step13/internal/repository/memory.go@@
+
+@@diff step12/internal/service/product.go step13/internal/service/product.go@@
+
+## Step 13: run and try it
+
+Still with the 153 products from step 12. `jq -c '[length, .[0].id, .[-1].id]'` prints the count, the first id, and the last id on one line:
+
+```bash
+curl -s 'localhost:8080/products?limit=100' | jq -c '[length, .[0].id, .[-1].id]'
+curl -s 'localhost:8080/products?after_id=100&limit=100' | jq -c '[length, .[0].id, .[-1].id]'
+curl -s 'localhost:8080/products?after_id=153&limit=100' | jq -c '[length, .[0].id, .[-1].id]'
+```
+
+```text
+[100,1,100]
+[53,101,153]
+[0,null,null]
+```
+
+| Page | Meaning |
+| --- | --- |
+| `[100,1,100]` | page 1: products 1 to 100. Its last id is 100 |
+| `[53,101,153]` | page 2 with `after_id=100`: the remaining 53 products, 101 to 153 |
+| `[0,null,null]` | page 3 is empty: the client knows the list has ended |
+
+Small pages work too: `?limit=3` gives the ids `[1,2,3]`, then `?after_id=3&limit=3` gives `[4,5,6]`. Search still works: `?q=teh` only returns Teh. A negative id is refused:
+
+```text
+{"error":{"code":"validation_failed","fields":{"afterid":"min=0"},"message":"input is not valid"}} [400]
+```
+
+The key is still `afterid` (the Go field name in lower case), not `after_id`. We tidy that up later in step 51.
+
+## Step 13: why not OFFSET?
+
+Imagine a client is reading page 1 (3 products per page), and a product is deleted before it asks for page 2. We try it in psql, inside `BEGIN` ... `ROLLBACK` so the data goes back to how it was:
+
+```sql
+BEGIN;
+SELECT id FROM products ORDER BY id LIMIT 3 OFFSET 0;
+DELETE FROM products WHERE id = 2;
+SELECT id FROM products ORDER BY id LIMIT 3 OFFSET 3;
+SELECT id FROM products WHERE id > 3 ORDER BY id LIMIT 3;
+ROLLBACK;
+```
+
+| Query | Result |
+| --- | --- |
+| page 1, `OFFSET 0` | 1, 2, 3 |
+| product 2 is deleted | |
+| page 2 the offset way, `OFFSET 3` | 5, 6, 7: **product 4 is skipped** |
+| page 2 the keyset way, `id > 3` | 4, 5, 6: nothing is skipped |
+
+Offset counts row positions, so every position shifts when a row disappears. Keyset uses the last id already seen, so the result stays right. Keyset also stays fast on far pages: PostgreSQL jumps straight to `id > 100000` through an index, while `OFFSET 100000` has to read and throw away 100000 rows first.
+
+After the experiment, we delete the test products again and reset the id counter so the next product gets id 4:
+
+```sql
+DELETE FROM products WHERE name LIKE 'Produk %';
+SELECT setval('products_id_seq', 3);
+```
+
+## Step 13: but something is still missing
+
+Every server setting is still written in the code, and now there are more of them:
+
+```bash
+grep -n 'postgres://\|Run(\|SetMax\|SetConnMax' cmd/api/main.go
+```
+
+```text
+23:		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+34:	sqlDB.SetMaxOpenConns(20)                  // paling banyak 20 koneksi terbuka
+35:	sqlDB.SetMaxIdleConns(10)                  // 10 koneksi menganggur disimpan untuk dipakai lagi
+36:	sqlDB.SetConnMaxLifetime(30 * time.Minute) // koneksi diganti baru setelah 30 menit
+48:	r.Run(":8080")
+```
+
+A production server may need a bigger pool than a laptop, but to change the number 20 we have to edit the code and build again. The port can't be changed either. An experiment: one step 13 server is already running, then we start a second server with `PORT=9090`:
 
 ```bash
 PORT=9090 go run ./cmd/api
@@ -1058,15 +1478,15 @@ Look at the second line: `address already in use` means port 8080 is already tak
 
 The database address can be changed through `DATABASE_URL`, but that is an `os.Getenv` we wrote by hand. Every new setting (Redis, how long to cache, and so on) would need code like that again.
 
-In step 10 every setting moves to `config.yaml`, and each value can be overridden by an env var.
+In step 14 every setting moves to `config.yaml`, and each value can be overridden by an env var.
 
-**Now our API can** store data permanently in PostgreSQL.
+**Now our API can** split the product list into pages, without skipping any product.
 
-## Step 10: configuration with Viper
+## Step 14: configuration with Viper
 
 In this step you will move every setting out of the code, into a `config.yaml` file.
 
-**Problem:** the database address and the port are still written in the code. Just changing the port means editing the code and building again. Every environment also needs different values: your laptop, **staging** (a test server used before a release), and **production** (the real server customers use).
+**Problem:** the database address, the port, and the connection pool size are still written in the code. Just changing the port means editing the code and building again. Every environment also needs different values: your laptop, **staging** (a test server used before a release), and **production** (the real server customers use).
 
 The fix: every setting moves to `config.yaml`, and every value can be overridden by an env var without editing the file. We use **Viper**, a library for reading settings from files and env vars.
 
@@ -1076,34 +1496,37 @@ go get github.com/spf13/viper
 
 `config.yaml` in the project's root folder. **YAML** is an easy-to-read settings file format: each line holds `name: value`, and the spaces in front of a line show which group it belongs to:
 
-@@code step10/config.yaml@@
+@@code step14/config.yaml@@
 
-`mode: debug` makes Gin print extra information for learning. In production, set it to `release`.
+- `mode: debug` makes Gin print extra information for learning. In production, set it to `release`.
+- The three connection pool numbers from step 12 move here too. `30m` means 30 minutes.
 
-## Step 10: the config package (1/2)
+## Step 14: the config package (1/2)
 
-@@code step10/internal/config/config.go 1-24@@
+@@code step14/internal/config/config.go 1-28@@
 
-- The structs follow the shape of `config.yaml`: `server.addr` becomes `cfg.Server.Addr`.
+- The structs follow the shape of `config.yaml`: `server.addr` becomes `cfg.Server.Addr`, `database.max_open_conns` becomes `cfg.Database.MaxOpenConns`.
 - The `mapstructure:"..."` tag tells Viper each field's key name in `config.yaml`.
+- `ConnMaxLifetime` has the type `time.Duration`: Viper turns the text `30m` into 30 minutes.
 
-## Step 10: the config package (2/2)
+## Step 14: the config package (2/2)
 
-@@code step10/internal/config/config.go 26-42@@
+@@code step14/internal/config/config.go 30-46@@
 
 - `SetConfigFile` and `ReadInConfig` read the `config.yaml` file.
 - `SetEnvPrefix("APP")` and `AutomaticEnv()`: env vars starting with `APP_` override the values in the file.
 - `SetEnvKeyReplacer` turns dots into underscores, so the key `database.dsn` can be overridden by the env var `APP_DATABASE_DSN`.
 - `Unmarshal(&cfg)` fills the `Config` struct with all those values.
 
-## Step 10: main.go
+## Step 14: main.go
 
-@@diff step09/cmd/api/main.go step10/cmd/api/main.go n=1@@
+@@diff step13/cmd/api/main.go step14/cmd/api/main.go n=1@@
 
 - `config.Load("config.yaml")` reads the settings. If it fails, the server stops with an error message.
-- `os.Getenv` and the built-in DSN are gone from the code. Every value comes from `cfg`.
+- `gin.SetMode(cfg.Server.Mode)` uses the `mode` from the config.
+- `os.Getenv`, the built-in DSN, and the pool numbers are gone from the code. Every value comes from `cfg`.
 
-## Step 10: run and try it
+## Step 14: run and try it
 
 ```bash
 go run ./cmd/api                        # uses the values in config.yaml
@@ -1112,7 +1535,7 @@ APP_SERVER_ADDR=:9090 go run ./cmd/api  # port overridden by env, file unchanged
 
 | Try | Result |
 | --- | --- |
-| Normal run, `GET /products` | 200 `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
+| Normal run, `GET /products` | 200, three products: Kopi, Teh, Susu Coklat |
 | `APP_SERVER_ADDR=:9090`, `GET :9090/products` | 200, and the Gin log says `Listening and serving HTTP on :9090` |
 | Run from a folder with no `config.yaml` | stops with `config: read config: open config.yaml: no such file or directory` |
 
@@ -1121,7 +1544,91 @@ What proves the config works:
 - Second row: the Gin log says `:9090`. The port changed without editing the code or the file.
 - Last row: with no `config.yaml`, the server refuses to start. This is on purpose. It is better for the server to stop with a clear message than to run with wrong settings.
 
-## Step 10: but something is still missing
+## Step 14: but something is still missing
+
+Viper reads any value we give it, including wrong ones. First experiment, a typo turning `release` into `relase`:
+
+```bash
+APP_SERVER_MODE=relase go run ./cmd/api
+```
+
+```text
+panic: gin mode unknown: relase (available mode: debug release test)
+```
+
+The server dies with a **panic** (the program stops suddenly) and a long pile of code lines. The message is there, but tucked in between those lines.
+
+The second experiment is more dangerous: `APP_DATABASE_MAX_OPEN_CONNS=0`. The server starts as usual (`Listening and serving HTTP on :8080`), and `GET /products` answers 200. No warning at all. Then we repeat the 150-request experiment from step 11:
+
+| What we look at | Result with `max_open_conns: 0` |
+| --- | --- |
+| connections while the table is locked | 96 |
+| statuses | `200` 96 times, `500` 54 times |
+| server log | `FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute (SQLSTATE 53300)` |
+
+To `SetMaxOpenConns`, the number 0 means **no limit**. One typo in the config silently throws away the fix from step 12, and we only find out when the shop is busy.
+
+In step 15 the server checks every config value at start, and refuses to run if something is wrong.
+
+**Now our API can** be configured through a file or env vars without changing the code.
+
+## Step 15: checking the config at start
+
+In this step you will make the server check every config value before it starts working.
+
+**What it is for:** config mistakes are caught **when the server starts**, with a clear message, not when customers start getting errors. This principle is called **fail fast**: if something is wrong, stop as early as possible.
+
+A new `Validate` method in the `config` package:
+
+@@code step15/internal/config/config.go 53-71@@
+
+- `check(ok, message)`: if `ok` is `false`, the message is collected in `errs`.
+- The rules: `addr` and `dsn` are required, `mode` may only be `debug`, `release`, or `test`, `max_open_conns` is at least 1, `max_idle_conns` may not be larger than `max_open_conns`, and the connection lifetime must be more than 0.
+- `slices.Contains` checks whether a value is in a list.
+- `errors.Join` combines every mistake into one error. If the list is empty, the result is `nil`.
+
+## Step 15: Load calls Validate
+
+@@code step15/internal/config/config.go 43-51@@
+
+- `Validate` is called at the end of `Load`, so `main.go` doesn't need to change: every config that gets used has surely been checked.
+- `%w` wraps the error from `Validate`, and `\n` puts each mistake on its own line.
+
+## Step 15: run and try it
+
+Both mistakes from the end of step 14 at once:
+
+```bash
+APP_SERVER_MODE=relase APP_DATABASE_MAX_OPEN_CONNS=0 go run ./cmd/api
+```
+
+```text
+2026/12/29 14:21:48 config: invalid config:
+server.mode must be debug, release, or test (got "relase")
+database.max_open_conns must be at least 1 (got 0)
+database.max_idle_conns must be between 0 and max_open_conns (got 10)
+```
+
+Then another mistake:
+
+```bash
+APP_DATABASE_MAX_IDLE_CONNS=50 go run ./cmd/api
+```
+
+```text
+2026/12/29 14:21:59 config: invalid config:
+database.max_idle_conns must be between 0 and max_open_conns (got 50)
+```
+
+What proves the check works:
+
+- The server **doesn't start** at all: no panic, and no request gets the chance to fail.
+- Every mistake shows at once, one per line, with the wrong value (`got "relase"`, `got 0`). We can fix them all in one edit.
+- The third line of the first output: `max_idle_conns: 10` is actually fine, but becomes wrong because `max_open_conns` was changed to 0. Rules that compare two values are checked too.
+
+Without the wrong env vars, the server starts as usual and `GET /products` answers 200.
+
+## Step 15: but something is still missing
 
 Every `GET /products/1` reads the table in PostgreSQL, even though the data is the same. Let's count it with PostgreSQL's built-in statistics, which record how many times a table was read. How:
 
@@ -1140,20 +1647,20 @@ for i in $(seq 100); do curl -s -o /dev/null localhost:8080/products/1; done
 
 | When | `total_reads` |
 | --- | --- |
-| before | 261 |
-| after 100 GETs | 361 |
+| before | 362 |
+| after 100 GETs | 462 |
 
 Look at the difference: it went up by exactly **100**, which means one database read for every request. Products rarely change, but thousands of clients a second may read them, and every read loads the database.
 
-In step 11 we keep products in **Redis**, so later requests don't need the database.
+In step 16 we keep products in **Redis**, so later requests don't need the database.
 
-**Now our API can** be configured through a file or env vars without changing the code.
+**Now our API can** refuse to start with a wrong config, and name every mistake at once.
 
-## Step 11: Redis cache
+## Step 16: Redis cache
 
 In this step you will keep a copy of each product in Redis, so later GETs don't need the database.
 
-**Problem:** every `GET /products/:id` always asks the database. Yet products rarely change, while the number of readers can be huge.
+**Problem:** the experiment in step 15 showed that every `GET /products/:id` always asks the database: 100 requests, 100 table reads. Yet products rarely change, while the number of readers can be huge.
 
 | New term | Meaning |
 | --- | --- |
@@ -1164,7 +1671,7 @@ In this step you will keep a copy of each product in Redis, so later GETs don't 
 | **TTL** (*time to live*) | how long data stays in the cache before it is deleted automatically |
 | **stale data** | a copy in the cache that no longer matches the real data in the database |
 
-## Step 11: the cache-aside pattern
+## Step 16: the cache-aside pattern
 
 We use the **cache-aside** pattern ("the cache sits beside the database"):
 
@@ -1209,27 +1716,27 @@ go get github.com/redis/go-redis/v9
 
 New config: the Redis address, and the cache TTL:
 
-@@diff step10/config.yaml step11/config.yaml@@
+@@diff step15/config.yaml step16/config.yaml@@
 
 The full explanation of cache patterns is in [Caching Concepts](#caching--pengantar).
 
-## Step 11: config
+## Step 16: config
 
-`config.go` gets two new structs, matching the two new sections in `config.yaml`:
+`config.go` gets two new structs, matching the two new sections in `config.yaml`. `Validate` from step 15 also gets two new rules, so an empty Redis address or a TTL that is too small is caught at start:
 
-@@diff step10/internal/config/config.go step11/internal/config/config.go@@
+@@diff step15/internal/config/config.go step16/internal/config/config.go@@
 
-## Step 11: service (1/3)
+## Step 16: service (1/3)
 
 The service now holds a Redis client (the connector to Redis) and the cache settings:
 
-@@code step11/internal/service/product.go 18-31@@
+@@code step16/internal/service/product.go 18-31@@
 
 `cacheKey(1)` produces the key `"product:1"`.
 
-## Step 11: service (2/3)
+## Step 16: service (2/3)
 
-@@code step11/internal/service/product.go 37-61@@
+@@code step16/internal/service/product.go 37-61@@
 
 - The top part: try to fetch from Redis. If that works, turn the JSON back into a `Product` (`json.Unmarshal`) and return it with `hit = true`.
 - `redis.Nil` is not a real error, it means "the key isn't there yet".
@@ -1237,76 +1744,84 @@ The service now holds a Redis client (the connector to Redis) and the cache sett
 - The bottom part: fetch from the database, turn it into JSON (`json.Marshal`), then store it in Redis with the TTL (`s.cfg.TTL`).
 - `Get` now also returns `hit`, so the handler can tell the client.
 
-## Step 11: service (3/3)
+## Step 16: service (3/3)
 
-@@code step11/internal/service/product.go 63-93@@
+@@code step16/internal/service/product.go 63-93@@
 
 - `forget` deletes the cache key of one product.
 - After an update or delete succeeds in the database, `forget` is called. The next GET is a MISS and reads the fresh data.
 
-## Step 11: handler
+## Step 16: handler
 
 The `get` handler adds an `X-Cache` header holding `HIT` or `MISS`, so we can see where the data came from:
 
-@@diff step10/internal/handler/product.go step11/internal/handler/product.go@@
+@@diff step15/internal/handler/product.go step16/internal/handler/product.go@@
 
-## Step 11: main.go
+## Step 16: main.go
 
-In `main.go`, the Redis client is created and passed to the service:
+In `main.go`, the Redis client is created and passed to the service. `Ping` makes sure Redis can be reached at start:
 
-@@diff step10/cmd/api/main.go step11/cmd/api/main.go@@
+@@diff step15/cmd/api/main.go step16/cmd/api/main.go@@
 
-## Step 11: run and try it (1/2)
+## Step 16: run and try it (1/2)
 
-Start Redis and PostgreSQL, then `go run ./cmd/api`. The `X-Cache` header is visible when curl uses `-i`.
+Start Redis and PostgreSQL, then `go run ./cmd/api`. The `X-Cache` header is visible when curl uses `-i`. The first response, in full:
+
+```text
+{"id":1,"name":"Kopi","price":20000,"created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T12:11:56.602429+07:00"}
+```
+
+In the table, `created_at` and `updated_at` are shortened to `...`:
 
 | Request | Status | `X-Cache` | Response |
 | --- | --- | --- | --- |
-| `GET /products/1` | 200 | `MISS` | `{"id":1,"name":"Kopi","price":20000}` |
-| `GET /products/1` | 200 | `HIT` | `{"id":1,"name":"Kopi","price":20000}` |
-| `PUT /products/1` `{"name":"Kopi Susu","price":25000}` | 200 | | `{"id":1,"name":"Kopi Susu","price":25000}` |
-| `GET /products/1` | 200 | `MISS` | `{"id":1,"name":"Kopi Susu","price":25000}` |
-| `GET /products/1` | 200 | `HIT` | `{"id":1,"name":"Kopi Susu","price":25000}` |
+| `GET /products/1` | 200 | `MISS` | `{"id":1,"name":"Kopi","price":20000,...}` |
+| `GET /products/1` | 200 | `HIT` | the same |
+| `GET /products/3` | 200 | `MISS` | `{"id":3,"name":"Susu Coklat","price":21000,...}` |
+| `PUT /products/3` `{"name":"Susu Coklat","price":23000}` | 200 | | `{"id":3,"name":"Susu Coklat","price":23000,...}` |
+| `GET /products/3` | 200 | `MISS` | `{"id":3,"name":"Susu Coklat","price":23000,...}` |
+| `GET /products/3` | 200 | `HIT` | the same |
 
 How to read the results:
 
 - `MISS` then `HIT` for the same request: the first request fills Redis, the second is answered from Redis.
-- After the PUT, `MISS` again with the new data: the old key was deleted, so there is no stale data.
+- After the PUT, `MISS` again with the new price: the old key was deleted, so there is no stale data.
 
-## Step 11: run and try it (2/2)
+## Step 16: run and try it (2/2)
 
-Redis after the first GET, seen with `redis-cli` (Redis's terminal program):
+Redis contents, seen with `redis-cli` (Redis's terminal program):
 
 | Command | Result |
 | --- | --- |
-| `GET product:1` | `{"id":1,"name":"Kopi","price":20000}` |
+| `GET product:1` | `{"id":1,"name":"Kopi","price":20000,...}` |
 | `TTL product:1` | `60` |
-| `EXISTS product:1` (after the PUT) | `0` |
+| `EXISTS product:3` (after the PUT) | `0` |
 
 - `GET product:1` shows the product JSON stored in Redis.
 - `TTL product:1` = `60`: the time left, in seconds.
-- `EXISTS product:1` = `0` after the PUT: the key has been deleted.
+- `EXISTS product:3` = `0` after the PUT: the key has been deleted.
 
 Then we stopped Redis. `GET /products/2` still answers **200** with `X-Cache: MISS`, and the log says:
 
 ```text
-cache get product:2: dial tcp 127.0.0.1:16390: connect: connection refused
+2026/12/29 14:23:26 cache get product:2: dial tcp 127.0.0.1:16390: connect: connection refused
+2026/12/29 14:23:27 cache set product:2: dial tcp 127.0.0.1:16390: connect: connection refused
 ```
 
 `connection refused` means Redis can't be reached. But the status is still 200: the cache only speeds things up, it isn't required.
 
-## Step 11: a lighter load on the database
+## Step 16: a lighter load on the database
 
-The read-count experiment from step 10, repeated with the step 11 code (Redis emptied first with `redis-cli flushall`):
+The read-count experiment from step 15, repeated with the step 16 code (Redis emptied first with `redis-cli flushall`):
 
 | Code | `total_reads` before | after 100 GETs | Increase |
 | --- | --- | --- | --- |
-| step 10 | 261 | 361 | 100 |
-| step 11 | 362 | 363 | 1 |
+| step 15 | 362 | 462 | 100 |
+| step 16 | 467 | 468 | 1 |
 
 Look at the "Increase" column: from 100 down to 1. Only the first request (`MISS`) reads the database. The other 99 are answered by Redis.
 
-## Step 11: but something is still missing
+## Step 16: data can go stale
 
 The cache is cleared when a product is changed **through the API**. What if the data is changed directly in the database, for example by an admin in psql?
 
@@ -1316,33 +1831,387 @@ UPDATE products SET price = 30000 WHERE id = 1;
 
 | When | `X-Cache` | Response |
 | --- | --- | --- |
-| before the UPDATE | `HIT` | `{"id":1,"name":"Kopi","price":20000}` |
-| right after the UPDATE | `HIT` | `{"id":1,"name":"Kopi","price":20000}`, the old price |
-| 60 seconds later | `MISS` | `{"id":1,"name":"Kopi","price":30000}` |
+| before the UPDATE | `HIT` | `{"id":1,"name":"Kopi","price":20000,...}` |
+| right after the UPDATE | `HIT` | `{"id":1,"name":"Kopi","price":20000,...}`, the old price |
+| 60 seconds later | `MISS` | `{"id":1,"name":"Kopi","price":30000,...}` |
 
 Look at the second row: the price in the database is already 30000, but the API still answers 20000 from the cache. Cached data can be **stale** for up to the TTL.
 
-That is the price we accept for speed, and the TTL caps it at 60 seconds. The rule: change data through the API. If the data must always be exact, lower the TTL.
+That is the price we accept for speed, and the TTL caps it at 60 seconds. The rule: change data through the API. If the data must always be exact, lower the TTL. (After this experiment we set the price back to 20000.)
 
-## Step 11: a log we can't control
+## Step 16: but something is still missing
 
-The gap we will fix is in the log. This is the Gin log for three GETs (`MISS`, `HIT`, `HIT`):
+A Redis that is **down** is already safe: the connection is refused right away, and the API falls back to the database. What about a Redis that is **stuck**, where the process is still alive but doesn't answer? For the experiment we froze Redis with `kill -STOP` (like a Redis that hangs), then sent two GETs one after the other. The duration is curl's `time_total`:
+
+| Request | Status | Duration |
+| --- | --- | --- |
+| `GET /products/1` | 200 | 13.722041 seconds |
+| `GET /products/2` | 200 | 9.154636 seconds |
 
 ```text
-[GIN] 2026/12/24 - 11:05:53 | 200 |   4.66ms |             ::1 | GET      "/products/1"
-[GIN] 2026/12/24 - 11:05:53 | 200 | 453.33µs |             ::1 | GET      "/products/1"
-[GIN] 2026/12/24 - 11:05:53 | 200 | 351.304µs |             ::1 | GET      "/products/1"
+2026/12/29 14:25:28 cache get product:1: i/o timeout
+2026/12/29 14:25:39 cache set product:1: i/o timeout
+2026/12/29 14:25:37 cache get product:2: i/o timeout
+2026/12/29 14:25:42 cache set product:2: i/o timeout
 ```
 
-Look at the duration column: the first request (`MISS`) took 4.66ms, the next two (`HIT`) under 0.5ms.
+The result is still 200, but every request waits **more than 9 seconds**, even though the database is healthy. `i/o timeout` shows up because go-redis uses long default time limits (several seconds per command, plus retries). Our client gave up long before that.
 
-This log comes from the `Logger` that `gin.Default()` attaches. Its shape is fixed: we can't add information (for example a request ID) or change the format. For that we need to understand **middleware**, which the next step covers.
-
-In step 12 we write our own logger middleware.
+In step 17 we give Redis **short time limits**: if Redis doesn't answer quickly, use the database right away.
 
 **Now our API can** serve product GETs from Redis, and keep working even when Redis is down.
 
-## Step 12: our first middleware
+## Step 17: Redis time limits
+
+In this step you will give Redis short time limits, so a stuck Redis doesn't slow the API down with it.
+
+**What it is for:** the cache only speeds things up. If Redis doesn't answer quickly, it is better to **give up fast** and read from the database than to make the client wait over ten seconds like at the end of step 16.
+
+**Problem:** our Redis client uses go-redis's long default time limits. A stuck Redis makes every request wait more than 9 seconds.
+
+There are three time limits we set:
+
+| Time limit | Meaning | Our value |
+| --- | --- | --- |
+| `dial_timeout` | the longest time to **open a connection** to Redis | `1s` |
+| `read_timeout` | the longest time to **wait for Redis's answer** to one command | `200ms` |
+| `write_timeout` | the longest time to **send** one command to Redis | `200ms` |
+
+Normally Redis answers in less than 1 millisecond, so 200ms is already very generous.
+
+@@diff step16/config.yaml step17/config.yaml@@
+
+## Step 17: config and main.go
+
+`RedisConfig` gets three new fields, and `Validate` makes sure their values are more than 0:
+
+@@diff step16/internal/config/config.go step17/internal/config/config.go@@
+
+In `main.go`, the values are passed on to `redis.Options`:
+
+@@diff step16/cmd/api/main.go step17/cmd/api/main.go@@
+
+The service doesn't change at all: it still logs the error and falls back to the database. The difference is that the error now arrives much sooner.
+
+## Step 17: run and try it
+
+The same experiment as at the end of step 16: Redis is frozen with `kill -STOP`, then two GETs are sent one after the other.
+
+| Request | Status | Step 16 | Step 17 |
+| --- | --- | --- | --- |
+| `GET /products/1` | 200 | 13.722041 seconds | 0.610449 seconds |
+| `GET /products/2` | 200 | 9.154636 seconds | 0.410994 seconds |
+
+```text
+2026/12/29 14:26:04 cache get product:1: i/o timeout
+2026/12/29 14:26:04 cache set product:1: i/o timeout
+2026/12/29 14:26:04 cache get product:2: i/o timeout
+2026/12/29 14:26:04 cache set product:2: i/o timeout
+```
+
+How to read the results:
+
+- The status is still 200: the data comes from the database.
+- The duration drops from over ten seconds to under 1 second. Each Redis command (`get`, then `set`) gives up after about 200ms.
+- All four log lines have the same time (`14:26:04`): Redis is abandoned quickly.
+
+## Step 17: but something is still missing
+
+We started Redis again, then sent `GET /products/1`, `/products/2`, and `/products/3`. Redis afterwards:
+
+| Command | Result |
+| --- | --- |
+| `TTL product:1` | `60` |
+| `TTL product:2` | `60` |
+| `TTL product:3` | `60` |
+
+The first gap: all keys were made at the same time with **exactly the same** TTL, so they also all disappear in the same second. At that moment every request moves to the database at once.
+
+The second gap is the key name. Redis is often shared by several apps. Imagine another app also uses the key `product:1`:
+
+```bash
+redis-cli SET product:1 '{"name":"Laptop","price":9000000}'
+curl -s -i 127.0.0.1:8080/products/1
+```
+
+| `X-Cache` | Response |
+| --- | --- |
+| `HIT` | `{"id":0,"name":"Laptop","price":9000000}` |
+
+Our shop API now sells a Laptop with `id` 0! The name `product:1` is too generic. The same problem happens if the `Product` struct changes one day: old cache entries (the old shape) are still read as if they had the new shape.
+
+In step 18 the key gets a **prefix and a version** (`toko:product:v1:1`), and the TTL gets a bit of randomness.
+
+**Now our API can** stay fast even when Redis is stuck, because Redis is abandoned after 200ms.
+
+## Step 18: safer key names and TTLs
+
+In this step you will fix two small things in the cache: the key name, and the TTL.
+
+**What it is for:** a key that clearly belongs to someone doesn't clash with other apps, and a slightly random TTL keeps keys from disappearing all at once.
+
+**Problem:** at the end of step 17, our key `product:1` was overwritten by another app, and every key had a TTL of exactly 60 seconds.
+
+The two fixes:
+
+| Fix | Example | What it is for |
+| --- | --- | --- |
+| an app-name **prefix** | `toko:` | the shop's keys don't clash with other apps in the same Redis |
+| a **version** of the data shape | `v1` | if the `Product` struct changes, just bump it to `v2`. The old keys are no longer read, and they disappear by themselves when their TTL runs out |
+| **jitter** (a small random extra) on the TTL | 60 to 66 seconds | keys made at the same time don't disappear in the same second |
+
+All the changes are in the service's `product.go`:
+
+@@diff step17/internal/service/product.go step18/internal/service/product.go@@
+
+## Step 18: the code explained
+
+@@code step18/internal/service/product.go 31-41@@
+
+- `cacheKey(1)` now produces `"toko:product:v1:1"`.
+- `rand.N(n)` (from `math/rand/v2`) gives a random number from 0 up to, but not including, `n`. With a 60-second TTL, `s.cfg.TTL/10` = 6 seconds, so the final TTL is between 60 and 66 seconds.
+- `Set` now uses `s.ttl()`, not `s.cfg.TTL` directly.
+
+## Step 18: run and try it
+
+Redis was emptied, then we sent `GET /products/1`, `/products/2`, and `/products/3`. Redis contents, seen with `redis-cli --scan` (lists every key):
+
+```text
+toko:product:v1:2
+toko:product:v1:1
+toko:product:v1:3
+```
+
+| Command | Result |
+| --- | --- |
+| `TTL toko:product:v1:1` | `64` |
+| `TTL toko:product:v1:2` | `63` |
+| `TTL toko:product:v1:3` | `66` |
+
+Then the "other app" experiment from step 17, repeated:
+
+```bash
+redis-cli SET product:1 '{"name":"Laptop","price":9000000}'
+curl -s -i 127.0.0.1:8080/products/1
+```
+
+| `X-Cache` | Response |
+| --- | --- |
+| `HIT` | `{"id":1,"name":"Kopi","price":20000,"created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T12:11:56.602429+07:00"}` |
+
+How to read the results:
+
+- Every key starts with `toko:product:v1:`.
+- The TTLs differ (64, 63, 66), even though the keys were made almost at the same time.
+- The other app's `product:1` no longer gets in the way: the API still answers Kopi from its own key, `toko:product:v1:1`.
+
+## Step 18: but something is still missing
+
+What about a product that **doesn't exist**? The read-count experiment from step 15, this time for `GET /products/999`:
+
+| `total_reads` before | after 100 GETs | Increase |
+| --- | --- | --- |
+| 483 | 583 | 100 |
+
+Two GETs for product 999 are both answered `404 Not Found` with the body `{"error":{"code":"not_found","message":"product not found"}}`, and `redis-cli --scan` afterwards is empty.
+
+Look at the "Increase" column: 100 requests, 100 trips to the database. Only products that **exist** are kept in the cache. A prankster (or a buggy program) can keep asking for an id that doesn't exist, and every one of those requests goes straight to the database.
+
+In step 19 we also remember "this product doesn't exist", just for a short while.
+
+**Now our API can** share Redis with other apps without clashing, and its keys don't disappear all at once.
+
+## Step 19: remembering products that don't exist
+
+In this step you will store a "this product doesn't exist" mark in Redis, just for a short while.
+
+**What it is for:** requests for an id that doesn't exist are answered from Redis too, so they can't be used to flood the database. This technique is called **negative caching** (keeping a "doesn't exist" answer in the cache).
+
+**Problem:** at the end of step 18, 100 requests to `/products/999` meant 100 trips to the database.
+
+How it works:
+
+1. If the database answers "doesn't exist", store the value `-` under that product's key.
+2. Its TTL is **short** (10 seconds): if the product was just created, we don't want to answer 404 for too long.
+3. When a new product is created, its key is deleted, so the "doesn't exist" mark disappears right away.
+
+This short TTL goes into the config:
+
+@@diff step18/config.yaml step19/config.yaml@@
+
+@@diff step18/internal/config/config.go step19/internal/config/config.go@@
+
+## Step 19: service (1/2)
+
+@@code step19/internal/service/product.go 31-32@@
+
+@@code step19/internal/service/product.go 50-80@@
+
+- On a HIT, if the value is `-`, return `model.ErrNotFound` right away. `hit` is still `true`: this 404 answer comes from Redis.
+- When the database answers `ErrNotFound`, the `-` mark is stored with `NegativeTTL` (10 seconds).
+- Products that exist are still stored with `s.ttl()` (60 to 66 seconds).
+
+## Step 19: service (2/2)
+
+Storing into Redis now happens in two places, so it moves into a small function, `save`:
+
+@@code step19/internal/service/product.go 82-87@@
+
+`Create` now calls `forget` too:
+
+@@code step19/internal/service/product.go 96-103@@
+
+Without this line, a new product with id 4 could still be answered with 404 for 10 seconds, if id 4 was looked up before the product was created.
+
+## Step 19: handler
+
+The `X-Cache` header is now set **before** the error check, so a 404 answer also tells whether it came from Redis:
+
+@@diff step18/internal/handler/product.go step19/internal/handler/product.go@@
+
+## Step 19: run and try it (1/2)
+
+Redis was emptied first.
+
+| Request | Status | `X-Cache` | Response |
+| --- | --- | --- | --- |
+| `GET /products/999` | 404 | `MISS` | `{"error":{"code":"not_found","message":"product not found"}}` |
+| `GET /products/999` | 404 | `HIT` | the same |
+
+| `redis-cli` command | Result |
+| --- | --- |
+| `GET toko:product:v1:999` | `-` |
+| `TTL toko:product:v1:999` | `10` |
+
+- The second GET for product 999 is answered from Redis (`HIT`), without touching the database.
+- The key holds `-`, with a 10-second TTL.
+
+## Step 19: run and try it (2/2)
+
+Now a product that doesn't exist yet, and is then created:
+
+| Request | Status | `X-Cache` | Response |
+| --- | --- | --- | --- |
+| `GET /products/4` | 404 | `MISS` | (the key `toko:product:v1:4` holds `-`) |
+| `POST /products` `{"name":"Roti","price":12000}` | 201 | | `{"id":4,"name":"Roti","price":12000,...}` |
+| `GET /products/4` | 200 | `MISS` | `{"id":4,"name":"Roti",...}` |
+
+Look at the last row: `200` with `MISS`, not `404` with `HIT`. `Create` already deleted the `-` mark, so the new product shows up right away.
+
+The read-count experiment for `GET /products/999`, repeated (Redis emptied first):
+
+| Code | `total_reads` before | after 100 GETs | Increase |
+| --- | --- | --- | --- |
+| step 18 | 483 | 583 | 100 |
+| step 19 | 587 | 588 | 1 |
+
+From 100 down to 1: only the first request asks the database.
+
+## Step 19: but something is still missing
+
+One more situation: the cache is **empty**, and many requests for the same product arrive **at the same time**. For example right after a popular product's key disappeared because its TTL ran out.
+
+For the experiment we locked the `products` table for 3 seconds (like a busy database), then sent 100 `GET /products/1` requests at once. The result: 100 times `200`. Then we counted the `SLOW SQL` lines in GORM's log (GORM writes this line for queries slower than 200ms):
+
+```text
+SLOW SQL lines: 100
+```
+
+One of them:
+
+```text
+2026/12/29 14:29:46 .../internal/repository/gorm.go:36 SLOW SQL >= 200ms
+[2507.650ms] [rows:1] SELECT * FROM "products" WHERE "products"."id" = 1 ORDER BY "products"."id" LIMIT 1
+```
+
+100 requests, **100 identical queries** to the database. They were all a MISS at the same moment, so they all went to the database before any of them could fill Redis. This is called a **cache stampede** (like a herd all running at one door).
+
+In step 20 simultaneous requests for the same key are merged into **one** query.
+
+**Now our API can** answer ids that don't exist from Redis, without loading the database again and again.
+
+## Step 20: singleflight
+
+In this step you will merge many simultaneous MISSes for the same product into one query.
+
+**What it is for:** when a popular product's key disappears, the database is asked only **once**. Other requests arriving at the same moment wait for that query's result.
+
+**Problem:** at the end of step 19, 100 simultaneous requests for product 1 caused 100 identical queries.
+
+The tool is called **singleflight**, from the `golang.org/x/sync` package (an official package from the Go team, outside the standard library):
+
+```bash
+go get golang.org/x/sync
+```
+
+| Without singleflight | With singleflight |
+| --- | --- |
+| 100 simultaneous MISSes = 100 queries | 100 simultaneous MISSes = 1 query, the other 99 requests wait for its result |
+
+Imagine 100 people asking the cashier the price of the same item. The cashier checks the storeroom just once, then tells the answer to everyone who is waiting.
+
+`ProductService` gets one new field:
+
+@@code step20/internal/service/product.go 21-27@@
+
+A `singleflight.Group` is ready to use without filling anything in, so `NewProductService` doesn't change.
+
+## Step 20: service
+
+The MISS part of `Get` now goes through singleflight:
+
+@@code step20/internal/service/product.go 69-83@@
+
+- `DoChan(key, fn)`: if nobody is fetching this `key` yet, `fn` runs. If someone already is, this request does **not** run `fn` again, but waits for the same result.
+- The result is sent through the **channel** `ch`. `select` waits for whichever comes first: the result arrives, or this request itself is canceled (`ctx.Done()`), for example because the client closed the connection.
+- `context.WithoutCancel(ctx)`: the shared query is not canceled when the **first** request is canceled. The other requests that are waiting still get a result.
+
+## Step 20: load
+
+The old MISS code moves into the `load` function. The only difference is the return values: no `hit`, because a result from `load` is always a MISS:
+
+@@code step20/internal/service/product.go 85-101@@
+
+Because `load` runs once for all the waiting requests, the `-` mark (negative caching from step 19) is also stored only once.
+
+## Step 20: run and try it
+
+The same experiment as at the end of step 19: Redis emptied, the table locked for 3 seconds, then 100 simultaneous `GET /products/1` requests.
+
+| Code | Result of 100 requests | `SLOW SQL` lines |
+| --- | --- | --- |
+| step 19 | 100 times `200` | 100 |
+| step 20 | 100 times `200` | 1 |
+
+The only `SLOW SQL` line in step 20:
+
+```text
+[3001.272ms] [rows:1] SELECT * FROM "products" WHERE "products"."id" = 1 ORDER BY "products"."id" LIMIT 1
+```
+
+Look at the number in the last column: from 100 down to **1**. Every request still gets its product (100 times `200`), but the database is asked only once. That query waited about 3 seconds for the table lock (`3001.272ms`), and the other 99 requests waited for its result together.
+
+## Step 20: but something is still missing
+
+Our cache is complete now. The next gap is in the **log**. This is the Gin log for three GETs of product 1 (`MISS`, `HIT`, `HIT`), then two GETs of product 999 (`MISS`, `HIT`):
+
+```text
+[GIN] 2026/12/29 - 14:30:23 | 200 |   2.37ms |             ::1 | GET      "/products/1"
+[GIN] 2026/12/29 - 14:30:23 | 200 | 432.509µs |             ::1 | GET      "/products/1"
+[GIN] 2026/12/29 - 14:30:23 | 200 | 778.296µs |             ::1 | GET      "/products/1"
+[GIN] 2026/12/29 - 14:30:23 | 404 |   2.88ms |             ::1 | GET      "/products/999"
+[GIN] 2026/12/29 - 14:30:23 | 404 | 463.985µs |             ::1 | GET      "/products/999"
+```
+
+Look at the duration column: the `MISS` requests took about 2ms, the `HIT` requests under 1ms.
+
+This log comes from the `Logger` that `gin.Default()` attaches. Its shape is fixed: we can't add information (for example a request ID) or change the format. For that we need to understand **middleware**.
+
+In step 21 we write our own logger middleware.
+
+**Now our API can** serve many simultaneous requests for the same product with just one query.
+
+## Step 21: our first middleware
 
 In this step you will write your first middleware: a logger of your own.
 
@@ -1354,11 +2223,11 @@ In this step you will write your first middleware: a logger of your own.
 
 In this step we write the simplest **logger of our own**, with plain `log.Printf`:
 
-@@code step12/internal/middleware/logger.go 10-19@@
+@@code step21/internal/middleware/logger.go 10-19@@
 
 The comments 1, 2, 3 in the code show the order things run in. The next slide explains it.
 
-## Step 12: how `c.Next()` works
+## Step 21: how `c.Next()` works
 
 Middleware is a `func(c *gin.Context)` function, just like a handler. The difference is `c.Next()`:
 
@@ -1394,11 +2263,11 @@ That is why `c.Writer.Status()` (the response status) is only useful **after** `
 }
 ```
 
-## Step 12: attaching the middleware
+## Step 21: attaching the middleware
 
 In `main.go`, `gin.Default()` is replaced by `gin.New()` (an empty router), and we attach the middleware ourselves with `r.Use`:
 
-@@diff step11/cmd/api/main.go step12/cmd/api/main.go@@
+@@diff step20/cmd/api/main.go step21/cmd/api/main.go@@
 
 | Way | Middleware attached |
 | --- | --- |
@@ -1409,7 +2278,7 @@ In `main.go`, `gin.Default()` is replaced by `gin.New()` (an empty router), and 
 - The order in `r.Use` matters: what is attached first sits on the **outside**, like the layers of an onion. `Logger` is outside `Recovery`, so a request that panics is still logged (with status 500).
 - `r.Use` must also be called **before** the routes are registered.
 
-## Step 12: run and try it
+## Step 21: run and try it
 
 ```bash
 curl localhost:8080/products
@@ -1421,10 +2290,10 @@ curl localhost:8080/nope
 The log in the server terminal, one line per request:
 
 ```text
-2026/12/23 17:22:30 GET /products -> 200 (3.484828ms)
-2026/12/23 17:22:30 GET /products/99 -> 404 (1.212035ms)
-2026/12/23 17:22:30 POST /products -> 400 (114.613µs)
-2026/12/23 17:22:30 GET /nope -> 404 (784ns)
+2026/12/29 14:30:58 GET /products -> 200 (2.472694ms)
+2026/12/29 14:30:58 GET /products/99 -> 404 (2.676909ms)
+2026/12/29 14:30:58 POST /products -> 400 (151.788µs)
+2026/12/29 14:30:58 GET /nope -> 404 (851ns)
 ```
 
 - Each line holds the method, the path, the status after the `->`, and the duration. This is the format we wrote in `log.Printf`.
@@ -1432,74 +2301,74 @@ The log in the server terminal, one line per request:
 
 The full explanation is in [Golang Gin: Middleware](#gin--middleware).
 
-## Step 12: but something is still missing
+## Step 21: but something is still missing
 
 Two different clients, Budi and Ani, both ask for a product that doesn't exist (`-A` changes the app name curl sends):
 
 ```bash
-curl -s -A budi localhost:8080/products/99
-curl -s -A ani localhost:8080/products/99
+curl -s -A budi localhost:8080/products/98
+curl -s -A ani localhost:8080/products/98
 ```
 
 The server log (GORM's log lines hidden):
 
 ```text
-2026/12/24 11:07:10 GET /products/99 -> 404 (1.913372ms)
-2026/12/24 11:07:10 GET /products/99 -> 404 (868.5µs)
+2026/12/29 14:30:58 GET /products/98 -> 404 (1.562296ms)
+2026/12/29 14:30:58 GET /products/98 -> 404 (549.121µs)
 ```
 
 If Ani reports "I just got a 404", which line is hers? **There is no way to tell.** The two lines are identical apart from the duration. Free-text log lines like these are also hard to search and to process with a program.
 
-In step 13 every request gets an **ID** that is also sent to the client, and the log is written with `slog`.
+In step 22 every request gets an **ID** that is also sent to the client, and the log is written with `slog`.
 
 **Now our API can** run our own code before and after every handler.
 
-## Step 13: request ID
+## Step 22: request ID
 
 In this step you will give every request a unique number, and write a tidy log.
 
-**Problem:** step 12's log is plain text. With thousands of requests per minute, when a client reports "I just got an error", we can't tell which log line is theirs.
+**Problem:** step 21's log is plain text. With thousands of requests per minute, when a client reports "I just got an error", we can't tell which log line is theirs.
 
 The fix has two parts:
 
 1. **Request ID:** every request gets a unique ID, like a queue ticket number. The ID is sent to the client in the `X-Request-ID` header and written in the log.
 2. **Structured logs** with `log/slog` (built into Go): every value has a name (`status=404`), so it is easy to search and easy for programs to read.
 
-@@code step13/internal/middleware/requestid.go 10-24@@
+@@code step22/internal/middleware/requestid.go 10-24@@
 
 - If the client already sent an `X-Request-ID` (at most 64 characters), that ID is used. If not, the server makes a random ID.
 - `c.Set("request_id", id)` stores the ID in the request's context, so other middleware can read it.
 - The header is set **before** `c.Next()`. Once the handler writes the body, the headers are already sent and can't be added to.
 
-## Step 13: a logger with slog
+## Step 22: a logger with slog
 
-@@code step13/internal/middleware/logger.go 10-32@@
+@@code step22/internal/middleware/logger.go 10-32@@
 
 - `route` holds the route **pattern** (`/products/:id`), not the real path (`/products/2`). That makes the log easy to group by endpoint.
 - The **log level** is how important a log line is. Here the level follows the status: 2xx (success) `INFO`, 4xx (client mistake) `WARN`, 5xx (server mistake) `ERROR`.
 - `c.GetString("request_id")` reads the value `RequestID` stored with `c.Set`.
 
-## Step 13: main.go
+## Step 22: main.go
 
-@@diff step12/cmd/api/main.go step13/cmd/api/main.go@@
+@@diff step21/cmd/api/main.go step22/cmd/api/main.go@@
 
 - `slog.NewTextHandler(os.Stdout, nil)` creates a logger that writes to the terminal in `name=value` format.
 - `RequestID` is attached first, so the ID already exists when `Logger` writes the log at the end of the request.
 
-## Step 13: run and try it
+## Step 22: run and try it
 
 | Request | `X-Request-ID` header in the response |
 | --- | --- |
-| `GET /products/2` | `2b29b9a90b85c2dc` (made by the server) |
+| `GET /products/2` | `e7df8e43f6189b6b` (made by the server) |
 | `GET /products/99` with the header `X-Request-ID: abc-123` | `abc-123` (from the client) |
 
 The log in the server terminal:
 
 ```text
-time=2026-12-23T17:22:56.476+07:00 level=INFO msg=request method=GET path=/products/2 route=/products/:id status=200 latency=635.904µs request_id=2b29b9a90b85c2dc
-time=2026-12-23T17:22:56.487+07:00 level=WARN msg=request method=GET path=/products/99 route=/products/:id status=404 latency=2.316598ms request_id=abc-123
-time=2026-12-23T17:22:56.496+07:00 level=WARN msg=request method=POST path=/products route=/products status=400 latency=145.067µs request_id=12645194f2413e8c
-time=2026-12-23T17:22:56.503+07:00 level=WARN msg=request method=GET path=/nope route="" status=404 latency=901ns request_id=ce1e34ea33f0096f
+time=2026-12-29T14:31:09.840+07:00 level=INFO msg=request method=GET path=/products/2 route=/products/:id status=200 latency=3.279688ms request_id=e7df8e43f6189b6b
+time=2026-12-29T14:31:09.850+07:00 level=WARN msg=request method=GET path=/products/99 route=/products/:id status=404 latency=1.864276ms request_id=abc-123
+time=2026-12-29T14:31:09.856+07:00 level=WARN msg=request method=POST path=/products route=/products status=400 latency=111.003µs request_id=283e4d90e3d3f235
+time=2026-12-29T14:31:09.860+07:00 level=WARN msg=request method=GET path=/nope route="" status=404 latency=395ns request_id=9e16c663c05bf510
 ```
 
 How to read this log:
@@ -1508,17 +2377,123 @@ How to read this log:
 - The second line uses `request_id=abc-123`, the ID the client sent. A client reporting a problem just gives that ID, and we search the log for `request_id=abc-123`.
 - The route `/nope` doesn't exist, so `route=""`.
 
-But something is still missing: not every answer is JSON. Panics, routes that don't exist, and wrong methods are still answered with plain text or an empty body. We prove it at the start of step 14.
+## Step 22: but something is still missing
+
+The `request` log now carries `request_id`. But what about log lines written **inside** the service? We stopped Redis, then sent `GET /products/3`. The response is `200` with the header `X-Request-Id: 2ea2cf7955950347`. The server log:
+
+```text
+redis: 2026/12/29 14:31:10 pool.go:914: redis: connection pool: failed to dial after 5 attempts: dial tcp 127.0.0.1:16390: connect: connection refused
+2026/12/29 14:31:10 cache get toko:product:v1:3: dial tcp 127.0.0.1:16390: connect: connection refused
+redis: 2026/12/29 14:31:11 pool.go:914: redis: connection pool: failed to dial after 5 attempts: dial tcp 127.0.0.1:16390: connect: connection refused
+2026/12/29 14:31:11 cache set toko:product:v1:3: dial tcp 127.0.0.1:16390: connect: connection refused
+time=2026-12-29T14:31:11.260+07:00 level=INFO msg=request method=GET path=/products/3 route=/products/:id status=200 latency=853.60901ms request_id=2ea2cf7955950347
+```
+
+- The `redis: ...` lines are written by the go-redis library itself, not by our code.
+- The `cache get` and `cache set` lines are written by our service with `log.Printf`. Neither has a `request_id`, neither has a level, and they look different from the `request` line.
+
+With hundreds of requests per second, we can't tell which request the failed `cache get` belongs to. The service can't write the `request_id` because it knows nothing about Gin (the rule from step 7).
+
+In step 23 the logger that already carries `request_id` is passed along through the **context**, so the service can use it too.
 
 **Now our API can** trace every request in the log with an ID the client knows too.
 
-## Step 14: panic, 404, and 405 in JSON
+## Step 23: a logger through the context
+
+In this step you will make the service's log lines carry `request_id` too, in the same format as the `request` log.
+
+**What it is for:** every log line of one request can be found with one `request_id`, from the middleware down to the service.
+
+**Problem:** at the end of step 22, the service's `cache get` and `cache set` lines were written with `log.Printf`, without a `request_id`.
+
+The service already receives `ctx` (the request's context) in every function. So the plan is:
+
+1. The `Logger` middleware makes a logger just for this request, already carrying `request_id`.
+2. That logger is **stored** in the request's context.
+3. The service takes it back out of `ctx`, without knowing anything about Gin.
+
+Two small functions in the new package `internal/logging` handle storing and taking it out:
+
+@@code step23/internal/logging/logging.go@@
+
+- `context.WithValue` makes a new context that carries one extra value.
+- `ctxKey struct{}` is a key type owned by this package only, so it can never clash with other values in the context.
+- `From` never returns `nil`. If there is no logger in the context (for example in a test), `slog.Default()` is used.
+
+## Step 23: the Logger middleware
+
+@@diff step22/internal/middleware/logger.go step23/internal/middleware/logger.go@@
+
+- `log.With("request_id", ...)` makes a new logger that **always** adds `request_id` to every line.
+- `c.Request.WithContext(...)` replaces the request's context with a context that carries that logger. All the code after it (handler, service, repository) receives this context.
+- The `request` log line itself is also written through `reqLog`, so `request_id` no longer needs to be written by hand.
+
+## Step 23: service
+
+The three `log.Printf` calls in the service are replaced with the logger from the context:
+
+@@diff step22/internal/service/product.go step23/internal/service/product.go@@
+
+- `logging.From(ctx).Warn(...)`: level `WARN`, because a Redis failure doesn't fail the request.
+- `"key", key, "error", err`: every value has a name, just like the `request` log.
+- In `load` (step 20), the context is `context.WithoutCancel(ctx)`. That context still carries the stored values, so the logger is still there.
+
+## Step 23: main.go
+
+@@diff step22/cmd/api/main.go step23/cmd/api/main.go@@
+
+- When `server.mode` = `release`, logs are written as **JSON**. Log collectors (for example on a production server) read JSON more easily than text.
+- `slog.SetDefault(logger)` makes this logger the default one. As a result, any `log.Fatalf` after this line (for example when the database can't be opened) also goes through the same logger. That is why the logger is now created earlier, before the database is opened.
+
+## Step 23: run and try it
+
+The same experiment as at the end of step 22: Redis down, then `GET /products/3`. The response is `200` with the header `X-Request-Id: 0aab733d85afdc01`. The server log:
+
+```text
+redis: 2026/12/29 14:32:09 pool.go:914: redis: connection pool: failed to dial after 5 attempts: dial tcp 127.0.0.1:16390: connect: connection refused
+time=2026-12-29T14:32:09.381+07:00 level=WARN msg="cache get failed" request_id=0aab733d85afdc01 key=toko:product:v1:3 error="dial tcp 127.0.0.1:16390: connect: connection refused"
+redis: 2026/12/29 14:32:09 pool.go:914: redis: connection pool: failed to dial after 5 attempts: dial tcp 127.0.0.1:16390: connect: connection refused
+time=2026-12-29T14:32:09.805+07:00 level=WARN msg="cache set failed" request_id=0aab733d85afdc01 key=toko:product:v1:3 error="dial tcp 127.0.0.1:16390: connect: connection refused"
+time=2026-12-29T14:32:09.805+07:00 level=INFO msg=request request_id=0aab733d85afdc01 method=GET path=/products/3 route=/products/:id status=200 latency=843.679177ms
+```
+
+How to read this log:
+
+- The `cache get failed` and `cache set failed` lines now have a level (`WARN`) and `request_id=0aab733d85afdc01`, the same as the `request` line and the response header.
+- Search for `request_id=0aab733d85afdc01`, and all three lines of this request show up at once.
+- The `redis: ...` lines are still written by go-redis with its own logger. That is outside our code.
+
+Then the server was started with `APP_SERVER_MODE=release`, and `GET /products/1` was sent. The whole log is just one JSON line:
+
+```text
+{"time":"2026-12-29T14:32:11.937253814+07:00","level":"INFO","msg":"request","request_id":"becc6aabd9304253","method":"GET","path":"/products/1","route":"/products/:id","status":200,"latency":2460971}
+```
+
+In `release` mode Gin also doesn't write the `[GIN-debug]` lines. In JSON, `latency` is written in nanoseconds: `2460971` = about 2.46ms.
+
+## Step 23: but something is still missing
+
+Our log is tidy now. Next, look at what the client gets when something goes wrong. For the experiment we temporarily added a `GET /boom` route that calls `panic("demo")` on purpose. The results with the step 23 code:
+
+| Request | Status | Body |
+| --- | --- | --- |
+| `GET /boom` (panic) | 500 | empty |
+| `GET /nope` (route doesn't exist) | 404 | `404 page not found` (plain text) |
+| `PATCH /products` (wrong method) | 404 | `404 page not found` (plain text) |
+
+Look at the Body column: none of them is JSON, even though every other answer from our API is JSON.
+
+In step 24 panics, routes that don't exist, and wrong methods are answered with JSON too.
+
+**Now our API can** log from the service with the same `request_id`, and write JSON logs in production.
+
+## Step 24: panic, 404, and 405 in JSON
 
 In this step you will make panics, routes that don't exist, and wrong methods all answer in JSON.
 
 **What it is for:** API clients (a **frontend** such as a website, or a mobile app) always read the response as JSON. If even one kind of error comes in another shape, their JSON-reading code (the parser) fails.
 
-**Problem:** to test this, we temporarily added a route `GET /boom` that calls `panic("demo")` on purpose (this route is not in the final code). The result with step 13's code:
+**Problem:** to test this, we temporarily added a route `GET /boom` that calls `panic("demo")` on purpose (this route is not in the final code). The result with step 23's code:
 
 | Request | Status | Body |
 | --- | --- | --- |
@@ -1528,19 +2503,19 @@ In this step you will make panics, routes that don't exist, and wrong methods al
 
 Look at the Body column: none of the three is JSON. The last row is also wrong: the path `/products` exists, only the method is wrong. The right answer is **405 Method Not Allowed**.
 
-## Step 14: handlers for panic, 404, 405
+## Step 24: handlers for panic, 404, 405
 
 Three new functions in `response.go`, all using `fail` so the JSON has the same shape:
 
-@@code step14/internal/handler/response.go 60-75@@
+@@code step24/internal/handler/response.go 60-75@@
 
 - `Panic` is called by Recovery when a panic happens. `c.Abort()` stops the remaining middleware and handlers.
 - The panic value (`demo`) and the **stack trace** (the list of functions that were running at the crash) are still written to the server log, but they are never sent to the client.
 - `NoRoute` answers 404, `NoMethod` answers 405, both in JSON.
 
-## Step 14: main.go
+## Step 24: main.go
 
-@@diff step13/cmd/api/main.go step14/cmd/api/main.go@@
+@@diff step23/cmd/api/main.go step24/cmd/api/main.go@@
 
 | Line | What it does |
 | --- | --- |
@@ -1549,7 +2524,7 @@ Three new functions in `response.go`, all using `fail` so the JSON has the same 
 | `r.NoRoute(...)` | called when no route matches |
 | `r.NoMethod(...)` | called when the path exists but the method is wrong |
 
-## Step 14: run and try it
+## Step 24: run and try it
 
 With the same temporary `/boom` route:
 
@@ -1562,36 +2537,36 @@ With the same temporary `/boom` route:
 Look at the Body column: all three are now JSON with the same shape, and `PATCH /products` answers 405. The 405 response also carries an `Allow: GET, POST` header (the allowed methods), filled in by Gin automatically. The log:
 
 ```text
-time=2026-12-23T17:23:53.822+07:00 level=ERROR msg=request method=GET path=/boom route=/boom status=500 latency=516.204µs request_id=2e71831a8487dbf5
-time=2026-12-23T17:23:53.828+07:00 level=WARN msg=request method=GET path=/nope route="" status=404 latency=40.195µs request_id=593517941c209236
-time=2026-12-23T17:23:53.833+07:00 level=WARN msg=request method=PATCH path=/products route="" status=405 latency=39.405µs request_id=bbd2fe78278489fa
+time=2026-12-29T14:32:59.707+07:00 level=ERROR msg=request request_id=90da1265f1b8d300 method=GET path=/boom route=/boom status=500 latency=385.026µs
+time=2026-12-29T14:32:59.712+07:00 level=WARN msg=request request_id=ef004410851fb667 method=GET path=/nope route="" status=404 latency=25.153µs
+time=2026-12-29T14:32:59.718+07:00 level=WARN msg=request request_id=11092835935b5836 method=PATCH path=/products route="" status=405 latency=27.68µs
 ```
 
 First line: the request that panicked is still logged with `level=ERROR status=500`, because `Logger` is attached outside Recovery. The full explanation is in [Golang Gin: Error Handling](#gin--error-handling).
 
-But something is still missing: when a 500 happens, our log doesn't keep its **cause**. The experiment is at the start of step 15.
+## Step 24: but something is still missing
+
+When a 500 happens, our log doesn't keep its **cause**. A test: PostgreSQL is stopped, then `GET /products/99`. The client gets `500 {"error":{"code":"internal","message":"something went wrong"}}`, and our log only holds:
+
+```text
+time=2026-12-29T14:35:30.053+07:00 level=ERROR msg=request request_id=0e30cefaf054ea29 method=GET path=/products/99 route=/products/:id status=500 latency=1.32403ms
+```
+
+We know there was a 500, but not **why**. The cause (`connection refused` to the database) only shows up in GORM's log, with no `request_id`, so it is hard to tell which request it belongs to.
+
+In step 25 the cause of every 500 is written to our log too, together with the `request_id`.
 
 **Now our API can** answer with JSON in every case, including panics and wrong addresses.
 
-## Step 15: central error handling
+## Step 25: central error handling
 
 In this step you will move every way of answering errors into one middleware, so the cause of a 500 is logged too.
 
 First, meet `c.Errors`. Every request in Gin has its own **error notebook**, called `c.Errors`. `c.Error(err)` writes one error into that notebook. It only writes: nothing is sent to the client.
 
-**Problem:** in step 14, `failErr` writes a 500 error into the `c.Errors` notebook. But since step 12 we use our own logger, and that logger **never opens the notebook**. So nobody reads what is written there.
+**Problem:** in step 24, `failErr` writes a 500 error into the `c.Errors` notebook. But since step 21 we use our own logger, and that logger **never opens the notebook**. So nobody reads what is written there. That is why the test at the end of step 24 only gave `status=500` with no cause.
 
-A test with step 14's code: PostgreSQL is stopped, then `GET /products`:
-
-| What we see | Content |
-| --- | --- |
-| Response | `500 {"error":{"code":"internal","message":"something went wrong"}}` |
-| Our log | `level=ERROR msg=request ... status=500 ... request_id=3473aabca807e57c` |
-| The cause | not in our log, only in GORM's log, with no request ID |
-
-Look at the "The cause" row: it isn't in our log. We know there was a 500, but not **why**.
-
-## Step 15: the idea
+## Step 25: the idea
 
 Like a waiter who just reports "the order failed" to the manager, and the manager talks to the customer. The order of things:
 
@@ -1634,27 +2609,28 @@ Like a waiter who just reports "the order failed" to the manager, and the manage
 
 `c.Error` does **not** write a response and does **not** stop the handler. That is why the `return` after it is required.
 
-## Step 15: the ErrorHandler middleware (1/2)
+## Step 25: the ErrorHandler middleware (1/2)
 
 A new file `internal/middleware/errors.go`. Its first part:
 
-@@code step15/internal/middleware/errors.go 13-22@@
+@@code step25/internal/middleware/errors.go 13-22@@
 
 - `c.Next()` runs the handler first. The lines after it only run once the handler is done.
 - `len(c.Errors) == 0` means the notebook is empty: no error, so there is nothing to do.
 - `c.Writer.Written()` is true when the response has already been written. If so, this middleware doesn't overwrite it.
 
-## Step 15: the ErrorHandler middleware (2/2)
+## Step 25: the ErrorHandler middleware (2/2)
 
 The rest picks the answer:
 
-@@code step15/internal/middleware/errors.go 24-40@@
+@@code step25/internal/middleware/errors.go 24-40@@
 
 - `c.Errors.Last().Err` takes the **last** entry in the notebook.
 - If the error is `ErrNotFound`, the answer is 404.
-- Any other error is logged through `log.Error(...)` together with the `request_id`, then the client only gets a general 500 message.
+- Any other error is logged with `logging.From(...)`, this request's logger from step 23. That is why `request_id` comes along automatically. The client only gets a general 500 message.
+- `ErrorHandler()` needs no logger parameter: the logger is taken from the request's context.
 
-## Step 15: what `errors.Is` does
+## Step 25: what `errors.Is` does
 
 `model.ErrNotFound` is a **sentinel error**: one fixed error value, made once with `errors.New` in `internal/model/product.go` (since step 6). The repository returns it, the service passes it on.
 
@@ -1663,38 +2639,38 @@ The rest picks the answer:
 | Error the handler recorded | `errors.Is(err, model.ErrNotFound)` | Answer to the client |
 | --- | --- | --- |
 | `GET /products/99`: the repository returns `ErrNotFound` | yes | 404 `not_found` |
-| `GET /products` while PostgreSQL is stopped: a connection error | no | 500 `internal` |
+| `GET /products/99` while PostgreSQL is stopped: a connection error | no | 500 `internal` |
 
-Why not just `err == model.ErrNotFound`? An error can be **wrapped** (put inside another error, as we will do in step 16). `==` doesn't look inside the wrapping, but `errors.Is` still finds it.
+Why not just `err == model.ErrNotFound`? An error can be **wrapped** (put inside another error, as we will do in step 26). `==` doesn't look inside the wrapping, but `errors.Is` still finds it.
 
-## Step 15: handlers just record the error
+## Step 25: handlers just record the error
 
 In the handler, every `failErr(c, err)` is replaced by `c.Error(err)` (see the `-` and `+` lines):
 
-@@diff step14/internal/handler/product.go step15/internal/handler/product.go n=1@@
+@@diff step24/internal/handler/product.go step25/internal/handler/product.go n=1@@
 
 The `return` after it stays, so the handler stops right there.
 
-## Step 15: `failErr` is removed
+## Step 25: `failErr` is removed
 
 `failErr` isn't used anymore, so it is removed from `response.go`, together with the `model` import only it used:
 
-@@diff step14/internal/handler/response.go step15/internal/handler/response.go n=1 hunks=1-3@@
+@@diff step24/internal/handler/response.go step25/internal/handler/response.go n=1 hunks=1-3@@
 
 The new `fmt` import is used on the next slide.
 
-## Step 15: a panic becomes a normal error
+## Step 25: a panic becomes a normal error
 
 A panic also becomes an entry in the `c.Errors` notebook, so it goes the same way:
 
-@@diff step14/internal/handler/response.go step15/internal/handler/response.go n=1 hunks=4@@
+@@diff step24/internal/handler/response.go step25/internal/handler/response.go n=1 hunks=4@@
 
 - `fmt.Errorf("panic: %v", recovered)` makes an error with the text `panic: ...`.
 - `Panic` no longer writes a response itself. `ErrorHandler` answers with the 500.
 
-## Step 15: middleware order
+## Step 25: middleware order
 
-@@diff step14/cmd/api/main.go step15/cmd/api/main.go@@
+@@diff step24/cmd/api/main.go step25/cmd/api/main.go@@
 
 Remember, what is attached first sits on the **outside**, like the layers of an onion. The request travels from left to right, then the answer comes back from right to left:
 
@@ -1733,8 +2709,9 @@ Remember, what is attached first sits on the **outside**, like the layers of an 
 
 - `ErrorHandler` must be outside `Recovery`. On a panic, Recovery calls `c.Error`, then `ErrorHandler` writes the 500 response.
 - `Logger` is outside `ErrorHandler`, so the log records the final status `ErrorHandler` picked.
+- The middleware list is now written one per line and numbered, so the order is easy to read.
 
-## Step 15: run and try it
+## Step 25: run and try it
 
 The responses to the client don't change:
 
@@ -1743,15 +2720,15 @@ The responses to the client don't change:
 | `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 | `GET /products/abc` | 400 | `{"error":{"code":"bad_request","message":"id must be a number"}}` |
 | `GET /boom` (temporary route, panic) | 500 | `{"error":{"code":"internal","message":"something went wrong"}}` |
-| `GET /products`, PostgreSQL stopped | 500 | `{"error":{"code":"internal","message":"something went wrong"}}` |
+| `GET /products/99`, PostgreSQL stopped | 500 | `{"error":{"code":"internal","message":"something went wrong"}}` |
 
 For the client nothing changes. The difference is in the log. Now the cause of a 500 is logged with the same `request_id` as its request line:
 
 ```text
-level=ERROR msg="request failed" error="panic: demo" request_id=70f0ebd9017a0c27
-level=ERROR msg=request method=GET path=/boom route=/boom status=500 latency=354.032µs request_id=70f0ebd9017a0c27
-level=ERROR msg="request failed" error="failed to connect to `user=toko database=toko`: 127.0.0.1:15433 (127.0.0.1): dial error: dial tcp 127.0.0.1:15433: connect: connection refused" request_id=ce481ac6ad996763
-level=ERROR msg=request method=GET path=/products route=/products status=500 latency=543.78µs request_id=ce481ac6ad996763
+level=ERROR msg="request failed" request_id=562c135a007261c1 error="panic: demo"
+level=ERROR msg=request request_id=562c135a007261c1 method=GET path=/boom route=/boom status=500 latency=470.637µs
+level=ERROR msg="request failed" request_id=b2f559f64e09764c error="failed to connect to `user=toko database=toko`: 127.0.0.1:15433 (127.0.0.1): dial error: dial tcp 127.0.0.1:15433: connect: connection refused"
+level=ERROR msg=request request_id=b2f559f64e09764c method=GET path=/products/99 route=/products/:id status=500 latency=974.691µs
 ```
 
 (The `time=...` prefix is removed so the lines fit.) How to read it:
@@ -1760,7 +2737,7 @@ level=ERROR msg=request method=GET path=/products route=/products status=500 lat
 - Lines 3 and 4 are a pair too: the cause is `connection refused` to the database.
 - That database message is only in the log, it never reaches the client.
 
-## Step 15: but something is still missing
+## Step 25: but something is still missing
 
 Look for every place that still writes error JSON:
 
@@ -1779,17 +2756,17 @@ There are three result lines, so there are still **three places** that write err
 - `fail` and `failBind` in the handler package still answer wrong input, a non-numeric id, unknown routes, and wrong methods themselves.
 - If the error JSON shape has to change (for example to add `request_id`), all three must change.
 
-In step 16 every error goes through `c.Error`, and only `ErrorHandler` writes error JSON.
+In step 26 every error goes through `c.Error`, and only `ErrorHandler` writes error JSON.
 
 **Now our API can** log the cause of every 500, and handlers don't need to know how to answer errors.
 
-## Step 16: AppError
+## Step 26: AppError
 
 In this step you will make an error type of your own that carries its HTTP status, so `ErrorHandler` answers every error.
 
 **Problem:** the `ErrorHandler` middleware only knows one error, `ErrNotFound`. Other errors are still answered in many places:
 
-| Case | Who answers in step 15 |
+| Case | Who answers in step 25 |
 | --- | --- |
 | invalid input | `failBind` in the handler |
 | id is not a number | `paramID` calls `fail` |
@@ -1800,7 +2777,7 @@ There are still two ways of answering an error. We want **only one**: everything
 
 The catch is that `ErrorHandler` can't guess that "id is not a number" should be answered with 400 and the code `bad_request`. The error itself has to **carry** that answer, like an order slip already marked "return to the customer with this message".
 
-## Step 16: two kinds of error
+## Step 26: two kinds of error
 
 Now we have two kinds of error:
 
@@ -1813,7 +2790,7 @@ Now we have two kinds of error:
 - Sentinels are still used for general cases that know nothing about HTTP.
 - An `AppError` is like a complete order slip: `ErrorHandler` just reads what is on it.
 
-## Step 16: `errors.Is` and `errors.As`
+## Step 26: `errors.Is` and `errors.As`
 
 `ErrorHandler` recognises both kinds with two functions:
 
@@ -1829,35 +2806,35 @@ An example with `GET /products/abc`. `paramID` records `apperror.New(400, "bad_r
 
 `&appErr` is the **place** to put the content: before the call `appErr` is still empty, after it it's filled in.
 
-## Step 16: the apperror package
+## Step 26: the apperror package
 
 A new file `internal/apperror/apperror.go`:
 
-@@code step16/internal/apperror/apperror.go@@
+@@code step26/internal/apperror/apperror.go@@
 
 - `AppError` is a struct with four fields: status, code, message, and the original cause.
 - In Go, anything with an `Error() string` method counts as an `error`. So `*AppError` is a normal `error` and can be passed to `c.Error`.
 - `Unwrap` lets `errors.Is` see the original cause, stored in `Err`.
 - `Err` is only for the log. Only `Code` and `Message` are sent to the client.
 
-## Step 16: ErrorHandler maps every error (1/3)
+## Step 26: ErrorHandler maps every error (1/3)
 
-The first part of `ErrorHandler` is the same as in step 15. What's new is in the last three lines:
+The first part of `ErrorHandler` is the same as in step 25. What's new is in the last three lines:
 
-@@code step16/internal/middleware/errors.go 16-30@@
+@@code step26/internal/middleware/errors.go 16-30@@
 
 - `last` is the last entry in the `c.Errors` notebook.
 - `var appErr` and `var ve` are two **empty places**. Later `errors.As` fills one of them if the error matches.
 
-## Step 16: ErrorHandler maps every error (2/3)
+## Step 26: ErrorHandler maps every error (2/3)
 
 Then the answer is picked with a `switch`:
 
-@@code step16/internal/middleware/errors.go 31-48@@
+@@code step26/internal/middleware/errors.go 31-48@@
 
 `switch {` with nothing after it is a short way to write `if ... else if ... else`. Each `case` holds one yes/no question. The next slide translates it.
 
-## Step 16: ErrorHandler maps every error (3/3)
+## Step 26: ErrorHandler maps every error (3/3)
 
 If that `switch` were written with `if`, it would look like this. It is read from the top: **the first match wins**, the rest are skipped.
 
@@ -1909,26 +2886,26 @@ The `default` branch is the safety net. An unknown error always becomes a 500 wi
 }
 ```
 
-The old body of `failBind` moves into a small function `fieldErrors` in the same file, unchanged. `fieldErrors` still sends rule codes (`gt=0`). Steps 31 to 33 turn them into sentences.
+The old body of `failBind` moves into a small function `fieldErrors` in the same file, unchanged. `fieldErrors` still sends rule codes (`gt=0`). Steps 49 to 51 turn them into sentences.
 
-## Step 16: handlers label input errors
+## Step 26: handlers label input errors
 
 Every entry in the `c.Errors` notebook can get a **label**. Gin calls it an `ErrorType`. The label `gin.ErrorTypeBind` means "an input mistake from the client":
 
-@@diff step15/internal/handler/product.go step16/internal/handler/product.go n=1@@
+@@diff step25/internal/handler/product.go step26/internal/handler/product.go n=1@@
 
 - `c.Error(err).SetType(gin.ErrorTypeBind)`: record the error from `ShouldBind...`, then give it the binding label.
 - In `ErrorHandler`, `last.IsType(gin.ErrorTypeBind)` asks "does this entry have the binding label?". If so, the answer is 400.
 
-## Step 16: response.go without error JSON
+## Step 26: response.go without error JSON
 
 `response.go` now doesn't write error responses at all. Code that needs a special status makes an `AppError` with `apperror.New(status, code, message, cause)`:
 
-@@code step16/internal/handler/response.go 13-38@@
+@@code step26/internal/handler/response.go 13-38@@
 
 For example `paramID`: if the id is not a number, it records a 400 `bad_request` `AppError`, and `ErrorHandler` sends it.
 
-## Step 16: run and try it
+## Step 26: run and try it
 
 | Request | Status | Body |
 | --- | --- | --- |
@@ -1940,15 +2917,15 @@ For example `paramID`: if the id is not a number, it records a 400 `bad_request`
 | `GET /nope` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}` |
 | `PATCH /products` | 405 | `{"error":{"code":"method_not_allowed","message":"method not allowed"}}` |
 | `GET /boom` (temporary route, panic) | 500 | `{"error":{"code":"internal","message":"something went wrong"}}` |
-| `POST /products` `{"name":"Susu","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
+| `POST /products` `{"name":"Gula","price":18000}` | 201 | `{"id":5,"name":"Gula","price":18000,"created_at":"2026-12-29T14:36:01.441944+07:00","updated_at":"2026-12-29T14:36:01.441944+07:00"}` |
 
 Every response is the same as before. For the client nothing changes. For us, changing the shape of error responses now takes **one file**. The full explanation is in [Golang Gin: Error Handling](#gin--error-handling).
 
-But something is still missing: this API can't be called yet from a frontend on another website. The browser blocks it, as we try at the start of step 17.
+But something is still missing: this API can't be called yet from a frontend on another website. The browser blocks it, as we try at the start of step 27.
 
 **Now our API can** answer every kind of error from one place, and a handler just writes `c.Error(err)` and then `return`.
 
-## Step 17: CORS
+## Step 27: CORS
 
 In this step you will allow other websites to call our API from the browser.
 
@@ -1983,9 +2960,9 @@ In this step you will allow other websites to call our API from the browser.
 }
 ```
 
-## Step 17: the problem
+## Step 27: the problem
 
-**Problem:** a browser only lets JavaScript (the code running in a website) read responses from the same origin. For a `POST` with a JSON body, the browser first sends a **preflight**. A test with step 16's code, imitating the browser with curl:
+**Problem:** a browser only lets JavaScript (the code running in a website) read responses from the same origin. For a `POST` with a JSON body, the browser first sends a **preflight**. A test with step 26's code, imitating the browser with curl:
 
 ```bash
 curl -i -X OPTIONS localhost:8080/products \
@@ -2004,7 +2981,7 @@ Content-Type: application/json; charset=utf-8
 
 Look at the response headers: there is no `Access-Control-Allow-Origin`. That means the API gives no permission, so the browser blocks that `POST`. The browser console (the error message window for developers) only shows "CORS error". A plain GET is also answered without that header, so JavaScript may not read the result.
 
-## Step 17: gin-contrib/cors
+## Step 27: gin-contrib/cors
 
 No need to write it ourselves. Use the official library from gin-contrib (a collection of extra middleware for Gin):
 
@@ -2014,13 +2991,13 @@ go get github.com/gin-contrib/cors@v1.7.9
 
 (v1.7.10 and later require Go 1.26.10 or newer.) The list of origins comes from the config, so development and production can differ without changing the code:
 
-@@diff step16/config.yaml step17/config.yaml@@
+@@diff step26/config.yaml step27/config.yaml@@
 
-@@diff step16/internal/config/config.go step17/internal/config/config.go@@
+@@diff step26/internal/config/config.go step27/internal/config/config.go@@
 
-## Step 17: attaching CORS
+## Step 27: attaching CORS
 
-@@diff step16/cmd/api/main.go step17/cmd/api/main.go@@
+@@diff step26/cmd/api/main.go step27/cmd/api/main.go@@
 
 | Field | Response header | What it means to the browser |
 | --- | --- | --- |
@@ -2030,11 +3007,11 @@ go get github.com/gin-contrib/cors@v1.7.9
 | `ExposeHeaders` | `Access-Control-Expose-Headers` | response headers JavaScript may read |
 | `MaxAge` | `Access-Control-Max-Age: 600` | the preflight result is kept for 600 seconds |
 
-Each field in `cors.Config` becomes one response header. The browser reads those headers to decide whether the request is allowed.
+Each field in `cors.Config` becomes one response header. The browser reads those headers to decide whether the request is allowed. `ExposeHeaders` is written one header per line, because the list grows in step 28.
 
 CORS is attached **globally** with `r.Use`. A preflight has no route of its own, so middleware attached to only one route group would never answer it.
 
-## Step 17: run and try it
+## Step 27: run and try it
 
 | Request | Status | CORS headers in the response |
 | --- | --- | --- |
@@ -2049,9 +3026,9 @@ How to read this table:
 - The allowed origin (`localhost:3000`) gets the `Allow-Origin` header. Another origin (`evil.com`) is refused with 403.
 - A request with no `Origin` (for example from curl, or Postman, an app for trying APIs) still gets 200.
 
-CORS only applies in the browser. curl and other apps don't send `Origin`, so they are not affected. That is why **CORS is not API security**. The security is login (steps 19 and 20) and the rate limit (step 18). The full explanation is in [Golang Gin: Middleware](#gin--middleware).
+CORS only applies in the browser. curl and other apps don't send `Origin`, so they are not affected. That is why **CORS is not API security**. The security is the rate limit (step 28) and login (steps 29 to 33). The full explanation is in [Golang Gin: Middleware](#gin--middleware).
 
-## Step 17: but something is still missing
+## Step 27: but something is still missing
 
 CORS doesn't limit **how many** requests come in. Send 200 requests as fast as possible from one terminal:
 
@@ -2067,13 +3044,13 @@ done | sort | uniq -c
     200 200
 ```
 
-This means: status `200` appeared 200 times. All 200 requests are served, in 0.9 seconds. A bot (an automated program) can keep doing this, and every request also loads Redis and the database.
+This means: status `200` appeared 200 times. All 200 requests are served, in 0.96 seconds. A bot (an automated program) can keep doing this, and every request also loads Redis and the database.
 
-In step 18 we limit the number of requests per IP per minute. An **IP** is the address of the computer sending the request.
+In step 28 we limit the number of requests per IP per minute. An **IP** is the address of the computer sending the request.
 
 **Now our API can** be called from a frontend at another address, only from the websites we allow.
 
-## Step 18: rate limit
+## Step 28: rate limit
 
 In this step you will cap the number of requests from one client.
 
@@ -2082,27 +3059,36 @@ In this step you will cap the number of requests from one client.
 A **rate limit** is a cap on the number of requests in a period of time. Like a rule of "at most 3 free samples per person". We cap the number of requests **per IP per minute** with `redis_rate`. The count lives in Redis, so it stays right even when there are several servers later.
 
 ```bash
-go get github.com/go-redis/redis_rate/v10
+go get github.com/go-redis/redis_rate/v10@v10.0.1
 ```
 
-@@code step18/internal/middleware/ratelimit.go 15-38@@
+@@code step28/internal/middleware/ratelimit.go 16-41@@
 
-- The count is kept per client IP (`c.ClientIP()`), so every IP has its own allowance. If Redis has a problem, the request is still served.
-- The `X-RateLimit-Remaining` header tells the client how many requests it has left.
-- This middleware can **reject** a request: `c.AbortWithStatusJSON` stops the chain, so the handler doesn't run. Status **429 Too Many Requests** means "too many requests".
-- The 429 response is written right here. The `ErrorHandler` middleware sees that the response is already written (`c.Writer.Written()`) and doesn't overwrite it.
+- The count is kept per client IP (`c.ClientIP()`). Its key is named `api:<IP>`, so every IP has its own allowance, and later there can be other counts with other names.
+- If Redis has a problem, it is logged with `logging.From` (together with the `request_id`), and the request is still served.
+- The `X-RateLimit-Limit` header tells the allowance per minute, and `X-RateLimit-Remaining` how much is left.
+- This middleware can **reject** a request. Status **429 Too Many Requests** means "too many requests". It works the same way as handlers since step 26: `c.Error(apperror...)` then `c.Abort()`. `c.Abort()` stops the chain, so the handler doesn't run, and `ErrorHandler` writes the JSON.
 
-## Step 18: adding the middleware
+## Step 28: config
 
-`config.yaml` gets `rate.per_minute: 60`, and `config.go` gets `RateConfig`. In `main.go`:
+`config.yaml` gets `rate.per_minute: 60`, and `config.go` gets `RateConfig`, plus one rule in `Validate` (step 15):
 
-@@diff step17/cmd/api/main.go step18/cmd/api/main.go@@
+@@diff step27/config.yaml step28/config.yaml@@
+
+@@diff step27/internal/config/config.go step28/internal/config/config.go@@
+
+A limit of 0 or less would refuse every request, so the server refuses to start with such a value.
+
+## Step 28: adding the middleware
+
+@@diff step27/cmd/api/main.go step28/cmd/api/main.go@@
 
 `SetTrustedProxies(nil)` matters. A **proxy** is a go-between server in front of our API, which passes on the real client IP in the `X-Forwarded-For` header. By default Gin trusts that header from anyone, so a client could fake its IP and slip past the limit. `nil` means "trust no proxy at all". (That is also what the `You trusted all proxies` warning, shown at every server start until now, means.)
 
-The rate limit is attached after CORS. Browser preflights are already answered by CORS, so they are not counted.
+- The rate limit is attached after CORS. Browser preflights are already answered by CORS, so they are not counted.
+- The three rate limit headers are added to `ExposeHeaders`, so JavaScript in the frontend may read them.
 
-## Step 18: run and try it
+## Step 28: run and try it
 
 To see it quickly, the limit is lowered to 3 per minute through an env var:
 
@@ -2110,14 +3096,14 @@ To see it quickly, the limit is lowered to 3 per minute through an env var:
 APP_RATE_PER_MINUTE=3 go run ./cmd/api
 ```
 
-| Request no. | Status | `X-Ratelimit-Remaining` | `Retry-After` |
-| --- | --- | --- | --- |
-| 1 | 200 | 2 | |
-| 2 | 200 | 1 | |
-| 3 | 200 | 0 | |
-| 4 | 429 | 0 | 20 |
+| Request no. | Status | `X-Ratelimit-Limit` | `X-Ratelimit-Remaining` | `Retry-After` |
+| --- | --- | --- | --- | --- |
+| 1 | 200 | 3 | 2 | |
+| 2 | 200 | 3 | 1 | |
+| 3 | 200 | 3 | 0 | |
+| 4 | 429 | 3 | 0 | 20 |
 
-Look at the `X-Ratelimit-Remaining` column going down 2, 1, 0, then the 4th request is refused with 429. `Retry-After: 20` means "try again in 20 seconds". The body of the 4th response: `{"error":{"code":"rate_limited","message":"too many requests"}}`.
+Look at the `X-Ratelimit-Remaining` column going down 2, 1, 0, then the 4th request is refused with 429. `Retry-After: 20` means "try again in 20 seconds". The body of the 4th response: `{"error":{"code":"rate_limited","message":"too many requests"}}`. (Go writes header names with a capital letter only at the start of each word, so `X-RateLimit-Limit` shows up as `X-Ratelimit-Limit`.)
 
 ```anim
 {
@@ -2143,125 +3129,179 @@ Look at the `X-Ratelimit-Remaining` column going down 2, 1, 0, then the 4th requ
     {"nodes": ["rl", "redis"], "edges": ["c1"], "token": {"edge": "c1", "label": "IP"}, "text": "The count is kept in Redis per client IP (`c.ClientIP()`)."},
     {"nodes": ["h", "client"], "edges": ["rl>h", "ok"], "token": {"edge": "ok", "label": "200"}, "text": "There is allowance left: the handler runs, and `X-Ratelimit-Remaining` drops to 2."},
     {"nodes": ["client", "rl", "redis"], "edges": ["r4", "c4"], "token": {"edge": "r4", "label": "request"}, "text": "Requests 2 and 3 pass too (1 left, then 0), then the 4th request arrives."},
-    {"nodes": ["rl", "client"], "edges": ["no"], "token": {"edge": "no", "label": "429"}, "text": "The allowance is used up: `c.AbortWithStatusJSON` answers 429 and the handler does not run."}
+    {"nodes": ["rl", "client"], "edges": ["no"], "token": {"edge": "no", "label": "429"}, "text": "The allowance is used up: `c.Error` then `c.Abort()`. The handler does not run, and `ErrorHandler` answers 429."}
   ]
 }
 ```
 
-A fifth request with a fake `X-Forwarded-For: 1.2.3.4` header still gets **429**, because the IP can't be faked. The meaning of the `Retry-After` header is covered in [Golang Gin: Headers](#gin--header), and how limits work in [Rate Limit Concepts](#rate-limit--pengantar).
+## Step 28: a fake IP, the key in Redis, and headers for the browser
 
-The 200-request loop from the end of step 17, repeated with the default limit (60 per minute):
+A fifth request with a fake `X-Forwarded-For: 1.2.3.4` header is still refused, because the IP can't be faked:
 
 ```text
-     60 200
-    140 429
+HTTP/1.1 429 Too Many Requests
+Retry-After: 20
+X-Ratelimit-Limit: 3
+X-Ratelimit-Remaining: 0
+{"error":{"code":"rate_limited","message":"too many requests"}}
 ```
 
-This means: the first 60 requests are served (status 200), the other 140 are turned away (status 429) before they reach a handler.
-
-But something is still missing: anyone, without logging in, may change and delete products. The experiment is at the start of step 19.
-
-**Now our API can** turn away clients that send too many requests, with the same rule on every server.
-
-## Step 19: users, register, and login
-
-In this step you will build user accounts: sign up (register) and sign in (login), with passwords stored safely.
-
-**Problem:** anyone can change and delete products. A test with step 18's code, with no login at all:
+The count lives in Redis, under a name that is easy to recognise:
 
 ```bash
-curl -i -X DELETE localhost:8080/products/3
+redis-cli --scan --pattern 'rate:*'
+```
+
+```text
+rate:api:127.0.0.1
+```
+
+And requests from a browser may now read the rate limit headers:
+
+```text
+Access-Control-Expose-Headers: X-Request-Id,X-Ratelimit-Limit,X-Ratelimit-Remaining,Retry-After
+```
+
+The meaning of the `Retry-After` header is covered in [Golang Gin: Headers](#gin--header), and how limits work in [Rate Limit Concepts](#rate-limit--pengantar).
+
+## Step 28: a flood of requests, and Redis down
+
+The 200-request loop from the end of step 27, repeated with the default limit (60 per minute):
+
+```text
+     61 200
+    139 429
+```
+
+This means: the first 61 requests are served (status 200), the other 139 are turned away (status 429) before they reach a handler. Why 61, not 60? The allowance of 60 per minute is refilled bit by bit, one per second. The loop ran for 1.17 seconds, so it got one extra.
+
+Then Redis is stopped, and `GET /products/1` is sent again:
+
+```text
+HTTP/1.1 200 OK
+X-Cache: MISS
+time=2026-12-29T14:38:26.841+07:00 level=WARN msg="rate limit failed" request_id=d56a7782178269f1 error="dial tcp 127.0.0.1:16390: connect: connection refused"
+```
+
+The request is still served (`200`, straight from the database), and the problem is logged with its `request_id`. A rate limit must not take the API down just because Redis is having trouble.
+
+## Step 28: but something is still missing
+
+Anyone, without logging in, may change and delete products. A test with step 28's code, deleting the Gula product made in step 26:
+
+```bash
+curl -i -X DELETE localhost:8080/products/5
 ```
 
 ```text
 HTTP/1.1 204 No Content
 ```
 
-Look at `204 No Content`: the product is deleted right away. We need **accounts**: only logged-in users may write data. The next two steps:
+Look at `204 No Content`: the product is deleted right away, without asking who deletes it. A rate limit only caps **how many** requests come in, not **who** sends them.
+
+In step 29 we build **user accounts**: register and login with passwords stored safely.
+
+**Now our API can** turn away clients that send too many requests, with the same rule on every server.
+
+## Step 29: users, register, and login
+
+In this step you will build user accounts: sign up (register) and sign in (login), with passwords stored safely.
+
+**Problem:** at the end of step 28, anyone could delete a product without logging in. We need **accounts**: only logged-in users may write data. The next few steps:
 
 | Step | What is added |
 | --- | --- |
-| 19 (this one) | a user table, register, login with a bcrypt-hashed password |
-| 20 | a JWT token at login, then middleware that requires the token for POST, PUT, DELETE |
+| 29 (this one) | a user table, register, login with a bcrypt-hashed password |
+| 30 and 31 | a safer login: the answer always takes the same time, and a limit on login attempts |
+| 32 | a JWT token at login, then middleware that requires the token for POST, PUT, DELETE |
 
 ```bash
 go get golang.org/x/crypto/bcrypt
 ```
 
-## Step 19: the User model
+## Step 29: the users table
 
-@@code step19/internal/model/user.go@@
+The table is made by a new migration file, just like the `products` table in step 10:
 
-- `User` is stored in the `users` table. What is stored is not the password but `PasswordHash` (explained on the next slide).
+@@code step29/internal/migrations/00003_create_users.sql@@
+
+- `UNIQUE` makes PostgreSQL reject the same email twice. Later we turn that rejection into a 409 answer.
+- The column is called `password_hash`, not `password`. What goes in it is explained two slides on.
+- This migration runs by itself when the server starts, because it has never run. Its log: `migrate: OK    up 00003_create_users.sql (46.74ms)`.
+
+## Step 29: the User model
+
+@@code step29/internal/model/user.go@@
+
+- What is stored is not the password but `PasswordHash`.
 - `PasswordHash` has the tag `json:"-"`, so it is never sent to the client.
-- `uniqueIndex` makes PostgreSQL reject the same email twice.
 - `binding:"required,email"`: the email must be filled in and must look like an email.
 - `max=72` because bcrypt only reads the first 72 bytes of a password.
 - `ErrEmailTaken` is a new sentinel, just like `ErrNotFound`: made once with `errors.New` in the `model` package.
 
-## Step 19: why bcrypt
+## Step 29: why bcrypt
 
 **A password must never be stored as it is.** If the database leaks, every password leaks with it. What we store is a **hash**: the result of "scrambling" the password into other text that can't be turned back. **bcrypt** is a way of making hashes built specially for passwords:
 
 | | Content of the `password_hash` column |
 | --- | --- |
 | The real password | `rahasia123` (not stored) |
-| What bcrypt stores | `$2a$10$LsAJsDS5gcBQDCvmV.jnveddaVa3MbZAp35iFpdnM0npx.IDtQFT.` |
+| What bcrypt stores | `$2a$10$cqhs4kob7E8kzlb82yIXheJQYy8YjXb4ZHsp.Z4ecHhO9IF9EFr7S` |
 
 - A hash is **one-way**: it can't be turned back into the password.
 - At login, bcrypt scrambles the typed password the same way, then compares the result with the stored hash.
 - Every hash uses a **salt**, a random extra added before scrambling. So two users with the same password get different hashes.
 - `$10$` is the **cost** (the amount of work): bcrypt is slow on purpose, so an attacker can't try millions of passwords per second.
 
-## Step 19: the user repository
+## Step 29: the user repository
 
-@@code step19/internal/repository/user.go 12-41@@
+@@code step29/internal/repository/user.go 12-41@@
 
 - The pattern is the same as the product repository: a `UserRepository` interface, then an implementation with GORM.
-- `Create` turns the "email already exists" error (`gorm.ErrDuplicatedKey`) into `model.ErrEmailTaken`.
+- `Create` turns the "email already exists" error (`gorm.ErrDuplicatedKey`, from the `UNIQUE` in the migration) into `model.ErrEmailTaken`.
 - `ByEmail` finds a user by email.
 
 `gorm.ErrDuplicatedKey` only appears when GORM is opened with `TranslateError: true` (see `main.go` later). Without it, the error is a raw PostgreSQL message.
 
-## Step 19: the auth service (1/2)
+## Step 29: the auth service (1/2)
 
-@@code step19/internal/service/auth.go 16-42@@
+@@code step29/internal/service/auth.go 16-42@@
 
 - `bcrypt.GenerateFromPassword` makes the hash and its salt in one go.
 - The email is stored in lowercase, so `Budi@Example.com` and `budi@example.com` count as the same.
 - The repository returns the sentinel `model.ErrEmailTaken`. The service knows what it means for the client, so the service turns it into a 409 `AppError`. Status **409 Conflict** means "clashes with data that already exists". The original cause is still kept in `Err`.
 
-## Step 19: the auth service (2/2)
+## Step 29: the auth service (2/2)
 
-@@code step19/internal/service/auth.go 44-57@@
+@@code step29/internal/service/auth.go 44-57@@
 
 - `bcrypt.CompareHashAndPassword` compares the typed password with the stored hash.
 - `errBadLogin` is one `AppError` (status **401 Unauthorized**, meaning "we don't know who you are yet") made once above `NewAuthService`.
 - An unknown email and a wrong password both return `errBadLogin`. If the messages were different, an attacker could guess which emails are registered.
 
-## Step 19: handler (1/2)
+## Step 29: handler (1/2)
 
-@@code step19/internal/handler/auth.go 21-39@@
+@@code step29/internal/handler/auth.go 21-39@@
 
 - Two new routes: `POST /auth/register` and `POST /auth/login`.
 - `register` reads the input, calls the service, then answers 201 with the user's data.
 
-## Step 19: handler (2/2)
+## Step 29: handler (2/2)
 
-@@code step19/internal/handler/auth.go 41-53@@
+@@code step29/internal/handler/auth.go 41-53@@
 
 - `login` has the same shape, it just calls `h.svc.Login` and answers 200.
-- The handler only does `c.Error(err)` and then `return`. **`ErrorHandler` doesn't need to change at all**: the 409 and 401 errors already carry their own status and code. This is what the `AppError` from step 16 is for.
+- The handler only does `c.Error(err)` and then `return`. **`ErrorHandler` doesn't need to change at all**: the 409 and 401 errors already carry their own status and code. This is what the `AppError` from step 26 is for.
 
-## Step 19: main.go
+## Step 29: main.go
 
-@@diff step18/cmd/api/main.go step19/cmd/api/main.go@@
+@@diff step28/cmd/api/main.go step29/cmd/api/main.go@@
 
 - `TranslateError: true` makes GORM turn PostgreSQL errors into GORM errors we can check, for example `gorm.ErrDuplicatedKey`.
-- `AutoMigrate` now also creates the `users` table.
 - Auth is wired from the bottom up (repository, service, handler), then its routes are registered.
+- There is no line for the `users` table: the migration already made it.
 
-## Step 19: run and try it
+## Step 29: run and try it
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -2271,42 +3311,304 @@ go get golang.org/x/crypto/bcrypt
 | `POST /auth/login` with the right password | 200 | `{"message":"login ok","user":{"id":1,"email":"budi@example.com"}}` |
 | `POST /auth/login` with a wrong password | 401 | `{"error":{"code":"invalid_login","message":"wrong email or password"}}` |
 | `POST /auth/login` with an unregistered email | 401 | `{"error":{"code":"invalid_login","message":"wrong email or password"}}` |
+| `POST /auth/register` `{"email":"Ani@Example.com","password":"rahasia456"}` | 201 | `{"id":3,"email":"ani@example.com"}` |
 
 How to read this table:
 
 - The same register twice: the second gets 409 `email_taken`.
 - A wrong password and an unknown email get **exactly the same** answer, as planned.
+- `Ani@Example.com` is stored as `ani@example.com`. Its id is 3, not 2: the second register that failed (409) already used up number 2.
 - The register and login responses never contain `password_hash`.
 
-Login can already check the password, but it **doesn't give back anything yet** that can be used in the next request. That is step 20's job.
+What is in the table:
 
-## Step 19: but something is still missing
+```bash
+psql -d toko -c 'SELECT id, email, password_hash FROM users;'
+```
 
-Log in, then try to delete a product **without** anything from that login:
+```text
+ id |      email       |                        password_hash                         
+----+------------------+--------------------------------------------------------------
+  1 | budi@example.com | $2a$10$cqhs4kob7E8kzlb82yIXheJQYy8YjXb4ZHsp.Z4ecHhO9IF9EFr7S
+  3 | ani@example.com  | $2a$10$tZQhx42tzCwF0N.WPoS3FOeJzpDptev0wxJxDmFehmROqNT56Q/dG
+(2 rows)
+```
+
+Look at the `password_hash` column: only bcrypt hashes, no real passwords.
+
+## Step 29: but something is still missing
+
+The answer is the same, but **how long it takes** is not. Measure it with curl's `-w '%{time_total}'` option (the request time in seconds):
+
+```bash
+for i in 1 2 3; do
+  curl -s -o /dev/null -w 'budi salah: %{time_total}s\n' -H 'Content-Type: application/json' \
+    -X POST localhost:8080/auth/login -d '{"email":"budi@example.com","password":"salah12345"}'
+  curl -s -o /dev/null -w 'tidak ada: %{time_total}s\n' -H 'Content-Type: application/json' \
+    -X POST localhost:8080/auth/login -d '{"email":"siapa@example.com","password":"salah12345"}'
+done
+```
+
+```text
+budi salah: 0.053941s
+tidak ada: 0.001838s
+budi salah: 0.050022s
+tidak ada: 0.001681s
+budi salah: 0.065861s
+tidak ada: 0.001960s
+```
+
+The server log shows the same thing (`latency=`, the `time=...` prefix removed):
+
+```text
+level=WARN msg=request request_id=538c50ccd7063a6a method=POST path=/auth/login route=/auth/login status=401 latency=57.790534ms
+level=WARN msg=request request_id=f28fcf370548b23a method=POST path=/auth/login route=/auth/login status=401 latency=1.18829ms
+```
+
+- `budi salah` ("budi, wrong password": a registered email): about 50 ms, because bcrypt runs.
+- `tidak ada` ("no such user": an unregistered email): about 2 ms, because the service returns right away without bcrypt.
+- An attacker doesn't need to read the message: timing the answer is enough to learn which emails are registered. Guessing like this is called a **timing attack**.
+
+In step 30 login always runs bcrypt, so it takes the same time.
+
+**Now our API can** register users and check passwords safely.
+
+## Step 30: login always takes the same time
+
+In this step you will make a login with an unregistered email take as long as a login with a wrong password.
+
+**What it is for:** an attacker can't time our answers to find out which emails are registered at our shop. A list of customer emails is valuable data, for example for email scams.
+
+**Problem:** at the end of step 29, a wrong password took about 50 ms (bcrypt runs), while an unregistered email took only about 2 ms (bcrypt is skipped).
+
+**The idea:** when the email isn't found, still run bcrypt once, against a fake hash. The result is thrown away. What matters is that it takes the same time as a wrong password.
+
+## Step 30: a fake hash
+
+@@diff step29/internal/service/auth.go step30/internal/service/auth.go@@
+
+- `dummyHash` is made **once** in `NewAuthService`, when the server starts. Making it at every login would add even more time with `GenerateFromPassword`.
+- Its cost is `bcrypt.DefaultCost`, the same as real user hashes. With a different cost, the time would differ too.
+- The password `bukan-password-siapa-pun` ("nobody's password") is only material for making the hash. The comparison result is not used (`_ =`), so the login still fails with `errBadLogin`.
+- The `panic` in `NewAuthService` can only happen if that password is longer than 72 bytes. That would be a mistake in our own code, so it is better to find out when the server starts.
+
+## Step 30: run and try it
+
+The same timing loop as at the end of step 29:
+
+```text
+budi salah: 0.055594s
+tidak ada: 0.053288s
+budi salah: 0.050818s
+tidak ada: 0.050677s
+budi salah: 0.049850s
+tidak ada: 0.049754s
+```
+
+Look at the `budi salah` and `tidak ada` numbers: both now take about 50 ms. From the time an answer takes, an attacker can no longer tell a registered email from an unregistered one.
+
+The answers are still right:
+
+| Request | Status | Response |
+| --- | --- | --- |
+| login `siapa@example.com` (not registered) | 401 | `{"error":{"code":"invalid_login","message":"wrong email or password"}}` |
+| login `budi@example.com` with the right password | 200 | `{"message":"login ok","user":{"id":1,"email":"budi@example.com"}}` |
+
+## Step 30: but something is still missing
+
+An attacker can still **guess passwords** again and again. Try 70 guesses at budi's account from one IP, then 70 more from another IP. `[::1]` is the IPv6 address of the same computer; here it serves as a second IP:
+
+```bash
+for i in $(seq 70); do
+  curl -s -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' \
+    -X POST http://127.0.0.1:8080/auth/login \
+    -d "{\"email\":\"budi@example.com\",\"password\":\"tebakan$i\"}"
+done | sort | uniq -c
+# then repeat with http://[::1]:8080
+```
+
+```text
+127.0.0.1:
+     63 401
+      7 429
+[::1]:
+     63 401
+      7 429
+```
+
+- From each IP, 63 guesses got checked (401). The only thing that stopped them is the general rate limit from step 28, which was made for reading products (60 per minute), not for login.
+- A new IP gets a new allowance. An attacker with 100 IPs could try about 6000 passwords per minute against the same account.
+
+In step 31 login gets two limits of its own: a much stricter one per IP, and one per email.
+
+**Now our API can** answer a failed login in the same time, whatever the reason.
+
+## Step 31: limiting login attempts
+
+In this step you will limit login attempts: per IP, and per email.
+
+**What it is for:** guessing passwords one by one (**brute force**) becomes so slow that it is no longer worth it.
+
+**Problem:** at the end of step 30, one IP could guess about 60 passwords per minute, and every new IP got a new allowance.
+
+Now login is guarded by three limits at once:
+
+| Limit | Counted per | Allowance per minute | Stops |
+| --- | --- | --- | --- |
+| general (step 28) | IP | 60 | one client flooding every route |
+| login | IP | 10 | one IP trying many emails or passwords |
+| login per email | email | 5 | many IPs attacking **one account** |
+
+The per-email limit matters most: an attacker may switch IPs as often as they like, the count still belongs to the same email.
+
+## Step 31: config
+
+@@diff step30/config.yaml step31/config.yaml@@
+
+@@diff step30/internal/config/config.go step31/internal/config/config.go@@
+
+Just like `per_minute`, both new limits must be at least 1. Otherwise the server refuses to start.
+
+## Step 31: RateLimit with a name
+
+The `RateLimit` middleware now takes a **name** and its own allowance, so it can be used for more than one limit:
+
+@@diff step30/internal/middleware/ratelimit.go step31/internal/middleware/ratelimit.go@@
+
+- `name` becomes the key prefix: the counts `api:<IP>` and `login:<IP>` are kept apart in Redis.
+- `perMinute` is passed in directly, so the middleware doesn't need to know what is inside `RateConfig`.
+
+## Step 31: the per-email limit (1/2)
+
+The per-email limit can't live in middleware, because the email is only known after the JSON body is read. Its place is the service:
+
+@@code step31/internal/service/auth.go 81-94@@
+
+- Its key is `login:email:<email>`. The email is already lowercase, so `Budi@Example.com` counts under the same key.
+- When the allowance is used up, the answer is a 429 `AppError` with a new code, `too_many_attempts`. It differs from `rate_limited`, so a client app can show the right message, for example "wait a moment before trying to log in again".
+- If Redis has a problem, it is logged and the login is still served, just like in `RateLimit`.
+
+## Step 31: the per-email limit (2/2)
+
+`AuthService` now keeps the limiter and its allowance, and `Login` checks that limit **before** anything else:
+
+@@diff step30/internal/service/auth.go step31/internal/service/auth.go hunks=2-5@@
+
+- `allowLogin` is called before looking up the user and before bcrypt. Refused guesses don't load the database or the CPU.
+- Registered email or not, the count is the same. So this limit doesn't leak which emails are registered either.
+
+## Step 31: handler and main.go
+
+`Register` in the auth handler takes a middleware just for the login route:
+
+@@diff step30/internal/handler/auth.go step31/internal/handler/auth.go@@
+
+@@diff step30/cmd/api/main.go step31/cmd/api/main.go@@
+
+- One `limiter` is made once, then used for all three limits.
+- `POST /auth/login` goes through two rate limit middlewares: the general one (`api`) from `r.Use`, then the special one (`login`) on its route. The per-email limit is in the service.
+
+## Step 31: run and try it (1/2)
+
+Six wrong guesses at budi's account from `127.0.0.1`, then the **right** password from another IP, `[::1]`:
+
+```bash
+for i in 1 2 3 4 5 6; do
+  curl -s -w ' %{http_code}\n' -H 'Content-Type: application/json' \
+    -X POST http://127.0.0.1:8080/auth/login \
+    -d "{\"email\":\"budi@example.com\",\"password\":\"tebakan12$i\"}"
+done
+curl -s -w ' %{http_code}\n' -H 'Content-Type: application/json' \
+  -X POST 'http://[::1]:8080/auth/login' \
+  -d '{"email":"budi@example.com","password":"rahasia123"}'
+```
+
+```text
+{"error":{"code":"invalid_login","message":"wrong email or password"}} 401
+{"error":{"code":"invalid_login","message":"wrong email or password"}} 401
+{"error":{"code":"invalid_login","message":"wrong email or password"}} 401
+{"error":{"code":"invalid_login","message":"wrong email or password"}} 401
+{"error":{"code":"invalid_login","message":"wrong email or password"}} 401
+{"error":{"code":"too_many_attempts","message":"too many login attempts, try again later"}} 429
+{"error":{"code":"too_many_attempts","message":"too many login attempts, try again later"}} 429
+```
+
+- The first 5 guesses get checked (401). The 6th guess is refused with `too_many_attempts`.
+- Last line: from another IP, even with the right password, budi's account stays locked. Switching IPs doesn't help the attacker.
+- The price: the real budi has to wait a moment too. The allowance of 5 per minute refills one every 12 seconds. About 15 seconds later, the same login from `[::1]` works:
+
+```text
+{"message":"login ok","user":{"id":1,"email":"budi@example.com"}} 200
+```
+
+## Step 31: run and try it (2/2)
+
+Still from `127.0.0.1`, six more logins, this time to different emails (`user1@example.com` to `user6@example.com`):
+
+```text
+{"error":{"code":"invalid_login","message":"wrong email or password"}} 401
+{"error":{"code":"invalid_login","message":"wrong email or password"}} 401
+{"error":{"code":"invalid_login","message":"wrong email or password"}} 401
+{"error":{"code":"invalid_login","message":"wrong email or password"}} 401
+{"error":{"code":"rate_limited","message":"too many requests"}} 429
+{"error":{"code":"rate_limited","message":"too many requests"}} 429
+Retry-After: 6
+X-Ratelimit-Limit: 10
+X-Ratelimit-Remaining: 0
+```
+
+Every new email has its own allowance, but this IP has already tried 10 times (6 for budi, 4 here). The per-IP login limit refuses it with `rate_limited`, and `X-Ratelimit-Limit: 10` shows which limit was hit. The counts in Redis:
+
+```text
+rate:api:127.0.0.1
+rate:api:::1
+rate:login:127.0.0.1
+rate:login:::1
+rate:login:email:budi@example.com
+rate:login:email:user1@example.com
+rate:login:email:user2@example.com
+rate:login:email:user3@example.com
+rate:login:email:user4@example.com
+```
+
+Other routes are not locked. `GET /products/1` from `127.0.0.1` is still served from the general allowance:
+
+```text
+HTTP/1.1 200 OK
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 44
+```
+
+## Step 31: but something is still missing
+
+Login is safe now, but it **doesn't give back anything yet** that can be used in the next request. Log in, then add and delete a product **without** anything from that login:
 
 ```bash
 curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"budi@example.com","password":"rahasia123"}'
-curl -i -X DELETE localhost:8080/products/7
+curl -s -w ' %{http_code}\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' -d '{"name":"Keju","price":30000}'
+curl -i -X DELETE localhost:8080/products/6
 ```
 
 ```text
 {"message":"login ok","user":{"id":1,"email":"budi@example.com"}}
+{"id":6,"name":"Keju","price":30000,"created_at":"2026-12-29T14:42:40.211057+07:00","updated_at":"2026-12-29T14:42:40.211057+07:00"} 201
 HTTP/1.1 204 No Content
 ```
 
 - First line: the login response holds nothing that could be sent again in the next request.
-- `DELETE` without logging in still gets **204**. Login and the product routes aren't connected at all yet.
+- `POST` and `DELETE` without logging in still get **201** and **204**. Login and the product routes aren't connected at all yet.
 
-In step 20 login hands out a **token**, and the write routes require it.
+In step 32 login hands out a **token**, and the write routes require it.
 
-**Now our API can** register users and check passwords safely.
+**Now our API can** stop password guessing, both from one IP and from many IPs attacking one account.
 
-## Step 20: JWT token
+## Step 32: JWT token
 
 In this step you will hand out a token at login, then require that token for POST, PUT, and DELETE.
 
-**Problem:** login in step 19 only answers "login ok". HTTP doesn't remember anything between requests, so the next request (for example `DELETE /products/3`) can't prove that its sender has logged in.
+**Problem:** at the end of step 31, login only answers "login ok", and `POST /products` without logging in still works. HTTP doesn't remember anything between requests, so the next request (for example `DELETE /products/3`) can't prove that its sender has logged in.
 
 The fix is a **token**, something like a concert wristband. When login succeeds, the server gives a token. The client sends that token in a header on every following request:
 
@@ -2333,17 +3635,17 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
     {"from": "auth", "to": "client", "label": "401", "dashed": true}
   ],
   "steps": [
-    {"nodes": ["client", "login"], "edges": ["client>login"], "token": {"edge": "client>login", "label": "login"}, "text": "The client logs in with an email and a password."},
-    {"nodes": ["login", "client"], "edges": ["login>client"], "token": {"edge": "login>client", "label": "token"}, "text": "Login succeeds: the server gives a token, like a concert wristband."},
+    {"nodes": ["client", "login"], "edges": ["client>login"], "token": {"edge": "client>login", "label": "login"}, "text": "The client logs in with email and password."},
+    {"nodes": ["login", "client"], "edges": ["login>client"], "token": {"edge": "login>client", "label": "token"}, "text": "Login succeeds: the server hands out a token, like a concert wristband."},
     {"nodes": ["client", "auth"], "edges": ["client>auth"], "token": {"edge": "client>auth", "label": "token"}, "text": "The next request, for example `POST /products`, sends the token in the `Authorization` header."},
     {"nodes": ["auth"], "edges": ["auth>auth"], "text": "The `Auth` middleware checks the token's signature and expiry."},
-    {"nodes": ["auth", "h"], "edges": ["auth>h"], "token": {"edge": "auth>h", "label": "user_id"}, "text": "The token is valid: the user ID is stored with `c.Set(\"user_id\", ...)`, then `c.Next()` passes on to the handler."},
+    {"nodes": ["auth", "h"], "edges": ["auth>h"], "token": {"edge": "auth>h", "label": "user_id"}, "text": "Valid token: the user ID is stored with `c.Set(\"user_id\", ...)`, then `c.Next()` passes on to the handler."},
     {"nodes": ["auth", "client"], "edges": ["auth>client"], "token": {"edge": "auth>client", "label": "401"}, "text": "No token, or an invalid one: answer 401, and the handler never runs."}
   ]
 }
 ```
 
-## Step 20: what a JWT is
+## Step 32: what a JWT is
 
 A **JWT** (*JSON Web Token*) is a token that holds data plus a **signature**. The data inside is called **claims**, for example the user ID and the expiry time. The signature is made with a **secret** (a secret key) only the server knows. If the token's content changes even slightly, the signature no longer matches and the token is rejected.
 
@@ -2353,95 +3655,582 @@ go get github.com/golang-jwt/jwt/v5
 
 The secret and the token lifetime go into the config:
 
-@@diff step19/config.yaml step20/config.yaml@@
+@@diff step31/config.yaml step32/config.yaml@@
 
-## Step 20: making and checking tokens
+The `secret` value in `config.yaml` is only an **example**. This file goes into Git, so anyone who reads the repo can see it. The real secret is set through the env var `APP_AUTH_SECRET`.
 
-`AuthService` now takes a `config.AuthConfig`, and `Login` returns a token instead of the user:
+## Step 32: a safe secret, checked at start
 
-@@code step20/internal/service/auth.go 65-86@@
+Anyone who knows the secret can make a fake token, for example "I am user 1". So `Validate` from step 15 gets three new rules:
 
-- `newToken` makes a token. `Subject` holds the user ID, `ExpiresAt` the expiry time. The library checks `exp` automatically.
+@@diff step31/internal/config/config.go step32/internal/config/config.go hunks=2-4@@
+
+| Rule | Why |
+| --- | --- |
+| not the example value | anyone can read the example value |
+| at least 32 characters | a short secret is easy to guess by trying many possibilities |
+| `token_ttl` more than 0 | a token without a sensible lifetime must not be made |
+
+The server is started without `APP_AUTH_SECRET`, then with a secret that is too short (`APP_AUTH_SECRET=rahasia`):
+
+```text
+2026/12/29 14:43:52 config: invalid config:
+auth.secret is still the example from config.yaml: set APP_AUTH_SECRET
+auth.secret must be at least 32 characters (got 28)
+```
+
+```text
+2026/12/29 14:43:52 config: invalid config:
+auth.secret must be at least 32 characters (got 7)
+```
+
+The server refuses to run, and the message points straight at what to fix.
+
+## Step 32: making and checking tokens
+
+`AuthService` now takes a `config.AuthConfig`, and `Login` ends with `return s.newToken(u.ID)` instead of returning the user:
+
+@@code step32/internal/service/auth.go 87-111@@
+
+- `newToken` makes a token. `Subject` holds the user ID, `ExpiresAt` the expiry time.
 - `SignedString([]byte(s.cfg.Secret))` signs the token with the secret.
 - `ParseToken` checks the signature and the expiry, then returns the user ID.
 - `WithValidMethods` rejects tokens that use another algorithm. Without it, an attacker could send a token with an algorithm we don't expect.
+- `WithExpirationRequired` rejects tokens without an `exp`. Such a token would be valid forever.
 
-## Step 20: the Auth middleware
+## Step 32: the Auth middleware
 
-@@code step20/internal/middleware/auth.go 12-35@@
+New file `internal/middleware/auth.go`:
+
+@@code step32/internal/middleware/auth.go 13-36@@
 
 - `strings.CutPrefix(..., "Bearer ")` takes the token from the `Authorization` header. If there is none, answer 401 `login required`.
 - If the token isn't valid or has expired, answer 401 `invalid or expired token`.
 - If it is valid, the user ID is stored with `c.Set("user_id", ...)`, then `c.Next()` passes on to the handler.
 
-Just like the rate limit, this middleware can **reject** a request with `AbortWithStatusJSON`, so the handler never runs.
+`unauthorized` works just like the rate limit in step 28: record an `AppError` with `c.Error`, then `c.Abort()` so the handler doesn't run. `ErrorHandler` writes the JSON.
 
-## Step 20: only for write routes
+## Step 32: only for write routes
 
 Middleware can be attached to **a single route**, just by writing it before the handler. `g.POST("", auth, h.create)` means: run `auth` first, then `h.create`. GET doesn't get `auth`, so it stays open to everyone:
 
-@@diff step19/internal/handler/product.go step20/internal/handler/product.go n=1@@
+@@diff step31/internal/handler/product.go step32/internal/handler/product.go n=1@@
 
-## Step 20: main.go
+The login handler now sends the token:
+
+@@diff step31/internal/handler/auth.go step32/internal/handler/auth.go n=1@@
+
+## Step 32: main.go
 
 In `main.go`, the `Auth` middleware is created and passed to `Register`. CORS also has to allow the `Authorization` header:
 
-@@diff step19/cmd/api/main.go step20/cmd/api/main.go n=1@@
+@@diff step31/cmd/api/main.go step32/cmd/api/main.go n=1@@
 
-## Step 20: run and try it (1/2)
+## Step 32: run and try it (1/2)
 
 ```bash
-curl -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+curl -s -X POST 127.0.0.1:8080/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"budi@example.com","password":"rahasia123"}'
 ```
 
 ```text
-{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwiZXhwIjoxNzk4MDc5NTE0LCJpYXQiOjE3OTgwNzg2MTR9.5TfQHFaxTWp8nOuA1joKX-tt04GPVD1_l1ElPFA_FwY"}
+{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwiZXhwIjoxNzk4NTMxMTM0LCJpYXQiOjE3OTg1MzAyMzR9.l45f-B9jWoOTGaDgbwzlu0Y1Xjmv9adgxgKn63fZ8To"}
 ```
 
-This token has three parts separated by dots. Its middle part is only written in **base64** (a way of writing data as letters and digits), not locked. Anyone can read it: `{"sub":"1","exp":1798079514,"iat":1798078614}` (user ID 1, expiry time, time created). So never put secret data in a JWT.
+This token has three parts separated by dots. Its middle part is only written in **base64** (a way of writing data as letters and digits), not locked. Anyone can read it:
 
-## Step 20: run and try it (2/2)
+```bash
+echo "$TOKEN" | cut -d. -f2 | base64 -d
+```
 
-| Request | Status | Response |
+```text
+{"sub":"1","exp":1798531134,"iat":1798530234}
+```
+
+It holds user ID 1, the expiry time, and the time it was made. The difference between `exp` and `iat` is 900 seconds, the 15 minutes from `token_ttl`. So never put secret data in a JWT.
+
+## Step 32: run and try it (2/2)
+
+How to send the token: add `-H "Authorization: Bearer $TOKEN"` to curl. Four requests in a row: `POST /products` without a token, with the token from login, with the token's last 3 letters replaced by `xyz`, then `GET /products/1` without a token:
+
+```text
+{"error":{"code":"unauthorized","message":"login required"}} 401
+{"id":7,"name":"Mentega","price":25000,"created_at":"2026-12-29T14:43:54.115659+07:00","updated_at":"2026-12-29T14:43:54.115659+07:00"} 201
+{"error":{"code":"unauthorized","message":"invalid or expired token"}} 401
+{"id":1,"name":"Kopi","price":20000,"created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T12:11:56.602429+07:00"} 200
+```
+
+Then the server is started with `APP_AUTH_TOKEN_TTL=1s`. After logging in, we wait 2 seconds, then `DELETE /products/7`:
+
+```text
+{"error":{"code":"unauthorized","message":"invalid or expired token"}} 401
+```
+
+| What we see | What it means |
+| --- | --- |
+| first line 401, second line 201 | without a token it is refused, with a token it is allowed |
+| third line 401 | a token changed even slightly is rejected right away, because its signature no longer matches |
+| fourth line 200 | GET stays open without a token |
+| 401 after 2 seconds | an expired token is rejected |
+
+## Step 32: but something is still missing
+
+Anyone may register. Try signing up as `iseng@example.com`, logging in, then deleting the Mentega product (id 7) with that token:
+
+```text
+{"id":4,"email":"iseng@example.com"} 201
+HTTP/1.1 204 No Content
+```
+
+Look at `204 No Content`: the product really was deleted. A token only proves "this user has logged in", not "this user may change products". In a real shop, buyers must not change the product list.
+
+In step 33 we give every user a **role**: a normal buyer or an admin. Only admins may write products.
+
+**Now our API can** allow data changes only for users who have logged in, with a secret that is checked when the server starts.
+
+## Step 33: the admin role
+
+In this step you will give every user a **role**: `customer` (a buyer) or `admin`. Only admins may add, change, and delete products.
+
+**What it is for:** telling "logged in" apart from "allowed to do this". In step 32, the freshly registered user `iseng@example.com` could delete a product. Now they can still log in, but only an admin can change products.
+
+There are two different answers for two different problems:
+
+| Status | What it means | Example |
 | --- | --- | --- |
-| `POST /products` without a token | 401 | `{"error":{"code":"unauthorized","message":"login required"}}` |
-| `POST /products` with the token from login | 201 | `{"id":4,"name":"Roti","price":12000}` |
-| `POST /products` with the token changed by one letter | 401 | `{"error":{"code":"unauthorized","message":"invalid or expired token"}}` |
-| `DELETE /products/4` with an expired token (`APP_AUTH_TOKEN_TTL=1s`, wait 2 seconds) | 401 | `{"error":{"code":"unauthorized","message":"invalid or expired token"}}` |
-| `GET /products/1` without a token | 200 | `{"id":1,"name":"Kopi","price":20000}` |
+| `401 Unauthorized` | "who are you?": not logged in, or the token is not valid | `POST /products` without a token |
+| `403 Forbidden` | "I know who you are, but you are not allowed" | a customer tries `DELETE /products/4` |
 
-How to send the token: add `-H 'Authorization: Bearer <token>'` to curl. Look at the third row: a token with one letter changed is rejected right away, and the last row: GET stays open without a token.
+The plan: a `role` column in the `users` table, the role goes into the token, then a new `RequireAdmin` middleware checks it.
 
-Refresh tokens, logout, and how to store the token on the client are covered in [JWT Concepts](#jwt--pengantar) and [JWT Middleware](#jwt--middleware).
+## Step 33: a role column through a migration
 
-But something is still missing: the server waits for the database for as long as it takes. If one query is very slow, the client waits with no limit too. The experiment is at the start of step 21.
+A new migration file, just like the `users` table in step 29:
 
-**Now our API can** allow data changes only for users who have logged in.
+@@code step33/internal/migrations/00004_add_user_role.sql@@
 
-## Step 21: a time limit per request
+- `DEFAULT 'customer'`: existing users and every new user automatically become customers.
+- `CHECK (role IN ('customer', 'admin'))`: the database refuses any other value, even if some code has a typo.
 
-In this step you will give every request a time limit, so the server stops waiting when something takes too long.
+The `User` struct gets a `Role` field, and the role names are written once as constants:
 
-**What it is for:** stopping one slow query from holding the client and a database connection without limit. It is better to answer `504` (**Gateway Timeout**, "the server took too long to answer") after a few seconds than to make the client wait forever.
+@@diff step32/internal/model/user.go step33/internal/model/user.go@@
 
-**Problem:** to test this, the `products` table is locked from `psql` for 8 seconds, as if another query were very slow. While it is locked, other queries have to wait:
+Register always makes a customer. The client can't pick its own role, because `AuthInput` has no `role` field:
+
+@@diff step32/internal/service/auth.go step33/internal/service/auth.go hunks=1@@
+
+## Step 33: the role inside the token
+
+So the middleware doesn't have to ask the database on every request, the role is written into the token:
+
+@@code step33/internal/service/auth.go 87-121@@
+
+- `claims` is our own token content: `Role` plus all the standard content from `jwt.RegisteredClaims` (`sub`, `exp`, `iat`). Writing `jwt.RegisteredClaims` inside a struct without a field name is called **embedding**: all its fields become fields of `claims` too.
+- `newToken` now takes the whole `model.User`, so it can write both the ID and the role.
+- `ParseToken` returns three values: the ID, the role, and an error.
+
+The role in the token can't be faked: if `"customer"` is changed to `"admin"`, the signature no longer matches.
+
+## Step 33: the RequireAdmin middleware
+
+`Auth` now stores the role too, and there is a new middleware in the same file:
+
+@@code step33/internal/middleware/auth.go 14-45@@
+
+`RequireAdmin` runs **after** `Auth`, so by the time it runs, the role is already set. If the user isn't an admin, answer 403.
+
+The product write routes get two middlewares, in order:
+
+@@diff step32/internal/handler/product.go step33/internal/handler/product.go n=1@@
+
+@@diff step32/cmd/api/main.go step33/cmd/api/main.go n=1@@
+
+## Step 33: the first admin
+
+If every new user is a customer, where does the first admin come from? **Not** through the API, for example "the first user is automatically admin" or a `role` field at register: whoever signs up first could become admin.
+
+The safe way: the server's owner changes it directly in the database, because only they have access to it:
+
+```bash
+psql -c "UPDATE users SET role = 'admin' WHERE email = 'budi@example.com';" \
+  -c "SELECT id, email, role FROM users ORDER BY id;"
+```
+
+```text
+UPDATE 1
+ id |       email       |   role   
+----+-------------------+----------
+  1 | budi@example.com  | admin
+  3 | ani@example.com   | customer
+  4 | iseng@example.com | customer
+  5 | citra@example.com | customer
+(4 rows)
+```
+
+After that Budi has to **log in again**. His old token still holds `"role":"customer"`, and a token doesn't change by itself.
+
+## Step 33: run and try it (1/2)
+
+When the server starts, the new migration runs:
+
+```text
+time=2026-12-29T14:45:25.073+07:00 level=INFO msg="migrate: OK    up 00004_add_user_role.sql (9.66ms)"
+```
+
+A new user is automatically a customer:
+
+```bash
+curl -s -X POST 127.0.0.1:8080/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"citra@example.com","password":"citra12345"}'
+```
+
+```text
+{"id":5,"email":"citra@example.com","role":"customer"} 201
+```
+
+The token of `iseng@example.com` now carries the role, and `DELETE /products/4` is refused:
+
+```text
+{"role":"customer","sub":"4","exp":1798531225,"iat":1798530325}
+{"error":{"code":"forbidden","message":"admin only"}} 403
+```
+
+## Step 33: run and try it (2/2)
+
+The order for Budi: `POST /products` before he is made admin, the `UPDATE` in psql (previous slide), `POST` again with the old token, then log in again and `POST` with the new token:
+
+```text
+{"error":{"code":"forbidden","message":"admin only"}} 403
+{"error":{"code":"forbidden","message":"admin only"}} 403
+{"role":"admin","sub":"1","exp":1798531225,"iat":1798530325}
+{"id":8,"name":"Mentega","price":25000,"created_at":"2026-12-29T14:45:25.556509+07:00","updated_at":"2026-12-29T14:45:25.556509+07:00"} 201
+```
+
+With no token at all, `DELETE /products/4` is still 401:
+
+```text
+{"error":{"code":"unauthorized","message":"login required"}} 401
+```
+
+And the database refuses an unknown role:
+
+```text
+ERROR:  new row for relation "users" violates check constraint "users_role_check"
+```
+
+| What we see | What it means |
+| --- | --- |
+| the old token is still 403 | the role is read from the token, so a role change only applies after logging in again |
+| the new token holds `"role":"admin"`, then 201 | an admin may write products |
+| 401 without a token, 403 for a customer | two different problems, two different answers |
+| `violates check constraint` | the `CHECK` in the migration guards the `role` column |
+
+## Step 33: but something is still missing
+
+The rate limit from step 28 counts **per IP**. What if Budi and Ani work in one office, on one Wi-Fi? On the internet, they show up with the same IP.
+
+An experiment with a limit of 3 requests per minute (`APP_RATE_PER_MINUTE=3`): Budi sends 3 `GET /products/1` with his token, then Ani sends one with her own token:
+
+```text
+budi: 200
+budi: 200
+budi: 200
+{"error":{"code":"rate_limited","message":"too many requests"}} ani: 429
+```
+
+The key in Redis:
+
+```text
+rate:api:127.0.0.1
+```
+
+Ani has sent only one request, but it is refused right away, because Budi used up the allowance. There is only one count for one IP.
+
+In step 34 we count the allowance **per user** for those who are logged in, and still per IP for guests.
+
+**Now our API can** tell buyers and admins apart, so only admins may change products.
+
+## Step 34: rate limit per user
+
+In this step you will count the request allowance **per user** for those who are logged in, and still **per IP** for guests.
+
+**What it is for:** users on the same IP (one office, one Wi-Fi, one mobile network) don't use up each other's allowance. Like at the end of step 33: Budi used up the allowance, and Ani got the 429.
+
+**An ordering problem:** the rate limit runs for **every** route, early in the middleware chain. But `Auth` from step 32 is only attached to the write routes, at the end of the chain. So when the rate limit runs, nobody knows yet who sent the request.
+
+The fix: `Auth` is split into two middlewares.
+
+| Middleware | Attached to | Its job |
+| --- | --- | --- |
+| `Authenticate` | every route, before the rate limit | "who are you?" If there is a valid token, store the ID and role. Without the header, go on as a **guest** |
+| `RequireLogin` | write routes | "you must be logged in." If there is no user ID yet, answer 401 |
+
+`RequireAdmin` from step 33 stays the same.
+
+## Step 34: Authenticate and RequireLogin
+
+@@code step34/internal/middleware/auth.go 14-49@@
+
+- No `Authorization` header: `c.Next()` right away, as a guest. Product GETs stay open.
+- A header with a wrong or expired token: still 401, even on a GET route. A client that sends a broken token should find out, not be quietly treated as a guest.
+- `RequireLogin` only checks: has `Authenticate` set `user_id`?
+
+## Step 34: RateLimit with `by`
+
+`RateLimit` gets a new parameter `by`: a function that answers "whose count is this?".
+
+@@diff step33/internal/middleware/ratelimit.go step34/internal/middleware/ratelimit.go hunks=2-3@@
+
+| Function | Key in Redis | Used for |
+| --- | --- | --- |
+| `ByIP` | `rate:login:ip:127.0.0.1` | login: before logging in, all we know is the IP |
+| `ByUser` | `rate:api:user:1`, or `rate:api:ip:...` for guests | every request |
+
+The prefixes `user:` and `ip:` keep the two kinds of count from ever mixing up.
+
+## Step 34: main.go
+
+`Authenticate` is attached as middleware number 6, right before the rate limit. The product routes use `RequireLogin` instead of `Auth`:
+
+@@diff step33/cmd/api/main.go step34/cmd/api/main.go n=1@@
+
+## Step 34: run and try it
+
+The same limit, 3 requests per minute (`APP_RATE_PER_MINUTE=3`). Budi sends 3 `GET /products/1`, Ani one, then Budi once more. Last, a guest without a token:
+
+```text
+budi: 200
+budi: 200
+budi: 200
+ani: 200
+{"error":{"code":"rate_limited","message":"too many requests"}} budi: 429
+tamu: 200
+```
+
+The keys in Redis:
+
+```text
+rate:api:ip:127.0.0.1
+rate:api:user:1
+rate:api:user:3
+```
+
+A broken token (`Bearer abc.def.ghi`), then a header that isn't Bearer (`Basic ...`), then `DELETE /products/8` without a token and with Ani's token:
+
+```text
+{"error":{"code":"unauthorized","message":"invalid or expired token"}} 401
+{"error":{"code":"unauthorized","message":"invalid or expired token"}} 401
+{"error":{"code":"unauthorized","message":"login required"}} 401
+{"error":{"code":"forbidden","message":"admin only"}} 403
+```
+
+| What we see | What it means |
+| --- | --- |
+| `ani: 200` after Budi's 3 requests | Ani has her own allowance |
+| `budi: 429` | Budi is still limited |
+| three different keys | one count per user (1 = Budi, 3 = Ani), and one for guests from that IP (`tamu` = guest) |
+| 401, 401, 403 at the end | login and admin are still guarded as in step 33 |
+
+## Step 34: but something is still missing
+
+An access token lives 15 minutes. That is short on purpose: a stolen token can't be used for long. But as a result, every 15 minutes the user has to log in again with their password.
+
+An experiment with a token lifetime of 2 seconds (`APP_AUTH_TOKEN_TTL=2s`): log in, `GET /products/1` with that token, then repeat 3 seconds later:
+
+```text
+GET dengan token: 200
+{"error":{"code":"unauthorized","message":"invalid or expired token"}} (3 detik kemudian) 401
+```
+
+(`dengan token` = with the token, `3 detik kemudian` = 3 seconds later.) The only way now: send the password again. And the user can't **log out** either:
+
+```bash
+curl -s -w ' %{http_code}\n' -X POST 127.0.0.1:8080/auth/logout
+```
+
+```text
+{"error":{"code":"route_not_found","message":"route not found"}} 404
+```
+
+In step 35 we add a **refresh token**: a second token with a long life, only for asking for a new access token without the password, and it can be deleted at logout.
+
+**Now our API can** share the request allowance fairly per user, even when many users are on the same IP.
+
+## Step 35: refresh token and logout
+
+In this step you will hand out **two** tokens at login, add `POST /auth/refresh` to ask for new tokens without the password, and `POST /auth/logout`.
+
+**What it is for:** the access token stays short-lived (safe if stolen), but the user doesn't have to type their password every 15 minutes. And logout really takes away the ability to ask for new tokens.
+
+| | Access token | Refresh token |
+| --- | --- | --- |
+| Form | JWT (step 32) | 26 random letters, holding no data at all |
+| Lifetime | short: 15 minutes | long: 30 days |
+| Sent to | every request, in the `Authorization` header | only `POST /auth/refresh` and `POST /auth/logout` |
+| Stored by the server? | no. The server only checks the signature | yes, in Redis. That is why it can be deleted |
+
+Refresh tokens use **rotation**: each time one is used, it stops working right away, and the client gets a new refresh token. So one refresh token can be used only **once**. If it is stolen and the thief uses it first, the real owner is refused at refresh time and knows something is wrong.
+
+## Step 35: config and model
+
+The refresh token lifetime goes into the config, and it must be longer than the access token's:
+
+@@diff step34/config.yaml step35/config.yaml@@
+
+@@diff step34/internal/config/config.go step35/internal/config/config.go hunks=2@@
+
+The answer to login and refresh now has a fixed shape, and the body for refresh and logout holds only the refresh token:
+
+@@diff step34/internal/model/user.go step35/internal/model/user.go@@
+
+## Step 35: login hands out two tokens
+
+`Login` now ends with `return s.issue(ctx, u)`. The `issue` function makes both tokens:
+
+@@code step35/internal/service/auth.go 125-148@@
+
+- `rand.Text()` from the `crypto/rand` package makes 26 random letters. It can't be guessed, and it holds no data, so it needs no signature.
+- What is stored in Redis is the SHA-256 **hash** of that token, not the token. Its value is the user ID, with a lifetime of `refresh_ttl`. If Redis leaks, the real tokens are still unknown.
+- Redis deletes that key by itself after 30 days, so nothing needs cleaning up.
+
+`AuthService` gets a `*redis.Client` as a new parameter, so `main.go` needs just one change: `service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)`.
+
+## Step 35: refresh with rotation
+
+@@code step35/internal/service/auth.go 96-117@@
+
+- `GetDel` reads the key's value **and** deletes it, in one Redis command. If two simultaneous requests use the same refresh token, only one gets the user ID.
+- `redis.Nil` means the key doesn't exist: the token is unknown, already used, logged out, or expired. All of these get the same 401.
+- The user is read again from the database with `ByID` (a new method on `UserRepository`). So if their role changed (step 33), the new access token carries the latest role right away, without logging in again.
+
+## Step 35: logout and the new routes
+
+@@code step35/internal/service/auth.go 119-123@@
+
+Logout just deletes the refresh token's key from Redis. Two new routes in the auth handler:
+
+@@code step35/internal/handler/auth.go 21-28@@
+
+The `logout` handler answers `204 No Content`: success, with no body. The `refresh` handler reads a `RefreshInput`, calls `Refresh`, then sends the new `Tokens`.
+
+## Step 35: run and try it (1/2)
+
+```bash
+curl -s -X POST 127.0.0.1:8080/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"budi@example.com","password":"rahasia123"}'
+```
+
+```text
+{"access_token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJzdWIiOiIxIiwiZXhwIjoxNzk4NTMxMzYzLCJpYXQiOjE3OTg1MzA0NjN9.ds_D2UPZ-oBiBQSLsUO7i7ONmCADvxQ0oF6JRHb7Q0E","refresh_token":"MLAZZDGX5PIWVHYCSAGGVVOTKG","token_type":"Bearer","expires_in":900}
+```
+
+What Redis holds: the key, its value, then its remaining lifetime in seconds:
+
+```bash
+redis-cli --scan --pattern 'toko:refresh:*'
+redis-cli get toko:refresh:43bd3929a0c44956395e7855eb39e994bc558f4cc349067eb16aa1c195062549
+redis-cli ttl toko:refresh:43bd3929a0c44956395e7855eb39e994bc558f4cc349067eb16aa1c195062549
+```
+
+```text
+toko:refresh:43bd3929a0c44956395e7855eb39e994bc558f4cc349067eb16aa1c195062549
+1
+2592000
+```
+
+| What we see | What it means |
+| --- | --- |
+| `"expires_in":900` | the access token is valid for 900 seconds = 15 minutes |
+| the key holds a hash, not `MLAZZ...` | the real refresh token is not stored anywhere on the server |
+| value `1` | it belongs to user 1, Budi |
+| `2592000` | 30 days in seconds |
+
+## Step 35: run and try it (2/2)
+
+Three requests: log in, then refresh with the refresh token from login (`YEB6...`, about 1 second later), then refresh again with the **same** `YEB6...`. The refresh command:
+
+```bash
+curl -s -X POST 127.0.0.1:8080/auth/refresh -H 'Content-Type: application/json' \
+  -d '{"refresh_token":"YEB6WZ6DLABB4JKBOTLOW5UNEJ"}'
+```
+
+```text
+{"access_token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJzdWIiOiIxIiwiZXhwIjoxNzk4NTMxMzgxLCJpYXQiOjE3OTg1MzA0ODF9.bw6Siep5yQ9Aqs5-9tB5xG6Lrb8_tuI5QYw2s-oUnfQ","refresh_token":"YEB6WZ6DLABB4JKBOTLOW5UNEJ","token_type":"Bearer","expires_in":900}
+{"access_token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJzdWIiOiIxIiwiZXhwIjoxNzk4NTMxMzgzLCJpYXQiOjE3OTg1MzA0ODN9.sQXG_YSbXPNfxPU3RSZmm5wwzgiVqwX4GAuqWGISGTs","refresh_token":"LCBMJQFJFIQZRVUDSTD2CRFCS7","token_type":"Bearer","expires_in":900}
+{"error":{"code":"invalid_refresh_token","message":"invalid or expired refresh token"}} 401
+```
+
+Then log out with the newest refresh token, try a refresh with that token, and count the keys in Redis:
+
+```text
+204
+{"error":{"code":"invalid_refresh_token","message":"invalid or expired refresh token"}} 401
+keys after logout:
+0
+```
+
+Last, with `APP_AUTH_TOKEN_TTL=2s`: log in (only `expires_in` is shown), wait 3 seconds, `GET /products/1` with the old access token, then refresh and `GET` with the new access token:
+
+```text
+{"expires_in":2}
+{"error":{"code":"unauthorized","message":"invalid or expired token"}} 401
+GET dengan access token baru: 200
+```
+
+(`dengan access token baru` = with the new access token.) The access token expired, but the user needs no password: a refresh is enough. The old refresh token is refused (rotation), and after logout nothing is left in Redis.
+
+## Step 35: a limit worth knowing
+
+Logout deletes the refresh token, but an **access token** already handed out can't be pulled back: the server doesn't store it. The experiment: log in, log out, then `POST /products` with the access token from that login:
+
+```text
+logout: 204
+{"id":9,"name":"Selai","price":22000,"created_at":"2026-12-29T14:47:49.849808+07:00","updated_at":"2026-12-29T14:47:49.849808+07:00"} POST dengan access token lama: 201
+```
+
+(`dengan access token lama` = with the old access token.) That access token stays valid until it expires, 15 minutes at most. This is why its lifetime is short.
+
+If an app needs instant revocation (a bank, for example), the server has to keep a list of revoked tokens (a *denylist*) and check it on every request. That adds one Redis question to every request, and we don't build it here: for an online shop, a 15-minute lifetime is enough. The full explanation is in [Golang JWT: Access Tokens & Refresh Tokens](#jwt--refresh-token) and [Golang JWT: Logout & Revoking Tokens](#jwt--logout-revoke).
+
+## Step 35: but something is still missing
+
+The server waits for the database for as long as it takes. To test this, the `products` table is locked from `psql` for 8 seconds, as if another query were very slow:
 
 ```sql
 BEGIN; LOCK TABLE products IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(8); COMMIT;
 ```
 
-With step 20's code, `GET /products` waits too. A curl limited to 6 seconds (`--max-time 6`) gives up without getting any answer:
+While it is locked, `GET /products` waits too. A curl limited to 6 seconds (`--max-time 6`) gives up without getting any answer:
 
-| What we measured | Result |
+```bash
+curl -s --max-time 6 -o /dev/null -w 'status %{http_code} time %{time_total}\n' 127.0.0.1:8080/products; echo "exit $?"
+```
+
+```text
+status 000 time 6.000705
+exit 28
+```
+
+| What we see | What it means |
 | --- | --- |
-| Time | 6.0 seconds, then curl gives up |
-| Status | none (curl records `000`) |
-| curl exit code | `28` (timeout) |
+| `status 000` | the server answered nothing at all |
+| `time 6.000705` | curl waited until its own limit ran out |
+| `exit 28` | curl's exit code for a timeout |
 
-Look at the status `000`: the server answered nothing at all. The server never decides "this is taking too long". It waits as long as the database waits.
+The server never decides "this is taking too long". It waits as long as the database waits. In step 36 we give every request a time limit.
 
-## Step 21: what a context is
+**Now our API can** extend a login without the password through a refresh token, and log out properly.
+
+## Step 36: a time limit per request
+
+In this step you will give every request a time limit, so the server stops waiting when something takes too long.
+
+**What it is for:** stopping one slow query from holding the client and a database connection without limit. It is better to answer `504` (**Gateway Timeout**, "the server took too long to answer") after a few seconds than to make the client wait forever.
+
+**Problem:** at the end of step 35, `GET /products` waited for the locked table with no limit. curl gave up after 6 seconds with status `000`: the server never answered at all.
+
+## Step 36: what a context is
 
 In step 6 we called a **context** a "note" that travels with one request. Now we use the most useful thing in it: **news of a cancel**.
 
@@ -2457,7 +4246,7 @@ Think of a context as a **stopwatch** passed from hand to hand: the handler give
 
 A context **does not force** any code to stop. It only carries the news. Only code that listens for the bell stops.
 
-## Step 21: the idea
+## Step 36: the idea
 
 What happens to `GET /products` while the table is locked, with a 2-second limit:
 
@@ -2503,11 +4292,11 @@ What happens to `GET /products` while the table is locked, with a 2-second limit
 
 The next slides show the code for each number.
 
-## Step 21: the Timeout middleware
+## Step 36: the Timeout middleware
 
 New file `internal/middleware/timeout.go`:
 
-@@code step21/internal/middleware/timeout.go 10-19@@
+@@code step36/internal/middleware/timeout.go 10-19@@
 
 | Line | What it means |
 | --- | --- |
@@ -2518,27 +4307,27 @@ New file `internal/middleware/timeout.go`:
 | `c.Request = c.Request.WithContext(ctx)` | replace the request with a copy that carries the new `ctx` (number 2) |
 | `c.Next()` | run the handler. The middleware waits on this line until the handler is done |
 
-## Step 21: why `defer cancel()`
+## Step 36: why `defer cancel()`
 
-Most requests finish long before the limit. For example, a normal `GET /products`: 4.7 ms.
+Most requests finish long before the limit. For example, a normal `GET /products`: 7.2 ms.
 
 | Without `cancel()` | With `defer cancel()` |
 | --- | --- |
-| the request finishes in 4.7 ms, but the stopwatch keeps running until the limit runs out | the stopwatch is stopped as soon as the request finishes |
+| the request finishes in 7.2 ms, but the stopwatch keeps running until the limit runs out | the stopwatch is stopped as soon as the request finishes |
 | every request leaves one stopwatch behind in memory | nothing is left behind |
 
 - `defer` means "run this when the function finishes", however it ends: success, error, or time running out.
 - Calling `cancel` after the time has run out is safe: it has no effect.
 - The new context is made from `c.Request.Context()`, so it is also cancelled if the client leaves first, as in step 6.
 
-## Step 21: how the query knows time is up
+## Step 36: how the query knows time is up
 
 The handler doesn't check the stopwatch itself. It only **passes the context on**, as it has done since steps 6 and 9 (number 3):
 
 | Where | The line | What it does |
 | --- | --- | --- |
 | handler `list` | `h.svc.List(c.Request.Context(), q)` | takes the context from the request (now holding the stopwatch), then gives it to the service |
-| service | `s.repo.List(ctx, q.Q, q.Limit)` | passes it on to the repository |
+| service | `s.repo.List(ctx, q.Q, q.AfterID, q.Limit)` | passes it on to the repository |
 | repository | `r.db.WithContext(ctx)` | gives it to GORM |
 | GORM | (inside the library) | waits for the database's answer **while** listening for the `ctx.Done()` bell. Whichever comes first wins |
 
@@ -2546,105 +4335,117 @@ So not a single line in the handler, service or repository has to change.
 
 What does **not** stop: code that doesn't take a context, for example `time.Sleep` or a long loop. This middleware doesn't "kill" the handler. It only rings the bell.
 
-## Step 21: mapped to 504
+## Step 36: mapped to 504
 
 When the time runs out, GORM returns an error that wraps `context.DeadlineExceeded` (number 5). One new branch in `ErrorHandler` turns it into a 504 (number 6):
 
-@@diff step20/internal/middleware/errors.go step21/internal/middleware/errors.go@@
+@@diff step35/internal/middleware/errors.go step36/internal/middleware/errors.go@@
 
-- `errors.Is` (step 15) looks inside the wrapping, so GORM's error is still recognised as `context.DeadlineExceeded`.
+- `errors.Is` (step 25) looks inside the wrapping, so GORM's error is still recognised as `context.DeadlineExceeded`.
 - This branch comes before `default`, so a timeout no longer becomes a 500.
 
-## Step 21: attaching the middleware
+## Step 36: attaching the middleware
 
-The time limit comes from the config (`server.request_timeout: 5s`):
+The time limit comes from the config, and is checked at start too (step 15):
 
-@@diff step20/internal/config/config.go step21/internal/config/config.go@@
+@@diff step35/config.yaml step36/config.yaml@@
 
-Then `Timeout` is attached last, closest to the handler:
+@@diff step35/internal/config/config.go step36/internal/config/config.go@@
 
-@@diff step20/cmd/api/main.go step21/cmd/api/main.go@@
+Then `Timeout` is attached last (number 8), closest to the handler:
 
-## Step 21: run and try it
+@@diff step35/cmd/api/main.go step36/cmd/api/main.go@@
 
-To see it quickly, the time limit is lowered to 2 seconds through an env var, then the table is locked again the same way:
+## Step 36: run and try it
+
+To see it quickly, the time limit is lowered to 2 seconds through an env var, then the table is locked the same way, this time for 4 seconds:
 
 ```bash
 APP_SERVER_REQUEST_TIMEOUT=2s go run ./cmd/api
 ```
 
-| Event | Status | Time | Body |
-| --- | --- | --- | --- |
-| `GET /products` while the table is locked | 504 | 2.00 seconds | `{"error":{"code":"timeout","message":"server took too long to respond"}}` |
-| `GET /products` after the lock is released | 200 | 4.7 ms | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000},{"id":4,"name":"Roti","price":12000}]` |
+Two `GET /products`: the first while the table is still locked, the second after the lock is released:
 
 ```text
-level=ERROR msg=request method=GET path=/products route=/products status=504 latency=2.002967825s request_id=a2c3fc8f112ebf56
-level=INFO msg=request method=GET path=/products route=/products status=200 latency=4.279676ms request_id=f18bbae72a1702ca
+{"error":{"code":"timeout","message":"server took too long to respond"}} 504
+[{"id":1,"name":"Kopi","price":20000,"created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T12:11:56.602429+07:00"},{"id":2,"name":"Teh","price":15000,"created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T12:11:56.602429+07:00"},{"id":3,"name":"Susu Coklat","price":23000,"created_at":"2026-12-29T12:11:57.025637+07:00","updated_at":"2026-12-29T14:23:21.471172+07:00"},{"id":4,"name":"Roti","price":12000,"created_at":"2026-12-29T14:28:24.695227+07:00","updated_at":"2026-12-29T14:28:24.695227+07:00"},{"id":8,"name":"Mentega","price":25000,"created_at":"2026-12-29T14:45:25.556509+07:00","updated_at":"2026-12-29T14:45:25.556509+07:00"},{"id":9,"name":"Selai","price":22000,"created_at":"2026-12-29T14:47:49.849808+07:00","updated_at":"2026-12-29T14:47:49.849808+07:00"}] 200
 ```
 
-Look at `latency=2.002967825s` in the log: the request stops at exactly 2 seconds with a clear JSON answer. Once the lock is released, requests are back to normal (200, 4 ms). The full explanation is in [Golang Gin: Context, Goroutines & Timeout](#gin--context).
+The server log for those two requests:
 
-## Step 21: but something is still missing
+```text
+time=2026-12-29T14:48:51.337+07:00 level=ERROR msg=request request_id=ed72eae696e22df0 method=GET path=/products route=/products status=504 latency=2.007329529s
+time=2026-12-29T14:48:53.358+07:00 level=INFO msg=request request_id=0b7a5ac662d0c175 method=GET path=/products route=/products status=200 latency=7.204267ms
+```
+
+| Event | Status | `latency` in the log |
+| --- | --- | --- |
+| `GET /products` while the table is locked | 504 | 2.007 seconds |
+| `GET /products` after the lock is released | 200 | 7.2 ms |
+
+Look at `latency=2.007329529s` in the log: the request stops right after 2 seconds with a clear JSON answer, even though the table is still locked. Once the lock is released, requests are back to normal. The full explanation is in [Golang Gin: Context, Goroutines & Timeout](#gin--context).
+
+## Step 36: but something is still missing
 
 Shop products need photos. Try sending a small PNG image, `kopi.png`. The option `-F image=@kopi.png` sends the file `kopi.png` as a field named `image`:
 
 ```bash
-curl -s -w ' [%{http_code}]\n' -F image=@kopi.png localhost:8080/images
+curl -s -w ' [%{http_code}]\n' -F image=@kopi.png 127.0.0.1:8080/images
 ```
 
 ```text
 {"error":{"code":"route_not_found","message":"route not found"}} [404]
 ```
 
-There is no route that accepts files yet. In step 22 we start with the simplest upload of one file.
+There is no route that accepts files yet. In step 37 we start with the simplest upload of one file.
 
 **Now our API can** stop waiting for work that takes too long and tell the client clearly.
 
-## Step 22: uploading one file
+## Step 37: uploading one file
 
 In this step you will build a route that accepts one image file and saves it in a folder.
 
 **What it is for:** shop products need photos. The admin app (or Postman, or curl) sends an image file to the API, and the API stores it. Sending a file to a server is called an **upload**.
 
-**Problem:** up to step 21, our API only accepts JSON. Files aren't sent as JSON. Browsers and curl send files in the **`multipart/form-data`** format: one body with several parts (**fields**), and each part can be text or a file. Like an envelope holding several sheets: a letter (text) and a photo (a file).
+**Problem:** up to step 36, our API only accepts JSON. Files aren't sent as JSON. Browsers and curl send files in the **`multipart/form-data`** format: one body with several parts (**fields**), and each part can be text or a file. Like an envelope holding several sheets: a letter (text) and a photo (a file).
 
-We start with the **simplest** version, then improve it over five steps. At every step we check it with curl, then look for what is still missing:
+We start with the **simplest** version, then improve it over six steps. At every step we check it with curl, then look for what is still missing:
 
 | Step | What is added |
 | --- | --- |
-| 22 (this one) | upload one file, saved as it is |
-| 23 | upload many files at once |
-| 24 | simple checks: required, count, size, extension, unique name |
-| 25 | the complete version: body limit, real content check, login, check everything first, config |
-| 26 | saved files can be downloaded through a URL |
+| 37 (this one) | upload one file, saved as it is |
+| 38 | upload many files at once |
+| 39 | simple checks: required, count, size, extension, unique name |
+| 40 | the complete version: body limit, real content check, admin only, check everything first, config |
+| 41 | saved files can be downloaded through a URL |
+| 42 | the image is attached to a product |
 
-## Step 22: the upload handler (1/2)
+## Step 37: the upload handler (1/2)
 
 A new file, `internal/handler/upload.go`:
 
-@@code step22/internal/handler/upload.go 1-23@@
+@@code step37/internal/handler/upload.go 1-23@@
 
 - `UploadHandler` keeps the target folder's name in its `dir` field. Its route is `POST /images`.
 
-## Step 22: the upload handler (2/2)
+## Step 37: the upload handler (2/2)
 
-@@code step22/internal/handler/upload.go 25-38@@
+@@code step37/internal/handler/upload.go 25-38@@
 
 - `c.FormFile("image")` looks for the form part named `image` that holds a file. The result is a `*multipart.FileHeader`: the file name, its size, and a way to open its content. Nothing is saved yet.
 - `filepath.Join(h.dir, file.Filename)` builds the target path, for example `uploads/kopi.png`. The file name is taken as it is from the client.
 - `c.SaveUploadedFile(file, dst)` copies the file's content to `dst`. The `uploads` folder is created automatically if it doesn't exist.
-- If there is no `image` field, the handler sends a 400 `AppError` through `c.Error`, just like `paramID` in step 16.
+- If there is no `image` field, the handler sends a 400 `AppError` through `c.Error`, just like `paramID` in step 26.
 
-## Step 22: main.go
+## Step 37: main.go
 
-@@diff step21/cmd/api/main.go step22/cmd/api/main.go@@
+@@diff step36/cmd/api/main.go step37/cmd/api/main.go@@
 
-The upload handler is created with the folder `"uploads"`, then its routes are registered. The target folder is still written straight in the code. It moves to the config in step 25.
+The upload handler is created with the folder `"uploads"`, then its routes are registered. The target folder is still written straight in the code. It moves to the config in step 40.
 
-## Step 22: run and try it (1/2)
+## Step 37: run and try it (1/2)
 
-Get a small PNG image ready. Any image will do; we use `kopi.png` (74 bytes).
+Get a small PNG image ready. Any image will do; we use `kopi.png` (73 bytes).
 
 ```bash
 go run ./cmd/api
@@ -2654,34 +4455,37 @@ curl -i -F image=@kopi.png localhost:8080/images
 - `-F` makes curl send `multipart/form-data`.
 - `image=@kopi.png` means: the field `image`, whose content is the **file** `kopi.png`. The `@` means "read from a file".
 
-## Step 22: run and try it (2/2)
+## Step 37: run and try it (2/2)
 
-The response from curl:
+The response from curl, then the content of the `uploads` folder:
 
 ```text
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
+X-Ratelimit-Limit: 60
 X-Ratelimit-Remaining: 59
-X-Request-Id: e910c7814f03e83d
-Date: Thu, 24 Dec 2026 03:36:34 GMT
+X-Request-Id: f4d9800b9a0c6958
+Date: Tue, 29 Dec 2026 07:50:53 GMT
 Content-Length: 29
 
-{"file":"kopi.png","size":74}
+{"file":"kopi.png","size":73}
+total 4
+-rw-r--r-- 1 jason jason 73 Dec 29 14:50 kopi.png
 ```
 
-Look at `201 Created` and the body `{"file":"kopi.png","size":74}`: the server received a 74-byte file. Check with `ls -l uploads` too (a command that lists a folder's content with sizes): there is a `kopi.png` of 74 bytes, the same as the original file. So its content was copied whole.
+Look at `201 Created` and the body `{"file":"kopi.png","size":73}`: the server received a 73-byte file. The last line comes from `ls -l uploads` (a command that lists a folder's content with sizes): there is a `kopi.png` of 73 bytes, the same as the original file. So its content was copied whole.
 
 | Request | Status | Response |
 | --- | --- | --- |
-| `-F image=@kopi.png` | 201 | `{"file":"kopi.png","size":74}` |
+| `-F image=@kopi.png` | 201 | `{"file":"kopi.png","size":73}` |
 | `-F name=kopi` (a form without a file) | 400 | `{"error":{"code":"bad_request","message":"field image is required"}}` |
 
-## Step 22: but something is still missing
+## Step 37: but something is still missing
 
 The upload works. Now let's send some odd things:
 
 ```bash
-# another file (79 bytes), but sent with the name kopi.png
+# another file (78 bytes), but sent with the name kopi.png
 curl -F 'image=@kopi-baru.png;filename=kopi.png' localhost:8080/images
 # plain text named .png
 echo 'echo hacked' > virus.png
@@ -2697,14 +4501,14 @@ curl -F image=@raksasa.png localhost:8080/images
 
 | Attempt | Response | What happens |
 | --- | --- | --- |
-| another file named `kopi.png` | 201 `{"file":"kopi.png","size":79}` | the old `kopi.png` (74 bytes) is **overwritten**, gone without a warning |
+| another file named `kopi.png` | 201 `{"file":"kopi.png","size":78}` | the old `kopi.png` (73 bytes) is **overwritten**, gone without a warning |
 | the text file `virus.png` | 201 `{"file":"virus.png","size":12}` | saved. `file uploads/virus.png` answers `ASCII text`, not an image |
 | `raksasa.png`, 50 MB | 201 `{"file":"raksasa.png","size":52428800}` | saved in full, with no size limit |
 | every attempt above | | sent **without a token**: anyone can fill up the server's disk |
 
 Look at the Response column: all of them are 201. The `file` command in the second row is a program that guesses a file's type from its content.
 
-## Step 22: what about dangerous file names?
+## Step 37: what about dangerous file names?
 
 The file name comes from the client. Let's try names that try to get out of the `uploads` folder. This attack is called **path traversal**: `..` means "the folder above", so `../../config.yaml` tries to write a file two folders above `uploads`:
 
@@ -2714,35 +4518,41 @@ The file name comes from the client. Let's try names that try to get out of the 
 | `..\..\evil.exe` | 201, saved inside `uploads` with that odd name. On Linux, `\` is not a folder separator. The file doesn't show up in a plain `ls` because its name starts with a dot |
 | `..` | 500. The server tries to write to `uploads/..` (the project folder itself), fails with `open .: is a directory`, and the project folder's permissions change from `755` to `750` |
 
+The cause of that 500 is in the server log, with its `request_id`:
+
+```text
+time=2026-12-29T14:50:54.397+07:00 level=ERROR msg="request failed" request_id=a2d2e6ab5dbb2e23 error="open .: is a directory"
+```
+
 So path traversal with `/` is **already prevented by Go**. But a name from the client still can't be trusted: it can overwrite another file, it can be odd, and it can cause a 500 error.
 
-**Now our API can** accept one file, but it accepts **anything**: any name, any content, any size, from anyone. We fix this bit by bit. Before that, step 23 adds uploading many files.
+**Now our API can** accept one file, but it accepts **anything**: any name, any content, any size, from anyone. We fix this bit by bit. Before that, step 38 adds uploading many files.
 
-## Step 23: uploading many files
+## Step 38: uploading many files
 
 In this step you will accept several files at once in one request.
 
 **What it is for:** a product usually has several photos (front, side, packaging). It is handier to send them in **one request**.
 
-**Problem:** `c.FormFile` only takes the **first file**. A test with step 22's code, two files in the same field:
+**Problem:** `c.FormFile` only takes the **first file**. A test with step 37's code, two files in the same field:
 
 ```bash
 curl -F image=@kopi.png -F image=@teh.png localhost:8080/images
 ```
 
-The result is 201 `{"file":"kopi.png","size":74}`, and `ls uploads` only holds `kopi.png`. Look: there is only one file name in the response. The file `teh.png` is ignored without any message.
+The result is 201 `{"file":"kopi.png","size":73}`, and `ls uploads` only holds `kopi.png`. Look: there is only one file name in the response. The file `teh.png` is ignored without any message.
 
-## Step 23: c.MultipartForm
+## Step 38: c.MultipartForm
 
 For many files, use `c.MultipartForm()`, which reads the **whole form** at once. A new route, `POST /images/many`:
 
-@@diff step22/internal/handler/upload.go step23/internal/handler/upload.go@@
+@@diff step37/internal/handler/upload.go step38/internal/handler/upload.go@@
 
 - `form.File` is a **map** (key → value pairs): field name → list of files (`[]*multipart.FileHeader`). Every file is sent with the same field name, `images`.
 - `form.Value` (not used here) holds the plain text fields of the same form.
-- Every file is saved the same way as in step 22.
+- Every file is saved the same way as in step 37.
 
-## Step 23: run and try it
+## Step 38: run and try it
 
 ```bash
 curl -i -F images=@kopi.png -F images=@teh.png localhost:8080/images/many
@@ -2755,9 +4565,9 @@ curl -i -F images=@kopi.png -F images=@teh.png localhost:8080/images/many
 | `-F images=@kopi.png -F images=@teh.png` | 201 | `{"count":2,"files":["kopi.png","teh.png"]}` |
 | a JSON body (`-H 'Content-Type: application/json' -d '{}'`) | 400 | `{"error":{"code":"bad_request","message":"body must be multipart/form-data"}}` |
 
-Look at `"count":2` and the two file names in the response. `ls -l uploads` now holds `kopi.png` and `teh.png`, 74 bytes each. Second row: a body that isn't multipart is rejected with 400.
+Look at `"count":2` and the two file names in the response. `ls -l uploads` now holds `kopi.png` and `teh.png`, 73 bytes each. Second row: a body that isn't multipart is rejected with 400.
 
-## Step 23: but something is still missing
+## Step 38: but something is still missing
 
 Three attempts: a form with no file, 30 files at once (the `for` loop builds 30 `-F` options), and a mix of odd files:
 
@@ -2778,7 +4588,7 @@ curl -F images=@teh.png -F images=@virus.png -F images=@besar.jpg localhost:8080
 | 30 files at once | 201 | `{"count":30,"files":["k1.png","k2.png",...]}`, and the `uploads` folder now holds 32 files |
 | `teh.png` + `virus.png` + `besar.jpg` (3 MB) | 201 | `{"count":3,"files":["teh.png","virus.png","besar.jpg"]}` |
 
-All of them get 201, including the ones that are clearly wrong. Plus every shortcoming from step 22. What we will fix in step 24:
+All of them get 201, including the ones that are clearly wrong. Plus every shortcoming from step 37. What we will fix in step 39:
 
 | Shortcoming | Simple fix |
 | --- | --- |
@@ -2790,7 +4600,7 @@ All of them get 201, including the ones that are clearly wrong. Plus every short
 
 **Now our API can** accept many files in one request.
 
-## Step 24: simple checks
+## Step 39: simple checks
 
 In this step you will reject files that are clearly wrong, with the simplest checks.
 
@@ -2798,35 +4608,35 @@ In this step you will reject files that are clearly wrong, with the simplest che
 
 The rules go at the top of `upload.go`:
 
-@@code step24/internal/handler/upload.go 16-22@@
+@@code step39/internal/handler/upload.go 16-22@@
 
 - `maxFiles` and `maxSize` are the limits on count and size. `2 << 20` means 2 × 1,048,576 bytes = **2 MiB**.
 - `allowedExt` is the list of allowed extensions.
 
-## Step 24: the check and uniqueName functions
+## Step 39: the check and uniqueName functions
 
 At the end of `upload.go`:
 
-@@code step24/internal/handler/upload.go 89-105@@
+@@code step39/internal/handler/upload.go 89-105@@
 
 - `filepath.Ext("Foto.PNG")` gives `.PNG`, then `strings.ToLower` turns it into `.png`.
 - `check` rejects a file that is too big, then a file whose extension isn't on the list.
 - The error statuses are chosen to fit: **413** Payload Too Large ("too big") for the size, **415** Unsupported Media Type ("file type not supported") for the file type.
 - `uniqueName` doesn't use the original name. The new name is made from the current time in nanoseconds, plus the extension.
 
-## Step 24: used in single
+## Step 39: used in single
 
-@@code step24/internal/handler/upload.go 39-55@@
+@@code step39/internal/handler/upload.go 39-55@@
 
 The order: read the file, **check** it, make a new name, and only then save. The response now holds the new name, not the name from the client.
 
-## Step 24: used in many
+## Step 39: used in many
 
-@@code step24/internal/handler/upload.go 64-86@@
+@@code step39/internal/handler/upload.go 64-86@@
 
 The number of files is checked first (0 and more than 5 are rejected). Then every file is checked right before it is saved.
 
-## Step 24: run and try it
+## Step 39: run and try it
 
 To see the status without `-i`, add `-w ' [%{http_code}]\n'`: curl prints the status after the body. `echo halo > catatan.txt` creates a small text file to try:
 
@@ -2838,21 +4648,21 @@ curl -s -w ' [%{http_code}]\n' -F image=@catatan.txt localhost:8080/images
 
 | Attempt | Status | Response |
 | --- | --- | --- |
-| `kopi.png` | 201 | `{"file":"1798083477456197291.png","size":74}` |
-| another file named `kopi.png` | 201 | `{"file":"1798083477461482185.png","size":79}` |
+| `kopi.png` | 201 | `{"file":"1798530680947614345.png","size":73}` |
+| another file named `kopi.png` | 201 | `{"file":"1798530680954178220.png","size":78}` |
 | `catatan.txt` | 415 | `{"error":{"code":"unsupported_type","message":"only .png and .jpg files are allowed"}}` |
 | `besar.jpg`, 3 MB | 413 | `{"error":{"code":"file_too_large","message":"each file must be at most 2 MiB"}}` |
-| the name `..` | 415 | same as `catatan.txt` (in step 22 it became a 500) |
+| the name `..` | 415 | same as `catatan.txt` (in step 37 it became a 500) |
 | many: no file | 400 | `{"error":{"code":"no_file","message":"send at least one file in field images"}}` |
 | many: 6 files | 400 | `{"error":{"code":"too_many_files","message":"at most 5 files per request"}}` |
-| many: `kopi.png` + `teh.png` | 201 | `{"count":2,"files":["1798083477500359392.png","1798083477500435020.png"]}` |
+| many: `kopi.png` + `teh.png` | 201 | `{"count":2,"files":["1798530681037665152.png","1798530681037731732.png"]}` |
 
 How to read this table:
 
-- The first two rows: the file name in the response is now a number, not `kopi.png`. `ls -l uploads` holds two files (74 and 79 bytes). Files with the same name **no longer overwrite each other**.
+- The first two rows: the file name in the response is now a number, not `kopi.png`. `ls -l uploads` holds two files (73 and 78 bytes). Files with the same name **no longer overwrite each other**.
 - Wrong files are rejected with a clear code: 415, 413, or 400.
 
-## Step 24: but something is still missing (1/2)
+## Step 39: but something is still missing (1/2)
 
 Send `virus.png` again, then one good file and one file that is too big in one request:
 
@@ -2864,13 +4674,13 @@ ls uploads
 
 | Attempt | Status | What happens |
 | --- | --- | --- |
-| `virus.png` (text) | 201 `{"file":"1798083477505563965.png","size":12}` | it gets through. The extension is only a **name**, and the client writes the name |
-| `kopi.png` + `besar.jpg` (3 MB) | 413 | but `kopi.png` was **already saved** first (the `uploads` folder gains 1 file). The client thinks everything failed, but half of it was saved |
+| `virus.png` (text) | 201 `{"file":"1798530681044998050.png","size":12}` | it gets through. The extension is only a **name**, and the client writes the name |
+| `kopi.png` + `besar.jpg` (3 MB) | 413 | but `kopi.png` was **already saved** first (the `uploads` folder gains 1 file: from 5 to 6). The client thinks everything failed, but half of it was saved |
 | every attempt above | | still **without a token** |
 
-Names made from the time are also easy to guess: if one file is called `1798083477456197291.png`, other files have names close to that number.
+Names made from the time are also easy to guess: if one file is called `1798530680947614345.png`, other files have names close to that number.
 
-## Step 24: but something is still missing (2/2)
+## Step 39: but something is still missing (2/2)
 
 A 50 MB file is rejected with 413, but **when** is it rejected? We send it with the speed limited to 10 MB/second (`--limit-rate 10M`, like a fast internet connection), while watching the system's **temp folder** in another terminal. The temp folder is the folder for temporary files:
 
@@ -2883,27 +4693,35 @@ ls -l "${TMPDIR:-/tmp}" | grep multipart
 
 | Time | What we see |
 | --- | --- |
-| second 4 | the temp folder holds `multipart-1376977635`, 42,205,037 bytes |
-| second 5 | the 413 `file_too_large` response. curl records `upload=52429001 time=4.997592`: the **whole** 50 MB was sent first |
-| after the response | `multipart-1376977635` (52,428,800 bytes) is **still there** |
+| second 4 | the temp folder holds `multipart-1117830974`, 38,207,341 bytes |
+| second 5 | the 413 `file_too_large` response. curl records `upload=52429001 time=4.997162`: the **whole** 50 MB was sent first |
+| after the response | `multipart-1117830974` (52,428,800 bytes) is **still there** |
 
 Look at `upload=52429001` in the second row: the whole file was sent before it was rejected.
 
-## Step 24: why the server takes in 50 MB first
+## Step 39: why the server takes in 50 MB first
 
 - `file.Size` can only be checked **after** the whole body has been read. The server takes in 50 MB first, and only then rejects it.
 - `router.MaxMultipartMemory` (32 MiB by default) is **not an upload limit**. It is only a memory limit. The rest is written to a temporary file on disk.
 
-## Step 24: why the temporary file is left behind
+## Step 39: why the temporary file is left behind
 
-Remember the result: `multipart-1376977635` (52,428,800 bytes) is **still there** after the response. Why?
+Remember the result: `multipart-1117830974` (52,428,800 bytes) is **still there** after the response. Why?
 
-1. **Where a big file is stored:** an upload bigger than `MaxMultipartMemory` (32 MiB) isn't kept in memory. Go writes it to the temp folder as a temporary file. That is `multipart-1376977635`.
+1. **Where a big file is stored:** an upload bigger than `MaxMultipartMemory` (32 MiB) isn't kept in memory. Go writes it to the temp folder as a temporary file. That is `multipart-1117830974`.
 2. **Who normally deletes it:** when the request ends, Go deletes that temporary file itself. But Go only looks at the form of the **original request**.
-3. **Why it fails this time:** the `Timeout` middleware (step 21) replaces `c.Request` with a **copy** (`c.Request.WithContext(ctx)`). The handler reads the form through that copy, so the temporary file is recorded on the copy, not on the original request. Go cleans up the original request, and the file is missed.
-4. **The fix (step 25):** the handler itself calls `RemoveAll()` once it is done with the form.
+3. **Why it fails this time:** two of our middleware replace `c.Request` with a **copy** (`c.Request.WithContext(...)`): `Logger` (step 23, to store the logger) and `Timeout` (step 36). The handler reads the form through that copy, so the temporary file is recorded on the copy, not on the original request. Go cleans up the original request, and the file is missed.
+4. **The fix (step 40):** the handler itself calls `RemoveAll()` once it is done with the form.
 
-Like a cleaner who only clears the table written on the original order slip, while the guest has already moved to another table. We checked: without `Timeout`, the file is deleted.
+Like a cleaner who only clears the table written on the original order slip, while the guest has already moved to another table. We checked by sending `raksasa.png` again and counting temporary files one second after the response:
+
+| Code that ran | Temporary files left |
+| --- | --- |
+| step 39 as it is | 1 |
+| without `Timeout` | 1 (`Logger` still makes a copy) |
+| without `Timeout`, and `Logger` not replacing the request | 0 |
+
+So removing one middleware is not enough. It is safer for the handler to clean up itself.
 
 ```anim
 {
@@ -2924,122 +4742,123 @@ Like a cleaner who only clears the table written on the original order slip, whi
     {"from": "h", "to": "temp", "label": "`RemoveAll()`"}
   ],
   "steps": [
-    {"nodes": ["asli", "copy"], "edges": ["asli>copy"], "token": {"edge": "asli>copy", "label": "ctx"}, "text": "The `Timeout` middleware replaces `c.Request` with a copy: `c.Request.WithContext(ctx)`."},
+    {"nodes": ["asli", "copy"], "edges": ["asli>copy"], "token": {"edge": "asli>copy", "label": "ctx"}, "text": "The `Logger` and `Timeout` middleware replace `c.Request` with a copy: `c.Request.WithContext(ctx)`."},
     {"nodes": ["h", "copy"], "edges": ["h>copy"], "text": "The handler reads the form through that copy."},
     {"nodes": ["copy", "temp"], "edges": ["copy>temp"], "token": {"edge": "copy>temp", "label": "file"}, "text": "An upload bigger than 32 MiB is written by Go to the temp folder, and recorded on the copy."},
     {"nodes": ["asli"], "edges": ["clean"], "text": "When the request ends, Go only cleans up the form of the original request."},
     {"nodes": ["temp"], "edges": ["left"], "text": "The temporary file is missed, and is still there after the response."},
-    {"nodes": ["h", "temp"], "edges": ["h>temp"], "token": {"edge": "h>temp", "label": "delete"}, "text": "The fix in step 25: the handler itself calls `RemoveAll()` once it is done with the form."}
+    {"nodes": ["h", "temp"], "edges": ["h>temp"], "token": {"edge": "h>temp", "label": "delete"}, "text": "The fix in step 40: the handler itself calls `RemoveAll()` once it is done with the form."}
   ]
 }
 ```
 
-## Step 24: the list of fixes
+## Step 39: the list of fixes
 
-| Shortcoming | Fix in step 25 |
+| Shortcoming | Fix in step 40 |
 | --- | --- |
 | the file content isn't checked | read the first 512 bytes with `http.DetectContentType` |
 | a big body is read first | `http.MaxBytesReader`: stop reading as soon as the limit is passed |
 | temporary files are left behind | `RemoveAll()` once the form has been used |
 | a batch gets half saved | check **all** files first, then save; delete them again if it fails halfway |
 | names can be guessed | random names from `crypto/rand` |
-| no login | the `Auth` middleware from step 20 |
+| no login | admin only: `RequireLogin` (step 34) and `RequireAdmin` (step 33) |
 | limits written in the code | move them to `config.yaml` |
 
 **Now our API can** reject files that are clearly wrong (no file, too many, too big, wrong extension), and files no longer overwrite each other.
 
-## Step 25: a complete upload
+## Step 40: a complete upload
 
-In this step you will close the seven upload gaps from step 24, so uploads are ready for real use.
+In this step you will close the seven upload gaps from step 39, so uploads are ready for real use.
 
-**Problem:** the seven shortcomings in step 24's table. The code will get much longer, so the upload rules move into a **service**, just like the products in step 7. The handler only deals with HTTP.
+**Problem:** the seven shortcomings in step 39's table. The code will get much longer, so the upload rules move into a **service**, just like the products in step 7. The handler only deals with HTTP.
 
 | Part | Its job |
 | --- | --- |
 | `config.yaml` + `UploadConfig` | the folder, the size limit per file, the number of files |
 | `service/upload.go` (new) | count, size, real type, random name, save everything or nothing |
 | `handler/upload.go` | body limit, read the form, turn form errors into an `AppError`, send the URLs |
-| `main.go` | upload routes go through the `Auth` middleware |
+| `main.go` | upload routes go through `RequireLogin` and `RequireAdmin`: admin only |
 
-## Step 25: config
+## Step 40: config
 
-@@diff step24/config.yaml step25/config.yaml@@
+@@diff step39/config.yaml step40/config.yaml@@
 
-@@diff step24/internal/config/config.go step25/internal/config/config.go@@
+@@diff step39/internal/config/config.go step40/internal/config/config.go@@
 
 - Three new upload settings: the target folder, the maximum size per file, and the maximum number of files.
 - Viper reads `max_file_size` as a number of bytes. The values can be changed through env vars, for example `APP_UPLOAD_MAX_FILES=3`.
+- `Validate` (step 15) gets two new rules: the folder is required, and both limits must be at least 1. A wrong config is refused as soon as the server starts.
 
-## Step 25: UploadService (1/6)
+## Step 40: UploadService (1/6)
 
 A new file, `internal/service/upload.go`:
 
-@@code step25/internal/service/upload.go 17-33@@
+@@code step40/internal/service/upload.go 17-33@@
 
 - `allowedTypes` maps the type **detected from the file content** to the extension for the new name. A type such as `image/png` is called a **MIME type**: the standard name for a kind of file content. The extension from the client's name is no longer used.
 - `MaxBody` = 5 × 2 MiB + 1 MiB = **11 MiB**, the biggest body that still makes sense. The extra 1 MiB is for the boundaries and headers of each multipart part.
 
-## Step 25: UploadService (2/6)
+## Step 40: UploadService (2/6)
 
 `Save` starts by **checking** every file:
 
-@@code step25/internal/service/upload.go 35-54@@
+@@code step40/internal/service/upload.go 35-54@@
 
 - The number of files is checked first: 0 files or more than `MaxFiles` is rejected with 400.
 - Pass 1 (the first `for` loop) only **checks** each file's size and type through `check`. If one file is wrong, the function stops before anything is written to disk.
 
-The errors use `AppError`, just like `AuthService` in step 19, because the service already knows the answer for the client (400, 413, 415).
+The errors use `AppError`, just like `AuthService` in step 29, because the service already knows the answer for the client (400, 413, 415).
 
-## Step 25: UploadService (3/6)
+## Step 40: UploadService (3/6)
 
 Only when everything passes are the files saved:
 
-@@code step25/internal/service/upload.go 56-70@@
+@@code step40/internal/service/upload.go 56-70@@
 
 - Pass 2 saves the files one by one. If saving fails halfway (a full disk, for example), `s.remove(names)` deletes the files already saved.
 - The result: every file is saved, or none at all.
 
 Other errors (failing to open or write a file) are returned as they are, then `ErrorHandler` answers 500 and logs the details.
 
-## Step 25: UploadService (4/6)
+## Step 40: UploadService (4/6)
 
-@@code step25/internal/service/upload.go 72-92@@
+@@code step40/internal/service/upload.go 72-92@@
 
 - `http.DetectContentType` reads the **marks at the start of the file content** (called *magic bytes*). Like the stamp on a book cover: a PNG always starts with `\x89PNG`, a JPEG with `\xFF\xD8\xFF`. Text named `virus.png` is detected as `text/plain; charset=utf-8`.
 - `io.ReadFull` reads up to 512 bytes. Smaller files are fine: `n` holds the number of bytes read.
 
-## Step 25: UploadService (5/6)
+## Step 40: UploadService (5/6)
 
-@@code step25/internal/service/upload.go 94-118@@
+@@code step40/internal/service/upload.go 94-118@@
 
 - `os.O_EXCL` makes `OpenFile` fail if the name already exists. So even if a random name happens to repeat, an old file is **never overwritten**.
 - The service doesn't use `c.SaveUploadedFile`, because the service doesn't know about Gin. It does the same thing: open the file, create the target file, then `io.Copy` (copy the content from one file to another).
 
-## Step 25: UploadService (6/6)
+## Step 40: UploadService (6/6)
 
-@@code step25/internal/service/upload.go 120-132@@
+@@code step40/internal/service/upload.go 120-132@@
 
 - `remove` is used in pass 2 when a batch fails halfway.
 - `randomName` uses `crypto/rand`: 8 random bytes = 16 **hex** characters (digits 0-9 and letters a-f) that can't be guessed.
 
-## Step 25: handler (1/2)
+## Step 40: handler (1/2)
 
 `UploadHandler` now takes the service, not a folder name:
 
-@@code step25/internal/handler/upload.go 23-44@@
+@@code step40/internal/handler/upload.go 23-44@@
 
-- The upload routes go through `auth`, just like `POST /products` in step 20.
+- The upload routes go through `auth` and `admin`, just like `POST /products` (step 34): only admins may upload.
 - `limitBody` is called **before** the form is read.
-- `RemoveAll()` deletes the temporary files that were left behind in step 24. With an 11 MiB limit (smaller than `MaxMultipartMemory`, 32 MiB) everything usually stays in memory, but this is a safety net in case the limits in the config are raised.
+- `RemoveAll()` deletes the temporary files that were left behind in step 39. With an 11 MiB limit (smaller than `MaxMultipartMemory`, 32 MiB) everything usually stays in memory, but this is a safety net in case the limits in the config are raised.
 - The response holds a **URL**, not just a file name.
 
-## Step 25: handler (2/2)
+## Step 40: handler (2/2)
 
-@@code step25/internal/handler/upload.go 46-65@@
+@@code step40/internal/handler/upload.go 46-65@@
 
 `many` follows the same pattern for several files from the `images` field: limit the body, read the form, `defer form.RemoveAll()`, hand over to the service, then answer with a list of URLs.
 
-## Step 25: what `MaxBytesReader` is
+## Step 40: what `MaxBytesReader` is
 
 `limitBody` is called at the start of `single` and `many`. Before looking inside it, meet three terms:
 
@@ -3051,7 +4870,7 @@ Other errors (failing to open or write a file) are returned as they are, then `E
 
 Like a water meter with an automatic tap: the water (bytes) still flows through the same pipe, but as soon as the amount passes the limit, the tap closes.
 
-## Step 25: the body limit, the idea
+## Step 40: the body limit, the idea
 
 What happens when `raksasa.png` (50 MB) is sent to `POST /images`:
 
@@ -3064,7 +4883,7 @@ What happens when `raksasa.png` (50 MB) is sent to `POST /images`:
 | 5 | `FormFile` fails with that error, then `formError` turns it into an `AppError` 413 `too_large` |
 | 6 | Go sends the 413 response, then closes the connection. The client stops sending the rest of the file |
 
-The real result is on the "run and try it (2/2)" slide: 413 `too_large` after **1.1 seconds**, only 11,599,872 bytes sent. In step 24, all 52,429,001 bytes were sent first, over 5 seconds.
+The real result is on the "run and try it (2/2)" slide: 413 `too_large` after **1.1 seconds**, only 11,599,872 bytes sent. In step 39, all 52,429,001 bytes were sent first, over 5 seconds.
 
 ```anim
 {
@@ -3093,7 +4912,7 @@ The real result is on the "run and try it (2/2)" slide: 413 `too_large` after **
 }
 ```
 
-## Step 25: why checking each file's size is not enough
+## Step 40: why checking each file's size is not enough
 
 The service already checks the size of each file (at most 2 MiB). Why do we still need `MaxBytesReader`?
 
@@ -3102,14 +4921,14 @@ The service already checks the size of each file (at most 2 MiB). Why do we stil
 | When it works | **after** the whole body has arrived and the form has been read | **while** the body is being read |
 | What it counts | the size of one file | the total bytes of the whole body |
 | Its limit | 2 MiB per file, exact | 11 MiB for everything, rough |
-| `raksasa.png` 50 MB | if it is the only check (step 24): 50 MB is received first, then rejected | stops at about 11 MiB |
+| `raksasa.png` 50 MB | if it is the only check (step 39): 50 MB is received first, then rejected | stops at about 11 MiB |
 | `besar.jpg` 3 MB | rejected with 413 `file_too_large`, with the file name in the message | passes, because 3 MB is still under 11 MiB |
 
 So the two complete each other. `MaxBytesReader` is the front door that turns away huge uploads from the start. The per-file check gives an exact limit and a clear message.
 
-## Step 25: `limitBody`
+## Step 40: `limitBody`
 
-@@code step25/internal/handler/upload.go 67-70@@
+@@code step40/internal/handler/upload.go 67-70@@
 
 | Part | What it means |
 | --- | --- |
@@ -3120,9 +4939,9 @@ So the two complete each other. `MaxBytesReader` is the front door that turns aw
 
 That is why `limitBody` must be called **before** the form is read. If it came after, the body would already be read in full, and the limit would be useless.
 
-## Step 25: `formError`
+## Step 40: `formError`
 
-@@code step25/internal/handler/upload.go 72-83@@
+@@code step40/internal/handler/upload.go 72-83@@
 
 An error from `FormFile` or `MultipartForm` is turned into an `AppError`. Read from the top, the first match wins:
 
@@ -3160,108 +4979,110 @@ An error from `FormFile` or `MultipartForm` is turned into an `AppError`. Read f
 }
 ```
 
-- `var tooBig *http.MaxBytesError` is an empty spot for `errors.As`, just like `var appErr` in step 16.
+- `var tooBig *http.MaxBytesError` is an empty spot for `errors.As`, just like `var appErr` in step 26.
 - The `ErrorHandler` middleware doesn't need to change at all: what reaches it is already an `AppError`.
 
-## Step 25: main.go
+## Step 40: main.go
 
-@@diff step24/cmd/api/main.go step25/cmd/api/main.go@@
+@@diff step39/cmd/api/main.go step40/cmd/api/main.go@@
 
-The `Auth` middleware is created once, named `requireLogin`, then used for both the product routes and the upload routes. The `NoRoute` and `NoMethod` lines only change their spacing, tidied by `gofmt` (Go's built-in code formatter).
+The upload service is built from `cfg.Upload`, then given to the handler. The upload routes use `RequireLogin()` and `RequireAdmin()`, just like the product write routes: guests get 401, customers get 403.
 
-## Step 25: run and try it (1/2)
+## Step 40: run and try it (1/2)
 
-Log in first to get a token (as in step 20), then keep it in the terminal variable `TOKEN`. `jq -r .token` takes the content of the `token` field from the login JSON:
+Log in as the admin (budi, step 33) to get a token, then keep it in the terminal variable `TOKEN`. `jq -r .access_token` takes the content of the `access_token` field from the login JSON:
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"budi@example.com","password":"rahasia123"}' | jq -r .token)
+  -d '{"email":"budi@example.com","password":"rahasia123"}' | jq -r .access_token)
 curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
 ```
 
 | Attempt | Status | Response |
 | --- | --- | --- |
 | `kopi.png` **without** a token | 401 | `{"error":{"code":"unauthorized","message":"login required"}}` |
-| `kopi.png` | 201 | `{"url":"/uploads/b193323899594be1.png"}` |
+| `kopi.png` with a customer token (ani) | 403 | `{"error":{"code":"forbidden","message":"admin only"}}` |
+| `kopi.png` | 201 | `{"url":"/uploads/72146d0b14caeef6.png"}` |
 | `virus.png` (text) | 415 | `{"error":{"code":"unsupported_type","message":"virus.png: only PNG and JPEG images are allowed"}}` |
 | `besar.jpg`, 3 MB | 413 | `{"error":{"code":"file_too_large","message":"besar.jpg: each file must be at most 2097152 bytes"}}` |
 | a form without a file | 400 | `{"error":{"code":"no_file","message":"send at least one image file"}}` |
 | a JSON body | 400 | `{"error":{"code":"bad_request","message":"body must be multipart/form-data"}}` |
-| many: `kopi.png` + `teh.png` | 201 | `{"urls":["/uploads/dc4446c0b6557802.png","/uploads/e93232cee7be88ef.png"]}` |
+| many: `kopi.png` + `teh.png` | 201 | `{"urls":["/uploads/955bf24ba5c5f0c0.png","/uploads/7c795d833c0a567a.png"]}` |
 | many: 6 files | 400 | `{"error":{"code":"too_many_files","message":"at most 5 files per request"}}` |
 
-Look at the first row (no token, refused with 401) and the `virus.png` row (refused with 415, even though its name ends in `.png`). A successful upload now answers with a URL holding a random name.
+Look at the first two rows (no token, refused with 401; a customer, refused with 403) and the `virus.png` row (refused with 415, even though its name ends in `.png`). A successful upload now answers with a URL holding a random name.
 
-## Step 25: run and try it (2/2)
+## Step 40: run and try it (2/2)
 
-Step 24's shortcomings, tried again:
+Step 39's shortcomings, tried again:
 
-| Attempt | Step 24 | Step 25 |
+| Attempt | Step 39 | Step 40 |
 | --- | --- | --- |
-| many: `kopi.png` + `besar.jpg` (3 MB) | 413, but `kopi.png` was already saved | 413, `uploads` doesn't grow: **nothing** is saved |
-| many: `kopi.png` + `virus.png` | `virus.png` gets through | 415, `uploads` doesn't grow |
+| many: `kopi.png` + `besar.jpg` (3 MB) | 413, but `kopi.png` was already saved | 413, `uploads` stays at 3 files: **nothing** is saved |
+| many: `kopi.png` + `virus.png` | `virus.png` gets through | 415, `uploads` stays at 3 files |
 | `raksasa.png`, 50 MB, `--limit-rate 10M` | 413 after 5.0 seconds, 52,429,001 bytes sent, a 50 MB temporary file left behind | 413 `too_large` after **1.1 seconds**, only 11,599,872 bytes sent, the temp folder is empty |
-| the disk fails while saving the second file | (not tried yet) | 500, `uploads` doesn't grow: the `kopi.png` that was already saved is deleted again |
+| the disk fails while saving the second file | (not tried yet) | 500, `uploads` stays at 0 files: the `kopi.png` that was already saved is deleted again |
 
-Look at the "Step 25" column: no files are saved halfway any more, and the 50 MB file is rejected after 1.1 seconds, not after all of it was sent.
+Look at the "Step 40" column: no files are saved halfway any more, and the 50 MB file is rejected after 1.1 seconds, not after all of it was sent.
 
 The last row was simulated with `ulimit -f 1000` before starting the server. `ulimit -f` limits the size of the files a program may write (here about 1 MB). Then we sent `kopi.png` + `galeri.png` (a real 1.4 MB PNG). The cause is logged, not sent to the client:
 
 ```text
-level=ERROR msg="request failed" error="write uploads/0ea3ebe156d801bb.png: file too large" request_id=af32d624b8d16747
+time=2026-12-29T14:52:56.368+07:00 level=ERROR msg="request failed" request_id=736cbae899759869 error="write uploads/1b20e052ba1ca2c8.png: file too large"
 ```
 
-## Step 25: but one thing is still missing
+## Step 40: but one thing is still missing
 
 The API gives back a URL. Let's open that URL:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
-curl -i localhost:8080/uploads/57f8b258ef93142a.png
+curl -i localhost:8080/uploads/1d3f69ea7f881ae3.png
 ```
 
 | Request | Status | Response |
 | --- | --- | --- |
-| upload `kopi.png` | 201 | `{"url":"/uploads/57f8b258ef93142a.png"}` |
-| `GET /uploads/57f8b258ef93142a.png` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}` |
+| upload `kopi.png` | 201 | `{"url":"/uploads/1d3f69ea7f881ae3.png"}` |
+| `GET /uploads/1d3f69ea7f881ae3.png` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}` |
 
 Look at the second row: 404. The file is in the `uploads` folder, but there is no route that serves it yet. The product image can't be shown in the app.
 
-**Now our API can** accept uploads with complete checks: logged-in users only, the size limited from the start, the real content checked, all files succeed or none do, and random names.
+**Now our API can** accept uploads with complete checks: admins only, the size limited from the start, the real content checked, all files succeed or none do, and random names.
 
-## Step 26: serving the images
+## Step 41: serving the images
 
 In this step you will make uploaded images openable through a URL.
 
-**Problem:** the URL from step 25 is answered with 404.
+**Problem:** the URL from step 40 is answered with 404.
 
 Gin can serve a folder's content with one line, `r.Static`. "Static" means the files are served as they are, with no handler processing them:
 
-@@diff step25/cmd/api/main.go step26/cmd/api/main.go@@
+@@diff step40/cmd/api/main.go step41/cmd/api/main.go@@
 
 - `r.Static("/uploads", dir)` registers `GET /uploads/*filepath`. `*filepath` means "whatever the rest of the address is". A request for `/uploads/abc.png` reads the file `abc.png` from the upload folder.
 - It doesn't clash with the upload routes, because uploads use another prefix (`POST /images`). If `Static` and another route share a prefix, Gin panics at startup. The explanation is in [Golang Gin: Uploads, Files & Static](#gin--file-static).
-- Anyone may see product images, so `Static` doesn't use `Auth`.
+- Anyone may see product images, so `Static` doesn't use `RequireLogin`.
 
-## Step 26: run and try it
+## Step 41: run and try it
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
-curl -s -D - -o unduh.png localhost:8080/uploads/4c10e40cdcbc2ab5.png
+curl -s -D - -o unduh.png localhost:8080/uploads/22d89611d0edc1af.png
 cmp unduh.png kopi.png && echo SAMA
 ```
 
-The upload answers `{"url":"/uploads/4c10e40cdcbc2ab5.png"}`. `-D -` prints the response headers, `-o unduh.png` saves the body to a file:
+The upload answers `{"url":"/uploads/22d89611d0edc1af.png"}`. `-D -` prints the response headers, `-o unduh.png` saves the body to a file:
 
 ```text
 HTTP/1.1 200 OK
 Accept-Ranges: bytes
-Content-Length: 74
+Content-Length: 73
 Content-Type: image/png
-Last-Modified: Thu, 24 Dec 2026 03:49:18 GMT
-X-Ratelimit-Remaining: 59
-X-Request-Id: 90b2c2db72f0919c
-Date: Thu, 24 Dec 2026 03:49:22 GMT
+Last-Modified: Tue, 29 Dec 2026 07:53:26 GMT
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 58
+X-Request-Id: a189c231d4fb9f64
+Date: Tue, 29 Dec 2026 07:53:26 GMT
 
 SAMA
 ```
@@ -3275,9 +5096,9 @@ SAMA
 | `GET /uploads/` | 404 | an empty HTML page, the file names in the folder are not shown |
 | `curl --path-as-is localhost:8080/uploads/../config.yaml` | 404 | `{"error":{"code":"route_not_found","message":"route not found"}}`: files outside the upload folder can't be read |
 
-`Content-Type: image/png` is picked from the file extension. Because the extension comes from the content detection (step 25), a text file will never be served as an image or as HTML.
+`Content-Type: image/png` is picked from the file extension. Because the extension comes from the content detection (step 40), a text file will never be served as an image or as HTML.
 
-## Step 26: in production
+## Step 41: in production
 
 Keeping files on the server's disk is fine for learning and for small apps. In production, usually:
 
@@ -3288,84 +5109,261 @@ Keeping files on the server's disk is fine for learning and for small apps. In p
 | images put load on the API and its bandwidth | a **CDN** (a network of servers in many cities that keep copies of files) in front of the storage |
 | big files through the API take time and connections | **presigned URLs** (one-time upload addresses with temporary permission): the client uploads straight to the storage |
 
-The checks from step 25 stay the same. Only the `save` function changes, and the URL that is returned points to the storage or the CDN. That part isn't built in these slides.
+The checks from step 40 stay the same. Only the `save` function changes, and the URL that is returned points to the storage or the CDN. That part isn't built in these slides.
 
-## Step 26: but something is still missing
+## Step 41: but something is still missing
 
-The API's features are complete. Now look at `main.go`:
+Images can now be uploaded and opened. But which product does an image belong to? Look at the product Kopi:
+
+```bash
+curl -s localhost:8080/products/1
+```
+
+```text
+{"id":1,"name":"Kopi","price":20000,"created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T12:11:56.602429+07:00"}
+```
+
+It has no image. The `products` table has no place for an image either. Seen with `\d products` in psql:
+
+```text
+   Column   |           Type           | Collation | Nullable |               Default                
+------------+--------------------------+-----------+----------+--------------------------------------
+ id         | bigint                   |           | not null | nextval('products_id_seq'::regclass)
+ name       | character varying(100)   |           | not null | 
+ price      | bigint                   |           | not null | 
+ created_at | timestamp with time zone |           | not null | now()
+ updated_at | timestamp with time zone |           | not null | now()
+```
+
+Uploads and products still live apart. The admin app has to remember by itself which URL belongs to which product, and the shop app doesn't know which image to show.
+
+In step 42 we attach the image to the product: a new `image_url` column and the route `POST /products/:id/image`.
+
+**Now our API can** accept, check, and serve product images.
+
+## Step 42: attaching the image to the product
+
+In this step you will store the image address on the product itself, through a new route, `POST /products/:id/image`.
+
+**What it is for:** the shop app only calls `GET /products/1`, and right away knows which image to show. The admin needs only one request to replace a product's photo, and the old photo is cleaned up too.
+
+**Problem:** in step 41, uploads and products live apart. The `products` table has no column for an image yet.
+
+| Part | What is added |
+| --- | --- |
+| migration `00005` | an `image_url` column in the `products` table |
+| `model.Product` | an `ImageURL` field |
+| repository | `UpdateImage`: changes only the image column |
+| `ProductService` | `SetImage`: save the file, attach it to the product, delete the old file |
+| `ProductHandler` | the route `POST /products/:id/image`, admin only |
+
+## Step 42: migration and model
+
+A new migration file, made the same way as in step 10:
+
+@@code step42/internal/migrations/00005_add_product_image.sql@@
+
+- `ADD COLUMN image_url TEXT NOT NULL DEFAULT ''` adds the column. Existing products automatically get the empty value `''`.
+- The `Down` part drops the column again, if this migration ever has to be undone.
+
+@@diff step41/internal/model/product.go step42/internal/model/product.go@@
+
+`omitempty` leaves the `image_url` field out as long as it is empty. A product without an image keeps the same shape as before.
+
+## Step 42: repository
+
+The repository interface gets one new method:
+
+@@diff step41/internal/repository/product.go step42/internal/repository/product.go@@
+
+The GORM version:
+
+@@code step42/internal/repository/gorm.go 71-82@@
+
+- `Update("image_url", url)` changes one column only (GORM also fills `updated_at`). The name and price are not touched.
+- `clause.Returning{}` asks PostgreSQL to send back the latest row, just like `Update` in step 11. So `p` holds the full product right away.
+- `RowsAffected == 0` means there is no row with that id: `model.ErrNotFound`.
+
+The memory repository (used by tests) also gets `UpdateImage`, and its normal `Update` no longer wipes the image.
+
+## Step 42: SetImage in the service
+
+@@code step42/internal/service/product.go 148-169@@
+
+| No | What it does | Why |
+| --- | --- | --- |
+| 1 | `s.repo.Get`: check the product first | a missing product gets a 404, and no file has been saved yet |
+| 2 | `s.uploads.Save`: the checks and saving from step 40 | exactly the same rules as `POST /images` |
+| 3 | `UpdateImage`: write the URL to the database | if it fails, the new file is thrown away again |
+| 4 | delete the old file | replaced photos don't pile up on the disk |
+| 5 | `s.forget`: delete this product's cache | the next `GET` reads the new data |
+
+`path.Base("/uploads/abc.png")` gives `abc.png`, the file name in the upload folder. So that `ProductService` can call it, the `remove` method of `UploadService` is renamed to `Remove` (a capital letter: usable from outside the package).
+
+## Step 42: why the cache key goes up to v2
+
+The shape of `Product` changed: there is a new `image_url` field. Old cache entries still have the old shape, without an image. That is why the version in the cache key goes up:
+
+@@code step42/internal/service/product.go 39-44@@
+
+This is what the version in the key from step 18 is for. Redis after `GET /products/1` ran once with step 41's code, then once with step 42's code:
+
+```text
+toko:product:v1:1
+toko:product:v2:1
+```
+
+Step 42's code only reads `v2`. The old `v1` entry is never read again, and disappears by itself when its TTL runs out. Without a version, `GET` could answer a product **without its image** from the old cache until the TTL ran out.
+
+## Step 42: handler and main.go
+
+@@code step42/internal/handler/product.go 111-130@@
+
+- The pattern is the same as `single` in `UploadHandler`: limit the body, read the `image` field, `RemoveAll()` at the end.
+- `limitBody` is now a plain function in the `handler` package, so both handlers can use it. `ProductHandler` only needs `UploadService` for its body limit.
+- The route is `g.POST("/:id/image", auth, admin, h.image)`: admin only, like the other product write routes.
+
+@@diff step41/cmd/api/main.go step42/cmd/api/main.go@@
+
+One `UploadService` is shared by `ProductService`, `ProductHandler`, and `UploadHandler`.
+
+## Step 42: run and try it (1/2)
+
+At startup the new migration runs automatically. The server log has the line `migrate: OK    up 00005_add_product_image.sql (15.46ms)`. Then attach an image to product 1 with an admin token:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/products/1/image
+ls uploads
+curl -s -D - localhost:8080/products/1 | tr -d '\r' | grep -i 'x-cache\|^{'
+```
+
+```text
+{"id":1,"name":"Kopi","price":20000,"image_url":"/uploads/e3e6e559acbff6ae.png","created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T14:55:25.677159+07:00"} [200]
+e3e6e559acbff6ae.png
+X-Cache: MISS
+{"id":1,"name":"Kopi","price":20000,"image_url":"/uploads/e3e6e559acbff6ae.png","created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T14:55:25.677159+07:00"}
+```
+
+- `grep` keeps only the `X-Cache` header and the body of the `GET`.
+- The `POST` response already holds `image_url`, and `updated_at` changed too.
+- The `GET /products/1` after it says `X-Cache: MISS`: `forget` deleted the old cache, so the data is read again from the database, image included.
+- The image URL opens: `GET /uploads/e3e6e559acbff6ae.png` is answered with `200 image/png`.
+
+## Step 42: run and try it (2/2)
+
+Replace the image with another file, then try wrong requests:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOKEN" -F image=@kopi-baru.png localhost:8080/products/1/image
+ls uploads
+```
+
+```text
+{"id":1,"name":"Kopi","price":20000,"image_url":"/uploads/ca52c431b0b14400.png","created_at":"2026-12-29T12:11:56.602429+07:00","updated_at":"2026-12-29T14:55:25.709575+07:00"} [200]
+ca52c431b0b14400.png
+```
+
+Look at `ls uploads`: only the new file is there. The old file `e3e6e559acbff6ae.png` has been deleted.
+
+| Attempt | Status | Response |
+| --- | --- | --- |
+| product 999 | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
+| a customer token (ani) | 403 | `{"error":{"code":"forbidden","message":"admin only"}}` |
+| `virus.png` | 415 | `{"error":{"code":"unsupported_type","message":"virus.png: only PNG and JPEG images are allowed"}}` |
+| a form without a file | 400 | `{"error":{"code":"no_file","message":"send at least one image file"}}` |
+
+During those four failed attempts, `uploads` stays at 1 file. The product list, summed up with `jq -c 'map({id,name,image_url})'`:
+
+```text
+[{"id":1,"name":"Kopi","image_url":"/uploads/ca52c431b0b14400.png"},{"id":2,"name":"Teh","image_url":null},{"id":3,"name":"Susu Coklat","image_url":null}]
+```
+
+The `null` for Teh and Susu Coklat comes from `jq`: the `image_url` field really isn't sent (`omitempty`), because neither has an image yet.
+
+## Step 42: but something is still missing
+
+The features are complete. Now look at `main.go`:
 
 ```bash
 wc -l cmd/api/main.go
 ```
 
 ```text
-84 cmd/api/main.go
+111 cmd/api/main.go
 ```
 
-`main.go` is already 84 lines. All the wiring is in the one `main` function: config, database, Redis, repositories, services, handlers, middleware, and routes.
+`main.go` is already 111 lines. All the wiring is in the one `main` function: config, logger, database, migrations, Redis, repositories, services, handlers, middleware, and routes.
 
-- Every new feature adds lines here.
+- Every new feature adds lines here. This step alone added three lines of wiring.
 - No part can be reused, for example in tests.
 
-In step 27 we split it into small constructor functions.
+In step 43 we split it into small constructor functions.
 
-**Now our API can** accept, check, and serve product images.
+**Now our API can** store the image on its product, replace an image while cleaning up the old file, and answer a product together with its image URL.
 
-## Step 27: wiring by hand
+## Step 43: wiring by hand
 
 In this step you will split the long `main.go` into small constructor functions.
 
-**Problem:** `main.go` is now 84 lines and holds all the wiring: config, database, Redis, limiter, logger, two repositories, three services, three handlers, seven middleware, and the routes. It is all in one function, so it is hard to read and can't be reused anywhere else.
+**Problem:** `main.go` is now 111 lines and holds all the wiring: config, logger, database (pool and migrations), Redis (with time limits), limiter, two repositories, three services, three handlers, eight middleware, and the routes. It is all in one function, so it is hard to read and can't be reused anywhere else.
 
 We tidy it with the same pattern as the service in step 7: **every component** (a part of the app, for example the database or a handler) **gets its own constructor**, and everything it needs comes in through parameters. A constructor like this is called a **provider**. For example `NewProductService`, which we have used since step 7.
 
 | New file | What it holds |
 | --- | --- |
-| `internal/platform/platform.go` | providers for the database, Redis, limiter, and logger |
+| `internal/platform/platform.go` | providers for the logger, database, Redis, and limiter |
 | `internal/server/router.go` | the provider for the Gin router: middleware and routes |
 | `internal/di/di.go` | one function that calls every provider in the right order |
 
-## Step 27: platform (1/2)
+## Step 43: platform (1/3)
 
-It is the same as the start of step 26's `main.go`, only split per component. First, `NewDB`:
+It is the same as the start of step 42's `main.go`, only split per component. First, `NewLogger`:
 
-@@code step27/internal/platform/platform.go 18-37@@
+@@code step43/internal/platform/platform.go 18-28@@
+
+The same as in step 23: key=value in development, JSON in `release`. `slog.SetDefault` sets it as the default logger.
+
+## Step 43: platform (2/3)
+
+@@code step43/internal/platform/platform.go 30-53@@
 
 - `NewDB` returns three values: the database, a `func()`, and an error.
 - That second function is called a **cleanup**: a function that closes the connection when the app stops, like turning off the stove after cooking.
+- The connection pool (steps 12 and 14) and the migrations (step 10) move here too. If a migration fails, the connection already opened is closed again with `cleanup()`.
+- Errors are wrapped with `fmt.Errorf("...: %w", err)`, so the message says which part failed.
 
-## Step 27: platform (2/2)
+## Step 43: platform (3/3)
 
-@@code step27/internal/platform/platform.go 39-54@@
+@@code step43/internal/platform/platform.go 55-73@@
 
-- `NewRedis` also returns a cleanup, just like `NewDB`.
+- `NewRedis` uses the short time limits from step 17, then `Ping` to make sure Redis answers. It also returns a cleanup, just like `NewDB`.
 - `NewLimiter` and `NewLogger` don't open a connection, so they need no cleanup.
 
-## Step 27: router (1/2)
+## Step 43: router (1/2)
 
-It is the same as the end of step 26's `main.go`. The difference is that everything it needs now comes in through the parameters of `NewRouter`:
+It is the same as the end of step 42's `main.go`. The difference is that everything it needs now comes in through the parameters of `NewRouter`:
 
-@@code step27/internal/server/router.go 17-30@@
+@@code step43/internal/server/router.go 17-26@@
 
 Each parameter is one component that another provider has already made: the config, the logger, the limiter, the auth service, and three handlers.
 
-## Step 27: router (2/2)
+## Step 43: router (2/2)
 
-@@code step27/internal/server/router.go 31-55@@
+@@code step43/internal/server/router.go 27-61@@
 
-Middleware, the product routes, auth, uploads, and `r.Static`, the same as before. The name `auth` is already taken by the `*handler.AuthHandler` parameter, so the login middleware is called `requireLogin` here.
+Middleware, the product routes, auth, uploads, and `r.Static`, the same as before.
 
-## Step 27: wiring in one function (1/2)
+## Step 43: wiring in one function (1/2)
 
-The file `internal/di/di.go` (`di` is short for dependency injection). The order goes from the bottom up, starting with the connections:
+The file `internal/di/di.go` (`di` is short for dependency injection). The order goes from the bottom up, starting with the logger and the connections:
 
-@@code step27/internal/di/di.go 14-28@@
+@@code step43/internal/di/di.go 14-28@@
 
 If Redis fails to open, the database that is already open is closed again (`closeDB()`) before returning.
 
-## Step 27: wiring in one function (2/2)
+## Step 43: wiring in one function (2/2)
 
-@@code step27/internal/di/di.go 30-47@@
+@@code step43/internal/di/di.go 30-48@@
 
 - Then the repositories, services, handlers, and finally the router.
 - `cleanup` closes Redis, then the database: the reverse of the order they were opened in.
@@ -3391,7 +5389,7 @@ If Redis fails to open, the database that is already open is closed again (`clos
     {"from": "redis", "to": "db", "label": "cleanup", "dashed": true}
   ],
   "steps": [
-    {"nodes": ["db"], "text": "The wiring starts with the connections: the database is opened first."},
+    {"nodes": ["db"], "text": "The wiring starts with the connections: the logger is made first, then the database is opened."},
     {"nodes": ["redis"], "edges": ["db>redis"], "text": "Then Redis; if Redis fails to open, the database is closed again (`closeDB()`)."},
     {"nodes": ["repo"], "edges": ["redis>repo"], "text": "Then the repositories."},
     {"nodes": ["svc"], "edges": ["repo>svc"], "text": "Then the services."},
@@ -3402,31 +5400,46 @@ If Redis fails to open, the database that is already open is closed again (`clos
 }
 ```
 
-## Step 27: the new main.go
+## Step 43: the new main.go
 
-@@code step27/cmd/api/main.go@@
+@@code step43/cmd/api/main.go@@
 
 - `di.InitializeRouter(cfg)` wires every component and returns the router.
+- If the config can't be read, there is no logger yet, so it still uses `log.Fatalf`.
+- If the wiring fails, the logger is already set up. `slog.Error` logs it as `ERROR`, then `os.Exit(1)` stops the program with a failure code.
 - `defer cleanup()` closes Redis and the database when `main` ends.
 
-From 84 lines down to 22. The API behaves the same:
+From 111 lines down to 26.
+
+## Step 43: run and try it
+
+The API behaves the same:
 
 | Request | Status | `X-Cache` | `X-Ratelimit-Remaining` |
 | --- | --- | --- | --- |
 | `GET /products/2` | 200 | `MISS` | 59 |
 | `GET /products/2` | 200 | `HIT` | 58 |
 
-Uploads still work too: `POST /images` with a token is answered 201 `{"url":"/uploads/a1922ec3a1736588.png"}`, and that URL is answered 200 `image/png`.
+Uploads still work too: `POST /images` with an admin token is answered 201 `{"url":"/uploads/5cefe7bc3a795ac8.png"}`, and that URL is answered 200 `image/png`. Look at `MISS` then `HIT`, and the rate-limit allowance going down (59, 58): the cache and the rate limit still work.
 
-Look at `MISS` then `HIT`, and the rate-limit allowance going down (59, 58): the cache and the rate limit still work. If Redis can't be reached at startup (we tried `APP_REDIS_ADDR=127.0.0.1:16391`, a port nobody uses), the server stops with a clear message:
+Now try a Redis that can't be reached at startup (`APP_REDIS_ADDR=127.0.0.1:16391`, a port nobody uses). Our first try used `log.Fatalf("init: %v", err)` like the old `main.go`:
 
 ```text
-2026/12/24 10:44:35 init: redis: dial tcp 127.0.0.1:16391: i/o timeout
+time=2026-12-29T14:56:38.117+07:00 level=INFO msg="init: redis: dial tcp 127.0.0.1:16391: i/o timeout"
 ```
 
-## Step 27: but something is still missing
+Look at `level=INFO`, although the server failed to start. Since `slog.SetDefault` (step 23), `log.Fatalf` goes through slog at level INFO. A program reading the logs won't treat it as an error. With `slog.Error` + `os.Exit(1)`, like the `main.go` above:
 
-We write and maintain `di.go` (47 lines) by hand. To add one component, we must:
+```text
+time=2026-12-29T14:57:08.255+07:00 level=ERROR msg="init failed" error="redis: dial tcp 127.0.0.1:16391: i/o timeout"
+exit 1
+```
+
+Now the level is `ERROR`, and the program exits with code 1 (`exit 1`, meaning failure).
+
+## Step 43: but something is still missing
+
+We write and maintain `di.go` (48 lines) by hand. To add one component, we must:
 
 - call its provider in the right order,
 - pass its parameters one by one,
@@ -3434,11 +5447,11 @@ We write and maintain `di.go` (47 lines) by hand. To add one component, we must:
 
 Forgetting to close a connection doesn't break the **compile** (Go turning the code into a program), so the mistake isn't caught right away.
 
-In step 28, **Wire** writes this function for us.
+In step 44, **Wire** writes this function for us.
 
-**Now our API can** be wired by one function with a clear order, and `main.go` is only 22 lines.
+**Now our API can** be wired by one function with a clear order, and `main.go` is only 26 lines.
 
-## Step 28: Google Wire
+## Step 44: Google Wire
 
 In this step you will let a tool called Wire write the wiring code for us.
 
@@ -3449,24 +5462,24 @@ In this step you will let a tool called Wire write the wiring code for us.
 `go install` installs the `wire` command on your computer. `go get` adds the Wire library to the project.
 
 ```bash
-go install github.com/google/wire/cmd/wire@latest
-go get github.com/google/wire
+go install github.com/google/wire/cmd/wire@v0.7.0
+go get github.com/google/wire@v0.7.0
 ```
 
-## Step 28: wire.go
+## Step 44: wire.go
 
 `di.go` is deleted. It is replaced by `internal/di/wire.go`, which only holds the list of ingredients (the `import` part isn't shown):
 
-@@code step28/internal/di/wire.go 1-3@@
+@@code step44/internal/di/wire.go 1-3@@
 
-@@code step28/internal/di/wire.go 17-38@@
+@@code step44/internal/di/wire.go 17-38@@
 
 - The `//go:build wireinject` line keeps this file **out of** normal builds. Only the `wire` command reads it.
 - `wire.Build(...)` holds the list of every provider, in no particular order.
 - `wire.FieldsOf` splits `Config` into its parts (`cfg.Database`, `cfg.Redis`, ...), just like we wrote by hand in `di.go`.
 - `return nil, nil, nil` is only a placeholder. The body of this function never runs.
 
-## Step 28: what wire generates (1/2)
+## Step 44: what wire generates (1/2)
 
 ```bash
 wire ./internal/di
@@ -3478,23 +5491,25 @@ wire: toko/internal/di: wrote .../internal/di/wire_gen.go
 
 The `wire` command writes a new file, `wire_gen.go`. It holds the wiring function, generated automatically (you don't need to edit it). The first part opens the connections:
 
-@@code step28/internal/di/wire_gen.go 23-36@@
+@@code step44/internal/di/wire_gen.go 23-37@@
 
 If the database fails to open, `cleanup()` closes Redis, which is already open, just like `closeDB()` in `di.go`.
 
-## Step 28: what wire generates (2/2)
+## Step 44: what wire generates (2/2)
 
 The second part makes the repositories, services, handlers, and router, then returns the cleanup function:
 
-@@code step28/internal/di/wire_gen.go 37-53@@
+@@code step44/internal/di/wire_gen.go 38-55@@
 
 Wire works out by itself which provider makes each parameter. For example `NewProductHandler` needs `productService`, so `NewProductService` is called first.
 
-## Step 28: the same as the hand-written one
+## Step 44: the same as the hand-written one
 
-Compare `wire_gen.go` with `di.go` from step 27.
+Compare `wire_gen.go` with `di.go` from step 43.
 
-**The same:** the providers that are called, and the function's shape `InitializeRouter(cfg) (*gin.Engine, func(), error)`. That is why **`main.go` doesn't change by a single line**.
+**The same:** the providers that are called, and the function's shape `InitializeRouter(cfg) (*gin.Engine, func(), error)`. That is why the code of `main.go` doesn't change. Only the comment on the `defer cleanup()` line changes, because the closing order now follows `wire_gen.go`:
+
+@@diff step43/cmd/api/main.go step44/cmd/api/main.go@@
 
 **Different** (the end result is still the same):
 
@@ -3504,23 +5519,24 @@ Compare `wire_gen.go` with `di.go` from step 27.
 | When stopping | `di.go` closes Redis, then the database. Wire calls `cleanup2()` (database), then `cleanup()` (Redis). |
 | Variable names | `di.go` uses `productSvc`, `authH`, ... Wire takes them from the type names: `productService`, `authHandler`, ... |
 
-Compare both folders with `diff -rq`. Only the Wire files and `go.mod`/`go.sum` differ:
+Compare both folders with `diff -rq`. Apart from the comment in `main.go`, only the Wire files and `go.mod`/`go.sum` differ:
 
 ```text
-Files step27/go.mod and step28/go.mod differ
-Files step27/go.sum and step28/go.sum differ
-Only in step27/internal/di: di.go
-Only in step28/internal/di: wire.go
-Only in step28/internal/di: wire_gen.go
+Files step43/cmd/api/main.go and step44/cmd/api/main.go differ
+Files step43/go.mod and step44/go.mod differ
+Files step43/go.sum and step44/go.sum differ
+Only in step43/internal/di: di.go
+Only in step44/internal/di: wire.go
+Only in step44/internal/di: wire_gen.go
 ```
 
-## Step 28: when an ingredient is missing
+## Step 44: when an ingredient is missing
 
 Wire fails before the program ever runs, so the mistake is caught right away. For example, if `platform.NewRedis` is left out:
 
 ```text
 wire: .../internal/di/wire.go:19:1: inject InitializeRouter: no provider found for *github.com/redis/go-redis/v9.Client
-	needed by *github.com/go-redis/redis_rate/v10.Limiter in provider "NewLimiter" (.../internal/platform/platform.go:48:6)
+	needed by *github.com/go-redis/redis_rate/v10.Limiter in provider "NewLimiter" (.../internal/platform/platform.go:71:6)
 	needed by *github.com/gin-gonic/gin.Engine in provider "NewRouter" (.../internal/server/router.go:18:6)
 wire: toko/internal/di: generate failed
 wire: at least one generate failure
@@ -3528,7 +5544,7 @@ wire: at least one generate failure
 
 How to read this message: `no provider found for *redis.Client` means no provider makes a Redis client. The `needed by` lines show who needs it: `NewLimiter`, then `NewRouter`.
 
-## Step 28: the API still behaves the same
+## Step 44: the API still behaves the same
 
 With `wire_gen.go`, the API still behaves the same:
 
@@ -3536,11 +5552,11 @@ With `wire_gen.go`, the API still behaves the same:
 | --- | --- | --- | --- |
 | `GET /products/2` | 200 | `MISS` | 59 |
 | `GET /products/2` | 200 | `HIT` | 58 |
-| `POST /images` with a token, `image=@kopi.png` | 201 | `{"url":"/uploads/90c052e14db09b4e.png"}` | |
+| `POST /images` with a token, `image=@kopi.png` | 201 | `{"url":"/uploads/e0b5cbac0f5901c2.png"}` | |
 
 Whenever you add a provider, register it in `wire.go` and run `wire ./internal/di` again. The full explanation is in [Golang Wire](#wire--pengantar).
 
-## Step 28: but something is still missing (1/2)
+## Step 44: but something is still missing (1/2)
 
 `main.go` still uses `r.Run()`. What happens if the server is stopped while a request is running?
 
@@ -3561,31 +5577,31 @@ curl: (52) Empty reply from server
 
 Look at `Empty reply from server` and the status `[000]`: the server dies at once. The POST is cut off halfway with no answer. The client doesn't know whether the product was saved or not.
 
-## Step 28: but something is still missing (2/2)
+## Step 44: but something is still missing (2/2)
 
 A malicious client can open a connection and then send its headers **very slowly**, never finishing:
 
 ```bash
 exec 3<>/dev/tcp/127.0.0.1/8080
 printf 'GET /products HTTP/1.1\r\nHost: localhost\r\n' >&3
-time timeout 20 cat <&3
+timeout 20 cat <&3; echo "exit $?"
 ```
 
 - Line 1 opens a **TCP** connection (the basic channel HTTP runs on) to the server, with a built-in bash feature.
 - Line 2 sends headers without the closing empty line, so the server waits for the rest.
-- Line 3 waits at most 20 seconds for the server to answer or close the connection.
+- Line 3 waits at most 20 seconds for the server to answer or close the connection, then prints its exit code.
 
 ```text
-real	0m20.003s
+exit 124
 ```
 
-`real 0m20.003s` means we waited the full 20 seconds. **Exit code** (the number a program returns when it ends) `124` means `timeout` stopped `cat`. The server is still waiting and never closes the connection. Hundreds of connections like this can use up the server (a **slowloris** attack).
+**Exit code** (the number a program returns when it ends) `124` means `timeout` stopped `cat` after the full 20 seconds. The server is still waiting and never closes the connection. Hundreds of connections like this can use up the server (a **slowloris** attack).
 
-In step 29 we use an `http.Server` with time limits, plus **graceful shutdown** (stopping the server politely: finish what is being served first).
+In step 45 we use an `http.Server` with time limits, plus **graceful shutdown** (stopping the server politely: finish what is being served first).
 
 **Now our API can** grow new components without writing wiring code by hand.
 
-## Step 29: a server that is safe in production
+## Step 45: a server that is safe in production
 
 In this step you will give the server time limits, and make it stop politely.
 
@@ -3593,21 +5609,21 @@ In this step you will give the server time limits, and make it stop politely.
 
 First, an `http.Server` (Go's built-in HTTP server, which `r.Run()` has quietly been creating all along) with time limits in `internal/server/http.go`:
 
-@@code step29/internal/server/http.go 12-23@@
+@@code step45/internal/server/http.go 12-23@@
 
 - `ReadHeaderTimeout: 5 * time.Second`: if the headers aren't complete within 5 seconds, the connection is closed. This is what stops slowloris.
 - The other three limits cap the time for reading the request, writing the response, and idle connections.
 
-## Step 29: Wire builds the http.Server
+## Step 45: Wire builds the http.Server
 
 The `NewHTTPServer` provider is added to `wire.go`, and `InitializeRouter` is replaced by `InitializeServer`, which returns an `*http.Server`:
 
-@@diff step28/internal/di/wire.go step29/internal/di/wire.go@@
+@@diff step44/internal/di/wire.go step45/internal/di/wire.go@@
 
-- `"Server"` is added to `wire.FieldsOf`, because `NewHTTPServer` needs `cfg.Server` (the server address).
+- `NewHTTPServer` needs `config.ServerConfig` (the server address). `wire.FieldsOf` has provided that part since step 44, because `NewLogger` uses it too.
 - After running `wire ./internal/di` again, `main.go` gets an `*http.Server` that is ready to use.
 
-## Step 29: graceful shutdown, the idea
+## Step 45: graceful shutdown, the idea
 
 **Graceful shutdown** means stopping the server politely. Like a restaurant about to close: the door is locked to new guests, but guests who are already eating may finish.
 
@@ -3652,100 +5668,100 @@ The order of things, and the lines in `main.go` that do each one:
 
 The next three slides show `main.go` piece by piece.
 
-## Step 29: graceful shutdown (1/3)
+## Step 45: graceful shutdown (1/3)
 
 The first part of `main`:
 
-@@code step29/cmd/api/main.go 17-30@@
+@@code step45/cmd/api/main.go 18-33@@
 
-- `di.InitializeServer(cfg)` is made by Wire and returns an `*http.Server`. `defer cleanup()` only runs at the end of `main` (number 5).
+- `di.InitializeServer(cfg)` is made by Wire and returns an `*http.Server`. If it fails, the same as step 43: `slog.Error`, then `os.Exit(1)`. `defer cleanup()` only runs at the end of `main` (number 5).
 - `signal.NotifyContext(...)` makes a `ctx` that is **cancelled** as soon as the program gets Ctrl+C (`os.Interrupt`) or SIGTERM. Think of `ctx` as a bell: silent while the server runs, ringing when it's told to stop.
 - `defer stop()` stops listening for signals when `main` ends.
 
-## Step 29: graceful shutdown (2/3)
+## Step 45: graceful shutdown (2/3)
 
 The server is started, then `main` waits (numbers 1 and 2):
 
-@@code step29/cmd/api/main.go 32-40@@
+@@code step45/cmd/api/main.go 35-44@@
 
 - `go func() { ... }()` runs its body in a new goroutine, next to `main`. Without `go`, `main` would be stuck in `ListenAndServe` (it keeps serving requests and never finishes by itself), and would never reach the next line.
-- When `Shutdown` closes the server, `ListenAndServe` ends with `http.ErrServerClosed`. That is normal, so it doesn't count as a failure. Any other error stops the program through `log.Fatalf`.
+- When `Shutdown` closes the server, `ListenAndServe` ends with `http.ErrServerClosed`. That is normal, so it doesn't count as a failure. Any other error (for example a port already in use) is logged with `slog.Error`, then the program stops with `os.Exit(1)`.
 - `<-ctx.Done()`: `main` stops at this line and waits until `ctx` is cancelled, that is, when the signal arrives.
 
-## Step 29: graceful shutdown (3/3)
+## Step 45: graceful shutdown (3/3)
 
 The signal has arrived. Now the server is closed politely (numbers 3 and 4):
 
-@@code step29/cmd/api/main.go 42-49@@
+@@code step45/cmd/api/main.go 46-53@@
 
 - `context.WithTimeout(..., 10*time.Second)` is the waiting limit: 10 seconds.
 - `srv.Shutdown(shutdownCtx)` stops accepting new requests, then waits for the running requests to finish. If some are still running after 10 seconds, `Shutdown` stops waiting and its error is logged.
-- After `main` ends, the `defer cleanup()` from part (1/3) closes Redis and the database (number 5).
+- After `main` ends, the `defer cleanup()` from part (1/3) closes the database, then Redis (number 5).
 
-## Step 29: run and try it
+## Step 45: run and try it
 
-We first logged in to get a token, then sent one POST that uploads slowly on purpose (a 3 KB body with `curl --limit-rate 1000`), then sent SIGTERM 1 second later:
+We first logged in to get a token, then sent one POST that uploads slowly on purpose (a 3 KB body with `curl --limit-rate 1000`), then sent SIGTERM 1 second later, then one new request 0.2 seconds after that:
 
 | Time | Event |
 | --- | --- |
-| 10:45:07 | the POST starts uploading |
-| 10:45:08 | SIGTERM sent, log: `shutting down...` |
-| 10:45:08 | a new request is not served (curl gives up after 2 seconds with no answer) |
-| 10:45:11 | the running POST still finishes: **201** `{"id":7,"name":"Roti Bakar","price":15000}` |
-| 10:45:11 | log: `server stopped`, the program exits |
+| 15:01:34 | the POST starts uploading |
+| 15:01:35 | SIGTERM sent, log: `msg="shutting down"` |
+| 15:01:35 | the new request is refused: `curl: (7) Failed to connect to 127.0.0.1 port 8080 after 0 ms: Couldn't connect to server` |
+| 15:01:37 | the running POST still finishes: **201** `{"id":10,"name":"Roti Bakar","price":15000,...}` |
+| 15:01:37 | log: `msg="server stopped"`, the program exits |
 
-Look at 10:45:11: the POST that was running still finishes with **201**, three seconds after SIGTERM. Without graceful shutdown, that POST would be cut off halfway (see step 28). The full explanation is in [Golang Gin: Server](#gin--server).
+The log line of that POST: `status=201 latency=3.303355515s`. Look at 15:01:37: the POST that was running still finishes with **201**, two seconds after SIGTERM. Without graceful shutdown, that POST would be cut off halfway (see step 44). The full explanation is in [Golang Gin: Server](#gin--server).
 
-## Step 29: slow headers, tried again
+## Step 45: slow headers, tried again
 
-The slow-header experiment from step 28, repeated with the step 29 code:
+The slow-header experiment from step 44, repeated with the step 45 code:
 
 ```text
-real	0m5.003s
+exit 0
 ```
 
-Exit code `0`: `cat` finishes on its own because the server **closes the connection** after 5 seconds (`ReadHeaderTimeout`). In step 28, the same connection was still open after 20 seconds.
+Exit code `0`: `cat` finishes on its own, well before 20 seconds, because the server **closes the connection** after 5 seconds (`ReadHeaderTimeout`). In step 44, `timeout` had to stop it after 20 seconds (exit code `124`).
 
-## Step 29: debug and release mode
+## Step 45: debug and release mode
 
-The output when the step 29 server starts:
+The output when the step 45 server starts:
 
 ```text
 [GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
  - using env:	export GIN_MODE=release
  - using code:	gin.SetMode(gin.ReleaseMode)
 
-[GIN-debug] GET    /products                 --> toko/internal/handler.(*ProductHandler).list-fm (8 handlers)
-[GIN-debug] GET    /products/:id             --> toko/internal/handler.(*ProductHandler).get-fm (8 handlers)
-[GIN-debug] POST   /products                 --> toko/internal/handler.(*ProductHandler).create-fm (9 handlers)
+[GIN-debug] GET    /products                 --> toko/internal/handler.(*ProductHandler).list-fm (9 handlers)
+[GIN-debug] GET    /products/:id             --> toko/internal/handler.(*ProductHandler).get-fm (9 handlers)
+[GIN-debug] POST   /products                 --> toko/internal/handler.(*ProductHandler).create-fm (11 handlers)
 ...
-2026/12/24 11:11:44 listening on :8080
+time=2026-12-29T15:01:07.795+07:00 level=INFO msg=listening addr=:8080
 ```
 
 This is **debug mode**, Gin's default. On every start, Gin prints a warning and a list of every route with the function names inside the code. Useful while learning, but in production it only clutters the log and reveals the inside of the code. Gin itself recommends **release mode** (the mode for real servers), see the line `Switch to "release" mode in production`.
 
-## Step 29: switching to release mode
+## Step 45: switching to release mode
 
-Our code has been ready since step 10: we call `gin.SetMode(cfg.Server.Mode)` (now in `server/router.go`), and `config.yaml` has `server.mode: debug`. So an env var is enough, with no code change:
+Our code has been ready since step 14: we call `gin.SetMode(cfg.Server.Mode)` (now in `server/router.go`), and `config.yaml` has `server.mode: debug`. So an env var is enough, with no code change:
 
 ```bash
 APP_SERVER_MODE=release go run ./cmd/api
 ```
 
 ```text
-2026/12/24 11:11:47 listening on :8080
-time=2026-12-24T11:11:49.728+07:00 level=INFO msg=request method=GET path=/products/1 route=/products/:id status=200 latency=2.49019ms request_id=bd6b0aeefa9e9d48
+{"time":"2026-12-29T15:01:14.470648354+07:00","level":"INFO","msg":"listening","addr":":8080"}
+{"time":"2026-12-29T15:01:14.513188132+07:00","level":"INFO","msg":"request","request_id":"f400c861dc794cbb","method":"GET","path":"/products/1","route":"/products/:id","status":200,"latency":2764331}
 ```
 
-The warning and the route list are gone. Only our own log is left, one line per request. On a production server, set `APP_SERVER_MODE=release` (or change `mode` in `config.yaml`).
+The warning and the route list are gone. Only our own log is left, in JSON format (step 23 picks JSON in `release`). On a production server, set `APP_SERVER_MODE=release` (or change `mode` in `config.yaml`).
 
-## Step 29: behind Nginx or a load balancer
+## Step 45: behind Nginx or a load balancer
 
-Since step 18, the router calls `r.SetTrustedProxies(nil)`: the `X-Forwarded-For` header isn't trusted, so `c.ClientIP()` is the address connected directly to the server. That is right when clients connect directly.
+Since step 28, the router calls `r.SetTrustedProxies(nil)`: the `X-Forwarded-For` header isn't trusted, so `c.ClientIP()` is the address connected directly to the server. That is right when clients connect directly.
 
 In production, an API often sits behind **Nginx** (a program often placed in front of an API as its front door) or a **load balancer** (which spreads requests over several servers). Both are **proxies**: middlemen. Only that proxy connects to our server, and the proxy sends the real client IP in the `X-Forwarded-For` header.
 
-We checked it with `httptest` (Go's built-in test tool, covered in step 30), with the proxy at `10.0.0.5` and `SetTrustedProxies(nil)`:
+We checked it with `httptest` (Go's built-in test tool, covered in step 47), with the proxy at `10.0.0.5` and `SetTrustedProxies(nil)`:
 
 | Request through the proxy | `c.ClientIP()` |
 | --- | --- |
@@ -3754,7 +5770,7 @@ We checked it with `httptest` (Go's built-in test tool, covered in step 30), wit
 
 Every user looks like `10.0.0.5` (the proxy's IP). As a result the limit of 60 requests a minute is shared by **everyone at once**.
 
-## Step 29: trust only our proxy's IP
+## Step 45: trust only our proxy's IP
 
 The fix: tell Gin that `10.0.0.5` is our proxy, with `r.SetTrustedProxies([]string{"10.0.0.5"})`. The result:
 
@@ -3767,28 +5783,208 @@ The fix: tell Gin that `10.0.0.5` is our proxy, with `r.SetTrustedProxies([]stri
 - The first two rows: each user has their own IP again, so each user gets their own rate limit.
 - The last row: that request doesn't come from our proxy, so its header is ignored. A fake header from outside can't fool the server.
 
-## Step 29: but something is still missing
+## Step 45: but something is still missing (1/2)
 
-For 29 steps, we checked every change by hand:
+Look at the graceful shutdown table again. While the server finishes the old POST, **new** requests are refused right away:
 
-1. starting PostgreSQL and Redis,
-2. running the server,
-3. sending curl requests one by one,
-4. reading the output by eye.
+```text
+curl: (7) Failed to connect to 127.0.0.1 port 8080 after 0 ms: Couldn't connect to server
+```
 
-If someone later changes `ErrorHandler` and the 404 answer breaks, nothing tells us until a client complains.
+In production, requests come through a **load balancer**. The load balancer doesn't know this server is stopping, so it keeps sending requests here, and the clients who get them see an error. What we need: a way to tell the load balancer "don't send new requests here any more", **before** the server stops accepting connections.
 
-In step 30 we write **automated tests**: checks like those curl requests run with one command, `go test`, with no database.
+## Step 45: but something is still missing (2/2)
 
-**Now our API can** be stopped and redeployed without cutting off running requests.
+A load balancer usually asks through a special address, for example `/healthz`. Our API doesn't have one yet:
 
-## Step 30: testing with httptest
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/healthz
+```
+
+```text
+{"error":{"code":"route_not_found","message":"route not found"}} [404]
+```
+
+Second, a server can be "alive but not healthy". We stopped PostgreSQL, then:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+ps -o pid,stat,cmd -p <PID server>
+```
+
+```text
+{"error":{"code":"internal","message":"something went wrong"}} [500]
+    PID STAT CMD
+ 164177 Sl   ./app
+```
+
+The process is still running (`ps` still finds it), but every request that needs the database fails with 500. From the outside, this server looks healthy. The load balancer keeps sending requests here.
+
+In step 46 we add **health checks**: `/healthz` ("is the process alive?") and `/readyz` ("ready for requests?"), and `/readyz` answers 503 as soon as the server starts stopping.
+
+**Now our API can** be stopped and redeployed without cutting off the requests that are running.
+
+## Step 46: health checks
+
+In this step you will add two routes just for the load balancer: `GET /healthz` and `GET /readyz`.
+
+**What it is for:** a load balancer (or a platform like Kubernetes) asks every server every few seconds: "are you still healthy?". From the answer it decides which server gets the requests. A regular question like this is called a **health check**.
+
+**Problem:** in step 45, `/healthz` is answered with 404, a server whose database is down still looks healthy, and new requests during shutdown are refused right away.
+
+There are two different questions:
+
+| Route | Its question | If the answer isn't 200 |
+| --- | --- | --- |
+| `/healthz` (**liveness**) | "is the process alive and able to answer?" | the process is treated as stuck, then restarted |
+| `/readyz` (**readiness**) | "ready for requests? do the database and Redis answer?" | don't send requests here for now, but **don't** restart it |
+
+A database that is down for a moment is no reason to restart the API server. That is why `/healthz` doesn't check the database, only `/readyz` does.
+
+## Step 46: health.go (1/2)
+
+A new file, `internal/server/health.go`:
+
+@@code step46/internal/server/health.go 16-34@@
+
+- `Health` holds the database connection (the `*sql.DB` behind GORM) and Redis, to check them.
+- `draining` is `true` once the server starts stopping. Its type is `atomic.Bool`: a bool that one goroutine (`main`) can safely write while other goroutines (handlers) read it, with no mutex.
+- `Live` always answers 200. If the process is completely stuck, this answer never comes, and that is the sign.
+
+## Step 46: health.go (2/2)
+
+@@code step46/internal/server/health.go 36-62@@
+
+- Stopping (`draining`): 503 `shutting_down` right away, without checking anything.
+- The database and Redis are **pinged** (sent a tiny "are you there?" question) with a 1-second time limit. Whatever doesn't answer is marked `down`, the answer is 503, and the cause is logged with `slog.Warn`.
+- `Drain` is called by `main` when the stop signal arrives.
+
+## Step 46: routes without middleware
+
+@@diff step45/internal/server/router.go step46/internal/server/router.go@@
+
+These two routes are registered **before** `r.Use(...)`, so they go through no middleware at all. The load balancer asks every few seconds, always from the same IP:
+
+- no rate limit: health checks don't use up the allowance, and are never refused with 429,
+- no token: the load balancer has no account,
+- no log: thousands of "GET /healthz 200" lines per hour don't bury the important logs.
+
+## Step 46: Wire and config
+
+`main.go` now needs two things from Wire: the `http.Server` and `Health`. Both are wrapped in one new struct, `internal/server/app.go`:
+
+@@code step46/internal/server/app.go 5-13@@
+
+@@diff step45/internal/di/wire.go step46/internal/di/wire.go@@
+
+`InitializeServer` is replaced by `InitializeApp`, with two new providers. After `wire ./internal/di`, Wire itself gives the database and Redis to `NewHealth`.
+
+One new setting. In `config.go` it becomes the field `DrainDelay` in `ServerConfig`, and `Validate` rejects negative values:
+
+@@diff step45/config.yaml step46/config.yaml@@
+
+## Step 46: main.go
+
+The end of `main` (its start is the same as in step 45, only using `di.InitializeApp`):
+
+@@code step46/cmd/api/main.go 44-61@@
+
+| No | What happens | The code |
+| --- | --- | --- |
+| 1 | the signal arrives | `<-ctx.Done()` |
+| 2 | the next Ctrl+C kills the program right away, if you can't wait | `stop()` |
+| 3 | `/readyz` starts answering 503, normal requests are still served | `app.Health.Drain()` |
+| 4 | wait `drain_delay`, so the load balancer has time to ask and stop sending requests here | `time.Sleep(cfg.Server.DrainDelay)` |
+| 5 | only now stop accepting connections, and finish the running ones | `srv.Shutdown(shutdownCtx)` |
+
+## Step 46: run and try it (1/2)
+
+```bash
+curl -si localhost:8080/healthz
+curl -s -w ' [%{http_code}]\n' localhost:8080/readyz
+grep -c 'path=/healthz\|path=/readyz' app.log
+```
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Content-Length: 15
+
+{"status":"ok"}
+{"database":"ok","redis":"ok","status":"ok"} [200]
+0
+```
+
+- There is no `X-Request-Id` or `X-Ratelimit-...` header: these routes really skip the middleware.
+- `grep -c` counts the log lines for those two routes: `0`.
+
+Then we stopped PostgreSQL and asked both routes again:
+
+```text
+{"database":"down","redis":"ok","status":"unavailable"} [503]
+{"status":"ok"} [200]
+time=2026-12-29T15:03:10.042+07:00 level=WARN msg="readiness check failed" check=database error="driver: bad connection"
+```
+
+`/readyz` answers 503 and names the `database` as `down`, while `/healthz` stays 200: the process is fine and needs no restart. After PostgreSQL is started again, `/readyz` is back to `{"database":"ok","redis":"ok","status":"ok"} [200]` without restarting the server.
+
+## Step 46: run and try it (2/2)
+
+Now a shutdown with a 3-second `drain_delay`. After SIGTERM, `/readyz` and `/products/1` are asked in turn, about every 0.5 seconds:
+
+```bash
+APP_SERVER_DRAIN_DELAY=3s go run ./cmd/api
+# another terminal
+kill -TERM <PID server>
+for i in 1 2 3 4 5 6 7 8; do
+  r=$(curl -s -m 1 -o /dev/null -w '%{http_code}' localhost:8080/readyz)
+  p=$(curl -s -m 1 -o /dev/null -w '%{http_code}' localhost:8080/products/1)
+  echo "t=$((i-1))x0.5s readyz=$r products=$p"; sleep 0.5
+done
+```
+
+```text
+t=0x0.5s readyz=503 products=200
+t=1x0.5s readyz=503 products=200
+t=2x0.5s readyz=503 products=200
+t=3x0.5s readyz=503 products=200
+t=4x0.5s readyz=503 products=200
+t=5x0.5s readyz=503 products=200
+t=6x0.5s readyz=000 products=000
+t=7x0.5s readyz=000 products=000
+```
+
+```text
+time=2026-12-29T15:03:12.924+07:00 level=INFO msg=draining delay=3s
+time=2026-12-29T15:03:15.930+07:00 level=INFO msg="shutting down"
+time=2026-12-29T15:03:15.930+07:00 level=INFO msg="server stopped"
+```
+
+- For 3 seconds, `/readyz` answers 503 (its body is `{"status":"shutting_down"}`), but `/products/1` stays **200**. In step 45, new requests were refused right away.
+- Only after `msg="shutting down"` (3 seconds after `draining`) does the server stop accepting connections (`000`). By then the load balancer stopped sending requests here long ago.
+
+## Step 46: but something is still missing
+
+For 46 steps, we checked every change by hand:
+
+1. start PostgreSQL and Redis,
+2. run the server,
+3. send curl requests one by one,
+4. read the output with our own eyes.
+
+If someone later changes `ErrorHandler` and the 404 answer turns wrong, nobody notices until a client complains.
+
+In step 47 we write **automated tests**: checks like those curl requests run with one command, `go test`, with no database.
+
+**Now our API can** tell the load balancer whether it is alive and ready, and stop without refusing the requests that still arrive.
+
+## Step 47: testing with httptest
 
 In this step you will write automated tests: code that checks the API's behaviour for us.
 
 **What it is for:** making sure the API is still correct after every code change, with a single `go test` command. These tests need no PostgreSQL, no Redis, and no running server.
 
-**Problem:** for 29 steps, we checked every change by starting the server and sending curl requests one by one. That is slow, it is easy to miss something, and it needs a running database.
+**Problem:** for 46 steps, we checked every change by starting the server and sending curl requests one by one. That is slow, it is easy to miss something, and it needs a running database.
 
 The tools, all built into Go:
 
@@ -3801,7 +5997,7 @@ The tools, all built into Go:
 
 Picture testing a recipe in a practice kitchen: the ingredients and the customer are pretend, but the recipe and the cook are real. The requests and responses in a test are "pretend" too (they don't go over the network), but the router, the middleware, and the handlers are real.
 
-## Step 30: the idea
+## Step 47: the idea
 
 One test is the same as one curl, only without the network. For example, checking `GET /products/1`:
 
@@ -3845,30 +6041,33 @@ The `nil` in number 2 means a request with no body.
 }
 ```
 
-## Step 30: a router for tests (1/2)
+## Step 47: a router for tests (1/2)
 
 A new file, `internal/server/router_test.go`. `newTestRouter` starts with a small config just for tests:
 
-@@code step30/internal/server/router_test.go 34-44@@
+@@code step47/internal/server/router_test.go 32-42@@
 
-- `Upload.Dir` is set to `t.TempDir()`: a temporary folder that is deleted automatically when the test ends. That is why `newTestRouter` now takes `t`.
+- The config is built right in the code, with no `config.yaml`. It holds only the parts the router uses: the rate limits (steps 28 and 31), the secret and token lifetimes (steps 32 and 35), the upload limits (step 40).
+- `Upload.Dir` is set to `t.TempDir()`: a temporary folder that is deleted automatically when the test ends. That is why `newTestRouter` takes `t`.
 - `CORS.Origins` must be filled in. Without it, our first test run failed with `panic: conflict settings: all origins disabled` from `cors.New`.
 
-## Step 30: a router for tests (2/2)
+## Step 47: a router for tests (2/2)
 
 Then the router is built, without PostgreSQL and Redis:
 
-@@code step30/internal/server/router_test.go 45-63@@
+@@code step47/internal/server/router_test.go 43-64@@
 
-- The router is built by the same `server.NewRouter` as the app (the provider from step 27), so every middleware is tested too.
+- The router is built by the same `server.NewRouter` as the app (the provider from step 43), so every middleware is tested too.
 - The database is replaced by `repository.NewMemory()` from step 6. This is what the `ProductRepository` interface is for.
-- Redis is replaced by a client that always fails to connect. The cache (step 11) and the rate limit (step 18) were built to keep working when Redis is down, so the tests don't need a real Redis.
+- Redis is replaced by a client that always fails to connect. The cache (step 16) and the rate limit (step 28) were built to keep working when Redis is down, so the tests don't need a real Redis.
+- `slog.SetDefault(...DiscardHandler)` throws away the `slog` logs (step 23), so the test output isn't full of "Redis is down" messages.
+- `new(server.Health)` is a health check (step 46) without a database. That's fine, because this test never calls `/readyz`.
 
-## Step 30: the first test
+## Step 47: the first test
 
 The simplest test in this file: one request, then check its headers.
 
-@@code step30/internal/server/router_test.go 132-144@@
+@@code step47/internal/server/router_test.go 136-148@@
 
 | Line | What it means |
 | --- | --- |
@@ -3878,9 +6077,9 @@ The simplest test in this file: one request, then check its headers.
 | `w.Header().Get("X-Cache")` | read the `X-Cache` header from the notebook (number 5) |
 | `t.Errorf(...)`, `t.Error(...)` | report a failure, then carry on to the next line (number 6) |
 
-Redis is down on purpose in the tests, so `X-Cache` is always `MISS`, just like when we stopped Redis in step 11.
+Redis is down on purpose in the tests, so `X-Cache` is always `MISS`, just like when we stopped Redis in step 16. The second check makes sure the request ID middleware (step 22) runs too.
 
-## Step 30: the first test, run it
+## Step 47: the first test, run it
 
 `-run` picks tests by name:
 
@@ -3889,61 +6088,64 @@ go test -v -run TestGetSetsCacheHeader ./internal/server/
 ```
 
 ```text
-=== RUN   TestGetSetsCacheHeader
---- PASS: TestGetSetsCacheHeader (0.00s)
+--- PASS: TestGetSetsCacheHeader (0.06s)
 PASS
-ok  	toko/internal/server	0.006s
+ok  	toko/internal/server	0.062s
 ```
 
-`--- PASS` means every check in that test passed. No PostgreSQL, no Redis, and no port was opened.
+(The `=== RUN` line was removed to keep it short.) `--- PASS` means every check in that test passed. No PostgreSQL, no Redis, and no port was opened.
 
-**The shortcoming:** this test checks only one request. For products we want to check 12 requests (the product list, one product, 404, 400, 401, ...). If each one were written as a function like this, there would be 12 nearly identical functions. Only the method, path, body, token, and expected answer differ. Those differing parts are what we turn into a **table**.
+**The shortcoming:** this test checks only one request. For products we want to check 14 requests (the product list, one product, 404, 400, 401, 403, ...). If each one were written as a function like this, there would be 14 nearly identical functions. Only the method, path, body, token, and expected answer differ. Those differing parts are what we turn into a **table**.
 
-## Step 30: a token for the write routes
+## Step 47: a token for the write routes
 
-@@code step30/internal/server/router_test.go 65-73@@
+@@code step47/internal/server/router_test.go 66-74@@
 
 - The test makes its own JWT with the same secret as the test config (`secret` is the constant `"test-secret"` at the top of the file).
-- The `Auth` middleware can't tell it apart from a token you get by logging in.
+- The test picks the `role`: `token(t, "admin")` for an admin, `token(t, "customer")` for a normal buyer (step 33).
+- The `Authenticate` middleware can't tell it apart from a token you get by logging in.
 - `t.Fatal` stops the test if the token can't be created.
 
-## Step 30: a table test (1/4)
+## Step 47: a table test (1/4)
 
 A **table test** is a way of writing tests as a table. Every row of the table is one case: the request to send, then the expected status and body. First, the table's columns:
 
-@@code step30/internal/server/router_test.go 75-85@@
+@@code step47/internal/server/router_test.go 76-86@@
 
-`tests` is a slice of structs with no name. Its fields are the table's columns: the case name, method, path, body, token, status, and expected body.
+`tests` is a slice of structs with no name. Its fields are the table's columns: the case name, method, path, body, token, status, and expected body. `tok` is the admin token that many rows use.
 
-## Step 30: a table test (2/4)
+## Step 47: a table test (2/4)
 
 Then the rows. Every `{...}` is one case:
 
-@@code step30/internal/server/router_test.go 86-109@@
+@@code step47/internal/server/router_test.go 87-113@@
 
 - Take the third row: send `GET /products/99` with no body and no token, and expect status 404 with a `not_found` body.
+- `create as customer`: a normal buyer's token on `POST /products` must get a 403.
+- `health check`: `GET /healthz` answers `{"status":"ok"}`.
+- `create with invalid input` still expects rule codes (`"required"`, `"gt=0"`), because that is what the API answers right now.
 - Adding a new case is just adding one row.
 
-## Step 30: a table test (3/4)
+## Step 47: a table test (3/4)
 
 Then every row of the table is sent, with the same numbers 1 to 4 as the first test:
 
-@@code step30/internal/server/router_test.go 110-120@@
+@@code step47/internal/server/router_test.go 114-124@@
 
 | Line | What it means |
 | --- | --- |
 | `for _, tt := range tests` | repeat for every row of the table. `tt` is the row being checked |
 | `t.Run(tt.name, func(t *testing.T) {` | run that row as a subtest (a small test inside a test) with its own name |
 | `r := newTestRouter(t)` | a new router for every case: the data always starts with Kopi and Teh, so the `delete ok` case doesn't affect the others |
-| `httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))` | a request from the table's columns. `strings.NewReader` turns the body text into a reader (step 25) |
+| `httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))` | a request from the table's columns. `strings.NewReader` turns the body text into a reader, the form `NewRequest` asks for |
 | `req.Header.Set(...)` | the JSON header, and the `Authorization` header if the `token` column is filled in |
 | `w := httptest.NewRecorder()`, `r.ServeHTTP(w, req)` | the same as the first test |
 
-## Step 30: a table test (4/4)
+## Step 47: a table test (4/4)
 
 Finally, the notebook's contents are compared with the table's columns (numbers 5 and 6):
 
-@@code step30/internal/server/router_test.go 122-130@@
+@@code step47/internal/server/router_test.go 126-133@@
 
 | Line | What it means |
 | --- | --- |
@@ -3953,60 +6155,61 @@ Finally, the notebook's contents are compared with the table's columns (numbers 
 
 Take the `product not found` row: `w.Code` holds 404 and `w.Body` holds `{"error":{"code":"not_found","message":"product not found"}}`. Both match the table's columns, so this case passes.
 
-## Step 30: a test for ErrorHandler (1/2)
+## Step 47: a test for ErrorHandler (1/2)
 
 The second file, `internal/middleware/errors_test.go`, tests the `ErrorHandler` middleware on its own. Its table:
 
-@@code step30/internal/middleware/errors_test.go 19-40@@
+@@code step47/internal/middleware/errors_test.go 18-40@@
 
 - Every row of the table holds one error passed to `c.Error`, then the expected status and body.
 - The second row wraps `ErrNotFound` with `fmt.Errorf("... %w", ...)`. `errors.Is` still recognises it, so the answer is 404.
 
-## Step 30: a test for ErrorHandler (2/2)
+## Step 47: a test for ErrorHandler (2/2)
 
 Its small route only calls `c.Error`, exactly like our handlers:
 
-@@code step30/internal/middleware/errors_test.go 41-47@@
+@@code step47/internal/middleware/errors_test.go 41-47@@
 
 - The end of it (checking `w.Code` and `w.Body`) is the same as in the router test.
 
-This test guards the error mapping from steps 15, 16, and 21: sentinels, `AppError`, and timeouts.
+This test guards the error mapping from steps 25, 26, and 36: sentinels, `AppError`, and timeouts.
 
-## Step 30: testing uploads (1/4)
+## Step 47: testing uploads (1/4)
 
 Uploads are tested without a server too. The `multipart/form-data` body is built with the `mime/multipart` package, the same thing curl's `-F` does:
 
-@@code step30/internal/server/router_test.go 146-165@@
+@@code step47/internal/server/router_test.go 150-169@@
 
 `multipartBody` is a helper that builds a multipart body in memory, with one file in the `image` field.
 
-## Step 30: testing uploads (2/4)
+## Step 47: testing uploads (2/4)
 
 The table of upload cases:
 
-@@code step30/internal/server/router_test.go 167-181@@
+@@code step47/internal/server/router_test.go 171-186@@
 
 - The limits in the test config are small on purpose (1 KiB per file, see `newTestRouter`), so a "too large" file only needs 2 KiB.
+- The `role` column picks the token: `admin`, `customer`, or empty (no token).
 
-These five cases are the same ones we checked with curl in step 25.
+These six cases are the same ones we checked with curl in step 40.
 
-## Step 30: testing uploads (3/4)
+## Step 47: testing uploads (3/4)
 
 Every case sends a request, then checks the status and `error.code`:
 
-@@code step30/internal/server/router_test.go 182-203@@
+@@code step47/internal/server/router_test.go 187-208@@
 
 - The response is read with `json.Unmarshal` into a small struct, because the URL holds a random name that is different every time.
 - `t.Fatalf` stops that case at once. If the status is already wrong, checking the download is pointless.
 
-## Step 30: testing uploads (4/4)
+## Step 47: testing uploads (4/4)
 
-@@code step30/internal/server/router_test.go 204-215@@
+@@code step47/internal/server/router_test.go 209-219@@
 
 - A case that fails (not 201) stops at `return`.
-- A successful case also **downloads** the file again from its URL (`r.Static` from step 26), then compares the content.
+- A successful case also **downloads** the file again from its URL (`r.Static` from step 41), then compares the content.
 
-## Step 30: run and try it
+## Step 47: run and try it
 
 ```bash
 go test -v ./...
@@ -4019,40 +6222,43 @@ go test -v ./...
     --- PASS: TestErrorHandler/timeout (0.00s)
     --- PASS: TestErrorHandler/other_error:_details_are_not_sent (0.00s)
 PASS
-ok  	toko/internal/middleware	0.006s
---- PASS: TestProductRoutes (0.01s)
-    --- PASS: TestProductRoutes/list_products (0.00s)
-    --- PASS: TestProductRoutes/one_product (0.00s)
-    --- PASS: TestProductRoutes/product_not_found (0.00s)
-    --- PASS: TestProductRoutes/id_is_not_a_number (0.00s)
-    --- PASS: TestProductRoutes/create_without_token (0.00s)
-    --- PASS: TestProductRoutes/create_with_fake_token (0.00s)
-    --- PASS: TestProductRoutes/create_with_invalid_input (0.00s)
-    --- PASS: TestProductRoutes/create_with_broken_JSON (0.00s)
-    --- PASS: TestProductRoutes/create_ok (0.00s)
-    --- PASS: TestProductRoutes/delete_ok (0.00s)
-    --- PASS: TestProductRoutes/route_not_found (0.00s)
-    --- PASS: TestProductRoutes/wrong_method (0.00s)
---- PASS: TestGetSetsCacheHeader (0.00s)
---- PASS: TestUpload (0.00s)
-    --- PASS: TestUpload/valid_png (0.00s)
-    --- PASS: TestUpload/text_named_.png (0.00s)
-    --- PASS: TestUpload/file_too_large (0.00s)
-    --- PASS: TestUpload/no_file (0.00s)
-    --- PASS: TestUpload/without_token (0.00s)
+ok  	toko/internal/middleware	0.007s
+--- PASS: TestProductRoutes (0.83s)
+    --- PASS: TestProductRoutes/list_products (0.06s)
+    --- PASS: TestProductRoutes/one_product (0.06s)
+    --- PASS: TestProductRoutes/product_not_found (0.06s)
+    --- PASS: TestProductRoutes/id_is_not_a_number (0.06s)
+    --- PASS: TestProductRoutes/create_without_token (0.06s)
+    --- PASS: TestProductRoutes/create_with_fake_token (0.06s)
+    --- PASS: TestProductRoutes/create_as_customer (0.06s)
+    --- PASS: TestProductRoutes/create_with_invalid_input (0.06s)
+    --- PASS: TestProductRoutes/create_with_broken_JSON (0.06s)
+    --- PASS: TestProductRoutes/create_ok (0.06s)
+    --- PASS: TestProductRoutes/delete_ok (0.06s)
+    --- PASS: TestProductRoutes/route_not_found (0.06s)
+    --- PASS: TestProductRoutes/wrong_method (0.06s)
+    --- PASS: TestProductRoutes/health_check (0.06s)
+--- PASS: TestGetSetsCacheHeader (0.06s)
+--- PASS: TestUpload (0.35s)
+    --- PASS: TestUpload/valid_png (0.06s)
+    --- PASS: TestUpload/text_named_.png (0.06s)
+    --- PASS: TestUpload/file_too_large (0.06s)
+    --- PASS: TestUpload/no_file (0.06s)
+    --- PASS: TestUpload/without_token (0.06s)
+    --- PASS: TestUpload/customer (0.06s)
 PASS
-ok  	toko/internal/server	0.017s
+ok  	toko/internal/server	1.243s
 ```
 
 (The per-case `=== RUN` lines and the packages without tests were removed to make it fit.) How to read it:
 
 - `-v` makes `go test` print every case. `./...` means "every package in the project".
 - `--- PASS` means that case passed. The name after it is the name of the row in the table.
-- `ok  toko/internal/server  0.017s`: every test in that package passed.
+- `ok  toko/internal/server  1.243s`: every test in that package passed.
 
-22 cases finish in milliseconds, with no database.
+25 cases finish in about a second, with no database. Each case takes about 0.06 seconds because a new router is built for every case.
 
-## Step 30: when something breaks
+## Step 47: when something breaks
 
 To see what a failure looks like, we temporarily changed the expected status for `product not found` from 404 to 400:
 
@@ -4061,24 +6267,225 @@ go test ./internal/server/
 ```
 
 ```text
---- FAIL: TestProductRoutes (0.00s)
-    --- FAIL: TestProductRoutes/product_not_found (0.00s)
-        router_test.go:123: status = 404, want 400
+--- FAIL: TestProductRoutes (0.81s)
+    --- FAIL: TestProductRoutes/product_not_found (0.06s)
+        router_test.go:127: status = 404, want 400
 FAIL
-FAIL	toko/internal/server	0.018s
+FAIL	toko/internal/server	1.227s
 FAIL
 ```
 
-How to read it: `--- FAIL` names the failing case (`product_not_found`). `router_test.go:123` is the line of code. `status = 404, want 400` is the value it got compared with the one it expected.
+How to read it: `--- FAIL` names the failing case (`product_not_found`). `router_test.go:127` is the line of code. `status = 404, want 400` is the value it got compared with the one it expected.
 
 A good habit: run `go test ./...` before every **commit** (saving your changes in git). The full explanation is in [Golang Gin: Testing](#gin--testing).
 
-## Step 30: but something is still missing
+## Step 47: but something is still missing
+
+These tests check the **routes**, but not every rule in the **services** is protected. Take `Update` in `ProductService`:
+
+@@code step47/internal/service/product.go 131-138@@
+
+The line `s.forget(ctx, id)` deletes the cache after a product changes (step 16). As an experiment, we removed that line for a moment, then:
+
+```bash
+go test ./...
+```
+
+```text
+ok  	toko/internal/middleware	0.006s
+ok  	toko/internal/server	1.220s
+```
+
+Every test **still passes**, even though a `GET` after a `PUT` now sends old data from the cache until the TTL runs out. The cause: in the router tests Redis is down on purpose, so the cache never stores anything. The same goes for the negative cache (step 19), singleflight (step 20), and the refresh tokens in Redis (step 35): none of them is tested.
+
+In step 48 we test the **services directly**, with a fake in-memory Redis and a repository that counts how many times the database is called.
+
+**Now our API can** be checked automatically with one command, with no database and no curl.
+
+## Step 48: testing services with a fake Redis
+
+In this step you'll test `ProductService` and `AuthService` directly, without the router, with a fake in-memory Redis.
+
+**What it's for:** the rules that only show when Redis is up (the cache, the "does not exist" mark, singleflight, refresh tokens) are protected by tests too. If someone accidentally deletes `s.forget`, a test fails right away.
+
+**Problem:** in step 47 we deleted the line `s.forget(ctx, id)` and every test still passed, because Redis is always down in the router tests.
+
+| New term | Meaning |
+| --- | --- |
+| **miniredis** | a fake Redis written in Go, running inside the test process. A normal go-redis client can connect to it, with no real Redis |
+| **fake repository** | a small implementation of a repository interface for tests, for example one that keeps data in a map |
+| **embedding** | putting another type inside a struct without a field name. All of that type's methods become methods of our struct |
+| `atomic.Int64` | a number that is safe to add to from many goroutines at once, without a `Mutex` |
+
+## Step 48: the idea
+
+We don't go through HTTP. The test calls the service methods directly, then checks the results and what is in Redis.
+
+| Test | What it protects | From step |
+| --- | --- | --- |
+| `TestGetUsesCache` | the second GET comes from the cache, TTL 60 seconds + up to 10% random | 16, 18 |
+| `TestUpdateForgetsCache` | after `Update`, a GET reads the new data | 16 |
+| `TestNotFoundIsCached` | a missing id goes to the database only once | 19 |
+| `TestConcurrentMissLoadsOnce` | 20 simultaneous requests, the database is called once | 20 |
+| `TestRefreshTokenWorksOnce` | a refresh token works only once (rotation) | 35 |
+| `TestLogoutRevokesRefreshToken` | after logout, the refresh token is refused | 35 |
+| `TestLoginLimitPerEmail` | the 6th attempt is refused even with the right password | 31 |
+
+To count "how many times we went to the database", we wrap the repository in a counter.
+
+## Step 48: adding miniredis
+
+```bash
+go get github.com/alicebob/miniredis/v2
+```
+
+New lines in `go.mod`:
+
+```text
+github.com/alicebob/miniredis/v2 v2.41.0
+github.com/yuin/gopher-lua v1.1.1 // indirect
+```
+
+`gopher-lua` comes along because miniredis runs Lua scripts like a real Redis. `redis_rate` (step 28) uses Lua scripts, so the login limit test needs it. We don't import it ourselves, so it's marked `// indirect`.
+
+This package is only used in `_test.go` files, so it doesn't end up in the program that runs on the server.
+
+## Step 48: a repository that counts
+
+A new file, `internal/service/product_test.go`:
+
+@@code step48/internal/service/product_test.go 20-32@@
+
+- `repository.ProductRepository` is written without a field name (embedding). It holds the memory repository from step 6, so `List`, `Create`, `Update`, and the rest work right away.
+- Only `Get` is written again: add to the count, wait for `delay`, then pass the call on to the memory repository.
+- `gets.Add(1)` is safe to call from 20 goroutines at once. A plain `int64` with `gets++` would be a data race (step 4).
+
+## Step 48: a service with a fake Redis
+
+@@code step48/internal/service/product_test.go 34-41@@
+
+| Line | Meaning |
+| --- | --- |
+| `miniredis.RunT(t)` | start a fake Redis. The `T` at the end means it stops by itself when the test ends |
+| `redis.NewClient(&redis.Options{Addr: mr.Addr()})` | the same go-redis client as the app, only its address points at the fake Redis |
+| `config.CacheConfig{...}` | the cache TTL and the TTL of the "does not exist" mark, same as `config.yaml` |
+| `service.NewProductService(repo, rdb, cfg, nil)` | the real service. `nil` for uploads, because this test doesn't use them |
+
+The function returns three things: the service, the counting repository, and the fake Redis (so the test can read what is in it).
+
+## Step 48: testing the cache
+
+@@code step48/internal/service/product_test.go 43-60@@
+
+- The first GET must be a `MISS` (`hit` is `false`), the second GET must be a `HIT`.
+- The repository may be called only **once**: the second GET is served by Redis.
+- `mr.TTL(...)` reads the key's remaining lifetime straight from the fake Redis. The key is `toko:product:v2:1` (prefix and version from step 18, `v2` since step 42). The TTL must be between 60 and 66 seconds: 60 from the config, plus up to 10% random (step 18).
+
+## Step 48: testing forgetting and "does not exist"
+
+@@code step48/internal/service/product_test.go 62-88@@
+
+- `TestUpdateForgetsCache`: Kopi goes into the cache first, then it is changed to Kopi Susu. The next GET must be a `MISS` holding the new name. This is the test that catches a missing `s.forget`.
+- `TestNotFoundIsCached`: id 99 is looked up three times. All three are `ErrNotFound`, but the repository is called only once. The other two are answered by the "does not exist" mark in Redis (step 19).
+
+## Step 48: testing singleflight
+
+@@code step48/internal/service/product_test.go 90-106@@
+
+| Line | Meaning |
+| --- | --- |
+| `repo.delay = 50 * time.Millisecond` | the database pretends to be slow, so the 20 requests really arrive while the first query isn't finished |
+| `var wg sync.WaitGroup` | a counter of goroutines still running |
+| `wg.Go(func() {...})` | run the function in a new goroutine and record it in `wg` (Go 1.25 and later) |
+| `wg.Wait()` | wait until all 20 goroutines are done |
+| `repo.gets.Load() != 1` | out of 20 requests, the database may be called only once (step 20) |
+
+## Step 48: testing AuthService (1/2)
+
+The second file, `internal/service/auth_test.go`. First, a fake user repository:
+
+@@code step48/internal/service/auth_test.go 19-47@@
+
+- `fakeUsers` keeps users in a map with the email as the key. Its three methods match the `UserRepository` interface (steps 29 and 35).
+- `Create` returns `model.ErrEmailTaken` if the email already exists, same as the GORM repository.
+
+## Step 48: testing AuthService (2/2)
+
+Then a service with one registered user, and a helper for reading error codes:
+
+@@code step48/internal/service/auth_test.go 49-68@@
+
+- `newAuth` uses the fake Redis for refresh tokens **and** for the per-email rate limit (`redis_rate.NewLimiter`).
+- `code(err)` takes the `Code` out of an `AppError`, for example `"invalid_refresh_token"`. The tests compare codes, not sentences, so they don't fail when a sentence is reworded.
+
+## Step 48: testing refresh tokens and login
+
+@@code step48/internal/service/auth_test.go 70-84@@
+
+Log in, refresh once (it works), then refresh again with the **same** token. Because of rotation (step 35), the second try must be `invalid_refresh_token`. `TestLogoutRevokesRefreshToken` is similar: log in, log out, then a refresh must be refused.
+
+@@code step48/internal/service/auth_test.go 98-112@@
+
+Five wrong passwords, then the **right** password is still refused with `too_many_attempts` (step 31).
+
+## Step 48: run and try it
+
+```bash
+go test -v ./internal/service/
+go test ./...
+```
+
+```text
+--- PASS: TestRefreshTokenWorksOnce (0.20s)
+--- PASS: TestLogoutRevokesRefreshToken (0.17s)
+--- PASS: TestLoginLimitPerEmail (0.41s)
+--- PASS: TestGetUsesCache (0.01s)
+--- PASS: TestUpdateForgetsCache (0.01s)
+--- PASS: TestNotFoundIsCached (0.01s)
+--- PASS: TestConcurrentMissLoadsOnce (0.07s)
+PASS
+ok  	toko/internal/service	0.871s
+ok  	toko/internal/middleware	0.006s
+ok  	toko/internal/server	1.286s
+ok  	toko/internal/service	0.914s
+```
+
+(The `=== RUN` lines and the packages without tests were removed.) All seven tests pass in under a second. The auth tests take the longest (0.2 to 0.4 seconds) because bcrypt is slow on purpose (step 29).
+
+## Step 48: when something breaks
+
+The same experiment as in step 47: we removed the line `s.forget(ctx, id)` in `Update` for a moment.
+
+```text
+ok  	toko/internal/middleware	0.006s
+ok  	toko/internal/server	1.243s
+--- FAIL: TestUpdateForgetsCache (0.01s)
+    product_test.go:72: after Update: name="Kopi" hit=true err=<nil>, want fresh Kopi Susu
+FAIL
+FAIL	toko/internal/service	0.881s
+FAIL
+```
+
+Now it's caught: after `Update`, a GET still sends `Kopi` from the cache (`hit=true`).
+
+The second experiment: singleflight is skipped, and `Get` calls `s.load` directly.
+
+```text
+--- FAIL: TestConcurrentMissLoadsOnce (0.07s)
+    product_test.go:104: repository called 20 times, want 1 (singleflight)
+FAIL
+FAIL	toko/internal/service	0.857s
+FAIL
+```
+
+Without singleflight, 20 requests arriving at once mean 20 queries to the database. This test repeats the step 20 demo, but automatically.
+
+## Step 48: but something is still missing
 
 All tests pass, so the API's behaviour is protected. Now look at the answers from the side of an **app user**. Try registering with a wrong email and password:
 
 ```bash
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register \
+curl -s -w ' [%{http_code}]\n' -X POST 127.0.0.1:8080/auth/register \
   -H 'Content-Type: application/json' -d '{"email":"budi","password":"123"}'
 ```
 
@@ -4096,17 +6503,17 @@ curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register \
 - `"email":"email"` is confusing. It means "the `email` field failed the `email` rule".
 - Every frontend (web, Android, iOS) has to turn every code into a sentence on its own. When a rule changes, every frontend has to change too.
 
-In steps 31 to 33 the API sends sentences that are ready to display. We start with the simplest way: our own sentences, with no extra library.
+In steps 49 to 51 the API sends sentences that are ready to display. We start with the simplest way: our own sentences, with no extra library.
 
-**Now our API can** be checked automatically with one command, with no database and no curl.
+**Now our API can** protect its cache, singleflight, and refresh token rules with automated tests, with no real Redis.
 
-## Step 31: our own error messages
+## Step 49: our own error messages
 
 In this step you'll turn rule codes like `min=8` into sentences, with no extra library.
 
 **What it's for:** the frontend only has to show what's in `fields` under the wrong input. No app needs its own list of code translations.
 
-**Problem:** in step 30, `fields` holds codes like `"password":"min=8"`. The other messages in this API (`input is not valid`, `product not found`) are in English, so we write these sentences in English too.
+**Problem:** in step 48, `fields` holds codes like `"password":"min=8"`. The other messages in this API (`input is not valid`, `product not found`) are in English, so we write these sentences in English too.
 
 Which rules need a sentence? We check every input struct in `internal/model`:
 
@@ -4114,13 +6521,15 @@ Which rules need a sentence? We check every input struct in `internal/model`:
 | --- | --- | --- |
 | `ProductInput` | `Name` | `required,min=2,max=100` |
 | `ProductInput` | `Price` | `required,gt=0` |
+| `ListQuery` | `AfterID` | `min=0` |
 | `ListQuery` | `Limit` | `min=1,max=100` |
 | `AuthInput` | `Email` | `required,email` |
 | `AuthInput` | `Password` | `required,min=8,max=72` |
+| `RefreshInput` | `RefreshToken` | `required` |
 
 So there are only **five rules**: `required`, `email`, `gt`, `min`, and `max`.
 
-## Step 31: the idea
+## Step 49: the idea
 
 | New term | Meaning |
 | --- | --- |
@@ -4138,30 +6547,30 @@ What happens to the body `{"email":"budi","password":"123"}`:
 4. For `"min"`, `message` also looks at `fe.Kind()`. The password is text, so `min=8` means 8 **characters**.
 5. A rule that isn't in the list gets a general sentence, `... is not valid`.
 
-## Step 31: fieldErrors calls message
+## Step 49: fieldErrors calls message
 
 In `internal/middleware/errors.go`, `fieldErrors` no longer builds codes like `min=8`. It calls `message`:
 
-@@code step31/internal/middleware/errors.go 59-67@@
+@@code step49/internal/middleware/errors.go 59-67@@
 
 | Line | Meaning |
 | --- | --- |
-| `field := strings.ToLower(fe.Field())` | the Go field name (`Price`) in lower case (`price`), same as step 16 |
+| `field := strings.ToLower(fe.Field())` | the Go field name (`Price`) in lower case (`price`), same as before |
 | `fields[field] = message(field, fe)` | the value is now a sentence from `message`, no longer a rule code |
 
 In the imports, `"reflect"` is added for `fe.Kind()` on the next slide.
 
-## Step 31: the message function (1/2)
+## Step 49: the message function (1/2)
 
-@@code step31/internal/middleware/errors.go 69-78@@
+@@code step49/internal/middleware/errors.go 69-78@@
 
-- `switch fe.Tag()` picks the `case` that matches the name of the failed rule. Unlike `switch {` in step 16, each `case` here is one value, not a yes/no question.
+- `switch fe.Tag()` picks the `case` that matches the name of the failed rule. Unlike `switch {` in `ErrorHandler`, each `case` here is one value, not a yes/no question.
 - `field + " is required"` joins two texts: `"name"` + `" is required"` becomes `"name is required"`.
 - `fe.Param()` fills in the number: `gt=0` becomes `price must be greater than 0`.
 
-## Step 31: the message function (2/2)
+## Step 49: the message function (2/2)
 
-@@code step31/internal/middleware/errors.go 79-91@@
+@@code step49/internal/middleware/errors.go 79-91@@
 
 `min` and `max` mean different things, depending on the kind of data:
 
@@ -4173,21 +6582,21 @@ In the imports, `"reflect"` is added for `fe.Kind()` on the next slide.
 
 The last line is the fallback: a rule without its own `case` still gets a sentence, `... is not valid`.
 
-## Step 31: the old test fails
+## Step 49: the old test fails
 
-The tests from step 30 still expect rule codes. Run them:
+The tests from step 47 still expect rule codes. Run them:
 
 ```bash
 go test ./internal/server/
 ```
 
 ```text
---- FAIL: TestProductRoutes (0.01s)
-    --- FAIL: TestProductRoutes/create_with_invalid_input (0.00s)
-        router_test.go:126: body = {"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}
+--- FAIL: TestProductRoutes (0.81s)
+    --- FAIL: TestProductRoutes/create_with_invalid_input (0.06s)
+        router_test.go:130: body = {"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}
             want   {"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}
 FAIL
-FAIL	toko/internal/server	0.020s
+FAIL	toko/internal/server	1.234s
 FAIL
 ```
 
@@ -4196,30 +6605,31 @@ We expected this failure, because we changed the API's answer on purpose. How to
 - `body = ...` is the body it got. It already holds sentences.
 - `want ...` is the body in the test table. It still holds the old codes, `"name":"required","price":"gt=0"`.
 
-This is what the step 30 tests are for: every change in the API's answers shows up right away. We just update the table.
+This is what the step 47 tests are for: every change in the API's answers shows up right away. We just update the table.
 
-## Step 31: updating the test
+## Step 49: updating the test
 
 The old row is changed, and three new rows are added so that every rule has a case:
 
-@@diff step30/internal/server/router_test.go step31/internal/server/router_test.go n=1@@
+@@diff step48/internal/server/router_test.go step49/internal/server/router_test.go n=1@@
 
 - `name too short`: `min` on text.
 - `limit too small`: `min` on a number, through the query string.
-- `register with invalid input`: `email`, and `min` on the password. This route needs no token, and validation fails before the repository is used, so the `nil` in `NewAuthService` is fine.
+- `register with invalid input`: `email`, and `min` on the password. Validation fails before the repository is used, so the `nil` in `NewAuthService` is fine.
 
-## Step 31: run and try it
+## Step 49: run and try it
 
 ```bash
-go test -v ./internal/server/
+go test -v -run TestProductRoutes ./internal/server/
 ```
 
 ```text
-    --- PASS: TestProductRoutes/create_with_invalid_input (0.00s)
-    --- PASS: TestProductRoutes/name_too_short (0.00s)
-    --- PASS: TestProductRoutes/limit_too_small (0.00s)
-    --- PASS: TestProductRoutes/register_with_invalid_input (0.00s)
-ok  	toko/internal/server	0.023s
+--- PASS: TestProductRoutes (1.36s)
+    --- PASS: TestProductRoutes/create_with_invalid_input (0.07s)
+    --- PASS: TestProductRoutes/name_too_short (0.06s)
+    --- PASS: TestProductRoutes/limit_too_small (0.07s)
+    --- PASS: TestProductRoutes/register_with_invalid_input (0.08s)
+ok  	toko/internal/server	1.368s
 ```
 
 (Only the validation cases are shown. The other cases also `PASS`.) With the server running:
@@ -4231,14 +6641,14 @@ ok  	toko/internal/server	0.023s
 | `POST /products` `{"name":"S","price":18000}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}` |
 | `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}` |
 
-Compare with step 30: `"password":"min=8"` is now `"password":"password must be at least 8 characters"`. The frontend just shows it.
+Compare with step 48: `"password":"min=8"` is now `"password":"password must be at least 8 characters"`. The frontend just shows it.
 
-## Step 31: but something is still missing
+## Step 49: but something is still missing
 
 Apps for Indonesian users usually send the header `Accept-Language: id`, which means "I want Indonesian". Try it:
 
 ```bash
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register -H 'Accept-Language: id' \
+curl -s -w ' [%{http_code}]\n' -X POST 127.0.0.1:8080/auth/register -H 'Accept-Language: id' \
   -H 'Content-Type: application/json' -d '{"email":"budi","password":"123"}'
 ```
 
@@ -4254,17 +6664,17 @@ The answer is still in English. What's missing:
 | every rule is written by hand | the validator has more than 100 built-in rules, and we wrote 5. If a field later uses `oneof` or `url`, its sentence is just `... is not valid` |
 | details are easy to miss | `min` and `max` alone already need a text-or-number check. Other rules have their own details |
 
-In step 32 we use the validator's **official translation package**. It holds sentences for every built-in rule, in many languages.
+In step 50 we use the validator's **official translation package**. It holds sentences for every built-in rule, in many languages.
 
 **Now our API can** send validation error messages that people can read right away.
 
-## Step 32: the validator's official translator
+## Step 50: the validator's official translator
 
 In this step you'll use the validator's official translation package, so every built-in rule has a sentence in English and Indonesian.
 
 **What it's for:** one API for users with different languages. The app sends the user's language in a header, and the server answers in that language, with no separate endpoint.
 
-**Problem:** in step 31, `Accept-Language: id` is still answered in English, and only 5 rules have a sentence.
+**Problem:** in step 49, `Accept-Language: id` is still answered in English, and only 5 rules have a sentence.
 
 | New term | Meaning |
 | --- | --- |
@@ -4274,7 +6684,7 @@ In this step you'll use the validator's official translation package, so every b
 | `Accept-Language` | a header with the language the client wants, for example `id`, or from a browser `id-ID,id;q=0.9,en;q=0.8` |
 | `fe.Translate(trans)` | a method of `FieldError`: takes the sentence for the failed rule from the translator `trans` |
 
-## Step 32: the packages we use
+## Step 50: the packages we use
 
 | Import | What it holds |
 | --- | --- |
@@ -4298,7 +6708,7 @@ github.com/go-playground/locales v0.14.1
 github.com/go-playground/universal-translator v0.18.1
 ```
 
-## Step 32: the idea
+## Step 50: the idea
 
 | No | What happens | The code |
 | --- | --- | --- |
@@ -4310,11 +6720,11 @@ github.com/go-playground/universal-translator v0.18.1
 
 The code goes in a new package, `internal/validation`, because it prepares the validator for the whole app, not for one middleware.
 
-## Step 32: the validation package (1/3)
+## Step 50: the validation package (1/3)
 
 New file `internal/validation/validation.go`. The first part of the `Setup` function:
 
-@@code step32/internal/validation/validation.go 16-28@@
+@@code step50/internal/validation/validation.go 16-28@@
 
 | Line | Meaning |
 | --- | --- |
@@ -4323,22 +6733,22 @@ New file `internal/validation/validation.go`. The first part of the `Setup` func
 | `ut.New(en.New(), en.New(), id.New())` | the first argument = the fallback, the rest = the supported languages. That's why `en` is written twice |
 | `uni.GetTranslator("en")` | get the translator for one language |
 
-## Step 32: the validation package (2/3)
+## Step 50: the validation package (2/3)
 
 The rest of `Setup`:
 
-@@code step32/internal/validation/validation.go 30-38@@
+@@code step50/internal/validation/validation.go 30-38@@
 
 - `RegisterDefaultTranslations(v, transEN)` registers the English sentences for every built-in rule with the validator `v`. The next line does the same for Indonesian.
 - `uni` is returned, so `ErrorHandler` can pick a language for each request.
 
 Why call it **once, before the first request**? The `Register...` functions change the validator's contents without a lock. Called while other requests are being validated, they cause a data race like in step 4.
 
-## Step 32: the validation package (3/3)
+## Step 50: the validation package (3/3)
 
 The second function picks the language from the header:
 
-@@code step32/internal/validation/validation.go 40-54@@
+@@code step50/internal/validation/validation.go 40-54@@
 
 An example with the header `fr-FR,id;q=0.8` (French first, then Indonesian):
 
@@ -4373,115 +6783,107 @@ An example with the header `fr-FR,id;q=0.8` (French first, then Indonesian):
 
 `FindTranslator` never returns nil. If nothing matches, the result is the fallback (English).
 
-## Step 32: ErrorHandler uses the translator (1/2)
+## Step 50: ErrorHandler uses the translator (1/2)
 
-@@diff step31/internal/middleware/errors.go step32/internal/middleware/errors.go n=1 hunks=1-5@@
+@@diff step49/internal/middleware/errors.go step50/internal/middleware/errors.go n=1 hunks=1-5@@
 
 - `ErrorHandler` now receives `uni`, the collection of translators from `Setup`.
 - In the validation branch, the translator is picked from the `Accept-Language` header and given to `fieldErrors`.
 - The `reflect` import is removed because the `message` function isn't used any more (next slide).
 
-## Step 32: ErrorHandler uses the translator (2/2)
+## Step 50: ErrorHandler uses the translator (2/2)
 
-@@diff step31/internal/middleware/errors.go step32/internal/middleware/errors.go n=1 hunks=6@@
+@@diff step49/internal/middleware/errors.go step50/internal/middleware/errors.go n=1 hunks=6@@
 
 - `fe.Translate(trans)` takes the sentence for the failed rule, in the language of `trans`, and fills in the field name and the number.
-- The `message` function from step 31 (23 lines) is removed. The sentences for those five rules, and for every other built-in rule, now come from the translation package.
+- The `message` function from step 49 (23 lines) is removed. The sentences for those five rules, and for every other built-in rule, now come from the translation package.
 - The key is still `strings.ToLower(fe.Field())`, same as before.
 
-## Step 32: wired by Wire (1/2)
+## Step 50: wired by Wire (1/2)
 
 `ErrorHandler` is created in `server.NewRouter`, so `NewRouter` also receives `uni`:
 
-@@diff step31/internal/server/router.go step32/internal/server/router.go hunks=2-3@@
+@@diff step49/internal/server/router.go step50/internal/server/router.go hunks=2-3@@
 
-Lines 1, 2, and 4 in `r.Use` only changed their spacing, tidied by `gofmt`.
+In `r.Use`, only the `ErrorHandler` line changes.
 
-## Step 32: wired by Wire (2/2)
+## Step 50: wired by Wire (2/2)
 
 `validation.Setup` is registered as a provider in `wire.go`:
 
-@@diff step31/internal/di/wire.go step32/internal/di/wire.go hunks=2@@
+@@diff step49/internal/di/wire.go step50/internal/di/wire.go hunks=2@@
 
 After `wire ./internal/di`, `wire_gen.go` calls `Setup` before the router is built. If `Setup` fails, the server doesn't start at all:
 
-@@code step32/internal/di/wire_gen.go 27-30@@
+@@code step50/internal/di/wire_gen.go 26-29@@
 
-## Step 32: the tests follow
+## Step 50: the tests follow
 
-`go test ./...` tells us right away that the tests still use the old shape:
+`go test` tells us right away that the tests still use the old shape:
+
+```bash
+go test ./internal/server/
+```
 
 ```text
-# toko/internal/middleware_test [toko/internal/middleware.test]
-internal/middleware/errors_test.go:44:34: not enough arguments in call to middleware.ErrorHandler
-	have (*slog.Logger)
-	want (*slog.Logger, *ut.UniversalTranslator)
 # toko/internal/server_test [toko/internal/server.test]
-internal/server/router_test.go:62:3: not enough arguments in call to server.NewRouter
-FAIL	toko/internal/middleware [build failed]
+internal/server/router_test.go:63:3: not enough arguments in call to server.NewRouter
+	have (*config.Config, *slog.Logger, *redis_rate.Limiter, *service.AuthService, *handler.ProductHandler, *handler.AuthHandler, *handler.UploadHandler, *server.Health)
+	want (*config.Config, *slog.Logger, *ut.UniversalTranslator, *redis_rate.Limiter, *service.AuthService, *handler.ProductHandler, *handler.AuthHandler, *handler.UploadHandler, *server.Health)
 FAIL	toko/internal/server [build failed]
 FAIL
 ```
 
-(The long `have`/`want` lines for `NewRouter` were removed to fit.) `not enough arguments` means an argument is missing: `uni` isn't passed yet. In `newTestRouter`:
+`not enough arguments` means an argument is missing. The `have` line (what was passed) and the `want` line (what is asked for) differ only in `*ut.UniversalTranslator`: `uni` isn't passed yet. In `newTestRouter`:
 
-@@diff step31/internal/server/router_test.go step32/internal/server/router_test.go n=1 hunks=1-2@@
+@@diff step49/internal/server/router_test.go step50/internal/server/router_test.go n=1 hunks=1-3@@
 
 `errors_test.go` gets the same addition: `validation.Setup()`, then `uni` is passed to `ErrorHandler`.
 
-## Step 32: new sentences in the tests
+## Step 50: new sentences in the tests
 
-The tests run now, but the validation cases fail because the sentences changed:
+The translation package's sentences differ a little from ours, for example `Name is a required field` instead of `name is required`. The old validation cases fail, so the four table rows are updated:
 
-```text
---- FAIL: TestProductRoutes (0.01s)
-    --- FAIL: TestProductRoutes/create_with_invalid_input (0.00s)
-        router_test.go:137: body = {"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}
-            want   {"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}
-    --- FAIL: TestProductRoutes/limit_too_small (0.00s)
-        router_test.go:137: body = {"error":{"code":"validation_failed","fields":{"limit":"Limit must be 1 or greater"},"message":"input is not valid"}}
-            want   {"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}
-```
+@@diff step49/internal/server/router_test.go step50/internal/server/router_test.go n=1 hunks=4@@
 
-(Two more cases that fail the same way, and the summary lines at the end, were removed to fit.) The translation package's sentences differ a little from ours, for example `Name is a required field`. The four table rows are updated:
+Notice the capital letters: `Name`, `Limit`, `Email`. We come back to them at the end of this step.
 
-@@diff step31/internal/server/router_test.go step32/internal/server/router_test.go n=1 hunks=3@@
-
-## Step 32: a language test (1/2)
+## Step 50: a language test (1/2)
 
 A new test in `router_test.go`: the same body is sent with different `Accept-Language` headers.
 
-@@code step32/internal/server/router_test.go 143-155@@
+@@code step50/internal/server/router_test.go 233-245@@
 
 - `en` and `id` are the expected bodies for each language, kept in variables so they aren't written over and over.
 - The third row copies a browser header. The fourth row uses a language that isn't supported, so the result must be English.
 
-## Step 32: a language test (2/2)
+## Step 50: a language test (2/2)
 
-@@code step32/internal/server/router_test.go 156-174@@
+@@code step50/internal/server/router_test.go 246-264@@
 
 | Line | Meaning |
 | --- | --- |
 | `t.Run(tt.lang, ...)` | the sub-test's name is the header value, so a failing case shows its language right away |
 | `req.Header.Set("Accept-Language", tt.lang)` | the only thing that differs between cases: the language header |
-| the rest | the same as the table test in step 30 |
+| the rest | the same as the table test in step 47 |
 
-## Step 32: run and try it
+## Step 50: run and try it
 
 ```bash
 go test -v ./internal/server/
 ```
 
 ```text
---- PASS: TestValidationLanguage (0.00s)
-    --- PASS: TestValidationLanguage/en (0.00s)
-    --- PASS: TestValidationLanguage/id (0.00s)
-    --- PASS: TestValidationLanguage/id-ID,id;q=0.9,en;q=0.8 (0.00s)
-    --- PASS: TestValidationLanguage/ja (0.00s)
-ok  	toko/internal/server	0.033s
+--- PASS: TestValidationLanguage (0.23s)
+    --- PASS: TestValidationLanguage/en (0.06s)
+    --- PASS: TestValidationLanguage/id (0.06s)
+    --- PASS: TestValidationLanguage/id-ID,id;q=0.9,en;q=0.8 (0.06s)
+    --- PASS: TestValidationLanguage/ja (0.06s)
+PASS
+ok  	toko/internal/server	1.654s
 ```
 
-(The other tests and the `PASS` line were removed to fit. Everything passed.) With the server running, the body `{"email":"budi","password":"123"}` to `POST /auth/register`, all 400:
+(The other tests were removed to fit. Everything passed.) With the server running, the body `{"email":"budi","password":"123"}` to `POST /auth/register`, all 400:
 
 | `Accept-Language` | `fields` |
 | --- | --- |
@@ -4491,47 +6893,57 @@ ok  	toko/internal/server	0.033s
 | `fr-FR,id;q=0.8` | `{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"}` |
 | `ja` | `{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"}` |
 
-`POST /products` `{"name":"","price":-5}` with `Accept-Language: id` answers `{"name":"Name wajib diisi","price":"Price harus lebih besar dari 0"}`. The `code` and `message` outside `fields` stay in English: only the per-field messages are translated, since those are the ones shown to the user.
+`GET /products?limit=0` with `Accept-Language: id` answers `{"limit":"Limit harus 1 atau lebih besar"}`. The `code` and `message` outside `fields` stay in English: only the per-field messages are translated, since those are the ones shown to the user.
 
-## Step 32: compared with step 31
+## Step 50: compared with step 49
 
-| | Step 31 (our own `message`) | Step 32 (translation package) |
+| | Step 49 (our own `message`) | Step 50 (translation package) |
 | --- | --- | --- |
 | Languages | English only | English and Indonesian, picked per request |
 | Rules with a sentence | 5, written by hand | every built-in rule (more than 100) |
 | `min` on text and numbers | checked by us with `fe.Kind()` | handled by the package: `... 8 characters in length` and `... must be 1 or greater` |
 | Code we write | the `message` function, 23 lines | `Setup` and `Translator`, without a single sentence |
 
-Is the step 31 approach useless now? No. The idea is still used, just somewhere else:
+Is the step 49 approach useless now? No. The idea is still used, just somewhere else:
 
 - **Our own rules** (`RegisterValidation`) aren't known to the translation package. Their sentences are registered with the translator ourselves, with `RegisterTranslation`. The same way replaces a built-in sentence that doesn't fit.
-- **A small API with one language** and only a few rules is fine with a `switch` like step 31.
+- **A small API with one language** and only a few rules is fine with a `switch` like step 49.
 
 The full explanation, including `RegisterTranslation`, is in [Golang Gin Validation: Error Messages & Translation](#gin-validation--terjemahan).
 
-## Step 32: but something is still missing
+## Step 50: but something is still missing
 
-Look at the Indonesian answer again:
+Look at the Indonesian answer again, then two requests with two-word field names:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST 127.0.0.1:8080/auth/register -H 'Accept-Language: id' \
+  -H 'Content-Type: application/json' -d '{"email":"budi","password":"123"}'
+curl -s -w ' [%{http_code}]\n' '127.0.0.1:8080/products?after_id=-1'
+curl -s -w ' [%{http_code}]\n' -X POST 127.0.0.1:8080/auth/refresh \
+  -H 'Content-Type: application/json' -d '{}'
+```
 
 ```text
 {"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}} [400]
+{"error":{"code":"validation_failed","fields":{"afterid":"AfterID must be 0 or greater"},"message":"input is not valid"}} [400]
+{"error":{"code":"validation_failed","fields":{"refreshtoken":"RefreshToken is a required field"},"message":"input is not valid"}} [400]
 ```
 
 - `panjang minimal Password adalah 8 karakter` ("the minimum length of Password is 8 characters"): the Go name `Password` (capital P) shows up in the middle of the sentence, even though the client sent `password`.
 - The cause: `{0}` in a translated sentence is filled with `fe.Field()`, and the validator only knows the Go field name.
-- The key (`password`) is right only because we guess it with `strings.ToLower`. That guess only works for one-word names. A two-word field, for example `MinPrice` with the tag `json:"min_price"`, would get the key `minprice`, and the frontend couldn't match it to the `min_price` input.
+- The key comes from a `strings.ToLower` guess. That guess only works for one-word names. The client sends `after_id` and `refresh_token`, but the keys become `afterid` and `refreshtoken`. The frontend can't match them to the right input.
 
-In step 33, the validator is told the names the client uses: the names from the `json` and `form` tags.
+In step 51, the validator is told the names the client uses: the names from the `json` and `form` tags.
 
 **Now our API can** answer validation errors in English or Indonesian, following the `Accept-Language` header.
 
-## Step 33: field names from the json tag
+## Step 51: field names from the json tag
 
-In this step you'll make the validator use the field names the client knows (`password`, `limit`), not the Go names (`Password`, `Limit`).
+In this step you'll make the validator use the field names the client knows (`password`, `after_id`), not the Go names (`Password`, `AfterID`).
 
-**What it's for:** the key in `fields` and the name inside the sentence always match the name in the JSON or query string, including two-word names like `min_price`. The frontend can put each message right under the correct input.
+**What it's for:** the key in `fields` and the name inside the sentence always match the name in the JSON or query string, including two-word names like `after_id`. The frontend can put each message right under the correct input.
 
-**Problem:** in step 32 the sentences use Go names (`panjang minimal Password ...`), and the keys come from a `strings.ToLower` guess.
+**Problem:** in step 50 the sentences use Go names (`panjang minimal Password ...`), and the keys come from a `strings.ToLower` guess (`afterid`, `refreshtoken`).
 
 | New term | Meaning |
 | --- | --- |
@@ -4541,13 +6953,14 @@ In this step you'll make the validator use the field names the client knows (`pa
 
 Once that function is set, `fe.Field()` holds the name from the tag, and `{0}` in every translated sentence uses it too.
 
-## Step 33: the idea
+## Step 51: the idea
 
-| Go field | Tag | `fe.Field()` in step 32 | `fe.Field()` in step 33 |
+| Go field | Tag | `fe.Field()` in step 50 | `fe.Field()` in step 51 |
 | --- | --- | --- | --- |
 | `Password` | `json:"password"` | `Password` | `password` |
 | `Limit` | `form:"limit,default=10"` | `Limit` | `limit` |
-| `MinPrice` (example, not in the project yet) | `json:"min_price"` | `MinPrice` | `min_price` |
+| `AfterID` | `form:"after_id"` | `AfterID` | `after_id` |
+| `RefreshToken` | `json:"refresh_token"` | `RefreshToken` | `refresh_token` |
 
 1. `Setup` sets the `fieldName` function on the validator, before the first request.
 2. The first time a struct is validated, the validator calls `fieldName` for each field and stores the result.
@@ -4555,22 +6968,22 @@ Once that function is set, `fe.Field()` holds the name from the tag, and `{0}` i
 
 The order matters: the validator stores (caches) field names per struct. If `RegisterTagNameFunc` is called after a struct has been validated, that struct keeps using the Go names. That's why the function is set in `Setup`, which Wire calls before the router is built.
 
-## Step 33: the fieldName function (1/2)
+## Step 51: the fieldName function (1/2)
 
 In `Setup`, one new line goes first, before the translated sentences:
 
-@@diff step32/internal/validation/validation.go step33/internal/validation/validation.go hunks=1-2@@
+@@diff step50/internal/validation/validation.go step51/internal/validation/validation.go hunks=1-2@@
 
 - It's numbered `0.` because it must run before the existing steps 1 and 2.
 - The `reflect` import is needed for the `reflect.StructField` type on the next slide.
 
-## Step 33: the fieldName function (2/2)
+## Step 51: the fieldName function (2/2)
 
 The `fieldName` function is added below `Setup`:
 
-@@diff step32/internal/validation/validation.go step33/internal/validation/validation.go hunks=3@@
+@@diff step50/internal/validation/validation.go step51/internal/validation/validation.go hunks=3@@
 
-## Step 33: reading fieldName
+## Step 51: reading fieldName
 
 | Line | Meaning |
 | --- | --- |
@@ -4585,59 +6998,61 @@ Examples from our project:
 | Struct | Go field | Tag | `fieldName` result |
 | --- | --- | --- | --- |
 | `ProductInput` | `Price` | `json:"price"` | `price` |
-| `ListQuery` | `Limit` | `form:"limit,default=10"` | `limit` |
+| `ListQuery` | `AfterID` | `form:"after_id"` | `after_id` |
+| `RefreshInput` | `RefreshToken` | `json:"refresh_token"` | `refresh_token` |
 | `User` | `PasswordHash` | `json:"-"` | `""`, so the Go name `PasswordHash` |
 
-## Step 33: fieldErrors without guessing
+## Step 51: fieldErrors without guessing
 
-@@diff step32/internal/middleware/errors.go step33/internal/middleware/errors.go n=1@@
+@@diff step50/internal/middleware/errors.go step51/internal/middleware/errors.go n=1@@
 
 - `fe.Field()` already holds `password`, so `strings.ToLower` is removed, and so is the `strings` import.
 - The example in the comment changes too: `name is a required field`, in lower case.
 
-## Step 33: the tests are updated
+## Step 51: the tests are updated
 
-The step 32 tests fail again, this time only because of capital letters:
+The step 50 tests fail again, this time only because of capital letters:
 
 ```text
-    --- FAIL: TestProductRoutes/create_with_invalid_input (0.00s)
-        router_test.go:137: body = {"error":{"code":"validation_failed","fields":{"name":"name is a required field","price":"price must be greater than 0"},"message":"input is not valid"}}
+    --- FAIL: TestProductRoutes/create_with_invalid_input (0.06s)
+        router_test.go:141: body = {"error":{"code":"validation_failed","fields":{"name":"name is a required field","price":"price must be greater than 0"},"message":"input is not valid"}}
             want   {"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}
-    --- FAIL: TestValidationLanguage/id (0.00s)
-        router_test.go:170: body = {"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}
+    --- FAIL: TestValidationLanguage/id (0.05s)
+        router_test.go:260: body = {"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}
             want   {"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}
 ```
 
 (Six more cases that fail the same way, and the summary lines, were removed to fit.) In `router_test.go`, four table rows and the two bodies in `TestValidationLanguage` are changed to lower case. For example, those two bodies:
 
-@@diff step32/internal/server/router_test.go step33/internal/server/router_test.go n=0 hunks=5@@
+@@diff step50/internal/server/router_test.go step51/internal/server/router_test.go n=0 hunks=5@@
 
-## Step 33: a test for fieldName
+## Step 51: a test for fieldName
 
-Our project has no two-word field yet, so `fieldName` is tested directly with a sample struct. New file `internal/validation/validation_test.go`:
+`fieldName` is also tested directly with a sample struct. New file `internal/validation/validation_test.go`:
 
-@@code step33/internal/validation/validation_test.go 8-24@@
+@@code step51/internal/validation/validation_test.go 8-25@@
 
-- `sample` exists only in this test. The `MinPrice` field stands for a two-word field that may be added later.
+- `sample` exists only in this test. The `MinPrice` field stands for a two-word field, just like `after_id` and `refresh_token` in the project.
 - `reflect.TypeOf(sample{}).Field(i)` takes the `i`-th field, exactly what the validator gives to `fieldName`.
 - This file uses `package validation` (not `validation_test`), so it can call `fieldName`, whose first letter is lower case.
 
-## Step 33: run and try it
+## Step 51: run and try it
 
 ```bash
 go test -v ./...
 ```
 
 ```text
---- PASS: TestValidationLanguage (0.00s)
-    --- PASS: TestValidationLanguage/en (0.00s)
-    --- PASS: TestValidationLanguage/id (0.00s)
-    --- PASS: TestValidationLanguage/id-ID,id;q=0.9,en;q=0.8 (0.00s)
-    --- PASS: TestValidationLanguage/ja (0.00s)
-ok  	toko/internal/server	0.030s
+--- PASS: TestValidationLanguage (0.23s)
+    --- PASS: TestValidationLanguage/en (0.05s)
+    --- PASS: TestValidationLanguage/id (0.05s)
+    --- PASS: TestValidationLanguage/id-ID,id;q=0.9,en;q=0.8 (0.06s)
+    --- PASS: TestValidationLanguage/ja (0.06s)
+PASS
+ok  	toko/internal/server	1.603s
 --- PASS: TestFieldName (0.00s)
 PASS
-ok  	toko/internal/validation	0.004s
+ok  	toko/internal/validation	0.005s
 ```
 
 (The other tests and the other `PASS` lines were removed to fit. Everything passed.) With the server running, all 400:
@@ -4646,31 +7061,32 @@ ok  	toko/internal/validation	0.004s
 | --- | --- | --- |
 | `POST /auth/register` `{"email":"budi","password":"123"}` | `en` | `{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"}` |
 | `POST /auth/register` `{"email":"budi","password":"123"}` | `id` | `{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"}` |
-| `POST /products` `{"name":"","price":-5}` | `id` | `{"name":"name wajib diisi","price":"price harus lebih besar dari 0"}` |
+| `GET /products?after_id=-1` | - | `{"after_id":"after_id must be 0 or greater"}` |
+| `POST /auth/refresh` `{}` | - | `{"refresh_token":"refresh_token is a required field"}` |
 | `GET /products?limit=0` | `id` | `{"limit":"limit harus 1 atau lebih besar"}` |
 
-Now the key and the name inside the sentence always match: `password` and `panjang minimal password ...`.
+Now the key and the name inside the sentence always match what the client sent: `password`, `after_id`, `refresh_token`.
 
-## Step 33: the journey of one error message
+## Step 51: the journey of one error message
 
 The `password` field from the body `{"email":"budi","password":"123"}`, step by step:
 
 | Step | `fields.password` | What changed |
 | --- | --- | --- |
-| 30 | `min=8` | a rule code |
-| 31 | `password must be at least 8 characters` | our own sentence, English only |
-| 32 | `panjang minimal Password adalah 8 karakter` (`id`) | the translation package, two languages, but the Go name |
-| 33 | `panjang minimal password adalah 8 karakter` (`id`), `password must be at least 8 characters in length` (`en`) | the name from the `json` tag |
+| 48 | `min=8` | a rule code |
+| 49 | `password must be at least 8 characters` | our own sentence, English only |
+| 50 | `panjang minimal Password adalah 8 karakter` (`id`) | the translation package, two languages, but the Go name |
+| 51 | `panjang minimal password adalah 8 karakter` (`id`), `password must be at least 8 characters in length` (`en`) | the name from the `json` tag |
 
 ```anim
 {
-  "title": "fields.password from step 30 to step 33",
+  "title": "fields.password from step 48 to step 51",
   "layout": "flow",
   "nodes": [
-    {"id": "s30", "label": "step 30", "sub": "`min=8`"},
-    {"id": "s31", "label": "step 31", "sub": "own sentence"},
-    {"id": "s32", "label": "step 32", "sub": "two languages, Go name"},
-    {"id": "s33", "label": "step 33", "sub": "name from json tag"}
+    {"id": "s30", "label": "step 48", "sub": "`min=8`"},
+    {"id": "s31", "label": "step 49", "sub": "own sentence"},
+    {"id": "s32", "label": "step 50", "sub": "two languages, Go name"},
+    {"id": "s33", "label": "step 51", "sub": "name from json tag"}
   ],
   "edges": [
     {"from": "s30", "to": "s31"},
@@ -4678,17 +7094,506 @@ The `password` field from the body `{"email":"budi","password":"123"}`, step by 
     {"from": "s32", "to": "s33"}
   ],
   "steps": [
-    {"nodes": ["s30"], "text": "Step 30: it holds a rule code, `min=8`."},
-    {"nodes": ["s31"], "edges": ["s30>s31"], "token": {"edge": "s30>s31", "label": "password"}, "text": "Step 31: our own sentence, English only: `password must be at least 8 characters`."},
-    {"nodes": ["s32"], "edges": ["s31>s32"], "token": {"edge": "s31>s32", "label": "password"}, "text": "Step 32: the translation package, two languages, but the Go name: `panjang minimal Password adalah 8 karakter`."},
-    {"nodes": ["s33"], "edges": ["s32>s33"], "token": {"edge": "s32>s33", "label": "password"}, "text": "Step 33: the name from the `json` tag: `password must be at least 8 characters in length` (`en`)."}
+    {"nodes": ["s30"], "text": "Step 48: it holds a rule code, `min=8`."},
+    {"nodes": ["s31"], "edges": ["s30>s31"], "token": {"edge": "s30>s31", "label": "password"}, "text": "Step 49: our own sentence, English only: `password must be at least 8 characters`."},
+    {"nodes": ["s32"], "edges": ["s31>s32"], "token": {"edge": "s31>s32", "label": "password"}, "text": "Step 50: the translation package, two languages, but the Go name: `panjang minimal Password adalah 8 karakter`."},
+    {"nodes": ["s33"], "edges": ["s32>s33"], "token": {"edge": "s32>s33", "label": "password"}, "text": "Step 51: the name from the `json` tag: `password must be at least 8 characters in length` (`en`)."}
   ]
 }
 ```
 
 Not covered here: our own rules and aliases (`RegisterAlias`) need their own translated sentences through `RegisterTranslation`. How to do that is in [Golang Gin Validation: Error Messages & Translation](#gin-validation--terjemahan).
 
+## Step 51: but something is still missing
+
+**First shortcoming: nested input.** Our project doesn't have any yet, but an online shop usually has orders with many items. As an experiment, we wrote a temporary test with an order struct: the `items` field holds a list of items, each with a `product_id` (required) and a `qty` (at least 1). The body we send has **three** mistakes: the first item's `qty` is 0, the third item has no `product_id`, and the third item's `qty` is -1:
+
+```text
+{"items":[{"product_id":1,"qty":0},{"product_id":2,"qty":3},{"qty":-1}]}
+```
+
+The answer with the step 51 code:
+
+```text
+{"error":{"code":"validation_failed","fields":{"product_id":"product_id is a required field","qty":"qty must be 1 or greater"},"message":"input is not valid"}}
+```
+
+Only **two** keys. `fields` is a map, so the two `qty` mistakes overwrite each other. The item number is lost too: the frontend can't tell which item is wrong.
+
+**Second shortcoming: the sentence changes with the language.** The same `password` field:
+
+| `Accept-Language` | `fields.password` |
+| --- | --- |
+| `en` | `password must be at least 8 characters in length` |
+| `id` | `panjang minimal password adalah 8 karakter` |
+
+An app that wants to know **which rule** failed (for example to mark an input as "too short, at least 8") has to read a sentence, and that sentence is different in every language.
+
+In step 52, every mistake becomes one object: the full field path, the rule's name, the rule's value, and the sentence.
+
 **Now our API can** answer validation errors with sentences in the client's language, using the same field names as the JSON.
+
+## Step 52: every field mistake becomes an object
+
+In this step you'll change `fields` from a map `{"password": "sentence"}` into a list of objects. Each object holds the full field path, the name of the failed rule, the rule's value, and the sentence.
+
+**What it's for:** a client program can read `rule` and `param` (the same in every language) without reading a sentence. People still read `message`. Nested input like `items[2].qty` no longer overwrites itself either.
+
+**Problem:** in step 51, three mistakes in an order became two keys (the `qty` ones overwrite each other, the item number is lost), and the only description of the rule is a sentence that changes with the language.
+
+| New term | Meaning |
+| --- | --- |
+| `fe.Namespace()` | the full path of the failed field, starting with the struct name, for example `AuthInput.password` or `orderInput.items[2].qty` |
+| `strings.Cut(s, ".")` | cut `s` at the first dot. It returns the part before, the part after, and `true` if a dot was found |
+| a JSON array (`[...]`) | an ordered list. Unlike an object `{...}`, its items may have the same field name |
+| `omitempty` | a JSON tag: an empty field is left out |
+
+## Step 52: the idea
+
+The register body `{"email":"budi","password":"123"}`, the `password` field:
+
+| | Step 51 | Step 52 |
+| --- | --- | --- |
+| Shape of `fields` | an object: `{"password":"..."}` | a list: `[{"field":"password",...}]` |
+| Field | the object's key | `"field":"password"` |
+| Rule | not there | `"rule":"min"`, `"param":"8"` |
+| Sentence | the key's value | `"message":"panjang minimal password adalah 8 karakter"` |
+
+For an order with three mistakes, `field` holds the full path: `items[0].qty`, `items[2].product_id`, `items[2].qty`. Three mistakes, three objects.
+
+The frontend now has two choices: show `message` as it is, or build its own sentence from `rule` and `param`.
+
+## Step 52: the fieldError struct
+
+In `internal/middleware/errors.go`, one mistake now has its own struct:
+
+@@code step52/internal/middleware/errors.go 61-67@@
+
+- The `json` tags decide the key names in the JSON: `field`, `rule`, `param`, `message`.
+- `param,omitempty`: rules without a value, for example `required` and `email`, don't send `"param":""`.
+- The struct's name starts with a lower-case letter, because it's only used in this package.
+
+## Step 52: fieldErrors fills the list
+
+@@code step52/internal/middleware/errors.go 69-81@@
+
+| Line | Meaning |
+| --- | --- |
+| `[]fieldError` | the result is a slice, no longer `gin.H`. In JSON it becomes an array |
+| `make([]fieldError, 0, len(ve))` | an empty slice with room for `len(ve)` mistakes. If it stays empty, the JSON is `[]`, not `null` |
+| `fe.Tag()`, `fe.Param()` | the rule's name and value, from step 49 |
+| `fe.Translate(trans)` | the sentence in the client's language, from step 50 |
+
+The objects come in the same order as the validator's mistakes, which is the order of the fields in the struct.
+
+## Step 52: the fieldPath function
+
+@@code step52/internal/middleware/errors.go 83-90@@
+
+`fe.Namespace()` always starts with the Go struct name, which the client doesn't know. `strings.Cut` drops that part:
+
+| `fe.Namespace()` | `fieldPath` result |
+| --- | --- |
+| `AuthInput.password` | `password` |
+| `ListQuery.after_id` | `after_id` |
+| `orderInput.items[2].qty` | `items[2].qty` |
+
+The names in the path use the names from the tags (step 51), including the `items` part. If there's no dot at all, `fe.Field()` is the fallback. In the imports, `"strings"` comes back for `strings.Cut`.
+
+## Step 52: the old tests fail
+
+The shape of the answer changed, so the test table fails right away:
+
+```text
+--- FAIL: TestProductRoutes (0.98s)
+    --- FAIL: TestProductRoutes/create_with_invalid_input (0.05s)
+        router_test.go:141: body = {"error":{"code":"validation_failed","fields":[{"field":"name","rule":"required","message":"name is a required field"},{"field":"price","rule":"gt","param":"0","message":"price must be greater than 0"}],"message":"input is not valid"}}
+            want   {"error":{"code":"validation_failed","fields":{"name":"name is a required field","price":"price must be greater than 0"},"message":"input is not valid"}}
+```
+
+(The other validation cases fail the same way and were removed to fit.) The four table rows and the two bodies in `TestValidationLanguage` are changed to the new shape. For example, the register row:
+
+@@diff step51/internal/server/router_test.go step52/internal/server/router_test.go n=0 hunks=4@@
+
+`email` has no `param`, because the `email` rule has no value. `password` has `"param":"8"`.
+
+## Step 52: testing nested input (1/3)
+
+The project has no orders yet, so the full path is tested with sample structs in `internal/middleware/errors_test.go`:
+
+@@code step52/internal/middleware/errors_test.go 68-76@@
+
+- `orderItem`: one item. `product_id` is required, `qty` is at least 1.
+- `orderInput`: a list of items. `required` means the list must be there. `dive` means the validator also goes into **every** item and checks the rules inside it. Without `dive`, the items in the list aren't checked at all.
+
+## Step 52: testing nested input (2/3)
+
+A small router with one route, then a body with the same three mistakes as the experiment in step 51:
+
+@@code step52/internal/middleware/errors_test.go 78-96@@
+
+- The `/orders` route exists only in this test. It does what our handlers do: `ShouldBindJSON`, then `c.Error(err)` if it fails.
+- `ErrorHandler(uni)` is the real middleware, so what's tested is the real `fieldErrors` and `fieldPath` code.
+
+## Step 52: testing nested input (3/3)
+
+@@code step52/internal/middleware/errors_test.go 98-106@@
+
+- The expected body is written line by line with `+`, so its three objects are easy to read.
+- Three mistakes become three objects, and each object carries its item number: `items[0]`, `items[2]`, `items[2]`.
+
+## Step 52: run and try it
+
+```bash
+go test -v -run TestNestedFieldPath ./internal/middleware/
+go test ./...
+```
+
+```text
+--- PASS: TestNestedFieldPath (0.00s)
+PASS
+ok  	toko/internal/middleware	0.007s
+ok  	toko/internal/middleware	0.008s
+ok  	toko/internal/server	1.684s
+ok  	toko/internal/service	0.883s
+ok  	toko/internal/validation	0.005s
+```
+
+With the server running, all 400:
+
+| Request | `fields` |
+| --- | --- |
+| `POST /auth/register` `{"email":"budi","password":"123"}` | `[{"field":"email","rule":"email","message":"email must be a valid email address"},{"field":"password","rule":"min","param":"8","message":"password must be at least 8 characters in length"}]` |
+| `POST /products` `{"name":"","price":-5}` (admin) | `[{"field":"name","rule":"required","message":"name is a required field"},{"field":"price","rule":"gt","param":"0","message":"price must be greater than 0"}]` |
+| `GET /products?after_id=-1` | `[{"field":"after_id","rule":"min","param":"0","message":"after_id must be 0 or greater"}]` |
+| `POST /auth/refresh` `{}` | `[{"field":"refresh_token","rule":"required","message":"refresh_token is a required field"}]` |
+
+The same register with `Accept-Language: id`, tidied with `python3 -m json.tool`:
+
+```text
+{
+    "error": {
+        "code": "validation_failed",
+        "fields": [
+            {
+                "field": "email",
+                "rule": "email",
+                "message": "email harus berupa alamat email yang valid"
+            },
+            {
+                "field": "password",
+                "rule": "min",
+                "param": "8",
+                "message": "panjang minimal password adalah 8 karakter"
+            }
+        ],
+        "message": "input is not valid"
+    }
+}
+```
+
+Compare with the `en` answer in the table: `field`, `rule`, and `param` are exactly the same. Only `message` follows the language.
+
+## Step 52: when something breaks
+
+As an experiment, we changed `fieldPath` for a moment so it goes back to the short name (`return fe.Field()`):
+
+```text
+--- FAIL: TestNestedFieldPath (0.00s)
+    errors_test.go:104: body = {"error":{"code":"validation_failed","fields":[{"field":"qty","rule":"min","param":"1","message":"qty must be 1 or greater"},{"field":"product_id","rule":"required","message":"product_id is a required field"},{"field":"qty","rule":"min","param":"1","message":"qty must be 1 or greater"}],"message":"input is not valid"}}
+        want   {"error":{"code":"validation_failed","fields":[{"field":"items[0].qty","rule":"min","param":"1","message":"qty must be 1 or greater"},{"field":"items[2].product_id","rule":"required","message":"product_id is a required field"},{"field":"items[2].qty","rule":"min","param":"1","message":"qty must be 1 or greater"}],"message":"input is not valid"}}
+FAIL
+FAIL	toko/internal/middleware	0.009s
+FAIL
+```
+
+Thanks to the list, all three mistakes are still there. But two of them are both called `qty`, and the item numbers are gone. The test catches it right away.
+
+## Step 52: but something is still missing
+
+The per-field messages follow the client's language now. What about the other messages? Five requests with `Accept-Language: id`:
+
+```bash
+L='Accept-Language: id'
+curl -s -w ' [%{http_code}]\n' -H "$L" -H 'Content-Type: application/json' \
+  -d '{"email":"budi","password":"123"}' 127.0.0.1:8080/auth/register
+curl -s -w ' [%{http_code}]\n' -H "$L" -H 'Content-Type: application/json' \
+  -d '{"email":"budi@example.com","password":"salahsalah"}' 127.0.0.1:8080/auth/login
+curl -s -w ' [%{http_code}]\n' -H "$L" 127.0.0.1:8080/products/999
+curl -s -w ' [%{http_code}]\n' -H "$L" -H 'Content-Type: application/json' \
+  -X POST -d '{"name":"Susu","price":18000}' 127.0.0.1:8080/products
+curl -s -w ' [%{http_code}]\n' -H "$L" 127.0.0.1:8080/nope
+```
+
+```text
+{"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email harus berupa alamat email yang valid"},{"field":"password","rule":"min","param":"8","message":"panjang minimal password adalah 8 karakter"}],"message":"input is not valid"}} [400]
+{"error":{"code":"invalid_login","message":"wrong email or password"}} [401]
+{"error":{"code":"not_found","message":"product not found"}} [404]
+{"error":{"code":"unauthorized","message":"login required"}} [401]
+{"error":{"code":"route_not_found","message":"route not found"}} [404]
+```
+
+- In the first line, `fields` is in Indonesian, but the `message` next to it is `input is not valid`. One answer, two languages.
+- Every other message (`wrong email or password`, `product not found`, ...) stays in English. Yet these are the messages users see most often.
+
+The response headers of `GET /products/999` (without `Date`, `X-Request-Id`, and the rate limit headers):
+
+```text
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+X-Cache: HIT
+Content-Length: 60
+```
+
+No header tells the client which language this answer is in.
+
+In step 53, **every** error message follows the client's language, and the response states its language in the `Content-Language` header.
+
+**Now our API can** send validation mistakes that programs (`rule`, `param`) and people (`message`) can read, with the full path for nested input.
+
+## Step 53: every error message follows the client's language
+
+In this step you'll answer **every** error message (not just validation messages) in the client's language, then state that language in the `Content-Language` header.
+
+**What it's for:** a user of the Indonesian app reads `email atau password salah`, not `wrong email or password`. One answer uses one language only, and the client knows which one.
+
+**Problem:** in step 52, with `Accept-Language: id`, only `fields` was in Indonesian. The `message` next to it, and every other message (`product not found`, `login required`, ...), stayed in English. The response didn't state its language either.
+
+| New term | Meaning |
+| --- | --- |
+| `Content-Language` | a response header: the language of this answer's content, for example `id` |
+| `Vary: Accept-Language` | a response header for caches along the way (proxies, CDNs): "answers for this URL differ, depending on the `Accept-Language` header". Without it, a cache could send an Indonesian answer to a client that asked for English |
+| `trans.Add(key, text, false)` | registers one sentence with a translator. `false` means don't overwrite a sentence that is already there |
+| `trans.T(key, params...)` | takes the sentence for `key`, then fills `{0}`, `{1}` with `params`. It fails if `key` isn't registered |
+
+## Step 53: the idea
+
+The English sentences already in the code (`"product not found"`) stay where they are. Each sentence also becomes the **key** for looking up its translation.
+
+| No | What happens | The code |
+| --- | --- | --- |
+| 1 | when the server starts, the Indonesian translation table is registered with the `id` translator | `transID.Add(en, id, false)` in `Setup` |
+| 2 | a handler or service makes an error as usual, with an English sentence | `apperror.New(..., "wrong email or password", nil)` |
+| 3 | `ErrorHandler` picks the translator from `Accept-Language`, **once** for every kind of error | `validation.Translator(...)` |
+| 4 | the sentence is translated before it's sent. If there's no translation, the English sentence is used | `validation.Message(trans, message)` |
+| 5 | the response gets the `Content-Language` and `Vary` headers | `c.Header(...)` |
+
+English needs no table: the sentences in the code are already English.
+
+## Step 53: sentences with placeholders
+
+Some messages have a part that changes, for example a file name: `virus.png: only PNG and JPEG images are allowed`. A sentence like that can't be a table key, because the file name is always different. So the changing part is replaced with `{0}`, and its value is kept separately in a new field, `Params`:
+
+@@code step53/internal/apperror/apperror.go 3-11@@
+
+- `Message` is now a **template**: an English sentence with empty slots `{0}`, `{1}`.
+- `Params` holds the values, in order: `Params[0]` for `{0}`, `Params[1]` for `{1}`.
+- The other lines in the struct only shifted their spacing, tidied by `gofmt`.
+
+## Step 53: uploads use Params
+
+Three messages in `internal/service/upload.go` that used to be built with `fmt.Sprintf`:
+
+@@diff step52/internal/service/upload.go step53/internal/service/upload.go n=1 hunks=3-5@@
+
+- `"{0}: each file must be at most {1} bytes"` with `Params` `[file name, limit]`.
+- `strconv.Itoa` and `strconv.FormatInt` turn numbers into text, because `Params` holds text.
+- The `fmt` import isn't used any more and is removed. The `strconv` import is added.
+
+## Step 53: the translation table (1/2)
+
+A new file, `internal/validation/messages.go`. The keys are the English sentences from the code, the values are the Indonesian translations:
+
+@@code step53/internal/validation/messages.go 10-31@@
+
+The sentences are grouped by where they come from, so they're easy to find when a new message is added.
+
+## Step 53: the translation table (2/2)
+
+@@code step53/internal/validation/messages.go 33-42@@
+
+- The last three lines have placeholders. `{0}` and `{1}` may sit anywhere in the translated sentence.
+- This file lives in the `validation` package, because its translator is the same one the validation messages have used since step 50.
+
+## Step 53: the Message function
+
+@@code step53/internal/validation/messages.go 44-54@@
+
+| Line | Meaning |
+| --- | --- |
+| `trans.T(text, params...)` | look up the sentence for `text` in the translator, then fill `{0}`, `{1}`. For `id`, the sentence comes from the table |
+| `err == nil` | there is a translation: use it right away |
+| `for i, p := range params` | no translation (English, or a sentence someone forgot to add to the table): fill `{0}`, `{1}` in the original sentence ourselves |
+| `strings.ReplaceAll(text, "{"+strconv.Itoa(i)+"}", p)` | `i` = 0 gives `"{0}"`, which is replaced by the first value |
+
+So `Message` never returns an empty sentence. At worst, the result is the English sentence.
+
+## Step 53: the table is registered in Setup
+
+@@diff step52/internal/validation/validation.go step53/internal/validation/validation.go@@
+
+- Step 3 in `Setup`: every pair in the table is registered with the `id` translator.
+- If `Add` fails (for example its key clashes with a sentence that is already registered), `Setup` fails and the server doesn't start. Better to find out at start-up than when a user sees the wrong message.
+
+## Step 53: ErrorHandler (1/2)
+
+The translator is now picked **at the start**, for every branch of the `switch`:
+
+@@diff step52/internal/middleware/errors.go step53/internal/middleware/errors.go n=1 hunks=1@@
+
+- `trans.Locale()` is the language code of the chosen translator: `"id"`, or `"en"` for any other language.
+- `c.Header("Content-Language", ...)` tells the client the language of this answer.
+- `Vary` is written with `Header().Add`, not `c.Header`. `c.Header` **replaces** the old value, but the CORS middleware (step 27) may already have written `Vary: Origin`. `Add` adds a new line without removing the old one.
+
+## Step 53: ErrorHandler (2/2)
+
+@@diff step52/internal/middleware/errors.go step53/internal/middleware/errors.go n=1 hunks=2-3@@
+
+- Every `writeError` now receives `trans`. For an `AppError`, its `Params` are passed along too (`appErr.Params...`).
+- `input is not valid` also goes through `validation.Message`, so one validation answer uses one language.
+- `writeError` translates `message` before writing the JSON. Its comment is updated too: the sentence is written in English, then translated into the client's language.
+
+## Step 53: the old test fails
+
+The language test from step 50 catches the change right away:
+
+```text
+--- FAIL: TestValidationLanguage (0.22s)
+    --- FAIL: TestValidationLanguage/id (0.05s)
+        router_test.go:260: body = {"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email harus berupa alamat email yang valid"},{"field":"password","rule":"min","param":"8","message":"panjang minimal password adalah 8 karakter"}],"message":"input tidak valid"}}
+            want   {"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email harus berupa alamat email yang valid"},{"field":"password","rule":"min","param":"8","message":"panjang minimal password adalah 8 karakter"}],"message":"input is not valid"}}
+```
+
+(The `id-ID,...` case that fails the same way was removed to fit.) The expected `id` body is changed to `"message":"input tidak valid"`. The test now also checks the `Content-Language` header:
+
+@@diff step52/internal/server/router_test.go step53/internal/server/router_test.go n=1 hunks=2-3@@
+
+## Step 53: testing messages with placeholders (1/2)
+
+A new test in `internal/middleware/errors_test.go`: one `AppError` with a placeholder, answered in three languages.
+
+@@code step53/internal/middleware/errors_test.go 108-129@@
+
+- Its small route makes an `AppError` with the template `{0}: only PNG ...` and the value `virus.exe`, exactly like `UploadService`.
+- The `ja` row makes sure an unsupported language falls back to English, with `Content-Language: en`.
+
+## Step 53: testing messages with placeholders (2/2)
+
+@@code step53/internal/middleware/errors_test.go 130-145@@
+
+Besides the body, the test checks the `Content-Language` header. If someone ever deletes the line `c.Header("Content-Language", ...)`, this test fails.
+
+## Step 53: run and try it
+
+```bash
+go test -v -run 'TestErrorLanguage|TestValidationLanguage|TestNestedFieldPath' ./internal/middleware/ ./internal/server/
+```
+
+```text
+--- PASS: TestNestedFieldPath (0.00s)
+--- PASS: TestErrorLanguage (0.00s)
+    --- PASS: TestErrorLanguage/en (0.00s)
+    --- PASS: TestErrorLanguage/id (0.00s)
+    --- PASS: TestErrorLanguage/ja (0.00s)
+PASS
+ok  	toko/internal/middleware	0.009s
+--- PASS: TestValidationLanguage (0.25s)
+    --- PASS: TestValidationLanguage/en (0.06s)
+    --- PASS: TestValidationLanguage/id (0.06s)
+    --- PASS: TestValidationLanguage/id-ID,id;q=0.9,en;q=0.8 (0.06s)
+    --- PASS: TestValidationLanguage/ja (0.06s)
+PASS
+ok  	toko/internal/server	0.259s
+```
+
+With the server running, the five requests from step 52 plus `GET /products/abc`, all with `Accept-Language: id`:
+
+```text
+{"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email harus berupa alamat email yang valid"},{"field":"password","rule":"min","param":"8","message":"panjang minimal password adalah 8 karakter"}],"message":"input tidak valid"}} [400]
+{"error":{"code":"invalid_login","message":"email atau password salah"}} [401]
+{"error":{"code":"not_found","message":"produk tidak ditemukan"}} [404]
+{"error":{"code":"unauthorized","message":"harus login dulu"}} [401]
+{"error":{"code":"route_not_found","message":"alamat tidak ditemukan"}} [404]
+{"error":{"code":"bad_request","message":"id harus berupa angka"}} [400]
+```
+
+Compare with step 52: the first line now uses one language (`input tidak valid`), and every other message is in Indonesian too. `code` doesn't change, so client programs that read `code` keep working.
+
+## Step 53: upload messages with placeholders
+
+`$TOKEN` holds the admin's (budi's) access token. The first, third, fourth, and fifth requests use `Accept-Language: id`, the second one has no such header:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -H 'Accept-Language: id' -H "Authorization: Bearer $TOKEN" \
+  -F image=@virus.png 127.0.0.1:8080/images
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOKEN" \
+  -F image=@virus.png 127.0.0.1:8080/images
+curl -s -w ' [%{http_code}]\n' -H 'Accept-Language: id' -H "Authorization: Bearer $TOKEN" \
+  -F image=@besar.jpg 127.0.0.1:8080/images
+curl -s -w ' [%{http_code}]\n' -H 'Accept-Language: id' -H "Authorization: Bearer $TOKEN" \
+  -F images=@kopi.png -F images=@kopi.png -F images=@kopi.png \
+  -F images=@kopi.png -F images=@kopi.png -F images=@kopi.png 127.0.0.1:8080/images/many
+curl -s -w ' [%{http_code}]\n' -H 'Accept-Language: id' -H "Authorization: Bearer $TOKEN" \
+  -F image=@raksasa.png 127.0.0.1:8080/images
+```
+
+```text
+{"error":{"code":"unsupported_type","message":"virus.png: hanya gambar PNG dan JPEG yang boleh"}} [415]
+{"error":{"code":"unsupported_type","message":"virus.png: only PNG and JPEG images are allowed"}} [415]
+{"error":{"code":"file_too_large","message":"besar.jpg: ukuran setiap file maksimal 2097152 byte"}} [413]
+{"error":{"code":"too_many_files","message":"maksimal 5 file per request"}} [400]
+{"error":{"code":"too_large","message":"isi request terlalu besar"}} [413]
+```
+
+- The first two lines: the same file, different languages. `{0}` is filled with `virus.png` in both.
+- The third line: two values, the file name and the size limit from the config.
+- The fourth line: its value is `max_files` from the config, which is 5.
+
+## Step 53: the Content-Language and Vary headers
+
+The response headers of `GET /products/999` (and `/nope` for the browser header), only the `Content-Language` and `Vary` lines:
+
+| `Accept-Language` | Response headers |
+| --- | --- |
+| `id` | `Content-Language: id`, `Vary: Accept-Language` |
+| `id-ID,id;q=0.9,en;q=0.8` | `Content-Language: id`, `Vary: Accept-Language` |
+| `ja` | `Content-Language: en`, `Vary: Accept-Language` |
+| `id`, plus `Origin: http://localhost:3000` | `Content-Language: id`, `Vary: Origin`, `Vary: Accept-Language` |
+
+- `ja` isn't supported, so the answer is in English, and the header says so honestly: `en`.
+- The last row proves `Header().Add` works: `Vary: Origin` from CORS is still there, and `Vary: Accept-Language` is added below it.
+
+A **successful** response doesn't get this header:
+
+```bash
+curl -s -D - -o /dev/null -H 'Accept-Language: id' 127.0.0.1:8080/products/1 | grep -ic content-language
+```
+
+```text
+0
+```
+
+It holds product data, not sentences, so there's no language to state.
+
+## Step 53: but something is still missing
+
+Falling back to English means the API never sends an empty message. But the same fallback can also **hide a mistake**. As an experiment, we wrote a temporary test that translates two sentences into Indonesian: one that is in the table, and one new sentence that hasn't been added yet (`category already exists`):
+
+```text
+produk tidak ditemukan
+category already exists
+--- PASS: TestMissing (0.00s)
+PASS
+ok  	toko/internal/validation	0.007s
+```
+
+The second sentence comes out in English, with no error or warning at all. When a new feature brings new messages later, someone has to remember their translations. Something that could be added later: a test that finds every `apperror.New` in the code and makes sure each sentence is in the table.
+
+Another small shortcoming: only two languages are supported. A third language means one more table, plus a translator and `RegisterDefaultTranslations` for that language in `Setup`.
+
+That's every step done. In the wrap-up we look at the final structure, then practise adding a new feature, including adding the sentence `category already exists` to the translation table.
+
+**Now our API can** answer every error in the client's language, with one language per answer and a `Content-Language` header that states it.
 
 ## Wrap-up: the final structure
 
@@ -4696,22 +7601,24 @@ Not covered here: our own rules and aliases (`RegisterAlias`) need their own tra
 toko/
 ├── config.yaml
 ├── uploads/                    uploaded images, created automatically
-├── cmd/api/main.go             read config, let Wire wire it, run, shut down
+├── cmd/api/main.go             read config, let Wire wire it, run, drain, shut down
 └── internal/
-    ├── config/config.go        Viper: config.yaml + APP_... env vars
-    ├── model/                  Product, User, inputs, sentinel errors (ErrNotFound, ErrEmailTaken)
-    ├── apperror/apperror.go    AppError: an error that carries a status and a code
+    ├── config/config.go        Viper: config.yaml + APP_... env vars, then Validate
+    ├── migrations/             goose SQL files (00001 to 00005), built into the program
+    ├── model/                  Product, User, Tokens, inputs, sentinel errors (ErrNotFound, ErrEmailTaken)
+    ├── apperror/apperror.go    AppError: an error that carries a status, a code, and message values
+    ├── logging/logging.go      a logger inside the context (With and From)
     ├── repository/
     │   ├── product.go          the ProductRepository interface
     │   ├── gorm.go             products in PostgreSQL through GORM
     │   ├── user.go             users in PostgreSQL
     │   └── memory.go           the in-memory version, used in tests
-    ├── service/                business rules: products + Redis cache, auth (bcrypt, JWT), image uploads
+    ├── service/                products + Redis cache, auth (bcrypt, JWT, refresh tokens), uploads (+ tests)
     ├── handler/                routes and handlers, just c.Error(err) on failure
     ├── middleware/             request ID, logger, errors (+ test), rate limit, auth, timeout
-    ├── validation/             Gin's validator: field names from tags, error sentences en + id (+ test)
-    ├── platform/platform.go    opens the database, Redis, limiter, logger
-    ├── server/                 the Gin router, http.Server, and the router test
+    ├── validation/             Gin's validator + error sentences en/id, including our own messages (+ test)
+    ├── platform/platform.go    opens the database (+ migrations), Redis, limiter, logger
+    ├── server/                 the Gin router, http.Server, health checks, and the router test
     └── di/                     wire.go + wire_gen.go
 ```
 
@@ -4719,7 +7626,7 @@ toko/
 
 All our packages sit under `internal/`. Go has a special rule for this folder name: the packages inside it **may only be imported from the same module**.
 
-We tried it from another module called `luar`, which imports `toko/internal/model`:
+We tried it from another module called `luar`, which imports `toko/internal/model` from the step 53 code:
 
 ```bash
 go build .
@@ -4734,25 +7641,25 @@ The **compiler** (the program that turns Go code into a finished program) refuse
 
 ## Wrap-up: the dependency direction
 
-A **dependency** here means "a package that is used". Who imports whom, from `go list` on the step 33 code (project packages only). The `→` means "imports":
+A **dependency** here means "a package that is used". Who imports whom, from `go list` on the step 53 code (project packages only). The `→` means "imports":
 
 ```text
 cmd/api      → config, di
 di           → config, platform, repository, service, handler, server, validation
 server       → config, handler, middleware, service
 handler      → service, model, apperror
-middleware   → service, model, apperror, config, validation
-service      → repository, model, apperror, config
-platform     → model, config
+middleware   → service, model, apperror, logging, validation
+service      → repository, model, apperror, config, logging
+platform     → config, migrations
 repository   → model
-model, apperror, config, validation → nothing
+model, apperror, config, logging, migrations, validation → nothing
 ```
 
-The direction is always **downward**: `cmd/api → di → server → handler → service → repository → model`. A lower layer never imports a higher one. That is why each layer can be tested or replaced on its own, like the in-memory repository in the step 30 tests.
+The direction is always **downward**: `cmd/api → di → server → handler → service → repository → model`. A lower layer never imports a higher one. That is why each layer can be tested or replaced on its own, like the in-memory repository in the step 47 and 48 tests.
 
 ## Wrap-up: when the direction is broken
 
-As an experiment, in a copy of the code we added `import "toko/internal/service"` to `repository/gorm.go`. The repository now imports the service, while the service already imports the repository:
+As an experiment, in a copy of the step 53 code we added `import "toko/internal/service"` to `repository/gorm.go`. The repository now imports the service, while the service already imports the repository:
 
 ```bash
 go build ./...
@@ -4778,12 +7685,14 @@ Read it from the top: `service` imports `repository`, then `repository` imports 
 | `repository` | store and load data from the database | knowing about HTTP or business rules |
 | `model` | data structs, inputs, sentinel errors | importing other project packages |
 | `apperror` | the `AppError` type | importing other project packages |
+| `logging` | storing and taking a logger through the context | importing other project packages |
+| `migrations` | SQL files that change tables, from the lowest number up | Go code other than `embed` |
 | `middleware` | code for many routes: logging, errors, auth, rate limit, timeout | the business rules of one feature |
-| `validation` | preparing Gin's validator once when the server starts: field names from tags, error sentences en + id | routes, business rules, writing responses |
-| `platform` | opening connections: database, Redis, limiter, logger | routes or business rules |
-| `server` | building the router and the `http.Server` | handler logic |
+| `validation` | preparing Gin's validator once when the server starts, error sentences en + id for every message | routes, business rules, writing responses |
+| `platform` | opening connections: database (then migrations), Redis, limiter, logger | routes or business rules |
+| `server` | building the router, health checks, and the `http.Server` | handler logic |
 | `di` | wiring everything together (Wire) | any logic other than wiring |
-| `config` | reading `config.yaml` and env vars | importing other project packages |
+| `config` | reading `config.yaml` and env vars, then checking the values | importing other project packages |
 
 The journey of one request through these layers is covered in [Golang Gin: Request Flow & Goroutines](#gin--alur-request), its error path in [Golang Gin: Error Handling](#gin--error-handling), and other structure choices in [Golang Gin: Project Structure](#gin--struktur-proyek).
 
@@ -4791,56 +7700,62 @@ The journey of one request through these layers is covered in [Golang Gin: Reque
 
 How is this structure used when adding a feature? Example: **product categories**, with just two endpoints, `GET /categories` and `POST /categories`.
 
-This is an **extra exercise**, not part of step 33. The code is in `examples/gin-dari-nol/extra-category`: a copy of step 33 plus this feature. The order goes from the bottom up, the same as the dependency direction:
+This is an **extra exercise**, not part of step 53. The code is in `examples/gin-dari-nol/extra-category`: a copy of step 53 plus this feature. The order goes from the bottom up, the same as the dependency direction:
 
 | No | File | What it does |
 | --- | --- | --- |
-| 1 | `model/category.go` (new) | the `Category` struct, `CategoryInput`, the `ErrCategoryExists` sentinel |
-| 2 | `repository/category.go` (new) | the interface + a GORM implementation |
-| 3 | `service/category.go` (new) | tidy the name, turn the sentinel into a 409 `AppError` |
-| 4 | `handler/category.go` (new) | routes, binding, `c.Error` |
-| 5 | `server/router.go` | register the category routes |
-| 6 | `platform/platform.go` | `AutoMigrate` the `categories` table |
-| 7 | `di/wire.go` | add three providers, then `wire ./internal/di` |
+| 1 | `migrations/00006_create_categories.sql` (new) | the `categories` table, no duplicate names |
+| 2 | `model/category.go` (new) | the `Category` struct, `CategoryInput`, the `ErrCategoryExists` sentinel |
+| 3 | `repository/category.go` (new) | the interface + a GORM implementation |
+| 4 | `service/category.go` (new) | tidy the name, turn the sentinel into a 409 `AppError` |
+| 5 | `handler/category.go` (new) | routes, binding, `c.Error` |
+| 6 | `server/router.go` | register the category routes |
+| 7 | `validation/messages.go` | the translation of the new message |
+| 8 | `di/wire.go` | add three providers, then `wire ./internal/di` |
 
-## Wrap-up: categories, model
+## Wrap-up: categories, table and model
+
+@@code extra-category/internal/migrations/00006_create_categories.sql@@
 
 @@code extra-category/internal/model/category.go@@
 
-- `uniqueIndex` makes PostgreSQL reject the same category name twice.
+- `UNIQUE` makes PostgreSQL reject the same category name twice.
+- The struct needs no `gorm` tags, because the table comes from a migration, just like `User` in step 29.
 - The `binding` rules are like `ProductInput`: the name is required, 2 to 50 characters.
 
 ## Wrap-up: categories, repository
 
 @@code extra-category/internal/repository/category.go 12-36@@
 
-Just like the user repository in step 19: GORM's duplicate error is translated into the `model.ErrCategoryExists` sentinel. The repository doesn't know which HTTP status fits.
+Just like the user repository in step 29: GORM's duplicate error is translated into the `model.ErrCategoryExists` sentinel. The repository doesn't know which HTTP status fits.
 
 ## Wrap-up: categories, service
 
 @@code extra-category/internal/service/category.go 14-36@@
 
-The service decides the answer for the client: the sentinel becomes a 409 `AppError`, like `email_taken` in step 19. The service doesn't use Gin at all.
+The service decides the answer for the client: the sentinel becomes a 409 `AppError`, like `email_taken` in step 29. The service doesn't use Gin at all.
 
 ## Wrap-up: categories, handler
 
 @@code extra-category/internal/handler/category.go 21-49@@
 
-The shape is the same as `ProductHandler`: read the input, call the service, send JSON. On failure, just `c.Error(err)` and `return`. `ErrorHandler` **doesn't need to change**: it already knows validation errors, 409s, and 500s.
+The shape is the same as `ProductHandler`: read the input, call the service, send JSON. On failure, just `c.Error(err)` and `return`. `POST` uses the same `auth` and `admin` middleware as products. `ErrorHandler` **doesn't need to change**: it already knows validation errors, 409s, and 500s.
 
-## Wrap-up: categories, router and table
+## Wrap-up: categories, router and translation
 
-The routes are registered in the router, with the same login middleware for `POST`:
+The routes are registered in the router, with the same login and admin middleware for `POST`:
 
-@@diff step33/internal/server/router.go extra-category/internal/server/router.go@@
+@@diff step53/internal/server/router.go extra-category/internal/server/router.go@@
 
-The `uploads.Register` line only changes its spacing, tidied by `gofmt`. The table is created by `AutoMigrate`:
+The new message `category already exists` must also go into the translation table. Remember the shortcoming in step 53: if you forget, the message quietly stays in English.
 
-@@diff step33/internal/platform/platform.go extra-category/internal/platform/platform.go@@
+@@diff step53/internal/validation/messages.go extra-category/internal/validation/messages.go@@
+
+The table is created by a new migration file. No extra command is needed: when the server starts, goose runs the files that haven't run yet, and the log says `migrate: OK    up 00006_create_categories.sql (34.5ms)`.
 
 ## Wrap-up: categories, Wire
 
-@@diff step33/internal/di/wire.go extra-category/internal/di/wire.go@@
+@@diff step53/internal/di/wire.go extra-category/internal/di/wire.go@@
 
 ```bash
 wire ./internal/di
@@ -4852,59 +7767,64 @@ wire: toko/internal/di: wrote .../internal/di/wire_gen.go
 
 Wire works out the order by itself. The new `wire_gen.go` has three extra lines, then `categoryHandler` is passed to `server.NewRouter`:
 
-@@code extra-category/internal/di/wire_gen.go 54-57@@
+@@code extra-category/internal/di/wire_gen.go 54-56@@
 
 ## Wrap-up: categories, run and try it
 
+`$TOKEN` belongs to budi (admin), `$CT` to ani (customer):
+
 ```bash
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/categories \
+curl -s -w ' [%{http_code}]\n' -X POST 127.0.0.1:8080/categories \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"Minuman"}'
-curl -s -w ' [%{http_code}]\n' localhost:8080/categories
+curl -s -w ' [%{http_code}]\n' 127.0.0.1:8080/categories
 ```
 
 | Try | Status | Response |
 | --- | --- | --- |
 | `POST` `{"name":"Minuman"}` without a token | 401 | `{"error":{"code":"unauthorized","message":"login required"}}` |
+| `POST` `{"name":"Minuman"}` with `$CT` | 403 | `{"error":{"code":"forbidden","message":"admin only"}}` |
 | `POST` `{"name":"Minuman"}` | 201 | `{"id":1,"name":"Minuman"}` |
 | `POST` `{"name":"  Makanan  "}` | 201 | `{"id":2,"name":"Makanan"}` |
 | `GET /categories` | 200 | `[{"id":2,"name":"Makanan"},{"id":1,"name":"Minuman"}]` |
-| `POST` `{"name":"A"}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters in length"},"message":"input is not valid"}}` |
-| `POST` `{"name":"A"}`, `Accept-Language: id` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"panjang minimal name adalah 2 karakter"},"message":"input is not valid"}}` |
+| `POST` `{"name":"A"}` | 400 | `{"error":{"code":"validation_failed","fields":[{"field":"name","rule":"min","param":"2","message":"name must be at least 2 characters in length"}],"message":"input is not valid"}}` |
+| `POST` `{"name":"A"}`, `Accept-Language: id` | 400 | `{"error":{"code":"validation_failed","fields":[{"field":"name","rule":"min","param":"2","message":"panjang minimal name adalah 2 karakter"}],"message":"input tidak valid"}}` |
 | `POST` `{"name":"Minuman"}` again | 409 | `{"error":{"code":"category_exists","message":"category already exists"}}` |
+| `POST` `{"name":"Minuman"}` again, `Accept-Language: id` | 409 | `{"error":{"code":"category_exists","message":"kategori sudah ada"}}` |
 
-What proves the structure works: without changing a single line of middleware, the new feature gets login (401), validation with messages in two languages (400), the same error shape (409), logs with `request_id`, the rate limit, and the timeout.
+What proves the structure works: without changing a single line of middleware, the new feature gets login (401), the admin check (403), validation with messages in two languages (400), the same error shape (409), logs with `request_id`, the rate limit, and the timeout.
 
 Note too: the list is sorted by name, and the spaces in `"  Makanan  "` are removed by the service.
 
-## Wrap-up: from step 1 to step 33
+## Wrap-up: from step 1 to step 53
 
-| Topic | Step 1 | Step 33 |
+| Topic | Step 1 | Step 53 |
 | --- | --- | --- |
 | Routing and JSON | `net/http`, encode by hand | Gin, `c.JSON` |
-| Data | none | PostgreSQL through GORM, safe from races |
-| Wrong input | not checked | `binding` validation + per-field messages in English or Indonesian |
+| Data | none | PostgreSQL through GORM, tables from goose migrations, a connection pool, pages with `after_id` |
+| Wrong input | not checked | `binding` validation, every field has a `rule`, a `param`, and a sentence |
+| Language | | every error message in English or Indonesian, with `Content-Language` |
 | Structure | one file | handler / service / repository |
-| Settings | written in the code | `config.yaml` + env vars |
-| Read speed | | Redis cache, still works when Redis is down |
-| Logs | | one `slog` line per request, with a request ID |
+| Settings | written in the code | `config.yaml` + env vars, checked at start |
+| Read speed | | Redis cache with short time limits, versioned keys, random TTLs, remembering missing products, singleflight |
+| Logs | | `slog` with a request ID, all the way into the service logs |
 | Errors | | one `ErrorHandler`, JSON in every case including panic, 404, 405 |
-| Access | anyone can do anything | CORS per origin, bcrypt login + JWT to write |
-| Image files | | upload one or many files, real content check, size limited from the start, served with `r.Static` |
-| Protection | | per-IP rate limit, per-request timeout, server time limits |
+| Access | anyone can do anything | CORS per origin, bcrypt login that always takes the same time, JWT + refresh tokens, an admin role |
+| Image files | | safe uploads, admins only, attached to products, served with `r.Static` |
+| Protection | | rate limit per user (per IP for guests), login limits per IP and per email, per-request timeout, server time limits |
 | Wiring | | providers + Wire |
-| Stopping the server | requests cut off | graceful shutdown |
-| Checking behaviour | curl one by one | `go test`, no database |
+| Stopping the server | requests cut off | health checks, draining, graceful shutdown |
+| Checking behaviour | curl one by one | `go test` for the router and services, no database |
 
 ## Wrap-up: next steps
 
 What these slides don't cover, and where to learn it:
 
-- **More testing** (services, repositories against a real test database, **mocks**, meaning fake components for tests): [Golang Gin: Testing](#gin--testing).
-- **Refresh tokens and logout** for JWT: [JWT Concepts](#jwt--pengantar).
-- Real **migrations** instead of `AutoMigrate`, and fuller GORM queries: [Golang GORM](#gorm--ringkasan).
+- **More testing** (repositories against a real test database, **mocks**, meaning fake components for tests): [Golang Gin: Testing](#gin--testing).
+- Revoking an access token before it expires (a list of refused tokens), when a short lifetime is not enough: [Golang JWT: Logout & Revoking Tokens](#jwt--logout-revoke).
+- Fuller GORM queries: [Golang GORM](#gorm--ringkasan).
 - More settings with Viper: [Golang Viper](#viper--pengantar).
 - Fuller **uploads, downloads, and static files** (the original name in a download header, `embed.FS`): [Golang Gin: Uploads, Files & Static](#gin--file-static).
-- **Health checks** (`/healthz` and `/readyz`, addresses for asking "is the server healthy?"), needed when the API is run by a load balancer, Docker, or Kubernetes: [Golang Gin: Server](#gin--server).
+- Running the server in production (load balancer, Docker, Kubernetes): [Golang Gin: Server](#gin--server).
 
 The final code of these slides can be opened file by file, with explanations, in [Finished Project](#gin-project--readme-md), the next chapter of this Online Shop API collection.

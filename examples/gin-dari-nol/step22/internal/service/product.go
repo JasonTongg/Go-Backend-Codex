@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"strings"
+	"time"
 
 	"github.com/redis/go-redis/v9"
+	"golang.org/x/sync/singleflight"
 
 	"toko/internal/config"
 	"toko/internal/model"
@@ -20,18 +23,30 @@ type ProductService struct {
 	repo  repository.ProductRepository
 	cache *redis.Client
 	cfg   config.CacheConfig
+	group singleflight.Group // menggabungkan MISS yang bersamaan untuk key yang sama
 }
 
 func NewProductService(repo repository.ProductRepository, cache *redis.Client, cfg config.CacheConfig) *ProductService {
 	return &ProductService{repo: repo, cache: cache, cfg: cfg}
 }
 
+// notFound: isi cache untuk produk yang tidak ada
+const notFound = "-"
+
+// cacheKey: awalan aplikasi + versi bentuk data. Kalau struct Product berubah,
+// naikkan v1 menjadi v2, supaya isi cache yang lama tidak dibaca lagi.
 func cacheKey(id int64) string {
-	return fmt.Sprintf("product:%d", id)
+	return fmt.Sprintf("toko:product:v1:%d", id)
+}
+
+// ttl: TTL dari config ditambah acak sampai 10%, supaya key yang dibuat
+// bersamaan tidak kedaluwarsa pada detik yang sama.
+func (s *ProductService) ttl() time.Duration {
+	return s.cfg.TTL + rand.N(s.cfg.TTL/10)
 }
 
 func (s *ProductService) List(ctx context.Context, q model.ListQuery) ([]model.Product, error) {
-	return s.repo.List(ctx, q.Q, q.Limit)
+	return s.repo.List(ctx, q.Q, q.AfterID, q.Limit)
 }
 
 // Get memakai pola cache-aside: cek Redis dulu, kalau tidak ada baru ke database.
@@ -40,6 +55,9 @@ func (s *ProductService) Get(ctx context.Context, id int64) (model.Product, bool
 	key := cacheKey(id)
 	b, err := s.cache.Get(ctx, key).Bytes()
 	if err == nil {
+		if string(b) == notFound { // sudah pernah dicari, dan memang tidak ada
+			return model.Product{}, true, model.ErrNotFound
+		}
 		var p model.Product
 		if json.Unmarshal(b, &p) == nil {
 			return p, true, nil
@@ -48,16 +66,45 @@ func (s *ProductService) Get(ctx context.Context, id int64) (model.Product, bool
 		log.Printf("cache get %s: %v", key, err) // Redis bermasalah: tetap layani dari database
 	}
 
+	// MISS: request lain untuk id yang sama ikut menunggu SATU query ini saja
+	ch := s.group.DoChan(key, func() (any, error) {
+		// WithoutCancel: kalau request pertama batal, yang ikut menunggu tetap dapat hasil
+		return s.load(context.WithoutCancel(ctx), key, id)
+	})
+	select {
+	case res := <-ch:
+		if res.Err != nil {
+			return model.Product{}, false, res.Err
+		}
+		return res.Val.(model.Product), false, nil
+	case <-ctx.Done(): // request ini sendiri batal atau waktunya habis
+		return model.Product{}, false, ctx.Err()
+	}
+}
+
+// load mengambil dari database lalu menyimpannya ke Redis.
+// Lewat singleflight, load hanya jalan sekali untuk banyak request yang bersamaan.
+func (s *ProductService) load(ctx context.Context, key string, id int64) (model.Product, error) {
 	p, err := s.repo.Get(ctx, id)
+	if errors.Is(err, model.ErrNotFound) {
+		// simpan tanda "tidak ada" sebentar, supaya id yang sama tidak terus ke database
+		s.save(ctx, key, notFound, s.cfg.NegativeTTL)
+		return model.Product{}, err
+	}
 	if err != nil {
-		return model.Product{}, false, err
+		return model.Product{}, err
 	}
 	if b, err := json.Marshal(p); err == nil {
-		if err := s.cache.Set(ctx, key, b, s.cfg.TTL).Err(); err != nil {
-			log.Printf("cache set %s: %v", key, err)
-		}
+		s.save(ctx, key, b, s.ttl())
 	}
-	return p, false, nil
+	return p, nil
+}
+
+// save menyimpan ke Redis. Kalau gagal, cukup dicatat: cache hanya mempercepat.
+func (s *ProductService) save(ctx context.Context, key string, value any, ttl time.Duration) {
+	if err := s.cache.Set(ctx, key, value, ttl).Err(); err != nil {
+		log.Printf("cache set %s: %v", key, err)
+	}
 }
 
 // forget menghapus cache supaya GET berikutnya membaca data terbaru
@@ -72,6 +119,7 @@ func (s *ProductService) Create(ctx context.Context, in model.ProductInput) (mod
 	if err := s.repo.Create(ctx, &p); err != nil {
 		return model.Product{}, err
 	}
+	s.forget(ctx, p.ID) // hapus tanda "tidak ada" untuk id ini, kalau pernah dicari
 	return p, nil
 }
 

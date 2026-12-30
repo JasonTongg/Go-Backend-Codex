@@ -25,7 +25,7 @@ func NewGormUser(db *gorm.DB) UserRepository {
 
 func (r *gormUserRepo) Create(ctx context.Context, u *model.User) error {
 	err := r.db.WithContext(ctx).Create(u).Error
-	if errors.Is(err, gorm.ErrDuplicatedKey) { // email sudah ada (uniqueIndex)
+	if errors.Is(err, gorm.ErrDuplicatedKey) { // email sudah ada (UNIQUE di migration)
 		return model.ErrEmailTaken
 	}
 	return err

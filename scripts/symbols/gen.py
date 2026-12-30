@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Builds the hover docs for "API Toko Online: Project Jadi" (examples/gin-project, module toko).
+"""Builds the hover docs of an example project (a collection with kind: project and symbols in the manifest).
 
-Runs symtool (the Go type checker, see symtool/main.go) on examples/gin-project/id and /en, joins the
-result with the words in text.py, and writes public/content/gin-project.symbols.<lang>.json:
+  gin-project      "API Toko Online: Project Jadi" (examples/gin-project, module toko), words in text.py
+  booking-project  "API Booking Tiket: Project Jadi" (examples/booking-project, module booking), words in text_booking.py
+
+Runs symtool (the Go type checker, see symtool/main.go) on examples/<project>/id and /en, joins the
+result with the words in the project's text file, and writes public/content/<collection>.symbols.<lang>.json:
   {"symbols": {key: {name, pkg, kind, cat, sig, d, params: [{name, type, d}], returns: [...], decl?}},
    "refs": {page id: [[line, col, len, key], ...]}}
 line is 1-based, col is 0-based in UTF-16 units (JavaScript string positions) inside the page's code.
@@ -11,20 +14,38 @@ Test files (_test.go, also external test packages such as server_test) and the w
 are included. Every identifier in the code gets a popup except the blank identifier _. The script stops with a list
 when a symbol has no words, or when the number of parameter/result texts does not match the code.
 Usage (from the repo root, with a Go toolchain and the modules in the module cache):
-  python3 scripts/symbols/gen.py
+  python3 scripts/symbols/gen.py                    # gin-project, as before
+  python3 scripts/symbols/gen.py booking-project
 """
 import collections, json, os, re, subprocess, sys, importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-spec = importlib.util.spec_from_file_location('text', os.path.join(HERE, 'text.py'))
-tx = importlib.util.module_from_spec(spec); spec.loader.exec_module(tx)
-T, BUILTIN_SIG = tx.T, tx.BUILTIN_SIG
-spec = importlib.util.spec_from_file_location('tags', os.path.join(HERE, 'tags.py'))
-tg = importlib.util.module_from_spec(spec); spec.loader.exec_module(tg)
+# collection id -> (sources in examples/, words file next to this script)
+PROJECTS = {'gin-project': ('gin-project', 'text.py'), 'booking-project': ('booking-project', 'text_booking.py')}
+COL = sys.argv[1] if len(sys.argv) > 1 else 'gin-project'
+if COL not in PROJECTS:
+    sys.exit(f'unknown project {COL!r}; one of: ' + ', '.join(PROJECTS))
+SRC, TEXT = PROJECTS[COL]
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, file))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+tx = load('text', TEXT)
+# the Go builtin signatures are the same for every project: text.py has them, a project file may add more
+T, BUILTIN_SIG = tx.T, {**(tx.BUILTIN_SIG if TEXT == 'text.py' else load('text_base', 'text.py').BUILTIN_SIG), **getattr(tx, 'BUILTIN_SIG', {})}
+tg = load('tags', 'tags.py')
+# a project's words file may word struct tags for its own code: TAG_KEY {key: (id, en)} and
+# tag_opt(key, opt, param, t, name) -> (id, en) or None; anything it leaves out falls back to tags.py
+TAG_KEY = getattr(tx, 'TAG_KEY', {}) if TEXT != 'text.py' else {}
+tag_opt = getattr(tx, 'tag_opt', None) if TEXT != 'text.py' else None
 
 man = json.load(open(os.path.join(REPO, 'public/manifest.json')))
-col = [c for c in man['collections'] if c['id'] == 'gin-project'][0]
+col = [c for c in man['collections'] if c['id'] == COL][0]
 page_of = {p['title']: p['id'] for p in col['pages']}
 
 
@@ -33,10 +54,13 @@ def run(src, tags=None):
     return json.loads(subprocess.run(cmd, cwd=os.path.join(HERE, 'symtool'), check=True, capture_output=True, text=True).stdout)
 
 
-def disp(k, s):
+def disp(k, s, mains=1):
     if s['kind'] == 'pkg' or s['cat'] == 'builtin':
         return k
-    return s['pkgName'] + '.' + k.split(s['pkg'] + '.', 1)[1]
+    name = s['pkgName']
+    if name == 'main' and mains > 1:  # two programs (cmd/api, cmd/fakepay): name them by folder, api.main
+        name = s['pkg'].split('/')[-1]
+    return name + '.' + k.split(s['pkg'] + '.', 1)[1]
 
 
 def tag_words(tag, lang):
@@ -84,12 +108,13 @@ def words(d, s, lang):
 
 problems, out, stats = [], {}, {}
 for lang in ('id', 'en'):
-    src = os.path.join(REPO, 'examples/gin-project', lang)
+    src = os.path.join(REPO, 'examples', SRC, lang)
     a, w = run(src), run(src, 'wireinject')
     syms = dict(w['symbols']); syms.update(a['symbols'])
     refs = a['refs'] + [r for r in w['refs'] if r['file'] == 'internal/di/wire.go']
     skipped = a['skipped'] + [r for r in w['skipped'] if r['file'] == 'internal/di/wire.go']
-    names = {k: disp(k, s) for k, s in syms.items()}
+    mains = len({s['pkg'] for s in syms.values() if s.get('pkgName') == 'main' and s['kind'] != 'pkg'})
+    names = {k: disp(k, s, mains) for k, s in syms.items()}
     if len(set(names.values())) != len(names):
         problems.append('two symbols share a key')
     used = set(r['key'] for r in refs)
@@ -156,7 +181,7 @@ for lang in ('id', 'en'):
                 kk = 'tag:' + key
                 if kk not in symbols:
                     symbols[kk] = {'name': key, 'pkg': tg.LIB[key], 'kind': 'tag', 'cat': 'tag', 'sig': tg.EXAMPLE[key],
-                                   'd': tg.key_words(key)[i], 'params': [], 'returns': []}
+                                   'd': (TAG_KEY.get(key) or tg.key_words(key))[i], 'params': [], 'returns': []}
                 byPage.setdefault(page_of[t['file']], []).append([t['line'], base + koff, len(key), kk]); tagRefs += 1
                 ps = tg.parts(key, value, voff)
                 name = next((p[1] for p in ps if p[0] == 'name'), '')
@@ -168,7 +193,7 @@ for lang in ('id', 'en'):
                     else:
                         sk = f"tag:{where}.{key}.{re.sub(r'[^0-9A-Za-z]', '_', opt)}"
                         e = {'name': opt, 'pkg': tg.LIB[key], 'kind': 'tagopt', 'cat': 'tag', 'sig': sig,
-                             'd': tg.opt_words(key, opt, param, t, name)[i], 'params': [], 'returns': []}
+                             'd': ((tag_opt and tag_opt(key, opt, param, t, name)) or tg.opt_words(key, opt, param, t, name))[i], 'params': [], 'returns': []}
                         if param:
                             e['param'] = param
                         symbols[sk] = e
@@ -190,6 +215,6 @@ if unused:
 if problems:
     print('\n'.join(problems)); sys.exit(1)
 for lang, data in out.items():
-    f = os.path.join(REPO, f'public/content/gin-project.symbols.{lang}.json')
+    f = os.path.join(REPO, f'public/content/{COL}.symbols.{lang}.json')
     json.dump(data, open(f, 'w'), ensure_ascii=False, separators=(',', ':'))
     print(lang, os.path.getsize(f), 'bytes', json.dumps(stats[lang]))

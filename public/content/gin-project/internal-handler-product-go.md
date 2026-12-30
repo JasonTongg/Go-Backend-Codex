@@ -1,12 +1,13 @@
 **Kegunaan:** route produk. Handler hanya urusan HTTP: baca request, panggil service, kirim response.
 
-| Route | Method handler | Login | Berhasil |
+| Route | Method handler | Siapa | Berhasil |
 |---|---|---|---|
-| `GET /products` | `list` | tidak | 200 + daftar |
-| `GET /products/:id` | `get` | tidak | 200 + header `X-Cache` |
-| `POST /products` | `create` | ya | 201 |
-| `PUT /products/:id` | `update` | ya | 200 |
-| `DELETE /products/:id` | `delete` | ya | 204 tanpa body |
+| `GET /products` | `list` | semua orang | 200 + daftar, query `q`, `after_id`, `limit` |
+| `GET /products/:id` | `get` | semua orang | 200 + header `X-Cache` |
+| `POST /products` | `create` | admin | 201 |
+| `PUT /products/:id` | `update` | admin | 200 |
+| `DELETE /products/:id` | `delete` | admin | 204 tanpa body |
+| `POST /products/:id/image` | `image` | admin | 200 + produk dengan `image_url` |
 
 Pola setiap method sama:
 
@@ -15,9 +16,11 @@ Pola setiap method sama:
 3. Kalau error: `c.Error(err)` lalu `return`. Error binding diberi tanda `SetType(gin.ErrorTypeBind)` supaya `ErrorHandler` tahu ini input yang salah (400).
 4. Kalau berhasil: `c.JSON(...)`.
 
-`Register` menerima middleware `auth` dan memasangnya hanya di route tulis.
+- `Register` menerima dua middleware, `auth` (`RequireLogin`) dan `admin` (`RequireAdmin`), dan memasangnya hanya di route tulis.
+- `get` memasang `X-Cache` **sebelum** mengecek error. Jadi 404 yang diambil dari cache ("produk ini tidak ada" yang diingat sebentar) juga membawa `X-Cache: HIT`.
+- `image` membatasi body dengan `limitBody` (dari `upload.go`), membaca field `image`, lalu menyerahkan semuanya ke `ProductService.SetImage`: simpan gambar baru, pasang `image_url`, hapus gambar lama.
 
-**Di slide:** dibuat di langkah 8, header `X-Cache` di langkah 11, `c.Error` di langkah 15 dan 16, middleware auth di langkah 20 ([API Toko Online: Dari Nol](#dari-nol--slides)).
+**Di slide:** dibuat di langkah 8, header `X-Cache` di langkah 16 (dipasang sebelum cek error sejak langkah 19), `c.Error` di langkah 25 dan 26, middleware auth di langkah 32, admin di langkah 33, route gambar produk di langkah 42 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package handler
@@ -34,22 +37,24 @@ import (
 // ProductHandler: hanya urusan HTTP (baca request, kirim response).
 // Pekerjaan sebenarnya diserahkan ke service.
 type ProductHandler struct {
-	svc *service.ProductService
+	svc     *service.ProductService
+	uploads *service.UploadService // hanya untuk batas body upload gambar
 }
 
-func NewProductHandler(svc *service.ProductService) *ProductHandler {
-	return &ProductHandler{svc: svc}
+func NewProductHandler(svc *service.ProductService, uploads *service.UploadService) *ProductHandler {
+	return &ProductHandler{svc: svc, uploads: uploads}
 }
 
 // Register memasang semua route produk di router.
-// GET boleh untuk semua orang; POST, PUT, DELETE harus lewat middleware auth dulu.
-func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+// GET boleh untuk semua orang; POST, PUT, DELETE harus lewat middleware auth dan admin dulu.
+func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
 	g := r.Group("/products")
 	g.GET("", h.list)
 	g.GET("/:id", h.get)
-	g.POST("", auth, h.create)
-	g.PUT("/:id", auth, h.update)
-	g.DELETE("/:id", auth, h.delete)
+	g.POST("", auth, admin, h.create)
+	g.PUT("/:id", auth, admin, h.update)
+	g.DELETE("/:id", auth, admin, h.delete)
+	g.POST("/:id/image", auth, admin, h.image)
 }
 
 func (h *ProductHandler) list(c *gin.Context) {
@@ -72,15 +77,15 @@ func (h *ProductHandler) get(c *gin.Context) {
 		return
 	}
 	p, hit, err := h.svc.Get(c.Request.Context(), id)
-	if err != nil {
-		c.Error(err)
-		return
-	}
 	status := "MISS"
 	if hit {
 		status = "HIT"
 	}
-	c.Header("X-Cache", status) // memudahkan melihat data datang dari mana
+	c.Header("X-Cache", status) // dipasang dulu, supaya 404 dari cache juga terlihat
+	if err != nil {
+		c.Error(err)
+		return
+	}
 	c.JSON(http.StatusOK, p)
 }
 
@@ -126,5 +131,26 @@ func (h *ProductHandler) delete(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent) // 204: berhasil, tanpa body
+}
+
+// image: POST /products/:id/image, satu file gambar dari field "image"
+func (h *ProductHandler) image(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	limitBody(c, h.uploads.MaxBody())
+	file, err := c.FormFile("image")
+	if err != nil {
+		c.Error(formError(err)) // sama seperti upload biasa
+		return
+	}
+	defer c.Request.MultipartForm.RemoveAll() // hapus file sementara, kalau ada
+	p, err := h.svc.SetImage(c.Request.Context(), id, file)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
 }
 ```

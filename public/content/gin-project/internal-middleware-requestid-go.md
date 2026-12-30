@@ -1,12 +1,13 @@
 **Kegunaan:** memberi setiap request sebuah ID, supaya satu request bisa dicari di log.
 
 - Kalau client mengirim header `X-Request-ID` (paling panjang 64 karakter), ID itu yang dipakai. Kalau tidak, dibuat 16 karakter hex acak.
-- ID disimpan dengan `c.Set("request_id", id)` (dibaca `Logger` dan `ErrorHandler`), lalu dikirim balik di header response `X-Request-ID`.
-- Header dipasang **sebelum** `c.Next()`, karena setelah handler menulis body, header tidak bisa ditambah lagi.
+- ID disimpan dengan `c.Set("request_id", id)`. `Logger` membacanya, lalu menitipkan logger yang membawa ID ini ke context, jadi log dari service juga ikut membawa `request_id`.
+- ID dikirim balik di header response `X-Request-ID`. Header dipasang **sebelum** `c.Next()`, karena setelah handler menulis body, header tidak bisa ditambah lagi.
+- Middleware ini dipasang paling awal, supaya semua log punya `request_id`.
 
-Hasil asli: request dengan `X-Request-ID: coba-123` mendapat response dengan header `X-Request-Id: coba-123`, dan log server mencatat `request_id=coba-123` ([docs/curl.md](#gin-project--docs-curl-md)).
+Hasil asli di slide: request dengan `X-Request-ID: abc-123` mendapat header `X-Request-Id: abc-123` di response (langkah 22). Contoh lain ada di [docs/curl.md](#gin-project--docs-curl-md).
 
-**Di slide:** dibuat di langkah 13 ([API Toko Online: Dari Nol](#dari-nol--slides)).
+**Di slide:** dibuat di langkah 22 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package middleware

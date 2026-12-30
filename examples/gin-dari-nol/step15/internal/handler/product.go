@@ -37,7 +37,7 @@ func (h *ProductHandler) list(c *gin.Context) {
 	}
 	out, err := h.svc.List(c.Request.Context(), q)
 	if err != nil {
-		c.Error(err) // middleware ErrorHandler yang menjawab
+		failErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, out)
@@ -48,16 +48,11 @@ func (h *ProductHandler) get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	p, hit, err := h.svc.Get(c.Request.Context(), id)
+	p, err := h.svc.Get(c.Request.Context(), id)
 	if err != nil {
-		c.Error(err)
+		failErr(c, err)
 		return
 	}
-	status := "MISS"
-	if hit {
-		status = "HIT"
-	}
-	c.Header("X-Cache", status) // memudahkan melihat data datang dari mana
 	c.JSON(http.StatusOK, p)
 }
 
@@ -69,7 +64,7 @@ func (h *ProductHandler) create(c *gin.Context) {
 	}
 	p, err := h.svc.Create(c.Request.Context(), in)
 	if err != nil {
-		c.Error(err)
+		failErr(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, p)
@@ -87,7 +82,7 @@ func (h *ProductHandler) update(c *gin.Context) {
 	}
 	p, err := h.svc.Update(c.Request.Context(), id, in)
 	if err != nil {
-		c.Error(err)
+		failErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, p)
@@ -99,7 +94,7 @@ func (h *ProductHandler) delete(c *gin.Context) {
 		return
 	}
 	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
-		c.Error(err)
+		failErr(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent) // 204: berhasil, tanpa body

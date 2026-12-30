@@ -9,9 +9,9 @@
 | `Note` | tanpa tag | `""` (pakai nama Go) |
 
 - File ini memakai `package validation` (bukan `validation_test`), jadi boleh memanggil `fieldName` yang tidak diekspor (huruf kecil).
-- Jalankan saja test ini: `go test ./internal/validation`.
+- Jalankan saja test ini, tanpa database dan tanpa Redis: `go test ./internal/validation`.
 
-**Di slide:** dibuat di langkah 33 ([API Toko Online: Dari Nol](#dari-nol--slides)).
+**Di slide:** dibuat di langkah 51 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package validation

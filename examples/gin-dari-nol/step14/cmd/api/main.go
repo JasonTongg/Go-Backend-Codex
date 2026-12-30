@@ -3,18 +3,14 @@ package main
 import (
 	"context"
 	"log"
-	"log/slog"
-	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
 	"toko/internal/config"
 	"toko/internal/handler"
-	"toko/internal/middleware"
-	"toko/internal/model"
+	"toko/internal/migrations"
 	"toko/internal/repository"
 	"toko/internal/service"
 )
@@ -30,28 +26,24 @@ func main() {
 	if err != nil {
 		log.Fatalf("open database: %v", err)
 	}
-	// buat tabel products dari struct Product (cukup untuk belajar)
-	if err := db.AutoMigrate(&model.Product{}); err != nil {
+	sqlDB, err := db.DB() // *sql.DB di balik GORM, dipakai goose
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	// connection pool: nilainya sekarang dari config.yaml
+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.Database.MaxIdleConns)
+	sqlDB.SetConnMaxLifetime(cfg.Database.ConnMaxLifetime)
+	// jalankan file migration yang belum pernah dijalankan
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
 		log.Fatalf("migrate: %v", err)
 	}
 
-	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
-	if err := rdb.Ping(context.Background()).Err(); err != nil {
-		log.Fatalf("redis: %v", err)
-	}
-
 	repo := repository.NewGorm(db)
-	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	svc := service.NewProductService(repo)
 	h := handler.NewProductHandler(svc)
 
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // format key=value
-
-	r := gin.New()                  // kosong, tanpa middleware bawaan
-	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
-	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
-	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.CustomRecovery(handler.Panic))
-	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
-	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	r := gin.Default()
 	h.Register(r)
 	r.Run(cfg.Server.Addr)
 }

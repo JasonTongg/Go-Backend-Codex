@@ -1,51 +1,51 @@
-**What it is for:** the output of the `wire` command: plain Go code that creates every object in the right order. Don't edit it by hand. Regenerate it with `wire ./internal/di` whenever `wire.go` or a provider changes.
+**What it is for:** the output of the `wire` command: plain Go code that makes every object in the right order. Don't edit it by hand. Regenerate it with `wire ./internal/di` whenever `wire.go` or a provider changes.
 
-- If `NewDB` fails, Redis's `cleanup()` is called first, and only then is the error returned.
-- The returned cleanup function closes the database (`cleanup2`) and then Redis (`cleanup`): the **reverse** of the order they were created in.
+- If `NewDB` fails, Redis's `cleanup()` is called first, then the error is returned. If `NewHealth` fails, both are closed: `cleanup2()` (the database) then `cleanup()` (Redis).
+- The returned cleanup function closes the database (`cleanup2`) then Redis (`cleanup`): the **reverse** of the order they were made in. The `defer cleanup()` comment in `main.go` names this order.
 
 ```anim
 {
-  "title": "The order InitializeServer builds in, then the reverse cleanup",
+  "title": "The order InitializeApp builds in, then cleanup in reverse",
   "layout": "flow",
   "nodes": [
     {"id": "log", "label": "logger", "sub": "+ translator"},
     {"id": "redis", "label": "Redis", "sub": "`NewRedis`"},
     {"id": "db", "label": "database", "sub": "`NewDB`"},
-    {"id": "repo", "label": "repository"},
-    {"id": "svc", "label": "service"},
-    {"id": "h", "label": "handler"},
+    {"id": "svc", "label": "services", "sub": "+ repositories"},
+    {"id": "h", "label": "handlers"},
+    {"id": "health", "label": "health", "sub": "`NewHealth`"},
     {"id": "router", "label": "router"},
-    {"id": "server", "label": "server", "sub": "`http.Server`"}
+    {"id": "app", "label": "App", "sub": "server + health"}
   ],
   "edges": [
     {"from": "log", "to": "redis"},
     {"from": "redis", "to": "db"},
-    {"from": "db", "to": "repo"},
-    {"from": "repo", "to": "svc"},
+    {"from": "db", "to": "svc"},
     {"from": "svc", "to": "h"},
-    {"from": "h", "to": "router"},
-    {"from": "router", "to": "server"},
+    {"from": "h", "to": "health"},
+    {"from": "health", "to": "router"},
+    {"from": "router", "to": "app"},
     {"from": "db", "to": "redis", "label": "cleanup", "dashed": true}
   ],
   "steps": [
-    {"nodes": ["log"], "text": "`NewLogger` and `validation.Setup` are built first; neither needs any other ingredient."},
+    {"nodes": ["log"], "text": "`NewLogger` and `validation.Setup` are made first; neither needs a connection."},
     {"nodes": ["redis"], "edges": ["log>redis"], "token": {"edge": "log>redis", "label": "then"}, "text": "Then Redis with `platform.NewRedis`, and `NewLimiter` uses its client."},
-    {"nodes": ["db"], "edges": ["redis>db"], "token": {"edge": "redis>db", "label": "then"}, "text": "Next the database with `platform.NewDB`."},
+    {"nodes": ["db"], "edges": ["redis>db"], "token": {"edge": "redis>db", "label": "then"}, "text": "Next the database with `platform.NewDB`, which also runs the migrations."},
     {"nodes": ["redis"], "edges": ["db>redis"], "token": {"edge": "db>redis", "label": "err"}, "text": "If `NewDB` fails, Redis's `cleanup()` is called first, then the error is returned."},
-    {"nodes": ["repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "db"}, "text": "On success, `db` is used to build the user and product repositories."},
-    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "The repositories are used to build `AuthService` and `ProductService`; `ProductService` also gets the Redis client."},
-    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "service"}, "text": "The services are used to build the handlers. `UploadService` and its handler are built here too."},
-    {"nodes": ["router"], "edges": ["h>router"], "token": {"edge": "h>router", "label": "handler"}, "text": "Every handler, the logger, the translator, the limiter, and `AuthService` go into `server.NewRouter`."},
-    {"nodes": ["server"], "edges": ["router>server"], "token": {"edge": "router>server", "label": "engine"}, "text": "`server.NewHTTPServer` wraps the router in an `http.Server`, which is returned to `main`."},
+    {"nodes": ["svc"], "edges": ["db>svc"], "token": {"edge": "db>svc", "label": "db"}, "text": "On success, `db` is used for the repositories, then `AuthService`, `UploadService`, and `ProductService` (which also gets the Redis client)."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "services"}, "text": "The services are used to make the product, auth, and upload handlers."},
+    {"nodes": ["health"], "edges": ["h>health"], "token": {"edge": "h>health", "label": "db, rdb"}, "text": "`server.NewHealth` uses the database and Redis. If it fails, `cleanup2()` then `cleanup()` are called."},
+    {"nodes": ["router"], "edges": ["health>router"], "token": {"edge": "health>router", "label": "health"}, "text": "Every handler, health, the logger, the translator, the limiter, and `AuthService` go into `server.NewRouter`."},
+    {"nodes": ["app"], "edges": ["router>app"], "token": {"edge": "router>app", "label": "engine"}, "text": "`NewHTTPServer` wraps the router in an `http.Server`, then `NewApp` puts it together with health into the `App` for `main`."},
     {"nodes": ["db"], "text": "The returned cleanup function closes the database first with `cleanup2()`."},
-    {"nodes": ["redis"], "edges": ["db>redis"], "token": {"edge": "db>redis", "label": "cleanup"}, "text": "Then `cleanup()` closes Redis: the reverse of the order they were built in."}
+    {"nodes": ["redis"], "edges": ["db>redis"], "token": {"edge": "db>redis", "label": "cleanup"}, "text": "Then `cleanup()` closes Redis: the reverse of the order they were made in."}
   ]
 }
 ```
 
 See [Errors, Cleanup & Injector Parameters](#wire--error-cleanup).
 
-**In the slides:** created in step 28, regenerated in steps 29 and 32 ([Online Shop API: From Zero](#dari-nol--slides)).
+**In the slides:** created in step 44, regenerated in steps 45, 46, and 50 ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 // Code generated by Wire. DO NOT EDIT.
@@ -57,7 +57,6 @@ See [Errors, Cleanup & Injector Parameters](#wire--error-cleanup).
 package di
 
 import (
-	"net/http"
 	"toko/internal/config"
 	"toko/internal/handler"
 	"toko/internal/platform"
@@ -69,11 +68,11 @@ import (
 
 // Injectors from wire.go:
 
-// InitializeServer is just a list of ingredients. The `wire` command reads this file
+// InitializeApp is only a list of ingredients. The `wire` command reads this file
 // and writes wire_gen.go: the wiring code that calls everything in order.
-func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 	serverConfig := cfg.Server
-	logger := platform.NewLogger()
+	logger := platform.NewLogger(serverConfig)
 	universalTranslator, err := validation.Setup()
 	if err != nil {
 		return nil, nil, err
@@ -91,19 +90,27 @@ func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
 		return nil, nil, err
 	}
 	userRepository := repository.NewGormUser(db)
+	rateConfig := cfg.Rate
 	authConfig := cfg.Auth
-	authService := service.NewAuthService(userRepository, authConfig)
+	authService := service.NewAuthService(userRepository, client, limiter, rateConfig, authConfig)
 	productRepository := repository.NewGorm(db)
 	cacheConfig := cfg.Cache
-	productService := service.NewProductService(productRepository, client, cacheConfig)
-	productHandler := handler.NewProductHandler(productService)
-	authHandler := handler.NewAuthHandler(authService)
 	uploadConfig := cfg.Upload
 	uploadService := service.NewUploadService(uploadConfig)
+	productService := service.NewProductService(productRepository, client, cacheConfig, uploadService)
+	productHandler := handler.NewProductHandler(productService, uploadService)
+	authHandler := handler.NewAuthHandler(authService)
 	uploadHandler := handler.NewUploadHandler(uploadService)
-	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler)
+	health, err := server.NewHealth(db, client)
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler, health)
 	httpServer := server.NewHTTPServer(serverConfig, engine)
-	return httpServer, func() {
+	app := server.NewApp(httpServer, health)
+	return app, func() {
 		cleanup2()
 		cleanup()
 	}, nil

@@ -3,48 +3,47 @@ package main
 import (
 	"context"
 	"log"
+	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"toko/internal/config"
 	"toko/internal/handler"
-	"toko/internal/middleware"
-	"toko/internal/model"
+	"toko/internal/migrations"
 	"toko/internal/repository"
 	"toko/internal/service"
 )
 
 func main() {
-	cfg, err := config.Load("config.yaml")
-	if err != nil {
-		log.Fatalf("config: %v", err)
+	// alamat database dari env DATABASE_URL; kalau kosong, pakai default lokal
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
 	}
-	gin.SetMode(cfg.Server.Mode)
-
-	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		log.Fatalf("open database: %v", err)
 	}
-	// buat tabel products dari struct Product (cukup untuk belajar)
-	if err := db.AutoMigrate(&model.Product{}); err != nil {
+	sqlDB, err := db.DB() // *sql.DB di balik GORM, dipakai goose
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	// connection pool: batasi koneksi ke PostgreSQL
+	sqlDB.SetMaxOpenConns(20)                  // paling banyak 20 koneksi terbuka
+	sqlDB.SetMaxIdleConns(10)                  // 10 koneksi menganggur disimpan untuk dipakai lagi
+	sqlDB.SetConnMaxLifetime(30 * time.Minute) // koneksi diganti baru setelah 30 menit
+	// jalankan file migration yang belum pernah dijalankan
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
 		log.Fatalf("migrate: %v", err)
 	}
 
-	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
-	if err := rdb.Ping(context.Background()).Err(); err != nil {
-		log.Fatalf("redis: %v", err)
-	}
-
-	repo := repository.NewGorm(db)
-	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	repo := repository.NewGorm(db) // satu-satunya rakitan yang berganti
+	svc := service.NewProductService(repo)
 	h := handler.NewProductHandler(svc)
 
-	r := gin.New() // kosong, tanpa middleware bawaan
-	// urutan sama dengan gin.Default(): Logger dulu, lalu Recovery
-	r.Use(middleware.Logger(), gin.Recovery())
+	r := gin.Default()
 	h.Register(r)
-	r.Run(cfg.Server.Addr)
+	r.Run(":8080")
 }

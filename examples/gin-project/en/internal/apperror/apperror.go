@@ -3,10 +3,11 @@ package apperror
 // AppError: an error that already knows its answer for the client.
 // Made in a handler or service when a special status is needed, e.g. 400 or 409.
 type AppError struct {
-	Status  int    // HTTP status, e.g. 400
-	Code    string // for client programs to read, e.g. "bad_request"
-	Message string // for humans to read
-	Err     error  // the original cause (may be nil), only for the log
+	Status  int      // HTTP status, e.g. 400
+	Code    string   // for client programs to read, e.g. "bad_request"
+	Message string   // for humans to read, in English
+	Params  []string // values for {0}, {1} in Message, e.g. a file name
+	Err     error    // the original cause (may be nil), only for the log
 }
 
 // Error makes *AppError satisfy the error interface

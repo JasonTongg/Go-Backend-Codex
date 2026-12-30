@@ -1,11 +1,12 @@
-**What it is for:** a `ProductRepository` that keeps products in a slice in memory. The app no longer uses it since step 9 (PostgreSQL), but the tests do: `server/router_test.go` builds the router with `NewMemory()`, so `go test` needs no database.
+**What it is for:** a `ProductRepository` that keeps products in a slice in memory. The app hasn't used it since step 9 (PostgreSQL), but the tests do: `server/router_test.go` and `service/product_test.go` create it with `NewMemory()`, so `go test` needs no database.
 
-- The starting data is always two products: Kopi (20000) and Teh (15000). The tests rely on this data.
+- The starting data is always two products: Kopi (20000) and Teh (15000). The tests depend on it.
 - `sync.RWMutex` prevents data races: many readers may read at once (`RLock`), a writer must be alone (`Lock`).
+- `List` follows the same rules as the PostgreSQL version: only products with `ID > afterID`, names matched regardless of upper or lower case, and it stops after `limit` products. `List` starts from `[]model.Product{}`, not `nil`, so the JSON is `[]`, not `null`.
+- `Update` copies the old `ImageURL`, just like the GORM version only changes `name` and `price`. The image only changes through `UpdateImage`.
 - `index` finds a product's position. Its caller must already hold `mu`.
-- `List` starts from `[]model.Product{}`, not `nil`, so the JSON is `[]`, not `null`.
 
-**In the slides:** created in step 6 from the contents of the previous step's `main.go` (slice + mutex) ([Online Shop API: From Zero](#dari-nol--slides)).
+**In the slides:** created in step 6 from the previous step's `main.go` (slice + mutex), `afterID` added in step 13, `UpdateImage` in step 42 ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package repository
@@ -32,7 +33,7 @@ func NewMemory() ProductRepository {
 	}
 }
 
-func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
+func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	needle := strings.ToLower(q)
@@ -41,7 +42,7 @@ func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Pro
 		if len(out) == limit {
 			break
 		}
-		if strings.Contains(strings.ToLower(p.Name), needle) {
+		if p.ID > afterID && strings.Contains(strings.ToLower(p.Name), needle) {
 			out = append(out, p)
 		}
 	}
@@ -84,6 +85,7 @@ func (r *memoryRepo) Update(ctx context.Context, p *model.Product) error {
 	if i < 0 {
 		return model.ErrNotFound
 	}
+	p.ImageURL = r.products[i].ImageURL // Update does not change the image
 	r.products[i] = *p
 	return nil
 }
@@ -97,5 +99,16 @@ func (r *memoryRepo) Delete(ctx context.Context, id int64) error {
 	}
 	r.products = append(r.products[:i], r.products[i+1:]...)
 	return nil
+}
+
+func (r *memoryRepo) UpdateImage(ctx context.Context, id int64, url string) (model.Product, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := r.index(id)
+	if i < 0 {
+		return model.Product{}, model.ErrNotFound
+	}
+	r.products[i].ImageURL = url
+	return r.products[i], nil
 }
 ```

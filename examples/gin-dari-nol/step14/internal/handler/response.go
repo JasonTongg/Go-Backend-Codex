@@ -56,20 +56,3 @@ func paramID(c *gin.Context) (int64, bool) {
 	}
 	return id, true
 }
-
-// Panic dipanggil gin.CustomRecovery saat ada panic. Isi panic sudah dicatat
-// Recovery di log; client hanya menerima pesan umum.
-func Panic(c *gin.Context, recovered any) {
-	c.Abort() // hentikan sisa rantai
-	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
-}
-
-// NoRoute: alamat yang tidak punya route sama sekali
-func NoRoute(c *gin.Context) {
-	fail(c, http.StatusNotFound, "route_not_found", "route not found")
-}
-
-// NoMethod: alamatnya ada, tapi method-nya salah (misalnya PATCH /products)
-func NoMethod(c *gin.Context) {
-	fail(c, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
-}

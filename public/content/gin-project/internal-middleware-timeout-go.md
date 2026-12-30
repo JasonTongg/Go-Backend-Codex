@@ -3,10 +3,11 @@
 - `defer cancel()` wajib, supaya timer dilepas saat request selesai lebih cepat.
 - Kalau waktunya habis, query mengembalikan `context.DeadlineExceeded`, dan `ErrorHandler` menjawab 504 `timeout`.
 - Middleware ini tidak menghentikan handler secara paksa. Yang berhenti adalah pekerjaan yang memakai context.
+- Dipasang paling akhir di router, jadi batas waktunya berlaku untuk handler, service, dan repository.
 
-Lihat [Context, Goroutine & Timeout](#gin--context).
+Hasil asli di slide: dengan tabel produk sengaja dikunci, request dijawab 504 `timeout` setelah batas waktunya habis, bukan menunggu terus (langkah 36). Lihat [Context, Goroutine & Timeout](#gin--context).
 
-**Di slide:** dibuat di langkah 21 ([API Toko Online: Dari Nol](#dari-nol--slides)).
+**Di slide:** dibuat di langkah 36 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package middleware

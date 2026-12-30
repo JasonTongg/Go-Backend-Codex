@@ -32,12 +32,12 @@ func (h *ProductHandler) Register(r gin.IRouter) {
 func (h *ProductHandler) list(c *gin.Context) {
 	var q model.ListQuery
 	if err := c.ShouldBindQuery(&q); err != nil {
-		c.Error(err).SetType(gin.ErrorTypeBind) // tandai: error dari binding
+		failBind(c, err)
 		return
 	}
 	out, err := h.svc.List(c.Request.Context(), q)
 	if err != nil {
-		c.Error(err) // middleware ErrorHandler yang menjawab
+		failErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, out)
@@ -50,7 +50,7 @@ func (h *ProductHandler) get(c *gin.Context) {
 	}
 	p, hit, err := h.svc.Get(c.Request.Context(), id)
 	if err != nil {
-		c.Error(err)
+		failErr(c, err)
 		return
 	}
 	status := "MISS"
@@ -64,12 +64,12 @@ func (h *ProductHandler) get(c *gin.Context) {
 func (h *ProductHandler) create(c *gin.Context) {
 	var in model.ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.Error(err).SetType(gin.ErrorTypeBind)
+		failBind(c, err)
 		return
 	}
 	p, err := h.svc.Create(c.Request.Context(), in)
 	if err != nil {
-		c.Error(err)
+		failErr(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, p)
@@ -78,7 +78,7 @@ func (h *ProductHandler) create(c *gin.Context) {
 func (h *ProductHandler) update(c *gin.Context) {
 	var in model.ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.Error(err).SetType(gin.ErrorTypeBind)
+		failBind(c, err)
 		return
 	}
 	id, ok := paramID(c)
@@ -87,7 +87,7 @@ func (h *ProductHandler) update(c *gin.Context) {
 	}
 	p, err := h.svc.Update(c.Request.Context(), id, in)
 	if err != nil {
-		c.Error(err)
+		failErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, p)
@@ -99,7 +99,7 @@ func (h *ProductHandler) delete(c *gin.Context) {
 		return
 	}
 	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
-		c.Error(err)
+		failErr(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent) // 204: berhasil, tanpa body

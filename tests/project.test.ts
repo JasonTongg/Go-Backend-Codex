@@ -271,7 +271,8 @@ test('project symbols: every struct tag key, name and option has its own popup, 
         });
       }
       assert.equal(pieces, Object.values(d.refs).reduce((n, r) => n + r.filter((x) => d.symbols[x[3]].cat === 'tag').length, 0), `${lang}: tag pieces vs tag references`);
-      assert.ok(keys.size >= 5 && opts.size >= 10, `${lang}: tags found ${[...keys]} ${[...opts]}`);
+      /* json, binding, form, mapstructure and 9 options; gorm tags and their options left the model when migrations replaced AutoMigrate */
+      assert.ok(keys.size >= 4 && opts.size >= 9, `${lang}: tags found ${[...keys]} ${[...opts]}`);
     }
   }
 });

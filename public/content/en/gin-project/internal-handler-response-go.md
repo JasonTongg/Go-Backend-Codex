@@ -4,12 +4,13 @@
 |---|---|---|
 | `paramID` | reads `:id` as a number | `/products/abc` → 400 `id must be a number` |
 | `Panic` | called by `gin.CustomRecovery` on a panic, recorded as a normal error | 500 through `ErrorHandler` |
-| `NoRoute` | an address that has no route | 404 `route_not_found` |
+| `NoRoute` | an address with no route | 404 `route_not_found` |
 | `NoMethod` | the address exists, the method is wrong (for example `PATCH /products`) | 405 `method_not_allowed` |
 
-They all just call `c.Error(...)`, so the response is still written in one place: `ErrorHandler`.
+- They all just call `c.Error(...)`. The response is still written in one place: `ErrorHandler` (`middleware/errors.go`).
+- The sentences are written in English. `ErrorHandler` translates them according to the `Accept-Language` header. Real result with `Accept-Language: id`: `{"error":{"code":"bad_request","message":"id harus berupa angka"}}` and `{"error":{"code":"route_not_found","message":"alamat tidak ditemukan"}}`.
 
-**In the slides:** created in step 8, `Panic`, `NoRoute`, and `NoMethod` added in step 14, then switched to `c.Error` in steps 15 and 16 ([Online Shop API: From Zero](#dari-nol--slides)).
+**In the slides:** created in step 8, `Panic`, `NoRoute`, and `NoMethod` added in step 24, switched to `c.Error` in step 25, then to `AppError` in step 26 ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package handler

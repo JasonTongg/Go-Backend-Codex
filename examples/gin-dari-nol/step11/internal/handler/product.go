@@ -48,16 +48,11 @@ func (h *ProductHandler) get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	p, hit, err := h.svc.Get(c.Request.Context(), id)
+	p, err := h.svc.Get(c.Request.Context(), id)
 	if err != nil {
 		failErr(c, err)
 		return
 	}
-	status := "MISS"
-	if hit {
-		status = "HIT"
-	}
-	c.Header("X-Cache", status) // memudahkan melihat data datang dari mana
 	c.JSON(http.StatusOK, p)
 }
 

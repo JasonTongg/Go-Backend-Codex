@@ -4,10 +4,17 @@ import "errors"
 
 // User: akun yang boleh mengubah data. Password tidak pernah disimpan apa adanya.
 type User struct {
-	ID           int64  `json:"id" gorm:"primaryKey"`
-	Email        string `json:"email" gorm:"size:255;uniqueIndex;not null"`
-	PasswordHash string `json:"-" gorm:"not null"` // json:"-": tidak pernah dikirim ke client
+	ID           int64  `json:"id"`
+	Email        string `json:"email"`
+	PasswordHash string `json:"-"` // json:"-": tidak pernah dikirim ke client
+	Role         string `json:"role"`
 }
+
+// Role user. Hanya admin yang boleh mengubah produk.
+const (
+	RoleCustomer = "customer" // pembeli: semua user baru
+	RoleAdmin    = "admin"
+)
 
 // AuthInput: body untuk register dan login
 type AuthInput struct {

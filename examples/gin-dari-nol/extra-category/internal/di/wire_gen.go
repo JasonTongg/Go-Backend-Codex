@@ -7,7 +7,6 @@
 package di
 
 import (
-	"net/http"
 	"toko/internal/config"
 	"toko/internal/handler"
 	"toko/internal/platform"
@@ -19,11 +18,11 @@ import (
 
 // Injectors from wire.go:
 
-// InitializeServer hanya daftar bahan. Perintah `wire` membaca file ini
+// InitializeApp hanya daftar bahan. Perintah `wire` membaca file ini
 // lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
-func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 	serverConfig := cfg.Server
-	logger := platform.NewLogger()
+	logger := platform.NewLogger(serverConfig)
 	universalTranslator, err := validation.Setup()
 	if err != nil {
 		return nil, nil, err
@@ -41,22 +40,30 @@ func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
 		return nil, nil, err
 	}
 	userRepository := repository.NewGormUser(db)
+	rateConfig := cfg.Rate
 	authConfig := cfg.Auth
-	authService := service.NewAuthService(userRepository, authConfig)
+	authService := service.NewAuthService(userRepository, client, limiter, rateConfig, authConfig)
 	productRepository := repository.NewGorm(db)
 	cacheConfig := cfg.Cache
-	productService := service.NewProductService(productRepository, client, cacheConfig)
-	productHandler := handler.NewProductHandler(productService)
-	authHandler := handler.NewAuthHandler(authService)
 	uploadConfig := cfg.Upload
 	uploadService := service.NewUploadService(uploadConfig)
+	productService := service.NewProductService(productRepository, client, cacheConfig, uploadService)
+	productHandler := handler.NewProductHandler(productService, uploadService)
+	authHandler := handler.NewAuthHandler(authService)
 	uploadHandler := handler.NewUploadHandler(uploadService)
 	categoryRepository := repository.NewGormCategory(db)
 	categoryService := service.NewCategoryService(categoryRepository)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
-	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler, categoryHandler)
+	health, err := server.NewHealth(db, client)
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler, categoryHandler, health)
 	httpServer := server.NewHTTPServer(serverConfig, engine)
-	return httpServer, func() {
+	app := server.NewApp(httpServer, health)
+	return app, func() {
 		cleanup2()
 		cleanup()
 	}, nil

@@ -8,11 +8,12 @@
 | `IdleTimeout` | 60 detik | koneksi keep-alive yang menganggur |
 
 - `r.Run()` milik Gin memakai server tanpa batas waktu ini. Karena itu server dibuat sendiri.
-- Server ini dikembalikan Wire ke `main.go`, yang menjalankan `ListenAndServe` dan `Shutdown`.
+- Hasil asli: client yang mengirim header sangat pelan diputus oleh server setelah `ReadHeaderTimeout`.
+- Server ini dibungkus `App` (`server/app.go`), lalu Wire mengembalikannya ke `main.go`, yang menjalankan `ListenAndServe` dan `Shutdown`.
 
 Lihat [Server, Graceful Shutdown & Konfigurasi](#gin--server).
 
-**Di slide:** dibuat di langkah 29 ([API Toko Online: Dari Nol](#dari-nol--slides)).
+**Di slide:** dibuat di langkah 45 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package server

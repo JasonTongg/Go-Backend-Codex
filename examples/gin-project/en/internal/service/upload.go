@@ -3,12 +3,12 @@ package service
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"toko/internal/apperror"
 	"toko/internal/config"
@@ -39,8 +39,9 @@ func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
 		return nil, apperror.New(http.StatusBadRequest, "no_file", "send at least one image file", nil)
 	}
 	if len(files) > s.cfg.MaxFiles {
-		msg := fmt.Sprintf("at most %d files per request", s.cfg.MaxFiles)
-		return nil, apperror.New(http.StatusBadRequest, "too_many_files", msg, nil)
+		err := apperror.New(http.StatusBadRequest, "too_many_files", "at most {0} files per request", nil)
+		err.Params = []string{strconv.Itoa(s.cfg.MaxFiles)}
+		return nil, err
 	}
 
 	// 1. check everything; nothing has been written to disk yet
@@ -61,7 +62,7 @@ func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
 	for i, f := range files {
 		name, err := s.save(f, exts[i])
 		if err != nil {
-			s.remove(names) // don't leave a half-saved batch behind
+			s.Remove(names) // don't leave a half-saved batch behind
 			return nil, err
 		}
 		names = append(names, name)
@@ -72,8 +73,9 @@ func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
 // check: the file size, then its real type from the first 512 bytes
 func (s *UploadService) check(f *multipart.FileHeader) (string, error) {
 	if f.Size > s.cfg.MaxFileSize {
-		msg := fmt.Sprintf("%s: each file must be at most %d bytes", f.Filename, s.cfg.MaxFileSize)
-		return "", apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", msg, nil)
+		err := apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", "{0}: each file must be at most {1} bytes", nil)
+		err.Params = []string{f.Filename, strconv.FormatInt(s.cfg.MaxFileSize, 10)}
+		return "", err
 	}
 	src, err := f.Open()
 	if err != nil {
@@ -85,8 +87,9 @@ func (s *UploadService) check(f *multipart.FileHeader) (string, error) {
 	n, _ := io.ReadFull(src, head) // small file: n < 512, that's fine
 	ext, ok := allowedTypes[http.DetectContentType(head[:n])]
 	if !ok {
-		msg := f.Filename + ": only PNG and JPEG images are allowed"
-		return "", apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", msg, nil)
+		err := apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", "{0}: only PNG and JPEG images are allowed", nil)
+		err.Params = []string{f.Filename}
+		return "", err
 	}
 	return ext, nil
 }
@@ -117,8 +120,8 @@ func (s *UploadService) save(f *multipart.FileHeader, ext string) (string, error
 	return name, nil
 }
 
-// remove deletes files that were already saved (used when a batch fails)
-func (s *UploadService) remove(names []string) {
+// Remove deletes files already saved (a failed batch, or an old image that was replaced)
+func (s *UploadService) Remove(names []string) {
 	for _, name := range names {
 		os.Remove(filepath.Join(s.cfg.Dir, name))
 	}

@@ -1,44 +1,46 @@
 **What it is for:** the program's entry point. `main` only:
 
-1. loads `config.yaml` with `config.Load`;
-2. asks Wire to build the server (`di.InitializeServer`), then `defer cleanup()`;
-3. runs `srv.ListenAndServe()` in another goroutine;
-4. waits for Ctrl+C (`SIGINT`) or `SIGTERM`;
-5. **graceful shutdown**: `srv.Shutdown` stops accepting new requests and waits for the running ones, 10 seconds at most;
-6. once `main` returns, `defer cleanup()` closes the database and Redis.
+1. loads `config.yaml` with `config.Load`. On failure, `log.Fatalf`, because the logger doesn't exist yet;
+2. asks Wire to assemble the app (`di.InitializeApp`). On failure, `slog.Error("init failed", ...)` then `os.Exit(1)`: the logger is already set up inside `di`, so it is logged as `ERROR`;
+3. `defer cleanup()`: when `main` ends, the database then Redis are closed;
+4. runs `srv.ListenAndServe()` in another goroutine, then waits for Ctrl+C (`SIGINT`) or `SIGTERM`;
+5. calls `stop()`, so a second Ctrl+C kills the program right away;
+6. **drain**: `app.Health.Drain()` makes `/readyz` answer 503, then waits for `server.drain_delay` (5 seconds in `config.yaml`). Requests that still arrive in that time are served;
+7. **graceful shutdown**: `srv.Shutdown` stops accepting new connections and waits for the requests in progress, at most 10 seconds.
 
 ```anim
 {
-  "title": "Graceful shutdown: new requests refused, running requests finish",
+  "title": "Stopping cleanly: drain first, then Shutdown",
   "layout": "sequence",
   "nodes": [
     {"id": "sig", "label": "signal", "sub": "Ctrl+C / SIGTERM"},
     {"id": "main", "label": "`main`"},
+    {"id": "health", "label": "`Health`"},
     {"id": "srv", "label": "server", "sub": "goroutine"},
-    {"id": "res", "label": "Redis + DB"}
+    {"id": "res", "label": "DB + Redis"}
   ],
   "edges": [
     {"from": "main", "to": "srv", "label": "`go func()`"},
-    {"from": "main", "to": "main", "id": "wait", "label": "`<-ctx.Done()`"},
     {"from": "sig", "to": "main", "label": "SIGTERM"},
+    {"from": "main", "to": "health", "label": "`Drain()`"},
+    {"from": "main", "to": "main", "id": "sleep", "label": "drain_delay"},
     {"from": "main", "to": "srv", "id": "stop", "label": "`Shutdown`"},
-    {"from": "srv", "to": "srv", "id": "drain", "label": "max 10 s"},
     {"from": "main", "to": "res", "label": "`cleanup()`"}
   ],
   "steps": [
-    {"nodes": ["main", "srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "srv"}, "text": "The server starts serving requests in a separate goroutine."},
-    {"nodes": ["main"], "edges": ["wait"], "text": "`main` waits for Ctrl+C or SIGTERM."},
-    {"nodes": ["sig", "main"], "edges": ["sig>main"], "token": {"edge": "sig>main", "label": "signal"}, "text": "The signal arrives: the `ctx` from `signal.NotifyContext` is done, and the log writes `shutting down...`."},
-    {"nodes": ["main", "srv"], "edges": ["stop"], "token": {"edge": "stop", "label": "Shutdown"}, "text": "`srv.Shutdown` makes the server stop accepting new requests."},
-    {"nodes": ["srv"], "edges": ["drain"], "text": "The server waits for the running requests, 10 seconds at most. Then the log writes `server stopped`."},
-    {"nodes": ["main", "res"], "edges": ["main>res"], "token": {"edge": "main>res", "label": "close"}, "text": "`main` returns, `defer cleanup()` closes the database and Redis, and the program exits."}
+    {"nodes": ["main", "srv"], "edges": ["main>srv"], "token": {"edge": "main>srv", "label": "srv"}, "text": "The server starts serving requests in a separate goroutine, then `main` waits on `<-ctx.Done()`."},
+    {"nodes": ["sig", "main"], "edges": ["sig>main"], "token": {"edge": "sig>main", "label": "signal"}, "text": "A signal arrives: `ctx` is done, and `stop()` makes a second Ctrl+C kill the program right away."},
+    {"nodes": ["health"], "edges": ["main>health"], "token": {"edge": "main>health", "label": "drain"}, "text": "`Drain()`: from now on `/readyz` answers 503, so the load balancer stops sending new requests."},
+    {"nodes": ["main"], "edges": ["sleep"], "text": "`main` waits for `drain_delay`. Requests that still arrive are served."},
+    {"nodes": ["srv"], "edges": ["stop"], "token": {"edge": "stop", "label": "Shutdown"}, "text": "`srv.Shutdown`: stop accepting new connections, wait for the requests in progress, at most 10 seconds."},
+    {"nodes": ["res"], "edges": ["main>res"], "token": {"edge": "main>res", "label": "close"}, "text": "`main` ends, `defer cleanup()` closes the database then Redis, and the program exits."}
   ]
 }
 ```
 
-`ListenAndServe` always returns an error. `http.ErrServerClosed` means a normal stop caused by `Shutdown`, so it doesn't count as a failure. See [Server, Graceful Shutdown & Config](#gin--server).
+`ListenAndServe` always returns an error. `http.ErrServerClosed` means a normal stop caused by `Shutdown`, so it isn't treated as a failure. See [Server, Graceful Shutdown & Configuration](#gin--server).
 
-**In the slides:** created in step 8 and changed in many steps. Since step 28 it only holds config and Wire, and graceful shutdown was added in step 29 ([Online Shop API: From Zero](#dari-nol--slides)).
+**In the slides:** created in step 8 and changed in almost every step up to step 42. In step 43 its contents moved to `platform`, `server`, and `di`; Wire in step 44, graceful shutdown in step 45, draining together with the health checks in step 46 ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package main
@@ -47,6 +49,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -60,41 +63,54 @@ import (
 func main() {
 	cfg, err := config.Load("config.yaml")
 	if err != nil {
-		log.Fatalf("config: %v", err)
+		log.Fatalf("config: %v", err) // the logger does not exist yet, so use plain log
 	}
-	srv, cleanup, err := di.InitializeServer(cfg) // generated by Wire
+	app, cleanup, err := di.InitializeApp(cfg) // generated by Wire
 	if err != nil {
-		log.Fatalf("init: %v", err)
+		// the logger is already set up inside di: log as ERROR, then exit
+		slog.Error("init failed", "error", err)
+		os.Exit(1)
 	}
-	defer cleanup() // close Redis, then the database
+	defer cleanup() // close the database, then Redis (order from wire_gen.go)
 
 	// ctx is cancelled on Ctrl+C (SIGINT) or when the platform stops the app (SIGTERM)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	srv := app.HTTP
 	go func() {
-		log.Printf("listening on %s", srv.Addr)
+		slog.Info("listening", "addr", srv.Addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("listen: %v", err)
+			slog.Error("listen failed", "error", err)
+			os.Exit(1)
 		}
 	}()
 
 	<-ctx.Done() // wait for the stop signal
-	log.Println("shutting down...")
+	stop()       // the next signal (a second Ctrl+C) kills the program right away
+
+	// /readyz answers 503, so the load balancer stops sending new requests here.
+	// During drain_delay, requests that still arrive are served.
+	app.Health.Drain()
+	slog.Info("draining", "delay", cfg.Server.DrainDelay)
+	time.Sleep(cfg.Server.DrainDelay)
+	slog.Info("shutting down")
 
 	// stop taking new requests, wait for running ones (10 seconds at most)
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("shutdown: %v", err)
+		slog.Error("shutdown failed", "error", err)
 	}
-	log.Println("server stopped")
+	slog.Info("server stopped")
 }
 ```
 
-The real output when the server was stopped with `kill -TERM <pid>`:
+Real result (step 46, with a 3-second `drain_delay`) when the server was stopped with `SIGTERM`. During those 3 seconds `/readyz` answered 503, while `/products` stayed 200:
 
 ```text
-2026/12/29 11:46:23 shutting down...
-2026/12/29 11:46:23 server stopped
+time=2026-12-29T15:03:12.887+07:00 level=INFO msg=listening addr=:8080
+time=2026-12-29T15:03:12.924+07:00 level=INFO msg=draining delay=3s
+time=2026-12-29T15:03:15.930+07:00 level=INFO msg="shutting down"
+time=2026-12-29T15:03:15.930+07:00 level=INFO msg="server stopped"
 ```

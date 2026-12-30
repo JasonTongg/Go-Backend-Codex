@@ -4,30 +4,25 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
 	"toko/internal/apperror"
-	"toko/internal/config"
 	"toko/internal/model"
 	"toko/internal/repository"
 )
 
-// AuthService: register, login, dan memeriksa token
+// AuthService: register dan login
 type AuthService struct {
 	users repository.UserRepository
-	cfg   config.AuthConfig
 }
 
 // errBadLogin: email tidak terdaftar dan password salah dijawab sama persis
 var errBadLogin = apperror.New(http.StatusUnauthorized, "invalid_login", "wrong email or password", nil)
 
-func NewAuthService(users repository.UserRepository, cfg config.AuthConfig) *AuthService {
-	return &AuthService{users: users, cfg: cfg}
+func NewAuthService(users repository.UserRepository) *AuthService {
+	return &AuthService{users: users}
 }
 
 func (s *AuthService) Register(ctx context.Context, in model.AuthInput) (model.User, error) {
@@ -46,41 +41,17 @@ func (s *AuthService) Register(ctx context.Context, in model.AuthInput) (model.U
 	return u, nil
 }
 
-// Login memeriksa email dan password, lalu mengembalikan token JWT
-func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (string, error) {
+func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (model.User, error) {
 	u, err := s.users.ByEmail(ctx, strings.ToLower(in.Email))
 	if errors.Is(err, model.ErrNotFound) {
-		return "", errBadLogin // jangan beri tahu bahwa emailnya tidak terdaftar
+		return model.User{}, errBadLogin // jangan beri tahu bahwa emailnya tidak terdaftar
 	}
 	if err != nil {
-		return "", err
+		return model.User{}, err
 	}
 	// bandingkan password dengan hash yang tersimpan
 	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
-		return "", errBadLogin
+		return model.User{}, errBadLogin
 	}
-	return s.newToken(u.ID)
-}
-
-// newToken membuat JWT berisi ID user, ditandatangani dengan secret (HS256)
-func (s *AuthService) newToken(userID int64) (string, error) {
-	now := time.Now()
-	claims := jwt.RegisteredClaims{
-		Subject:   strconv.FormatInt(userID, 10), // siapa pemilik token
-		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(now.Add(s.cfg.TokenTTL)), // sesudah ini token ditolak
-	}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(s.cfg.Secret))
-}
-
-// ParseToken memeriksa tanda tangan dan masa berlaku, lalu mengembalikan ID user
-func (s *AuthService) ParseToken(token string) (int64, error) {
-	var claims jwt.RegisteredClaims
-	_, err := jwt.ParseWithClaims(token, &claims, func(t *jwt.Token) (any, error) {
-		return []byte(s.cfg.Secret), nil
-	}, jwt.WithValidMethods([]string{"HS256"})) // tolak token dengan algoritma lain
-	if err != nil {
-		return 0, err
-	}
-	return strconv.ParseInt(claims.Subject, 10, 64)
+	return u, nil
 }

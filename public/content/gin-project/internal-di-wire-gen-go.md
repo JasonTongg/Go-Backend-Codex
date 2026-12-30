@@ -1,42 +1,42 @@
 **Kegunaan:** hasil perintah `wire`: kode Go biasa yang membuat semua objek dalam urutan yang benar. Jangan diubah dengan tangan. Buat ulang dengan `wire ./internal/di` setiap `wire.go` atau provider berubah.
 
-- Kalau `NewDB` gagal, `cleanup()` milik Redis dipanggil lebih dulu, baru error dikembalikan.
-- Fungsi cleanup yang dikembalikan menutup database (`cleanup2`) lalu Redis (`cleanup`): **kebalikan** dari urutan pembuatan.
+- Kalau `NewDB` gagal, `cleanup()` milik Redis dipanggil lebih dulu, baru error dikembalikan. Kalau `NewHealth` gagal, keduanya ditutup: `cleanup2()` (database) lalu `cleanup()` (Redis).
+- Fungsi cleanup yang dikembalikan menutup database (`cleanup2`) lalu Redis (`cleanup`): **kebalikan** dari urutan pembuatan. Komentar `defer cleanup()` di `main.go` menyebut urutan ini.
 
 ```anim
 {
-  "title": "Urutan yang dibuat InitializeServer, lalu cleanup terbalik",
+  "title": "Urutan yang dibuat InitializeApp, lalu cleanup terbalik",
   "layout": "flow",
   "nodes": [
     {"id": "log", "label": "logger", "sub": "+ translator"},
     {"id": "redis", "label": "Redis", "sub": "`NewRedis`"},
     {"id": "db", "label": "database", "sub": "`NewDB`"},
-    {"id": "repo", "label": "repository"},
-    {"id": "svc", "label": "service"},
+    {"id": "svc", "label": "service", "sub": "+ repository"},
     {"id": "h", "label": "handler"},
+    {"id": "health", "label": "health", "sub": "`NewHealth`"},
     {"id": "router", "label": "router"},
-    {"id": "server", "label": "server", "sub": "`http.Server`"}
+    {"id": "app", "label": "App", "sub": "server + health"}
   ],
   "edges": [
     {"from": "log", "to": "redis"},
     {"from": "redis", "to": "db"},
-    {"from": "db", "to": "repo"},
-    {"from": "repo", "to": "svc"},
+    {"from": "db", "to": "svc"},
     {"from": "svc", "to": "h"},
-    {"from": "h", "to": "router"},
-    {"from": "router", "to": "server"},
+    {"from": "h", "to": "health"},
+    {"from": "health", "to": "router"},
+    {"from": "router", "to": "app"},
     {"from": "db", "to": "redis", "label": "cleanup", "dashed": true}
   ],
   "steps": [
-    {"nodes": ["log"], "text": "`NewLogger` dan `validation.Setup` dibuat lebih dulu; keduanya tidak butuh bahan lain."},
+    {"nodes": ["log"], "text": "`NewLogger` dan `validation.Setup` dibuat lebih dulu; keduanya tidak butuh koneksi apa pun."},
     {"nodes": ["redis"], "edges": ["log>redis"], "token": {"edge": "log>redis", "label": "lalu"}, "text": "Lalu Redis dengan `platform.NewRedis`, dan `NewLimiter` memakai client-nya."},
-    {"nodes": ["db"], "edges": ["redis>db"], "token": {"edge": "redis>db", "label": "lalu"}, "text": "Berikutnya database dengan `platform.NewDB`."},
+    {"nodes": ["db"], "edges": ["redis>db"], "token": {"edge": "redis>db", "label": "lalu"}, "text": "Berikutnya database dengan `platform.NewDB`, yang juga menjalankan migration."},
     {"nodes": ["redis"], "edges": ["db>redis"], "token": {"edge": "db>redis", "label": "err"}, "text": "Kalau `NewDB` gagal, `cleanup()` milik Redis dipanggil dulu, lalu error dikembalikan."},
-    {"nodes": ["repo"], "edges": ["db>repo"], "token": {"edge": "db>repo", "label": "db"}, "text": "Kalau berhasil, `db` dipakai untuk membuat repository user dan produk."},
-    {"nodes": ["svc"], "edges": ["repo>svc"], "token": {"edge": "repo>svc", "label": "repo"}, "text": "Repository dipakai untuk membuat `AuthService` dan `ProductService`; `ProductService` juga mendapat client Redis."},
-    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "service"}, "text": "Service dipakai untuk membuat handler. `UploadService` dan handlernya juga dibuat di sini."},
-    {"nodes": ["router"], "edges": ["h>router"], "token": {"edge": "h>router", "label": "handler"}, "text": "Semua handler, logger, translator, limiter, dan `AuthService` masuk ke `server.NewRouter`."},
-    {"nodes": ["server"], "edges": ["router>server"], "token": {"edge": "router>server", "label": "engine"}, "text": "`server.NewHTTPServer` membungkus router menjadi `http.Server`, yang dikembalikan ke `main`."},
+    {"nodes": ["svc"], "edges": ["db>svc"], "token": {"edge": "db>svc", "label": "db"}, "text": "Kalau berhasil, `db` dipakai untuk repository, lalu `AuthService`, `UploadService`, dan `ProductService` (yang juga mendapat client Redis)."},
+    {"nodes": ["h"], "edges": ["svc>h"], "token": {"edge": "svc>h", "label": "service"}, "text": "Service dipakai untuk membuat handler produk, auth, dan upload."},
+    {"nodes": ["health"], "edges": ["h>health"], "token": {"edge": "h>health", "label": "db, rdb"}, "text": "`server.NewHealth` memakai database dan Redis. Kalau gagal, `cleanup2()` lalu `cleanup()` dipanggil."},
+    {"nodes": ["router"], "edges": ["health>router"], "token": {"edge": "health>router", "label": "health"}, "text": "Semua handler, health, logger, translator, limiter, dan `AuthService` masuk ke `server.NewRouter`."},
+    {"nodes": ["app"], "edges": ["router>app"], "token": {"edge": "router>app", "label": "engine"}, "text": "`NewHTTPServer` membungkus router menjadi `http.Server`, lalu `NewApp` menggabungkannya dengan health menjadi `App` untuk `main`."},
     {"nodes": ["db"], "text": "Fungsi cleanup yang dikembalikan menutup database dulu dengan `cleanup2()`."},
     {"nodes": ["redis"], "edges": ["db>redis"], "token": {"edge": "db>redis", "label": "cleanup"}, "text": "Lalu `cleanup()` menutup Redis: kebalikan dari urutan pembuatan."}
   ]
@@ -45,7 +45,7 @@
 
 Lihat [Error, Cleanup & Parameter Injector](#wire--error-cleanup).
 
-**Di slide:** dibuat di langkah 28, dibuat ulang di langkah 29 dan 32 ([API Toko Online: Dari Nol](#dari-nol--slides)).
+**Di slide:** dibuat di langkah 44, dibuat ulang di langkah 45, 46, dan 50 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 // Code generated by Wire. DO NOT EDIT.
@@ -57,7 +57,6 @@ Lihat [Error, Cleanup & Parameter Injector](#wire--error-cleanup).
 package di
 
 import (
-	"net/http"
 	"toko/internal/config"
 	"toko/internal/handler"
 	"toko/internal/platform"
@@ -69,11 +68,11 @@ import (
 
 // Injectors from wire.go:
 
-// InitializeServer hanya daftar bahan. Perintah `wire` membaca file ini
+// InitializeApp hanya daftar bahan. Perintah `wire` membaca file ini
 // lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
-func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 	serverConfig := cfg.Server
-	logger := platform.NewLogger()
+	logger := platform.NewLogger(serverConfig)
 	universalTranslator, err := validation.Setup()
 	if err != nil {
 		return nil, nil, err
@@ -91,19 +90,27 @@ func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
 		return nil, nil, err
 	}
 	userRepository := repository.NewGormUser(db)
+	rateConfig := cfg.Rate
 	authConfig := cfg.Auth
-	authService := service.NewAuthService(userRepository, authConfig)
+	authService := service.NewAuthService(userRepository, client, limiter, rateConfig, authConfig)
 	productRepository := repository.NewGorm(db)
 	cacheConfig := cfg.Cache
-	productService := service.NewProductService(productRepository, client, cacheConfig)
-	productHandler := handler.NewProductHandler(productService)
-	authHandler := handler.NewAuthHandler(authService)
 	uploadConfig := cfg.Upload
 	uploadService := service.NewUploadService(uploadConfig)
+	productService := service.NewProductService(productRepository, client, cacheConfig, uploadService)
+	productHandler := handler.NewProductHandler(productService, uploadService)
+	authHandler := handler.NewAuthHandler(authService)
 	uploadHandler := handler.NewUploadHandler(uploadService)
-	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler)
+	health, err := server.NewHealth(db, client)
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	engine := server.NewRouter(cfg, logger, universalTranslator, limiter, authService, productHandler, authHandler, uploadHandler, health)
 	httpServer := server.NewHTTPServer(serverConfig, engine)
-	return httpServer, func() {
+	app := server.NewApp(httpServer, health)
+	return app, func() {
 		cleanup2()
 		cleanup()
 	}, nil

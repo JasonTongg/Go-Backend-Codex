@@ -3,10 +3,11 @@ package apperror
 // AppError: error yang sudah tahu jawabannya untuk client.
 // Dibuat di handler atau service kalau butuh status khusus, misalnya 400 atau 409.
 type AppError struct {
-	Status  int    // status HTTP, contoh 400
-	Code    string // untuk dibaca program client, contoh "bad_request"
-	Message string // untuk dibaca manusia
-	Err     error  // penyebab asli (boleh nil), hanya untuk log
+	Status  int      // status HTTP, contoh 400
+	Code    string   // untuk dibaca program client, contoh "bad_request"
+	Message string   // untuk dibaca manusia, dalam bahasa Inggris
+	Params  []string // isian untuk {0}, {1} di Message, misalnya nama file
+	Err     error    // penyebab asli (boleh nil), hanya untuk log
 }
 
 // Error membuat *AppError memenuhi interface error

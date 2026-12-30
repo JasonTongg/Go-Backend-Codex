@@ -44,10 +44,10 @@ func (h *AuthHandler) login(c *gin.Context) {
 		c.Error(err).SetType(gin.ErrorTypeBind)
 		return
 	}
-	token, err := h.svc.Login(c.Request.Context(), in)
+	u, err := h.svc.Login(c.Request.Context(), in)
 	if err != nil {
 		c.Error(err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"token": token}) // client menyimpan token ini
+	c.JSON(http.StatusOK, gin.H{"message": "login ok", "user": u})
 }

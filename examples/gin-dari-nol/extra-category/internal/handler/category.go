@@ -18,11 +18,11 @@ func NewCategoryHandler(svc *service.CategoryService) *CategoryHandler {
 	return &CategoryHandler{svc: svc}
 }
 
-// Register: GET untuk semua orang, POST wajib login
-func (h *CategoryHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+// Register: GET untuk semua orang, POST harus login dan admin
+func (h *CategoryHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
 	g := r.Group("/categories")
 	g.GET("", h.list)
-	g.POST("", auth, h.create)
+	g.POST("", auth, admin, h.create)
 }
 
 func (h *CategoryHandler) list(c *gin.Context) {

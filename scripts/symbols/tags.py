@@ -151,6 +151,22 @@ def opt_words(key, opt, param, t, name):
         if opt == 'default':
             return (f'default:{param}: AutoMigrate membuat kolom {col} dengan DEFAULT {param}. Saat Create, kalau {F} bernilai nol, GORM mengisinya dengan {param}.',
                     f'default:{param}: AutoMigrate creates column {col} with DEFAULT {param}. On Create, if {F} is zero, GORM uses {param}.')
+    if key == 'json' and opt == 'omitempty':
+        return (f'omitempty: kalau {F} kosong ("" untuk string), key "{name}" tidak ditulis ke JSON sama sekali.',
+                f'omitempty: if {F} is empty ("" for a string), the key "{name}" is left out of the JSON entirely.')
+    if key == 'json' and opt == 'omitzero':
+        return (f'omitzero (Go 1.24+): kalau {F} bernilai nol, key "{name}" tidak ditulis ke JSON. Untuk time.Time, "nol" dicek dengan '
+                'method IsZero (waktu kosong), hal yang tidak bisa dilakukan omitempty.',
+                f'omitzero (Go 1.24+): if {F} is the zero value, the key "{name}" is left out of the JSON. For time.Time, "zero" is checked '
+                'with its IsZero method (an empty time), which omitempty cannot do.')
+    if key == 'binding' and opt == 'required' and t['under'].startswith('[]'):
+        return (f'required: {F} wajib ada. Untuk slice artinya tidak nil: key yang tidak dikirim atau null ditolak, tapi daftar kosong [] lolos.',
+                f'required: {F} must be present. For a slice this means not nil: a missing key or null is rejected, but an empty list [] passes.')
+    if key == 'binding' and opt == 'dive':
+        return (f'dive: validator juga masuk ke setiap elemen {F} dan mengecek aturan di dalamnya (di sini tag binding struct elemennya). '
+                'Kesalahan elemen dilaporkan dengan nomornya, misalnya items[2].qty. Tanpa dive, isi slice tidak dicek.',
+                f'dive: the validator also goes into every element of {F} and checks the rules inside it (here the binding tags of the element struct). '
+                'Element mistakes are reported with their number, e.g. items[2].qty. Without dive, the slice contents are not checked.')
     raise KeyError(f'no words for option {opt!r} of tag {key} on {t["owner"]}.{F} ({t["under"]})')
 
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"toko/internal/model"
 )
@@ -39,11 +40,13 @@ func (r *gormRepo) Get(ctx context.Context, id int64) (model.Product, error) {
 }
 
 func (r *gormRepo) Create(ctx context.Context, p *model.Product) error {
-	return r.db.WithContext(ctx).Create(p).Error // GORM mengisi p.ID dari database
+	// RETURNING: p diisi lagi dari database (id, created_at, updated_at)
+	return r.db.WithContext(ctx).Clauses(clause.Returning{}).Create(p).Error
 }
 
 func (r *gormRepo) Update(ctx context.Context, p *model.Product) error {
-	res := r.db.WithContext(ctx).Model(p).Select("name", "price").Updates(p)
+	// updated_at ikut diubah GORM; RETURNING mengisi p dengan isi baris terbaru
+	res := r.db.WithContext(ctx).Model(p).Clauses(clause.Returning{}).Select("name", "price").Updates(p)
 	if res.Error != nil {
 		return res.Error
 	}

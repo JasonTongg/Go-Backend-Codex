@@ -22,7 +22,7 @@ func NewMemory() ProductRepository {
 	}
 }
 
-func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
+func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	needle := strings.ToLower(q)
@@ -31,7 +31,7 @@ func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Pro
 		if len(out) == limit {
 			break
 		}
-		if strings.Contains(strings.ToLower(p.Name), needle) {
+		if p.ID > afterID && strings.Contains(strings.ToLower(p.Name), needle) {
 			out = append(out, p)
 		}
 	}

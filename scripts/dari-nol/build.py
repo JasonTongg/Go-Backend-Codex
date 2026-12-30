@@ -7,6 +7,7 @@ Templates: scripts/dari-nol/slides.id.md and slides.en.md. A line that is only a
 
     @@code step03/main.go@@            the whole file, as a fenced block
     @@code step03/main.go 1-31@@       only lines 1..31
+    @@code step10/internal/migrations/00001_create_products.sql@@   SQL files are shown as is
     @@diff step01/main.go step02/main.go@@          unified diff between two files
     @@diff step05/main.go step06/x.go n=3@@         with 3 lines of context (default 2)
     @@diff step03/main.go step04/main.go hunks=1-4@@   only hunks 1..4 (split a long diff over slides)
@@ -37,11 +38,13 @@ def lang_of(path):
         return 'go'
     if path.endswith('.yaml'):
         return 'yaml'
+    if path.endswith('.sql'):
+        return 'sql'
     return 'text'
 
 
 def translate(line, lang):
-    if lang == 'text':
+    if lang in ('text', 'sql'):  # migration files have no comments
         return line
     code, com = split_comment(line, lang)
     if not com:

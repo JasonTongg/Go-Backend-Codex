@@ -1,21 +1,24 @@
-**Kegunaan:** membuat pesan error validasi menjadi kalimat, dalam bahasa Inggris atau Indonesia sesuai header `Accept-Language`.
+**Kegunaan:** menyiapkan validator Gin sekali saat start: nama field dari tag `json`/`form`, kalimat error untuk semua aturan validasi dalam bahasa Inggris dan Indonesia, ditambah terjemahan pesan error kita sendiri dari `messages.go`. `Translator` memilih bahasa dari header `Accept-Language`.
 
 | Fungsi | Tugas |
 |---|---|
-| `Setup` | dipanggil sekali (oleh Wire): ambil validator milik Gin, daftarkan `fieldName`, buat translator `en` dan `id`, lalu pasang kalimat bawaan validator untuk kedua bahasa |
-| `fieldName` | nama field dari tag `json`, lalu `form`: `Price` menjadi `price`, `Limit` (`form:"limit,default=10"`) menjadi `limit` |
+| `Setup` | dipanggil sekali (oleh Wire): ambil validator milik Gin, daftarkan `fieldName`, buat translator `en` dan `id`, pasang kalimat bawaan validator untuk kedua bahasa, lalu masukkan tabel `indonesian` dari `messages.go` ke translator `id` |
+| `fieldName` | nama field dari tag `json`, lalu `form`: `Price` menjadi `price`, `AfterID` (`form:"after_id"`) menjadi `after_id` |
 | `Translator` | pilih bahasa dari `Accept-Language`, misalnya `id-ID,id;q=0.9,en;q=0.8` menjadi `id`. Bahasa yang tidak didukung jatuh ke `en` |
 
-Hasil asli untuk password `"123"` (dari [docs/curl.md](#gin-project--docs-curl-md)):
+Hasil asli untuk register dengan `{"email":"budi","password":"123"}`:
 
-| `Accept-Language` | `fields.password` |
-|---|---|
-| (tidak dikirim) | `password must be at least 8 characters in length` |
-| `id` | `panjang minimal password adalah 8 karakter` |
+| `Accept-Language` | `message` untuk field `password` | `message` utama |
+|---|---|---|
+| (tidak dikirim) | `password must be at least 8 characters in length` | `input is not valid` |
+| `id` | `panjang minimal password adalah 8 karakter` | `input tidak valid` |
 
-Test: `validation_test.go` (untuk `fieldName`) dan `TestValidationLanguage` di `server/router_test.go`. Lihat [Pesan Error & Terjemahan](#gin-validation--terjemahan).
+- `rule` (`min`) dan `param` (`8`) di setiap field sama di semua bahasa, jadi program client tidak perlu membaca kalimatnya (lihat `middleware/errors.go`).
+- Response error juga membawa header `Content-Language` berisi bahasa yang dipilih.
 
-**Di slide:** dibuat di langkah 32, `fieldName` ditambah di langkah 33 ([API Toko Online: Dari Nol](#dari-nol--slides)).
+Test: `validation_test.go` (untuk `fieldName`), `TestValidationLanguage` di `server/router_test.go`, dan `TestErrorLanguage` di `middleware/errors_test.go`. Lihat [Pesan Error & Terjemahan](#gin-validation--terjemahan).
+
+**Di slide:** dibuat di langkah 50, `fieldName` ditambah di langkah 51, tabel pesan kita sendiri dipasang di langkah 53 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package validation
@@ -57,6 +60,13 @@ func Setup() (*ut.UniversalTranslator, error) {
 	}
 	if err := id_translations.RegisterDefaultTranslations(v, transID); err != nil {
 		return nil, err
+	}
+
+	// 3. pesan error kita sendiri (lihat messages.go); bahasa Inggris tidak perlu tabel
+	for en, id := range indonesian {
+		if err := transID.Add(en, id, false); err != nil {
+			return nil, err
+		}
 	}
 	return uni, nil
 }

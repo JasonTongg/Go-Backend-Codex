@@ -1,32 +1,20 @@
 package middleware
 
 import (
-	"log/slog"
+	"log"
 	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-// Logger menulis satu baris log terstruktur (key=value) untuk setiap request.
-func Logger(log *slog.Logger) gin.HandlerFunc {
+// Logger mencatat satu baris untuk setiap request: method, path, status, dan lamanya.
+func Logger() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		start := time.Now()
-		c.Next()
+		start := time.Now() // 1. jalan SEBELUM handler
 
-		status := c.Writer.Status()
-		level := slog.LevelInfo // 2xx dan 3xx
-		if status >= 500 {
-			level = slog.LevelError
-		} else if status >= 400 {
-			level = slog.LevelWarn
-		}
-		log.Log(c.Request.Context(), level, "request",
-			"method", c.Request.Method,
-			"path", c.Request.URL.Path,
-			"route", c.FullPath(), // pola route, contoh /products/:id
-			"status", status,
-			"latency", time.Since(start),
-			"request_id", c.GetString("request_id"), // diisi middleware RequestID
-		)
+		c.Next() // 2. jalankan handler
+
+		// 3. jalan SESUDAH handler: status dan lama proses sudah diketahui
+		log.Printf("%s %s -> %d (%v)", c.Request.Method, c.Request.URL.Path, c.Writer.Status(), time.Since(start))
 	}
 }

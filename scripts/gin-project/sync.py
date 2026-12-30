@@ -6,7 +6,7 @@
 STEPDIR is a step folder such as examples/gin-dari-nol/step34 (or just step34). Without it, the highest
 stepNN in examples/gin-dari-nol is used. See README.md next to this file. The script:
 
-1. copies the step's source files (.go, .yaml, go.mod, go.sum; never uploads/ or binaries) to
+1. copies the step's source files (.go, .yaml, .sql migrations, go.mod, go.sum; never uploads/ or binaries) to
    examples/gin-project/id, and the same files with only the comments translated to examples/gin-project/en
    (translations from scripts/dari-nol/comments.en.json, the slides' own, plus EXTRA below; a comment
    without a translation stops the script before anything is written);
@@ -54,11 +54,13 @@ def step_dir():
 
 
 def lang_of(path):
+    if path.endswith('.sql'):
+        return 'sql'
     return 'go' if path.endswith('.go') else 'yaml' if path.endswith('.yaml') else 'text'
 
 
 def translate(line, lang, missing):
-    if lang == 'text':
+    if lang in ('text', 'sql'):  # migration files have no comments
         return line
     code, com = split_comment(line, lang)
     if not com:
@@ -78,7 +80,7 @@ def sources(src):
     for dp, dns, fns in os.walk(src):
         dns[:] = sorted(d for d in dns if d != 'uploads')
         for f in sorted(fns):
-            if f.endswith(('.go', '.yaml')) or f in ('go.mod', 'go.sum'):
+            if f.endswith(('.go', '.yaml', '.sql')) or f in ('go.mod', 'go.sum'):
                 yield os.path.relpath(os.path.join(dp, f), src).replace(os.sep, '/')
 
 

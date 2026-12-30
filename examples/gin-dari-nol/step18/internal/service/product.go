@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"strings"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 
@@ -26,12 +28,20 @@ func NewProductService(repo repository.ProductRepository, cache *redis.Client, c
 	return &ProductService{repo: repo, cache: cache, cfg: cfg}
 }
 
+// cacheKey: awalan aplikasi + versi bentuk data. Kalau struct Product berubah,
+// naikkan v1 menjadi v2, supaya isi cache yang lama tidak dibaca lagi.
 func cacheKey(id int64) string {
-	return fmt.Sprintf("product:%d", id)
+	return fmt.Sprintf("toko:product:v1:%d", id)
+}
+
+// ttl: TTL dari config ditambah acak sampai 10%, supaya key yang dibuat
+// bersamaan tidak kedaluwarsa pada detik yang sama.
+func (s *ProductService) ttl() time.Duration {
+	return s.cfg.TTL + rand.N(s.cfg.TTL/10)
 }
 
 func (s *ProductService) List(ctx context.Context, q model.ListQuery) ([]model.Product, error) {
-	return s.repo.List(ctx, q.Q, q.Limit)
+	return s.repo.List(ctx, q.Q, q.AfterID, q.Limit)
 }
 
 // Get memakai pola cache-aside: cek Redis dulu, kalau tidak ada baru ke database.
@@ -53,7 +63,7 @@ func (s *ProductService) Get(ctx context.Context, id int64) (model.Product, bool
 		return model.Product{}, false, err
 	}
 	if b, err := json.Marshal(p); err == nil {
-		if err := s.cache.Set(ctx, key, b, s.cfg.TTL).Err(); err != nil {
+		if err := s.cache.Set(ctx, key, b, s.ttl()).Err(); err != nil {
 			log.Printf("cache set %s: %v", key, err)
 		}
 	}

@@ -20,15 +20,15 @@ func NewUploadHandler(svc *service.UploadService) *UploadHandler {
 	return &UploadHandler{svc: svc}
 }
 
-// Register: uploads only for logged-in users
-func (h *UploadHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
-	r.POST("/images", auth, h.single)
-	r.POST("/images/many", auth, h.many)
+// Register: uploads are for admins only (log in first)
+func (h *UploadHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
+	r.POST("/images", auth, admin, h.single)
+	r.POST("/images/many", auth, admin, h.many)
 }
 
 // single: one file from the "image" field
 func (h *UploadHandler) single(c *gin.Context) {
-	h.limitBody(c)
+	limitBody(c, h.svc.MaxBody())
 	file, err := c.FormFile("image")
 	if err != nil {
 		c.Error(formError(err))
@@ -45,7 +45,7 @@ func (h *UploadHandler) single(c *gin.Context) {
 
 // many: up to max_files files from the "images" field
 func (h *UploadHandler) many(c *gin.Context) {
-	h.limitBody(c)
+	limitBody(c, h.svc.MaxBody())
 	form, err := c.MultipartForm()
 	if err != nil {
 		c.Error(formError(err))
@@ -64,9 +64,10 @@ func (h *UploadHandler) many(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"urls": urls})
 }
 
-// limitBody: a body over the limit stops being read, instead of being taken in first
-func (h *UploadHandler) limitBody(c *gin.Context) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, h.svc.MaxBody())
+// limitBody: a body larger than max stops being read, it is not buffered first.
+// Also used by ProductHandler for product images.
+func limitBody(c *gin.Context, max int64) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, max)
 }
 
 // formError: turns an error from reading the form into an AppError with the right status

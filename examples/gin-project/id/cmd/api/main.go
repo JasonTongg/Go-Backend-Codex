@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,33 +18,44 @@ import (
 func main() {
 	cfg, err := config.Load("config.yaml")
 	if err != nil {
-		log.Fatalf("config: %v", err)
+		log.Fatalf("config: %v", err) // logger belum dibuat, jadi pakai log biasa
 	}
-	srv, cleanup, err := di.InitializeServer(cfg) // dibuat oleh Wire
+	app, cleanup, err := di.InitializeApp(cfg) // dibuat oleh Wire
 	if err != nil {
-		log.Fatalf("init: %v", err)
+		// logger sudah dipasang di dalam di: catat sebagai ERROR, lalu keluar
+		slog.Error("init failed", "error", err)
+		os.Exit(1)
 	}
-	defer cleanup() // tutup Redis lalu database
+	defer cleanup() // tutup database lalu Redis (urutan dari wire_gen.go)
 
 	// ctx batal saat Ctrl+C (SIGINT) atau saat platform mematikan app (SIGTERM)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	srv := app.HTTP
 	go func() {
-		log.Printf("listening on %s", srv.Addr)
+		slog.Info("listening", "addr", srv.Addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("listen: %v", err)
+			slog.Error("listen failed", "error", err)
+			os.Exit(1)
 		}
 	}()
 
 	<-ctx.Done() // tunggu sinyal berhenti
-	log.Println("shutting down...")
+	stop()       // sinyal berikutnya (Ctrl+C kedua) langsung mematikan program
+
+	// /readyz menjawab 503, load balancer berhenti mengirim request baru ke sini.
+	// Selama drain_delay, request yang masih datang tetap dilayani.
+	app.Health.Drain()
+	slog.Info("draining", "delay", cfg.Server.DrainDelay)
+	time.Sleep(cfg.Server.DrainDelay)
+	slog.Info("shutting down")
 
 	// berhenti menerima request baru, tunggu yang sedang berjalan (maks. 10 detik)
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("shutdown: %v", err)
+		slog.Error("shutdown failed", "error", err)
 	}
-	log.Println("server stopped")
+	slog.Info("server stopped")
 }

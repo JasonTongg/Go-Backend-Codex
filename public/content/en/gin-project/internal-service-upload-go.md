@@ -1,24 +1,24 @@
-**What it is for:** the rules for image uploads and how they are stored. The handler only reads the form, then hands the files to `Save`.
+**What it is for:** the rules for image uploads and how they are stored. The handler only reads the form, then hands the files to `Save`. `ProductService.SetImage` uses the same `Save` and `Remove` for product images.
 
-`Save` checks **every** file first, and only then stores them:
+`Save` checks **every** file first, and only then saves:
 
 ```anim
 {
-  "title": "Save: every file is checked first, then stored",
+  "title": "Save: every file is checked first, then saved",
   "layout": "graph",
   "nodes": [
     {"id": "in", "label": "files from the handler", "sub": "`Save(files)`"},
-    {"id": "none", "label": "no files?", "kind": "decision"},
+    {"id": "none", "label": "no file?", "kind": "decision"},
     {"id": "s400n", "label": "400", "sub": "`no_file`", "kind": "end"},
     {"id": "many", "label": "more than 5 files?", "sub": "`max_files`", "kind": "decision"},
     {"id": "s400m", "label": "400", "sub": "`too_many_files`", "kind": "end"},
     {"id": "size", "label": "a file over 2 MiB?", "sub": "`max_file_size`", "kind": "decision"},
     {"id": "s413", "label": "413", "sub": "`file_too_large`", "kind": "end"},
-    {"id": "type", "label": "not a PNG/JPEG inside?", "sub": "the first 512 bytes", "kind": "decision"},
+    {"id": "type", "label": "not PNG/JPEG inside?", "sub": "first 512 bytes", "kind": "decision"},
     {"id": "s415", "label": "415", "sub": "`unsupported_type`", "kind": "end"},
     {"id": "save", "label": "saving failed?", "sub": "random names, one by one", "kind": "decision"},
-    {"id": "s500", "label": "500", "sub": "saved files are deleted", "kind": "end"},
-    {"id": "ok", "label": "201", "sub": "the new file URLs", "kind": "end"}
+    {"id": "s500", "label": "500", "sub": "saved files removed", "kind": "end"},
+    {"id": "ok", "label": "201", "sub": "URLs of the new files", "kind": "end"}
   ],
   "edges": [
     {"from": "in", "to": "none"},
@@ -36,24 +36,26 @@
   "steps": [
     {"nodes": ["in", "none"], "edges": ["in>none"], "token": {"edge": "in>none", "label": "files"}, "text": "The handler hands every file from the form to `Save`; the questions are read from the top."},
     {"nodes": ["s400n"], "edges": ["none>s400n"], "token": {"edge": "none>s400n", "label": "400"}, "text": "No file at all → 400 `no_file`."},
-    {"nodes": ["many", "s400m"], "edges": ["none>many", "many>s400m"], "token": {"edge": "none>many", "label": "files"}, "text": "More than `max_files` (5) → 400 `too_many_files`."},
-    {"nodes": ["size", "s413"], "edges": ["many>size", "size>s413"], "token": {"edge": "many>size", "label": "file"}, "text": "`check` runs for each file, in order. First its size: over 2 MiB → 413 `file_too_large`."},
-    {"nodes": ["type", "s415"], "edges": ["size>type", "type>s415"], "token": {"edge": "size>type", "label": "file"}, "text": "Then its contents: `http.DetectContentType` reads the first 512 bytes. Not a PNG or JPEG → 415 `unsupported_type`, even when the name ends in `.png`."},
+    {"nodes": ["many", "s400m"], "edges": ["none>many", "many>s400m"], "token": {"edge": "none>many", "label": "files"}, "text": "More than `max_files` (5) → 400 `too_many_files`. Its message uses the `{0}` placeholder for the number 5."},
+    {"nodes": ["size", "s413"], "edges": ["many>size", "size>s413"], "token": {"edge": "many>size", "label": "file"}, "text": "`check` runs for each file, in order. First the size: over 2 MiB → 413 `file_too_large`, with the file name in the message."},
+    {"nodes": ["type", "s415"], "edges": ["size>type", "type>s415"], "token": {"edge": "size>type", "label": "file"}, "text": "Then the content: the first 512 bytes are read by `http.DetectContentType`. Not PNG or JPEG → 415 `unsupported_type`, even if the name ends in `.png`."},
     {"nodes": ["save"], "edges": ["type>save"], "token": {"edge": "type>save", "label": "files"}, "text": "Every file passed, and so far nothing has been written to disk. Only now are the files saved one by one with random names."},
-    {"nodes": ["s500"], "edges": ["save>s500"], "token": {"edge": "save>s500", "label": "err"}, "text": "If one file fails to save, the files already saved are deleted again (`remove`), and the error becomes a 500 through `ErrorHandler`."},
-    {"nodes": ["ok"], "edges": ["save>ok"], "token": {"edge": "save>ok", "label": "names"}, "text": "Everything is saved: `Save` returns the new names, and the handler answers 201 with their URLs."}
+    {"nodes": ["s500"], "edges": ["save>s500"], "token": {"edge": "save>s500", "label": "err"}, "text": "If one file fails to save, the files already saved are deleted again (`Remove`), and the error becomes a 500 through `ErrorHandler`."},
+    {"nodes": ["ok"], "edges": ["save>ok"], "token": {"edge": "save>ok", "label": "names"}, "text": "All saved: `Save` returns the new names, and the handler answers 201 with their URLs."}
   ]
 }
 ```
 
-- The type is taken from the file's **contents**, not its name. When tried, `virus.png` holding text was refused with 415.
-- A new file name is always random (`randomName`: 16 hex characters from `crypto/rand`) plus `.png` or `.jpg`. The client's file name is never used, so it can't overwrite another file or escape the folder.
+- The type is judged by the file's **content**, not its name. When tried, a `virus.png` holding text was refused with 415.
+- Error messages are written in English with `{0}`, `{1}` placeholders, for example `"{0}: each file must be at most {1} bytes"`, and their values go in `err.Params`. `ErrorHandler` fills and translates them. With `Accept-Language: id` the result is `besar.jpg: ukuran setiap file maksimal 2097152 byte`.
+- New file names are always random (`randomName`: 16 hex characters from `crypto/rand`) plus `.png` or `.jpg`. The client's name is never used, so it can't overwrite another file or escape the folder.
 - `os.O_EXCL`: creating the file fails if the name already exists, so an old file is never overwritten.
+- `Remove` is also used to throw away a product's old image when it is replaced.
 - `MaxBody` = number of files × maximum size + 1 MiB. The handler uses it for `http.MaxBytesReader`.
 
 See [Uploads, Files & Static](#gin--file-static).
 
-**In the slides:** created in step 25 (the complete upload) ([Online Shop API: From Zero](#dari-nol--slides)).
+**In the slides:** created in step 40 (the complete upload), `Remove` used for product images in step 42, messages with `{0}` placeholders in step 53 ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package service
@@ -61,12 +63,12 @@ package service
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"toko/internal/apperror"
 	"toko/internal/config"
@@ -97,8 +99,9 @@ func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
 		return nil, apperror.New(http.StatusBadRequest, "no_file", "send at least one image file", nil)
 	}
 	if len(files) > s.cfg.MaxFiles {
-		msg := fmt.Sprintf("at most %d files per request", s.cfg.MaxFiles)
-		return nil, apperror.New(http.StatusBadRequest, "too_many_files", msg, nil)
+		err := apperror.New(http.StatusBadRequest, "too_many_files", "at most {0} files per request", nil)
+		err.Params = []string{strconv.Itoa(s.cfg.MaxFiles)}
+		return nil, err
 	}
 
 	// 1. check everything; nothing has been written to disk yet
@@ -119,7 +122,7 @@ func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
 	for i, f := range files {
 		name, err := s.save(f, exts[i])
 		if err != nil {
-			s.remove(names) // don't leave a half-saved batch behind
+			s.Remove(names) // don't leave a half-saved batch behind
 			return nil, err
 		}
 		names = append(names, name)
@@ -130,8 +133,9 @@ func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
 // check: the file size, then its real type from the first 512 bytes
 func (s *UploadService) check(f *multipart.FileHeader) (string, error) {
 	if f.Size > s.cfg.MaxFileSize {
-		msg := fmt.Sprintf("%s: each file must be at most %d bytes", f.Filename, s.cfg.MaxFileSize)
-		return "", apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", msg, nil)
+		err := apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", "{0}: each file must be at most {1} bytes", nil)
+		err.Params = []string{f.Filename, strconv.FormatInt(s.cfg.MaxFileSize, 10)}
+		return "", err
 	}
 	src, err := f.Open()
 	if err != nil {
@@ -143,8 +147,9 @@ func (s *UploadService) check(f *multipart.FileHeader) (string, error) {
 	n, _ := io.ReadFull(src, head) // small file: n < 512, that's fine
 	ext, ok := allowedTypes[http.DetectContentType(head[:n])]
 	if !ok {
-		msg := f.Filename + ": only PNG and JPEG images are allowed"
-		return "", apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", msg, nil)
+		err := apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", "{0}: only PNG and JPEG images are allowed", nil)
+		err.Params = []string{f.Filename}
+		return "", err
 	}
 	return ext, nil
 }
@@ -175,8 +180,8 @@ func (s *UploadService) save(f *multipart.FileHeader, ext string) (string, error
 	return name, nil
 }
 
-// remove deletes files that were already saved (used when a batch fails)
-func (s *UploadService) remove(names []string) {
+// Remove deletes files already saved (a failed batch, or an old image that was replaced)
+func (s *UploadService) Remove(names []string) {
 	for _, name := range names {
 		os.Remove(filepath.Join(s.cfg.Dir, name))
 	}

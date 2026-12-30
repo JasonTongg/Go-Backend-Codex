@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,7 +17,6 @@ type Config struct {
 	Database DatabaseConfig `mapstructure:"database"`
 	Redis    RedisConfig    `mapstructure:"redis"`
 	Cache    CacheConfig    `mapstructure:"cache"`
-	CORS     CORSConfig     `mapstructure:"cors"`
 }
 
 type ServerConfig struct {
@@ -24,19 +25,21 @@ type ServerConfig struct {
 }
 
 type DatabaseConfig struct {
-	DSN string `mapstructure:"dsn"`
+	DSN             string        `mapstructure:"dsn"`
+	MaxOpenConns    int           `mapstructure:"max_open_conns"`
+	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
+	ConnMaxLifetime time.Duration `mapstructure:"conn_max_lifetime"` // "30m" otomatis menjadi 30 * time.Minute
 }
 
 type RedisConfig struct {
-	Addr string `mapstructure:"addr"`
+	Addr         string        `mapstructure:"addr"`
+	DialTimeout  time.Duration `mapstructure:"dial_timeout"`
+	ReadTimeout  time.Duration `mapstructure:"read_timeout"`
+	WriteTimeout time.Duration `mapstructure:"write_timeout"`
 }
 
 type CacheConfig struct {
 	TTL time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
-}
-
-type CORSConfig struct {
-	Origins []string `mapstructure:"origins"`
 }
 
 // Load membaca file config, lalu env APP_... menimpa nilai yang sama.
@@ -54,5 +57,32 @@ func Load(path string) (*Config, error) {
 	if err := v.Unmarshal(&cfg); err != nil {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid config:\n%w", err) // server tidak jalan dengan config yang salah
+	}
 	return &cfg, nil
+}
+
+// Validate memeriksa setiap nilai. Semua kesalahan dikumpulkan dulu,
+// supaya bisa diperbaiki sekaligus, bukan satu per satu.
+func (c *Config) Validate() error {
+	var errs []error
+	check := func(ok bool, format string, args ...any) {
+		if !ok {
+			errs = append(errs, fmt.Errorf(format, args...))
+		}
+	}
+	check(c.Server.Addr != "", "server.addr is required")
+	check(slices.Contains([]string{"debug", "release", "test"}, c.Server.Mode),
+		"server.mode must be debug, release, or test (got %q)", c.Server.Mode)
+	check(c.Database.DSN != "", "database.dsn is required")
+	check(c.Database.MaxOpenConns >= 1, "database.max_open_conns must be at least 1 (got %d)", c.Database.MaxOpenConns)
+	check(c.Database.MaxIdleConns >= 0 && c.Database.MaxIdleConns <= c.Database.MaxOpenConns,
+		"database.max_idle_conns must be between 0 and max_open_conns (got %d)", c.Database.MaxIdleConns)
+	check(c.Database.ConnMaxLifetime > 0, "database.conn_max_lifetime must be more than 0 (got %s)", c.Database.ConnMaxLifetime)
+	check(c.Redis.Addr != "", "redis.addr is required")
+	check(c.Redis.DialTimeout > 0 && c.Redis.ReadTimeout > 0 && c.Redis.WriteTimeout > 0,
+		"redis.dial_timeout, read_timeout, and write_timeout must be more than 0")
+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
 }

@@ -1,4 +1,4 @@
-**What it is for:** a small test for `fieldName`: the field name must come from the tag, including two-word names such as `min_price`.
+**What it is for:** a small test for `fieldName`: field names must come from the tags, including two-word names like `min_price`.
 
 | Field | Tag | Expected result |
 |---|---|---|
@@ -9,9 +9,9 @@
 | `Note` | no tag | `""` (use the Go name) |
 
 - This file uses `package validation` (not `validation_test`), so it may call the unexported (lower-case) `fieldName`.
-- To run only this test: `go test ./internal/validation`.
+- Run just this test, with no database and no Redis: `go test ./internal/validation`.
 
-**In the slides:** created in step 33 ([Online Shop API: From Zero](#dari-nol--slides)).
+**In the slides:** created in step 51 ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package validation

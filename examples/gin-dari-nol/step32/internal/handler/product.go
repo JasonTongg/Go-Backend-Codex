@@ -50,15 +50,15 @@ func (h *ProductHandler) get(c *gin.Context) {
 		return
 	}
 	p, hit, err := h.svc.Get(c.Request.Context(), id)
-	if err != nil {
-		c.Error(err)
-		return
-	}
 	status := "MISS"
 	if hit {
 		status = "HIT"
 	}
-	c.Header("X-Cache", status) // memudahkan melihat data datang dari mana
+	c.Header("X-Cache", status) // dipasang dulu, supaya 404 dari cache juga terlihat
+	if err != nil {
+		c.Error(err)
+		return
+	}
 	c.JSON(http.StatusOK, p)
 }
 

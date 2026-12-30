@@ -4,8 +4,8 @@ import "errors"
 
 // Category: kategori produk, misalnya "Minuman"
 type Category struct {
-	ID   int64  `json:"id" gorm:"primaryKey"`
-	Name string `json:"name" gorm:"size:50;not null;uniqueIndex"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // CategoryInput: yang boleh dikirim client saat membuat kategori

@@ -20,7 +20,7 @@ python3 scripts/gin-project/sync.py step34          # or a given step folder
 
 `sync.py`:
 
-1. copies the step's sources (`.go`, `.yaml`, `go.mod`, `go.sum`; never `uploads/` or binaries) to
+1. copies the step's sources (`.go`, `.yaml`, the `.sql` migrations, `go.mod`, `go.sum`; never `uploads/` or binaries) to
    `examples/gin-project/id`, and to `/en` with the comments translated through
    `scripts/dari-nol/comments.en.json` (the slides' translations) plus the small `EXTRA` table in the
    script. A comment with no translation stops it before anything is written;

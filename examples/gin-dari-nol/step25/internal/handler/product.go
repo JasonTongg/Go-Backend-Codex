@@ -19,21 +19,20 @@ func NewProductHandler(svc *service.ProductService) *ProductHandler {
 	return &ProductHandler{svc: svc}
 }
 
-// Register memasang semua route produk di router.
-// GET boleh untuk semua orang; POST, PUT, DELETE harus lewat middleware auth dulu.
-func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+// Register memasang semua route produk di router
+func (h *ProductHandler) Register(r gin.IRouter) {
 	g := r.Group("/products")
 	g.GET("", h.list)
 	g.GET("/:id", h.get)
-	g.POST("", auth, h.create)
-	g.PUT("/:id", auth, h.update)
-	g.DELETE("/:id", auth, h.delete)
+	g.POST("", h.create)
+	g.PUT("/:id", h.update)
+	g.DELETE("/:id", h.delete)
 }
 
 func (h *ProductHandler) list(c *gin.Context) {
 	var q model.ListQuery
 	if err := c.ShouldBindQuery(&q); err != nil {
-		c.Error(err).SetType(gin.ErrorTypeBind) // tandai: error dari binding
+		failBind(c, err)
 		return
 	}
 	out, err := h.svc.List(c.Request.Context(), q)
@@ -50,22 +49,22 @@ func (h *ProductHandler) get(c *gin.Context) {
 		return
 	}
 	p, hit, err := h.svc.Get(c.Request.Context(), id)
-	if err != nil {
-		c.Error(err)
-		return
-	}
 	status := "MISS"
 	if hit {
 		status = "HIT"
 	}
-	c.Header("X-Cache", status) // memudahkan melihat data datang dari mana
+	c.Header("X-Cache", status) // dipasang dulu, supaya 404 dari cache juga terlihat
+	if err != nil {
+		c.Error(err)
+		return
+	}
 	c.JSON(http.StatusOK, p)
 }
 
 func (h *ProductHandler) create(c *gin.Context) {
 	var in model.ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.Error(err).SetType(gin.ErrorTypeBind)
+		failBind(c, err)
 		return
 	}
 	p, err := h.svc.Create(c.Request.Context(), in)
@@ -79,7 +78,7 @@ func (h *ProductHandler) create(c *gin.Context) {
 func (h *ProductHandler) update(c *gin.Context) {
 	var in model.ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		c.Error(err).SetType(gin.ErrorTypeBind)
+		failBind(c, err)
 		return
 	}
 	id, ok := paramID(c)

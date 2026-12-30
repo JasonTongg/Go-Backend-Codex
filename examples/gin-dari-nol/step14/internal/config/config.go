@@ -13,8 +13,6 @@ import (
 type Config struct {
 	Server   ServerConfig   `mapstructure:"server"`
 	Database DatabaseConfig `mapstructure:"database"`
-	Redis    RedisConfig    `mapstructure:"redis"`
-	Cache    CacheConfig    `mapstructure:"cache"`
 }
 
 type ServerConfig struct {
@@ -23,15 +21,10 @@ type ServerConfig struct {
 }
 
 type DatabaseConfig struct {
-	DSN string `mapstructure:"dsn"`
-}
-
-type RedisConfig struct {
-	Addr string `mapstructure:"addr"`
-}
-
-type CacheConfig struct {
-	TTL time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
+	DSN             string        `mapstructure:"dsn"`
+	MaxOpenConns    int           `mapstructure:"max_open_conns"`
+	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
+	ConnMaxLifetime time.Duration `mapstructure:"conn_max_lifetime"` // "30m" otomatis menjadi 30 * time.Minute
 }
 
 // Load membaca file config, lalu env APP_... menimpa nilai yang sama.

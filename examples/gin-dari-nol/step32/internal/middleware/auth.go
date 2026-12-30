@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"toko/internal/apperror"
 	"toko/internal/service"
 )
 
@@ -28,8 +29,8 @@ func Auth(auth *service.AuthService) gin.HandlerFunc {
 	}
 }
 
+// unauthorized: catat AppError 401 lalu hentikan rantai. ErrorHandler yang menulis JSON-nya.
 func unauthorized(c *gin.Context, message string) {
-	c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{
-		"code": "unauthorized", "message": message,
-	}})
+	c.Error(apperror.New(http.StatusUnauthorized, "unauthorized", message, nil))
+	c.Abort()
 }

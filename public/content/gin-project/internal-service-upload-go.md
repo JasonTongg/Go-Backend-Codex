@@ -1,4 +1,4 @@
-**Kegunaan:** aturan upload gambar dan cara menyimpannya. Handler hanya membaca form, lalu menyerahkan file-filenya ke `Save`.
+**Kegunaan:** aturan upload gambar dan cara menyimpannya. Handler hanya membaca form, lalu menyerahkan file-filenya ke `Save`. `ProductService.SetImage` memakai `Save` dan `Remove` yang sama untuk gambar produk.
 
 `Save` memeriksa **semua** file dulu, baru menyimpan:
 
@@ -36,24 +36,26 @@
   "steps": [
     {"nodes": ["in", "none"], "edges": ["in>none"], "token": {"edge": "in>none", "label": "files"}, "text": "Handler menyerahkan semua file dari form ke `Save`; pertanyaannya dibaca dari atas."},
     {"nodes": ["s400n"], "edges": ["none>s400n"], "token": {"edge": "none>s400n", "label": "400"}, "text": "Tidak ada file sama sekali → 400 `no_file`."},
-    {"nodes": ["many", "s400m"], "edges": ["none>many", "many>s400m"], "token": {"edge": "none>many", "label": "files"}, "text": "Lebih dari `max_files` (5) → 400 `too_many_files`."},
-    {"nodes": ["size", "s413"], "edges": ["many>size", "size>s413"], "token": {"edge": "many>size", "label": "file"}, "text": "`check` berjalan untuk setiap file, berurutan. Pertama ukurannya: lebih dari 2 MiB → 413 `file_too_large`."},
+    {"nodes": ["many", "s400m"], "edges": ["none>many", "many>s400m"], "token": {"edge": "none>many", "label": "files"}, "text": "Lebih dari `max_files` (5) → 400 `too_many_files`. Pesannya memakai isian `{0}` untuk angka 5."},
+    {"nodes": ["size", "s413"], "edges": ["many>size", "size>s413"], "token": {"edge": "many>size", "label": "file"}, "text": "`check` berjalan untuk setiap file, berurutan. Pertama ukurannya: lebih dari 2 MiB → 413 `file_too_large`, dengan nama file di pesannya."},
     {"nodes": ["type", "s415"], "edges": ["size>type", "type>s415"], "token": {"edge": "size>type", "label": "file"}, "text": "Lalu isinya: 512 byte pertama dibaca `http.DetectContentType`. Bukan PNG atau JPEG → 415 `unsupported_type`, walaupun namanya `.png`."},
     {"nodes": ["save"], "edges": ["type>save"], "token": {"edge": "type>save", "label": "files"}, "text": "Semua file lolos, dan sampai di sini belum ada satu pun yang ditulis ke disk. Baru sekarang file disimpan satu per satu dengan nama acak."},
-    {"nodes": ["s500"], "edges": ["save>s500"], "token": {"edge": "save>s500", "label": "err"}, "text": "Kalau satu file gagal disimpan, file yang sudah tersimpan dihapus lagi (`remove`), lalu error menjadi 500 lewat `ErrorHandler`."},
+    {"nodes": ["s500"], "edges": ["save>s500"], "token": {"edge": "save>s500", "label": "err"}, "text": "Kalau satu file gagal disimpan, file yang sudah tersimpan dihapus lagi (`Remove`), lalu error menjadi 500 lewat `ErrorHandler`."},
     {"nodes": ["ok"], "edges": ["save>ok"], "token": {"edge": "save>ok", "label": "names"}, "text": "Semua tersimpan: `Save` mengembalikan nama-nama baru, dan handler menjawab 201 dengan URL-nya."}
   ]
 }
 ```
 
 - Tipe dilihat dari **isi** file, bukan dari namanya. Saat dicoba, `virus.png` yang berisi teks ditolak 415.
+- Pesan error ditulis dalam bahasa Inggris dengan isian `{0}`, `{1}`, misalnya `"{0}: each file must be at most {1} bytes"`, dan nilainya di `err.Params`. `ErrorHandler` mengisi dan menerjemahkannya. Dengan `Accept-Language: id` hasilnya `besar.jpg: ukuran setiap file maksimal 2097152 byte`.
 - Nama file baru selalu acak (`randomName`: 16 karakter hex dari `crypto/rand`) ditambah `.png` atau `.jpg`. Nama dari client tidak pernah dipakai, jadi tidak bisa menimpa file lain atau keluar dari folder.
 - `os.O_EXCL`: membuat file gagal kalau namanya sudah ada, jadi file lama tidak pernah tertimpa.
+- `Remove` juga dipakai untuk membuang gambar produk yang lama saat diganti.
 - `MaxBody` = jumlah file × ukuran maksimal + 1 MiB. Handler memakainya untuk `http.MaxBytesReader`.
 
 Lihat [Upload, File & Static](#gin--file-static).
 
-**Di slide:** dibuat di langkah 25 (upload yang lengkap) ([API Toko Online: Dari Nol](#dari-nol--slides)).
+**Di slide:** dibuat di langkah 40 (upload yang lengkap), `Remove` dipakai untuk gambar produk di langkah 42, pesan dengan isian `{0}` di langkah 53 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package service
@@ -61,12 +63,12 @@ package service
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"toko/internal/apperror"
 	"toko/internal/config"
@@ -97,8 +99,9 @@ func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
 		return nil, apperror.New(http.StatusBadRequest, "no_file", "send at least one image file", nil)
 	}
 	if len(files) > s.cfg.MaxFiles {
-		msg := fmt.Sprintf("at most %d files per request", s.cfg.MaxFiles)
-		return nil, apperror.New(http.StatusBadRequest, "too_many_files", msg, nil)
+		err := apperror.New(http.StatusBadRequest, "too_many_files", "at most {0} files per request", nil)
+		err.Params = []string{strconv.Itoa(s.cfg.MaxFiles)}
+		return nil, err
 	}
 
 	// 1. periksa semuanya; belum ada satu pun yang ditulis ke disk
@@ -119,7 +122,7 @@ func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
 	for i, f := range files {
 		name, err := s.save(f, exts[i])
 		if err != nil {
-			s.remove(names) // jangan tinggalkan batch yang tersimpan setengah
+			s.Remove(names) // jangan tinggalkan batch yang tersimpan setengah
 			return nil, err
 		}
 		names = append(names, name)
@@ -130,8 +133,9 @@ func (s *UploadService) Save(files []*multipart.FileHeader) ([]string, error) {
 // check: ukuran file, lalu tipe aslinya dari 512 byte pertama
 func (s *UploadService) check(f *multipart.FileHeader) (string, error) {
 	if f.Size > s.cfg.MaxFileSize {
-		msg := fmt.Sprintf("%s: each file must be at most %d bytes", f.Filename, s.cfg.MaxFileSize)
-		return "", apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", msg, nil)
+		err := apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", "{0}: each file must be at most {1} bytes", nil)
+		err.Params = []string{f.Filename, strconv.FormatInt(s.cfg.MaxFileSize, 10)}
+		return "", err
 	}
 	src, err := f.Open()
 	if err != nil {
@@ -143,8 +147,9 @@ func (s *UploadService) check(f *multipart.FileHeader) (string, error) {
 	n, _ := io.ReadFull(src, head) // file kecil: n < 512, tidak apa-apa
 	ext, ok := allowedTypes[http.DetectContentType(head[:n])]
 	if !ok {
-		msg := f.Filename + ": only PNG and JPEG images are allowed"
-		return "", apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", msg, nil)
+		err := apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", "{0}: only PNG and JPEG images are allowed", nil)
+		err.Params = []string{f.Filename}
+		return "", err
 	}
 	return ext, nil
 }
@@ -175,8 +180,8 @@ func (s *UploadService) save(f *multipart.FileHeader, ext string) (string, error
 	return name, nil
 }
 
-// remove menghapus file yang sudah tersimpan (dipakai saat batch gagal)
-func (s *UploadService) remove(names []string) {
+// Remove menghapus file yang sudah tersimpan (batch gagal, atau gambar lama diganti)
+func (s *UploadService) Remove(names []string) {
 	for _, name := range names {
 		os.Remove(filepath.Join(s.cfg.Dir, name))
 	}

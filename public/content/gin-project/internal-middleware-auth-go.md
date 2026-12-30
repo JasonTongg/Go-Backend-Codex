@@ -1,17 +1,19 @@
-**Kegunaan:** mewajibkan login. Request harus membawa header `Authorization: Bearer <token>`.
+**Kegunaan:** tiga middleware untuk akses: siapa yang login, wajib login, dan wajib admin.
 
-| Keadaan | Jawaban |
-|---|---|
-| tidak ada header, atau tidak diawali `Bearer ` | 401 `login required` |
-| token salah, rusak, atau kedaluwarsa (`ParseToken` gagal) | 401 `invalid or expired token` |
-| token sah | ID user disimpan dengan `c.Set("user_id", ...)`, lalu lanjut ke handler |
+| Middleware | Dipasang di | Yang dilakukan |
+|---|---|---|
+| `Authenticate` | semua route | tanpa header `Authorization`: lanjut sebagai tamu. Header `Bearer <token>` yang sah: ID dan role user disimpan dengan `c.Set`. Header salah atau token kedaluwarsa: 401 `invalid or expired token` |
+| `RequireLogin` | route tulis produk dan upload | belum login (tidak ada `user_id`): 401 `login required` |
+| `RequireAdmin` | sesudah `RequireLogin` | role bukan `admin`: 403 `admin only` |
 
-- Middleware ini hanya dipasang di route tulis (`POST`, `PUT`, `DELETE` produk, dan upload). `GET` boleh tanpa login.
-- `AbortWithStatusJSON` langsung menulis response dan menghentikan rantai, jadi handler tidak dijalankan.
+- 401 artinya "kami tidak tahu siapa kamu". 403 artinya "kami tahu siapa kamu, tapi kamu tidak boleh".
+- `Authenticate` dipasang global supaya rate limit (`ByUser`) tahu siapa user-nya, termasuk di route `GET` yang boleh untuk tamu.
+- Semua penolakan lewat `c.Error(apperror...)` lalu `c.Abort()`: handler tidak dijalankan, dan `ErrorHandler` yang menulis JSON-nya, dalam bahasa client.
+- Role dibaca dari token, jadi user yang baru dijadikan admin harus login lagi (atau refresh) untuk mendapat token dengan role baru.
 
 Lihat [Middleware](#jwt--middleware) di materi JWT.
 
-**Di slide:** dibuat di langkah 20 ([API Toko Online: Dari Nol](#dari-nol--slides)).
+**Di slide:** dibuat di langkah 32, `RequireAdmin` ditambah di langkah 33, lalu dipecah menjadi `Authenticate` dan `RequireLogin` di langkah 34 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package middleware
@@ -22,31 +24,64 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"toko/internal/apperror"
+	"toko/internal/model"
 	"toko/internal/service"
 )
 
-// Auth mewajibkan header "Authorization: Bearer <token>".
-// Kalau token sah, ID user dititipkan lewat c.Set("user_id", ...).
-func Auth(auth *service.AuthService) gin.HandlerFunc {
+// Authenticate dipasang untuk semua route: kalau ada header
+// "Authorization: Bearer <token>" yang sah, ID dan role user dititipkan lewat c.Set.
+// Tanpa header, request jalan terus sebagai tamu.
+func Authenticate(auth *service.AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
-		if !ok || token == "" {
-			unauthorized(c, "login required")
+		header := c.GetHeader("Authorization")
+		if header == "" {
+			c.Next() // tamu
 			return
 		}
-		userID, err := auth.ParseToken(token)
+		token, ok := strings.CutPrefix(header, "Bearer ")
+		if !ok || token == "" {
+			unauthorized(c, "invalid or expired token")
+			return
+		}
+		userID, role, err := auth.ParseToken(token)
 		if err != nil { // tanda tangan salah, sudah kedaluwarsa, atau rusak
 			unauthorized(c, "invalid or expired token")
 			return
 		}
 		c.Set("user_id", userID)
+		c.Set("role", role)
 		c.Next()
 	}
 }
 
+// RequireLogin: hanya user yang sudah login (diisi Authenticate) yang boleh lewat
+func RequireLogin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if _, ok := c.Get("user_id"); !ok {
+			unauthorized(c, "login required")
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireAdmin: hanya admin yang boleh lewat. Dipasang sesudah RequireLogin.
+func RequireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetString("role") != model.RoleAdmin {
+			// 403: kami tahu siapa kamu (sudah login), tapi kamu tidak boleh
+			c.Error(apperror.New(http.StatusForbidden, "forbidden", "admin only", nil))
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+// unauthorized: catat AppError 401 lalu hentikan rantai. ErrorHandler yang menulis JSON-nya.
 func unauthorized(c *gin.Context, message string) {
-	c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{
-		"code": "unauthorized", "message": message,
-	}})
+	c.Error(apperror.New(http.StatusUnauthorized, "unauthorized", message, nil))
+	c.Abort()
 }
 ```

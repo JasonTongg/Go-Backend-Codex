@@ -1778,12 +1778,12 @@
       "colorInk": "#6d28d9",
       "colorDk": "#c4b5fd",
       "fw": "gin",
-      "summary": "Slide 33 langkah yang membangun API toko online dengan Gin (produk, akun user dengan register dan login, upload gambar produk), dari nol sampai API proper. Setiap langkah menambah satu hal: CRUD di memori, validasi, struktur handler, service, dan repository, PostgreSQL + GORM, Viper, Redis untuk cache dan rate limit, middleware, error handling terpusat, CORS, JWT, timeout, upload file, Wire, graceful shutdown, testing, serta pesan error validasi dalam bahasa Inggris dan Indonesia. Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
-      "short": "Membangun API toko online dengan Gin dari nol sampai API proper: slide langkah demi langkah, lalu kode jadinya file per file.",
+      "summary": "Slide 53 langkah yang membangun API toko online dengan Gin (produk, akun user dengan register dan login, upload gambar produk), dari nol sampai API proper. Setiap langkah menambah satu hal: CRUD di memori, validasi, struktur handler, service, dan repository, PostgreSQL + GORM dengan migration goose, connection pool, dan pagination, Viper dengan cek config saat start, cache Redis (batas waktu, key bernomor versi, negative cache, singleflight), middleware dan log slog dengan request ID, error handling terpusat, CORS, rate limit, login bcrypt yang aman dari tebakan, JWT dengan role admin dan refresh token, timeout, upload gambar yang dipasang ke produk, Wire, graceful shutdown dengan health check, testing, serta semua pesan error dalam bahasa Inggris atau Indonesia. Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
+      "short": "Membangun API toko online dengan Gin dari nol sampai API proper dalam 53 langkah: slide langkah demi langkah, lalu kode jadinya file per file.",
       "en": {
         "title": "Online Shop API",
-        "short": "Building an online shop API with Gin from zero to a proper API: step-by-step slides, then the finished code file by file.",
-        "summary": "33-step slides that build an online shop API with Gin (products, user accounts with register and login, product image uploads), from zero to a proper API. Each step adds one thing: in-memory CRUD, validation, a handler, service, and repository structure, PostgreSQL + GORM, Viper, Redis for caching and rate limiting, middleware, central error handling, CORS, JWT, timeouts, file uploads, Wire, graceful shutdown, testing, and validation error messages in English and Indonesian. All code was run and every result is real.",
+        "short": "Building an online shop API with Gin from zero to a proper API in 53 steps: step-by-step slides, then the finished code file by file.",
+        "summary": "53-step slides that build an online shop API with Gin (products, user accounts with register and login, product image uploads), from zero to a proper API. Each step adds one thing: in-memory CRUD, validation, a handler, service, and repository structure, PostgreSQL + GORM with goose migrations, a connection pool, and pagination, Viper with a config check at start, a Redis cache (time limits, versioned keys, negative caching, singleflight), middleware and slog logs with a request ID, central error handling, CORS, rate limiting, a bcrypt login that resists guessing, JWT with an admin role and refresh tokens, timeouts, image uploads attached to products, Wire, graceful shutdown with health checks, testing, and every error message in English or Indonesian. All code was run and every result is real.",
         "titles": {
           "slides": "From Zero to a Proper API"
         }
@@ -1807,27 +1807,35 @@
       "colorInk": "#6d28d9",
       "colorDk": "#c4b5fd",
       "fw": "gin",
-      "summary": "Kode akhir slide API Toko Online: Dari Nol (hasil langkah 33), ditampilkan file demi file: API toko online dengan Gin untuk produk (CRUD), akun user (register dan login dengan bcrypt + JWT), dan upload gambar produk. Memakai PostgreSQL + GORM, Redis untuk cache-aside dan rate limit, Viper, Wire, request ID, log slog, error handling terpusat, CORS, timeout, pesan validasi bahasa Inggris dan Indonesia, graceful shutdown, dan test dengan httptest. Setiap file punya penjelasan dan popup untuk setiap nama di kode, dan docs/curl.md berisi hasil asli saat dicoba dengan curl.",
-      "short": "Kode akhir slide Dari Nol (langkah 33), file demi file: API toko online dengan Gin, PostgreSQL, Redis, JWT, upload gambar, Wire, dan test.",
+      "summary": "Kode akhir slide API Toko Online: Dari Nol (hasil langkah 53), ditampilkan file demi file: API toko online dengan Gin untuk produk (CRUD dengan pagination after_id dan gambar produk), akun user (register, login dengan bcrypt, JWT, refresh token, logout) dan role admin. Memakai PostgreSQL + GORM dengan migration goose dan pool koneksi, Viper dengan cek config saat start, Redis untuk cache-aside (singleflight, negative caching, timeout pendek) dan rate limit (per user, per tamu, dan khusus login), request ID, log slog lewat context, error handling terpusat, CORS, timeout per request, health check, graceful shutdown, test (httptest dan service), serta semua pesan error dalam bahasa Inggris atau Indonesia sesuai Accept-Language. Setiap file punya penjelasan dan popup untuk setiap nama di kode, dan docs/curl.md berisi hasil asli saat dicoba dengan curl.",
+      "short": "Kode akhir slide Dari Nol (langkah 53), file demi file: Gin, PostgreSQL + migration, Redis, JWT + refresh token, role admin, upload gambar, Wire, health check, dan test.",
       "en": {
         "title": "Online Shop API: Finished Project",
-        "short": "The final code of the From Zero slides (step 33), file by file: an online shop API with Gin, PostgreSQL, Redis, JWT, image uploads, Wire, and tests.",
-        "summary": "The final code of the Online Shop API: From Zero slides (the result of step 33), shown file by file: an online shop API with Gin for products (CRUD), user accounts (register and login with bcrypt + JWT), and product image uploads. It uses PostgreSQL + GORM, Redis for cache-aside and rate limiting, Viper, Wire, request IDs, slog logging, central error handling, CORS, timeouts, validation messages in English and Indonesian, graceful shutdown, and tests with httptest. Every file has an explanation and a popup for every name in the code, and docs/curl.md holds real results from trying it with curl.",
+        "short": "The final code of the From Zero slides (step 53), file by file: Gin, PostgreSQL + migrations, Redis, JWT + refresh tokens, admin role, image uploads, Wire, health checks, and tests.",
+        "summary": "The final code of the Online Shop API: From Zero slides (the result of step 53), shown file by file: an online shop API with Gin for products (CRUD with after_id pagination and product images), user accounts (register, login with bcrypt, JWT, refresh tokens, logout) and an admin role. It uses PostgreSQL + GORM with goose migrations and a connection pool, Viper with a config check at start, Redis for cache-aside (singleflight, negative caching, short timeouts) and rate limiting (per user, per guest, and for login), request IDs, slog logging through the context, central error handling, CORS, a per-request timeout, health checks, graceful shutdown, tests (httptest and service), and every error message in English or Indonesian following Accept-Language. Every file has an explanation and a popup for every name in its code, and docs/curl.md holds real results from trying it with curl.",
         "titles": {
           "readme-md": "README.md",
           "docs-curl-md": "docs/curl.md",
           "go-mod": "go.mod",
           "config-yaml": "config.yaml",
           "internal-config-config-go": "internal/config/config.go",
+          "internal-migrations-00001-create-products-sql": "internal/migrations/00001_create_products.sql",
+          "internal-migrations-00002-add-product-timestamps-sql": "internal/migrations/00002_add_product_timestamps.sql",
+          "internal-migrations-00003-create-users-sql": "internal/migrations/00003_create_users.sql",
+          "internal-migrations-00004-add-user-role-sql": "internal/migrations/00004_add_user_role.sql",
+          "internal-migrations-00005-add-product-image-sql": "internal/migrations/00005_add_product_image.sql",
+          "internal-migrations-migrations-go": "internal/migrations/migrations.go",
           "internal-model-product-go": "internal/model/product.go",
           "internal-model-user-go": "internal/model/user.go",
           "internal-apperror-apperror-go": "internal/apperror/apperror.go",
+          "internal-logging-logging-go": "internal/logging/logging.go",
           "internal-repository-product-go": "internal/repository/product.go",
           "internal-repository-memory-go": "internal/repository/memory.go",
           "internal-repository-gorm-go": "internal/repository/gorm.go",
           "internal-repository-user-go": "internal/repository/user.go",
           "internal-platform-platform-go": "internal/platform/platform.go",
           "internal-validation-validation-go": "internal/validation/validation.go",
+          "internal-validation-messages-go": "internal/validation/messages.go",
           "internal-service-product-go": "internal/service/product.go",
           "internal-service-auth-go": "internal/service/auth.go",
           "internal-service-upload-go": "internal/service/upload.go",
@@ -1842,13 +1850,17 @@
           "internal-handler-auth-go": "internal/handler/auth.go",
           "internal-handler-upload-go": "internal/handler/upload.go",
           "internal-server-router-go": "internal/server/router.go",
+          "internal-server-health-go": "internal/server/health.go",
           "internal-server-http-go": "internal/server/http.go",
+          "internal-server-app-go": "internal/server/app.go",
           "internal-di-wire-go": "internal/di/wire.go",
           "internal-di-wire-gen-go": "internal/di/wire_gen.go",
           "cmd-api-main-go": "cmd/api/main.go",
           "internal-validation-validation-test-go": "internal/validation/validation_test.go",
           "internal-middleware-errors-test-go": "internal/middleware/errors_test.go",
-          "internal-server-router-test-go": "internal/server/router_test.go"
+          "internal-server-router-test-go": "internal/server/router_test.go",
+          "internal-service-product-test-go": "internal/service/product_test.go",
+          "internal-service-auth-test-go": "internal/service/auth_test.go"
         },
         "navTitle": "Finished Project"
       },
@@ -1884,6 +1896,42 @@
           "file_en": "content/en/gin-project/internal-config-config-go.md"
         },
         {
+          "id": "internal-migrations-00001-create-products-sql",
+          "title": "internal/migrations/00001_create_products.sql",
+          "file": "content/gin-project/internal-migrations-00001-create-products-sql.md",
+          "file_en": "content/en/gin-project/internal-migrations-00001-create-products-sql.md"
+        },
+        {
+          "id": "internal-migrations-00002-add-product-timestamps-sql",
+          "title": "internal/migrations/00002_add_product_timestamps.sql",
+          "file": "content/gin-project/internal-migrations-00002-add-product-timestamps-sql.md",
+          "file_en": "content/en/gin-project/internal-migrations-00002-add-product-timestamps-sql.md"
+        },
+        {
+          "id": "internal-migrations-00003-create-users-sql",
+          "title": "internal/migrations/00003_create_users.sql",
+          "file": "content/gin-project/internal-migrations-00003-create-users-sql.md",
+          "file_en": "content/en/gin-project/internal-migrations-00003-create-users-sql.md"
+        },
+        {
+          "id": "internal-migrations-00004-add-user-role-sql",
+          "title": "internal/migrations/00004_add_user_role.sql",
+          "file": "content/gin-project/internal-migrations-00004-add-user-role-sql.md",
+          "file_en": "content/en/gin-project/internal-migrations-00004-add-user-role-sql.md"
+        },
+        {
+          "id": "internal-migrations-00005-add-product-image-sql",
+          "title": "internal/migrations/00005_add_product_image.sql",
+          "file": "content/gin-project/internal-migrations-00005-add-product-image-sql.md",
+          "file_en": "content/en/gin-project/internal-migrations-00005-add-product-image-sql.md"
+        },
+        {
+          "id": "internal-migrations-migrations-go",
+          "title": "internal/migrations/migrations.go",
+          "file": "content/gin-project/internal-migrations-migrations-go.md",
+          "file_en": "content/en/gin-project/internal-migrations-migrations-go.md"
+        },
+        {
           "id": "internal-model-product-go",
           "title": "internal/model/product.go",
           "file": "content/gin-project/internal-model-product-go.md",
@@ -1900,6 +1948,12 @@
           "title": "internal/apperror/apperror.go",
           "file": "content/gin-project/internal-apperror-apperror-go.md",
           "file_en": "content/en/gin-project/internal-apperror-apperror-go.md"
+        },
+        {
+          "id": "internal-logging-logging-go",
+          "title": "internal/logging/logging.go",
+          "file": "content/gin-project/internal-logging-logging-go.md",
+          "file_en": "content/en/gin-project/internal-logging-logging-go.md"
         },
         {
           "id": "internal-repository-product-go",
@@ -1936,6 +1990,12 @@
           "title": "internal/validation/validation.go",
           "file": "content/gin-project/internal-validation-validation-go.md",
           "file_en": "content/en/gin-project/internal-validation-validation-go.md"
+        },
+        {
+          "id": "internal-validation-messages-go",
+          "title": "internal/validation/messages.go",
+          "file": "content/gin-project/internal-validation-messages-go.md",
+          "file_en": "content/en/gin-project/internal-validation-messages-go.md"
         },
         {
           "id": "internal-service-product-go",
@@ -2022,10 +2082,22 @@
           "file_en": "content/en/gin-project/internal-server-router-go.md"
         },
         {
+          "id": "internal-server-health-go",
+          "title": "internal/server/health.go",
+          "file": "content/gin-project/internal-server-health-go.md",
+          "file_en": "content/en/gin-project/internal-server-health-go.md"
+        },
+        {
           "id": "internal-server-http-go",
           "title": "internal/server/http.go",
           "file": "content/gin-project/internal-server-http-go.md",
           "file_en": "content/en/gin-project/internal-server-http-go.md"
+        },
+        {
+          "id": "internal-server-app-go",
+          "title": "internal/server/app.go",
+          "file": "content/gin-project/internal-server-app-go.md",
+          "file_en": "content/en/gin-project/internal-server-app-go.md"
         },
         {
           "id": "internal-di-wire-go",
@@ -2062,12 +2134,479 @@
           "title": "internal/server/router_test.go",
           "file": "content/gin-project/internal-server-router-test-go.md",
           "file_en": "content/en/gin-project/internal-server-router-test-go.md"
+        },
+        {
+          "id": "internal-service-product-test-go",
+          "title": "internal/service/product_test.go",
+          "file": "content/gin-project/internal-service-product-test-go.md",
+          "file_en": "content/en/gin-project/internal-service-product-test-go.md"
+        },
+        {
+          "id": "internal-service-auth-test-go",
+          "title": "internal/service/auth_test.go",
+          "file": "content/gin-project/internal-service-auth-test-go.md",
+          "file_en": "content/en/gin-project/internal-service-auth-test-go.md"
         }
       ],
       "kind": "project",
       "root": "toko",
       "symbols": "content/gin-project.symbols.{lang}.json",
       "parent": "dari-nol",
+      "navTitle": "Project Jadi"
+    },
+    {
+      "id": "booking",
+      "title": "API Booking Tiket",
+      "lang": "project",
+      "group": "s7",
+      "color": "#c2410c",
+      "colorInk": "#c2410c",
+      "colorDk": "#fdba74",
+      "fw": "gin",
+      "summary": "Slide 28 langkah yang membangun API booking tiket acara dengan Gin, dari kode paling sederhana sampai API proper. Fokusnya masalah yang khas di sistem booking: dua orang memesan kursi terakhir bersamaan (race condition), lalu diperbaiki selangkah demi selangkah dengan transaction, SELECT FOR UPDATE, UPDATE bersyarat, optimistic locking, CHECK constraint, dan UNIQUE per kursi. Lalu hold kursi yang kedaluwarsa dengan worker SKIP LOCKED, pembayaran dengan idempotency key, webhook bertanda tangan HMAC, state machine status booking, cache, rate limit, login JWT dengan role admin, request ID dan log slog, error handling terpusat, Viper, goose, Wire, graceful shutdown, health check, dan test (termasuk test 100 request bersamaan ke PostgreSQL asli). Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
+      "short": "Membangun API booking tiket dengan Gin dari nol sampai API proper dalam 28 langkah: race condition kursi, locking, hold dan pembayaran, webhook, lalu kode jadinya file per file.",
+      "en": {
+        "title": "Ticket Booking API",
+        "short": "Building a ticket booking API with Gin from zero to a proper API in 28 steps: seat race conditions, locking, holds and payments, webhooks, then the finished code file by file.",
+        "summary": "28-step slides that build an event ticket booking API with Gin, from the simplest code to a proper API. The focus is the problems typical of a booking system: two people booking the last seat at the same time (a race condition), fixed step by step with a transaction, SELECT FOR UPDATE, a conditional UPDATE, optimistic locking, a CHECK constraint, and a UNIQUE per seat. Then seat holds that expire with a SKIP LOCKED worker, payments with an idempotency key, HMAC-signed webhooks, a booking status state machine, caching, rate limiting, a JWT login with an admin role, request IDs and slog logs, central error handling, Viper, goose, Wire, graceful shutdown, health checks, and tests (including a test of 100 concurrent requests against a real PostgreSQL). All code was run and every result is real.",
+        "titles": {
+          "slides": "From Zero to a Proper API"
+        }
+      },
+      "pages": [
+        {
+          "id": "slides",
+          "title": "Dari Nol sampai API Proper",
+          "file": "content/booking/01-slides.md",
+          "file_en": "content/en/booking/01-slides.md",
+          "slides": true
+        }
+      ]
+    },
+    {
+      "id": "booking-project",
+      "title": "API Booking Tiket: Project Jadi",
+      "lang": "project",
+      "group": "s7",
+      "color": "#c2410c",
+      "colorInk": "#c2410c",
+      "colorDk": "#fdba74",
+      "fw": "gin",
+      "summary": "Kode akhir slide API Booking Tiket: Dari Nol (hasil langkah 28), ditampilkan file demi file: API booking tiket acara dengan Gin. Acara dengan kuota dan nomor kursi, booking yang aman dari race condition (transaction, SELECT FOR UPDATE, CHECK, UNIQUE per kursi, urutan lock), hold kursi yang kedaluwarsa dan dilepas worker dengan SKIP LOCKED, pembayaran dengan idempotency key, webhook bertanda tangan HMAC dari payment gateway tiruan, state machine status booking dan pembayaran. Memakai PostgreSQL + GORM dengan migration goose, Viper dengan cek config saat start, Redis untuk cache dan rate limit per user, login JWT dengan role admin, request ID, log slog, error handling terpusat, Wire, graceful shutdown, health check, dan test. Setiap file punya penjelasan dan popup untuk setiap nama di kode, dan docs/curl.md berisi hasil asli saat dicoba dengan curl.",
+      "short": "Kode akhir slide API Booking Tiket (langkah 28), file demi file: locking kursi, hold + worker, pembayaran idempotent, webhook HMAC, state machine, Redis, JWT, Wire, dan test.",
+      "en": {
+        "title": "Ticket Booking API: Finished Project",
+        "short": "The final code of the Ticket Booking API slides (step 28), file by file: seat locking, holds + worker, idempotent payments, HMAC webhooks, a state machine, Redis, JWT, Wire, and tests.",
+        "summary": "The final code of the Ticket Booking API: From Zero slides (the result of step 28), shown file by file: an event ticket booking API with Gin. Events with a quota and seat numbers, bookings that are safe from race conditions (a transaction, SELECT FOR UPDATE, CHECK, UNIQUE per seat, lock ordering), seat holds that expire and are released by a worker with SKIP LOCKED, payments with an idempotency key, HMAC-signed webhooks from a fake payment gateway, and a state machine for booking and payment status. It uses PostgreSQL + GORM with goose migrations, Viper with a config check at start, Redis for caching and per-user rate limiting, a JWT login with an admin role, request IDs, slog logging, central error handling, Wire, graceful shutdown, health checks, and tests. Every file has an explanation and a popup for every name in its code, and docs/curl.md holds real results from trying it with curl.",
+        "titles": {
+          "readme-md": "README.md",
+          "docs-curl-md": "docs/curl.md",
+          "go-mod": "go.mod",
+          "config-yaml": "config.yaml",
+          "internal-config-config-go": "internal/config/config.go",
+          "internal-migrations-00001-create-events-sql": "internal/migrations/00001_create_events.sql",
+          "internal-migrations-00002-create-bookings-sql": "internal/migrations/00002_create_bookings.sql",
+          "internal-migrations-00003-add-event-version-sql": "internal/migrations/00003_add_event_version.sql",
+          "internal-migrations-00004-add-event-sold-check-sql": "internal/migrations/00004_add_event_sold_check.sql",
+          "internal-migrations-00005-create-seats-sql": "internal/migrations/00005_create_seats.sql",
+          "internal-migrations-00006-add-booking-hold-sql": "internal/migrations/00006_add_booking_hold.sql",
+          "internal-migrations-00007-create-payments-sql": "internal/migrations/00007_create_payments.sql",
+          "internal-migrations-00008-create-idempotency-keys-sql": "internal/migrations/00008_create_idempotency_keys.sql",
+          "internal-migrations-00009-add-status-checks-sql": "internal/migrations/00009_add_status_checks.sql",
+          "internal-migrations-00010-one-active-payment-sql": "internal/migrations/00010_one_active_payment.sql",
+          "internal-migrations-00011-create-users-sql": "internal/migrations/00011_create_users.sql",
+          "internal-migrations-00012-add-user-role-sql": "internal/migrations/00012_add_user_role.sql",
+          "internal-migrations-migrations-go": "internal/migrations/migrations.go",
+          "internal-model-booking-go": "internal/model/booking.go",
+          "internal-model-event-go": "internal/model/event.go",
+          "internal-model-payment-go": "internal/model/payment.go",
+          "internal-model-user-go": "internal/model/user.go",
+          "internal-repository-booking-go": "internal/repository/booking.go",
+          "internal-repository-event-go": "internal/repository/event.go",
+          "internal-repository-payment-go": "internal/repository/payment.go",
+          "internal-repository-user-go": "internal/repository/user.go",
+          "internal-payment-signature-go": "internal/payment/signature.go",
+          "internal-service-auth-go": "internal/service/auth.go",
+          "internal-service-booking-go": "internal/service/booking.go",
+          "internal-service-cache-go": "internal/service/cache.go",
+          "internal-service-event-go": "internal/service/event.go",
+          "internal-service-payment-go": "internal/service/payment.go",
+          "internal-apperror-apperror-go": "internal/apperror/apperror.go",
+          "internal-logging-logging-go": "internal/logging/logging.go",
+          "internal-middleware-auth-go": "internal/middleware/auth.go",
+          "internal-middleware-errors-go": "internal/middleware/errors.go",
+          "internal-middleware-logger-go": "internal/middleware/logger.go",
+          "internal-middleware-ratelimit-go": "internal/middleware/ratelimit.go",
+          "internal-middleware-requestid-go": "internal/middleware/requestid.go",
+          "internal-handler-auth-go": "internal/handler/auth.go",
+          "internal-handler-booking-go": "internal/handler/booking.go",
+          "internal-handler-event-go": "internal/handler/event.go",
+          "internal-handler-health-go": "internal/handler/health.go",
+          "internal-handler-payment-go": "internal/handler/payment.go",
+          "internal-handler-response-go": "internal/handler/response.go",
+          "internal-worker-expirer-go": "internal/worker/expirer.go",
+          "internal-server-router-go": "internal/server/router.go",
+          "internal-server-app-go": "internal/server/app.go",
+          "internal-platform-platform-go": "internal/platform/platform.go",
+          "internal-di-wire-go": "internal/di/wire.go",
+          "internal-di-wire-gen-go": "internal/di/wire_gen.go",
+          "cmd-api-main-go": "cmd/api/main.go",
+          "cmd-fakepay-main-go": "cmd/fakepay/main.go",
+          "internal-model-booking-test-go": "internal/model/booking_test.go",
+          "internal-repository-booking-test-go": "internal/repository/booking_test.go",
+          "internal-payment-signature-test-go": "internal/payment/signature_test.go",
+          "internal-service-payment-test-go": "internal/service/payment_test.go"
+        },
+        "navTitle": "Finished Project"
+      },
+      "pages": [
+        {
+          "id": "readme-md",
+          "title": "README.md",
+          "file": "content/booking-project/readme-md.md",
+          "file_en": "content/en/booking-project/readme-md.md"
+        },
+        {
+          "id": "docs-curl-md",
+          "title": "docs/curl.md",
+          "file": "content/booking-project/docs-curl-md.md",
+          "file_en": "content/en/booking-project/docs-curl-md.md"
+        },
+        {
+          "id": "go-mod",
+          "title": "go.mod",
+          "file": "content/booking-project/go-mod.md",
+          "file_en": "content/en/booking-project/go-mod.md"
+        },
+        {
+          "id": "config-yaml",
+          "title": "config.yaml",
+          "file": "content/booking-project/config-yaml.md",
+          "file_en": "content/en/booking-project/config-yaml.md"
+        },
+        {
+          "id": "internal-config-config-go",
+          "title": "internal/config/config.go",
+          "file": "content/booking-project/internal-config-config-go.md",
+          "file_en": "content/en/booking-project/internal-config-config-go.md"
+        },
+        {
+          "id": "internal-migrations-00001-create-events-sql",
+          "title": "internal/migrations/00001_create_events.sql",
+          "file": "content/booking-project/internal-migrations-00001-create-events-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00001-create-events-sql.md"
+        },
+        {
+          "id": "internal-migrations-00002-create-bookings-sql",
+          "title": "internal/migrations/00002_create_bookings.sql",
+          "file": "content/booking-project/internal-migrations-00002-create-bookings-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00002-create-bookings-sql.md"
+        },
+        {
+          "id": "internal-migrations-00003-add-event-version-sql",
+          "title": "internal/migrations/00003_add_event_version.sql",
+          "file": "content/booking-project/internal-migrations-00003-add-event-version-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00003-add-event-version-sql.md"
+        },
+        {
+          "id": "internal-migrations-00004-add-event-sold-check-sql",
+          "title": "internal/migrations/00004_add_event_sold_check.sql",
+          "file": "content/booking-project/internal-migrations-00004-add-event-sold-check-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00004-add-event-sold-check-sql.md"
+        },
+        {
+          "id": "internal-migrations-00005-create-seats-sql",
+          "title": "internal/migrations/00005_create_seats.sql",
+          "file": "content/booking-project/internal-migrations-00005-create-seats-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00005-create-seats-sql.md"
+        },
+        {
+          "id": "internal-migrations-00006-add-booking-hold-sql",
+          "title": "internal/migrations/00006_add_booking_hold.sql",
+          "file": "content/booking-project/internal-migrations-00006-add-booking-hold-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00006-add-booking-hold-sql.md"
+        },
+        {
+          "id": "internal-migrations-00007-create-payments-sql",
+          "title": "internal/migrations/00007_create_payments.sql",
+          "file": "content/booking-project/internal-migrations-00007-create-payments-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00007-create-payments-sql.md"
+        },
+        {
+          "id": "internal-migrations-00008-create-idempotency-keys-sql",
+          "title": "internal/migrations/00008_create_idempotency_keys.sql",
+          "file": "content/booking-project/internal-migrations-00008-create-idempotency-keys-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00008-create-idempotency-keys-sql.md"
+        },
+        {
+          "id": "internal-migrations-00009-add-status-checks-sql",
+          "title": "internal/migrations/00009_add_status_checks.sql",
+          "file": "content/booking-project/internal-migrations-00009-add-status-checks-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00009-add-status-checks-sql.md"
+        },
+        {
+          "id": "internal-migrations-00010-one-active-payment-sql",
+          "title": "internal/migrations/00010_one_active_payment.sql",
+          "file": "content/booking-project/internal-migrations-00010-one-active-payment-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00010-one-active-payment-sql.md"
+        },
+        {
+          "id": "internal-migrations-00011-create-users-sql",
+          "title": "internal/migrations/00011_create_users.sql",
+          "file": "content/booking-project/internal-migrations-00011-create-users-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00011-create-users-sql.md"
+        },
+        {
+          "id": "internal-migrations-00012-add-user-role-sql",
+          "title": "internal/migrations/00012_add_user_role.sql",
+          "file": "content/booking-project/internal-migrations-00012-add-user-role-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00012-add-user-role-sql.md"
+        },
+        {
+          "id": "internal-migrations-migrations-go",
+          "title": "internal/migrations/migrations.go",
+          "file": "content/booking-project/internal-migrations-migrations-go.md",
+          "file_en": "content/en/booking-project/internal-migrations-migrations-go.md"
+        },
+        {
+          "id": "internal-model-booking-go",
+          "title": "internal/model/booking.go",
+          "file": "content/booking-project/internal-model-booking-go.md",
+          "file_en": "content/en/booking-project/internal-model-booking-go.md"
+        },
+        {
+          "id": "internal-model-event-go",
+          "title": "internal/model/event.go",
+          "file": "content/booking-project/internal-model-event-go.md",
+          "file_en": "content/en/booking-project/internal-model-event-go.md"
+        },
+        {
+          "id": "internal-model-payment-go",
+          "title": "internal/model/payment.go",
+          "file": "content/booking-project/internal-model-payment-go.md",
+          "file_en": "content/en/booking-project/internal-model-payment-go.md"
+        },
+        {
+          "id": "internal-model-user-go",
+          "title": "internal/model/user.go",
+          "file": "content/booking-project/internal-model-user-go.md",
+          "file_en": "content/en/booking-project/internal-model-user-go.md"
+        },
+        {
+          "id": "internal-repository-booking-go",
+          "title": "internal/repository/booking.go",
+          "file": "content/booking-project/internal-repository-booking-go.md",
+          "file_en": "content/en/booking-project/internal-repository-booking-go.md"
+        },
+        {
+          "id": "internal-repository-event-go",
+          "title": "internal/repository/event.go",
+          "file": "content/booking-project/internal-repository-event-go.md",
+          "file_en": "content/en/booking-project/internal-repository-event-go.md"
+        },
+        {
+          "id": "internal-repository-payment-go",
+          "title": "internal/repository/payment.go",
+          "file": "content/booking-project/internal-repository-payment-go.md",
+          "file_en": "content/en/booking-project/internal-repository-payment-go.md"
+        },
+        {
+          "id": "internal-repository-user-go",
+          "title": "internal/repository/user.go",
+          "file": "content/booking-project/internal-repository-user-go.md",
+          "file_en": "content/en/booking-project/internal-repository-user-go.md"
+        },
+        {
+          "id": "internal-payment-signature-go",
+          "title": "internal/payment/signature.go",
+          "file": "content/booking-project/internal-payment-signature-go.md",
+          "file_en": "content/en/booking-project/internal-payment-signature-go.md"
+        },
+        {
+          "id": "internal-service-auth-go",
+          "title": "internal/service/auth.go",
+          "file": "content/booking-project/internal-service-auth-go.md",
+          "file_en": "content/en/booking-project/internal-service-auth-go.md"
+        },
+        {
+          "id": "internal-service-booking-go",
+          "title": "internal/service/booking.go",
+          "file": "content/booking-project/internal-service-booking-go.md",
+          "file_en": "content/en/booking-project/internal-service-booking-go.md"
+        },
+        {
+          "id": "internal-service-cache-go",
+          "title": "internal/service/cache.go",
+          "file": "content/booking-project/internal-service-cache-go.md",
+          "file_en": "content/en/booking-project/internal-service-cache-go.md"
+        },
+        {
+          "id": "internal-service-event-go",
+          "title": "internal/service/event.go",
+          "file": "content/booking-project/internal-service-event-go.md",
+          "file_en": "content/en/booking-project/internal-service-event-go.md"
+        },
+        {
+          "id": "internal-service-payment-go",
+          "title": "internal/service/payment.go",
+          "file": "content/booking-project/internal-service-payment-go.md",
+          "file_en": "content/en/booking-project/internal-service-payment-go.md"
+        },
+        {
+          "id": "internal-apperror-apperror-go",
+          "title": "internal/apperror/apperror.go",
+          "file": "content/booking-project/internal-apperror-apperror-go.md",
+          "file_en": "content/en/booking-project/internal-apperror-apperror-go.md"
+        },
+        {
+          "id": "internal-logging-logging-go",
+          "title": "internal/logging/logging.go",
+          "file": "content/booking-project/internal-logging-logging-go.md",
+          "file_en": "content/en/booking-project/internal-logging-logging-go.md"
+        },
+        {
+          "id": "internal-middleware-auth-go",
+          "title": "internal/middleware/auth.go",
+          "file": "content/booking-project/internal-middleware-auth-go.md",
+          "file_en": "content/en/booking-project/internal-middleware-auth-go.md"
+        },
+        {
+          "id": "internal-middleware-errors-go",
+          "title": "internal/middleware/errors.go",
+          "file": "content/booking-project/internal-middleware-errors-go.md",
+          "file_en": "content/en/booking-project/internal-middleware-errors-go.md"
+        },
+        {
+          "id": "internal-middleware-logger-go",
+          "title": "internal/middleware/logger.go",
+          "file": "content/booking-project/internal-middleware-logger-go.md",
+          "file_en": "content/en/booking-project/internal-middleware-logger-go.md"
+        },
+        {
+          "id": "internal-middleware-ratelimit-go",
+          "title": "internal/middleware/ratelimit.go",
+          "file": "content/booking-project/internal-middleware-ratelimit-go.md",
+          "file_en": "content/en/booking-project/internal-middleware-ratelimit-go.md"
+        },
+        {
+          "id": "internal-middleware-requestid-go",
+          "title": "internal/middleware/requestid.go",
+          "file": "content/booking-project/internal-middleware-requestid-go.md",
+          "file_en": "content/en/booking-project/internal-middleware-requestid-go.md"
+        },
+        {
+          "id": "internal-handler-auth-go",
+          "title": "internal/handler/auth.go",
+          "file": "content/booking-project/internal-handler-auth-go.md",
+          "file_en": "content/en/booking-project/internal-handler-auth-go.md"
+        },
+        {
+          "id": "internal-handler-booking-go",
+          "title": "internal/handler/booking.go",
+          "file": "content/booking-project/internal-handler-booking-go.md",
+          "file_en": "content/en/booking-project/internal-handler-booking-go.md"
+        },
+        {
+          "id": "internal-handler-event-go",
+          "title": "internal/handler/event.go",
+          "file": "content/booking-project/internal-handler-event-go.md",
+          "file_en": "content/en/booking-project/internal-handler-event-go.md"
+        },
+        {
+          "id": "internal-handler-health-go",
+          "title": "internal/handler/health.go",
+          "file": "content/booking-project/internal-handler-health-go.md",
+          "file_en": "content/en/booking-project/internal-handler-health-go.md"
+        },
+        {
+          "id": "internal-handler-payment-go",
+          "title": "internal/handler/payment.go",
+          "file": "content/booking-project/internal-handler-payment-go.md",
+          "file_en": "content/en/booking-project/internal-handler-payment-go.md"
+        },
+        {
+          "id": "internal-handler-response-go",
+          "title": "internal/handler/response.go",
+          "file": "content/booking-project/internal-handler-response-go.md",
+          "file_en": "content/en/booking-project/internal-handler-response-go.md"
+        },
+        {
+          "id": "internal-worker-expirer-go",
+          "title": "internal/worker/expirer.go",
+          "file": "content/booking-project/internal-worker-expirer-go.md",
+          "file_en": "content/en/booking-project/internal-worker-expirer-go.md"
+        },
+        {
+          "id": "internal-server-router-go",
+          "title": "internal/server/router.go",
+          "file": "content/booking-project/internal-server-router-go.md",
+          "file_en": "content/en/booking-project/internal-server-router-go.md"
+        },
+        {
+          "id": "internal-server-app-go",
+          "title": "internal/server/app.go",
+          "file": "content/booking-project/internal-server-app-go.md",
+          "file_en": "content/en/booking-project/internal-server-app-go.md"
+        },
+        {
+          "id": "internal-platform-platform-go",
+          "title": "internal/platform/platform.go",
+          "file": "content/booking-project/internal-platform-platform-go.md",
+          "file_en": "content/en/booking-project/internal-platform-platform-go.md"
+        },
+        {
+          "id": "internal-di-wire-go",
+          "title": "internal/di/wire.go",
+          "file": "content/booking-project/internal-di-wire-go.md",
+          "file_en": "content/en/booking-project/internal-di-wire-go.md"
+        },
+        {
+          "id": "internal-di-wire-gen-go",
+          "title": "internal/di/wire_gen.go",
+          "file": "content/booking-project/internal-di-wire-gen-go.md",
+          "file_en": "content/en/booking-project/internal-di-wire-gen-go.md"
+        },
+        {
+          "id": "cmd-api-main-go",
+          "title": "cmd/api/main.go",
+          "file": "content/booking-project/cmd-api-main-go.md",
+          "file_en": "content/en/booking-project/cmd-api-main-go.md"
+        },
+        {
+          "id": "cmd-fakepay-main-go",
+          "title": "cmd/fakepay/main.go",
+          "file": "content/booking-project/cmd-fakepay-main-go.md",
+          "file_en": "content/en/booking-project/cmd-fakepay-main-go.md"
+        },
+        {
+          "id": "internal-model-booking-test-go",
+          "title": "internal/model/booking_test.go",
+          "file": "content/booking-project/internal-model-booking-test-go.md",
+          "file_en": "content/en/booking-project/internal-model-booking-test-go.md"
+        },
+        {
+          "id": "internal-repository-booking-test-go",
+          "title": "internal/repository/booking_test.go",
+          "file": "content/booking-project/internal-repository-booking-test-go.md",
+          "file_en": "content/en/booking-project/internal-repository-booking-test-go.md"
+        },
+        {
+          "id": "internal-payment-signature-test-go",
+          "title": "internal/payment/signature_test.go",
+          "file": "content/booking-project/internal-payment-signature-test-go.md",
+          "file_en": "content/en/booking-project/internal-payment-signature-test-go.md"
+        },
+        {
+          "id": "internal-service-payment-test-go",
+          "title": "internal/service/payment_test.go",
+          "file": "content/booking-project/internal-service-payment-test-go.md",
+          "file_en": "content/en/booking-project/internal-service-payment-test-go.md"
+        }
+      ],
+      "kind": "project",
+      "root": "booking",
+      "symbols": "content/booking-project.symbols.{lang}.json",
+      "parent": "booking",
       "navTitle": "Project Jadi"
     }
   ]

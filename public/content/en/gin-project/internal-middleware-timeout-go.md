@@ -1,12 +1,13 @@
-**What it is for:** gives every request a time limit (`server.request_timeout`, 5 seconds). The request's context is replaced with one that has a deadline. The database (through `WithContext`) and Redis use that context, so their work stops automatically when time runs out.
+**What it is for:** gives every request a time limit (`server.request_timeout`, 5 seconds). The request's context is replaced with a context that has a deadline. The database (through `WithContext`) and Redis use that context, so their work stops by itself when the time runs out.
 
 - `defer cancel()` is required, so the timer is released when the request finishes early.
-- When time runs out, the query returns `context.DeadlineExceeded`, and `ErrorHandler` answers 504 `timeout`.
+- When the time runs out, the query returns `context.DeadlineExceeded`, and `ErrorHandler` answers 504 `timeout`.
 - This middleware doesn't stop the handler by force. What stops is the work that uses the context.
+- It runs last in the router, so the time limit covers the handler, the service, and the repository.
 
-See [Context, Goroutines & Timeouts](#gin--context).
+Real result in the slides: with the products table locked on purpose, the request was answered with 504 `timeout` once the time limit ran out, instead of waiting forever (step 36). See [Context, Goroutines & Timeouts](#gin--context).
 
-**In the slides:** created in step 21 ([Online Shop API: From Zero](#dari-nol--slides)).
+**In the slides:** created in step 36 ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package middleware

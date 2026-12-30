@@ -7,9 +7,10 @@
 | `NoRoute` | alamat yang tidak punya route | 404 `route_not_found` |
 | `NoMethod` | alamatnya ada, method-nya salah (misalnya `PATCH /products`) | 405 `method_not_allowed` |
 
-Semuanya hanya memanggil `c.Error(...)`, jadi response tetap ditulis di satu tempat: `ErrorHandler`.
+- Semuanya hanya memanggil `c.Error(...)`. Response tetap ditulis di satu tempat: `ErrorHandler` (`middleware/errors.go`).
+- Kalimatnya ditulis dalam bahasa Inggris. `ErrorHandler` menerjemahkannya sesuai header `Accept-Language`. Hasil asli dengan `Accept-Language: id`: `{"error":{"code":"bad_request","message":"id harus berupa angka"}}` dan `{"error":{"code":"route_not_found","message":"alamat tidak ditemukan"}}`.
 
-**Di slide:** dibuat di langkah 8, `Panic`, `NoRoute`, dan `NoMethod` ditambah di langkah 14, lalu diubah ke `c.Error` di langkah 15 dan 16 ([API Toko Online: Dari Nol](#dari-nol--slides)).
+**Di slide:** dibuat di langkah 8, `Panic`, `NoRoute`, dan `NoMethod` ditambah di langkah 24, diubah ke `c.Error` di langkah 25, lalu memakai `AppError` di langkah 26 ([API Toko Online: Dari Nol](#dari-nol--slides)).
 
 ```go
 package handler

@@ -18,10 +18,13 @@ func NewAuthHandler(svc *service.AuthService) *AuthHandler {
 	return &AuthHandler{svc: svc}
 }
 
-func (h *AuthHandler) Register(r gin.IRouter) {
+// Register adds the /auth routes. loginLimit: a rate limit just for login.
+func (h *AuthHandler) Register(r gin.IRouter, loginLimit gin.HandlerFunc) {
 	g := r.Group("/auth")
 	g.POST("/register", h.register)
-	g.POST("/login", h.login)
+	g.POST("/login", loginLimit, h.login)
+	g.POST("/refresh", h.refresh)
+	g.POST("/logout", h.logout)
 }
 
 func (h *AuthHandler) register(c *gin.Context) {
@@ -44,10 +47,37 @@ func (h *AuthHandler) login(c *gin.Context) {
 		c.Error(err).SetType(gin.ErrorTypeBind)
 		return
 	}
-	token, err := h.svc.Login(c.Request.Context(), in)
+	tokens, err := h.svc.Login(c.Request.Context(), in)
 	if err != nil {
 		c.Error(err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"token": token}) // the client keeps this token
+	c.JSON(http.StatusOK, tokens) // the client stores both tokens
+}
+
+func (h *AuthHandler) refresh(c *gin.Context) {
+	var in model.RefreshInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.Error(err).SetType(gin.ErrorTypeBind)
+		return
+	}
+	tokens, err := h.svc.Refresh(c.Request.Context(), in.RefreshToken)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, tokens)
+}
+
+func (h *AuthHandler) logout(c *gin.Context) {
+	var in model.RefreshInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.Error(err).SetType(gin.ErrorTypeBind)
+		return
+	}
+	if err := h.svc.Logout(c.Request.Context(), in.RefreshToken); err != nil {
+		c.Error(err)
+		return
+	}
+	c.Status(http.StatusNoContent) // 204: success, no body
 }

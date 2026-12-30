@@ -18,10 +18,11 @@ func NewAuthHandler(svc *service.AuthService) *AuthHandler {
 	return &AuthHandler{svc: svc}
 }
 
-func (h *AuthHandler) Register(r gin.IRouter) {
+// Register mendaftarkan route /auth. loginLimit: rate limit khusus login.
+func (h *AuthHandler) Register(r gin.IRouter, loginLimit gin.HandlerFunc) {
 	g := r.Group("/auth")
 	g.POST("/register", h.register)
-	g.POST("/login", h.login)
+	g.POST("/login", loginLimit, h.login)
 }
 
 func (h *AuthHandler) register(c *gin.Context) {

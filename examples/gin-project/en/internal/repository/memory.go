@@ -22,7 +22,7 @@ func NewMemory() ProductRepository {
 	}
 }
 
-func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
+func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	needle := strings.ToLower(q)
@@ -31,7 +31,7 @@ func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Pro
 		if len(out) == limit {
 			break
 		}
-		if strings.Contains(strings.ToLower(p.Name), needle) {
+		if p.ID > afterID && strings.Contains(strings.ToLower(p.Name), needle) {
 			out = append(out, p)
 		}
 	}
@@ -74,6 +74,7 @@ func (r *memoryRepo) Update(ctx context.Context, p *model.Product) error {
 	if i < 0 {
 		return model.ErrNotFound
 	}
+	p.ImageURL = r.products[i].ImageURL // Update does not change the image
 	r.products[i] = *p
 	return nil
 }
@@ -87,4 +88,15 @@ func (r *memoryRepo) Delete(ctx context.Context, id int64) error {
 	}
 	r.products = append(r.products[:i], r.products[i+1:]...)
 	return nil
+}
+
+func (r *memoryRepo) UpdateImage(ctx context.Context, id int64, url string) (model.Product, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := r.index(id)
+	if i < 0 {
+		return model.Product{}, model.ErrNotFound
+	}
+	r.products[i].ImageURL = url
+	return r.products[i], nil
 }

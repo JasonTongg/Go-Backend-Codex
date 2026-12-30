@@ -31,7 +31,7 @@ func cacheKey(id int64) string {
 }
 
 func (s *ProductService) List(ctx context.Context, q model.ListQuery) ([]model.Product, error) {
-	return s.repo.List(ctx, q.Q, q.Limit)
+	return s.repo.List(ctx, q.Q, q.AfterID, q.Limit)
 }
 
 // Get memakai pola cache-aside: cek Redis dulu, kalau tidak ada baru ke database.

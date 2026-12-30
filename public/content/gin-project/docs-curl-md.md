@@ -2,12 +2,30 @@ Hasil asli saat project ini dicoba dengan `curl`, langkah demi langkah. Cara men
 
 Cara mencobanya:
 
-- Server dijalankan dengan `config.yaml` apa adanya. Hanya alamat PostgreSQL 16 dan Redis yang diisi lewat `APP_DATABASE_DSN` dan `APP_REDIS_ADDR`. Database kosong di awal.
+- Server dijalankan dari salinan project dengan `config.yaml` apa adanya. Hanya alamat PostgreSQL 16 dan Redis yang diisi lewat `APP_DATABASE_DSN` dan `APP_REDIS_ADDR`, dan `APP_AUTH_SECRET` diisi teks acak. Database dan Redis kosong di awal.
 - Semua output di bawah adalah hasil asli. Dari output `curl -i`, header `Date` dan `Content-Length` dihilangkan supaya singkat.
 - Go menulis nama header dalam bentuk baku: `X-RateLimit-Remaining` menjadi `X-Ratelimit-Remaining`, `X-Request-ID` menjadi `X-Request-Id`. Isinya sama.
 - `-w ' [%{http_code}]\n'` menambahkan status code di akhir baris, misalnya `[201]`.
+- `localhost` di komputer ini menjawab lewat IPv6, jadi IP client yang terlihat server adalah `::1`.
 
-## 1. Register
+## 1. Start: migration jalan otomatis
+
+```bash
+go run ./cmd/api
+```
+
+```text
+time=2026-12-29T16:02:38.100+07:00 level=INFO msg="migrate: OK    up 00001_create_products.sql (14.03ms)"
+time=2026-12-29T16:02:38.100+07:00 level=INFO msg="migrate: OK    up 00002_add_product_timestamps.sql (7.68ms)"
+time=2026-12-29T16:02:38.100+07:00 level=INFO msg="migrate: OK    up 00003_create_users.sql (19.53ms)"
+time=2026-12-29T16:02:38.100+07:00 level=INFO msg="migrate: OK    up 00004_add_user_role.sql (5.8ms)"
+time=2026-12-29T16:02:38.100+07:00 level=INFO msg="migrate: OK    up 00005_add_product_image.sql (11.46ms)"
+time=2026-12-29T16:02:38.160+07:00 level=INFO msg=listening addr=:8080
+```
+
+Database masih kosong, jadi kelima file migration dijalankan berurutan. Saat start berikutnya, file yang sudah tercatat di tabel `goose_db_version` dilewati. Di antara baris-baris ini, mode debug Gin juga mencetak peringatan dan daftar route.
+
+## 2. Register
 
 ```bash
 curl -i -X POST localhost:8080/auth/register -H 'Content-Type: application/json' \
@@ -17,33 +35,27 @@ curl -i -X POST localhost:8080/auth/register -H 'Content-Type: application/json'
 ```text
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
+X-Ratelimit-Limit: 60
 X-Ratelimit-Remaining: 59
-X-Request-Id: 66d60f8c8fe1c8ec
+X-Request-Id: 9e802126384f4532
 
-{"id":1,"email":"budi@example.com"}
+{"id":1,"email":"budi@example.com","role":"customer"}
 ```
 
-Hash password tidak ada di response karena tag `json:"-"` di `model.User`. Di database, yang tersimpan adalah hash bcrypt 60 karakter yang diawali `$2a$10$` (dicek dengan `psql`).
+Setiap user baru mendapat role `customer`. Hash password tidak ada di response karena tag `json:"-"` di `model.User`. Akun kedua, `ani@example.com`, dibuat dengan cara yang sama dan mendapat id 2.
 
-## 2. Email yang sama: 409
+## 3. Email yang sama: 409
 
 ```bash
-curl -i -X POST localhost:8080/auth/register -H 'Content-Type: application/json' \
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register -H 'Content-Type: application/json' \
   -d '{"email":"budi@example.com","password":"rahasia123"}'
 ```
 
 ```text
-HTTP/1.1 409 Conflict
-Content-Type: application/json; charset=utf-8
-X-Ratelimit-Remaining: 58
-X-Request-Id: cacdbe49c3c18036
-
-{"error":{"code":"email_taken","message":"email already registered"}}
+{"error":{"code":"email_taken","message":"email already registered"}} [409]
 ```
 
-## 3. Input tidak valid: 400 per field, bahasa Inggris atau Indonesia
-
-Tanpa header `Accept-Language`, pesannya bahasa Inggris:
+## 4. Input tidak valid: satu objek per field, dalam bahasa client
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register -H 'Content-Type: application/json' \
@@ -51,159 +63,168 @@ curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register -H 'Content-
 ```
 
 ```text
-{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}} [400]
+{"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email must be a valid email address"},{"field":"password","rule":"min","param":"8","message":"password must be at least 8 characters in length"}],"message":"input is not valid"}} [400]
 ```
 
+Request yang sama dengan `Accept-Language: id`:
+
 ```bash
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register -H 'Content-Type: application/json' -H 'Accept-Language: id' \
-  -d '{"email":"budi","password":"123"}'
+curl -i -X POST localhost:8080/auth/register -H 'Content-Type: application/json' \
+  -H 'Accept-Language: id' -d '{"email":"budi","password":"123"}'
 ```
 
 ```text
-{"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}} [400]
+HTTP/1.1 400 Bad Request
+Content-Language: id
+Content-Type: application/json; charset=utf-8
+Vary: Accept-Language
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 55
+X-Request-Id: a316a4a666645c28
+
+{"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email harus berupa alamat email yang valid"},{"field":"password","rule":"min","param":"8","message":"panjang minimal password adalah 8 karakter"}],"message":"input tidak valid"}}
 ```
 
-Dengan `Accept-Language: id`, kalimat di `fields` menjadi bahasa Indonesia. Nama field (`email`, `password`) diambil dari tag `json`.
+`field`, `rule`, dan `param` sama di semua bahasa, jadi program client bisa membacanya tanpa memahami kalimat. Hanya `message` yang berubah. `Content-Language: id` memberi tahu bahasa jawabannya.
 
-## 4. Login gagal: 401 yang sama
-
-Password salah, lalu email yang tidak terdaftar:
+## 5. Login gagal: 401 yang sama
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"budi@example.com","password":"salah1234"}'
+  -d '{"email":"budi@example.com","password":"salahsalah"}'
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"tidakada@example.com","password":"salahsalah"}'
 ```
 
 ```text
 {"error":{"code":"invalid_login","message":"wrong email or password"}} [401]
-```
-
-```bash
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"ani@example.com","password":"rahasia123"}'
-```
-
-```text
 {"error":{"code":"invalid_login","message":"wrong email or password"}} [401]
 ```
 
-Jawabannya sama persis, jadi orang luar tidak bisa menebak email mana yang terdaftar.
+Password salah dan email yang tidak terdaftar dijawab sama persis. Lamanya juga mirip, karena untuk email yang tidak terdaftar bcrypt tetap dijalankan dengan hash palsu.
 
-## 5. Login
+## 6. Login
 
 ```bash
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"budi@example.com","password":"rahasia123"}'
 ```
 
 ```text
-{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwiZXhwIjoxNzk4NTIwNDU0LCJpYXQiOjE3OTg1MTk1NTR9.8c5sYuwzEybnem6GDJxJd06ZUjZVxlmlvSkEKQg5cLw"} [200]
+{"access_token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiY3VzdG9tZXIiLCJzdWIiOiIxIiwiZXhwIjoxNzk4NTM1ODU4LCJpYXQiOjE3OTg1MzQ5NTh9.vjNx6RboLQfMWCppLhE4XHzzKX2ChipB07sJTvlE3p0","refresh_token":"TQMPVRPPFT5IBJJ6BN67DW3RK3","token_type":"Bearer","expires_in":900}
 ```
 
-Bagian tengah token (payload) berisi `{"sub":"1","exp":1798520454,"iat":1798519554}`: ID user 1, dan `exp` tepat 900 detik (15 menit) setelah `iat`. Simpan token ke variabel supaya perintah berikutnya singkat:
+Bagian tengah access token (payload), di-decode dengan `base64 -d`:
 
-```bash
-TOKEN=$(curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"budi@example.com","password":"rahasia123"}' | jq -r .token)
+```text
+{"role":"customer","sub":"1","exp":1798535858,"iat":1798534958}
 ```
 
-## 6. Membuat produk tanpa token: 401
+Access token berlaku 900 detik (15 menit). Refresh token adalah 26 huruf acak yang dipakai di bagian 15. Di perintah berikutnya, access token disimpan di variabel terminal: `TOK` untuk budi, `CT` untuk ani.
+
+## 7. Customer tidak boleh menulis produk: 403
 
 ```bash
-curl -i -X POST localhost:8080/products -H 'Content-Type: application/json' \
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOK" -d '{"name":"Kopi","price":20000}'
+```
+
+```text
+{"error":{"code":"forbidden","message":"admin only"}} [403]
+```
+
+Admin pertama dibuat langsung di database, lalu budi login lagi supaya token barunya membawa role baru:
+
+```bash
+psql -c "UPDATE users SET role = 'admin' WHERE email = 'budi@example.com'"
+psql -c 'SELECT id, email, role FROM users ORDER BY id'
+```
+
+```text
+UPDATE 1
+ id |      email       |   role   
+----+------------------+----------
+  1 | budi@example.com | admin
+  2 | ani@example.com  | customer
+(2 rows)
+```
+
+Payload token budi setelah login lagi:
+
+```text
+{"role":"admin","sub":"1","exp":1798535858,"iat":1798534958}
+```
+
+## 8. Tanpa token, atau token palsu: 401
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products -H 'Content-Type: application/json' \
   -d '{"name":"Kopi","price":20000}'
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer abc' -d '{"name":"Kopi","price":20000}'
 ```
 
 ```text
-HTTP/1.1 401 Unauthorized
-Content-Type: application/json; charset=utf-8
-X-Ratelimit-Remaining: 51
-X-Request-Id: 5dbd23abbc79bdb4
-
-{"error":{"code":"unauthorized","message":"login required"}}
+{"error":{"code":"unauthorized","message":"login required"}} [401]
+{"error":{"code":"unauthorized","message":"invalid or expired token"}} [401]
 ```
 
-## 7. Body salah: validasi dan JSON rusak
+## 9. Body salah: validasi dan JSON rusak
 
 ```bash
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"name":"","price":-5}'
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOK" -d '{"name":"","price":-5}'
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOK" -d '{bad'
 ```
 
 ```text
-{"error":{"code":"validation_failed","fields":{"name":"name is a required field","price":"price must be greater than 0"},"message":"input is not valid"}} [400]
-```
-
-```bash
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{bad'
-```
-
-```text
+{"error":{"code":"validation_failed","fields":[{"field":"name","rule":"required","message":"name is a required field"},{"field":"price","rule":"gt","param":"0","message":"price must be greater than 0"}],"message":"input is not valid"}} [400]
 {"error":{"code":"bad_request","message":"invalid request"}} [400]
 ```
 
 JSON yang rusak bukan error validasi, jadi jawabannya `bad_request` tanpa `fields`.
 
-## 8. Membuat produk
+## 10. Membuat produk
 
 ```bash
-curl -i -X POST localhost:8080/products -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"name":"Kopi","price":20000}'
+curl -i -X POST localhost:8080/products -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOK" -d '{"name":"Kopi","price":20000}'
 ```
 
 ```text
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
-X-Ratelimit-Remaining: 48
-X-Request-Id: 26f2b91065e1fc42
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 56
+X-Request-Id: b1662c4fdf87a14c
 
-{"id":1,"name":"Kopi","price":20000}
+{"id":1,"name":"Kopi","price":20000,"created_at":"2026-12-29T16:02:39.03829+07:00","updated_at":"2026-12-29T16:02:39.03829+07:00"}
 ```
+
+Dengan cara yang sama dibuat Teh (id 2), Susu (3), Roti (4), dan Teh Tarik (5). `created_at` dan `updated_at` diisi otomatis. `image_url` tidak ikut dikirim selama masih kosong (`omitempty`).
+
+## 11. Daftar produk: halaman demi halaman
 
 ```bash
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"name":"  Teh  ","price":15000}'
-curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"name":"Kopi Susu","price":25000}'
-```
-
-```text
-{"id":2,"name":"Teh","price":15000} [201]
-{"id":3,"name":"Kopi Susu","price":25000} [201]
-```
-
-Spasi di awal dan akhir `"  Teh  "` dibuang oleh service (`strings.TrimSpace`).
-
-## 9. Daftar produk
-
-```bash
-curl -s -w ' [%{http_code}]\n' localhost:8080/products
-```
-
-```text
-[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000},{"id":3,"name":"Kopi Susu","price":25000}] [200]
-```
-
-```bash
-curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?q=kopi&limit=1'
-```
-
-```text
-[{"id":1,"name":"Kopi","price":20000}] [200]
-```
-
-```bash
+curl -s 'localhost:8080/products?limit=2' | jq -c 'map(.id)'
+curl -s 'localhost:8080/products?after_id=2&limit=2' | jq -c 'map(.id)'
+curl -s 'localhost:8080/products?after_id=5&limit=2' | jq -c 'map(.id)'
+curl -s 'localhost:8080/products?q=teh' | jq -c 'map(.name)'
 curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?limit=0'
 ```
 
 ```text
-{"error":{"code":"validation_failed","fields":{"limit":"limit must be 1 or greater"},"message":"input is not valid"}} [400]
+[1,2]
+[3,4]
+[]
+["Teh","Teh Tarik"]
+{"error":{"code":"validation_failed","fields":[{"field":"limit","rule":"min","param":"1","message":"limit must be 1 or greater"}],"message":"input is not valid"}} [400]
 ```
 
-`q=kopi` cocok dengan "Kopi" dan "Kopi Susu" (`ILIKE`, tidak peduli huruf besar/kecil), lalu `limit=1` hanya mengambil yang pertama.
+Halaman berikutnya diminta dengan `after_id` = id terakhir yang sudah diterima. Daftar kosong `[]` berarti sudah habis. `jq` hanya dipakai untuk meringkas output: response aslinya berisi produk lengkap.
 
-## 10. Satu produk: MISS lalu HIT
+## 12. Satu produk: MISS lalu HIT
 
 ```bash
 curl -i localhost:8080/products/1
@@ -213,167 +234,220 @@ curl -i localhost:8080/products/1
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 X-Cache: MISS
+X-Ratelimit-Limit: 60
 X-Ratelimit-Remaining: 42
-X-Request-Id: edac2a62436de5de
+X-Request-Id: 692c81ae636068f5
 
-{"id":1,"name":"Kopi","price":20000}
+{"id":1,"name":"Kopi","price":20000,"created_at":"2026-12-29T16:02:39.03829+07:00","updated_at":"2026-12-29T16:02:39.03829+07:00"}
 ```
 
+Request kedua untuk produk yang sama menjawab `X-Cache: HIT`: datanya diambil dari Redis, bukan dari PostgreSQL. Isi Redis saat itu:
+
 ```bash
-curl -i localhost:8080/products/1
+redis-cli --scan --pattern 'toko:*'
+redis-cli ttl toko:product:v2:1
 ```
 
 ```text
-HTTP/1.1 200 OK
-Content-Type: application/json; charset=utf-8
-X-Cache: HIT
-X-Ratelimit-Remaining: 41
-X-Request-Id: ae6425fd356f83e7
-
-{"id":1,"name":"Kopi","price":20000}
+toko:refresh:265ba4b55c4a8be8c85a80c5e819cd9290fe920fde5a25dc216be722eda636b3
+toko:product:v2:1
+toko:refresh:fbc023f5f89789234d6c204c0831edab16d190c8cd205d27fae52a6f99c50a80
+toko:refresh:6168419dc4106fcbaa1738cb2b1070fec658feba794a37b3226d8998fc791422
+62
 ```
 
-Yang pertama dibaca dari database (`MISS`) lalu disimpan ke Redis; yang kedua langsung dari Redis (`HIT`). Isi Redis saat itu (Redis berjalan di port 16390):
+- `toko:product:v2:1`: awalan aplikasi, versi bentuk data, lalu id produk.
+- TTL-nya 62 detik: 60 detik dari `cache.ttl` ditambah sedikit acak (kurang dari 10%), supaya key yang dibuat bersamaan tidak habis bersamaan.
+- Tiga key `toko:refresh:...` adalah refresh token dari tiga login tadi. Yang disimpan hash SHA-256-nya, bukan token-nya.
+
+## 13. Produk yang tidak ada juga diingat sebentar
 
 ```bash
-redis-cli -p 16390 keys '*'
-redis-cli -p 16390 get product:1
-redis-cli -p 16390 ttl product:1
+curl -s -D - -o /dev/null localhost:8080/products/99 | grep -i x-cache
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+curl -s -D - -o /dev/null localhost:8080/products/99 | grep -i x-cache
+redis-cli get toko:product:v2:99
 ```
 
 ```text
-rate:::1
-product:1
-{"id":1,"name":"Kopi","price":20000}
-60
-```
-
-`product:1` adalah cache produk dengan TTL 60 detik (`cache.ttl`). `rate:::1` adalah hitungan rate limit untuk IP `::1` (localhost IPv6).
-
-## 11. Mengubah produk: cache dihapus
-
-```bash
-curl -s -w ' [%{http_code}]\n' -X PUT localhost:8080/products/1 -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"name":"Kopi Gayo","price":45000}'
-curl -s -D - localhost:8080/products/1
-```
-
-```text
-{"id":1,"name":"Kopi Gayo","price":45000} [200]
-HTTP/1.1 200 OK
-Content-Type: application/json; charset=utf-8
 X-Cache: MISS
-X-Ratelimit-Remaining: 39
-X-Request-Id: f4e458dc40b5fb33
-
-{"id":1,"name":"Kopi Gayo","price":45000}
+{"error":{"code":"not_found","message":"product not found"}} [404]
+X-Cache: HIT
+-
 ```
 
-Setelah `PUT`, key `product:1` dihapus, jadi `GET` berikutnya kembali `MISS` dan membaca data baru, bukan data lama dari cache.
+Isi `-` artinya "produk ini tidak ada". Selama 10 detik (`cache.negative_ttl`), request untuk id 99 dijawab 404 dari Redis tanpa ke database.
 
-## 12. Menghapus produk
+## 14. Mengubah dan menghapus produk
 
 ```bash
-curl -i -X DELETE localhost:8080/products/2 -H "Authorization: Bearer $TOKEN"
+curl -s -w ' [%{http_code}]\n' -X PUT localhost:8080/products/3 -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOK" -d '{"name":"Susu Coklat","price":21000}'
+curl -s -D - -o /dev/null localhost:8080/products/3 | grep -i x-cache
+```
+
+```text
+{"id":3,"name":"Susu Coklat","price":21000,"created_at":"2026-12-29T16:02:39.068599+07:00","updated_at":"2026-12-29T16:02:39.261856+07:00"} [200]
+X-Cache: MISS
+```
+
+`updated_at` berubah, dan cache produk 3 langsung dihapus, jadi GET berikutnya `MISS` dan membaca data baru.
+
+```bash
+curl -i -X DELETE localhost:8080/products/4 -H "Authorization: Bearer $TOK"
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/4
+curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/4 -H "Authorization: Bearer $CT"
 ```
 
 ```text
 HTTP/1.1 204 No Content
-X-Ratelimit-Remaining: 38
-X-Request-Id: f83c1a9a53ed9014
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 50
+X-Request-Id: 032b5e23db60b213
+
+{"error":{"code":"not_found","message":"product not found"}} [404]
+{"error":{"code":"forbidden","message":"admin only"}} [403]
 ```
 
+204 berarti berhasil tanpa body. Ani (customer) ditolak 403 sebelum produknya dicari.
+
+## 15. Refresh token dan logout
+
+Refresh token dari login budi (`$RT`) ditukar dengan pasangan token baru, lalu dicoba sekali lagi:
+
 ```bash
-curl -s -w ' [%{http_code}]\n' localhost:8080/products/2
-curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/2 -H "Authorization: Bearer $TOKEN"
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/refresh -H 'Content-Type: application/json' \
+  -d "{\"refresh_token\":\"$RT\"}"
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/refresh -H 'Content-Type: application/json' \
+  -d "{\"refresh_token\":\"$RT\"}"
+```
+
+```text
+{"access_token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJzdWIiOiIxIiwiZXhwIjoxNzk4NTM1ODU5LCJpYXQiOjE3OTg1MzQ5NTl9.vQr9y0vTydBIqhAAZauffjNOoqdmLnS8cDOMEQwLLis","refresh_token":"ORGMOLU3MBZ5TVH37KBRZNGBAM","token_type":"Bearer","expires_in":900} [200]
+{"error":{"code":"invalid_refresh_token","message":"invalid or expired refresh token"}} [401]
+```
+
+- Setiap refresh token hanya bisa dipakai sekali. Yang kedua kali ditolak.
+- Role di access token baru dibaca ulang dari database, jadi selalu role terbaru (payload `eyJyb2xlIjoiYWRtaW4i...` = `{"role":"admin",...`).
+
+Logout dengan refresh token yang baru (`$RT2`):
+
+```bash
+curl -i -X POST localhost:8080/auth/logout -H 'Content-Type: application/json' \
+  -d "{\"refresh_token\":\"$RT2\"}"
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/refresh -H 'Content-Type: application/json' \
+  -d "{\"refresh_token\":\"$RT2\"}"
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/refresh -H 'Content-Type: application/json' \
+  -H 'Accept-Language: id' -d '{}'
+```
+
+```text
+HTTP/1.1 204 No Content
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 32
+X-Request-Id: a6e735bfe6c7b7ac
+
+{"error":{"code":"invalid_refresh_token","message":"invalid or expired refresh token"}} [401]
+{"error":{"code":"validation_failed","fields":[{"field":"refresh_token","rule":"required","message":"refresh_token wajib diisi"}],"message":"input tidak valid"}} [400]
+```
+
+Setelah logout, refresh token itu tidak bisa dipakai lagi. Access token yang sudah ada tetap berlaku sampai habis (paling lama 15 menit).
+
+## 16. Upload gambar
+
+Dijalankan dari folder yang berisi `kopi.png`, `teh.png`, `virus.png` (file teks yang diberi nama `.png`), dan `besar.jpg` (3 MB):
+
+```bash
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOK" -F image=@kopi.png localhost:8080/images
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOK" -F images=@kopi.png -F images=@teh.png localhost:8080/images/many
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $CT" -F image=@kopi.png localhost:8080/images
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOK" -F image=@virus.png localhost:8080/images
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOK" -H 'Accept-Language: id' -F image=@besar.jpg localhost:8080/images
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOK" \
+  $(for i in 1 2 3 4 5 6; do echo -F images=@kopi.png; done) localhost:8080/images/many
+ls uploads | wc -l
+```
+
+```text
+{"url":"/uploads/7ef0503c9c666c22.png"} [201]
+{"urls":["/uploads/2bc5f19e7fb002b2.png","/uploads/5fcca6a535392eb5.png"]} [201]
+{"error":{"code":"forbidden","message":"admin only"}} [403]
+{"error":{"code":"unsupported_type","message":"virus.png: only PNG and JPEG images are allowed"}} [415]
+{"error":{"code":"file_too_large","message":"besar.jpg: ukuran setiap file maksimal 2097152 byte"}} [413]
+{"error":{"code":"too_many_files","message":"at most 5 files per request"}} [400]
+3
+```
+
+- Setiap file mendapat nama acak, jadi nama dari client tidak pernah dipakai.
+- `virus.png` ditolak karena isinya yang dicek, bukan nama file-nya.
+- Pesan yang punya isian (nama file, batas ukuran) juga diterjemahkan.
+- Di folder `uploads` hanya ada 3 file: dari request yang ditolak tidak ada yang tersimpan.
+
+## 17. Gambar dipasang ke produk
+
+```bash
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOK" -F image=@kopi.png localhost:8080/products/1/image
+curl -I localhost:8080/uploads/93bdfd0b6202a61c.png
+curl -s localhost:8080/products/1 | jq -c '{id, name, image_url}'
+curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOK" -F image=@kopi.png localhost:8080/products/99/image
+```
+
+```text
+{"id":1,"name":"Kopi","price":20000,"image_url":"/uploads/93bdfd0b6202a61c.png","created_at":"2026-12-29T16:02:39.03829+07:00","updated_at":"2026-12-29T16:02:39.412833+07:00"} [200]
+HTTP/1.1 200 OK
+Accept-Ranges: bytes
+Content-Type: image/png
+Last-Modified: Tue, 29 Dec 2026 09:02:39 GMT
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 36
+X-Request-Id: 790e698f5003091c
+
+{"id":1,"name":"Kopi","image_url":"/uploads/93bdfd0b6202a61c.png"}
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+Produk 1 sekarang punya `image_url`, dan gambarnya bisa dibuka lewat URL itu. GET produk 1 langsung menampilkan gambar baru karena cache-nya ikut dihapus. Untuk produk yang tidak ada, produknya dicek dulu sebelum ada file yang disimpan.
+
+## 18. Route tidak ada, method salah, id bukan angka
+
+```bash
+curl -i localhost:8080/nope -H 'Accept-Language: id'
+curl -i -X PATCH localhost:8080/products
 curl -s -w ' [%{http_code}]\n' localhost:8080/products/abc
 ```
 
 ```text
-{"error":{"code":"not_found","message":"product not found"}} [404]
-{"error":{"code":"not_found","message":"product not found"}} [404]
+HTTP/1.1 404 Not Found
+Content-Language: id
+Content-Type: application/json; charset=utf-8
+Vary: Accept-Language
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 29
+X-Request-Id: 9924cafaaee850aa
+
+{"error":{"code":"route_not_found","message":"alamat tidak ditemukan"}}
+HTTP/1.1 405 Method Not Allowed
+Allow: GET, POST
+Content-Language: en
+Content-Type: application/json; charset=utf-8
+Vary: Accept-Language
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 28
+X-Request-Id: a9402ff74b7253bd
+
+{"error":{"code":"method_not_allowed","message":"method not allowed"}}
 {"error":{"code":"bad_request","message":"id must be a number"}} [400]
 ```
 
-204 berarti berhasil tanpa body. Setelah dihapus, `GET` dan `DELETE` yang sama menjawab 404. `id` yang bukan angka menjawab 400.
+Tanpa `Accept-Language`, jawabannya bahasa Inggris dengan `Content-Language: en`. Header `Allow` memberi tahu method yang boleh.
 
-## 13. Upload satu gambar
-
-`kopi.png` adalah PNG asli berukuran 99 byte:
-
-```bash
-curl -s -w ' [%{http_code}]\n' -H "Authorization: Bearer $TOKEN" -F image=@kopi.png localhost:8080/images
-```
-
-```text
-{"url":"/uploads/f98bb118e294a195.png"} [201]
-```
-
-```bash
-curl -s -D - -o got.png localhost:8080/uploads/f98bb118e294a195.png
-```
-
-```text
-HTTP/1.1 200 OK
-Accept-Ranges: bytes
-Content-Length: 99
-Content-Type: image/png
-Last-Modified: Tue, 29 Dec 2026 04:45:55 GMT
-X-Ratelimit-Remaining: 31
-X-Request-Id: f6019fb69a7253df
-```
-
-Nama file baru acak, bukan `kopi.png`. File yang diunduh lagi sama persis byte demi byte dengan aslinya (dicek dengan `cmp`). Di sini `Content-Length` sengaja tidak dihilangkan: 99 byte, sama dengan ukuran `kopi.png`.
-
-## 14. Upload yang ditolak, dan upload banyak file
-
-Setiap baris dikirim dengan `curl -s -w ' [%{http_code}]\n'` ke `localhost:8080`, dengan token kecuali baris pertama. `virus.png` berisi teks `echo hacked`, `besar.png` berukuran 3.000.008 byte (diawali tanda PNG).
-
-| Yang dikirim | Status | Response |
-|---|---|---|
-| `-F image=@kopi.png` ke `/images`, **tanpa** token | 401 | `{"error":{"code":"unauthorized","message":"login required"}}` |
-| `-F image=@virus.png` | 415 | `{"error":{"code":"unsupported_type","message":"virus.png: only PNG and JPEG images are allowed"}}` |
-| `-F image=@besar.png` | 413 | `{"error":{"code":"file_too_large","message":"besar.png: each file must be at most 2097152 bytes"}}` |
-| `-F title=kopi` (form tanpa file) | 400 | `{"error":{"code":"no_file","message":"send at least one image file"}}` |
-| body JSON `{}` | 400 | `{"error":{"code":"bad_request","message":"body must be multipart/form-data"}}` |
-| `-F images=@kopi.png -F images=@teh.png` ke `/images/many` | 201 | `{"urls":["/uploads/65d7ac2895b314f5.png","/uploads/bfbef12cc6ab4f3f.png"]}` |
-| 6 × `-F images=@kopi.png` ke `/images/many` | 400 | `{"error":{"code":"too_many_files","message":"at most 5 files per request"}}` |
-| `-F images=@kopi.png -F images=@virus.png` ke `/images/many` | 415 | `{"error":{"code":"unsupported_type","message":"virus.png: only PNG and JPEG images are allowed"}}` |
-
-Isi folder `uploads/` setelah semua percobaan di atas:
-
-```bash
-ls uploads
-```
-
-```text
-65d7ac2895b314f5.png
-bfbef12cc6ab4f3f.png
-f98bb118e294a195.png
-```
-
-Hanya tiga file dari upload yang berhasil. Baris terakhir tabel (`kopi.png` + `virus.png`) tidak menyimpan apa pun, walaupun `kopi.png` sendiri valid: semua file diperiksa dulu, baru disimpan.
-
-## 15. Route tidak ada dan method salah
-
-```bash
-curl -s -w ' [%{http_code}]\n' localhost:8080/nope
-curl -s -w ' [%{http_code}]\n' -X PATCH localhost:8080/products
-```
-
-```text
-{"error":{"code":"route_not_found","message":"route not found"}} [404]
-{"error":{"code":"method_not_allowed","message":"method not allowed"}} [405]
-```
-
-## 16. CORS: preflight dari browser
-
-Browser bertanya dulu dengan `OPTIONS` sebelum memanggil API dari website lain. Dari origin yang ada di `cors.origins`:
+## 19. CORS: preflight dari browser
 
 ```bash
 curl -i -X OPTIONS localhost:8080/products -H 'Origin: http://localhost:3000' \
-  -H 'Access-Control-Request-Method: POST' \
-  -H 'Access-Control-Request-Headers: Content-Type, Authorization'
+  -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: Content-Type, Authorization'
+curl -s -w ' [%{http_code}]\n' -X OPTIONS localhost:8080/products -H 'Origin: http://evil.example' \
+  -H 'Access-Control-Request-Method: POST'
 ```
 
 ```text
@@ -386,90 +460,135 @@ Allow: GET, POST
 Vary: Origin
 Vary: Access-Control-Request-Method
 Vary: Access-Control-Request-Headers
-X-Request-Id: fab58b74626c7851
+X-Request-Id: a1b492ef8c753f45
+
+ [403]
 ```
+
+Origin yang ada di `cors.origins` mendapat izin. Origin lain ditolak dengan 403 tanpa body, jadi browser tidak akan mengirim request sebenarnya.
+
+## 20. Request ID dari client
 
 ```bash
-curl -i -X OPTIONS localhost:8080/products -H 'Origin: http://jahat.example' \
-  -H 'Access-Control-Request-Method: POST'
-```
-
-```text
-HTTP/1.1 403 Forbidden
-Allow: GET, POST
-X-Request-Id: 64653f7c8f375f9c
-```
-
-Origin lain ditolak 403 tanpa header `Access-Control-Allow-Origin`, jadi browser tidak akan mengirim request sebenarnya. `Access-Control-Max-Age: 600` berasal dari `MaxAge: 10 * time.Minute`.
-
-## 17. Request ID dari client
-
-```bash
-curl -s -D - -o /dev/null -H 'X-Request-ID: coba-123' localhost:8080/products/3
+curl -i localhost:8080/products/2 -H 'X-Request-ID: coba-123'
 ```
 
 ```text
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 X-Cache: MISS
-X-Ratelimit-Remaining: 23
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 26
 X-Request-Id: coba-123
+
+{"id":2,"name":"Teh","price":15000,"created_at":"2026-12-29T16:02:39.053664+07:00","updated_at":"2026-12-29T16:02:39.053664+07:00"}
 ```
 
-ID dari client dipakai dan dikirim balik. Baris log server untuk request ini:
+Baris log server untuk request ini membawa ID yang sama:
 
 ```text
-time=2026-12-29T11:45:55.120+07:00 level=INFO msg=request method=GET path=/products/3 route=/products/:id status=200 latency=2.530231ms request_id=coba-123
+time=2026-12-29T16:02:39.583+07:00 level=INFO msg=request request_id=coba-123 method=GET path=/products/2 route=/products/:id status=200 latency=2.023049ms
 ```
 
-## 18. Rate limit: 429
-
-70 request beruntun dari IP yang sama. Jatah 60 per menit sudah terpakai sebagian oleh percobaan sebelumnya:
+## 21. Health check
 
 ```bash
-for i in $(seq 1 70); do curl -s -o /dev/null -w '%{http_code} ' localhost:8080/products; done
+curl -i localhost:8080/healthz
+curl -s -w ' [%{http_code}]\n' localhost:8080/readyz
 ```
 
 ```text
-200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{"status":"ok"}
+{"database":"ok","redis":"ok","status":"ok"} [200]
 ```
+
+Response health check tidak punya `X-Request-Id` dan header rate limit, karena route-nya dipasang sebelum semua middleware. `/healthz` hanya menjawab "proses hidup", `/readyz` juga mengecek PostgreSQL dan Redis.
+
+## 22. Batas percobaan login per email
+
+Lima kali password salah untuk ani, lalu sekali lagi, lalu password yang benar:
 
 ```bash
-curl -i localhost:8080/products
+for i in 1 2 3 4 5 6; do
+  curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+    -d '{"email":"ani@example.com","password":"salahsalah"}'
+done
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"ani@example.com","password":"rahasia456"}'
 ```
 
 ```text
+{"error":{"code":"invalid_login","message":"wrong email or password"}} [401]
+{"error":{"code":"invalid_login","message":"wrong email or password"}} [401]
+{"error":{"code":"invalid_login","message":"wrong email or password"}} [401]
+{"error":{"code":"invalid_login","message":"wrong email or password"}} [401]
+{"error":{"code":"invalid_login","message":"wrong email or password"}} [401]
+{"error":{"code":"too_many_attempts","message":"too many login attempts, try again later"}} [429]
+{"error":{"code":"too_many_attempts","message":"too many login attempts, try again later"}} [429]
+```
+
+Setelah 5 percobaan dalam satu menit (`rate.login_email_per_minute`), email ini dikunci sementara, bahkan untuk password yang benar. Batas ini dihitung per email, jadi berganti IP tidak membantu penyerang. Selain itu ada batas 10 login per menit per IP (`rate.login_per_minute`).
+
+## 23. Rate limit: 429
+
+70 request tanpa token, secepatnya:
+
+```bash
+for i in $(seq 70); do curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/products/2; done | sort | uniq -c
+curl -i localhost:8080/products/2
+curl -s -D - -o /dev/null localhost:8080/products/2 -H "Authorization: Bearer $TOK" | grep -i ratelimit
+redis-cli --scan --pattern 'rate:*'
+```
+
+```text
+     47 200
+     23 429
 HTTP/1.1 429 Too Many Requests
+Content-Language: en
 Content-Type: application/json; charset=utf-8
 Retry-After: 1
+Vary: Accept-Language
+X-Ratelimit-Limit: 60
 X-Ratelimit-Remaining: 0
-X-Request-Id: b387d44b6a0213bc
+X-Request-Id: 1e4eb6128af87146
 
 {"error":{"code":"rate_limited","message":"too many requests"}}
+X-Ratelimit-Limit: 60
+X-Ratelimit-Remaining: 59
+rate:api:user:1
+rate:login:email:ani@example.com
+rate:login:email:budi@example.com
+rate:login:ip:::1
+rate:api:ip:::1
 ```
 
-`Retry-After: 1`: 60 per menit berarti satu jatah baru setiap detik.
+- Hanya 47 yang lolos karena jatah 60 per menit untuk IP ini sudah terpakai sebagian oleh request tanpa token sebelumnya.
+- `Retry-After: 1`: 60 per menit berarti satu jatah baru setiap detik.
+- Request dengan token budi masih punya jatah 59: user yang login dihitung per user (`rate:api:user:1`), tamu per IP (`rate:api:ip:::1`). Jadi banyak user di belakang satu IP kantor tidak saling menghabiskan jatah.
 
-## 19. Log server
+## 24. Log server
 
-Middleware `Logger` menulis satu baris per request. Beberapa baris asli dari percobaan di atas:
+Mode debug menulis log dalam bentuk `key=value`. Status 4xx ditulis sebagai `WARN`:
 
 ```text
-time=2026-12-29T11:45:54.591+07:00 level=INFO msg=request method=POST path=/auth/register route=/auth/register status=201 latency=68.096581ms request_id=66d60f8c8fe1c8ec
-time=2026-12-29T11:45:54.656+07:00 level=WARN msg=request method=POST path=/auth/register route=/auth/register status=409 latency=57.997857ms request_id=cacdbe49c3c18036
-time=2026-12-29T11:45:54.948+07:00 level=INFO msg=request method=GET path=/products/1 route=/products/:id status=200 latency=1.97306ms request_id=edac2a62436de5de
-time=2026-12-29T11:45:54.955+07:00 level=INFO msg=request method=GET path=/products/1 route=/products/:id status=200 latency=1.017355ms request_id=ae6425fd356f83e7
-time=2026-12-29T11:45:55.091+07:00 level=WARN msg=request method=GET path=/nope route="" status=404 latency=461.761µs request_id=3b3076dcc5b16770
-time=2026-12-29T11:46:04.032+07:00 level=WARN msg=request method=GET path=/products route=/products status=429 latency=405.595µs request_id=b387d44b6a0213bc
+time=2026-12-29T16:03:08.002+07:00 level=WARN msg=request request_id=1e4eb6128af87146 method=GET path=/products/2 route=/products/:id status=429 latency=764.936µs
+time=2026-12-29T16:03:08.014+07:00 level=INFO msg=request request_id=f8b4fc5793a48324 method=GET path=/products/2 route=/products/:id status=200 latency=1.400501ms
 ```
 
-Status 4xx ditulis `WARN`. Register lama (sekitar 60 ms) karena bcrypt memang sengaja lambat. Request kedua ke `/products/1` (HIT) lebih cepat dari yang pertama (MISS). Alamat tanpa route punya `route=""`.
+Dengan `APP_SERVER_MODE=release`, isi yang sama ditulis sebagai JSON.
 
-## 20. Graceful shutdown
+## 25. Graceful shutdown
 
-Server dihentikan dengan `kill -TERM <pid>`. Dua baris terakhir log:
+Server dihentikan dengan `kill -TERM` (sama seperti Ctrl+C):
 
 ```text
-2026/12/29 11:46:23 shutting down...
-2026/12/29 11:46:23 server stopped
+time=2026-12-29T16:03:08.027+07:00 level=INFO msg=draining delay=5s
+time=2026-12-29T16:03:12.535+07:00 level=INFO msg="shutting down"
+time=2026-12-29T16:03:12.535+07:00 level=INFO msg="server stopped"
 ```
+
+- Selama `server.drain_delay` (5 detik), `/readyz` menjawab 503 supaya load balancer berhenti mengirim request baru, tapi request yang masih datang tetap dilayani.
+- Setelah itu `Shutdown` menunggu request yang sedang berjalan selesai, lalu koneksi database dan Redis ditutup.

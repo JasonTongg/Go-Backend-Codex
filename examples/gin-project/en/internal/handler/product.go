@@ -12,22 +12,24 @@ import (
 // ProductHandler: HTTP only (read the request, send the response).
 // The real work is handed to the service.
 type ProductHandler struct {
-	svc *service.ProductService
+	svc     *service.ProductService
+	uploads *service.UploadService // only for the image upload body limit
 }
 
-func NewProductHandler(svc *service.ProductService) *ProductHandler {
-	return &ProductHandler{svc: svc}
+func NewProductHandler(svc *service.ProductService, uploads *service.UploadService) *ProductHandler {
+	return &ProductHandler{svc: svc, uploads: uploads}
 }
 
 // Register adds all product routes to the router.
-// GET is open to everyone; POST, PUT, DELETE must pass the auth middleware first.
-func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+// GET is open to everyone; POST, PUT, DELETE must pass the auth and admin middleware first.
+func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
 	g := r.Group("/products")
 	g.GET("", h.list)
 	g.GET("/:id", h.get)
-	g.POST("", auth, h.create)
-	g.PUT("/:id", auth, h.update)
-	g.DELETE("/:id", auth, h.delete)
+	g.POST("", auth, admin, h.create)
+	g.PUT("/:id", auth, admin, h.update)
+	g.DELETE("/:id", auth, admin, h.delete)
+	g.POST("/:id/image", auth, admin, h.image)
 }
 
 func (h *ProductHandler) list(c *gin.Context) {
@@ -50,15 +52,15 @@ func (h *ProductHandler) get(c *gin.Context) {
 		return
 	}
 	p, hit, err := h.svc.Get(c.Request.Context(), id)
-	if err != nil {
-		c.Error(err)
-		return
-	}
 	status := "MISS"
 	if hit {
 		status = "HIT"
 	}
-	c.Header("X-Cache", status) // makes it easy to see where the data came from
+	c.Header("X-Cache", status) // set first, so a 404 from the cache shows it too
+	if err != nil {
+		c.Error(err)
+		return
+	}
 	c.JSON(http.StatusOK, p)
 }
 
@@ -104,4 +106,25 @@ func (h *ProductHandler) delete(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent) // 204: success, no body
+}
+
+// image: POST /products/:id/image, one image file from the field "image"
+func (h *ProductHandler) image(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	limitBody(c, h.uploads.MaxBody())
+	file, err := c.FormFile("image")
+	if err != nil {
+		c.Error(formError(err)) // same as a normal upload
+		return
+	}
+	defer c.Request.MultipartForm.RemoveAll() // delete temporary files, if any
+	p, err := h.svc.SetImage(c.Request.Context(), id, file)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
 }

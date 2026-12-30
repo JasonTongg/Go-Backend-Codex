@@ -1,9 +1,7 @@
 package middleware
 
 import (
-	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -11,12 +9,13 @@ import (
 	"github.com/go-playground/validator/v10"
 
 	"toko/internal/apperror"
+	"toko/internal/logging"
 	"toko/internal/model"
 )
 
 // ErrorHandler: satu tempat yang mengubah error menjadi response.
 // Handler cukup memanggil c.Error(err) lalu return.
-func ErrorHandler(log *slog.Logger) gin.HandlerFunc {
+func ErrorHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next() // 1. jalankan handler dulu
 
@@ -40,11 +39,9 @@ func ErrorHandler(log *slog.Logger) gin.HandlerFunc {
 			writeError(c, http.StatusBadRequest, "bad_request", "invalid request")
 		case errors.Is(last.Err, model.ErrNotFound):
 			writeError(c, http.StatusNotFound, "not_found", "product not found")
-		case errors.Is(last.Err, context.DeadlineExceeded): // batas waktu Timeout habis
-			writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
 		default:
 			// 4. error lain: detailnya hanya ke log, client menerima pesan umum
-			log.Error("request failed", "error", last.Err, "request_id", c.GetString("request_id"))
+			logging.From(c.Request.Context()).Error("request failed", "error", last.Err) // request_id ikut otomatis
 			writeError(c, http.StatusInternalServerError, "internal", "something went wrong")
 		}
 	}

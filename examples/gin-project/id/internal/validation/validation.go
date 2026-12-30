@@ -38,6 +38,13 @@ func Setup() (*ut.UniversalTranslator, error) {
 	if err := id_translations.RegisterDefaultTranslations(v, transID); err != nil {
 		return nil, err
 	}
+
+	// 3. pesan error kita sendiri (lihat messages.go); bahasa Inggris tidak perlu tabel
+	for en, id := range indonesian {
+		if err := transID.Add(en, id, false); err != nil {
+			return nil, err
+		}
+	}
 	return uni, nil
 }
 

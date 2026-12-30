@@ -1,21 +1,24 @@
-**What it is for:** turns validation errors into sentences, in English or Indonesian depending on the `Accept-Language` header.
+**What it is for:** sets up Gin's validator once at start: field names from the `json`/`form` tags, error sentences for every validation rule in English and Indonesian, plus the translations of our own error messages from `messages.go`. `Translator` picks the language from the `Accept-Language` header.
 
 | Function | Job |
 |---|---|
-| `Setup` | called once (by Wire): takes Gin's validator, registers `fieldName`, creates the `en` and `id` translators, then installs the validator's built-in sentences for both languages |
-| `fieldName` | the field name from the `json` tag, then `form`: `Price` becomes `price`, `Limit` (`form:"limit,default=10"`) becomes `limit` |
-| `Translator` | picks the language from `Accept-Language`, for example `id-ID,id;q=0.9,en;q=0.8` becomes `id`. An unsupported language falls back to `en` |
+| `Setup` | called once (by Wire): take Gin's validator, register `fieldName`, make the `en` and `id` translators, install the validator's built-in sentences for both languages, then put the `indonesian` table from `messages.go` into the `id` translator |
+| `fieldName` | the field name from the `json` tag, then `form`: `Price` becomes `price`, `AfterID` (`form:"after_id"`) becomes `after_id` |
+| `Translator` | pick the language from `Accept-Language`, for example `id-ID,id;q=0.9,en;q=0.8` becomes `id`. An unsupported language falls back to `en` |
 
-Real results for the password `"123"` (from [docs/curl.md](#gin-project--docs-curl-md)):
+Real result for a register with `{"email":"budi","password":"123"}`:
 
-| `Accept-Language` | `fields.password` |
-|---|---|
-| (not sent) | `password must be at least 8 characters in length` |
-| `id` | `panjang minimal password adalah 8 karakter` |
+| `Accept-Language` | `message` for the `password` field | main `message` |
+|---|---|---|
+| (not sent) | `password must be at least 8 characters in length` | `input is not valid` |
+| `id` | `panjang minimal password adalah 8 karakter` | `input tidak valid` |
 
-Tests: `validation_test.go` (for `fieldName`) and `TestValidationLanguage` in `server/router_test.go`. See [Error Messages & Translation](#gin-validation--terjemahan).
+- The `rule` (`min`) and `param` (`8`) of each field are the same in every language, so a client program doesn't need to read the sentence (see `middleware/errors.go`).
+- Error responses also carry a `Content-Language` header with the chosen language.
 
-**In the slides:** created in step 32, `fieldName` added in step 33 ([Online Shop API: From Zero](#dari-nol--slides)).
+Tests: `validation_test.go` (for `fieldName`), `TestValidationLanguage` in `server/router_test.go`, and `TestErrorLanguage` in `middleware/errors_test.go`. See [Error Messages & Translation](#gin-validation--terjemahan).
+
+**In the slides:** created in step 50, `fieldName` added in step 51, our own message table installed in step 53 ([Online Shop API: From Zero](#dari-nol--slides)).
 
 ```go
 package validation
@@ -57,6 +60,13 @@ func Setup() (*ut.UniversalTranslator, error) {
 	}
 	if err := id_translations.RegisterDefaultTranslations(v, transID); err != nil {
 		return nil, err
+	}
+
+	// 3. our own error messages (see messages.go); English needs no table
+	for en, id := range indonesian {
+		if err := transID.Add(en, id, false); err != nil {
+			return nil, err
+		}
 	}
 	return uni, nil
 }
