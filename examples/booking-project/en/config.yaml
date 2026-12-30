@@ -1,0 +1,21 @@
+server:
+  addr: ":8080"
+  mode: debug # debug: easy-to-read logs; release: JSON logs for production
+database:
+  dsn: "postgres://booking:booking@localhost:5432/booking?sslmode=disable"
+  max_open_conns: 20 # at most 20 connections to PostgreSQL at once
+booking:
+  hold_ttl: 10m # seats are held for 10 minutes; after that the booking expires
+  expire_every: 30s # how often the worker looks for expired bookings
+payment:
+  webhook_secret: "ganti-dengan-rahasia-webhook-panjang" # in production set it via the env APP_PAYMENT_WEBHOOK_SECRET
+  webhook_tolerance: 5m # webhooks older than this are rejected
+auth:
+  secret: "ganti-dengan-rahasia-jwt-yang-panjang" # in production set it via the env APP_AUTH_SECRET
+  token_ttl: 15m # tokens are valid for 15 minutes
+redis:
+  addr: "localhost:6379"
+cache:
+  event_ttl: 5s # short, because the number of tickets sold keeps changing
+rate:
+  book_per_minute: 10 # one user gets at most 10 booking requests per minute

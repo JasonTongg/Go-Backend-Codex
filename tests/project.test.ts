@@ -126,6 +126,8 @@ test('project symbols: every use points at a documented symbol, at the right pla
       const d = symsOf(c, lang);
       for (const [k, s] of Object.entries(d.symbols)) {
         assert.ok(s.sig && s.d && s.name, `${lang} ${k}: signature, name or text missing`);
+        /* markSymbols keeps only these characters in data-k, so any other one would break the popup */
+        assert.match(k, /^[\w.\-/:#]+$/, `${lang} ${k}: a symbol key the page cannot look up`);
         for (const p of [...s.params, ...s.returns]) assert.ok(p.type && p.d, `${lang} ${k}: a parameter or result has no text`);
         if (s.decl) assert.ok(c.pages.some((p) => p.id === s.decl), `${k}: declared in unknown page ${s.decl}`);
       }
@@ -194,13 +196,15 @@ test('project symbols: markSymbols wraps exactly each name in the highlighted co
   }
 });
 
+/* each project's sources live in examples/<collection id>/{id,en} (copied there by scripts/<project>/sync.py) */
 test('project symbols: the sources in examples/ (used to rebuild the docs) match the code on every page', () => {
-  const src = new URL('../examples/gin-project/', import.meta.url);
-  for (const c of withSyms.filter((x) => x.id === 'gin-project')) {
+  assert.deepEqual(withSyms.map((c) => c.id).sort(), ['booking-project', 'gin-project']);
+  for (const c of withSyms) {
+    const src = new URL(`../examples/${c.id}/`, import.meta.url);
     for (const lang of langs) {
       for (const p of c.pages.filter((x) => !x.title.endsWith('.md'))) {
         const file = readFileSync(new URL(lang + '/' + p.title, src), 'utf8');
-        assert.equal(codeOf(c, p.id, lang), file.replace(/\n$/, ''), `examples/gin-project/${lang}/${p.title} differs from its page`);
+        assert.equal(codeOf(c, p.id, lang), file.replace(/\n$/, ''), `examples/${c.id}/${lang}/${p.title} differs from its page`);
       }
     }
   }

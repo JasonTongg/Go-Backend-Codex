@@ -1,0 +1,75 @@
+package handler
+
+import (
+	"errors"
+	"log"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
+	"github.com/go-playground/validator/v10"
+
+	"booking/internal/model"
+)
+
+// JSONFieldNames: error validasi memakai nama field di JSON ("starts_at"), bukan nama di Go ("StartsAt")
+func JSONFieldNames() {
+	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
+		v.RegisterTagNameFunc(func(f reflect.StructField) string {
+			return strings.SplitN(f.Tag.Get("json"), ",", 2)[0]
+		})
+	}
+}
+
+// writeError: semua error memakai bentuk yang sama {"error": {"code", "message"}}
+func writeError(c *gin.Context, status int, code, message string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+}
+
+// failBind: JSON rusak atau input gagal validasi -> 400
+func failBind(c *gin.Context, err error) {
+	var ve validator.ValidationErrors
+	if !errors.As(err, &ve) {
+		writeError(c, http.StatusBadRequest, "bad_request", "invalid JSON body")
+		return
+	}
+	fields := gin.H{}
+	for _, fe := range ve {
+		rule := fe.Tag() // contoh: "required", atau "gt" + "=0"
+		if fe.Param() != "" {
+			rule += "=" + fe.Param()
+		}
+		fields[fe.Field()] = rule
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+		"code": "validation_failed", "message": "input is not valid", "fields": fields,
+	}})
+}
+
+// fail: error dari service -> status HTTP. Satu tempat untuk semua handler.
+func fail(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, model.ErrNotFound):
+		writeError(c, http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, model.ErrConflict):
+		writeError(c, http.StatusConflict, "version_conflict", "changed by someone else, read it again and retry")
+	case errors.Is(err, model.ErrSoldOut):
+		writeError(c, http.StatusConflict, "sold_out", "not enough tickets left")
+	default:
+		log.Printf("error: %v", err) // detail hanya untuk log, client menerima pesan umum
+		writeError(c, http.StatusInternalServerError, "internal", "something went wrong")
+	}
+}
+
+// parseID membaca :id dari path. Kalau bukan angka, langsung menjawab 400.
+func parseID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		writeError(c, http.StatusBadRequest, "bad_request", "id must be a positive number")
+		return 0, false
+	}
+	return id, true
+}

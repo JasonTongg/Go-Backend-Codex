@@ -534,6 +534,28 @@ func fieldOwner(v *types.Var) string {
 				}
 			}
 		}
+		// package-level vars of an unnamed struct type, e.g. var known = []struct{...}{...}: known.err
+		for _, n := range p.Scope().Names() {
+			vr, ok := p.Scope().Lookup(n).(*types.Var)
+			if !ok {
+				continue
+			}
+			t := vr.Type()
+			for {
+				if x, ok := t.(*types.Slice); ok {
+					t = x.Elem()
+				} else if x, ok := t.(*types.Array); ok {
+					t = x.Elem()
+				} else if x, ok := t.(*types.Pointer); ok {
+					t = x.Elem()
+				} else {
+					break
+				}
+			}
+			if st, ok := t.(*types.Struct); ok {
+				walk(st, n)
+			}
+		}
 		owners[p] = m
 	}
 	return m[v]

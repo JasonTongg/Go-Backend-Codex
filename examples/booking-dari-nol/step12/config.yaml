@@ -1,0 +1,7 @@
+server:
+  addr: ":8080"
+database:
+  dsn: "postgres://booking:booking@localhost:5432/booking?sslmode=disable"
+  max_open_conns: 20 # paling banyak 20 koneksi ke PostgreSQL sekaligus
+booking:
+  hold_ttl: 10m # kursi ditahan 10 menit; lewat dari itu booking kedaluwarsa

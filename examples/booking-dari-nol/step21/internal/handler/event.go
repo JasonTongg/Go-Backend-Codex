@@ -1,0 +1,80 @@
+package handler
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"booking/internal/model"
+	"booking/internal/service"
+)
+
+type EventHandler struct {
+	svc *service.EventService
+}
+
+func NewEventHandler(svc *service.EventService) *EventHandler {
+	return &EventHandler{svc: svc}
+}
+
+// Register: membaca event boleh siapa saja; membuat dan mengubah hanya admin
+func (h *EventHandler) Register(r *gin.Engine, login, admin gin.HandlerFunc) {
+	r.GET("/events", h.list)
+	r.GET("/events/:id", h.get)
+	r.POST("/events", login, admin, h.create)
+	r.PUT("/events/:id", login, admin, h.update)
+}
+
+func (h *EventHandler) list(c *gin.Context) {
+	events, err := h.svc.List(c.Request.Context())
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, events)
+}
+
+func (h *EventHandler) get(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	e, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, e)
+}
+
+func (h *EventHandler) create(c *gin.Context) {
+	var in model.EventInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	e, err := h.svc.Create(c.Request.Context(), in)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, e)
+}
+
+func (h *EventHandler) update(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	var in model.EventUpdate
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	e, err := h.svc.Update(c.Request.Context(), id, in)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, e)
+}
