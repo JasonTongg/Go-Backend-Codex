@@ -5,16 +5,99 @@ Setiap langkah hanya menambah **satu hal baru**. Jadi kamu selalu tahu kenapa se
 Setiap langkah punya pola yang sama:
 
 1. **Masalah:** apa yang kurang dari versi sebelumnya.
-2. **Perubahan:** kode baru. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Kalimat di atasnya menyebut nama file dan berapa baris yang ditambah, diubah, atau dihapus. Baris **Lokasi** menyebut fungsi, method, atau struct yang diubah, plus nomor barisnya di file kamu (nomor baris sebelum diubah).
-3. **Jalankan dan coba:** perintah untuk mengecek, hasil aslinya, dan bagian mana dari hasil itu yang membuktikan kodenya bekerja.
-4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
-5. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
+2. **Yang harus kamu lakukan:** daftar langkah bernomor. File mana yang dibuat atau dibuka, kode mana yang disalin atau diganti, lalu simpan.
+3. **Kode yang mungkin asing:** penjelasan singkat untuk setiap bagian kode yang mungkin belum kamu kenal, atau sudah lupa.
+4. **Jalankan dan coba:** perintah yang diketik, persis, lalu **Hasil yang benar** (hasil asli yang harus kamu lihat) dan bagian mana yang perlu diperhatikan.
+5. **Tapi masih ada kekurangan:** kita lihat hal yang belum ditangani. Di sini selalu ditulis apakah kamu perlu mencobanya atau cukup membaca.
+6. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
 
 Semua kode di slide ini sudah dijalankan, dan semua hasil yang ditampilkan adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/gin-dari-nol/step01` sampai `step53` di repo docs ini.
 
 Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
 
 > **Kapan membaca slide ini?** Langkah 1 sampai 8 hanya butuh dasar Go dan Gin. Mulai langkah 9, slide memakai PostgreSQL, GORM, goose, Viper, Redis, JWT, dan Wire, yaitu materi tahap 3 sampai 6 di menu. Paling enak dibaca setelah tahap 5, sebagai latihan yang menggabungkan semuanya. Kalau mau membacanya sekarang juga tidak apa-apa: setiap alat baru diperkenalkan pelan-pelan di langkahnya.
+
+## Cara memakai slide ini (1/3): dua terminal
+
+**Terminal** adalah jendela tempat kamu mengetik perintah (di VS Code: menu **Terminal → New Terminal**). Selama mengikuti slide ini, buka **dua terminal** sekaligus, dan keduanya berada di folder project `toko`:
+
+| Terminal | Dipakai untuk | Ciri-cirinya |
+| --- | --- | --- |
+| **Terminal 1 (server)** | menjalankan server dengan `go run ...` | setelah server jalan, terminal ini terlihat "diam" dan tidak kembali ke tanda `$`. Itu normal: server sedang menunggu request. Log setiap request muncul di sini |
+| **Terminal 2 (untuk mencoba)** | mengirim request dengan `curl`, dan perintah lain seperti `grep` | setiap perintah selesai dalam sekejap, lalu tanda `$` muncul lagi |
+
+Aturan yang selalu berlaku:
+
+- **Setelah mengubah kode, server harus di-restart.** Server tidak membaca ulang kode yang baru disimpan. Caranya: klik Terminal 1, tekan **Ctrl+C** (server berhenti dan tanda `$` muncul lagi), lalu jalankan `go run ...` lagi.
+- Perintah `go run` dan `curl` **tidak pernah** diketik di terminal yang sama. Kalau server sedang berjalan di Terminal 1, terminal itu tidak bisa dipakai mengetik perintah lain.
+- Setiap kotak perintah di slide ini bisa disalin utuh. Salin satu kotak, tempel di terminal yang disebut, lalu tekan Enter.
+
+## Cara memakai slide ini (2/3): mengubah kode
+
+Kode di slide ini ditampilkan dengan tiga cara. Kalimat di atas kode selalu menyebut caranya.
+
+| Yang tertulis | Yang harus kamu lakukan |
+| --- | --- |
+| "**Buat file baru** `internal/model/product.go`" | buat file itu (buat foldernya dulu kalau belum ada), lalu salin seluruh kode di kotak |
+| "**Ganti seluruh isi** `main.go`" | buka file, hapus semua isinya, lalu salin kode di kotak. Kalau kodenya dibagi ke beberapa slide, salin bagian 1, lalu tempel bagian 2 di bawahnya, dan seterusnya, berurutan |
+| Kotak **Sebelum** dan **Sesudah** | ubah sebagian file saja (lihat di bawah) |
+
+Cara memakai kotak **Sebelum** dan **Sesudah**:
+
+1. Baca baris **Lokasi**. Isinya nama fungsi (atau bagian `import`, struct, dan sebagainya) dan nomor baris di file kamu. Contoh: "**Lokasi:** fungsi `listProducts` · baris 35–42".
+2. Cari tempat itu di file kamu. Baris tanpa warna di kotak adalah **penanda posisi**: baris itu sudah ada di file kamu dan tidak diubah.
+3. Baris berlatar **merah** di kotak Sebelum: hapus. Baris berlatar **hijau** di kotak Sesudah: tulis di tempatnya. Kalau hanya ada kotak Sesudah, artinya kamu cukup **menyisipkan** baris hijau.
+4. Simpan file (Ctrl+S).
+
+Nomor baris di Lokasi adalah nomor di file **sebelum** kamu mengubah apa pun. Setelah kamu menyisipkan beberapa baris, nomor di bawahnya ikut bergeser. Jadi patokan utamanya adalah nama fungsi dan baris penanda.
+
+Di bawah setiap kode ada daftar **Kode yang mungkin asing**: penjelasan satu baris untuk setiap bagian yang mungkin belum kamu kenal, atau sudah lupa. Bagian yang sudah dijelaskan di langkah sebelumnya diingatkan lagi dengan kata "Ingat:".
+
+## Cara memakai slide ini (3/3): hasil yang benar
+
+Setiap perintah diikuti kotak **Hasil yang benar**. Itu hasil asli yang kami dapat saat menjalankan perintah yang sama. Hasilmu harus sama, kecuali bagian yang memang selalu berubah:
+
+| Bagian yang boleh beda | Contoh |
+| --- | --- |
+| tanggal dan jam | `Date: Wed, 30 Dec 2026 06:53:34 GMT`, `2026/12/30 13:53:34` |
+| lama proses di log | `16.37µs` |
+| token, kode acak, dan nama file acak (mulai langkah 29) | `eyJhbGciOi...` |
+
+Tanda `...` di dalam hasil artinya ada bagian yang kami singkat supaya muat di slide.
+
+Kalau hasilmu beda, cari di kotak **Kalau hasilmu beda**. Kotak ini ada di tempat-tempat yang sering membuat pemula bingung, misalnya saat server belum jalan, lupa restart, atau database belum menyala. Kalau tidak ketemu, bandingkan kodemu dengan kode lengkap langkah itu di folder `examples/gin-dari-nol/stepNN`.
+
+## Persiapan: cek alat yang dibutuhkan
+
+Kamu butuh tiga hal: **Go 1.26** ke atas, **curl**, dan editor kode (misalnya VS Code). Perintah di slide ini ditulis untuk terminal **bash**. Di Linux dan macOS, terminal bawaannya sudah cocok. Di Windows, pakai **Git Bash** atau **WSL**, bukan Command Prompt.
+
+Cek Go. Ketik di terminal:
+
+```bash
+go version
+```
+
+**Hasil yang benar** (angka versinya boleh lebih baru, dan `linux/amd64` bisa berbeda sesuai komputermu):
+
+```text
+go version go1.26.0 linux/amd64
+```
+
+Cek curl:
+
+```bash
+curl --version
+```
+
+**Hasil yang benar:** baris pertama diawali `curl` dan nomor versi, contohnya:
+
+```text
+curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 ...
+```
+
+**Kalau hasilmu beda:** `command not found` artinya programnya belum terpasang. Pasang Go dari go.dev/dl, lalu tutup dan buka lagi terminalnya.
+
+PostgreSQL (database) baru dipakai mulai langkah 9, dan Redis mulai langkah 16. Keduanya harus sudah terpasang dan menyala di komputermu sebelum langkah itu. Cara membuat database untuk project ini dan mengecek koneksinya dijelaskan di langkah 9 dan 16. Catatan: beberapa output di slide ini memakai port 15433 (PostgreSQL) dan 16390 (Redis), karena percobaannya dijalankan di database terpisah. Di komputermu, pakai port bawaan 5432 dan 6379 seperti di `config.yaml`.
 
 ## Kata-kata yang sering muncul
 
@@ -92,24 +175,43 @@ Bayangkan sebuah restoran. Kamu (pembeli) memesan ke pelayan, pelayan meneruskan
 | 52 | Kesalahan field sebagai objek | client membaca `rule` dan `param`, path lengkap untuk input bertingkat |
 | 53 | Semua pesan ikut bahasa client | setiap error dalam bahasa client, dengan header `Content-Language` |
 
-Banyak istilah di tabel ini mungkin belum kamu kenal. Tidak apa-apa: setiap istilah dijelaskan saat pertama kali dipakai.
+Banyak istilah di tabel ini mungkin belum kamu kenal. Tidak apa-apa: setiap istilah dijelaskan saat pertama kali dipakai. Langkah 1 sampai 16 membangun API-nya. Langkah 17 sampai 53 membuatnya siap dipakai sungguhan.
 
-Yang kamu butuhkan: Go 1.26 ke atas dan curl. PostgreSQL (database) baru dipakai mulai langkah 9, dan Redis mulai langkah 16. Langkah 1 sampai 16 membangun API-nya. Langkah 17 sampai 53 membuatnya siap dipakai sungguhan. Catatan: beberapa output di slide ini memakai port 15433 (PostgreSQL) dan 16390 (Redis), karena percobaannya dijalankan di database terpisah. Di komputermu, pakai port bawaan 5432 dan 6379 seperti di `config.yaml`.
-
-## Langkah 1: API paling sederhana
+## Langkah 1: API paling sederhana (1/2)
 
 Di langkah ini kamu akan membuat server pertama yang menjawab `GET /ping` dengan `{"message":"pong"}`.
 
 **Kegunaan:** melihat bahwa Go saja, tanpa **library** tambahan (kode siap pakai buatan orang lain), sudah bisa menjadi web server. Ini titik nol yang akan kita perbaiki terus.
 
-Buat folder project, lalu file `main.go`:
+**Yang harus kamu lakukan:**
+
+1. Buka terminal (ini akan menjadi **Terminal 1**), lalu pindah ke folder tempat kamu biasa menyimpan project.
+2. Buat folder `toko`, masuk ke dalamnya, lalu jadikan folder itu project Go. Salin tiga baris ini:
 
 ```bash
-mkdir toko && cd toko
+mkdir toko
+cd toko
 go mod init toko
 ```
 
-`go mod init toko` membuat file `go.mod`. File ini menandai folder sebagai satu project Go (disebut **module**) bernama `toko`.
+**Hasil yang benar:**
+
+```text
+go: creating new go.mod: module toko
+```
+
+3. Buka folder `toko` di editor (di VS Code: **File → Open Folder**). Sekarang isinya satu file: `go.mod`.
+4. Buat file baru `main.go` di folder `toko` (sejajar dengan `go.mod`), lalu salin kode di slide berikutnya. Simpan.
+
+| Istilah baru | Artinya |
+| --- | --- |
+| **module** | satu project Go. Ditandai file `go.mod`, berisi nama project (`toko`) dan daftar library yang dipakai |
+| `mkdir` | membuat folder baru |
+| `cd` | pindah ke folder lain |
+
+## Langkah 1: API paling sederhana (2/2)
+
+**Buat file baru** `main.go`:
 
 ```go
 package main
@@ -132,30 +234,66 @@ func main() {
 }
 ```
 
-- `http.HandleFunc("GET /ping", ...)` mendaftarkan **route**: "kalau ada `GET` ke `/ping`, jalankan fungsi ini". Fungsi itu adalah **handler**.
-- Handler menerima `w` (tempat menulis response) dan `r` (isi request dari client).
-- `w.Header().Set(...)` memberi tahu client bahwa isinya JSON. `json.NewEncoder(w).Encode(...)` menulis JSON-nya.
-- `http.ListenAndServe(":8080", nil)` menyalakan server di **port** 8080. Port adalah nomor "pintu" di komputer tempat server menunggu request.
+Cara kerjanya: kita mendaftarkan satu **route** (`GET /ping`) beserta fungsi yang menjawabnya, lalu menyalakan server di **port** 8080. Port adalah nomor "pintu" di komputer tempat server menunggu request.
 
-## Langkah 1: jalankan dan coba
+**Kode yang mungkin asing:**
 
-Jalankan server di satu terminal. Server akan terus berjalan sampai kamu menekan Ctrl+C. Lalu kirim request dari terminal lain. Opsi `-i` membuat curl ikut mencetak status dan **header** response. Header adalah keterangan tambahan di atas isi response:
+- `package main`: file ini bagian dari program yang bisa dijalankan. Go mulai menjalankan program dari fungsi `main`.
+- `import (...)`: daftar package bawaan Go yang dipakai. `encoding/json` untuk membuat JSON, `log` untuk mencetak ke terminal, `net/http` untuk web server.
+- `// ...`: **komentar**. Catatan untuk manusia, tidak dijalankan.
+- `http.HandleFunc("GET /ping", ...)`: daftarkan route. Artinya: "kalau ada request `GET` ke `/ping`, jalankan fungsi ini". Fungsi itu disebut **handler**.
+- `func(w http.ResponseWriter, r *http.Request) { ... }`: fungsi tanpa nama yang langsung diberikan sebagai handler. `w` adalah tempat menulis response, `r` berisi request dari client.
+- `*http.Request`: tanda `*` artinya **pointer**. Handler menerima alamat request yang asli, bukan salinannya. Lihat [Pointer: arti](#pointer--arti).
+- `w.Header().Set("Content-Type", "application/json")`: tulis header yang memberi tahu client bahwa isinya JSON.
+- `map[string]string{"message": "pong"}`: **map** berisi pasangan key dan value. `json.NewEncoder(w).Encode(...)` mengubahnya menjadi `{"message":"pong"}` lalu menulisnya ke `w`.
+- `log.Println("listening on :8080")`: cetak satu baris ke terminal, diawali tanggal dan jam.
+- `log.Fatal(http.ListenAndServe(":8080", nil))`: nyalakan server di port 8080. Fungsi ini terus berjalan selama server hidup. Kalau gagal (misalnya port sudah dipakai), `log.Fatal` mencetak errornya lalu menghentikan program.
+
+## Langkah 1: jalankan server
+
+**Terminal 1 (server):** pastikan kamu ada di folder `toko`, lalu jalankan:
 
 ```bash
 go run .
+```
+
+`go run .` meng-compile (menerjemahkan kode menjadi program) semua file `.go` di folder ini, lalu langsung menjalankannya. Titik (`.`) artinya "folder ini".
+
+**Hasil yang benar** (jam di depannya pasti berbeda):
+
+```text
+2026/12/30 13:53:34 listening on :8080
+```
+
+Setelah baris ini muncul, Terminal 1 terlihat diam dan tidak kembali ke tanda `$`. Itu artinya server sedang berjalan dan menunggu request. Biarkan terminal ini terbuka.
+
+**Kalau hasilmu beda:**
+
+| Pesan | Artinya | Yang harus dilakukan |
+| --- | --- | --- |
+| `go: go.mod file not found in current directory or any parent directory` | kamu tidak berada di folder `toko` | `cd toko`, lalu ulangi |
+| `listen tcp :8080: bind: address already in use` lalu `exit status 1` | port 8080 sudah dipakai program lain, biasanya server lama yang masih jalan di terminal lain | cari terminal yang masih menjalankan server, tekan Ctrl+C di sana, lalu ulangi |
+
+## Langkah 1: coba dari Terminal 2
+
+Buka terminal kedua (di VS Code: tombol **+** di panel terminal). Ini **Terminal 2 (untuk mencoba)**. Pindah juga ke folder `toko` dengan `cd`, karena nanti terminal ini dipakai juga untuk perintah seperti `grep` yang membaca file project. Lalu kirim request `GET /ping`:
+
+```bash
 curl -i localhost:8080/ping
 ```
+
+Opsi `-i` membuat curl ikut mencetak status dan **header** response. Header adalah keterangan tambahan di atas isi response.
+
+**Hasil yang benar:**
 
 ```text
 HTTP/1.1 200 OK
 Content-Type: application/json
-Date: Thu, 24 Dec 2026 03:57:42 GMT
+Date: Wed, 30 Dec 2026 06:53:34 GMT
 Content-Length: 19
 
 {"message":"pong"}
 ```
-
-Cara membaca output ini:
 
 | Bagian | Artinya |
 | --- | --- |
@@ -163,50 +301,102 @@ Cara membaca output ini:
 | `Content-Type: application/json` | client tahu isinya JSON. Header ini kita tulis sendiri |
 | `{"message":"pong"}` | **body** (isi utama response), dari `json.NewEncoder(w).Encode(...)` |
 
-Perhatikan baris pertama: `200 OK` dan body `{"message":"pong"}` adalah tanda server kita bekerja.
+Perhatikan `200 OK` dan body `{"message":"pong"}`: itu tanda server kita bekerja.
 
-**Method** adalah jenis permintaan: `GET` untuk membaca, `POST` untuk menambah, dan seterusnya. Opsi `-X POST` mengganti method-nya. `curl -i -X POST localhost:8080/ping` menjawab `405 Method Not Allowed`, karena route kita hanya untuk `GET`.
+**Method** adalah jenis permintaan: `GET` untuk membaca, `POST` untuk menambah, dan seterusnya. Opsi `-X POST` mengganti method-nya. Masih di Terminal 2:
+
+```bash
+curl -i -X POST localhost:8080/ping
+```
+
+**Hasil yang benar:**
+
+```text
+HTTP/1.1 405 Method Not Allowed
+Allow: GET, HEAD
+Content-Type: text/plain; charset=utf-8
+X-Content-Type-Options: nosniff
+Date: Wed, 30 Dec 2026 06:53:34 GMT
+Content-Length: 19
+
+Method Not Allowed
+```
+
+Perhatikan `405 Method Not Allowed` dan `Allow: GET, HEAD`: route kita hanya untuk `GET`.
+
+**Kalau hasilmu beda:** `curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn't connect to server` artinya server di Terminal 1 tidak sedang berjalan. Lihat Terminal 1: kalau sudah kembali ke tanda `$`, jalankan `go run .` lagi.
 
 ## Langkah 1: tapi masih ada kekurangan
 
-Lihat terminal server setelah dua request tadi:
+Lihat **Terminal 1** setelah dua request tadi. Isinya masih sama:
 
 ```text
-2026/12/24 10:57:41 listening on :8080
+2026/12/30 13:53:34 listening on :8080
 ```
 
 Hanya ada satu baris dari `log.Println` kita. **Request tidak tercatat sama sekali.** Kalau ada client yang mendapat error, kita tidak akan tahu.
 
-Kekurangan kedua: semuanya kita tulis sendiri, jadi mudah lupa. Sebagai percobaan, baris `w.Header().Set(...)` kami hapus sementara, lalu `curl -i` lagi:
+Kekurangan kedua: semuanya kita tulis sendiri, jadi mudah lupa. **Coba sendiri:**
+
+1. Di `main.go`, hapus baris `w.Header().Set("Content-Type", "application/json")`, lalu simpan.
+2. Terminal 1: tekan Ctrl+C, lalu `go run .` lagi.
+3. Terminal 2: jalankan lagi `curl -i localhost:8080/ping`.
+
+**Hasil yang benar:**
 
 ```text
 HTTP/1.1 200 OK
-Date: Thu, 24 Dec 2026 03:57:49 GMT
+Date: Wed, 30 Dec 2026 06:53:35 GMT
 Content-Length: 19
 Content-Type: text/plain; charset=utf-8
 
 {"message":"pong"}
 ```
 
-Perhatikan baris `Content-Type: text/plain`. Body-nya tetap JSON, tapi Go menebak isinya teks biasa. Client yang membaca header akan salah paham. Fitur lain yang nanti kita butuhkan juga harus ditulis sendiri: path parameter, validasi, dan middleware (semuanya dijelaskan di langkah-langkah berikutnya).
+Perhatikan `Content-Type: text/plain`. Body-nya tetap JSON, tapi Go menebak isinya teks biasa. Client yang membaca header akan salah paham.
 
-Di langkah 2 kita pakai **Gin**: JSON cukup satu baris `c.JSON(...)`, header-nya diisi otomatis, dan setiap request tercatat di log.
+4. Kembalikan baris yang tadi dihapus (Ctrl+Z di editor), lalu simpan.
+
+Fitur lain yang nanti kita butuhkan juga harus ditulis sendiri: path parameter, validasi, dan middleware (semuanya dijelaskan di langkah-langkah berikutnya). Di langkah 2 kita pakai **Gin**: JSON cukup satu baris `c.JSON(...)`, header-nya diisi otomatis, dan setiap request tercatat di log.
 
 **Sekarang API kita bisa** menjawab `GET /ping` dengan JSON.
 
-## Langkah 2: pindah ke Gin
+## Langkah 2: pindah ke Gin (1/2)
 
 Di langkah ini kamu akan mengganti kode langkah 1 dengan **Gin**, framework web paling populer di Go.
 
-**Masalah:** di langkah 1, setiap handler harus menulis header dan mengubah data menjadi JSON sendiri.
+**Masalah:** di langkah 1, setiap handler harus menulis header dan mengubah data menjadi JSON sendiri, dan request tidak tercatat.
 
-**Framework** adalah library besar yang sudah menyediakan kerangka kerja, jadi kita tinggal mengisi bagian yang penting. Gin mengurus header dan JSON dengan satu baris `c.JSON(...)`. Pasang dulu:
+**Framework** adalah library besar yang sudah menyediakan kerangka kerja, jadi kita tinggal mengisi bagian yang penting. Gin mengurus header dan JSON dengan satu baris `c.JSON(...)`.
+
+**Yang harus kamu lakukan:**
+
+1. Terminal 1: tekan **Ctrl+C** untuk menghentikan server langkah 1. Tunggu sampai tanda `$` muncul lagi.
+2. Masih di Terminal 1, di folder `toko`, pasang Gin:
 
 ```bash
-go get github.com/gin-gonic/gin
+go get github.com/gin-gonic/gin@v1.12.0
 ```
 
-`go get` mengunduh library dan mencatatnya di `go.mod`.
+`go get` mengunduh library dan mencatatnya di `go.mod`. Bagian `@v1.12.0` memilih versi yang sama dengan yang kami pakai, supaya hasilmu sama persis dengan slide.
+
+**Hasil yang benar** (daftar lengkapnya sekitar 30 baris, di sini disingkat):
+
+```text
+go: added github.com/bytedance/gopkg v0.1.3
+...
+go: added github.com/gin-gonic/gin v1.12.0
+...
+go: added google.golang.org/protobuf v1.36.10
+```
+
+Yang penting adalah baris `go: added github.com/gin-gonic/gin v1.12.0`. Baris lain adalah library yang dibutuhkan Gin. Kalau komputermu baru pertama kali mengunduhnya, mungkin muncul juga baris `go: downloading ...`. Itu normal.
+
+3. Lanjut ke slide berikutnya untuk mengubah `main.go`.
+
+## Langkah 2: pindah ke Gin (2/2)
+
+**Ganti seluruh isi** `main.go`: hampir semua baris berubah, jadi cara paling mudah adalah menghapus semua isi `main.go`, lalu menyalin seluruh kotak **Sesudah**. Simpan.
 
 Di `main.go`: tambah 2 baris, ubah 5 baris, hapus 3 baris.
 
@@ -257,56 +447,114 @@ func main() {
 }
 ```
 
-- `gin.Default()` membuat **router**, yaitu bagian yang mencocokkan setiap request dengan handler-nya. Router ini sudah memasang dua fitur bawaan: **Logger** (mencatat setiap request) dan **Recovery** (kalau kode kita **panic**, yaitu crash di tengah jalan, server tidak ikut mati).
-- `r.GET("/ping", ...)` mendaftarkan route. Handler di Gin menerima satu parameter `c *gin.Context`, yang berisi request dan alat untuk menjawabnya.
-- `c.JSON(http.StatusOK, gin.H{...})` mengirim status 200 dan body JSON. `gin.H` hanyalah `map[string]any`, singkatan untuk membuat JSON.
-- `r.Run(":8080")` menyalakan server di port 8080.
+**Kode yang mungkin asing:**
 
-## Langkah 2: jalankan dan coba
+- `"github.com/gin-gonic/gin"`: import library Gin yang tadi dipasang dengan `go get`. Di kode, package ini dipanggil dengan nama `gin`.
+- `r := gin.Default()`: buat **router**, yaitu bagian yang mencocokkan setiap request dengan handler-nya. Tanda `:=` artinya "buat variabel baru `r` dan isi dengan hasil di kanan". Router ini sudah memasang dua fitur bawaan: **Logger** (mencatat setiap request) dan **Recovery** (kalau kode kita **panic**, yaitu crash di tengah jalan, server tidak ikut mati).
+- `r.GET("/ping", func(c *gin.Context) { ... })`: daftarkan route `GET /ping`. Handler di Gin menerima satu parameter, `c`, yang berisi request dan alat untuk menjawabnya.
+- `c.JSON(http.StatusOK, gin.H{"message": "pong"})`: kirim status 200 dan body JSON. `http.StatusOK` adalah nama lain untuk angka 200. `gin.H` adalah singkatan dari `map[string]any`, map untuk membuat JSON.
+- `r.Run(":8080")`: nyalakan server di port 8080.
+
+## Langkah 2: jalankan server
+
+**Terminal 1 (server):**
 
 ```bash
 go run .
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /ping` | 200 | `{"message":"pong"}` |
-| `POST /ping` | 404 | `404 page not found` |
-
-Perhatikan bedanya dengan langkah 1. Secara bawaan, Gin menjawab **404** untuk method yang salah, bukan 405. Penjelasan lengkap dan cara mengubahnya ada di [Golang Gin: Routing](#gin--routing).
-
-Di terminal, Logger dari `gin.Default()` mencatat setiap request:
+**Hasil yang benar:**
 
 ```text
-[GIN] 2026/12/21 - 09:05:19 | 200 |  167.6µs |             ::1 | GET      "/ping"
-[GIN] 2026/12/21 - 09:05:19 | 404 |    483ns |             ::1 | POST     "/ping"
+[GIN-debug] [WARNING] Creating an Engine instance with the Logger and Recovery middleware already attached.
+
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /ping                     --> main.main.func1 (3 handlers)
+[GIN-debug] [WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.
+Please check https://github.com/gin-gonic/gin/blob/master/docs/doc.md#dont-trust-all-proxies for details.
+[GIN-debug] Listening and serving HTTP on :8080
 ```
 
-Cara membaca satu baris log: waktu, status, lama proses, alamat client (`::1` artinya komputer kamu sendiri), method, lalu path.
+Cara membacanya:
 
-Dua hal yang membuktikan pindah ke Gin berhasil:
+- Baris `[WARNING]` hanya saran dari Gin, **bukan error**. Server tetap berjalan normal. Kita membereskannya nanti di langkah-langkah berikutnya.
+- `GET /ping --> main.main.func1`: Gin menampilkan daftar route yang terdaftar. Di sini ada satu.
+- `Listening and serving HTTP on :8080`: server siap menerima request.
 
-- Body `{"message":"pong"}` sama dengan langkah 1, dan `curl -i` menunjukkan `Content-Type: application/json; charset=utf-8`. Header itu tidak kita tulis: `c.JSON` yang mengisinya.
-- Setiap request muncul di terminal, lengkap dengan status, lama proses, dan path. Di langkah 1, terminal ini kosong.
+**Kalau hasilmu beda:** `main.go:6:2: no required module provides package github.com/gin-gonic/gin; to add it:` artinya Gin belum terpasang di project ini. Jalankan perintah `go get` dari slide sebelumnya di folder `toko`, lalu ulangi `go run .`.
 
-## Langkah 2: tapi masih ada kekurangan
+## Langkah 2: coba dari Terminal 2
 
-API ini hanya punya `/ping`. Coba minta data produk:
+**Terminal 2 (untuk mencoba):**
 
 ```bash
-curl -i localhost:8080/products
+curl -i localhost:8080/ping
 ```
+
+**Hasil yang benar:**
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 06:54:07 GMT
+Content-Length: 18
+
+{"message":"pong"}
+```
+
+Body-nya sama dengan langkah 1. Perhatikan header `Content-Type: application/json; charset=utf-8`: kita tidak menulisnya, `c.JSON` yang mengisinya.
+
+Sekarang coba method yang salah:
+
+```bash
+curl -i -X POST localhost:8080/ping
+```
+
+**Hasil yang benar:**
 
 ```text
 HTTP/1.1 404 Not Found
 Content-Type: text/plain
-Date: Thu, 24 Dec 2026 03:57:55 GMT
+Date: Wed, 30 Dec 2026 06:54:07 GMT
 Content-Length: 18
 
 404 page not found
 ```
 
-Perhatikan `404 Not Found`: route `/products` belum ada. Log Gin juga mencatatnya sebagai `| 404 | ... | GET "/products"`. Toko butuh daftar produk yang bisa dibaca, ditambah, diubah, dan dihapus. Itu yang kita buat di langkah 3.
+Perhatikan bedanya dengan langkah 1. Secara bawaan, Gin menjawab **404** untuk method yang salah, bukan 405. Penjelasan lengkap dan cara mengubahnya ada di [Golang Gin: Routing](#gin--routing).
+
+Sekarang lihat **Terminal 1**. Di bawah baris `Listening and serving`, muncul satu baris untuk setiap request:
+
+```text
+[GIN] 2026/12/30 - 13:54:07 | 200 |  16.37µs |             ::1 | GET      "/ping"
+[GIN] 2026/12/30 - 13:54:07 | 404 |    413ns |             ::1 | POST     "/ping"
+```
+
+Cara membaca satu baris log: waktu, status, lama proses, alamat client (`::1` artinya komputer kamu sendiri), method, lalu path. Di langkah 1, Terminal 1 tidak mencatat apa-apa.
+
+## Langkah 2: tapi masih ada kekurangan
+
+API ini hanya punya `/ping`. Jalankan perintah ini di **Terminal 2** untuk meminta data produk:
+
+```bash
+curl -i localhost:8080/products
+```
+
+**Hasil yang benar:**
+
+```text
+HTTP/1.1 404 Not Found
+Content-Type: text/plain
+Date: Wed, 30 Dec 2026 06:54:07 GMT
+Content-Length: 18
+
+404 page not found
+```
+
+Perhatikan `404 Not Found`: route `/products` belum ada. Terminal 1 juga mencatatnya sebagai `| 404 | ... | GET "/products"`. Toko butuh daftar produk yang bisa dibaca, ditambah, diubah, dan dihapus. Itu yang kita buat di langkah 3.
 
 **Sekarang API kita bisa** melakukan hal yang sama dengan kode lebih pendek, plus log dan perlindungan dari panic.
 
@@ -322,12 +570,20 @@ Di langkah ini kamu akan membuat lima route untuk mengelola produk.
 | **slice** | daftar data di Go, misalnya `[]Product` adalah daftar produk |
 | **memori** | tempat program menyimpan data selama program berjalan. Isinya hilang saat program berhenti |
 | **path parameter** | bagian alamat yang berubah-ubah, misalnya `2` di `/products/2` |
+| **query string** | bagian alamat setelah tanda `?`, misalnya `?q=ko` |
 
 Untuk sekarang data disimpan di **slice** di memori. Database menyusul di langkah 9.
 
+**Yang harus kamu lakukan:**
+
+1. Terminal 1: tekan **Ctrl+C** untuk menghentikan server langkah 2.
+2. Buka `main.go`, lalu hapus seluruh isinya.
+3. Salin **bagian 1** (slide berikutnya) ke `main.go`. Lalu tempel **bagian 2**, **3**, dan **4** di bawahnya, berurutan, masing-masing dipisah satu baris kosong.
+4. Simpan. Kodenya total 104 baris.
+
 ## Langkah 3: CRUD produk di memori (2/5)
 
-Struct `Product`, data awal, dan daftar route:
+**Bagian 1 dari 4** (ganti seluruh isi `main.go`, mulai dari sini): struct `Product`, data awal, dan daftar route.
 
 ```go
 package main
@@ -363,13 +619,20 @@ func main() {
 }
 ```
 
-- Tulisan `` `json:"id"` `` di samping field disebut **struct tag**. Tag ini menentukan nama key di JSON (`id`, bukan `ID`).
-- Setiap route ditulis dengan method-nya sendiri: `GET` (baca), `POST` (tambah), `PUT` (ubah), `DELETE` (hapus).
-- Bagian `:id` di route adalah tempat path parameter. `/products/2` akan cocok dengan `/products/:id`, dengan `id` bernilai `2`.
+**Kode yang mungkin asing:**
+
+- `type Product struct { ... }`: buat tipe data baru bernama `Product` dengan tiga field: `ID`, `Name`, `Price`. `int64` adalah bilangan bulat, `string` adalah teks.
+- `` `json:"id"` ``: **struct tag**. Menentukan nama key di JSON: `id`, bukan `ID`.
+- `var ( ... )`: buat beberapa variabel sekaligus, di luar fungsi. Variabel ini bisa dipakai semua fungsi di file ini.
+- `[]Product{{ID: 1, ...}, {ID: 2, ...}}`: slice berisi dua produk awal, Kopi dan Teh.
+- `int64(3)`: angka 3 dengan tipe `int64`. `nextID` adalah id untuk produk berikutnya.
+- `r.GET("/products", listProducts)`: daftarkan route. Kali ini handler-nya bukan fungsi tanpa nama, tapi nama fungsi yang ditulis di bawah (`listProducts`). Perhatikan: tanpa tanda kurung, karena kita memberikan fungsinya, bukan memanggilnya.
+- `GET`, `POST`, `PUT`, `DELETE`: method untuk membaca, menambah, mengubah, dan menghapus.
+- `"/products/:id"`: bagian `:id` adalah tempat path parameter. `/products/2` cocok dengan route ini, dengan `id` bernilai `2`.
 
 ## Langkah 3: CRUD produk di memori (3/5)
 
-Daftar produk dan fungsi bantu untuk mencari satu produk:
+**Bagian 2 dari 4** (tempel di bawah bagian 1): daftar produk, dan fungsi bantu untuk mencari satu produk.
 
 ```go
 // GET /products?q=ko : cari berdasarkan nama
@@ -402,11 +665,20 @@ func findIndex(c *gin.Context) (int, bool) {
 }
 ```
 
-- `c.Query("q")` membaca **query string**, yaitu bagian setelah `?` di alamat, misalnya `?q=ko`. Kalau tidak ada, hasilnya string kosong, dan semua produk cocok.
-- `c.Param("id")` membaca path parameter. Nilainya selalu teks (string), jadi diubah ke angka dengan `strconv.ParseInt`.
-- Kalau id bukan angka, `findIndex` langsung menjawab 400. Kalau produknya tidak ada, ia menjawab 404.
+**Kode yang mungkin asing:**
+
+- `c.Query("q")`: baca nilai `q` dari query string, misalnya `ko` dari `?q=ko`. Kalau tidak ada, hasilnya teks kosong, dan semua produk cocok.
+- `strings.ToLower(...)` dan `strings.Contains(a, b)`: ubah teks menjadi huruf kecil, lalu cek "apakah `a` mengandung `b`". Jadi pencarian tidak peduli huruf besar atau kecil.
+- `for _, p := range products { ... }`: ulangi untuk setiap produk. `p` berisi produknya. `_` artinya "nilai ini (nomor urutnya) tidak kita pakai".
+- `out = append(out, p)`: tambahkan `p` ke ujung slice `out`.
+- `func findIndex(c *gin.Context) (int, bool)`: fungsi ini mengembalikan **dua nilai**: posisi produk di slice, dan `true`/`false` (berhasil atau tidak).
+- `c.Param("id")`: baca path parameter `id`. Nilainya selalu teks, jadi `strconv.ParseInt(..., 10, 64)` mengubahnya menjadi angka (basis 10, ukuran 64 bit).
+- `id, err := ...` lalu `if err != nil { ... return }`: pola paling umum di Go. Fungsi yang bisa gagal mengembalikan `err`. Kalau `err` tidak kosong (`nil` artinya kosong), kirim error lalu berhenti dengan `return`.
+- `gin.H{"error": "id must be a number"}`: JSON `{"error":"id must be a number"}`. Ingat: `gin.H` adalah map untuk membuat JSON.
 
 ## Langkah 3: CRUD produk di memori (4/5)
+
+**Bagian 3 dari 4** (tempel di bawah bagian 2): membaca satu produk, dan menambah produk.
 
 ```go
 func getProduct(c *gin.Context) {
@@ -430,11 +702,19 @@ func createProduct(c *gin.Context) {
 }
 ```
 
-- `c.ShouldBindJSON(&p)` membaca body JSON dari request lalu mengisinya ke struct `p`. Tanda `&` artinya "isi variabel `p` ini langsung", bukan salinannya.
-- `p.ID = nextID`: id ditentukan server, bukan client.
-- Produk baru dibalas dengan status **201 Created**, bukan 200. Status yang tepat membantu client tahu apa yang terjadi.
+**Kode yang mungkin asing:**
+
+- `i, ok := findIndex(c)` lalu `if !ok { return }`: ambil dua nilai dari `findIndex`. Tanda `!` artinya "bukan". Kalau tidak ketemu, `findIndex` sudah mengirim response error, jadi handler cukup berhenti.
+- `products[i]`: ambil produk di posisi ke-`i` dari slice.
+- `var p Product`: buat variabel `p` bertipe `Product`, isinya masih kosong.
+- `c.ShouldBindJSON(&p)`: baca body JSON dari request, lalu isi ke `p`. Tanda `&` artinya "berikan alamat `p`", supaya Gin bisa mengisi variabel `p` yang asli, bukan salinannya. Lihat [Pointer: arti](#pointer--arti).
+- `if err := ...; err != nil { ... }`: buat `err` dan langsung cek di baris yang sama. `err` hanya berlaku di dalam `if` itu.
+- `p.ID = nextID` lalu `nextID++`: id ditentukan server, bukan client. `++` menambah 1.
+- `http.StatusCreated`: angka **201 Created**, status yang tepat untuk data baru.
 
 ## Langkah 3: CRUD produk di memori (5/5)
+
+**Bagian 4 dari 4** (tempel di bawah bagian 3): mengubah dan menghapus produk.
 
 ```go
 func updateProduct(c *gin.Context) {
@@ -462,28 +742,175 @@ func deleteProduct(c *gin.Context) {
 }
 ```
 
-- `updateProduct` membaca body, mencari produknya, lalu menimpa data lama dengan yang baru.
-- `deleteProduct` membuang produk dari slice.
-- `c.Status(http.StatusNoContent)` mengirim **204** tanpa body: "berhasil, tidak ada yang perlu dikirim balik".
+**Kode yang mungkin asing:**
 
-## Langkah 3: jalankan dan coba (1/2)
+- `p.ID = products[i].ID` lalu `products[i] = p`: pakai id yang lama, lalu timpa produk lama dengan data baru.
+- `append(products[:i], products[i+1:]...)`: buang produk di posisi `i`. `products[:i]` adalah semua produk sebelum `i`, `products[i+1:]` adalah semua produk setelahnya. Tanda `...` artinya "masukkan isinya satu per satu", jadi kedua bagian disambung.
+- `c.Status(http.StatusNoContent)`: kirim status **204** tanpa body. Artinya "berhasil, tidak ada yang perlu dikirim balik".
 
-Jalankan `go run .`, lalu kirim request dari terminal lain. Contoh curl untuk POST:
+## Langkah 3: jalankan server
+
+**Terminal 1 (server):** pastikan server lama sudah dihentikan (Ctrl+C), lalu:
 
 ```bash
-curl -i -X POST localhost:8080/products \
+go run .
+```
+
+**Hasil yang benar** (baris `[WARNING]` di atasnya sama seperti langkah 2, di sini disingkat):
+
+```text
+...
+[GIN-debug] GET    /products                 --> main.listProducts (3 handlers)
+[GIN-debug] GET    /products/:id             --> main.getProduct (3 handlers)
+[GIN-debug] POST   /products                 --> main.createProduct (3 handlers)
+[GIN-debug] PUT    /products/:id             --> main.updateProduct (3 handlers)
+[GIN-debug] DELETE /products/:id             --> main.deleteProduct (3 handlers)
+...
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+Perhatikan lima baris route: setiap route terhubung ke fungsi yang kamu tulis.
+
+**Kalau hasilmu beda:** kalau server tidak jalan dan muncul baris `# toko` diikuti pesan yang diawali `./main.go:` dan dua angka, berarti kodenya tidak bisa di-compile. Biasanya ada bagian yang terlewat atau terpotong saat disalin. Angka pertama adalah nomor baris yang bermasalah. Bandingkan lagi keempat bagiannya. Contoh pesan seperti ini ada di langkah 5.
+
+## Langkah 3: cara menulis perintah curl
+
+Mulai sekarang kita memakai bentuk curl yang lebih ringkas. Contoh untuk menambah produk:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
   -H 'Content-Type: application/json' \
   -d '{"name":"Susu","price":18000}'
 ```
 
-- `-X POST` memilih method POST.
-- `-H '...'` menambah header. Di sini kita bilang ke server: "body yang saya kirim adalah JSON".
-- `-d '...'` adalah body yang dikirim, yaitu produk baru.
-- Tanda `\` di akhir baris artinya perintahnya masih bersambung ke baris berikutnya.
+| Bagian | Artinya |
+| --- | --- |
+| `-s` | jangan cetak keterangan proses, cukup hasilnya |
+| `-w ' [%{http_code}]\n'` | setelah body, cetak status di dalam kurung siku, misalnya ` [201]` |
+| `-X POST` | pakai method POST. Untuk `GET`, bagian ini tidak perlu ditulis |
+| `-H 'Content-Type: application/json'` | tambah header: "body yang saya kirim adalah JSON" |
+| `-d '{...}'` | body yang dikirim, yaitu data produk baru |
+| `\` di akhir baris | perintahnya masih bersambung ke baris berikutnya |
 
-Request lain di slide berikutnya dikirim dengan cara yang sama. Untuk `GET`, cukup `curl -i localhost:8080/products`.
+Jadi hasilnya selalu satu baris: body dari server, lalu status. Contoh: `{"id":3,"name":"Susu","price":18000} [201]`.
 
-## Langkah 3: jalankan dan coba (2/2)
+Salin setiap kotak perintah utuh, termasuk baris lanjutannya. Kalau alamatnya berisi `?`, tulis alamat di dalam tanda kutip satu (`'...'`), seperti di slide berikutnya.
+
+## Langkah 3: coba membaca produk
+
+Semua perintah di slide ini dan slide berikutnya dijalankan di **Terminal 2**, berurutan, dengan server dari slide "jalankan server" tetap berjalan.
+
+1. Daftar semua produk:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Hasil yang benar:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}] [200]
+```
+
+2. Cari produk yang namanya mengandung "ko":
+
+```bash
+curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?q=ko'
+```
+
+**Hasil yang benar:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000}] [200]
+```
+
+3. Produk yang tidak ada, lalu id yang bukan angka:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":"product not found"} [404]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/abc
+```
+
+```text
+{"error":"id must be a number"} [400]
+```
+
+Perhatikan statusnya: `[404]` untuk produk yang tidak ada, `[400]` untuk id yang salah tulis.
+
+## Langkah 3: coba menambah dan mengubah
+
+4. Tambah produk Susu:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Susu","price":18000}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+```
+
+Perhatikan `"id":3` (id dari server) dan `[201]`.
+
+5. Ubah produk 3 menjadi Susu Coklat:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X PUT localhost:8080/products/3 \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Susu Coklat","price":21000}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"id":3,"name":"Susu Coklat","price":21000} [200]
+```
+
+Id-nya tetap `3`: yang berubah hanya nama dan harga.
+
+**Kalau hasilmu beda:** kalau POST tadi menghasilkan `"id":4` atau lebih, berarti kamu sudah menambah produk sebelumnya. Itu tidak salah. Hentikan server (Ctrl+C), jalankan lagi, lalu ulangi dari nomor 1 supaya id-nya sama dengan slide.
+
+## Langkah 3: coba menghapus
+
+6. Hapus produk 2 (Teh):
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/2
+```
+
+**Hasil yang benar:**
+
+```text
+ [204]
+```
+
+Hanya ada status `[204]`, tanpa body. Itu memang jawaban yang benar: "berhasil, tidak ada isi".
+
+7. Jalankan perintah yang sama sekali lagi:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/2
+```
+
+**Hasil yang benar:**
+
+```text
+{"error":"product not found"} [404]
+```
+
+Yang kedua menjawab `[404]`, karena produk 2 memang sudah terhapus.
+
+Ringkasan hasil langkah 3:
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -495,29 +922,52 @@ Request lain di slide berikutnya dikirim dengan cara yang sama. Untuk `GET`, cuk
 | `PUT /products/3` `{"name":"Susu Coklat","price":21000}` | 200 | `{"id":3,"name":"Susu Coklat","price":21000}` |
 | `DELETE /products/2` | 204 | (kosong) |
 | `DELETE /products/2` | 404 | `{"error":"product not found"}` |
-| `POST /products` `{"name":"","price":-5}` | 201 | `{"id":4,"name":"","price":-5}` |
 
-Yang membuktikan CRUD bekerja:
+## Langkah 3: tapi masih ada kekurangan (1/2)
 
-- POST menjawab 201 dengan id baru (`3`).
-- PUT mengubah produk yang sama (id tetap `3`).
-- `DELETE /products/2` pertama menjawab 204, dan yang kedua 404, karena produknya memang sudah terhapus.
+**Coba sendiri** di Terminal 2, dengan server yang sama masih berjalan.
 
-## Langkah 3: tapi masih ada kekurangan
+Pertama, kirim produk tanpa nama dengan harga minus:
 
-Pertama, lihat baris terakhir tabel tadi: produk tanpa nama dengan harga minus, `{"name":"","price":-5}`, tetap disimpan dengan **201**.
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
+```
 
-Kedua, coba restart server. Tambah Susu, matikan server dengan Ctrl+C, jalankan lagi, lalu baca ulang:
+**Hasil yang benar:**
 
-| Kapan | Request | Response |
-| --- | --- | --- |
-| sebelum restart | `POST /products` `{"name":"Susu","price":18000}` | `{"id":3,"name":"Susu","price":18000}` |
-| sebelum restart | `GET /products` | `[{"id":1,...Kopi...},{"id":2,...Teh...},{"id":3,"name":"Susu","price":18000}]` |
-| setelah restart | `GET /products` | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
+```text
+{"id":4,"name":"","price":-5} [201]
+```
 
-Susu hilang. Slice hanya hidup di memori program, jadi ikut hilang saat program berhenti.
+Data yang jelas salah tetap disimpan dengan `[201]`.
 
-Ketiga, yang paling berbahaya: kalau banyak request datang bersamaan, data bisa rusak **tanpa error apa pun**. Kita buktikan di slide berikutnya.
+Kedua, lihat daftar produk sekarang:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Hasil yang benar:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":3,"name":"Susu Coklat","price":21000},{"id":4,"name":"","price":-5}] [200]
+```
+
+Lalu restart server: klik Terminal 1, tekan Ctrl+C, jalankan `go run .` lagi. Setelah itu, di Terminal 2, jalankan perintah daftar produk yang sama sekali lagi.
+
+**Hasil yang benar** (setelah restart):
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}] [200]
+```
+
+Susu Coklat dan produk id 4 hilang, Teh kembali. Slice hanya hidup di memori program, jadi isinya kembali ke data awal setiap kali program berhenti.
+
+## Langkah 3: tapi masih ada kekurangan (2/2)
+
+Ketiga, yang paling berbahaya: kalau banyak request datang bersamaan, data bisa rusak **tanpa error apa pun**. Kita buktikan di langkah 4.
 
 | Kekurangan | Diperbaiki di |
 | --- | --- |
@@ -527,39 +977,80 @@ Ketiga, yang paling berbahaya: kalau banyak request datang bersamaan, data bisa 
 
 **Sekarang API kita bisa** CRUD produk, tapi datanya belum aman.
 
-## Langkah 4: masalah data race (1/2)
+## Langkah 4: masalah data race (1/3)
 
 Di langkah ini kamu akan melihat data rusak saat banyak request datang sekaligus, lalu memperbaikinya dengan kunci.
 
-**Masalah:** Gin menjalankan setiap request di **goroutine** sendiri. Goroutine adalah "pekerja" kecil di Go yang bisa jalan bersamaan dengan pekerja lain. Jadi banyak request bisa diproses **bersamaan**. Di langkah 3, semuanya membaca dan menulis `products` dan `nextID` yang sama tanpa pengaman.
+**Masalah:** Gin menjalankan setiap request di **goroutine** sendiri. Jadi banyak request bisa diproses **bersamaan**. Di langkah 3, semuanya membaca dan menulis `products` dan `nextID` yang sama tanpa pengaman.
 
-Kalau dua goroutine mengubah data yang sama pada saat yang sama, hasilnya bisa kacau. Ini disebut **data race**. Bayangkan dua kasir menulis di satu buku nota yang sama di baris yang sama.
+| Istilah baru | Artinya |
+| --- | --- |
+| **goroutine** | "pekerja" kecil di Go yang bisa jalan bersamaan dengan pekerja lain |
+| **data race** | dua goroutine mengubah data yang sama pada saat yang sama, sehingga hasilnya kacau. Seperti dua kasir menulis di baris yang sama di satu buku nota |
+| **race detector** | alat bawaan Go yang mendeteksi data race saat program berjalan. Dinyalakan dengan `-race` |
 
-Kita buktikan dengan **race detector**, alat bawaan Go yang mendeteksi data race. Jalankan server dengan `-race`, lalu kirim 50 POST sekaligus dari terminal lain:
+Di slide berikutnya kita buktikan masalahnya dengan race detector. Kode yang dipakai masih **kode langkah 3**: jangan ubah `main.go` dulu.
+
+## Langkah 4: masalah data race (2/3)
+
+**Coba sendiri.**
+
+1. **Terminal 1 (server):** tekan Ctrl+C, lalu jalankan server dengan race detector:
 
 ```bash
 go run -race .
+```
 
+Compile dengan `-race` lebih lama dari biasanya (bisa sampai satu menit pertama kali). Tunggu sampai muncul `Listening and serving HTTP on :8080`, sama seperti biasa.
+
+2. **Terminal 2:** kirim 50 POST sekaligus. Salin kotak ini utuh (empat baris):
+
+```bash
 for i in $(seq 50); do
   curl -s -o /dev/null -X POST localhost:8080/products \
     -H 'Content-Type: application/json' -d '{"name":"Roti","price":10000}' &
 done; wait
-curl -s localhost:8080/products | jq length
 ```
 
-- Tanda `&` di akhir baris curl menjalankan request di latar belakang, jadi ke-50 request terkirim hampir bersamaan. `wait` menunggu semuanya selesai.
-- `jq length` menghitung jumlah produk di JSON. `jq` adalah program kecil untuk membaca JSON di terminal (perlu dipasang terpisah).
+- `for i in $(seq 50); do ... done` mengulang perintah curl 50 kali.
+- `-o /dev/null` membuang body response, supaya layar tidak penuh.
+- Tanda `&` menjalankan setiap curl di latar belakang, jadi ke-50 request terkirim hampir bersamaan. `wait` menunggu semuanya selesai.
 
-## Langkah 4: masalah data race (2/2)
+**Hasil yang benar:** tidak ada output. Tanda `$` muncul lagi setelah semua request selesai.
 
-Seharusnya ada 2 + 50 = **52** produk. Hasil di mesin kami (angkanya bisa berbeda setiap kali dicoba):
+3. **Terminal 2:** hitung jumlah produk. `grep -o '"id"'` mencetak setiap `"id"` yang ditemukan, dan `wc -l` menghitung jumlah barisnya:
 
-| Versi | `jq length` | Peringatan `WARNING: DATA RACE` di log |
-| --- | --- | --- |
-| Langkah 3 (tanpa pengaman) | 44 | 7 |
-| Langkah 4 (dengan mutex) | 52 | 0 |
+```bash
+curl -s localhost:8080/products | grep -o '"id"' | wc -l
+```
 
-Perhatikan baris langkah 3: hanya 44 produk, dan ada 7 peringatan. Artinya **8 produk hilang** tanpa satu pun error di response. Penyebabnya: dua request membaca `nextID` yang sama, lalu saling menimpa saat `append`.
+**Hasil yang benar** di mesin kami (angkamu bisa berbeda setiap kali dicoba):
+
+```text
+51
+```
+
+Seharusnya ada 2 + 50 = **52** produk. Satu produk hilang, padahal semua request menjawab sukses.
+
+## Langkah 4: masalah data race (3/3)
+
+4. Lihat **Terminal 1**. Di antara baris log `[GIN]`, muncul beberapa peringatan seperti ini (kami singkat):
+
+```text
+==================
+WARNING: DATA RACE
+Read at 0x0000020f11a0 by goroutine 12:
+  main.createProduct()
+      .../toko/main.go:76 +0x1d0
+...
+```
+
+`main.go:76` adalah baris `p.ID = nextID` di `createProduct`. Di percobaan kami ada **7 peringatan**. Penyebabnya: dua request membaca `nextID` yang sama, lalu saling menimpa saat `append`.
+
+**Kalau hasilmu beda:**
+
+- Angkamu 52 tapi ada peringatan `WARNING: DATA RACE`: data race tetap terjadi, kali ini kebetulan tidak ada yang hilang. Coba ulangi langkah 2 dan 3 beberapa kali.
+- `go: -race requires cgo; enable cgo by setting CGO_ENABLED=1`: race detector butuh compiler C (sering terjadi di Windows). Jalankan `go run .` tanpa `-race`. Peringatannya tidak akan muncul, tapi jumlah produk yang kurang dari 52 tetap bisa terlihat. Kalau tidak, cukup baca hasil di slide ini.
 
 ```anim
 {
@@ -583,7 +1074,7 @@ Perhatikan baris langkah 3: hanya 44 produk, dan ada 7 peringatan. Artinya **8 p
     {"nodes": ["b", "data"], "edges": ["rb"], "token": {"edge": "rb", "label": "B"}, "text": "Request B membaca `nextID` yang sama, sebelum A selesai."},
     {"nodes": ["a", "data"], "edges": ["wa"], "token": {"edge": "wa", "label": "A"}, "text": "Request A menambah produknya dengan `append`."},
     {"nodes": ["b", "data"], "edges": ["wb"], "token": {"edge": "wb", "label": "B"}, "text": "Request B juga `append`, dan keduanya saling menimpa."},
-    {"nodes": ["data"], "edges": ["lost"], "text": "Satu produk hilang tanpa satu pun error di response; di percobaan tadi, 8 produk hilang."}
+    {"nodes": ["data"], "edges": ["lost"], "text": "Satu produk hilang tanpa satu pun error di response; di percobaan tadi, 1 produk hilang."}
   ]
 }
 ```
@@ -593,6 +1084,12 @@ Perhatikan baris langkah 3: hanya 44 produk, dan ada 7 peringatan. Artinya **8 p
 Solusinya adalah **mutex** (singkatan dari *mutual exclusion*), yaitu kunci untuk data. Seperti kunci kamar pas di toko baju: selama satu orang di dalam, yang lain menunggu di luar.
 
 `sync.RWMutex` adalah mutex dengan dua jenis kunci: hanya satu goroutine yang boleh **menulis** dalam satu waktu, tetapi banyak goroutine boleh **membaca** bersamaan.
+
+**Yang harus kamu lakukan:**
+
+1. Terminal 1: tekan Ctrl+C untuk menghentikan server.
+2. Buka `main.go`. Di slide ini dan slide berikutnya ada delapan tempat yang diubah. Untuk setiap kotak: cari tempatnya lewat baris **Lokasi** dan baris tanpa warna, lalu sisipkan baris hijau.
+3. Simpan setelah kedelapan tempat selesai.
 
 Di `main.go`: tambah 5 baris.
 
@@ -636,13 +1133,17 @@ var (
 func findIndex(c *gin.Context) (int, bool) {
 ```
 
-- `mu` adalah kunci untuk `products` dan `nextID`.
-- `RLock`/`RUnlock` untuk handler yang hanya membaca, misalnya `list`.
-- `findIndex` tidak mengunci sendiri. Yang memanggilnya harus sudah memegang `mu`.
+**Kode yang mungkin asing:**
+
+- `"sync"`: package bawaan Go untuk alat-alat pengaman goroutine, termasuk mutex.
+- `mu sync.RWMutex`: variabel kunci untuk `products` dan `nextID`. Tidak perlu diisi: nilai kosongnya sudah siap dipakai.
+- `mu.RLock()`: pasang kunci **baca**. Banyak handler boleh memegang kunci baca bersamaan, tapi tidak boleh ada yang menulis.
+- `defer mu.RUnlock()`: `defer` artinya "jalankan baris ini saat fungsi selesai". Jadi kunci pasti dibuka, di mana pun fungsinya berhenti.
+- Komentar di `findIndex` mengingatkan: fungsi ini tidak mengunci sendiri. Yang memanggilnya harus sudah memegang `mu`.
 
 ## Langkah 4: pasang sync.RWMutex (2/2)
 
-Handler lainnya:
+Empat tempat berikutnya, masih di `main.go`:
 
 Di `main.go`: tambah 8 baris.
 
@@ -690,59 +1191,171 @@ func deleteProduct(c *gin.Context) {
 	i, ok := findIndex(c)
 ```
 
-- `get` hanya membaca, jadi memakai `RLock`/`RUnlock`.
-- `Lock`/`Unlock` untuk handler yang mengubah data (`create`, `update`, `delete`).
-- `defer` artinya "jalankan ini saat fungsi selesai". Jadi kunci pasti dibuka walaupun fungsi berhenti di tengah (misalnya `return` setelah 404).
+**Kode yang mungkin asing:**
+
+- `mu.Lock()` dan `defer mu.Unlock()`: pasang kunci **tulis**. Selama kunci ini dipegang, handler lain (yang membaca atau menulis) menunggu.
+- `get` hanya membaca, jadi memakai `RLock`. `create`, `update`, dan `delete` mengubah data, jadi memakai `Lock`.
+- Di `updateProduct`, kunci dipasang **setelah** body dibaca. Jadi client yang lambat mengirim body tidak membuat request lain ikut menunggu.
 
 ## Langkah 4: jalankan dan coba
 
-Ulangi percobaan yang sama persis (`go run -race .` lalu 50 POST bersamaan) dengan kode langkah 4. Hasil `jq length`:
+Ulangi percobaan yang sama persis dengan kode langkah 4.
+
+1. **Terminal 1 (server):** pastikan server lama sudah berhenti (Ctrl+C), lalu:
+
+```bash
+go run -race .
+```
+
+**Hasil yang benar:** sama seperti langkah 3, diakhiri `[GIN-debug] Listening and serving HTTP on :8080`.
+
+2. **Terminal 2:** kirim lagi 50 POST sekaligus:
+
+```bash
+for i in $(seq 50); do
+  curl -s -o /dev/null -X POST localhost:8080/products \
+    -H 'Content-Type: application/json' -d '{"name":"Roti","price":10000}' &
+done; wait
+```
+
+3. **Terminal 2:** hitung jumlah produk:
+
+```bash
+curl -s localhost:8080/products | grep -o '"id"' | wc -l
+```
+
+**Hasil yang benar:**
 
 ```text
 52
 ```
 
-Log server tidak berisi satu pun `WARNING: DATA RACE`. Dua hal ini buktinya:
+4. Lihat **Terminal 1**: hanya ada baris log `[GIN] ... | 201 | ... POST "/products"`, tanpa satu pun `WARNING: DATA RACE`.
 
-- `52` = 2 produk awal + 50 POST. Tidak ada yang hilang.
-- Race detector memantau setiap akses ke memori. Kalau tidak ada peringatan, berarti tidak ada dua goroutine yang menyentuh `products` bersamaan tanpa kunci.
+| Versi | Jumlah produk | Peringatan `WARNING: DATA RACE` |
+| --- | --- | --- |
+| Langkah 3 (tanpa pengaman) | 51 | 7 |
+| Langkah 4 (dengan mutex) | 52 | 0 |
+
+`52` = 2 produk awal + 50 POST, tidak ada yang hilang. Race detector memantau setiap akses ke memori. Kalau tidak ada peringatan, berarti tidak ada dua goroutine yang menyentuh `products` bersamaan tanpa kunci.
+
+**Kalau hasilmu beda:** kalau peringatan masih muncul, kemungkinan ada satu dari delapan tempat yang terlewat, atau server belum di-restart setelah `main.go` disimpan. Lihat nama fungsi di bawah `WARNING: DATA RACE`: itu fungsi yang belum dikunci.
 
 ## Langkah 4: tapi masih ada kekurangan
 
-Data sudah aman dari race, tapi isinya masih bisa berisi data yang tidak masuk akal. Masih dengan kode langkah 4:
+Data sudah aman dari race, tapi isinya masih bisa tidak masuk akal. **Coba sendiri:** restart server tanpa `-race` (Terminal 1: Ctrl+C, lalu `go run .`), lalu jalankan di Terminal 2:
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
-  -H 'Content-Type: application/json' -d '{"name":"","price":-5}'
-curl -s -w ' [%{http_code}]\n' localhost:8080/products
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
 ```
 
-`-s` membuat curl tidak mencetak keterangan proses. `-w ' [%{http_code}]\n'` membuat curl mencetak status di akhir, di dalam kurung siku.
+**Hasil yang benar:**
 
 ```text
 {"id":3,"name":"","price":-5} [201]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Hasil yang benar:**
+
+```text
 [{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000},{"id":3,"name":"","price":-5}] [200]
 ```
 
-- Perhatikan `[201]` di baris pertama: produk tanpa nama dengan harga −5 diterima. Di baris kedua, produk itu ikut tampil di daftar produk untuk semua orang.
-- Error juga hanya berupa teks: `{"error":"product not found"}`, `{"error":"invalid JSON body"}`. Tidak ada kode error yang bisa diperiksa oleh program client. Client juga tidak tahu field mana yang salah.
+Produk tanpa nama dengan harga −5 diterima (`[201]`), lalu ikut tampil di daftar produk untuk semua orang.
+
+Kekurangan kedua: error hanya berupa teks. Kirim harga berupa tulisan:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Teh","price":"mahal"}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"error":"invalid JSON body"} [400]
+```
+
+Tidak ada kode error yang bisa diperiksa oleh program client, dan client tidak tahu field mana yang salah.
 
 Di langkah 5 kita tambahkan **validasi input** (pemeriksaan isi data sebelum disimpan) dan satu bentuk error untuk semua response.
 
 **Sekarang API kita bisa** melayani banyak request bersamaan tanpa kehilangan data.
 
-## Langkah 5: validasi input (1/4)
+## Langkah 5: validasi input (1/6)
 
 Di langkah ini kamu akan menolak input yang salah, dan membuat semua error punya bentuk yang sama.
 
-**Masalah:** di langkah 3, `{"name":"","price":-5}` tetap disimpan. Selain itu, error dikirim sebagai teks biasa, jadi client sulit membedakan jenis error.
+**Masalah:** di langkah 4, `{"name":"","price":-5}` tetap disimpan. Selain itu, error dikirim sebagai teks biasa, jadi client sulit membedakan jenis error.
 
 Solusinya ada dua:
 
 1. Struct **khusus input**, dengan tag `binding` yang berisi aturan. Gin memeriksa aturan itu otomatis saat `ShouldBindJSON` (untuk body) atau `ShouldBindQuery` (untuk query string).
 2. Satu **bentuk error** untuk semua response: `{"error": {"code", "message"}}`. `code` adalah kode pendek untuk dibaca program, `message` adalah pesan untuk dibaca manusia.
 
-```go
+| Istilah baru | Artinya |
+| --- | --- |
+| **validasi** | pemeriksaan isi data sebelum disimpan, misalnya "nama wajib diisi" |
+| **binding** | proses Gin membaca request (body JSON atau query string) lalu mengisinya ke struct |
+| **validator** | library yang dipakai Gin untuk memeriksa aturan di tag `binding`. Sudah ikut terpasang bersama Gin |
+
+**Yang harus kamu lakukan:**
+
+1. Terminal 1: tekan Ctrl+C untuk menghentikan server.
+2. Buka `main.go`. Ada sembilan tempat yang diubah, dibagi ke lima slide berikutnya. Kerjakan berurutan dari atas ke bawah. Untuk setiap kotak: cari tempatnya lewat **Lokasi**, hapus baris merah, tulis baris hijau.
+3. Simpan setelah kesembilan tempat selesai. Tidak perlu `go get`: library validator sudah terpasang bersama Gin di langkah 2.
+
+## Langkah 5: validasi input (2/6)
+
+Tiga tempat pertama: dua import baru, dan dua struct untuk input.
+
+Di `main.go`: tambah 13 baris, ubah 1 baris.
+
+**Lokasi:** bagian `import` · sisipkan setelah baris 3
+
+**Sesudah**
+
+```go:add=2
+import (
+	"errors"
+	"net/http"
+	"strconv"
+```
+
+**Lokasi:** bagian `import` · sisipkan setelah baris 9
+
+**Sesudah**
+
+```go:add=2
+	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+)
+```
+
+**Lokasi:** bagian `var`, struct `ProductInput` baru, struct `ListQuery` baru · baris 18
+
+**Sebelum**
+
+```go:del=3
+}
+
+// data disimpan di memori: hilang setiap kali server dimatikan
+var (
+	mu       sync.RWMutex // menjaga products dan nextID
+```
+
+**Sesudah**
+
+```go:add=3-14
+}
+
 // ProductInput: hanya field yang boleh dikirim client, lengkap dengan aturannya
 type ProductInput struct {
 	Name  string `json:"name" binding:"required,min=2,max=100"`
@@ -754,19 +1367,52 @@ type ListQuery struct {
 	Q     string `form:"q"`
 	Limit int    `form:"limit,default=10" binding:"min=1,max=100"`
 }
+
+var (
+	mu       sync.RWMutex // menjaga products dan nextID
 ```
 
-- `binding:"required,min=2,max=100"`: nama wajib ada, panjangnya 2 sampai 100 karakter.
-- `binding:"required,gt=0"`: harga wajib ada dan harus lebih besar dari 0.
-- `form:"limit,default=10"`: `?limit=` dibaca dari query string, dan bernilai 10 kalau tidak dikirim. `limit` adalah jumlah maksimal produk yang dikembalikan.
+**Kode yang mungkin asing:**
 
-Client tidak bisa lagi mengirim `id`, karena field itu tidak ada di `ProductInput`.
+- `"errors"`: package bawaan Go untuk memeriksa jenis error.
+- `"github.com/go-playground/validator/v10"`: library validator. Di kode, package ini dipanggil dengan nama `validator`.
+- `binding:"required,min=2,max=100"`: aturan untuk `Name`: wajib ada, panjangnya 2 sampai 100 karakter. Beberapa aturan dipisah koma.
+- `binding:"required,gt=0"`: harga wajib ada, dan harus lebih besar (`gt` = *greater than*) dari 0.
+- `form:"limit,default=10"`: `limit` dibaca dari query string (`?limit=5`), dan bernilai 10 kalau tidak dikirim. `limit` adalah jumlah maksimal produk yang dikembalikan.
+- `ProductInput` tidak punya field `ID`, jadi client tidak bisa lagi mengirim `id`.
 
-## Langkah 5: validasi input (2/4)
+Daftar aturan lengkap ada di [Golang Gin Validation: Aturan Bawaan](#gin-validation--tag-bawaan).
 
-Dua fungsi bantu untuk mengirim error:
+## Langkah 5: validasi input (3/6)
 
-```go
+Tempat keempat: dua fungsi bantu baru untuk mengirim error, ditulis di atas `listProducts`. Di kotak yang sama, `listProducts` sekarang membaca `ListQuery` dan berhenti setelah `limit` produk.
+
+Di `main.go`: tambah 32 baris, ubah 3 baris.
+
+**Lokasi:** fungsi `listProducts`, fungsi `fail` baru, fungsi `failBind` baru · baris 35–42
+
+**Sebelum**
+
+```go:del=3,5,10
+}
+
+// GET /products?q=ko : cari berdasarkan nama
+func listProducts(c *gin.Context) {
+	q := strings.ToLower(c.Query("q"))
+	mu.RLock() // RLock: banyak pembaca boleh bersamaan
+	defer mu.RUnlock()
+	out := []Product{} // bukan nil, supaya JSON-nya [] dan bukan null
+	for _, p := range products {
+		if strings.Contains(strings.ToLower(p.Name), q) {
+			out = append(out, p)
+		}
+```
+
+**Sesudah**
+
+```go:add=3-27,29-34,39-42
+}
+
 // fail: semua error memakai bentuk yang sama {"error": {"code", "message"}}
 func fail(c *gin.Context, status int, code, message string) {
 	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
@@ -791,17 +1437,119 @@ func failBind(c *gin.Context, err error) {
 		"code": "validation_failed", "message": "input is not valid", "fields": fields,
 	}})
 }
+
+func listProducts(c *gin.Context) {
+	var q ListQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		failBind(c, err)
+		return
+	}
+	needle := strings.ToLower(q.Q)
+	mu.RLock() // RLock: banyak pembaca boleh bersamaan
+	defer mu.RUnlock()
+	out := []Product{} // bukan nil, supaya JSON-nya [] dan bukan null
+	for _, p := range products {
+		if len(out) == q.Limit {
+			break
+		}
+		if strings.Contains(strings.ToLower(p.Name), needle) {
+			out = append(out, p)
+		}
 ```
 
-- `fail` mengirim error dengan bentuk `{"error": {"code", "message"}}`. Semua error memakai fungsi ini.
-- `failBind` dipakai kalau `ShouldBind...` gagal. Ada dua kemungkinan: JSON-nya rusak (jawab `bad_request`), atau aturan `binding` tidak terpenuhi (jawab `validation_failed`).
-- Untuk kemungkinan kedua, errornya bertipe `validator.ValidationErrors`, berisi satu `FieldError` per aturan yang gagal. Dari situ kita ambil nama field dan aturannya, lalu kirim ke client sebagai `fields`.
+**Kode yang mungkin asing:**
 
-## Langkah 5: validasi input (3/4)
+- `fail(c, status, code, message)`: fungsi bantu buatan kita. Semua error dikirim lewat fungsi ini, jadi bentuknya selalu `{"error": {"code", "message"}}`.
+- `code, message string`: dua parameter dengan tipe yang sama boleh ditulis sekali di belakang.
+- `var ve validator.ValidationErrors` lalu `errors.As(err, &ve)`: cek "apakah `err` ini error validasi?". Kalau ya, isinya disalin ke `ve`. Kalau bukan (misalnya JSON-nya rusak), jawab `bad_request`.
+- `for _, fe := range ve`: `ve` berisi satu `fe` (*field error*) untuk setiap aturan yang gagal.
+- `fe.Tag()` dan `fe.Param()`: nama aturan (`min`) dan angkanya (`2`). Digabung menjadi `"min=2"`.
+- `fe.Field()`: nama field di struct (`Name`). `strings.ToLower` mengubahnya menjadi `name`.
+- `c.ShouldBindQuery(&q)`: seperti `ShouldBindJSON`, tapi membaca query string ke struct `q`, sekaligus memeriksa aturan `binding`. Ingat: `&q` memberikan alamat `q`, supaya Gin bisa mengisinya.
+- `if len(out) == q.Limit { break }`: `len(out)` adalah jumlah isi slice. `break` menghentikan perulangan `for`. Jadi pencarian berhenti setelah hasilnya mencapai `limit`.
 
-Handler `create` sekarang membaca `ProductInput`, lalu menyusun `Product` sendiri:
+## Langkah 5: validasi input (4/6)
 
-```go
+Tempat kelima dan keenam: `findIndex` sekarang mengirim error lewat `fail`.
+
+Di `main.go`: ubah 2 baris.
+
+**Lokasi:** fungsi `findIndex` · baris 55
+
+**Sebelum**
+
+```go:del=3
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id must be a number"})
+		return 0, false
+	}
+```
+
+**Sesudah**
+
+```go:add=3
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		fail(c, http.StatusBadRequest, "bad_request", "id must be a number")
+		return 0, false
+	}
+```
+
+**Lokasi:** fungsi `findIndex` · baris 63
+
+**Sebelum**
+
+```go:del=3
+		}
+	}
+	c.JSON(http.StatusNotFound, gin.H{"error": "product not found"})
+	return 0, false
+}
+```
+
+**Sesudah**
+
+```go:add=3
+		}
+	}
+	fail(c, http.StatusNotFound, "not_found", "product not found")
+	return 0, false
+}
+```
+
+**Kode yang mungkin asing:**
+
+- `fail(c, http.StatusBadRequest, "bad_request", "id must be a number")`: response error sekarang punya kode (`bad_request`) dan pesan.
+- `fail(c, http.StatusNotFound, "not_found", "product not found")`: sama untuk produk yang tidak ada, dengan kode `not_found`.
+
+## Langkah 5: validasi input (5/6)
+
+Tempat ketujuh: `createProduct` membaca `ProductInput`, lalu menyusun produknya sendiri.
+
+Di `main.go`: ubah 4 baris.
+
+**Lokasi:** fungsi `createProduct` · baris 78–85
+
+**Sebelum**
+
+```go:del=2-4,9
+func createProduct(c *gin.Context) {
+	var p Product
+	if err := c.ShouldBindJSON(&p); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	mu.Lock() // Lock: hanya satu penulis, pembaca menunggu
+	defer mu.Unlock()
+	p.ID = nextID // ID ditentukan server, bukan client
+	nextID++
+	products = append(products, p)
+```
+
+**Sesudah**
+
+```go:add=2-4,9
 func createProduct(c *gin.Context) {
 	var in ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
@@ -813,28 +1561,61 @@ func createProduct(c *gin.Context) {
 	p := Product{ID: nextID, Name: strings.TrimSpace(in.Name), Price: in.Price}
 	nextID++
 	products = append(products, p)
-	c.JSON(http.StatusCreated, p)
-}
 ```
 
-- Kalau `ShouldBindJSON` gagal, handler memanggil `failBind` lalu berhenti (`return`). Data tidak disimpan.
-- `strings.TrimSpace` membuang spasi di awal dan akhir nama.
+**Kode yang mungkin asing:**
 
-## Langkah 5: validasi input (4/4)
+- `var in ProductInput`: body dibaca ke struct input, bukan langsung ke `Product`.
+- `failBind(c, err)` lalu `return`: kalau binding atau aturan gagal, kirim error lalu berhenti. Data tidak disimpan.
+- `Product{ID: nextID, Name: ..., Price: in.Price}`: buat `Product` baru dengan mengisi field-nya satu per satu.
+- `strings.TrimSpace(in.Name)`: buang spasi di awal dan akhir nama.
 
-Handler `update` memakai cara yang sama:
+## Langkah 5: validasi input (6/6)
 
-```go
+Dua tempat terakhir: `updateProduct` dengan cara yang sama. Simpan `main.go` setelah ini.
+
+Di `main.go`: ubah 6 baris.
+
+**Lokasi:** fungsi `updateProduct` · baris 92–94
+
+**Sebelum**
+
+```go:del=2-4
+func updateProduct(c *gin.Context) {
+	var p Product
+	if err := c.ShouldBindJSON(&p); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+```
+
+**Sesudah**
+
+```go:add=2-4
 func updateProduct(c *gin.Context) {
 	var in ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		failBind(c, err)
 		return
 	}
-	mu.Lock() // kunci setelah body dibaca: client lambat tidak menahan yang lain
-	defer mu.Unlock()
-	i, ok := findIndex(c)
-	if !ok {
+```
+
+**Lokasi:** fungsi `updateProduct` · baris 103–105
+
+**Sebelum**
+
+```go:del=3-5
+		return
+	}
+	p.ID = products[i].ID
+	products[i] = p
+	c.JSON(http.StatusOK, p)
+}
+```
+
+**Sesudah**
+
+```go:add=3-5
 		return
 	}
 	products[i].Name = strings.TrimSpace(in.Name)
@@ -843,9 +1624,139 @@ func updateProduct(c *gin.Context) {
 }
 ```
 
-- `listProducts` memakai `ShouldBindQuery(&q)` dengan cara yang sama, dan `findIndex` memakai `fail(...)` untuk 400 dan 404.
+**Kode yang mungkin asing:**
 
-## Langkah 5: jalankan dan coba
+- `products[i].Name = ...` dan `products[i].Price = ...`: ubah dua field produk yang sudah ada satu per satu. Id-nya tidak disentuh, jadi tetap sama.
+- `c.JSON(http.StatusOK, products[i])`: kirim produk yang sudah diubah.
+
+## Langkah 5: jalankan server
+
+**Terminal 1 (server):**
+
+```bash
+go run .
+```
+
+**Hasil yang benar:** sama seperti langkah 3: lima baris route, lalu `[GIN-debug] Listening and serving HTTP on :8080`.
+
+**Kalau hasilmu beda:** kalau ada tempat yang terlewat, server tidak jalan dan Go menampilkan error compile. Contoh asli kalau fungsi `failBind` lupa ditulis:
+
+```text
+# toko
+./main.go:4:2: "errors" imported and not used
+./main.go:11:2: "github.com/go-playground/validator/v10" imported as validator and not used
+./main.go:56:3: undefined: failBind
+./main.go:105:3: undefined: failBind
+./main.go:119:3: undefined: failBind
+```
+
+- `undefined: failBind`: kode memanggil fungsi yang belum ada. Cari kotak Sesudah yang berisi fungsi itu, lalu tulis.
+- `imported and not used`: Go menolak import yang tidak dipakai. Biasanya hilang sendiri setelah bagian yang terlewat ditulis.
+- Angka setelah `main.go:` adalah nomor baris di file kamu.
+
+## Langkah 5: coba input yang salah
+
+Jalankan di **Terminal 2**, berurutan.
+
+1. Nama kosong dan harga minus:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}} [400]
+```
+
+`fields` berisi `"name":"required"` (nama wajib diisi) dan `"price":"gt=0"` (harga harus lebih dari 0). Jadi client tahu persis field mana yang salah.
+
+2. Nama satu huruf dan harga nol:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"S","price":0}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"min=2","price":"required"},"message":"input is not valid"}} [400]
+```
+
+Perhatikan `price: 0` gagal di aturan `required`, bukan `gt=0`. Untuk angka, `required` menolak nilai nol.
+
+3. Harga berupa tulisan:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"price":"mahal"}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"error":{"code":"bad_request","message":"invalid request"}} [400]
+```
+
+Ini bukan error aturan, tapi JSON yang tidak cocok dengan struct (harga harus angka). Jadi kodenya `bad_request`.
+
+## Langkah 5: coba input yang benar
+
+Masih di **Terminal 2**:
+
+4. Nama dengan spasi di awal dan akhir:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"  Susu  ","price":18000}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+```
+
+Perhatikan `"name":"Susu"`: spasinya sudah dibuang.
+
+5. Batasi hasil menjadi satu produk, lalu coba batas yang salah:
+
+```bash
+curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?limit=1'
+```
+
+```text
+[{"id":1,"name":"Kopi","price":20000}] [200]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?limit=0'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}} [400]
+```
+
+6. Produk yang tidak ada:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+Semua error sekarang punya bentuk yang sama: `{"error":{"code":...,"message":...}}`.
+
+## Langkah 5: ringkasan hasil
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -857,21 +1768,19 @@ func updateProduct(c *gin.Context) {
 | `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}}` |
 | `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 
-Cara membaca baris pertama: `fields` berisi `"name":"required"` (nama wajib diisi) dan `"price":"gt=0"` (harga harus lebih dari 0). Jadi client tahu persis field mana yang salah.
+Bandingkan dengan langkah 4: input `{"name":"","price":-5}` yang dulu 201 sekarang **400**. Input yang benar tetap 201.
 
-Perhatikan `price: 0` gagal di aturan `required`, bukan `gt=0`. Untuk angka, `required` menolak nilai nol. Daftar aturan lengkap ada di [Golang Gin Validation](#gin-validation--pengantar).
-
-Catatan: `required` dan `gt=0` masih **kode aturan**, bukan kalimat. Di langkah 31 sampai 33 kode ini kita ubah menjadi kalimat yang siap ditampilkan, dalam bahasa Inggris atau Indonesia.
-
-Bandingkan dengan langkah 4: input `{"name":"","price":-5}` yang dulu 201 sekarang **400**. Input yang benar tetap 201, dan spasi di `"  Susu  "` sudah dibuang.
+Catatan: `required` dan `gt=0` masih **kode aturan**, bukan kalimat. Di langkah 49 sampai 51 kode ini kita ubah menjadi kalimat yang siap ditampilkan, dalam bahasa Inggris atau Indonesia.
 
 ## Langkah 5: tapi masih ada kekurangan
 
-Semua response sudah benar. Kekurangannya ada di **kode**. Kita pakai `grep`, perintah untuk mencari teks di file, untuk menemukan baris yang menyentuh slice `products` secara langsung (`-n` ikut mencetak nomor baris):
+Semua response sudah benar. Kekurangannya ada di **kode**. **Coba sendiri** di Terminal 2 (di folder `toko`): cari baris yang menyentuh slice `products` secara langsung. `grep` adalah perintah untuk mencari teks di file, dan `-n` ikut mencetak nomor baris:
 
 ```bash
 grep -nE 'range products|products\[i\]|append\(products' main.go
 ```
+
+**Hasil yang benar:**
 
 ```text
 83:	for _, p := range products {
@@ -917,8 +1826,11 @@ Supaya mudah diikuti, kita pindahkan satu lapisan per langkah. Setelah setiap la
 
 ## Langkah 6: folder baru
 
+Struktur yang akan kita buat (tulisan di kanan adalah keterangan, bukan bagian dari nama file):
+
 ```text
 toko/
+├── go.mod
 ├── main.go                    route dan handler (masih di sini)
 └── internal/
     ├── model/product.go       struct yang dipakai semua lapisan
@@ -927,13 +1839,28 @@ toko/
         └── memory.go          penyimpanan di memori (slice + mutex dari langkah 5)
 ```
 
-- Di Go, satu folder berisi file `.go` disebut **package**. `model` dan `repository` adalah dua package baru.
-- Folder `internal/` hanya bisa di-import (dipakai) dari dalam module `toko` sendiri.
-- Package di-import dengan nama module di depan: `toko/internal/model`.
+**Yang harus kamu lakukan:**
+
+1. Terminal 1: tekan Ctrl+C untuk menghentikan server.
+2. Di folder `toko`, buat folder-folder barunya. `-p` membuat folder induknya juga (`internal`) kalau belum ada:
+
+```bash
+mkdir -p internal/model internal/repository
+```
+
+**Hasil yang benar:** tidak ada output. Di editor, sekarang ada folder `internal` berisi `model` dan `repository`.
+
+3. Buat tiga file baru di slide-slide berikutnya, lalu ganti isi `main.go`.
+
+| Istilah baru | Artinya |
+| --- | --- |
+| **package** | satu folder berisi file `.go`. `model` dan `repository` adalah dua package baru |
+| **import package sendiri** | package di project kita di-import dengan nama module di depan: `toko/internal/model` |
+| `internal/` | folder khusus: package di dalamnya hanya bisa dipakai dari dalam module `toko` sendiri |
 
 ## Langkah 6: model
 
-Semua struct pindah ke satu package, ditambah satu error bersama:
+**Buat file baru** `internal/model/product.go`. Semua struct pindah ke sini, ditambah satu error bersama:
 
 ```go
 package model
@@ -963,10 +1890,17 @@ type ListQuery struct {
 var ErrNotFound = errors.New("product not found")
 ```
 
-- Isinya sama dengan struct di langkah 5, hanya pindah tempat.
-- `ErrNotFound` adalah error yang sudah disiapkan sejak awal, dengan nama tetap. Repository memakainya untuk bilang "produk tidak ada" tanpa tahu soal HTTP. Nanti `main.go` yang mengubahnya menjadi 404.
+Isinya sama dengan struct di langkah 5, hanya pindah tempat.
+
+**Kode yang mungkin asing:**
+
+- `package model`: baris pertama setiap file menyebut nama package-nya. Namanya sama dengan nama folder.
+- Nama yang diawali **huruf besar** (`Product`, `ErrNotFound`) bisa dipakai dari package lain. Nama berhuruf kecil hanya bisa dipakai di package itu sendiri.
+- `var ErrNotFound = errors.New("product not found")`: buat satu error dengan nama tetap. Repository memakainya untuk bilang "produk tidak ada" tanpa tahu soal HTTP. Nanti `main.go` yang mengubahnya menjadi 404.
 
 ## Langkah 6: repository sebagai interface
+
+**Buat file baru** `internal/repository/product.go`:
 
 ```go
 package repository
@@ -990,13 +1924,22 @@ type ProductRepository interface {
 
 **Interface** adalah daftar kemampuan, tanpa isi kodenya. Seperti lowongan kerja "bisa menyimpan dan mencari produk": siapa pun yang bisa melakukan lima hal ini boleh dipakai. Setiap kemampuan disebut **method**, yaitu fungsi yang menempel pada sebuah tipe.
 
-Inilah kunci pemecahan ini. **Kode yang memakai repository hanya mengenal interface ini.** Di langkah 9, kita cukup membuat implementasi baru (kode yang benar-benar mengerjakan lima method itu) untuk PostgreSQL, tanpa mengubah kode pemakainya.
+Inilah kunci pemecahan ini. **Kode yang memakai repository hanya mengenal interface ini.** Di langkah 9, kita cukup membuat implementasi baru (kode yang benar-benar mengerjakan lima method itu) untuk PostgreSQL, tanpa mengubah kode pemakainya. Lihat [Dasar Go: Interface](#dasar-go--interface).
 
-Setiap method menerima `ctx context.Context`. **Context** adalah "catatan" yang ikut dibawa selama satu request. Salah satu isinya: tanda bahwa client sudah pergi. Handler mengisinya dengan `c.Request.Context()`, supaya query bisa dibatalkan kalau client sudah pergi. Penjelasan lengkapnya ada di [Golang Gin: Context & Goroutine](#gin--context).
+**Kode yang mungkin asing:**
+
+- `type ProductRepository interface { ... }`: daftar lima method yang wajib dimiliki sebuah repository.
+- `ctx context.Context`: **context** adalah "catatan" yang ikut dibawa selama satu request. Salah satu isinya: tanda bahwa client sudah pergi, supaya pekerjaan bisa dibatalkan. Penjelasan lengkapnya ada di [Golang Gin: Context & Goroutine](#gin--context).
+- `([]model.Product, error)`: method ini mengembalikan dua nilai: daftar produk dan error.
+- `p *model.Product`: `Create` dan `Update` menerima **pointer** ke produk. Jadi repository bisa mengisi `p.ID` di produk yang asli, dan pemanggilnya ikut melihat id baru itu.
 
 ## Langkah 6: repository memori (1/4)
 
-Isi slice dan mutex dari langkah 5 pindah ke sini. Bedanya, sekarang keduanya menjadi **field** (isi) struct `memoryRepo`, bukan **variabel global** (variabel di luar fungsi yang bisa dipakai dan diubah dari mana saja):
+**Buat file baru** `internal/repository/memory.go`. Kodenya dibagi ke empat slide: salin bagian 1, lalu tempel bagian 2, 3, dan 4 di bawahnya, berurutan.
+
+Isi slice dan mutex dari langkah 5 pindah ke sini. Bedanya, sekarang keduanya menjadi **field** (isi) struct `memoryRepo`, bukan **variabel global** (variabel di luar fungsi yang bisa dipakai dan diubah dari mana saja).
+
+**Bagian 1 dari 4:**
 
 ```go
 package repository
@@ -1025,9 +1968,15 @@ func NewMemory() ProductRepository {
 
 ```
 
-- `NewMemory` membuat repository baru. Hasilnya bertipe interface `ProductRepository`, jadi pemakainya tidak perlu tahu struct `memoryRepo`.
+**Kode yang mungkin asing:**
+
+- `type memoryRepo struct { mu ...; products ...; nextID ... }`: kunci, data, dan id berikutnya, sekarang tersimpan bersama di satu struct.
+- `func NewMemory() ProductRepository`: fungsi pembuat. Hasilnya bertipe interface `ProductRepository`, jadi pemakainya tidak perlu tahu struct `memoryRepo`.
+- `return &memoryRepo{...}`: buat `memoryRepo` baru, lalu kembalikan alamatnya (`&`). Method-nya ditulis untuk `*memoryRepo` (lihat bagian 2), jadi alamat inilah yang memenuhi interface.
 
 ## Langkah 6: repository memori (2/4)
+
+**Bagian 2 dari 4** (tempel di bawah bagian 1):
 
 ```go
 func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
@@ -1047,10 +1996,15 @@ func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Pro
 }
 ```
 
-- `func (r *memoryRepo) List(...)` adalah method `List` milik `memoryRepo`. Isinya sama dengan `listProducts` di langkah 5, tapi memakai `r.mu` dan `r.products`.
-- `List` memakai kunci baca (`RLock`), lalu berhenti saat jumlah hasil sudah sama dengan `limit`.
+**Kode yang mungkin asing:**
+
+- `func (r *memoryRepo) List(...)`: method `List` milik `memoryRepo`. Bagian `(r *memoryRepo)` disebut **receiver**: di dalam method, struct-nya dipanggil `r`. Lihat [Dasar Go: Struct & Method](#dasar-go--struct-method).
+- `r.mu.RLock()` dan `defer r.mu.RUnlock()`: ingat: kunci baca, dan `defer` membukanya saat method selesai. Sekarang kuncinya milik struct (`r.mu`), bukan variabel global.
+- `return out, nil`: kembalikan hasil, dan `nil` sebagai error, artinya "tidak ada error".
 
 ## Langkah 6: repository memori (3/4)
+
+**Bagian 3 dari 4** (tempel di bawah bagian 2):
 
 ```go
 // index mencari posisi produk; -1 kalau tidak ada. Pemanggil memegang r.mu.
@@ -1074,10 +2028,14 @@ func (r *memoryRepo) Get(ctx context.Context, id int64) (model.Product, error) {
 }
 ```
 
-- `index` mencari posisi produk di slice, atau `-1` kalau tidak ada.
-- `Get` mengembalikan `model.ErrNotFound` kalau produknya tidak ada.
+**Kode yang mungkin asing:**
+
+- `index` diawali huruf kecil, jadi hanya bisa dipakai di dalam package `repository`. Hasilnya posisi produk, atau `-1` kalau tidak ada.
+- `return model.Product{}, model.ErrNotFound`: kalau produk tidak ada, kembalikan produk kosong (`model.Product{}`) dan error `ErrNotFound`.
 
 ## Langkah 6: repository memori (4/4)
+
+**Bagian 4 dari 4** (tempel di bawah bagian 3). Simpan file setelah bagian ini.
 
 ```go
 func (r *memoryRepo) Create(ctx context.Context, p *model.Product) error {
@@ -1112,12 +2070,17 @@ func (r *memoryRepo) Delete(ctx context.Context, id int64) error {
 }
 ```
 
-- `Create`, `Update`, dan `Delete` memakai kunci tulis (`Lock`), sama seperti langkah 4.
+**Kode yang mungkin asing:**
+
+- `p.ID = r.nextID`: isi id di produk yang dikirim lewat pointer. Pemanggil `Create` langsung melihat id barunya.
+- `*p`: ambil isi produk dari pointer `p`, lalu simpan salinannya di slice.
 - Repository mengembalikan **error**, bukan mengirim response. Ia tidak tahu soal Gin sama sekali.
 
-## Langkah 6: main.go memakai repository (1/3)
+## Langkah 6: main.go memakai repository (1/4)
 
-Variabel global `mu`, `products`, dan `nextID` diganti satu variabel `repo`:
+**Ganti seluruh isi** `main.go`. Hampir setiap fungsi berubah, jadi lebih mudah mengganti semuanya: hapus isi `main.go`, salin bagian 1, lalu tempel bagian 2, 3, dan 4 di bawahnya, berurutan.
+
+**Bagian 1 dari 4:** variabel global `mu`, `products`, dan `nextID` diganti satu variabel `repo`.
 
 ```go
 package main
@@ -1149,14 +2112,42 @@ func main() {
 }
 ```
 
-- `var repo = repository.NewMemory()` membuat repository memori. Semua handler memakai `repo` ini.
+**Kode yang mungkin asing:**
+
+- `"toko/internal/model"` dan `"toko/internal/repository"`: import package buatan kita sendiri. Awalannya nama module (`toko`), lalu folder-nya.
+- `var repo = repository.NewMemory()`: buat repository memori satu kali saat program mulai. Semua handler memakai `repo` ini.
 - Struct tidak lagi ditulis di `main.go`. Namanya sekarang diawali nama package: `model.Product`, `model.ProductInput`, `model.ListQuery`.
 
-## Langkah 6: main.go memakai repository (2/3)
+## Langkah 6: main.go memakai repository (2/4)
 
-Dua fungsi bantu baru, di samping `fail` dan `failBind` yang tidak berubah:
+**Bagian 2 dari 4** (tempel di bawah bagian 1): `fail` dan `failBind` sama dengan langkah 5, ditambah fungsi bantu baru `failErr`.
 
 ```go
+// fail: semua error memakai bentuk yang sama {"error": {"code", "message"}}
+func fail(c *gin.Context, status int, code, message string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+}
+
+// failBind: error dari ShouldBind... diubah menjadi daftar field yang salah
+func failBind(c *gin.Context, err error) {
+	var ve validator.ValidationErrors
+	if !errors.As(err, &ve) { // bukan error validasi: JSON rusak, tipe salah, dll.
+		fail(c, http.StatusBadRequest, "bad_request", "invalid request")
+		return
+	}
+	fields := gin.H{}
+	for _, fe := range ve {
+		rule := fe.Tag() // contoh: "required", atau "min" + "=2"
+		if fe.Param() != "" {
+			rule += "=" + fe.Param()
+		}
+		fields[strings.ToLower(fe.Field())] = rule
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+		"code": "validation_failed", "message": "input is not valid", "fields": fields,
+	}})
+}
+
 // failErr: error dari repository diubah menjadi status HTTP
 func failErr(c *gin.Context, err error) {
 	if errors.Is(err, model.ErrNotFound) {
@@ -1168,7 +2159,31 @@ func failErr(c *gin.Context, err error) {
 }
 ```
 
+**Kode yang mungkin asing:**
+
+- `errors.Is(err, model.ErrNotFound)`: cek "apakah error ini `ErrNotFound`?". Kalau ya, jawab 404.
+- `_ = c.Error(err)`: catat error di Gin (supaya bisa masuk log), tapi tidak dikirim ke client, karena bisa berisi informasi internal server. `_ =` artinya "hasil fungsi ini sengaja tidak dipakai".
+- `failErr` adalah satu-satunya tempat yang mengubah error dari repository menjadi status HTTP: `ErrNotFound` menjadi 404, error lain menjadi 500.
+
+## Langkah 6: main.go memakai repository (3/4)
+
+**Bagian 3 dari 4** (tempel di bawah bagian 2): daftar produk, `paramID`, dan membaca satu produk.
+
 ```go
+func listProducts(c *gin.Context) {
+	var q model.ListQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		failBind(c, err)
+		return
+	}
+	out, err := repo.List(c.Request.Context(), q.Q, q.Limit)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
 // paramID membaca :id. Kalau bukan angka, response 400 sudah dikirim.
 func paramID(c *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -1178,15 +2193,7 @@ func paramID(c *gin.Context) (int64, bool) {
 	}
 	return id, true
 }
-```
 
-- `failErr` adalah satu-satunya tempat yang mengubah error dari repository menjadi status HTTP: `ErrNotFound` menjadi 404, error lain menjadi 500. `errors.Is` memeriksa "apakah error ini `ErrNotFound`?".
-- Untuk error 500, detailnya hanya dicatat lewat `c.Error`, tidak dikirim ke client, karena bisa berisi informasi internal server.
-- `paramID` menggantikan `findIndex`. Ia hanya membaca id. Mencari produk sekarang tugas repository.
-
-## Langkah 6: main.go memakai repository (3/3)
-
-```go
 func getProduct(c *gin.Context) {
 	id, ok := paramID(c)
 	if !ok {
@@ -1199,7 +2206,19 @@ func getProduct(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, p)
 }
+```
 
+**Kode yang mungkin asing:**
+
+- `repo.List(c.Request.Context(), q.Q, q.Limit)`: minta data ke repository. `c.Request.Context()` adalah context milik request ini.
+- `paramID` menggantikan `findIndex`. Ia hanya membaca id dari alamat. Mencari produk sekarang tugas repository.
+- `p, err := repo.Get(...)`: ambil produk dan error sekaligus. Kalau `err` tidak `nil`, serahkan ke `failErr`.
+
+## Langkah 6: main.go memakai repository (4/4)
+
+**Bagian 4 dari 4** (tempel di bawah bagian 3). Simpan file setelah bagian ini.
+
+```go
 func createProduct(c *gin.Context) {
 	var in model.ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
@@ -1213,6 +2232,36 @@ func createProduct(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, p)
 }
+
+func updateProduct(c *gin.Context) {
+	var in model.ProductInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
+	if err := repo.Update(c.Request.Context(), &p); err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+
+func deleteProduct(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	if err := repo.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent) // 204: berhasil, tanpa body
+}
 ```
 
 Pola setiap handler sama:
@@ -1221,33 +2270,114 @@ Pola setiap handler sama:
 2. Panggil `repo` (`repo.Get`, `repo.Create`).
 3. Ubah hasilnya menjadi response. Kalau ada error, serahkan ke `failErr`.
 
-Handler tidak lagi memegang mutex. `listProducts`, `updateProduct`, dan `deleteProduct` berubah dengan cara yang sama.
+**Kode yang mungkin asing:**
 
-## Langkah 6: jalankan dan coba
+- `repo.Create(c.Request.Context(), &p)`: kirim alamat `p`, supaya repository bisa mengisi `p.ID`. Setelah baris ini, `p` sudah punya id.
+- Handler tidak lagi memegang mutex: kuncinya sekarang urusan repository.
+
+## Langkah 6: jalankan server
+
+**Terminal 1 (server):**
 
 ```bash
 go run .
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /products` | 200 | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
-| `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
-| `GET /products/abc` | 400 | `{"error":{"code":"bad_request","message":"id must be a number"}}` |
-| `POST /products` `{"name":"","price":-5}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}` |
-| `POST /products` `{"name":"  Susu  ","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
-| `DELETE /products/2` | 204 | (kosong) |
-| `DELETE /products/2` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
+**Hasil yang benar:** sama seperti langkah 5: lima baris route (`main.listProducts`, `main.getProduct`, dan seterusnya), lalu `[GIN-debug] Listening and serving HTTP on :8080`.
 
-Response-nya sama persis dengan langkah 5. Memang begitu tujuannya: kita merapikan susunan kode **tanpa mengubah perilaku**. Perhatikan `DELETE /products/2` yang kedua menjawab 404: repository benar-benar menghapus produknya.
+**Kalau hasilmu beda:**
+
+```text
+main.go:12:2: package toko/internal/model is not in std (...)
+```
+
+Pesan asli ini muncul kalau Go tidak menemukan folder `internal/model`. Periksa: foldernya ada di dalam folder `toko` (sejajar dengan `go.mod`), nama foldernya persis `internal/model`, dan baris pertama `go.mod` adalah `module toko`. Pesan yang sama untuk `toko/internal/repository` artinya folder `internal/repository` yang bermasalah.
+
+## Langkah 6: jalankan dan coba (1/2)
+
+Jalankan di **Terminal 2**, berurutan.
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Hasil yang benar:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}] [200]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+`[404]` ini sekarang lewat jalur baru: repository mengembalikan `ErrNotFound`, lalu `failErr` mengubahnya menjadi 404.
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/abc
+```
+
+```text
+{"error":{"code":"bad_request","message":"id must be a number"}} [400]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}} [400]
+```
+
+## Langkah 6: jalankan dan coba (2/2)
+
+Masih di **Terminal 2**:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"  Susu  ","price":18000}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/2
+```
+
+```text
+ [204]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/2
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+Response-nya sama persis dengan langkah 5. Memang begitu tujuannya: kita merapikan susunan kode **tanpa mengubah perilaku**. `DELETE /products/2` yang kedua menjawab 404: repository benar-benar menghapus produknya.
 
 ## Langkah 6: tapi masih ada kekurangan
 
-Penyimpanan sudah pindah. Sekarang cari aturan bisnis "rapikan nama":
+Penyimpanan sudah pindah. **Coba sendiri** di Terminal 2: cari aturan bisnis "rapikan nama" di `main.go`:
 
 ```bash
 grep -n 'TrimSpace' main.go
 ```
+
+**Hasil yang benar:**
 
 ```text
 107:	p := model.Product{Name: strings.TrimSpace(in.Name), Price: in.Price}
@@ -1263,13 +2393,27 @@ Di langkah 7 aturan bisnis pindah ke lapisan **service**.
 
 **Sekarang API kita bisa** menyimpan data lewat repository, sehingga tempat penyimpanannya bisa diganti tanpa menyentuh handler.
 
-## Langkah 7: service
+## Langkah 7: service (1/2)
 
 Di langkah ini kamu akan memindahkan aturan bisnis dari handler ke lapisan **service**.
 
-**Masalah:** handler `createProduct` dan `updateProduct` masih memegang aturan bisnis: merapikan nama dengan `strings.TrimSpace`, lalu menyusun `model.Product`. Aturan seperti ini tidak ada hubungannya dengan HTTP, dan nanti akan bertambah (misalnya cache Redis di langkah 11).
+**Masalah:** handler `createProduct` dan `updateProduct` masih memegang aturan bisnis: merapikan nama dengan `strings.TrimSpace`, lalu menyusun `model.Product`. Aturan seperti ini tidak ada hubungannya dengan HTTP, dan nanti akan bertambah (misalnya cache Redis di langkah 16).
 
-Aturan bisnis pindah ke lapisan baru, `internal/service/product.go`:
+**Yang harus kamu lakukan:**
+
+1. Terminal 1: tekan Ctrl+C untuk menghentikan server.
+2. Buat folder baru untuk service:
+
+```bash
+mkdir -p internal/service
+```
+
+**Hasil yang benar:** tidak ada output.
+
+3. **Buat file baru** `internal/service/product.go`. Salin bagian 1 di bawah, lalu tempel bagian 2 (slide berikutnya) di bawahnya. Simpan.
+4. Ubah `main.go` di slide-slide "main.go memakai service".
+
+**Bagian 1 dari 2:**
 
 ```go
 package service
@@ -1300,12 +2444,16 @@ func (s *ProductService) Get(ctx context.Context, id int64) (model.Product, erro
 }
 ```
 
-- `ProductService` menyimpan repository di field `repo`.
-- `List` dan `Get` cukup meneruskan permintaan ke repository.
+**Kode yang mungkin asing:**
 
-Service menerima repository lewat parameter `NewProductService`, bukan membuatnya sendiri. Pola ini disebut **dependency injection**: barang yang dibutuhkan (dependency) diberikan dari luar. Seperti koki yang menerima bahan dari gudang, bukan menanam sayur sendiri. Kita akan terus memakai pola ini, sampai rakitan seluruh aplikasi di langkah 27 dan 28.
+- `type ProductService struct { repo repository.ProductRepository }`: service menyimpan repository di field `repo`. Tipenya interface, jadi repository apa pun (memori, nanti PostgreSQL) bisa dipakai.
+- `func NewProductService(repo ...) *ProductService`: fungsi pembuat. Repository diberikan lewat parameter, bukan dibuat sendiri. Pola ini disebut **dependency injection**: barang yang dibutuhkan (dependency) diberikan dari luar, seperti koki yang menerima bahan dari gudang. Kita akan terus memakai pola ini, sampai rakitan seluruh aplikasi di langkah 43 dan 44.
+- `func (s *ProductService) List(...)`: ingat: method dengan receiver. Di dalamnya service dipanggil `s`.
+- `return s.repo.List(ctx, q.Q, q.Limit)`: `List` dan `Get` cukup meneruskan permintaan ke repository, lalu mengembalikan hasilnya apa adanya.
 
 ## Langkah 7: service (2/2)
+
+**Bagian 2 dari 2** (tempel di bawah bagian 1, lalu simpan):
 
 ```go
 func (s *ProductService) Create(ctx context.Context, in model.ProductInput) (model.Product, error) {
@@ -1329,14 +2477,20 @@ func (s *ProductService) Delete(ctx context.Context, id int64) error {
 }
 ```
 
+**Kode yang mungkin asing:**
+
 - `strings.TrimSpace` sekarang ada di sini, di `Create` dan `Update`. Kalau aturannya berubah, cukup ubah di service.
-- Service mengembalikan produk dan error. Ia tidak mengirim response.
+- `s.repo.Create(ctx, &p)`: ingat: `&p` memberikan alamat `p`, supaya repository bisa mengisi id-nya.
+- `return model.Product{}, err`: kalau repository gagal, kembalikan produk kosong dan error-nya. Kalau berhasil, `return p, nil`.
+- Service mengembalikan produk dan error. Ia tidak mengirim response, karena tidak tahu soal HTTP.
 
-Sekarang service masih tipis, karena hanya merapikan nama lalu meneruskan ke repository. Itu tidak apa-apa. Di langkah 11, logika cache Redis akan masuk ke sini.
+Sekarang service masih tipis, karena hanya merapikan nama lalu meneruskan ke repository. Itu tidak apa-apa. Di langkah 16, logika cache Redis akan masuk ke sini.
 
-## Langkah 7: main.go memakai service (1/2)
+## Langkah 7: main.go memakai service (1/3)
 
-Di `main.go`: tambah 1 baris, ubah 5 baris.
+Buka `main.go`. Ada tujuh tempat yang diubah, di slide ini dan dua slide berikutnya. Untuk setiap kotak: cari tempatnya lewat **Lokasi**, hapus baris merah, tulis baris hijau. Simpan setelah semuanya selesai.
+
+Di `main.go`: tambah 1 baris, ubah 3 baris.
 
 **Lokasi:** bagian `import`, `var repo` (dihapus), `var svc` baru · baris 14–17
 
@@ -1377,6 +2531,18 @@ func failErr(c *gin.Context, err error) {
 func failErr(c *gin.Context, err error) {
 ```
 
+**Kode yang mungkin asing:**
+
+- `"toko/internal/service"`: import package service yang baru dibuat.
+- `var svc = service.NewProductService(repository.NewMemory())`: repository dibuat, lalu langsung diberikan ke service. `repo` diganti `svc`.
+- Di `failErr`, hanya komentarnya yang berubah: error sekarang datang dari service.
+
+## Langkah 7: main.go memakai service (2/3)
+
+Tempat ketiga dan keempat:
+
+Di `main.go`: ubah 2 baris.
+
 **Lokasi:** fungsi `listProducts` · baris 70
 
 **Sebelum**
@@ -1413,12 +2579,14 @@ func failErr(c *gin.Context, err error) {
 	if err != nil {
 ```
 
-- Baris merah di **Sebelum** adalah kode lama, baris hijau di **Sesudah** adalah kode barunya.
-- **Lokasi** menunjukkan bagian kode yang harus kamu cari, misalnya `fungsi main · baris 12–15`.
-- `repo` diganti `svc`. Repository dibuat lalu langsung diberikan ke service.
-- Handler sekarang memanggil `svc.List` dan `svc.Get`, bukan `repo.List` dan `repo.Get`.
+**Kode yang mungkin asing:**
 
-## Langkah 7: main.go memakai service (2/2)
+- `svc.List(c.Request.Context(), q)`: handler sekarang memanggil service, bukan repository. Service menerima seluruh `q` (`ListQuery`).
+- `svc.Get(c.Request.Context(), id)`: sama, untuk membaca satu produk.
+
+## Langkah 7: main.go memakai service (3/3)
+
+Tiga tempat terakhir. Simpan `main.go` setelah ini.
 
 Di `main.go`: ubah 5 baris.
 
@@ -1480,7 +2648,14 @@ Di `main.go`: ubah 5 baris.
 		failErr(c, err)
 ```
 
-- `strings.TrimSpace` dan penyusunan `model.Product` hilang dari handler. Handler hanya membaca input, memanggil service, lalu mengirim response.
+**Kode yang mungkin asing:**
+
+- `p, err := svc.Create(c.Request.Context(), in)`: kirim input apa adanya ke service. `strings.TrimSpace` dan penyusunan `model.Product` hilang dari handler.
+- Handler sekarang hanya membaca input, memanggil service, lalu mengirim response.
+
+## Langkah 7: perjalanan satu request
+
+Sekarang satu request melewati tiga lapisan. Animasi di bawah menunjukkannya langkah demi langkah. Cukup baca, tidak perlu dicoba.
 
 ```anim
 {
@@ -1511,32 +2686,100 @@ Di `main.go`: ubah 5 baris.
 }
 ```
 
-## Langkah 7: jalankan dan coba
+## Langkah 7: jalankan dan coba (1/2)
+
+**Terminal 1 (server):**
 
 ```bash
 go run .
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `POST /products` `{"name":"  Susu  ","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
-| `PUT /products/3` `{"name":"Susu Coklat","price":21000}` | 200 | `{"id":3,"name":"Susu Coklat","price":21000}` |
-| `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
-| `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}}` |
+**Hasil yang benar:** sama seperti langkah 6: lima baris route, lalu `[GIN-debug] Listening and serving HTTP on :8080`.
 
-Perhatikan baris pertama: spasi di nama `"  Susu  "` tetap dibuang (`"Susu"` di response). Bedanya, sekarang service yang membuangnya. `grep -n 'TrimSpace' main.go` tidak menemukan apa-apa lagi.
+**Kalau hasilmu beda:** contoh asli kalau satu tempat terlewat (di sini `getProduct` masih memanggil `repo.Get`):
 
-## Langkah 7: tapi masih ada kekurangan
+```text
+# toko
+./main.go:94:12: undefined: repo
+```
 
-Cari variabel `svc`, lalu hitung jumlah baris `main.go` dengan `wc -l`:
+Variabel `repo` sudah tidak ada, jadi semua pemanggilan `repo.` harus sudah menjadi `svc.`. Buka baris yang disebut (94), lalu ganti sesuai kotak Sesudah.
+
+**Terminal 2 (untuk mencoba):** tambah produk dengan spasi di namanya:
 
 ```bash
-grep -n 'var svc' main.go
-wc -l main.go
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"  Susu  ","price":18000}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+```
+
+Spasi tetap dibuang (`"Susu"`). Bedanya, sekarang service yang membuangnya.
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X PUT localhost:8080/products/3 \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Susu Coklat","price":21000}'
 ```
 
 ```text
+{"id":3,"name":"Susu Coklat","price":21000} [200]
+```
+
+## Langkah 7: jalankan dan coba (2/2)
+
+Masih di **Terminal 2**:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?limit=0'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}} [400]
+```
+
+Terakhir, pastikan `TrimSpace` sudah tidak ada di `main.go`:
+
+```bash
+grep -n 'TrimSpace' main.go
+```
+
+**Hasil yang benar:** tidak ada output sama sekali. `grep` tidak menemukan apa-apa, karena aturannya sudah pindah ke service.
+
+## Langkah 7: tapi masih ada kekurangan
+
+**Coba sendiri** di Terminal 2: cari variabel `svc`, lalu hitung jumlah baris `main.go` dengan `wc -l`:
+
+```bash
+grep -n 'var svc' main.go
+```
+
+**Hasil yang benar:**
+
+```text
 18:var svc = service.NewProductService(repository.NewMemory())
+```
+
+```bash
+wc -l main.go
+```
+
+**Hasil yang benar:**
+
+```text
 144 main.go
 ```
 
@@ -1553,7 +2796,44 @@ Di langkah ini kamu akan memindahkan handler ke package sendiri, sehingga `main.
 
 **Masalah:** `main.go` masih berisi semua handler, ditambah variabel global `svc`. Variabel global bisa diubah dari mana saja, dan sulit diganti dengan yang lain (misalnya saat **testing**, yaitu mengecek kode secara otomatis).
 
-Handler pindah ke `internal/handler/product.go`, sebagai **method** dari struct `ProductHandler`. Service tidak lagi global, tapi disimpan di field `svc`:
+Struktur yang akan kita buat:
+
+```text
+toko/
+├── cmd/api/main.go            BARU: merakit semuanya lalu menjalankan server
+├── main.go                    DIHAPUS di akhir langkah ini
+└── internal/
+    ├── handler/
+    │   ├── product.go         BARU: route dan handler
+    │   └── response.go        BARU: fail, failBind, failErr, paramID
+    ├── model/ ...             tidak berubah
+    ├── repository/ ...        tidak berubah
+    └── service/ ...           tidak berubah
+```
+
+**Yang harus kamu lakukan:**
+
+1. Terminal 1: tekan Ctrl+C untuk menghentikan server.
+2. Buat dua folder baru:
+
+```bash
+mkdir -p internal/handler cmd/api
+```
+
+**Hasil yang benar:** tidak ada output.
+
+3. Buat `internal/handler/product.go` (empat slide berikutnya), `internal/handler/response.go`, lalu `cmd/api/main.go`.
+4. Hapus `main.go` yang lama (ada di slide "main.go tinggal merakit").
+
+Folder `cmd/` adalah kebiasaan di project Go: setiap program yang bisa dijalankan punya folder sendiri di dalamnya. Program kita bernama `api`.
+
+## Langkah 8: handler/product.go (1/4)
+
+**Buat file baru** `internal/handler/product.go`. Salin bagian 1, lalu tempel bagian 2, 3, dan 4 di bawahnya, berurutan.
+
+Handler menjadi **method** dari struct `ProductHandler`. Service tidak lagi global, tapi disimpan di field `svc`.
+
+**Bagian 1 dari 4:**
 
 ```go
 package handler
@@ -1588,13 +2868,33 @@ func (h *ProductHandler) Register(r gin.IRouter) {
 }
 ```
 
-- `NewProductHandler(svc)` menerima service dari luar (dependency injection lagi).
-- `Register` memasang semua route produk ke router.
-- `r.Group("/products")` membuat awalan bersama, jadi route di dalamnya cukup ditulis `""` dan `"/:id"`.
+**Kode yang mungkin asing:**
 
-## Langkah 8: handler menjadi method
+- `package handler`: file ini bagian dari package `handler`, bukan `main`.
+- `NewProductHandler(svc)`: ingat: fungsi pembuat. Service diberikan dari luar (dependency injection lagi).
+- `func (h *ProductHandler) Register(r gin.IRouter)`: method yang memasang semua route produk. `gin.IRouter` adalah interface dari Gin: router utama atau sebuah grup sama-sama bisa diberikan.
+- `g := r.Group("/products")`: buat grup route dengan awalan bersama `/products`. Jadi route di dalamnya cukup ditulis `""` (artinya `/products`) dan `"/:id"` (artinya `/products/:id`).
+- `g.GET("", h.list)`: `h.list` adalah method `list` milik handler `h`, diberikan sebagai handler route (tanpa tanda kurung, karena tidak dipanggil sekarang).
+
+## Langkah 8: handler/product.go (2/4)
+
+**Bagian 2 dari 4** (tempel di bawah bagian 1):
 
 ```go
+func (h *ProductHandler) list(c *gin.Context) {
+	var q model.ListQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		failBind(c, err)
+		return
+	}
+	out, err := h.svc.List(c.Request.Context(), q)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
 func (h *ProductHandler) get(c *gin.Context) {
 	id, ok := paramID(c)
 	if !ok {
@@ -1607,7 +2907,22 @@ func (h *ProductHandler) get(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, p)
 }
+```
 
+Isinya sama dengan langkah 7. Bedanya hanya dua:
+
+- Fungsi menjadi method. Tulisan `(h *ProductHandler)` sebelum nama fungsi artinya "method ini milik `ProductHandler`, dan di dalamnya ia disebut `h`". Tanda `*` artinya method ini memakai handler yang asli, bukan salinannya.
+- `svc` menjadi `h.svc`, yaitu service yang disimpan di handler.
+
+**Kode yang mungkin asing:**
+
+- `list` dan `get` diawali huruf kecil: hanya bisa dipakai di dalam package `handler`. Dari luar, route dipasang lewat `Register`.
+
+## Langkah 8: handler/product.go (3/4)
+
+**Bagian 3 dari 4** (tempel di bawah bagian 2):
+
+```go
 func (h *ProductHandler) create(c *gin.Context) {
 	var in model.ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
@@ -1621,20 +2936,138 @@ func (h *ProductHandler) create(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, p)
 }
+
+func (h *ProductHandler) update(c *gin.Context) {
+	var in model.ProductInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	p, err := h.svc.Update(c.Request.Context(), id, in)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
 ```
 
-Isinya sama dengan langkah 7. Bedanya hanya dua:
+**Kode yang mungkin asing:**
 
-- Fungsi menjadi method. Tulisan `(h *ProductHandler)` sebelum nama fungsi artinya "method ini milik `ProductHandler`, dan di dalamnya ia disebut `h`". Tanda `*` artinya method ini memakai handler yang asli, bukan salinannya.
-- `svc` menjadi `h.svc`, yaitu service yang disimpan di handler.
+- `h.svc.Create(...)` dan `h.svc.Update(...)`: sama dengan `svc.Create` di langkah 7, tapi service-nya diambil dari field handler.
 
-Handler `list`, `update`, dan `delete` berubah dengan cara yang sama.
+## Langkah 8: handler/product.go (4/4)
 
-`fail`, `failBind`, `failErr`, dan `paramID` pindah apa adanya ke `internal/handler/response.go`.
+**Bagian 4 dari 4** (tempel di bawah bagian 3, lalu simpan):
+
+```go
+func (h *ProductHandler) delete(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent) // 204: berhasil, tanpa body
+}
+```
+
+**Kode yang mungkin asing:**
+
+- `h.svc.Delete(c.Request.Context(), id)`: hapus produk lewat service. Kalau berhasil, jawab 204 tanpa body.
+
+## Langkah 8: handler/response.go (1/2)
+
+**Buat file baru** `internal/handler/response.go`. Isinya fungsi bantu `fail`, `failBind`, `failErr`, dan `paramID` dari `main.go`, pindah apa adanya. Bedanya hanya baris pertama (`package handler`) dan daftar import-nya.
+
+**Bagian 1 dari 2:**
+
+```go
+package handler
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+
+	"toko/internal/model"
+)
+
+// fail: semua error memakai bentuk yang sama {"error": {"code", "message"}}
+func fail(c *gin.Context, status int, code, message string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+}
+
+// failBind: error dari ShouldBind... diubah menjadi daftar field yang salah
+func failBind(c *gin.Context, err error) {
+	var ve validator.ValidationErrors
+	if !errors.As(err, &ve) { // bukan error validasi: JSON rusak, tipe salah, dll.
+		fail(c, http.StatusBadRequest, "bad_request", "invalid request")
+		return
+	}
+	fields := gin.H{}
+	for _, fe := range ve {
+		rule := fe.Tag() // contoh: "required", atau "min" + "=2"
+		if fe.Param() != "" {
+			rule += "=" + fe.Param()
+		}
+		fields[strings.ToLower(fe.Field())] = rule
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+		"code": "validation_failed", "message": "input is not valid", "fields": fields,
+	}})
+}
+```
+
+**Kode yang mungkin asing:**
+
+- `package handler`: sama dengan `product.go`. Semua file di satu folder harus punya nama package yang sama, dan bisa saling memakai fungsi tanpa import. Karena itu `product.go` bisa langsung memanggil `fail` dan `failBind`.
+- Ingat: `errors.As(err, &ve)` mengecek apakah `err` adalah error validasi, lalu menyalinnya ke `ve`.
+
+## Langkah 8: handler/response.go (2/2)
+
+**Bagian 2 dari 2** (tempel di bawah bagian 1, lalu simpan):
+
+```go
+// failErr: error dari service diubah menjadi status HTTP
+func failErr(c *gin.Context, err error) {
+	if errors.Is(err, model.ErrNotFound) {
+		fail(c, http.StatusNotFound, "not_found", "product not found")
+		return
+	}
+	_ = c.Error(err) // detailnya hanya masuk log, tidak dikirim ke client
+	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
+}
+
+// paramID membaca :id. Kalau bukan angka, response 400 sudah dikirim.
+func paramID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		fail(c, http.StatusBadRequest, "bad_request", "id must be a number")
+		return 0, false
+	}
+	return id, true
+}
+```
+
+**Kode yang mungkin asing:**
+
+- Ingat: `errors.Is(err, model.ErrNotFound)` mengecek apakah error ini "produk tidak ada", lalu menjawab 404.
+- Ingat: `_ = c.Error(err)` mencatat error tanpa mengirim detailnya ke client.
 
 ## Langkah 8: main.go tinggal merakit
 
-`main.go` pindah ke `cmd/api/main.go`. Isinya tinggal merakit lapisan dari bawah ke atas: repository dulu, lalu service yang memakai repository, lalu handler yang memakai service.
+**Buat file baru** `cmd/api/main.go`. Isinya tinggal merakit lapisan dari bawah ke atas: repository dulu, lalu service yang memakai repository, lalu handler yang memakai service.
 
 ```go
 package main
@@ -1659,58 +3092,144 @@ func main() {
 }
 ```
 
-## Langkah 8: struktur folder sekarang
+**Kode yang mungkin asing:**
 
-Folder `cmd/` adalah kebiasaan di project Go: setiap program yang bisa dijalankan punya folder sendiri di dalamnya. Struktur sekarang (tulisan di kanan adalah keterangan, bukan bagian dari nama file):
+- `repo := repository.NewMemory()` dan seterusnya: tiga variabel lokal di dalam `main`, bukan variabel global. Setiap lapisan menerima lapisan di bawahnya lewat parameter.
+- `h.Register(r)`: pasang semua route produk ke router.
 
-```text
-toko/
-├── cmd/api/main.go            merakit semuanya lalu menjalankan server
-└── internal/
-    ├── model/product.go       struct yang dipakai semua lapisan
-    ├── repository/
-    │   ├── product.go         interface ProductRepository
-    │   └── memory.go          penyimpanan di memori
-    ├── service/product.go     aturan bisnis
-    └── handler/
-        ├── product.go         route dan handler
-        └── response.go        fail, failBind, failErr, paramID
+Lalu **hapus `main.go` yang lama** di folder `toko` (bukan yang di `cmd/api`). Isinya sudah pindah semua. Di Terminal 2:
+
+```bash
+rm main.go
 ```
 
-## Langkah 8: jalankan dan coba
+**Hasil yang benar:** tidak ada output. Cek susunan file Go sekarang:
+
+```bash
+find . -name '*.go' | sort
+```
+
+**Hasil yang benar:**
+
+```text
+./cmd/api/main.go
+./internal/handler/product.go
+./internal/handler/response.go
+./internal/model/product.go
+./internal/repository/memory.go
+./internal/repository/product.go
+./internal/service/product.go
+```
+
+Tujuh file, dan tidak ada lagi `./main.go`.
+
+## Langkah 8: jalankan server
+
+`main.go` sudah pindah folder, jadi perintah menjalankannya juga berubah.
+
+**Terminal 1 (server):**
 
 ```bash
 go run ./cmd/api
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /products` | 200 | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
-| `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
-| `POST /products` `{"name":"","price":-5}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}` |
-| `POST /products` `{"name":"  Susu  ","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
+`./cmd/api` artinya "jalankan program di folder `cmd/api`". Perintah ini tetap diketik dari folder `toko`.
 
-Hasilnya masih sama persis dengan langkah 5. Tiga langkah terakhir memang hanya memindahkan kode. Perhatikan perintahnya sekarang `go run ./cmd/api`, karena `main.go` sudah pindah folder.
+**Hasil yang benar** (baris `[WARNING]` disingkat):
 
-## Langkah 8: tapi masih ada kekurangan
+```text
+...
+[GIN-debug] GET    /products                 --> toko/internal/handler.(*ProductHandler).list-fm (3 handlers)
+[GIN-debug] GET    /products/:id             --> toko/internal/handler.(*ProductHandler).get-fm (3 handlers)
+[GIN-debug] POST   /products                 --> toko/internal/handler.(*ProductHandler).create-fm (3 handlers)
+[GIN-debug] PUT    /products/:id             --> toko/internal/handler.(*ProductHandler).update-fm (3 handlers)
+[GIN-debug] DELETE /products/:id             --> toko/internal/handler.(*ProductHandler).delete-fm (3 handlers)
+...
+[GIN-debug] Listening and serving HTTP on :8080
+```
 
-Strukturnya sudah rapi, tapi datanya masih di memori. Percobaan restart dari langkah 3, diulang dengan kode langkah 8:
+Perhatikan nama di kanan tanda `-->`: route sekarang dilayani method `ProductHandler` di package `toko/internal/handler`, bukan lagi `main.listProducts`.
+
+**Kalau hasilmu beda:** kalau kamu mengetik `go run .` seperti biasa, hasilnya:
+
+```text
+no Go files in /home/.../toko
+```
+
+Artinya tidak ada file `.go` di folder `toko` itu sendiri. Itu benar, karena `main.go` sudah pindah. Pakai `go run ./cmd/api`.
+
+## Langkah 8: jalankan dan coba
+
+Jalankan di **Terminal 2**:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Hasil yang benar:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}] [200]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
-  -H 'Content-Type: application/json' -d '{"name":"Susu","price":18000}'
-curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
-# Ctrl+C di terminal server, lalu go run ./cmd/api lagi
-curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}} [400]
+```
+
+Hasilnya masih sama persis dengan langkah 5. Tiga langkah terakhir memang hanya memindahkan kode.
+
+## Langkah 8: tapi masih ada kekurangan
+
+Strukturnya sudah rapi, tapi datanya masih di memori. **Coba sendiri:** ulangi percobaan restart dari langkah 3.
+
+1. **Terminal 2:** tambah Susu, lalu baca produk 3:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"  Susu  ","price":18000}'
 ```
 
 ```text
 {"id":3,"name":"Susu","price":18000} [201]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+```
+
+```text
 {"id":3,"name":"Susu","price":18000} [200]
+```
+
+2. **Terminal 1:** tekan Ctrl+C, lalu jalankan lagi `go run ./cmd/api`.
+3. **Terminal 2:** baca produk 3 sekali lagi (perintah yang sama):
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+```
+
+**Hasil yang benar:**
+
+```text
 {"error":{"code":"not_found","message":"product not found"}} [404]
 ```
 
-Perhatikan dua baris terakhir: produk 3 ada sebelum restart (`[200]`), lalu `[404]` setelahnya. Data juga tidak bisa dipakai bersama: kalau kita menjalankan dua server, masing-masing punya slice sendiri.
+Produk 3 ada sebelum restart (`[200]`), lalu `[404]` setelahnya. Data juga tidak bisa dipakai bersama: kalau kita menjalankan dua server, masing-masing punya slice sendiri.
 
 Di langkah 9 kita tambahkan **PostgreSQL**, sebuah **database** (program khusus untuk menyimpan data secara permanen di disk). Berkat interface `ProductRepository`, cukup satu file repository baru.
 

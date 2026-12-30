@@ -5,16 +5,99 @@ Every step adds only **one new thing**. So you always know why a line of code is
 Every step follows the same pattern:
 
 1. **Problem:** what the previous version is missing.
-2. **Change:** the new code. When existing code changes, there are two boxes: **Before** (lines with a red background are removed or replaced) and **After** (lines with a green background are new or changed). The sentence above them names the file and how many lines are added, changed, or removed. The **Where** line names the function, method, or struct that changes, plus its line numbers in your file (the numbers before the change).
-3. **Run and try it:** the commands to check it, their real result, and which part of that result proves the code works.
-4. **But something is still missing:** we try what isn't handled yet, look at the result, then decide what the next step adds.
-5. **Now our API can ...:** a one-sentence summary.
+2. **What to do:** a numbered list of actions. Which file to create or open, which code to copy or replace, then save.
+3. **Code that may look unfamiliar:** a short explanation of every piece of code you may not know yet, or may have forgotten.
+4. **Run and try it:** the exact commands to type, then the **Expected result** (the real result you should see) and which part of it to look at.
+5. **But something is still missing:** we look at what isn't handled yet. These slides always say whether you should try it or just read.
+6. **Now our API can ...:** a one-sentence summary.
 
 All the code in these slides was run, and every result shown is a real result. The full code of each step is in `examples/gin-dari-nol/step01` to `step53` in this docs repo.
 
 Move between slides with the arrow buttons, or the ← → keys on your keyboard.
 
 > **When to read these slides?** Steps 1 to 8 only need Go and Gin basics. From step 9, the slides use PostgreSQL, GORM, goose, Viper, Redis, JWT, and Wire, which are stages 3 to 6 in the menu. They are best read after stage 5, as practice that brings everything together. Reading them now is fine too: each new tool is introduced slowly in its own step.
+
+## How to use these slides (1/3): two terminals
+
+A **terminal** is the window where you type commands (in VS Code: menu **Terminal → New Terminal**). While following these slides, keep **two terminals** open at the same time, both in the `toko` project folder:
+
+| Terminal | Used for | What it looks like |
+| --- | --- | --- |
+| **Terminal 1 (server)** | running the server with `go run ...` | once the server runs, this terminal looks "stuck" and doesn't return to the `$` prompt. That is normal: the server is waiting for requests. The log of every request shows up here |
+| **Terminal 2 (for trying it)** | sending requests with `curl`, and other commands such as `grep` | every command finishes in a moment, then the `$` prompt comes back |
+
+Rules that always apply:
+
+- **After changing code, the server must be restarted.** The server doesn't re-read code you just saved. How: click Terminal 1, press **Ctrl+C** (the server stops and the `$` prompt comes back), then run `go run ...` again.
+- `go run` and `curl` are **never** typed in the same terminal. While the server runs in Terminal 1, that terminal can't be used for other commands.
+- Every command box in these slides can be copied whole. Copy one box, paste it into the terminal it names, then press Enter.
+
+## How to use these slides (2/3): changing code
+
+Code in these slides is shown in three ways. The sentence above the code always says which one.
+
+| What it says | What you do |
+| --- | --- |
+| "**Create a new file** `internal/model/product.go`" | create that file (create its folder first if it doesn't exist), then copy all the code in the box |
+| "**Replace everything in** `main.go`" | open the file, delete everything in it, then copy the code in the box. If the code is split over several slides, copy part 1, then paste part 2 below it, and so on, in order |
+| **Before** and **After** boxes | change only part of a file (see below) |
+
+How to use the **Before** and **After** boxes:
+
+1. Read the **Where** line. It gives the name of the function (or the `import` block, a struct, and so on) and the line numbers in your file. Example: "**Where:** function `listProducts` · lines 35–42".
+2. Find that place in your file. Lines without a color in the box are **position markers**: they are already in your file and don't change.
+3. Lines with a **red** background in the Before box: delete them. Lines with a **green** background in the After box: write them in their place. If there is only an After box, you just **insert** the green lines.
+4. Save the file (Ctrl+S).
+
+The line numbers in Where are the numbers in the file **before** you change anything. Once you insert some lines, the numbers below them shift. So the main guide is the function name and the marker lines.
+
+Below every piece of code there is a list called **Code that may look unfamiliar**: a one-line explanation of every part you may not know yet, or may have forgotten. Parts already explained in an earlier step are recalled with the word "Remember:".
+
+## How to use these slides (3/3): the expected result
+
+Every command is followed by an **Expected result** box. It is the real result we got when running the same command. Your result should be the same, except for the parts that always change:
+
+| Parts that may differ | Example |
+| --- | --- |
+| date and time | `Date: Wed, 30 Dec 2026 06:53:34 GMT`, `2026/12/30 13:53:34` |
+| durations in the log | `16.37µs` |
+| tokens, random codes, and random file names (from step 29) | `eyJhbGciOi...` |
+
+A `...` inside a result means we shortened part of it to fit on the slide.
+
+If your result is different, look in the **If your result is different** box. These boxes are where beginners often get stuck, for example when the server isn't running, you forgot to restart, or the database isn't up. If you don't find your case, compare your code with that step's full code in the `examples/gin-dari-nol/stepNN` folder.
+
+## Getting ready: check the tools you need
+
+You need three things: **Go 1.26** or newer, **curl**, and a code editor (for example VS Code). The commands in these slides are written for a **bash** terminal. On Linux and macOS, the built-in terminal is fine. On Windows, use **Git Bash** or **WSL**, not Command Prompt.
+
+Check Go. Type in a terminal:
+
+```bash
+go version
+```
+
+**Expected result** (the version may be newer, and `linux/amd64` may differ depending on your computer):
+
+```text
+go version go1.26.0 linux/amd64
+```
+
+Check curl:
+
+```bash
+curl --version
+```
+
+**Expected result:** the first line starts with `curl` and a version number, for example:
+
+```text
+curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 ...
+```
+
+**If your result is different:** `command not found` means the program isn't installed. Install Go from go.dev/dl, then close and reopen the terminal.
+
+PostgreSQL (the database) is only used from step 9, and Redis from step 16. Both must already be installed and running on your computer before those steps. How to create the database for this project and check the connection is explained in steps 9 and 16. Note: some outputs in these slides use port 15433 (PostgreSQL) and 16390 (Redis), because the experiments ran on separate databases. On your computer, use the default ports 5432 and 6379 as in `config.yaml`.
 
 ## Words you will see a lot
 
@@ -24,92 +107,111 @@ Picture a restaurant. You (the customer) order from a waiter, the waiter passes 
 | --- | --- | --- |
 | **server** | a program that waits for requests and answers them | the restaurant |
 | **client** | a program that sends requests, for example a browser, a phone app, or `curl` | the customer |
-| **request** | a message from the client to the server asking for something | the order |
-| **response** | the server's answer to the client | the food that arrives |
-| **API** | the list of requests a server can handle, and the shape of each answer | the menu |
-| **endpoint** / **route** | one address you can ask for, for example `GET /products` | one item on the menu |
+| **request** | a message from the client to the server | the order |
+| **response** | the server's answer to the client | the food that is served |
+| **API** | the list of requests a server can handle, with the shape of each answer | the menu |
+| **endpoint** / **route** | one address that can be requested, for example `GET /products` | one item on the menu |
 | **handler** | the function that runs for one route | the cook who makes that dish |
-| **JSON** | a text format for sending data, for example `{"name":"Kopi","price":20000}` | the language written on the order slip |
-| **status code** | a number in the response that tells the result: `200` success, `404` not found, `400` bad request, `500` server error | "your order is ready" or "sold out" |
+| **JSON** | a text format for sending data, for example `{"name":"Kopi","price":20000}` | the language written on the bill |
+| **status code** | a number in the response that tells the outcome: `200` success, `404` not found, `400` bad request, `500` server error | "order ready" or "sold out" |
 
-`curl` is a terminal program for sending requests. We use it as our client throughout these slides.
+`curl` is a terminal program for sending requests. We use it as the client throughout these slides.
 
-## The road ahead
+## The journey
 
 | Step | What is added | Why |
 | --- | --- | --- |
-| 1 | plain `net/http`, one endpoint | the zero point: Go alone can already be a server |
-| 2 | Gin | shorter routing and JSON |
-| 3 | product CRUD in memory | an API that is actually useful |
-| 4 | `sync.RWMutex` | data doesn't break under many requests at once |
-| 5 | Binding + validation | wrong input is rejected with a clear message |
+| 1 | Plain `net/http`, one endpoint | the zero point: Go alone can already be a server |
+| 2 | Gin | routing and JSON become shorter |
+| 3 | Product CRUD in memory | an API that is actually useful |
+| 4 | `sync.RWMutex` | data isn't corrupted when many requests arrive at once |
+| 5 | Binding + validation | bad input is rejected with a clear message |
 | 6 | `model` + `repository` | data storage is separated from the routes |
 | 7 | `service` | business rules get their own place |
 | 8 | `handler` + `cmd/api` | `main.go` only wires things together |
 | 9 | PostgreSQL + GORM | data isn't lost when the server stops |
-| 10 | Migrations with goose | table changes are recorded and in order |
+| 10 | Migrations with goose | table changes are recorded and run in order |
 | 11 | `created_at` and `updated_at` | know when data was created and changed |
 | 12 | Connection pool | many requests don't flood PostgreSQL |
-| 13 | Pagination with `after_id` | the product list comes in pages, nothing is skipped |
-| 14 | Viper | the database address, port, and pool are no longer written in the code |
-| 15 | Checking the config at start | the server refuses to run with a wrong config |
-| 16 | Redis cache | product GETs are faster, the database does less work |
+| 13 | Pagination with `after_id` | the product list is split into pages, nothing is skipped |
+| 14 | Viper | database address, port, and pool are no longer written in the code |
+| 15 | Config check at start | the server refuses to run with a wrong config |
+| 16 | Redis cache | product GETs are faster, the database is lighter |
 | 17 | Redis time limits | a stuck Redis doesn't hold requests |
-| 18 | Versioned keys + random TTLs | cache entries don't clash and don't expire all at once |
-| 19 | Remembering missing products | ids that don't exist stop going to the database |
-| 20 | `singleflight` | many simultaneous requests need only one query |
+| 18 | Versioned keys + random TTL | cache entries don't clash and don't expire all at once |
+| 19 | Remembering missing products | ids that don't exist don't keep hitting the database |
+| 20 | `singleflight` | many requests at once need only one query |
 | 21 | Our own logger middleware | understand how middleware and `c.Next()` work |
 | 22 | Request ID + `slog` logs | every request can be traced in the log |
-| 23 | A logger through the context | service logs carry the request ID too |
-| 24 | Recovery, 404, 405 in JSON | the client always receives JSON |
+| 23 | Logger in the context | logs from the service carry the request ID too |
+| 24 | Recovery, 404, 405 as JSON | the client always receives JSON |
 | 25 | `c.Error` + error middleware | errors are answered in one place, the cause of a 500 is logged |
-| 26 | `AppError` | every kind of error goes the same way |
+| 26 | `AppError` | every kind of error takes the same path |
 | 27 | CORS | a frontend on another address may call the API |
 | 28 | Rate limit | one client can't flood the API |
 | 29 | Users, register, login + bcrypt | accounts with safe passwords |
 | 30 | Login always takes the same time | an attacker can't guess which emails are registered |
-| 31 | Limiting login attempts | a password can't be guessed over and over |
+| 31 | Login attempt limits | passwords can't be guessed over and over |
 | 32 | JWT tokens + auth middleware | only logged-in users may write data |
-| 33 | The admin role | only admins may change products |
-| 34 | Rate limit per user | users on one Wi-Fi don't use up each other's allowance |
-| 35 | Refresh tokens + logout | short access tokens, yet users don't have to log in often |
+| 33 | Admin role | only admins may change products |
+| 34 | Per-user rate limit | users on one Wi-Fi don't use up each other's quota |
+| 35 | Refresh token + logout | short access tokens, users still don't log in often |
 | 36 | Per-request timeout | a slow query doesn't hold the client forever |
-| 37 | Uploading one file | products can have a photo |
-| 38 | Uploading many files | several photos in one request |
-| 39 | Simple upload checks | clearly wrong files are refused, names don't clash |
-| 40 | A complete upload | a body limit, a real content check, admins only, all or nothing |
-| 41 | `r.Static` | uploaded images can be opened through a URL |
-| 42 | Attaching the image to the product | a product stores its image address |
+| 37 | Upload one file | products can have a photo |
+| 38 | Upload many files | several photos in one request |
+| 39 | Simple upload checks | obviously wrong files are rejected, names don't clash |
+| 40 | Complete upload | body limit, real content check, admin only, all or nothing |
+| 41 | `r.Static` | uploaded images can be opened by URL |
+| 42 | Image attached to a product | a product stores the address of its image |
 | 43 | Wiring by hand (providers) | a short `main.go`, every component has a constructor |
 | 44 | Google Wire | the wiring code is generated |
 | 45 | `http.Server` + graceful shutdown | a server that is safe in production |
 | 46 | Health checks `/healthz` and `/readyz` | the load balancer knows when the server is ready or stopping |
-| 47 | Testing with `httptest` | the API's behaviour is checked automatically, no database |
-| 48 | Service tests with a fake Redis | the cache and auth are checked automatically |
-| 49 | Our own error messages | `min=8` becomes a readable sentence |
-| 50 | The validator's translation package | validation messages in English or Indonesian, following `Accept-Language` |
+| 47 | Testing with `httptest` | API behavior is checked automatically, without a database |
+| 48 | Service tests with a fake Redis | cache and auth are checked automatically |
+| 49 | Our own error messages | `min=8` becomes a sentence people can read |
+| 50 | The validator's translations | validation messages in English or Indonesian, following `Accept-Language` |
 | 51 | Field names from the `json` tag | keys and sentences use the same names as the JSON |
-| 52 | Field mistakes as objects | the client reads `rule` and `param`, full paths for nested input |
-| 53 | Every message follows the client's language | every error in the client's language, with a `Content-Language` header |
+| 52 | Field errors as objects | clients read `rule` and `param`, full paths for nested input |
+| 53 | Every message in the client's language | every error in the client's language, with a `Content-Language` header |
 
-You may not know many of the terms in this table yet. That's fine: every term is explained the first time it is used.
+Many terms in this table may be new to you. That's fine: each one is explained the first time it is used. Steps 1 to 16 build the API. Steps 17 to 53 make it ready for real use.
 
-What you need: Go 1.26 or later and curl. PostgreSQL (a database) comes in at step 9, and Redis at step 16. Steps 1 to 16 build the API. Steps 17 to 53 make it ready for real use. Note: some outputs in these slides show ports 15433 (PostgreSQL) and 16390 (Redis), because the experiments ran on separate databases. On your computer, use the default ports 5432 and 6379 as in `config.yaml`.
-
-## Step 1: the simplest API
+## Step 1: the simplest API (1/2)
 
 In this step you will build your first server, which answers `GET /ping` with `{"message":"pong"}`.
 
 **What it is for:** seeing that Go alone, with no extra **library** (ready-made code written by someone else), can already be a web server. This is the zero point we will keep improving.
 
-Create the project folder, then the file `main.go`:
+**What to do:**
+
+1. Open a terminal (this will be **Terminal 1**), then go to the folder where you usually keep your projects.
+2. Create the `toko` folder, go into it, then turn it into a Go project. Copy these three lines:
 
 ```bash
-mkdir toko && cd toko
+mkdir toko
+cd toko
 go mod init toko
 ```
 
-`go mod init toko` creates a `go.mod` file. This file marks the folder as one Go project (called a **module**) named `toko`.
+**Expected result:**
+
+```text
+go: creating new go.mod: module toko
+```
+
+3. Open the `toko` folder in your editor (in VS Code: **File → Open Folder**). It now holds one file: `go.mod`.
+4. Create a new file `main.go` in the `toko` folder (next to `go.mod`), then copy the code from the next slide. Save.
+
+| New term | Meaning |
+| --- | --- |
+| **module** | one Go project. Marked by the `go.mod` file, which holds the project name (`toko`) and the list of libraries it uses |
+| `mkdir` | creates a new folder |
+| `cd` | moves to another folder |
+
+## Step 1: the simplest API (2/2)
+
+**Create a new file** `main.go`:
 
 ```go
 package main
@@ -132,30 +234,66 @@ func main() {
 }
 ```
 
-- `http.HandleFunc("GET /ping", ...)` registers a **route**: "when a `GET` to `/ping` arrives, run this function". That function is the **handler**.
-- The handler receives `w` (where the response is written) and `r` (the client's request).
-- `w.Header().Set(...)` tells the client the content is JSON. `json.NewEncoder(w).Encode(...)` writes the JSON.
-- `http.ListenAndServe(":8080", nil)` starts the server on **port** 8080. A port is a numbered "door" on the computer where the server waits for requests.
+How it works: we register one **route** (`GET /ping`) with the function that answers it, then start the server on **port** 8080. A port is a numbered "door" on the computer where the server waits for requests.
 
-## Step 1: run and try it
+**Code that may look unfamiliar:**
 
-Start the server in one terminal. The server keeps running until you press Ctrl+C. Then send requests from another terminal. The `-i` option makes curl print the response status and **headers** too. Headers are extra notes above the content of the response:
+- `package main`: this file belongs to a program that can be run. Go starts running the program from the `main` function.
+- `import (...)`: the list of Go's built-in packages we use. `encoding/json` to build JSON, `log` to print to the terminal, `net/http` for the web server.
+- `// ...`: a **comment**. A note for humans, it doesn't run.
+- `http.HandleFunc("GET /ping", ...)`: register a route. It means: "when a `GET` request to `/ping` arrives, run this function". That function is called a **handler**.
+- `func(w http.ResponseWriter, r *http.Request) { ... }`: a function without a name, given directly as the handler. `w` is where the response is written, `r` holds the client's request.
+- `*http.Request`: the `*` means **pointer**. The handler receives the address of the real request, not a copy. See [Pointer: meaning](#pointer--arti).
+- `w.Header().Set("Content-Type", "application/json")`: write the header that tells the client the content is JSON.
+- `map[string]string{"message": "pong"}`: a **map** holds key and value pairs. `json.NewEncoder(w).Encode(...)` turns it into `{"message":"pong"}` and writes it to `w`.
+- `log.Println("listening on :8080")`: print one line to the terminal, starting with the date and time.
+- `log.Fatal(http.ListenAndServe(":8080", nil))`: start the server on port 8080. This function keeps running as long as the server lives. If it fails (for example the port is already in use), `log.Fatal` prints the error and stops the program.
+
+## Step 1: run the server
+
+**Terminal 1 (server):** make sure you are in the `toko` folder, then run:
 
 ```bash
 go run .
+```
+
+`go run .` compiles (translates the code into a program) every `.go` file in this folder, then runs it right away. The dot (`.`) means "this folder".
+
+**Expected result** (the time at the start will differ):
+
+```text
+2026/12/30 13:53:34 listening on :8080
+```
+
+After this line appears, Terminal 1 looks stuck and doesn't return to the `$` prompt. That means the server is running and waiting for requests. Leave this terminal open.
+
+**If your result is different:**
+
+| Message | Meaning | What to do |
+| --- | --- | --- |
+| `go: go.mod file not found in current directory or any parent directory` | you are not in the `toko` folder | `cd toko`, then try again |
+| `listen tcp :8080: bind: address already in use` then `exit status 1` | port 8080 is already used by another program, usually an old server still running in another terminal | find the terminal still running a server, press Ctrl+C there, then try again |
+
+## Step 1: try it from Terminal 2
+
+Open a second terminal (in VS Code: the **+** button in the terminal panel). This is **Terminal 2 (for trying it)**. Move into the `toko` folder here too with `cd`, because later this terminal is also used for commands such as `grep` that read the project's files. Then send a `GET /ping` request:
+
+```bash
 curl -i localhost:8080/ping
 ```
+
+The `-i` option makes curl print the response status and **headers** too. Headers are extra notes above the content of the response.
+
+**Expected result:**
 
 ```text
 HTTP/1.1 200 OK
 Content-Type: application/json
-Date: Thu, 24 Dec 2026 03:57:42 GMT
+Date: Wed, 30 Dec 2026 06:53:34 GMT
 Content-Length: 19
 
 {"message":"pong"}
 ```
-
-How to read this output:
 
 | Part | Meaning |
 | --- | --- |
@@ -163,50 +301,102 @@ How to read this output:
 | `Content-Type: application/json` | the client knows the content is JSON. We wrote this header ourselves |
 | `{"message":"pong"}` | the **body** (the main content of the response), from `json.NewEncoder(w).Encode(...)` |
 
-Look at the first line: `200 OK` and the body `{"message":"pong"}` are the sign that our server works.
+Look at `200 OK` and the body `{"message":"pong"}`: they are the sign that our server works.
 
-The **method** is the kind of request: `GET` to read, `POST` to add, and so on. The `-X POST` option changes the method. `curl -i -X POST localhost:8080/ping` answers `405 Method Not Allowed`, because our route is only for `GET`.
+The **method** is the kind of request: `GET` to read, `POST` to add, and so on. The `-X POST` option changes the method. Still in Terminal 2:
+
+```bash
+curl -i -X POST localhost:8080/ping
+```
+
+**Expected result:**
+
+```text
+HTTP/1.1 405 Method Not Allowed
+Allow: GET, HEAD
+Content-Type: text/plain; charset=utf-8
+X-Content-Type-Options: nosniff
+Date: Wed, 30 Dec 2026 06:53:34 GMT
+Content-Length: 19
+
+Method Not Allowed
+```
+
+Look at `405 Method Not Allowed` and `Allow: GET, HEAD`: our route is only for `GET`.
+
+**If your result is different:** `curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn't connect to server` means the server in Terminal 1 isn't running. Look at Terminal 1: if it is back at the `$` prompt, run `go run .` again.
 
 ## Step 1: but something is still missing
 
-Look at the server terminal after those two requests:
+Look at **Terminal 1** after those two requests. It still shows the same thing:
 
 ```text
-2026/12/24 10:57:41 listening on :8080
+2026/12/30 13:53:34 listening on :8080
 ```
 
 There is only the one line from our `log.Println`. **Requests are not logged at all.** If a client gets an error, we will never know.
 
-The second gap: we write everything ourselves, so it is easy to forget something. As an experiment, we temporarily removed the `w.Header().Set(...)` line, then ran `curl -i` again:
+The second gap: we write everything ourselves, so it is easy to forget something. **Try it yourself:**
+
+1. In `main.go`, delete the line `w.Header().Set("Content-Type", "application/json")`, then save.
+2. Terminal 1: press Ctrl+C, then `go run .` again.
+3. Terminal 2: run `curl -i localhost:8080/ping` again.
+
+**Expected result:**
 
 ```text
 HTTP/1.1 200 OK
-Date: Thu, 24 Dec 2026 03:57:49 GMT
+Date: Wed, 30 Dec 2026 06:53:35 GMT
 Content-Length: 19
 Content-Type: text/plain; charset=utf-8
 
 {"message":"pong"}
 ```
 
-Look at the line `Content-Type: text/plain`. The body is still JSON, but Go guesses it is plain text. A client that reads the header will get it wrong. Other features we need later would have to be written by hand too: path parameters, validation, and middleware (all explained in later steps).
+Look at `Content-Type: text/plain`. The body is still JSON, but Go guesses it is plain text. A client that reads the header will get it wrong.
 
-In step 2 we use **Gin**: JSON takes one line, `c.JSON(...)`, the header is filled in for us, and every request is logged.
+4. Put back the line you deleted (Ctrl+Z in the editor), then save.
+
+Other features we need later would have to be written by hand too: path parameters, validation, and middleware (all explained in later steps). In step 2 we use **Gin**: JSON takes one line, `c.JSON(...)`, the header is filled in for us, and every request is logged.
 
 **Now our API can** answer `GET /ping` with JSON.
 
-## Step 2: moving to Gin
+## Step 2: moving to Gin (1/2)
 
 In this step you will replace the step 1 code with **Gin**, the most popular web framework in Go.
 
-**Problem:** in step 1, every handler has to write the header and turn the data into JSON itself.
+**Problem:** in step 1, every handler has to write the header and turn the data into JSON itself, and requests are not logged.
 
-A **framework** is a big library that already provides the skeleton, so we only fill in the parts that matter. Gin handles the header and the JSON with one line, `c.JSON(...)`. Install it first:
+A **framework** is a big library that already provides the skeleton, so we only fill in the parts that matter. Gin handles the header and the JSON with one line, `c.JSON(...)`.
+
+**What to do:**
+
+1. Terminal 1: press **Ctrl+C** to stop the step 1 server. Wait until the `$` prompt comes back.
+2. Still in Terminal 1, in the `toko` folder, install Gin:
 
 ```bash
-go get github.com/gin-gonic/gin
+go get github.com/gin-gonic/gin@v1.12.0
 ```
 
-`go get` downloads a library and records it in `go.mod`.
+`go get` downloads a library and records it in `go.mod`. The `@v1.12.0` part picks the same version we used, so your results match the slides exactly.
+
+**Expected result** (the full list is about 30 lines, shortened here):
+
+```text
+go: added github.com/bytedance/gopkg v0.1.3
+...
+go: added github.com/gin-gonic/gin v1.12.0
+...
+go: added google.golang.org/protobuf v1.36.10
+```
+
+The important line is `go: added github.com/gin-gonic/gin v1.12.0`. The other lines are libraries Gin needs. If your computer downloads them for the first time, you may also see `go: downloading ...` lines. That is normal.
+
+3. Go to the next slide to change `main.go`.
+
+## Step 2: moving to Gin (2/2)
+
+**Replace everything in** `main.go`: almost every line changes, so the easiest way is to delete everything in `main.go`, then copy the whole **After** box. Save.
 
 In `main.go`: add 2 lines, change 5 lines, remove 3 lines.
 
@@ -257,56 +447,114 @@ func main() {
 }
 ```
 
-- `gin.Default()` creates a **router**, the part that matches each request with its handler. This router already has two built-in features attached: **Logger** (logs every request) and **Recovery** (if our code **panics**, meaning it crashes halfway, the server doesn't die with it).
-- `r.GET("/ping", ...)` registers a route. A Gin handler takes one parameter, `c *gin.Context`, which holds the request and the tools to answer it.
-- `c.JSON(http.StatusOK, gin.H{...})` sends status 200 and a JSON body. `gin.H` is just `map[string]any`, a shorthand for building JSON.
-- `r.Run(":8080")` starts the server on port 8080.
+**Code that may look unfamiliar:**
 
-## Step 2: run and try it
+- `"github.com/gin-gonic/gin"`: import the Gin library we just installed with `go get`. In the code, this package is called `gin`.
+- `r := gin.Default()`: create a **router**, the part that matches each request with its handler. The `:=` means "create a new variable `r` and fill it with the result on the right". This router already has two built-in features attached: **Logger** (logs every request) and **Recovery** (if our code **panics**, meaning it crashes halfway, the server doesn't die with it).
+- `r.GET("/ping", func(c *gin.Context) { ... })`: register the route `GET /ping`. A Gin handler takes one parameter, `c`, which holds the request and the tools to answer it.
+- `c.JSON(http.StatusOK, gin.H{"message": "pong"})`: send status 200 and a JSON body. `http.StatusOK` is another name for the number 200. `gin.H` is short for `map[string]any`, a map for building JSON.
+- `r.Run(":8080")`: start the server on port 8080.
+
+## Step 2: run the server
+
+**Terminal 1 (server):**
 
 ```bash
 go run .
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /ping` | 200 | `{"message":"pong"}` |
-| `POST /ping` | 404 | `404 page not found` |
-
-Note the difference from step 1. By default, Gin answers **404** for a wrong method, not 405. The full explanation and how to change it are in [Golang Gin: Routing](#gin--routing).
-
-In the terminal, the Logger from `gin.Default()` logs every request:
+**Expected result:**
 
 ```text
-[GIN] 2026/12/21 - 09:05:19 | 200 |  167.6µs |             ::1 | GET      "/ping"
-[GIN] 2026/12/21 - 09:05:19 | 404 |    483ns |             ::1 | POST     "/ping"
+[GIN-debug] [WARNING] Creating an Engine instance with the Logger and Recovery middleware already attached.
+
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /ping                     --> main.main.func1 (3 handlers)
+[GIN-debug] [WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.
+Please check https://github.com/gin-gonic/gin/blob/master/docs/doc.md#dont-trust-all-proxies for details.
+[GIN-debug] Listening and serving HTTP on :8080
 ```
 
-How to read one log line: time, status, how long it took, the client's address (`::1` means your own computer), the method, then the path.
+How to read it:
 
-Two things prove the move to Gin worked:
+- The `[WARNING]` lines are only advice from Gin, **not errors**. The server runs normally. We deal with them in later steps.
+- `GET /ping --> main.main.func1`: Gin shows the list of registered routes. Here there is one.
+- `Listening and serving HTTP on :8080`: the server is ready for requests.
 
-- The body `{"message":"pong"}` is the same as in step 1, and `curl -i` shows `Content-Type: application/json; charset=utf-8`. We didn't write that header: `c.JSON` filled it in.
-- Every request shows up in the terminal, with its status, duration, and path. In step 1 this terminal stayed empty.
+**If your result is different:** `main.go:6:2: no required module provides package github.com/gin-gonic/gin; to add it:` means Gin isn't installed in this project. Run the `go get` command from the previous slide in the `toko` folder, then run `go run .` again.
 
-## Step 2: but something is still missing
+## Step 2: try it from Terminal 2
 
-This API only has `/ping`. Ask for product data:
+**Terminal 2 (for trying it):**
 
 ```bash
-curl -i localhost:8080/products
+curl -i localhost:8080/ping
 ```
+
+**Expected result:**
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 06:54:07 GMT
+Content-Length: 18
+
+{"message":"pong"}
+```
+
+The body is the same as in step 1. Look at the header `Content-Type: application/json; charset=utf-8`: we didn't write it, `c.JSON` filled it in.
+
+Now try the wrong method:
+
+```bash
+curl -i -X POST localhost:8080/ping
+```
+
+**Expected result:**
 
 ```text
 HTTP/1.1 404 Not Found
 Content-Type: text/plain
-Date: Thu, 24 Dec 2026 03:57:55 GMT
+Date: Wed, 30 Dec 2026 06:54:07 GMT
 Content-Length: 18
 
 404 page not found
 ```
 
-Look at `404 Not Found`: the `/products` route doesn't exist yet. The Gin log also records it as `| 404 | ... | GET "/products"`. A shop needs a list of products that can be read, added, changed, and deleted. That is what we build in step 3.
+Note the difference from step 1. By default, Gin answers **404** for a wrong method, not 405. The full explanation and how to change it are in [Golang Gin: Routing](#gin--routing).
+
+Now look at **Terminal 1**. Below the `Listening and serving` line, there is one line for every request:
+
+```text
+[GIN] 2026/12/30 - 13:54:07 | 200 |  16.37µs |             ::1 | GET      "/ping"
+[GIN] 2026/12/30 - 13:54:07 | 404 |    413ns |             ::1 | POST     "/ping"
+```
+
+How to read one log line: time, status, how long it took, the client's address (`::1` means your own computer), the method, then the path. In step 1, Terminal 1 logged nothing.
+
+## Step 2: but something is still missing
+
+This API only has `/ping`. Run this command in **Terminal 2** to ask for product data:
+
+```bash
+curl -i localhost:8080/products
+```
+
+**Expected result:**
+
+```text
+HTTP/1.1 404 Not Found
+Content-Type: text/plain
+Date: Wed, 30 Dec 2026 06:54:07 GMT
+Content-Length: 18
+
+404 page not found
+```
+
+Look at `404 Not Found`: the `/products` route doesn't exist yet. Terminal 1 also logs it as `| 404 | ... | GET "/products"`. A shop needs a list of products that can be read, added, changed, and deleted. That is what we build in step 3.
 
 **Now our API can** do the same with shorter code, plus logging and protection from panics.
 
@@ -314,20 +562,28 @@ Look at `404 Not Found`: the `/products` route doesn't exist yet. The Gin log al
 
 In this step you will build five routes for managing products.
 
-**Problem:** `/ping` is useless for a shop. We need a product list that can be read, added to, changed, and deleted. These four actions are called **CRUD** for short (Create, Read, Update, Delete).
+**Problem:** `/ping` is no use to a shop. We need a list of products that can be read, added, changed, and deleted. These four actions are called **CRUD** (Create, Read, Update, Delete).
 
 | New term | Meaning |
 | --- | --- |
-| **struct** | a container with several named pieces of data, for example `Product` holds `ID`, `Name`, `Price` |
+| **struct** | a container with several named pieces of data, for example `Product` with `ID`, `Name`, `Price` |
 | **slice** | a list of data in Go, for example `[]Product` is a list of products |
-| **memory** | where a program keeps data while it runs. Its content is lost when the program stops |
-| **path parameter** | the part of an address that changes, for example `2` in `/products/2` |
+| **memory** | where a program keeps data while it runs. Its content is gone when the program stops |
+| **path parameter** | a part of the address that changes, for example `2` in `/products/2` |
+| **query string** | the part of the address after the `?`, for example `?q=ko` |
 
-For now the data lives in a **slice** in memory. The database comes in step 9.
+For now the data is kept in a **slice** in memory. The database comes in step 9.
+
+**What to do:**
+
+1. Terminal 1: press **Ctrl+C** to stop the step 2 server.
+2. Open `main.go`, then delete everything in it.
+3. Copy **part 1** (next slide) into `main.go`. Then paste **parts 2**, **3**, and **4** below it, in order, each separated by one empty line.
+4. Save. The code is 104 lines in total.
 
 ## Step 3: product CRUD in memory (2/5)
 
-The `Product` struct, the starting data, and the list of routes:
+**Part 1 of 4** (replace everything in `main.go`, starting here): the `Product` struct, the starting data, and the list of routes.
 
 ```go
 package main
@@ -363,13 +619,20 @@ func main() {
 }
 ```
 
-- The text `` `json:"id"` `` next to a field is called a **struct tag**. It sets the key name in JSON (`id`, not `ID`).
-- Every route is written with its own method: `GET` (read), `POST` (add), `PUT` (change), `DELETE` (remove).
-- The `:id` part of a route is where the path parameter goes. `/products/2` matches `/products/:id`, with `id` set to `2`.
+**Code that may look unfamiliar:**
+
+- `type Product struct { ... }`: create a new data type named `Product` with three fields: `ID`, `Name`, `Price`. `int64` is a whole number, `string` is text.
+- `` `json:"id"` ``: a **struct tag**. It sets the key name in the JSON: `id`, not `ID`.
+- `var ( ... )`: create several variables at once, outside any function. Every function in this file can use them.
+- `[]Product{{ID: 1, ...}, {ID: 2, ...}}`: a slice with two starting products, Kopi and Teh.
+- `int64(3)`: the number 3 with type `int64`. `nextID` is the id for the next product.
+- `r.GET("/products", listProducts)`: register a route. This time the handler isn't a nameless function but the name of a function written below (`listProducts`). Note: no parentheses, because we hand over the function, we don't call it.
+- `GET`, `POST`, `PUT`, `DELETE`: the methods to read, add, change, and delete.
+- `"/products/:id"`: the `:id` part is where the path parameter goes. `/products/2` matches this route, with `id` set to `2`.
 
 ## Step 3: product CRUD in memory (3/5)
 
-The product list and a helper that finds one product:
+**Part 2 of 4** (paste below part 1): the product list, and a helper function that finds one product.
 
 ```go
 // GET /products?q=ko : search by name
@@ -402,11 +665,20 @@ func findIndex(c *gin.Context) (int, bool) {
 }
 ```
 
-- `c.Query("q")` reads the **query string**, the part of the address after `?`, for example `?q=ko`. If it is missing the result is an empty string, and every product matches.
-- `c.Param("id")` reads the path parameter. It is always text (a string), so `strconv.ParseInt` turns it into a number.
-- If the id is not a number, `findIndex` answers 400 right away. If the product doesn't exist, it answers 404.
+**Code that may look unfamiliar:**
+
+- `c.Query("q")`: read the value of `q` from the query string, for example `ko` from `?q=ko`. If it isn't there, the result is empty text, and every product matches.
+- `strings.ToLower(...)` and `strings.Contains(a, b)`: turn text into lowercase, then check "does `a` contain `b`". So the search doesn't care about upper or lower case.
+- `for _, p := range products { ... }`: repeat for every product. `p` holds the product. `_` means "we don't use this value (its position)".
+- `out = append(out, p)`: add `p` to the end of the slice `out`.
+- `func findIndex(c *gin.Context) (int, bool)`: this function returns **two values**: the product's position in the slice, and `true`/`false` (found or not).
+- `c.Param("id")`: read the path parameter `id`. Its value is always text, so `strconv.ParseInt(..., 10, 64)` turns it into a number (base 10, 64 bits).
+- `id, err := ...` then `if err != nil { ... return }`: the most common pattern in Go. A function that can fail returns `err`. If `err` isn't empty (`nil` means empty), send an error and stop with `return`.
+- `gin.H{"error": "id must be a number"}`: the JSON `{"error":"id must be a number"}`. Remember: `gin.H` is a map for building JSON.
 
 ## Step 3: product CRUD in memory (4/5)
+
+**Part 3 of 4** (paste below part 2): reading one product, and adding a product.
 
 ```go
 func getProduct(c *gin.Context) {
@@ -430,11 +702,19 @@ func createProduct(c *gin.Context) {
 }
 ```
 
-- `c.ShouldBindJSON(&p)` reads the JSON body of the request and fills it into the struct `p`. The `&` means "fill this variable `p` itself", not a copy of it.
-- `p.ID = nextID`: the server picks the id, not the client.
-- A new product is answered with **201 Created**, not 200. The right status tells the client what happened.
+**Code that may look unfamiliar:**
+
+- `i, ok := findIndex(c)` then `if !ok { return }`: take both values from `findIndex`. The `!` means "not". If nothing is found, `findIndex` has already sent the error response, so the handler just stops.
+- `products[i]`: take the product at position `i` in the slice.
+- `var p Product`: create a variable `p` of type `Product`, still empty.
+- `c.ShouldBindJSON(&p)`: read the JSON body of the request and fill it into `p`. The `&` means "give the address of `p`", so Gin can fill the real variable `p`, not a copy. See [Pointer: meaning](#pointer--arti).
+- `if err := ...; err != nil { ... }`: create `err` and check it on the same line. `err` only exists inside that `if`.
+- `p.ID = nextID` then `nextID++`: the id is chosen by the server, not the client. `++` adds 1.
+- `http.StatusCreated`: the number **201 Created**, the right status for new data.
 
 ## Step 3: product CRUD in memory (5/5)
+
+**Part 4 of 4** (paste below part 3): changing and deleting a product.
 
 ```go
 func updateProduct(c *gin.Context) {
@@ -462,28 +742,175 @@ func deleteProduct(c *gin.Context) {
 }
 ```
 
-- `updateProduct` reads the body, finds the product, then overwrites the old data with the new data.
-- `deleteProduct` removes the product from the slice.
-- `c.Status(http.StatusNoContent)` sends **204** with no body: "it worked, nothing to send back".
+**Code that may look unfamiliar:**
 
-## Step 3: run and try it (1/2)
+- `p.ID = products[i].ID` then `products[i] = p`: keep the old id, then overwrite the old product with the new data.
+- `append(products[:i], products[i+1:]...)`: remove the product at position `i`. `products[:i]` is every product before `i`, `products[i+1:]` is every product after it. The `...` means "put its items in one by one", so the two parts are joined.
+- `c.Status(http.StatusNoContent)`: send status **204** with no body. It means "success, nothing to send back".
 
-Run `go run .`, then send requests from another terminal. A curl example for POST:
+## Step 3: run the server
+
+**Terminal 1 (server):** make sure the old server has stopped (Ctrl+C), then:
 
 ```bash
-curl -i -X POST localhost:8080/products \
+go run .
+```
+
+**Expected result** (the `[WARNING]` lines above it are the same as in step 2, shortened here):
+
+```text
+...
+[GIN-debug] GET    /products                 --> main.listProducts (3 handlers)
+[GIN-debug] GET    /products/:id             --> main.getProduct (3 handlers)
+[GIN-debug] POST   /products                 --> main.createProduct (3 handlers)
+[GIN-debug] PUT    /products/:id             --> main.updateProduct (3 handlers)
+[GIN-debug] DELETE /products/:id             --> main.deleteProduct (3 handlers)
+...
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+Look at the five route lines: each route is connected to a function you wrote.
+
+**If your result is different:** if the server doesn't start and you see a `# toko` line followed by a message that starts with `./main.go:` and two numbers, the code doesn't compile. Usually a part was skipped or cut off while copying. The first number is the line with the problem. Compare the four parts again. An example of such a message is in step 5.
+
+## Step 3: how to write the curl commands
+
+From now on we use a shorter form of curl. An example for adding a product:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
   -H 'Content-Type: application/json' \
   -d '{"name":"Susu","price":18000}'
 ```
 
-- `-X POST` picks the POST method.
-- `-H '...'` adds a header. Here we tell the server: "the body I'm sending is JSON".
-- `-d '...'` is the body being sent, which is the new product.
-- The `\` at the end of a line means the command continues on the next line.
+| Part | Meaning |
+| --- | --- |
+| `-s` | don't print progress information, only the result |
+| `-w ' [%{http_code}]\n'` | after the body, print the status in square brackets, for example ` [201]` |
+| `-X POST` | use the POST method. For `GET`, this part isn't needed |
+| `-H 'Content-Type: application/json'` | add a header: "the body I send is JSON" |
+| `-d '{...}'` | the body that is sent, here the new product's data |
+| `\` at the end of a line | the command continues on the next line |
 
-The other requests on the next slide are sent the same way. For `GET`, just `curl -i localhost:8080/products`.
+So the result is always one line: the server's body, then the status. Example: `{"id":3,"name":"Susu","price":18000} [201]`.
 
-## Step 3: run and try it (2/2)
+Copy every command box whole, including its continuation lines. If the address contains a `?`, put the address in single quotes (`'...'`), as on the next slide.
+
+## Step 3: try reading products
+
+Every command on this slide and the next ones runs in **Terminal 2**, in order, with the server from the "run the server" slide still running.
+
+1. List all products:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Expected result:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}] [200]
+```
+
+2. Search for products whose name contains "ko":
+
+```bash
+curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?q=ko'
+```
+
+**Expected result:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000}] [200]
+```
+
+3. A product that doesn't exist, then an id that isn't a number:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":"product not found"} [404]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/abc
+```
+
+```text
+{"error":"id must be a number"} [400]
+```
+
+Look at the statuses: `[404]` for a product that doesn't exist, `[400]` for a badly written id.
+
+## Step 3: try adding and changing
+
+4. Add the product Susu (milk):
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Susu","price":18000}'
+```
+
+**Expected result:**
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+```
+
+Look at `"id":3` (the id from the server) and `[201]`.
+
+5. Change product 3 into Susu Coklat (chocolate milk):
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X PUT localhost:8080/products/3 \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Susu Coklat","price":21000}'
+```
+
+**Expected result:**
+
+```text
+{"id":3,"name":"Susu Coklat","price":21000} [200]
+```
+
+The id stays `3`: only the name and price change.
+
+**If your result is different:** if the POST gave `"id":4` or higher, you had already added products before. That isn't wrong. Stop the server (Ctrl+C), start it again, then repeat from number 1 so the ids match the slides.
+
+## Step 3: try deleting
+
+6. Delete product 2 (Teh):
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/2
+```
+
+**Expected result:**
+
+```text
+ [204]
+```
+
+There is only the status `[204]`, no body. That is indeed the right answer: "success, no content".
+
+7. Run the same command once more:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/2
+```
+
+**Expected result:**
+
+```text
+{"error":"product not found"} [404]
+```
+
+The second one answers `[404]`, because product 2 really is gone.
+
+Summary of step 3:
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -495,71 +922,135 @@ The other requests on the next slide are sent the same way. For `GET`, just `cur
 | `PUT /products/3` `{"name":"Susu Coklat","price":21000}` | 200 | `{"id":3,"name":"Susu Coklat","price":21000}` |
 | `DELETE /products/2` | 204 | (empty) |
 | `DELETE /products/2` | 404 | `{"error":"product not found"}` |
-| `POST /products` `{"name":"","price":-5}` | 201 | `{"id":4,"name":"","price":-5}` |
 
-What proves the CRUD works:
+## Step 3: but something is still missing (1/2)
 
-- POST answers 201 with a new id (`3`).
-- PUT changes that same product (the id stays `3`).
-- The first `DELETE /products/2` answers 204, and the second one 404, because the product really is gone.
+**Try it yourself** in Terminal 2, with the same server still running.
 
-## Step 3: but something is still missing
+First, send a product with no name and a negative price:
 
-First, look at the last row of that table: a product with no name and a negative price, `{"name":"","price":-5}`, is still stored with **201**.
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
+```
 
-Second, restart the server. Add Susu, stop the server with Ctrl+C, start it again, then read again:
+**Expected result:**
 
-| When | Request | Response |
-| --- | --- | --- |
-| before the restart | `POST /products` `{"name":"Susu","price":18000}` | `{"id":3,"name":"Susu","price":18000}` |
-| before the restart | `GET /products` | `[{"id":1,...Kopi...},{"id":2,...Teh...},{"id":3,"name":"Susu","price":18000}]` |
-| after the restart | `GET /products` | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
+```text
+{"id":4,"name":"","price":-5} [201]
+```
 
-Susu is gone. The slice only lives in the program's memory, so it disappears when the program stops.
+Data that is clearly wrong is still saved with `[201]`.
 
-Third, and most dangerous: when many requests arrive at once, the data can break **without any error**. We prove it on the next slide.
+Second, look at the product list now:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Expected result:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":3,"name":"Susu Coklat","price":21000},{"id":4,"name":"","price":-5}] [200]
+```
+
+Then restart the server: click Terminal 1, press Ctrl+C, run `go run .` again. After that, in Terminal 2, run the same list command once more.
+
+**Expected result** (after the restart):
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}] [200]
+```
+
+Susu Coklat and product id 4 are gone, and Teh is back. The slice only lives in the program's memory, so it goes back to the starting data every time the program stops.
+
+## Step 3: but something is still missing (2/2)
+
+Third, and most dangerous: when many requests arrive at the same time, the data can be corrupted **without any error**. We prove it in step 4.
 
 | Gap | Fixed in |
 | --- | --- |
-| data breaks under many requests at once | step 4 |
-| wrong input is accepted | step 5 |
-| data is lost on restart | step 9 |
+| data corrupted when many requests arrive at once | step 4 |
+| bad input is accepted | step 5 |
+| data lost on restart | step 9 |
 
-**Now our API can** do product CRUD, but its data is not safe yet.
+**Now our API can** do product CRUD, but its data isn't safe yet.
 
-## Step 4: the data race problem (1/2)
+## Step 4: the data race problem (1/3)
 
-In this step you will watch data break when many requests arrive at once, then fix it with a lock.
+In this step you will see data get corrupted when many requests arrive at once, then fix it with a lock.
 
-**Problem:** Gin runs every request in its own **goroutine**. A goroutine is a small "worker" in Go that can run at the same time as other workers. So many requests can be handled **at the same time**. In step 3, all of them read and write the same `products` and `nextID` with no protection.
+**Problem:** Gin runs every request in its own **goroutine**. So many requests can be handled **at the same time**. In step 3, all of them read and write the same `products` and `nextID` without any protection.
 
-When two goroutines change the same data at the same moment, the result can be a mess. This is called a **data race**. Picture two cashiers writing on the same line of the same order book.
+| New term | Meaning |
+| --- | --- |
+| **goroutine** | a small "worker" in Go that can run at the same time as other workers |
+| **data race** | two goroutines change the same data at the same time, so the result is a mess. Like two cashiers writing on the same line of one receipt book |
+| **race detector** | a tool built into Go that detects data races while the program runs. Turned on with `-race` |
 
-Let's prove it with the **race detector**, a tool built into Go that detects data races. Start the server with `-race`, then send 50 POSTs at once from another terminal:
+On the next slide we prove the problem with the race detector. The code is still the **step 3 code**: don't change `main.go` yet.
+
+## Step 4: the data race problem (2/3)
+
+**Try it yourself.**
+
+1. **Terminal 1 (server):** press Ctrl+C, then start the server with the race detector:
 
 ```bash
 go run -race .
+```
 
+Compiling with `-race` takes longer than usual (up to a minute the first time). Wait until `Listening and serving HTTP on :8080` appears, as usual.
+
+2. **Terminal 2:** send 50 POSTs at once. Copy this box whole (four lines):
+
+```bash
 for i in $(seq 50); do
   curl -s -o /dev/null -X POST localhost:8080/products \
     -H 'Content-Type: application/json' -d '{"name":"Roti","price":10000}' &
 done; wait
-curl -s localhost:8080/products | jq length
 ```
 
-- The `&` at the end of the curl line runs the request in the background, so all 50 requests go out almost at once. `wait` waits for all of them to finish.
-- `jq length` counts the products in the JSON. `jq` is a small program for reading JSON in the terminal (installed separately).
+- `for i in $(seq 50); do ... done` repeats the curl command 50 times.
+- `-o /dev/null` throws away the response body, so the screen doesn't fill up.
+- The `&` runs each curl in the background, so all 50 requests are sent almost at the same time. `wait` waits for all of them to finish.
 
-## Step 4: the data race problem (2/2)
+**Expected result:** no output. The `$` prompt comes back once all requests are done.
 
-There should be 2 + 50 = **52** products. The result on our machine (the numbers can differ on every try):
+3. **Terminal 2:** count the products. `grep -o '"id"'` prints every `"id"` it finds, and `wc -l` counts the lines:
 
-| Version | `jq length` | `WARNING: DATA RACE` warnings in the log |
-| --- | --- | --- |
-| Step 3 (no protection) | 44 | 7 |
-| Step 4 (with a mutex) | 52 | 0 |
+```bash
+curl -s localhost:8080/products | grep -o '"id"' | wc -l
+```
 
-Look at the step 3 row: only 44 products, and 7 warnings. That means **8 products vanished** without a single error in any response. The cause: two requests read the same `nextID`, then overwrote each other in `append`.
+**Expected result** on our machine (your number may differ every time you try):
+
+```text
+51
+```
+
+There should be 2 + 50 = **52** products. One product is missing, even though every request answered success.
+
+## Step 4: the data race problem (3/3)
+
+4. Look at **Terminal 1**. Between the `[GIN]` log lines there are several warnings like this one (shortened):
+
+```text
+==================
+WARNING: DATA RACE
+Read at 0x0000020f11a0 by goroutine 12:
+  main.createProduct()
+      .../toko/main.go:76 +0x1d0
+...
+```
+
+`main.go:76` is the line `p.ID = nextID` in `createProduct`. In our run there were **7 warnings**. The cause: two requests read the same `nextID`, then overwrite each other on `append`.
+
+**If your result is different:**
+
+- Your number is 52 but there are `WARNING: DATA RACE` warnings: the data race still happened, this time by luck nothing was lost. Repeat steps 2 and 3 a few times.
+- `go: -race requires cgo; enable cgo by setting CGO_ENABLED=1`: the race detector needs a C compiler (this often happens on Windows). Run `go run .` without `-race`. The warnings won't appear, but a count below 52 can still show up. If it doesn't, just read the results on this slide.
 
 ```anim
 {
@@ -583,7 +1074,7 @@ Look at the step 3 row: only 44 products, and 7 warnings. That means **8 product
     {"nodes": ["b", "data"], "edges": ["rb"], "token": {"edge": "rb", "label": "B"}, "text": "Request B reads the same `nextID` before A is done."},
     {"nodes": ["a", "data"], "edges": ["wa"], "token": {"edge": "wa", "label": "A"}, "text": "Request A adds its product with `append`."},
     {"nodes": ["b", "data"], "edges": ["wb"], "token": {"edge": "wb", "label": "B"}, "text": "Request B does an `append` too, and the two overwrite each other."},
-    {"nodes": ["data"], "edges": ["lost"], "text": "One product vanishes without a single error in any response; in the run above, 8 vanished."}
+    {"nodes": ["data"], "edges": ["lost"], "text": "One product vanishes without a single error in any response; in the run above, 1 vanished."}
   ]
 }
 ```
@@ -592,7 +1083,13 @@ Look at the step 3 row: only 44 products, and 7 warnings. That means **8 product
 
 The fix is a **mutex** (short for *mutual exclusion*), a lock for data. Like the lock on a fitting room in a clothes shop: while one person is inside, the others wait outside.
 
-`sync.RWMutex` is a mutex with two kinds of lock: only one goroutine may **write** at a time, but many goroutines may **read** at once.
+`sync.RWMutex` is a mutex with two kinds of lock: only one goroutine may **write** at a time, but many goroutines may **read** at the same time.
+
+**What to do:**
+
+1. Terminal 1: press Ctrl+C to stop the server.
+2. Open `main.go`. On this slide and the next there are eight places to change. For each box: find the place using the **Where** line and the lines without a color, then insert the green lines.
+3. Save once all eight places are done.
 
 In `main.go`: add 5 lines.
 
@@ -636,13 +1133,17 @@ var (
 func findIndex(c *gin.Context) (int, bool) {
 ```
 
-- `mu` is the lock for `products` and `nextID`.
-- `RLock`/`RUnlock` for handlers that only read, such as `list`.
-- `findIndex` doesn't lock by itself. Whoever calls it must already hold `mu`.
+**Code that may look unfamiliar:**
+
+- `"sync"`: Go's built-in package with tools for protecting data shared by goroutines, including the mutex.
+- `mu sync.RWMutex`: the lock variable for `products` and `nextID`. It doesn't need a value: its empty value is ready to use.
+- `mu.RLock()`: take the **read** lock. Many handlers may hold the read lock at the same time, but nobody may write.
+- `defer mu.RUnlock()`: `defer` means "run this line when the function ends". So the lock is always released, wherever the function stops.
+- The comment on `findIndex` is a reminder: this function doesn't lock by itself. Its caller must already hold `mu`.
 
 ## Step 4: adding sync.RWMutex (2/2)
 
-The other handlers:
+The next four places, still in `main.go`:
 
 In `main.go`: add 8 lines.
 
@@ -690,59 +1191,171 @@ func deleteProduct(c *gin.Context) {
 	i, ok := findIndex(c)
 ```
 
-- `get` only reads, so it uses `RLock`/`RUnlock`.
-- `Lock`/`Unlock` for handlers that change data (`create`, `update`, `delete`).
-- `defer` means "run this when the function ends". So the lock is always released, even if the function stops halfway (for example a `return` after a 404).
+**Code that may look unfamiliar:**
+
+- `mu.Lock()` and `defer mu.Unlock()`: take the **write** lock. While it is held, other handlers (reading or writing) wait.
+- `get` only reads, so it uses `RLock`. `create`, `update`, and `delete` change data, so they use `Lock`.
+- In `updateProduct`, the lock is taken **after** the body is read. So a client that is slow to send its body doesn't make other requests wait.
 
 ## Step 4: run and try it
 
-Repeat exactly the same experiment (`go run -race .` then 50 POSTs at once) with the step 4 code. The result of `jq length`:
+Repeat exactly the same experiment with the step 4 code.
+
+1. **Terminal 1 (server):** make sure the old server has stopped (Ctrl+C), then:
+
+```bash
+go run -race .
+```
+
+**Expected result:** the same as in step 3, ending with `[GIN-debug] Listening and serving HTTP on :8080`.
+
+2. **Terminal 2:** send 50 POSTs at once again:
+
+```bash
+for i in $(seq 50); do
+  curl -s -o /dev/null -X POST localhost:8080/products \
+    -H 'Content-Type: application/json' -d '{"name":"Roti","price":10000}' &
+done; wait
+```
+
+3. **Terminal 2:** count the products:
+
+```bash
+curl -s localhost:8080/products | grep -o '"id"' | wc -l
+```
+
+**Expected result:**
 
 ```text
 52
 ```
 
-The server log has not a single `WARNING: DATA RACE`. These two things are the proof:
+4. Look at **Terminal 1**: there are only `[GIN] ... | 201 | ... POST "/products"` log lines, without a single `WARNING: DATA RACE`.
 
-- `52` = 2 starting products + 50 POSTs. Nothing was lost.
-- The race detector watches every memory access. No warning means no two goroutines touched `products` at the same time without the lock.
+| Version | Number of products | `WARNING: DATA RACE` warnings |
+| --- | --- | --- |
+| Step 3 (no protection) | 51 | 7 |
+| Step 4 (with mutex) | 52 | 0 |
+
+`52` = 2 starting products + 50 POSTs, nothing lost. The race detector watches every memory access. No warnings means no two goroutines touched `products` at the same time without the lock.
+
+**If your result is different:** if warnings still appear, probably one of the eight places was skipped, or the server wasn't restarted after saving `main.go`. Look at the function name below `WARNING: DATA RACE`: that is the function that isn't locked yet.
 
 ## Step 4: but something is still missing
 
-The data is safe from races now, but it can still contain data that makes no sense. Still with the step 4 code:
+The data is safe from races now, but it can still contain nonsense. **Try it yourself:** restart the server without `-race` (Terminal 1: Ctrl+C, then `go run .`), then run in Terminal 2:
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
-  -H 'Content-Type: application/json' -d '{"name":"","price":-5}'
-curl -s -w ' [%{http_code}]\n' localhost:8080/products
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
 ```
 
-`-s` stops curl from printing progress information. `-w ' [%{http_code}]\n'` makes curl print the status at the end, in square brackets.
+**Expected result:**
 
 ```text
 {"id":3,"name":"","price":-5} [201]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Expected result:**
+
+```text
 [{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000},{"id":3,"name":"","price":-5}] [200]
 ```
 
-- Look at `[201]` on the first line: a product with no name and a price of −5 is accepted. On the second line, that product shows up in the product list for everyone.
-- Errors are only text too: `{"error":"product not found"}`, `{"error":"invalid JSON body"}`. There is no error code that a client program can check. The client also doesn't know which field is wrong.
+A product with no name and a price of −5 is accepted (`[201]`), then shows up in the product list for everyone.
 
-In step 5 we add **input validation** (checking the data before it is saved) and one error shape for every response.
+The second gap: errors are only text. Send the price as words:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Teh","price":"mahal"}'
+```
+
+**Expected result:**
+
+```text
+{"error":"invalid JSON body"} [400]
+```
+
+There is no error code a client program can check, and the client doesn't know which field is wrong.
+
+In step 5 we add **input validation** (checking the content of data before saving it) and one error shape for every response.
 
 **Now our API can** serve many requests at once without losing data.
 
-## Step 5: input validation (1/4)
+## Step 5: input validation (1/6)
 
-In this step you will reject wrong input, and give every error the same shape.
+In this step you will reject bad input, and give every error the same shape.
 
-**Problem:** in step 3, `{"name":"","price":-5}` is still saved. Errors are also sent as plain text, so a client can't easily tell kinds of errors apart.
+**Problem:** in step 4, `{"name":"","price":-5}` was still saved. Also, errors are sent as plain text, so a client can hardly tell the kinds of error apart.
 
 The fix has two parts:
 
 1. An **input-only** struct, with `binding` tags that hold the rules. Gin checks those rules automatically in `ShouldBindJSON` (for the body) or `ShouldBindQuery` (for the query string).
 2. One **error shape** for every response: `{"error": {"code", "message"}}`. `code` is a short code for programs to read, `message` is a message for people to read.
 
-```go
+| New term | Meaning |
+| --- | --- |
+| **validation** | checking the content of data before saving it, for example "the name is required" |
+| **binding** | Gin reading the request (JSON body or query string) and filling it into a struct |
+| **validator** | the library Gin uses to check the rules in the `binding` tag. It was installed together with Gin |
+
+**What to do:**
+
+1. Terminal 1: press Ctrl+C to stop the server.
+2. Open `main.go`. There are nine places to change, spread over the next five slides. Work in order from top to bottom. For each box: find the place using **Where**, delete the red lines, write the green lines.
+3. Save once all nine places are done. No `go get` needed: the validator library was installed together with Gin in step 2.
+
+## Step 5: input validation (2/6)
+
+The first three places: two new imports, and two structs for input.
+
+In `main.go`: add 13 lines, change 1 line.
+
+**Where:** the `import` block · insert after line 3
+
+**After**
+
+```go:add=2
+import (
+	"errors"
+	"net/http"
+	"strconv"
+```
+
+**Where:** the `import` block · insert after line 9
+
+**After**
+
+```go:add=2
+	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+)
+```
+
+**Where:** the `var` block, new struct `ProductInput`, new struct `ListQuery` · line 18
+
+**Before**
+
+```go:del=3
+}
+
+// data lives in memory: it is lost every time the server stops
+var (
+	mu       sync.RWMutex // guards products and nextID
+```
+
+**After**
+
+```go:add=3-14
+}
+
 // ProductInput: only the fields a client may send, with their rules
 type ProductInput struct {
 	Name  string `json:"name" binding:"required,min=2,max=100"`
@@ -754,19 +1367,52 @@ type ListQuery struct {
 	Q     string `form:"q"`
 	Limit int    `form:"limit,default=10" binding:"min=1,max=100"`
 }
+
+var (
+	mu       sync.RWMutex // guards products and nextID
 ```
 
-- `binding:"required,min=2,max=100"`: the name must be present and 2 to 100 characters long.
-- `binding:"required,gt=0"`: the price must be present and greater than 0.
-- `form:"limit,default=10"`: `?limit=` is read from the query string, and is 10 when not sent. `limit` is the most products to return.
+**Code that may look unfamiliar:**
 
-A client can no longer send an `id`, because `ProductInput` has no such field.
+- `"errors"`: Go's built-in package for checking what kind of error something is.
+- `"github.com/go-playground/validator/v10"`: the validator library. In the code, this package is called `validator`.
+- `binding:"required,min=2,max=100"`: the rules for `Name`: required, 2 to 100 characters long. Several rules are separated by commas.
+- `binding:"required,gt=0"`: the price is required, and must be greater than (`gt`) 0.
+- `form:"limit,default=10"`: `limit` is read from the query string (`?limit=5`), and is 10 when it isn't sent. `limit` is the most products to return.
+- `ProductInput` has no `ID` field, so the client can no longer send an `id`.
 
-## Step 5: input validation (2/4)
+The full list of rules is in [Golang Gin Validation: Built-in Rules](#gin-validation--tag-bawaan).
 
-Two helpers for sending errors:
+## Step 5: input validation (3/6)
 
-```go
+The fourth place: two new helper functions for sending errors, written above `listProducts`. In the same box, `listProducts` now reads a `ListQuery` and stops after `limit` products.
+
+In `main.go`: add 32 lines, change 3 lines.
+
+**Where:** function `listProducts`, new function `fail`, new function `failBind` · lines 35–42
+
+**Before**
+
+```go:del=3,5,10
+}
+
+// GET /products?q=ko : search by name
+func listProducts(c *gin.Context) {
+	q := strings.ToLower(c.Query("q"))
+	mu.RLock() // RLock: many readers may hold it at once
+	defer mu.RUnlock()
+	out := []Product{} // not nil, so the JSON is [] and not null
+	for _, p := range products {
+		if strings.Contains(strings.ToLower(p.Name), q) {
+			out = append(out, p)
+		}
+```
+
+**After**
+
+```go:add=3-27,29-34,39-42
+}
+
 // fail: every error has the same shape {"error": {"code", "message"}}
 func fail(c *gin.Context, status int, code, message string) {
 	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
@@ -791,17 +1437,119 @@ func failBind(c *gin.Context, err error) {
 		"code": "validation_failed", "message": "input is not valid", "fields": fields,
 	}})
 }
+
+func listProducts(c *gin.Context) {
+	var q ListQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		failBind(c, err)
+		return
+	}
+	needle := strings.ToLower(q.Q)
+	mu.RLock() // RLock: many readers may hold it at once
+	defer mu.RUnlock()
+	out := []Product{} // not nil, so the JSON is [] and not null
+	for _, p := range products {
+		if len(out) == q.Limit {
+			break
+		}
+		if strings.Contains(strings.ToLower(p.Name), needle) {
+			out = append(out, p)
+		}
 ```
 
-- `fail` sends an error in the shape `{"error": {"code", "message"}}`. Every error uses this function.
-- `failBind` is used when `ShouldBind...` fails. There are two cases: the JSON is broken (answer `bad_request`), or a `binding` rule isn't met (answer `validation_failed`).
-- In the second case, the error has the type `validator.ValidationErrors`, which holds one `FieldError` per failed rule. From it we take the field name and the rule, then send them to the client as `fields`.
+**Code that may look unfamiliar:**
 
-## Step 5: input validation (3/4)
+- `fail(c, status, code, message)`: our own helper function. Every error is sent through it, so the shape is always `{"error": {"code", "message"}}`.
+- `code, message string`: two parameters of the same type may share one type written after them.
+- `var ve validator.ValidationErrors` then `errors.As(err, &ve)`: check "is this `err` a validation error?". If so, it is copied into `ve`. If not (for example the JSON is broken), answer `bad_request`.
+- `for _, fe := range ve`: `ve` holds one `fe` (*field error*) for every rule that failed.
+- `fe.Tag()` and `fe.Param()`: the rule's name (`min`) and its number (`2`). Joined into `"min=2"`.
+- `fe.Field()`: the field name in the struct (`Name`). `strings.ToLower` turns it into `name`.
+- `c.ShouldBindQuery(&q)`: like `ShouldBindJSON`, but reads the query string into the struct `q`, and checks the `binding` rules too. Remember: `&q` gives the address of `q`, so Gin can fill it.
+- `if len(out) == q.Limit { break }`: `len(out)` is the number of items in the slice. `break` stops the `for` loop. So the search stops once the result reaches `limit`.
 
-The `create` handler now reads a `ProductInput`, then builds the `Product` itself:
+## Step 5: input validation (4/6)
 
-```go
+The fifth and sixth places: `findIndex` now sends its errors through `fail`.
+
+In `main.go`: change 2 lines.
+
+**Where:** function `findIndex` · line 55
+
+**Before**
+
+```go:del=3
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id must be a number"})
+		return 0, false
+	}
+```
+
+**After**
+
+```go:add=3
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		fail(c, http.StatusBadRequest, "bad_request", "id must be a number")
+		return 0, false
+	}
+```
+
+**Where:** function `findIndex` · line 63
+
+**Before**
+
+```go:del=3
+		}
+	}
+	c.JSON(http.StatusNotFound, gin.H{"error": "product not found"})
+	return 0, false
+}
+```
+
+**After**
+
+```go:add=3
+		}
+	}
+	fail(c, http.StatusNotFound, "not_found", "product not found")
+	return 0, false
+}
+```
+
+**Code that may look unfamiliar:**
+
+- `fail(c, http.StatusBadRequest, "bad_request", "id must be a number")`: the error response now has a code (`bad_request`) and a message.
+- `fail(c, http.StatusNotFound, "not_found", "product not found")`: the same for a product that doesn't exist, with the code `not_found`.
+
+## Step 5: input validation (5/6)
+
+The seventh place: `createProduct` reads a `ProductInput`, then builds the product itself.
+
+In `main.go`: change 4 lines.
+
+**Where:** function `createProduct` · lines 78–85
+
+**Before**
+
+```go:del=2-4,9
+func createProduct(c *gin.Context) {
+	var p Product
+	if err := c.ShouldBindJSON(&p); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	mu.Lock() // Lock: one writer only, readers wait
+	defer mu.Unlock()
+	p.ID = nextID // the server picks the ID, not the client
+	nextID++
+	products = append(products, p)
+```
+
+**After**
+
+```go:add=2-4,9
 func createProduct(c *gin.Context) {
 	var in ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
@@ -813,28 +1561,61 @@ func createProduct(c *gin.Context) {
 	p := Product{ID: nextID, Name: strings.TrimSpace(in.Name), Price: in.Price}
 	nextID++
 	products = append(products, p)
-	c.JSON(http.StatusCreated, p)
-}
 ```
 
-- If `ShouldBindJSON` fails, the handler calls `failBind` and stops (`return`). Nothing is saved.
-- `strings.TrimSpace` drops spaces at the start and end of the name.
+**Code that may look unfamiliar:**
 
-## Step 5: input validation (4/4)
+- `var in ProductInput`: the body is read into the input struct, not straight into `Product`.
+- `failBind(c, err)` then `return`: if binding or a rule fails, send the error and stop. Nothing is saved.
+- `Product{ID: nextID, Name: ..., Price: in.Price}`: create a new `Product` by filling in its fields one by one.
+- `strings.TrimSpace(in.Name)`: remove spaces at the start and end of the name.
 
-The `update` handler works the same way:
+## Step 5: input validation (6/6)
 
-```go
+The last two places: `updateProduct` in the same way. Save `main.go` after this.
+
+In `main.go`: change 6 lines.
+
+**Where:** function `updateProduct` · lines 92–94
+
+**Before**
+
+```go:del=2-4
+func updateProduct(c *gin.Context) {
+	var p Product
+	if err := c.ShouldBindJSON(&p); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+```
+
+**After**
+
+```go:add=2-4
 func updateProduct(c *gin.Context) {
 	var in ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		failBind(c, err)
 		return
 	}
-	mu.Lock() // lock after reading the body: a slow client doesn't hold up others
-	defer mu.Unlock()
-	i, ok := findIndex(c)
-	if !ok {
+```
+
+**Where:** function `updateProduct` · lines 103–105
+
+**Before**
+
+```go:del=3-5
+		return
+	}
+	p.ID = products[i].ID
+	products[i] = p
+	c.JSON(http.StatusOK, p)
+}
+```
+
+**After**
+
+```go:add=3-5
 		return
 	}
 	products[i].Name = strings.TrimSpace(in.Name)
@@ -843,9 +1624,139 @@ func updateProduct(c *gin.Context) {
 }
 ```
 
-- `listProducts` uses `ShouldBindQuery(&q)` the same way, and `findIndex` uses `fail(...)` for 400 and 404.
+**Code that may look unfamiliar:**
 
-## Step 5: run and try it
+- `products[i].Name = ...` and `products[i].Price = ...`: change two fields of the existing product one by one. Its id isn't touched, so it stays the same.
+- `c.JSON(http.StatusOK, products[i])`: send the changed product.
+
+## Step 5: run the server
+
+**Terminal 1 (server):**
+
+```bash
+go run .
+```
+
+**Expected result:** the same as in step 3: five route lines, then `[GIN-debug] Listening and serving HTTP on :8080`.
+
+**If your result is different:** if a place was skipped, the server doesn't start and Go shows a compile error. A real example when the `failBind` function was forgotten:
+
+```text
+# toko
+./main.go:4:2: "errors" imported and not used
+./main.go:11:2: "github.com/go-playground/validator/v10" imported as validator and not used
+./main.go:56:3: undefined: failBind
+./main.go:105:3: undefined: failBind
+./main.go:119:3: undefined: failBind
+```
+
+- `undefined: failBind`: the code calls a function that doesn't exist yet. Find the After box that holds that function, then write it.
+- `imported and not used`: Go refuses imports that aren't used. It usually goes away once the skipped part is written.
+- The number after `main.go:` is the line number in your file.
+
+## Step 5: try bad input
+
+Run these in **Terminal 2**, in order.
+
+1. An empty name and a negative price:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
+```
+
+**Expected result:**
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}} [400]
+```
+
+`fields` holds `"name":"required"` (the name is required) and `"price":"gt=0"` (the price must be greater than 0). So the client knows exactly which field is wrong.
+
+2. A one-letter name and a price of zero:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"S","price":0}'
+```
+
+**Expected result:**
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"min=2","price":"required"},"message":"input is not valid"}} [400]
+```
+
+Note that `price: 0` fails the `required` rule, not `gt=0`. For numbers, `required` rejects zero.
+
+3. The price as words:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"price":"mahal"}'
+```
+
+**Expected result:**
+
+```text
+{"error":{"code":"bad_request","message":"invalid request"}} [400]
+```
+
+This isn't a rule error, but JSON that doesn't fit the struct (the price must be a number). So the code is `bad_request`.
+
+## Step 5: try good input
+
+Still in **Terminal 2**:
+
+4. A name with spaces at the start and end:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"  Susu  ","price":18000}'
+```
+
+**Expected result:**
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+```
+
+Look at `"name":"Susu"`: the spaces are gone.
+
+5. Limit the result to one product, then try a wrong limit:
+
+```bash
+curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?limit=1'
+```
+
+```text
+[{"id":1,"name":"Kopi","price":20000}] [200]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?limit=0'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}} [400]
+```
+
+6. A product that doesn't exist:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+Every error now has the same shape: `{"error":{"code":...,"message":...}}`.
+
+## Step 5: summary of the results
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -857,21 +1768,19 @@ func updateProduct(c *gin.Context) {
 | `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}}` |
 | `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
 
-How to read the first row: `fields` holds `"name":"required"` (the name must be filled in) and `"price":"gt=0"` (the price must be more than 0). So the client knows exactly which field is wrong.
+Compare with step 4: the input `{"name":"","price":-5}` that used to get 201 now gets **400**. Good input still gets 201.
 
-Note that `price: 0` fails the `required` rule, not `gt=0`. For numbers, `required` rejects zero. The full list of rules is in [Golang Gin Validation](#gin-validation--pengantar).
-
-Note: `required` and `gt=0` are still **rule codes**, not sentences. In steps 31 to 33 we turn these codes into sentences that are ready to display, in English or Indonesian.
-
-Compare with step 4: the input `{"name":"","price":-5}` that used to get 201 now gets **400**. Correct input still gets 201, and the spaces in `"  Susu  "` are gone.
+Note: `required` and `gt=0` are still **rule codes**, not sentences. In steps 49 to 51 we turn these codes into sentences ready to show, in English or Indonesian.
 
 ## Step 5: but something is still missing
 
-Every response is right now. The gap is in the **code**. We use `grep`, a command that searches for text in files, to find the lines that touch the `products` slice directly (`-n` also prints the line numbers):
+Every response is right now. The gap is in the **code**. **Try it yourself** in Terminal 2 (in the `toko` folder): find the lines that touch the `products` slice directly. `grep` is a command that searches for text in files, and `-n` also prints line numbers:
 
 ```bash
 grep -nE 'range products|products\[i\]|append\(products' main.go
 ```
+
+**Expected result:**
 
 ```text
 83:	for _, p := range products {
@@ -884,30 +1793,30 @@ grep -nE 'range products|products\[i\]|append\(products' main.go
 160:	products = append(products[:i], products[i+1:]...)
 ```
 
-The number at the start of each line is its line number. There are eight lines, spread over **six functions** (`listProducts`, `findIndex`, `getProduct`, `createProduct`, `updateProduct`, `deleteProduct`). On top of that, `mu.Lock` is in five places.
+The number in front of each line is its line number. There are eight lines, spread over **six functions** (`listProducts`, `findIndex`, `getProduct`, `createProduct`, `updateProduct`, `deleteProduct`). On top of that, `mu.Lock` appears in five places.
 
-- If the data moves to PostgreSQL (step 9), all of those functions have to be rewritten.
-- Routes, **business rules** (the shop's rules, for example "tidy the product name first"), and data storage are mixed in one 162-line file.
+- When the data moves to PostgreSQL (step 9), all of those functions would have to be rewritten.
+- Routes, **business rules** (the shop's rules, for example "tidy up the product name first"), and data storage are mixed in one 162-line file.
 
-In steps 6 to 8 we split that code into several layers, starting with data storage.
+In steps 6 to 8 we split that code into layers, starting with data storage.
 
-**Now our API can** reject wrong input and always answer errors in the same shape.
+**Now our API can** reject bad input and always answer errors in the same shape.
 
 ## Step 6: splitting main.go, starting with the data
 
 In this step you will move data storage out of `main.go`, into its own folder.
 
-**Problem:** `main.go` is now 162 lines and mixes everything: routes, business rules, and data storage. As the `grep` just showed, if the data moves to PostgreSQL, almost every function has to be rewritten.
+**Problem:** `main.go` is now 162 lines and mixes everything: routes, business rules, and data storage. As the `grep` above showed, moving the data to PostgreSQL would mean rewriting almost every function.
 
-We are going to split it into **three layers**, each with one job. Like a restaurant: the waiter, the cook, and the storeroom each have their own job.
+We will split it into **three layers**, each with one job. Like a restaurant: the waiter, the cook, and the storeroom each have their own job.
 
 | Layer | Job | Must not know about | In the restaurant |
 | --- | --- | --- | --- |
 | `handler` | read the request, send the response | the database | waiter |
-| `service` | business rules (for example tidying the name) | HTTP and Gin | cook |
+| `service` | business rules (for example tidying up the name) | HTTP and Gin | cook |
 | `repository` | store and fetch data | HTTP and business rules | storeroom |
 
-To keep it easy to follow, we move one layer per step. After every step the API still runs with the same responses:
+To keep it easy to follow, we move one layer per step. After each step, the API still runs with the same responses:
 
 | Step | What moves | What `main.go` holds afterwards |
 | --- | --- | --- |
@@ -917,23 +1826,41 @@ To keep it easy to follow, we move one layer per step. After every step the API 
 
 ## Step 6: new folders
 
+The structure we are going to build (the text on the right is a note, not part of the file name):
+
 ```text
 toko/
+├── go.mod
 ├── main.go                    routes and handlers (still here)
 └── internal/
-    ├── model/product.go       structs every layer uses
+    ├── model/product.go       structs used by every layer
     └── repository/
         ├── product.go         the ProductRepository interface
-        └── memory.go          in-memory storage (the slice + mutex from step 5)
+        └── memory.go          storage in memory (the slice + mutex from step 5)
 ```
 
-- In Go, one folder of `.go` files is called a **package**. `model` and `repository` are two new packages.
-- The `internal/` folder can only be imported (used) from inside the `toko` module itself.
-- Packages are imported with the module name in front: `toko/internal/model`.
+**What to do:**
+
+1. Terminal 1: press Ctrl+C to stop the server.
+2. In the `toko` folder, create the new folders. `-p` also creates the parent folder (`internal`) if it doesn't exist:
+
+```bash
+mkdir -p internal/model internal/repository
+```
+
+**Expected result:** no output. In the editor, there is now an `internal` folder holding `model` and `repository`.
+
+3. Create the three new files on the next slides, then replace the content of `main.go`.
+
+| New term | Meaning |
+| --- | --- |
+| **package** | one folder of `.go` files. `model` and `repository` are two new packages |
+| **importing your own package** | packages in our project are imported with the module name in front: `toko/internal/model` |
+| `internal/` | a special folder: packages inside it can only be used from inside the `toko` module itself |
 
 ## Step 6: model
 
-Every struct moves to one package, plus one shared error:
+**Create a new file** `internal/model/product.go`. All the structs move here, plus one shared error:
 
 ```go
 package model
@@ -963,10 +1890,17 @@ type ListQuery struct {
 var ErrNotFound = errors.New("product not found")
 ```
 
-- The content is the same as the structs in step 5, only in a new place.
-- `ErrNotFound` is an error prepared in advance, with a fixed name. The repository uses it to say "no such product" without knowing about HTTP. `main.go` later turns it into a 404.
+The content is the same as the structs in step 5, only moved.
+
+**Code that may look unfamiliar:**
+
+- `package model`: the first line of every file names its package. The name is the same as the folder's.
+- Names that start with a **capital letter** (`Product`, `ErrNotFound`) can be used from other packages. Lowercase names can only be used inside their own package.
+- `var ErrNotFound = errors.New("product not found")`: create one error with a fixed name. The repository uses it to say "this product doesn't exist" without knowing about HTTP. Later, `main.go` turns it into a 404.
 
 ## Step 6: the repository as an interface
+
+**Create a new file** `internal/repository/product.go`:
 
 ```go
 package repository
@@ -988,15 +1922,24 @@ type ProductRepository interface {
 }
 ```
 
-An **interface** is a list of abilities, without their code. Like a job ad that says "can store and find products": anyone who can do these five things may be used. Each ability is called a **method**, a function attached to a type.
+An **interface** is a list of abilities, without their code. Like a job ad "can store and find products": anyone who can do these five things may be used. Each ability is called a **method**, a function attached to a type.
 
-This is the key to the split. **The code that uses the repository only knows this interface.** In step 9 we just write a new implementation (code that actually does those five methods) for PostgreSQL, without changing the code that uses it.
+This is the key to the split. **The code that uses the repository only knows this interface.** In step 9, we only need to write a new implementation (code that really does those five methods) for PostgreSQL, without changing the code that uses it. See [Go Basics: Interface](#dasar-go--interface).
 
-Every method takes `ctx context.Context`. A **context** is a "note" that travels along with one request. One thing it carries: a sign that the client has gone. The handler fills it with `c.Request.Context()`, so a query can be cancelled when the client has gone. The full explanation is in [Golang Gin: Context & Goroutines](#gin--context).
+**Code that may look unfamiliar:**
+
+- `type ProductRepository interface { ... }`: the list of five methods every repository must have.
+- `ctx context.Context`: a **context** is a "note" carried along for one request. One thing it holds: a signal that the client has gone, so the work can be cancelled. The full explanation is in [Golang Gin: Context & Goroutine](#gin--context).
+- `([]model.Product, error)`: this method returns two values: a list of products and an error.
+- `p *model.Product`: `Create` and `Update` take a **pointer** to the product. So the repository can fill `p.ID` in the real product, and the caller sees that new id too.
 
 ## Step 6: the memory repository (1/4)
 
-The slice and mutex from step 5 move here. The difference is that they are now **fields** (parts) of the `memoryRepo` struct, not **global variables** (variables outside any function that can be used and changed from anywhere):
+**Create a new file** `internal/repository/memory.go`. The code is split over four slides: copy part 1, then paste parts 2, 3, and 4 below it, in order.
+
+The slice and mutex from step 5 move here. The difference is that they are now **fields** (contents) of the `memoryRepo` struct, not **global variables** (variables outside any function that can be used and changed from anywhere).
+
+**Part 1 of 4:**
 
 ```go
 package repository
@@ -1025,9 +1968,15 @@ func NewMemory() ProductRepository {
 
 ```
 
-- `NewMemory` creates a new repository. Its result has the interface type `ProductRepository`, so its users don't need to know the `memoryRepo` struct.
+**Code that may look unfamiliar:**
+
+- `type memoryRepo struct { mu ...; products ...; nextID ... }`: the lock, the data, and the next id, now kept together in one struct.
+- `func NewMemory() ProductRepository`: a constructor. Its result has the interface type `ProductRepository`, so its users don't need to know the `memoryRepo` struct.
+- `return &memoryRepo{...}`: create a new `memoryRepo`, then return its address (`&`). The methods are written for `*memoryRepo` (see part 2), so this address is what satisfies the interface.
 
 ## Step 6: the memory repository (2/4)
+
+**Part 2 of 4** (paste below part 1):
 
 ```go
 func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
@@ -1047,10 +1996,15 @@ func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Pro
 }
 ```
 
-- `func (r *memoryRepo) List(...)` is the `List` method of `memoryRepo`. Its body is the same as `listProducts` in step 5, but it uses `r.mu` and `r.products`.
-- `List` takes the read lock (`RLock`), then stops once the number of results equals `limit`.
+**Code that may look unfamiliar:**
+
+- `func (r *memoryRepo) List(...)`: the `List` method of `memoryRepo`. The `(r *memoryRepo)` part is called the **receiver**: inside the method, the struct is called `r`. See [Go Basics: Struct & Method](#dasar-go--struct-method).
+- `r.mu.RLock()` and `defer r.mu.RUnlock()`: remember: the read lock, and `defer` releases it when the method ends. Now the lock belongs to the struct (`r.mu`), not a global variable.
+- `return out, nil`: return the result, and `nil` as the error, meaning "no error".
 
 ## Step 6: the memory repository (3/4)
+
+**Part 3 of 4** (paste below part 2):
 
 ```go
 // index finds a product's position; -1 if missing. The caller holds r.mu.
@@ -1074,10 +2028,14 @@ func (r *memoryRepo) Get(ctx context.Context, id int64) (model.Product, error) {
 }
 ```
 
-- `index` finds the product's position in the slice, or `-1` if it isn't there.
-- `Get` returns `model.ErrNotFound` when the product doesn't exist.
+**Code that may look unfamiliar:**
+
+- `index` starts with a lowercase letter, so it can only be used inside the `repository` package. Its result is the product's position, or `-1` if it isn't there.
+- `return model.Product{}, model.ErrNotFound`: if the product doesn't exist, return an empty product (`model.Product{}`) and the `ErrNotFound` error.
 
 ## Step 6: the memory repository (4/4)
+
+**Part 4 of 4** (paste below part 3). Save the file after this part.
 
 ```go
 func (r *memoryRepo) Create(ctx context.Context, p *model.Product) error {
@@ -1112,12 +2070,17 @@ func (r *memoryRepo) Delete(ctx context.Context, id int64) error {
 }
 ```
 
-- `Create`, `Update`, and `Delete` take the write lock (`Lock`), just like in step 4.
-- The repository returns an **error** instead of sending a response. It knows nothing about Gin.
+**Code that may look unfamiliar:**
 
-## Step 6: main.go uses the repository (1/3)
+- `p.ID = r.nextID`: fill in the id of the product passed in through the pointer. Whoever called `Create` sees the new id right away.
+- `*p`: take the product out of the pointer `p`, then store a copy of it in the slice.
+- The repository returns an **error**, it doesn't send a response. It knows nothing about Gin.
 
-The global variables `mu`, `products`, and `nextID` are replaced by one variable, `repo`:
+## Step 6: main.go uses the repository (1/4)
+
+**Replace everything in** `main.go`. Almost every function changes, so replacing it all is easier: delete the content of `main.go`, copy part 1, then paste parts 2, 3, and 4 below it, in order.
+
+**Part 1 of 4:** the global variables `mu`, `products`, and `nextID` are replaced by one variable, `repo`.
 
 ```go
 package main
@@ -1149,14 +2112,42 @@ func main() {
 }
 ```
 
-- `var repo = repository.NewMemory()` creates the in-memory repository. Every handler uses this `repo`.
-- The structs are no longer written in `main.go`. Their names now start with the package name: `model.Product`, `model.ProductInput`, `model.ListQuery`.
+**Code that may look unfamiliar:**
 
-## Step 6: main.go uses the repository (2/3)
+- `"toko/internal/model"` and `"toko/internal/repository"`: import our own packages. They start with the module name (`toko`), then the folder.
+- `var repo = repository.NewMemory()`: create the memory repository once, when the program starts. Every handler uses this `repo`.
+- Structs are no longer written in `main.go`. Their names now start with the package name: `model.Product`, `model.ProductInput`, `model.ListQuery`.
 
-Two new helper functions, next to `fail` and `failBind`, which don't change:
+## Step 6: main.go uses the repository (2/4)
+
+**Part 2 of 4** (paste below part 1): `fail` and `failBind` are the same as in step 5, plus a new helper function, `failErr`.
 
 ```go
+// fail: every error has the same shape {"error": {"code", "message"}}
+func fail(c *gin.Context, status int, code, message string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+}
+
+// failBind: turns a ShouldBind... error into a list of wrong fields
+func failBind(c *gin.Context, err error) {
+	var ve validator.ValidationErrors
+	if !errors.As(err, &ve) { // not a validation error: broken JSON, wrong type, etc.
+		fail(c, http.StatusBadRequest, "bad_request", "invalid request")
+		return
+	}
+	fields := gin.H{}
+	for _, fe := range ve {
+		rule := fe.Tag() // e.g. "required", or "min" + "=2"
+		if fe.Param() != "" {
+			rule += "=" + fe.Param()
+		}
+		fields[strings.ToLower(fe.Field())] = rule
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+		"code": "validation_failed", "message": "input is not valid", "fields": fields,
+	}})
+}
+
 // failErr: an error from the repository becomes an HTTP status
 func failErr(c *gin.Context, err error) {
 	if errors.Is(err, model.ErrNotFound) {
@@ -1168,7 +2159,31 @@ func failErr(c *gin.Context, err error) {
 }
 ```
 
+**Code that may look unfamiliar:**
+
+- `errors.Is(err, model.ErrNotFound)`: check "is this error `ErrNotFound`?". If so, answer 404.
+- `_ = c.Error(err)`: record the error in Gin (so it can reach the log), but don't send it to the client, because it may hold internal server details. `_ =` means "the result of this function is ignored on purpose".
+- `failErr` is the only place that turns an error from the repository into an HTTP status: `ErrNotFound` becomes 404, any other error becomes 500.
+
+## Step 6: main.go uses the repository (3/4)
+
+**Part 3 of 4** (paste below part 2): the product list, `paramID`, and reading one product.
+
 ```go
+func listProducts(c *gin.Context) {
+	var q model.ListQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		failBind(c, err)
+		return
+	}
+	out, err := repo.List(c.Request.Context(), q.Q, q.Limit)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
 // paramID reads :id. If it is not a number, a 400 response is already sent.
 func paramID(c *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -1178,15 +2193,7 @@ func paramID(c *gin.Context) (int64, bool) {
 	}
 	return id, true
 }
-```
 
-- `failErr` is the only place that turns an error from the repository into an HTTP status: `ErrNotFound` becomes 404, any other error becomes 500. `errors.Is` checks "is this error `ErrNotFound`?".
-- For a 500, the details are only recorded through `c.Error`, not sent to the client, because they can contain internal server information.
-- `paramID` replaces `findIndex`. It only reads the id. Finding the product is now the repository's job.
-
-## Step 6: main.go uses the repository (3/3)
-
-```go
 func getProduct(c *gin.Context) {
 	id, ok := paramID(c)
 	if !ok {
@@ -1199,7 +2206,19 @@ func getProduct(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, p)
 }
+```
 
+**Code that may look unfamiliar:**
+
+- `repo.List(c.Request.Context(), q.Q, q.Limit)`: ask the repository for data. `c.Request.Context()` is this request's context.
+- `paramID` replaces `findIndex`. It only reads the id from the address. Finding the product is now the repository's job.
+- `p, err := repo.Get(...)`: get the product and the error at once. If `err` isn't `nil`, hand it to `failErr`.
+
+## Step 6: main.go uses the repository (4/4)
+
+**Part 4 of 4** (paste below part 3). Save the file after this part.
+
+```go
 func createProduct(c *gin.Context) {
 	var in model.ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
@@ -1213,6 +2232,36 @@ func createProduct(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, p)
 }
+
+func updateProduct(c *gin.Context) {
+	var in model.ProductInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
+	if err := repo.Update(c.Request.Context(), &p); err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+
+func deleteProduct(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	if err := repo.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent) // 204: success, no body
+}
 ```
 
 Every handler follows the same pattern:
@@ -1221,55 +2270,150 @@ Every handler follows the same pattern:
 2. Call `repo` (`repo.Get`, `repo.Create`).
 3. Turn the result into a response. If there is an error, hand it to `failErr`.
 
-The handlers no longer hold the mutex. `listProducts`, `updateProduct`, and `deleteProduct` change the same way.
+**Code that may look unfamiliar:**
 
-## Step 6: run and try it
+- `repo.Create(c.Request.Context(), &p)`: pass the address of `p`, so the repository can fill `p.ID`. After this line, `p` has its id.
+- The handlers no longer hold a mutex: the lock is now the repository's business.
+
+## Step 6: run the server
+
+**Terminal 1 (server):**
 
 ```bash
 go run .
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /products` | 200 | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
-| `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
-| `GET /products/abc` | 400 | `{"error":{"code":"bad_request","message":"id must be a number"}}` |
-| `POST /products` `{"name":"","price":-5}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}` |
-| `POST /products` `{"name":"  Susu  ","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
-| `DELETE /products/2` | 204 | (empty) |
-| `DELETE /products/2` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
+**Expected result:** the same as in step 5: five route lines (`main.listProducts`, `main.getProduct`, and so on), then `[GIN-debug] Listening and serving HTTP on :8080`.
 
-The responses are exactly the same as in step 5. That is the point: we tidy how the code is arranged **without changing the behaviour**. Look at the second `DELETE /products/2`, which answers 404: the repository really deletes the product.
+**If your result is different:**
+
+```text
+main.go:12:2: package toko/internal/model is not in std (...)
+```
+
+This real message appears when Go can't find the `internal/model` folder. Check: the folder is inside the `toko` folder (next to `go.mod`), its name is exactly `internal/model`, and the first line of `go.mod` is `module toko`. The same message for `toko/internal/repository` means the `internal/repository` folder is the problem.
+
+## Step 6: run and try it (1/2)
+
+Run these in **Terminal 2**, in order.
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Expected result:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}] [200]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+This `[404]` now takes the new path: the repository returns `ErrNotFound`, then `failErr` turns it into a 404.
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/abc
+```
+
+```text
+{"error":{"code":"bad_request","message":"id must be a number"}} [400]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}} [400]
+```
+
+## Step 6: run and try it (2/2)
+
+Still in **Terminal 2**:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"  Susu  ","price":18000}'
+```
+
+**Expected result:**
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/2
+```
+
+```text
+ [204]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X DELETE localhost:8080/products/2
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+The responses are exactly the same as in step 5. That is the whole point: we reorganize the code **without changing its behavior**. The second `DELETE /products/2` answers 404: the repository really did delete the product.
 
 ## Step 6: but something is still missing
 
-Storage has moved. Now look for the business rule "tidy the name":
+Storage has moved. **Try it yourself** in Terminal 2: look for the "tidy up the name" business rule in `main.go`:
 
 ```bash
 grep -n 'TrimSpace' main.go
 ```
+
+**Expected result:**
 
 ```text
 107:	p := model.Product{Name: strings.TrimSpace(in.Name), Price: in.Price}
 125:	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
 ```
 
-There are two result lines. That means the same rule is written **twice**: in the handlers `createProduct` (lines 101-113) and `updateProduct` (lines 115-131).
+There are two lines. So the same rule is written **twice**: in the `createProduct` handler (lines 101-113) and in `updateProduct` (lines 115-131).
 
-- If the rule changes, we must remember to change both.
-- The rule also can't be used without Gin, because it sits inside the handlers.
+- If the rule changes, we have to remember to change both.
+- The rule also can't be used without Gin, because it sits inside a handler.
 
-In step 7 the business rules move to a **service** layer.
+In step 7 the business rules move to the **service** layer.
 
 **Now our API can** store data through a repository, so the storage can be swapped without touching the handlers.
 
-## Step 7: service
+## Step 7: service (1/2)
 
-In this step you will move the business rules out of the handlers, into a **service** layer.
+In this step you will move the business rules out of the handlers into a **service** layer.
 
-**Problem:** the `createProduct` and `updateProduct` handlers still hold business rules: tidying the name with `strings.TrimSpace`, then building a `model.Product`. Rules like these have nothing to do with HTTP, and there will be more of them later (for example the Redis cache in step 11).
+**Problem:** the `createProduct` and `updateProduct` handlers still hold business rules: tidying up the name with `strings.TrimSpace`, then building the `model.Product`. Rules like these have nothing to do with HTTP, and there will be more of them later (for example the Redis cache in step 16).
 
-The business rules move to a new layer, `internal/service/product.go`:
+**What to do:**
+
+1. Terminal 1: press Ctrl+C to stop the server.
+2. Create a new folder for the service:
+
+```bash
+mkdir -p internal/service
+```
+
+**Expected result:** no output.
+
+3. **Create a new file** `internal/service/product.go`. Copy part 1 below, then paste part 2 (next slide) below it. Save.
+4. Change `main.go` on the "main.go uses the service" slides.
+
+**Part 1 of 2:**
 
 ```go
 package service
@@ -1300,12 +2444,16 @@ func (s *ProductService) Get(ctx context.Context, id int64) (model.Product, erro
 }
 ```
 
-- `ProductService` keeps the repository in its `repo` field.
-- `List` and `Get` simply pass the call on to the repository.
+**Code that may look unfamiliar:**
 
-The service gets the repository through the `NewProductService` parameter instead of creating it. This pattern is called **dependency injection**: the things a piece of code needs (its dependencies) are handed to it from outside. Like a cook who gets ingredients from the storeroom instead of growing vegetables himself. We keep using this pattern, all the way to wiring the whole app in steps 27 and 28.
+- `type ProductService struct { repo repository.ProductRepository }`: the service keeps the repository in the `repo` field. Its type is the interface, so any repository (memory, later PostgreSQL) can be used.
+- `func NewProductService(repo ...) *ProductService`: a constructor. The repository is passed in as a parameter, not created inside. This pattern is called **dependency injection**: what a part needs (its dependency) is handed to it from outside, like a cook who gets ingredients from the storeroom. We keep using this pattern, up to wiring the whole application in steps 43 and 44.
+- `func (s *ProductService) List(...)`: remember: a method with a receiver. Inside it, the service is called `s`.
+- `return s.repo.List(ctx, q.Q, q.Limit)`: `List` and `Get` just pass the request on to the repository, then return its result as it is.
 
 ## Step 7: service (2/2)
+
+**Part 2 of 2** (paste below part 1, then save):
 
 ```go
 func (s *ProductService) Create(ctx context.Context, in model.ProductInput) (model.Product, error) {
@@ -1329,14 +2477,20 @@ func (s *ProductService) Delete(ctx context.Context, id int64) error {
 }
 ```
 
+**Code that may look unfamiliar:**
+
 - `strings.TrimSpace` now lives here, in `Create` and `Update`. If the rule changes, only the service changes.
-- The service returns a product and an error. It doesn't send a response.
+- `s.repo.Create(ctx, &p)`: remember: `&p` gives the address of `p`, so the repository can fill in its id.
+- `return model.Product{}, err`: if the repository fails, return an empty product and its error. On success, `return p, nil`.
+- The service returns a product and an error. It doesn't send a response, because it knows nothing about HTTP.
 
-The service is still thin for now: it only tidies the name and passes the call to the repository. That is fine. In step 11, the Redis cache logic goes here.
+For now the service is thin: it only tidies up the name and passes things on to the repository. That's fine. In step 16, the Redis cache logic moves in here.
 
-## Step 7: main.go uses the service (1/2)
+## Step 7: main.go uses the service (1/3)
 
-In `main.go`: add 1 line, change 5 lines.
+Open `main.go`. There are seven places to change, on this slide and the next two. For each box: find the place using **Where**, delete the red lines, write the green lines. Save once they are all done.
+
+In `main.go`: add 1 line, change 3 lines.
 
 **Where:** the `import` block, `var repo` (removed), new `var svc` · lines 14–17
 
@@ -1377,6 +2531,18 @@ func failErr(c *gin.Context, err error) {
 func failErr(c *gin.Context, err error) {
 ```
 
+**Code that may look unfamiliar:**
+
+- `"toko/internal/service"`: import the service package we just created.
+- `var svc = service.NewProductService(repository.NewMemory())`: the repository is created, then handed straight to the service. `repo` is replaced by `svc`.
+- In `failErr`, only the comment changes: errors now come from the service.
+
+## Step 7: main.go uses the service (2/3)
+
+The third and fourth places:
+
+In `main.go`: change 2 lines.
+
 **Where:** function `listProducts` · line 70
 
 **Before**
@@ -1413,12 +2579,14 @@ func failErr(c *gin.Context, err error) {
 	if err != nil {
 ```
 
-- Red lines in **Before** are the old code, green lines in **After** are the new code.
-- **Where** tells you which part of the code to look for, for example `function main · lines 12–15`.
-- `repo` is replaced by `svc`. The repository is created and handed straight to the service.
-- The handlers now call `svc.List` and `svc.Get` instead of `repo.List` and `repo.Get`.
+**Code that may look unfamiliar:**
 
-## Step 7: main.go uses the service (2/2)
+- `svc.List(c.Request.Context(), q)`: the handler now calls the service, not the repository. The service receives the whole `q` (`ListQuery`).
+- `svc.Get(c.Request.Context(), id)`: the same, for reading one product.
+
+## Step 7: main.go uses the service (3/3)
+
+The last three places. Save `main.go` after this.
 
 In `main.go`: change 5 lines.
 
@@ -1480,7 +2648,14 @@ In `main.go`: change 5 lines.
 		failErr(c, err)
 ```
 
-- `strings.TrimSpace` and building the `model.Product` disappear from the handlers. A handler only reads the input, calls the service, then sends the response.
+**Code that may look unfamiliar:**
+
+- `p, err := svc.Create(c.Request.Context(), in)`: pass the input as it is to the service. `strings.TrimSpace` and building the `model.Product` are gone from the handler.
+- The handler now only reads the input, calls the service, then sends the response.
+
+## Step 7: the path of one request
+
+One request now passes through three layers. The animation below shows it step by step. Just read this, no need to try it.
 
 ```anim
 {
@@ -1511,49 +2686,154 @@ In `main.go`: change 5 lines.
 }
 ```
 
-## Step 7: run and try it
+## Step 7: run and try it (1/2)
+
+**Terminal 1 (server):**
 
 ```bash
 go run .
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `POST /products` `{"name":"  Susu  ","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
-| `PUT /products/3` `{"name":"Susu Coklat","price":21000}` | 200 | `{"id":3,"name":"Susu Coklat","price":21000}` |
-| `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
-| `GET /products?limit=0` | 400 | `{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}}` |
+**Expected result:** the same as in step 6: five route lines, then `[GIN-debug] Listening and serving HTTP on :8080`.
 
-Look at the first row: the spaces in the name `"  Susu  "` are still removed (`"Susu"` in the response). The difference is that the service removes them now. `grep -n 'TrimSpace' main.go` finds nothing any more.
+**If your result is different:** a real example when one place was skipped (here `getProduct` still calls `repo.Get`):
 
-## Step 7: but something is still missing
+```text
+# toko
+./main.go:94:12: undefined: repo
+```
 
-Look for the `svc` variable, then count the lines of `main.go` with `wc -l`:
+The `repo` variable no longer exists, so every `repo.` call must have become `svc.`. Open the line it names (94), then change it as in the After box.
+
+**Terminal 2 (for trying it):** add a product with spaces in its name:
 
 ```bash
-grep -n 'var svc' main.go
-wc -l main.go
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"  Susu  ","price":18000}'
+```
+
+**Expected result:**
+
+```text
+{"id":3,"name":"Susu","price":18000} [201]
+```
+
+The spaces are still removed (`"Susu"`). The difference is that the service removes them now.
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X PUT localhost:8080/products/3 \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Susu Coklat","price":21000}'
 ```
 
 ```text
+{"id":3,"name":"Susu Coklat","price":21000} [200]
+```
+
+## Step 7: run and try it (2/2)
+
+Still in **Terminal 2**:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' 'localhost:8080/products?limit=0'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"limit":"min=1"},"message":"input is not valid"}} [400]
+```
+
+Finally, make sure `TrimSpace` is gone from `main.go`:
+
+```bash
+grep -n 'TrimSpace' main.go
+```
+
+**Expected result:** no output at all. `grep` finds nothing, because the rule has moved to the service.
+
+## Step 7: but something is still missing
+
+**Try it yourself** in Terminal 2: look for the `svc` variable, then count the lines of `main.go` with `wc -l`:
+
+```bash
+grep -n 'var svc' main.go
+```
+
+**Expected result:**
+
+```text
 18:var svc = service.NewProductService(repository.NewMemory())
+```
+
+```bash
+wc -l main.go
+```
+
+**Expected result:**
+
+```text
 144 main.go
 ```
 
-- Line 18: `svc` is a **global variable**. It is created when the program starts and always uses the in-memory repository. Five handlers use it directly (`svc.List`, `svc.Get`, ...). To test the handlers with other data, or to use PostgreSQL later, that line has to change.
+- Line 18: `svc` is a **global variable**. It is created when the program starts and always uses the memory repository. Five handlers use it directly (`svc.List`, `svc.Get`, ...). To test the handlers with other data, or to use PostgreSQL later, that line has to change.
 - `main.go` is still 144 lines: routes, five handlers, and the error helpers are all in one file.
 
-In step 8 the handlers move to their own package, and the service is passed in as a parameter instead of a global variable.
+In step 8 the handlers move to their own package, and the service is passed in as a parameter, not a global variable.
 
 **Now our API can** keep its business rules in one place that knows nothing about HTTP.
 
 ## Step 8: the handler package
 
-In this step you will move the handlers to their own package, so `main.go` only wires things together.
+In this step you will move the handlers to their own package, so `main.go` only does the wiring.
 
-**Problem:** `main.go` still holds every handler, plus the global variable `svc`. A global variable can be changed from anywhere, and it is hard to swap for something else (for example in **tests**, code that checks our code automatically).
+**Problem:** `main.go` still holds every handler, plus the global variable `svc`. A global variable can be changed from anywhere, and is hard to swap for something else (for example when **testing**, meaning checking code automatically).
 
-The handlers move to `internal/handler/product.go`, as **methods** of the `ProductHandler` struct. The service is no longer global; it is kept in the `svc` field:
+The structure we are going to build:
+
+```text
+toko/
+├── cmd/api/main.go            NEW: wires everything and runs the server
+├── main.go                    DELETED at the end of this step
+└── internal/
+    ├── handler/
+    │   ├── product.go         NEW: routes and handlers
+    │   └── response.go        NEW: fail, failBind, failErr, paramID
+    ├── model/ ...             unchanged
+    ├── repository/ ...        unchanged
+    └── service/ ...           unchanged
+```
+
+**What to do:**
+
+1. Terminal 1: press Ctrl+C to stop the server.
+2. Create two new folders:
+
+```bash
+mkdir -p internal/handler cmd/api
+```
+
+**Expected result:** no output.
+
+3. Create `internal/handler/product.go` (the next four slides), `internal/handler/response.go`, then `cmd/api/main.go`.
+4. Delete the old `main.go` (on the "main.go only does the wiring" slide).
+
+The `cmd/` folder is a Go project habit: every program that can be run gets its own folder inside it. Our program is called `api`.
+
+## Step 8: handler/product.go (1/4)
+
+**Create a new file** `internal/handler/product.go`. Copy part 1, then paste parts 2, 3, and 4 below it, in order.
+
+The handlers become **methods** of the `ProductHandler` struct. The service is no longer global, but kept in the `svc` field.
+
+**Part 1 of 4:**
 
 ```go
 package handler
@@ -1588,13 +2868,33 @@ func (h *ProductHandler) Register(r gin.IRouter) {
 }
 ```
 
-- `NewProductHandler(svc)` takes the service from outside (dependency injection again).
-- `Register` attaches all the product routes to the router.
-- `r.Group("/products")` creates a shared prefix, so the routes inside are just `""` and `"/:id"`.
+**Code that may look unfamiliar:**
 
-## Step 8: handlers become methods
+- `package handler`: this file belongs to the `handler` package, not `main`.
+- `NewProductHandler(svc)`: remember: a constructor. The service is passed in from outside (dependency injection again).
+- `func (h *ProductHandler) Register(r gin.IRouter)`: a method that registers every product route. `gin.IRouter` is an interface from Gin: the main router or a group can both be passed in.
+- `g := r.Group("/products")`: create a route group with the shared prefix `/products`. So the routes inside only need `""` (meaning `/products`) and `"/:id"` (meaning `/products/:id`).
+- `g.GET("", h.list)`: `h.list` is the `list` method of handler `h`, given as the route's handler (no parentheses, because it isn't called now).
+
+## Step 8: handler/product.go (2/4)
+
+**Part 2 of 4** (paste below part 1):
 
 ```go
+func (h *ProductHandler) list(c *gin.Context) {
+	var q model.ListQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		failBind(c, err)
+		return
+	}
+	out, err := h.svc.List(c.Request.Context(), q)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
 func (h *ProductHandler) get(c *gin.Context) {
 	id, ok := paramID(c)
 	if !ok {
@@ -1607,7 +2907,22 @@ func (h *ProductHandler) get(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, p)
 }
+```
 
+The content is the same as in step 7. Only two things differ:
+
+- The functions become methods. The `(h *ProductHandler)` before the function name means "this method belongs to `ProductHandler`, and inside it the handler is called `h`". The `*` means the method uses the real handler, not a copy.
+- `svc` becomes `h.svc`, the service kept in the handler.
+
+**Code that may look unfamiliar:**
+
+- `list` and `get` start with a lowercase letter: they can only be used inside the `handler` package. From outside, the routes are registered through `Register`.
+
+## Step 8: handler/product.go (3/4)
+
+**Part 3 of 4** (paste below part 2):
+
+```go
 func (h *ProductHandler) create(c *gin.Context) {
 	var in model.ProductInput
 	if err := c.ShouldBindJSON(&in); err != nil {
@@ -1621,20 +2936,138 @@ func (h *ProductHandler) create(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, p)
 }
+
+func (h *ProductHandler) update(c *gin.Context) {
+	var in model.ProductInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	p, err := h.svc.Update(c.Request.Context(), id, in)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
 ```
 
-The bodies are the same as in step 7. Only two things differ:
+**Code that may look unfamiliar:**
 
-- Each function becomes a method. The text `(h *ProductHandler)` before the function name means "this method belongs to `ProductHandler`, and inside it the handler is called `h`". The `*` means the method uses the real handler, not a copy.
-- `svc` becomes `h.svc`, the service kept in the handler.
+- `h.svc.Create(...)` and `h.svc.Update(...)`: the same as `svc.Create` in step 7, but the service is taken from the handler's field.
 
-The `list`, `update`, and `delete` handlers change the same way.
+## Step 8: handler/product.go (4/4)
 
-`fail`, `failBind`, `failErr`, and `paramID` move as they are to `internal/handler/response.go`.
+**Part 4 of 4** (paste below part 3, then save):
 
-## Step 8: main.go only wires things together
+```go
+func (h *ProductHandler) delete(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent) // 204: success, no body
+}
+```
 
-`main.go` moves to `cmd/api/main.go`. All it does now is wire the layers from the bottom up: the repository first, then the service that uses the repository, then the handler that uses the service.
+**Code that may look unfamiliar:**
+
+- `h.svc.Delete(c.Request.Context(), id)`: delete the product through the service. On success, answer 204 with no body.
+
+## Step 8: handler/response.go (1/2)
+
+**Create a new file** `internal/handler/response.go`. It holds the helper functions `fail`, `failBind`, `failErr`, and `paramID` from `main.go`, moved as they are. Only the first line (`package handler`) and the import list differ.
+
+**Part 1 of 2:**
+
+```go
+package handler
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+
+	"toko/internal/model"
+)
+
+// fail: every error has the same shape {"error": {"code", "message"}}
+func fail(c *gin.Context, status int, code, message string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+}
+
+// failBind: turns a ShouldBind... error into a list of wrong fields
+func failBind(c *gin.Context, err error) {
+	var ve validator.ValidationErrors
+	if !errors.As(err, &ve) { // not a validation error: broken JSON, wrong type, etc.
+		fail(c, http.StatusBadRequest, "bad_request", "invalid request")
+		return
+	}
+	fields := gin.H{}
+	for _, fe := range ve {
+		rule := fe.Tag() // e.g. "required", or "min" + "=2"
+		if fe.Param() != "" {
+			rule += "=" + fe.Param()
+		}
+		fields[strings.ToLower(fe.Field())] = rule
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+		"code": "validation_failed", "message": "input is not valid", "fields": fields,
+	}})
+}
+```
+
+**Code that may look unfamiliar:**
+
+- `package handler`: the same as `product.go`. Every file in one folder must have the same package name, and they can use each other's functions without importing. That is why `product.go` can call `fail` and `failBind` directly.
+- Remember: `errors.As(err, &ve)` checks whether `err` is a validation error, then copies it into `ve`.
+
+## Step 8: handler/response.go (2/2)
+
+**Part 2 of 2** (paste below part 1, then save):
+
+```go
+// failErr: turns a service error into an HTTP status
+func failErr(c *gin.Context, err error) {
+	if errors.Is(err, model.ErrNotFound) {
+		fail(c, http.StatusNotFound, "not_found", "product not found")
+		return
+	}
+	_ = c.Error(err) // the details only go to the log, never to the client
+	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
+}
+
+// paramID reads :id. If it is not a number, a 400 response is already sent.
+func paramID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		fail(c, http.StatusBadRequest, "bad_request", "id must be a number")
+		return 0, false
+	}
+	return id, true
+}
+```
+
+**Code that may look unfamiliar:**
+
+- Remember: `errors.Is(err, model.ErrNotFound)` checks whether this error means "the product doesn't exist", then answers 404.
+- Remember: `_ = c.Error(err)` records the error without sending its details to the client.
+
+## Step 8: main.go only does the wiring
+
+**Create a new file** `cmd/api/main.go`. All it does is wire the layers from the bottom up: the repository first, then the service that uses the repository, then the handler that uses the service.
 
 ```go
 package main
@@ -1659,60 +3092,146 @@ func main() {
 }
 ```
 
-## Step 8: the folder structure now
+**Code that may look unfamiliar:**
 
-The `cmd/` folder is a Go project habit: every program you can run gets its own folder inside it. The structure now (the text on the right is a note, not part of the file name):
+- `repo := repository.NewMemory()` and so on: three local variables inside `main`, not global variables. Each layer receives the layer below it as a parameter.
+- `h.Register(r)`: register every product route on the router.
 
-```text
-toko/
-├── cmd/api/main.go            wires everything, then starts the server
-└── internal/
-    ├── model/product.go       structs every layer uses
-    ├── repository/
-    │   ├── product.go         the ProductRepository interface
-    │   └── memory.go          in-memory storage
-    ├── service/product.go     business rules
-    └── handler/
-        ├── product.go         routes and handlers
-        └── response.go        fail, failBind, failErr, paramID
+Then **delete the old `main.go`** in the `toko` folder (not the one in `cmd/api`). Everything in it has moved. In Terminal 2:
+
+```bash
+rm main.go
 ```
 
-## Step 8: run and try it
+**Expected result:** no output. Check the Go files you have now:
+
+```bash
+find . -name '*.go' | sort
+```
+
+**Expected result:**
+
+```text
+./cmd/api/main.go
+./internal/handler/product.go
+./internal/handler/response.go
+./internal/model/product.go
+./internal/repository/memory.go
+./internal/repository/product.go
+./internal/service/product.go
+```
+
+Seven files, and no more `./main.go`.
+
+## Step 8: run the server
+
+`main.go` has moved folders, so the command to run it changes too.
+
+**Terminal 1 (server):**
 
 ```bash
 go run ./cmd/api
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /products` | 200 | `[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}]` |
-| `GET /products/99` | 404 | `{"error":{"code":"not_found","message":"product not found"}}` |
-| `POST /products` `{"name":"","price":-5}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}` |
-| `POST /products` `{"name":"  Susu  ","price":18000}` | 201 | `{"id":3,"name":"Susu","price":18000}` |
+`./cmd/api` means "run the program in the `cmd/api` folder". You still type this command from the `toko` folder.
 
-The result is still exactly the same as step 5. The last three steps really only moved code. Note the command is now `go run ./cmd/api`, because `main.go` moved folders.
+**Expected result** (the `[WARNING]` lines are shortened):
 
-## Step 8: but something is still missing
+```text
+...
+[GIN-debug] GET    /products                 --> toko/internal/handler.(*ProductHandler).list-fm (3 handlers)
+[GIN-debug] GET    /products/:id             --> toko/internal/handler.(*ProductHandler).get-fm (3 handlers)
+[GIN-debug] POST   /products                 --> toko/internal/handler.(*ProductHandler).create-fm (3 handlers)
+[GIN-debug] PUT    /products/:id             --> toko/internal/handler.(*ProductHandler).update-fm (3 handlers)
+[GIN-debug] DELETE /products/:id             --> toko/internal/handler.(*ProductHandler).delete-fm (3 handlers)
+...
+[GIN-debug] Listening and serving HTTP on :8080
+```
 
-The structure is tidy, but the data is still in memory. The restart experiment from step 3, repeated with the step 8 code:
+Look at the names to the right of `-->`: the routes are now served by `ProductHandler` methods in the `toko/internal/handler` package, no longer `main.listProducts`.
+
+**If your result is different:** if you type `go run .` as usual, the result is:
+
+```text
+no Go files in /home/.../toko
+```
+
+It means there are no `.go` files in the `toko` folder itself. That is right, because `main.go` has moved. Use `go run ./cmd/api`.
+
+## Step 8: run and try it
+
+Run these in **Terminal 2**:
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products
+```
+
+**Expected result:**
+
+```text
+[{"id":1,"name":"Kopi","price":20000},{"id":2,"name":"Teh","price":15000}] [200]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/99
+```
+
+```text
+{"error":{"code":"not_found","message":"product not found"}} [404]
+```
 
 ```bash
 curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
-  -H 'Content-Type: application/json' -d '{"name":"Susu","price":18000}'
-curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
-# Ctrl+C in the server terminal, then go run ./cmd/api again
-curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+  -H 'Content-Type: application/json' \
+  -d '{"name":"","price":-5}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}} [400]
+```
+
+The results are still exactly the same as in step 5. The last three steps only moved code around.
+
+## Step 8: but something is still missing
+
+The structure is tidy now, but the data still lives in memory. **Try it yourself:** repeat the restart experiment from step 3.
+
+1. **Terminal 2:** add Susu, then read product 3:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"  Susu  ","price":18000}'
 ```
 
 ```text
 {"id":3,"name":"Susu","price":18000} [201]
+```
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+```
+
+```text
 {"id":3,"name":"Susu","price":18000} [200]
+```
+
+2. **Terminal 1:** press Ctrl+C, then run `go run ./cmd/api` again.
+3. **Terminal 2:** read product 3 once more (the same command):
+
+```bash
+curl -s -w ' [%{http_code}]\n' localhost:8080/products/3
+```
+
+**Expected result:**
+
+```text
 {"error":{"code":"not_found","message":"product not found"}} [404]
 ```
 
-Look at the last two lines: product 3 exists before the restart (`[200]`), then `[404]` after it. The data can't be shared either: if we run two servers, each has its own slice.
+Product 3 exists before the restart (`[200]`), then `[404]` after it. The data can't be shared either: if we run two servers, each has its own slice.
 
-In step 9 we add **PostgreSQL**, a **database** (a program made for storing data permanently on disk). Thanks to the `ProductRepository` interface, it only takes one new repository file.
+In step 9 we add **PostgreSQL**, a **database** (a program made for storing data permanently on disk). Thanks to the `ProductRepository` interface, one new repository file is enough.
 
 **Now our API can** be wired in one place, with every layer in its own package.
 
