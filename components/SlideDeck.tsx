@@ -13,21 +13,24 @@ import { T, type Lang } from '@/lib/i18n';
 import { colTitle, hasGin, href, pgTitle, type Fw, type Page } from '@/lib/docs';
 import { renderDoc, renderInline } from '@/lib/markdown';
 import { mountAnim } from '@/lib/anim';
-import { findSlide, splitSlides } from '@/lib/slides';
+import { findSlide, resumeAt, splitSlides, type Spot } from '@/lib/slides';
 import { cx } from './cx';
 import { FULL, useFullscreen } from './useFullscreen';
 
+/* The reader's place in each deck, kept in localStorage so the deck reopens there on another day
+   (number + title, see resumeAt in lib/slides.ts). */
 const spotKey = (pg: Page) => 'slide:' + pg.col.id + '--' + pg.id;
-const readSpot = (pg: Page) => {
+const readSpot = (pg: Page): Spot | null => {
   try {
-    return Number(sessionStorage.getItem(spotKey(pg))) || 0;
+    const v = JSON.parse(localStorage.getItem(spotKey(pg)) || 'null');
+    return v && typeof v.i === 'number' && typeof v.title === 'string' ? v : null;
   } catch {
-    return 0;
+    return null;
   }
 };
-const saveSpot = (pg: Page, i: number) => {
+const saveSpot = (pg: Page, i: number, title: string) => {
   try {
-    sessionStorage.setItem(spotKey(pg), String(i));
+    localStorage.setItem(spotKey(pg), JSON.stringify({ i, title }));
   } catch {
     /* storage blocked: the deck just opens at the start next time */
   }
@@ -62,10 +65,13 @@ export function SlideDeck({
     prevPg = list[at - 1],
     nextPg = list[at + 1];
 
+  /* the slide the deck reopened at from an earlier visit (shows "continuing from…" until the reader moves) */
+  const [resumed, setResumed] = useState<number | null>(null);
   const go = (to: number) => {
     const k = Math.max(0, Math.min(to, n - 1));
     setIdx(k);
-    saveSpot(pg, k);
+    setResumed(null);
+    if (slides[k]) saveSpot(pg, k, slides[k].title);
   };
 
   /* Where the deck opens: the slide a search result points at, else where the reader left it */
@@ -79,13 +85,16 @@ export function SlideDeck({
       if (k >= 0) {
         placed.current = spotKey(pg);
         setIdx(k);
-        saveSpot(pg, k);
+        setResumed(null);
+        saveSpot(pg, k, slides[k].title);
         return;
       }
     }
     if (placed.current === spotKey(pg)) return;
     placed.current = spotKey(pg);
-    setIdx(Math.min(readSpot(pg), n - 1));
+    const k = resumeAt(slides, readSpot(pg));
+    setIdx(k);
+    setResumed(k > 0 ? k : null);
   }, [slides, n, pg, jumpTick, pendingH]);
 
   /* a new slide starts at its top */
@@ -264,6 +273,14 @@ export function SlideDeck({
           {/* full screen: the slide uses the whole width (paragraphs too, which normally stop at 70ch) */}
           <div className={cx('mx-auto', full.on ? 'max-w-none [&_.md_li]:max-w-none [&_.md_p]:max-w-none' : 'max-w-[860px]')}>
             {i === 0 && fallback && <p className="mt-0 mb-5 rounded-lg bg-brand-bg px-[14px] py-[10px] text-[14px] text-ink">{t.fallback}</p>}
+            {resumed === i && (
+              <p className="mt-0 mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-brand-bg px-[14px] py-[10px] text-[14px] text-ink">
+                <span className="min-w-0 flex-1">{t.resumed(i + 1, n)}</span>
+                <button type="button" className="cursor-pointer rounded-md border border-line bg-bg px-3 py-1 font-sans text-[13px] font-semibold text-ink hover:border-acc hover:text-acc-ink" onClick={() => go(0)}>
+                  {t.fromStart}
+                </button>
+              </p>
+            )}
             {i === 0 && md != null && hasGin(pg) && (
               <p className="mt-0 mb-5 rounded-lg border border-line px-[14px] py-[10px] text-[14px] text-mute">{t.fwNote(fw === 'gin' ? 'Gin' : 'Fiber')}</p>
             )}

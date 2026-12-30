@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { findSlide, splitSlides } from '../lib/slides.ts';
+import { findSlide, resumeAt, splitSlides } from '../lib/slides.ts';
 
 const deck = [
   'Kita mulai dari server paling kecil.',
@@ -90,4 +90,18 @@ test('slides: every slide page in the manifest has a file in both languages', ()
         );
       }
     }
+});
+
+test('slides: resumeAt reopens the saved slide, even after the deck grew or the language changed', () => {
+  const deck = (titles: string[]) => titles.map((title) => ({ title, md: '', cover: false, heads: [] }));
+  const old = deck(['Cover', 'Langkah 1: kode', 'Langkah 1: jalankan', 'Langkah 2: Gin', 'Langkah 2: jalankan']);
+  const grown = deck(['Cover', 'Cara memakai', 'Langkah 1: kode', 'Langkah 1: jalankan', 'Langkah 2: Gin', 'Langkah 2: jalankan']);
+  const en = deck(['Cover', 'Step 1: code', 'Step 1: run', 'Step 2: Gin', 'Step 2: run']);
+  assert.equal(resumeAt(old, null), 0);
+  assert.equal(resumeAt(old, { i: 3, title: 'Langkah 2: Gin' }), 3); // same slide, same place
+  assert.equal(resumeAt(grown, { i: 3, title: 'Langkah 2: Gin' }), 4); // a slide was added before it
+  assert.equal(resumeAt(grown, { i: 4, title: 'Langkah 2: dulu namanya lain' }), 4); // renamed: start of step 2
+  assert.equal(resumeAt(en, { i: 4, title: 'Langkah 2: jalankan' }), 3); // other language: start of step 2
+  assert.equal(resumeAt(old, { i: 99, title: 'Penutup' }), 4); // unknown: kept inside the deck
+  assert.equal(resumeAt(old, { i: -2, title: 'x' }), 0);
 });

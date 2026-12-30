@@ -63,3 +63,27 @@ export function findSlide(slides: Slide[], want: string): number {
   const w = norm(want);
   return slides.findIndex((s) => s.heads.some((h) => norm(h) === w));
 }
+
+/* Where a deck reopens. The reader's place is saved as the slide's number and title, because a deck
+   grows when it is rewritten: the same number can then hold another slide. Tried in order: the saved
+   number if its title still matches; the same title elsewhere (the nearest one); the first slide of the
+   same step ("Langkah 12" / "Step 12", so switching language keeps the step); else the saved number,
+   kept inside the deck. */
+export type Spot = { i: number; title: string };
+const stepOf = (title: string) => /^(?:Langkah|Step) (\d+)\b/.exec(title)?.[1];
+export function resumeAt(slides: Slide[], spot: Spot | null): number {
+  const n = slides.length;
+  if (!spot || !n || !(spot.i > 0)) return 0;
+  if (slides[spot.i]?.title === spot.title) return spot.i;
+  let best = -1;
+  slides.forEach((s, k) => {
+    if (s.title === spot.title && (best < 0 || Math.abs(k - spot.i) < Math.abs(best - spot.i))) best = k;
+  });
+  if (best >= 0) return best;
+  const step = stepOf(spot.title);
+  if (step) {
+    const k = slides.findIndex((s) => stepOf(s.title) === step);
+    if (k >= 0) return k;
+  }
+  return Math.min(spot.i, n - 1);
+}
