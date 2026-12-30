@@ -6,16 +6,51 @@ Every step adds only **one new thing**, and follows the same pattern:
 
 1. **Problem:** what the previous version is missing.
 2. **The idea:** how it works first, often with a step-by-step animation. Press the play button, or move forward one step at a time.
-3. **Change:** the new code. When existing code changes, there are two boxes: **Before** (lines with a red background are removed or replaced) and **After** (lines with a green background are new or changed). The sentence above them names the file and how many lines are added, changed, or removed. The **Where** line names the function, method, or struct that changes, plus its line numbers in your file (the numbers before the change).
-4. **Run and try it:** the commands to check it, their real result, and which part of that result proves the code works. This includes attempts that **must fail**.
+3. **Change:** a **What to do** list (which file, which folder), then the code. New files are shown in full. When existing code changes, there are two boxes: **Before** (lines with a red background are removed or replaced) and **After** (lines with a green background are new or changed). The **Where** line names the function, method, or struct that changes, plus its line numbers in your file (the numbers before the change). After the code comes **Code that may look unfamiliar**: a short explanation of every part of the code that may be new or forgotten.
+4. **Run and try it:** the commands to type, in which terminal, and the **Expected result** you should see. This includes attempts that **must fail**.
 5. **But something is still missing:** we try what isn't handled yet, look at the result, then decide what the next step adds.
 6. **Now our API can ...:** a one-sentence summary.
 
-All the code in these slides was run, and every result shown is a real result. The full code of each step is in `examples/booking-dari-nol/step01` to `step37` in this docs repo. After step 37 there is a **Wrap-up**: the final structure, the direction of dependencies, and an exercise to add a waitlist feature (`extra-waitlist`).
+All the code in these slides was run, and every result shown is a real result. The full code of each step is in `examples/booking-dari-nol/step01` to `step37` in this docs repo. If your code doesn't run, compare it with the folder of the same step. After step 37 there is a **Wrap-up**: the final structure, the direction of dependencies, and an exercise to add a waitlist feature (`extra-waitlist`).
 
 Move between slides with the arrow buttons, or the ← → keys on your keyboard.
 
-> **When to read these slides?** After the [Online Shop API](#dari-nol--slides) slides. The basics covered there (Gin, the handler/service/repository layers, GORM, goose, Viper, JWT, middleware, Wire) are only repeated briefly here. The new topics, explained slowly: transactions, row locks, seats that must never be sold twice, hold times, workers, payments that are safe to retry, webhooks, and state machines.
+> **When to read these slides?** After the [Online Shop API](#dari-nol--slides) slides. What was covered there (Gin, the handler/service/repository layers, GORM, goose, Viper, JWT, middleware, Wire) is explained again briefly here, so it's fine if you have forgotten it. The new topics, explained slowly: transactions, row locks, seats that must never be sold twice, hold times, workers, payments that are safe to retry, webhooks, and state machines.
+
+## How to use these slides (1/2)
+
+You will use **two terminals** (command line windows) at the same time. In VS Code: menu **Terminal → New Terminal**, then the **+** button for the second terminal.
+
+| Name in the slides | What it is for | What runs in it |
+| --- | --- | --- |
+| **Terminal 1 (server)** | runs our API | `go run ...`; this terminal is "busy" while the server runs, don't close it |
+| **Terminal 2 (for trying)** | sends requests to the API | `curl ...`, `psql ...` |
+| **Terminal 3** | only in a few experiments | explained on its slide |
+
+Every command is in its own box. Copy one box, paste it into the terminal it names, then press Enter. The commands are for a **bash** terminal: Linux, macOS, WSL, or Git Bash on Windows.
+
+After a command comes **Expected result**: the text that should appear. Compare it with your screen. Numbers that change on every run (times, dates, processing times like `123.778µs`) may differ. What must match is the shape, the status code (`200`, `404`, ...), and the JSON content.
+
+If your result is different, look for the **If your result is different** box. It lists the most common error messages, what they mean, and how to fix them.
+
+## How to use these slides (2/2)
+
+Three habits that prevent most problems:
+
+1. **Every time the code changes, restart the server.** Click Terminal 1, press **Ctrl+C** (the server stops), then run the same `go run` command again. A server that is already running still uses the old code.
+2. **Run commands from the project folder.** Every `go ...` command runs in the `booking` folder (the folder that has `go.mod`). Check with `pwd` (current folder) and `ls` (folder contents).
+3. **Save files before running.** In VS Code: **Ctrl+S**. An unsaved file has a dot on its tab.
+
+The line numbers in **Where** are the numbers before the file changes. If one file has several Where lines, the numbers further down can shift after the first change. What you can always rely on: the function name in Where, and the uncoloured lines in the **Before** box (those lines are in your file exactly as in the box).
+
+Two kinds of experiments in the **but something is still missing** part:
+
+| Label in the slides | Meaning |
+| --- | --- |
+| **Try it yourself** | type the commands; if the code is changed for the experiment, the slide tells you to change it back |
+| **Just read** | an experiment that needs special tools or setup; only read the result |
+
+A note on ports: steps 1 to 8 were run exactly as on your computer, with the API on port 8080 and PostgreSQL on port 5432. From step 9 on, the results come from experiments on a separate server with ports 18080 (API), 15434 (PostgreSQL), and 16391 (Redis). On your computer, keep using the default ports 8080, 5432, and 6379 as in `config.yaml`.
 
 ## Words you will see a lot
 
@@ -121,19 +156,71 @@ Each sentence in this animation is one problem we solve in these slides.
 | 36 | Tests with a real database | the fight for seats is checked automatically |
 | 37 | Service tests with a fake repository | business rules are checked automatically, fast, no database |
 
-What you need: Go 1.26 or later, curl, PostgreSQL (from step 3), and Redis (from step 28). Note: the outputs in these slides use ports 18080 (API), 15434 (PostgreSQL), and 16391 (Redis), because the experiments ran on a separate server. On your computer, use the default ports 8080, 5432, and 6379 as in `config.yaml`.
+What you need: Go 1.26 or later, curl, PostgreSQL (from step 3), and Redis (from step 28). How to install them is in [Go Basics: Introduction](#dasar-go--pengantar), [PostgreSQL: Introduction](#postgresql--pengantar), and [Redis: Setup](#redis--setup).
 
 ## Step 1: a list of events in memory
 
-In this step you will build an API that lists events and adds new ones.
+In this step you will build an API that shows the list of events and adds a new event.
 
-**Use:** the simplest starting point. Everything is in one `main.go` file, and the data lives in memory. If Gin is still new to you, first read steps 1 to 4 of the [Online Shop API](#dari-nol--slides) or [Golang Gin: Introduction](#gin--pengantar).
+**Use:** the simplest possible starting point. All the code is in one file, `main.go`, and the data is kept in memory (RAM). From here we improve it bit by bit.
+
+| New term | Meaning |
+| --- | --- |
+| **API** | a program that receives requests and answers with data (here JSON), not with web pages |
+| **route** | a method + path pair, for example `GET /events`, together with the code that answers it |
+| **JSON** | a text format for data, for example `{"id":1,"name":"Konser Senja"}` |
+| **module** | one Go project. Its name is written in the `go.mod` file |
+| **memory** | where data lives while the program runs. Data in memory is lost when the program stops |
+
+If Gin is still new to you, read [Golang Gin: Introduction](#gin--pengantar) first.
+
+## Step 1: set up the project folder
+
+**What to do:**
+
+1. Open a terminal. This is **Terminal 1**.
+2. Check that Go is installed.
+3. Make a `booking` folder, go into it, then turn it into a Go module.
+4. Install Gin, the library for building the API.
+
+```bash
+go version
+```
+
+**Expected result:**
+
+```text
+go version go1.26.0 linux/amd64
+```
+
+The number must be 1.26 or later. The `linux/amd64` part may differ (for example `windows/amd64` or `darwin/arm64`).
 
 ```bash
 mkdir booking && cd booking
 go mod init booking
-go get github.com/gin-gonic/gin
 ```
+
+**Expected result:**
+
+```text
+go: creating new go.mod: module booking
+```
+
+```bash
+go get github.com/gin-gonic/gin@v1.12.0
+```
+
+**Expected result:** about 30 lines that start with `go: added`. The most important one is this line:
+
+```text
+go: added github.com/gin-gonic/gin v1.12.0
+```
+
+`@v1.12.0` picks the same version as these slides, so your results match. The `booking` folder now has `go.mod` (the module name and the list of libraries) and `go.sum` (a fingerprint of every library).
+
+## Step 1: main.go
+
+**What to do:** create a new file `main.go` in the `booking` folder (next to `go.mod`), copy the whole box into it, then save.
 
 ```go
 package main
@@ -164,15 +251,7 @@ var (
 		{ID: 2, Name: "Stand Up Malam", StartsAt: time.Date(2027, 3, 8, 20, 0, 0, 0, time.UTC), Price: 75000, Quota: 50},
 	}
 )
-```
 
-- `Event` is the data for one show. The tag `json:"starts_at"` sets the field name in the JSON.
-- `Quota` is the number of tickets for sale. This is the number people will fight over later.
-- `mu` (a mutex) guards the `events` slice so two requests don't write to it at the same time.
-
-## Step 1: routes
-
-```go
 func main() {
 	r := gin.Default()
 
@@ -213,47 +292,199 @@ func main() {
 }
 ```
 
-- `GET /events` sends all events. `GET /events/:id` looks for one event, or answers 404.
-- `POST /events` reads JSON from the body with `c.ShouldBindJSON`, gives it an id, then saves it.
+What's in it: the `Event` struct, a list of two events in memory, and three routes: `GET /events`, `GET /events/:id`, `POST /events`.
 
-## Step 1: run and try it
+## Step 1: main.go explained (1/2)
+
+**Code that may look unfamiliar** (lines 1 to 28):
+
+- `package main`: this file is a program that can be run. Go starts running it from the `main` function.
+- `import ( ... )`: the packages we use. `net/http` has the status codes (`http.StatusOK` = 200), `strconv` turns text into numbers, `sync` has the mutex, `time` is for dates and times, and `github.com/gin-gonic/gin` is Gin.
+- `type Event struct { ... }`: makes a new data type that holds several fields. One `Event` = one show.
+- `int64`, `int`, `string`, `time.Time`: a big whole number, a whole number, text, and a time.
+- `` `json:"starts_at"` ``: a **struct tag**. The field `StartsAt` is written as `"starts_at"` in JSON.
+- `var ( ... )`: makes several variables outside any function. Every function in this file can use them.
+- `sync.Mutex`: a lock. `mu.Lock()` lets only one request through; other requests wait until `mu.Unlock()`. This stops two requests from changing `events` at the same time.
+- `[]Event{ ... }`: a **slice** (list) of `Event`, filled with two events right away.
+- `time.Date(2027, 3, 1, 19, 0, 0, 0, time.UTC)`: the time March 1, 2027 at 19:00 in the UTC time zone.
+
+More detail: [Go Basics: Struct & Method](#dasar-go--struct-method) and [Go Basics: Slice & Map](#dasar-go--slice-map).
+
+## Step 1: main.go explained (2/2)
+
+**Code that may look unfamiliar** (lines 30 to 67):
+
+- `r := gin.Default()`: `:=` makes a new variable and fills it at the same time. `gin.Default()` makes a router that already has a logger (the log lines in Terminal 1) and recovery (the server doesn't die if there is a panic).
+- `r.GET("/events", func(c *gin.Context) { ... })`: when a `GET /events` request arrives, run this function. A function with no name written in place like this is called an **anonymous function**.
+- `c *gin.Context`: everything about this request (path, body, headers) and the way to answer it. The `*` means **pointer**: the function receives the address of the `Context`, not a copy.
+- `defer mu.Unlock()`: `defer` runs a command when the function finishes. So the lock is always released, even if the function stops halfway with `return`.
+- `c.JSON(http.StatusOK, events)`: send an answer with status 200; its content is `events` turned into JSON.
+- `c.Param("id")`: the `:id` part of the URL, as text. For `/events/2` it gives `"2"`.
+- `id, _ := strconv.ParseInt(..., 10, 64)`: turn text into a number (base 10, 64 bits). This function returns **two values**: the number and an error. `_` means the second value is thrown away (step 2 checks it).
+- `for _, e := range events`: repeat for every event. `_` throws away the position number, `e` holds the event.
+- `gin.H{"error": "event not found"}`: a short way to make the JSON `{"error":"event not found"}`.
+- `var e Event`: an empty variable of type `Event`.
+- `if err := c.ShouldBindJSON(&e); err != nil { ... }`: read the JSON body into `e`. `&e` is the address of `e`, so `ShouldBindJSON` can fill it. `err != nil` means there is an error: answer 400, then `return` (stop).
+- `nextID++`: add 1. `append(events, e)`: add `e` to the end of the slice.
+- `r.Run(":8080")`: start the server on port 8080. The program stays on this line while the server runs.
+
+More detail: [Golang Gin: Routing](#gin--routing) and [Pointer: What it means](#pointer--arti).
+
+## Step 1: run the server (Terminal 1)
+
+**What to do:** in **Terminal 1**, make sure you are still in the `booking` folder, then run:
 
 ```bash
 go run .
+```
+
+**Expected result:**
+
+```text
+[GIN-debug] [WARNING] Creating an Engine instance with the Logger and Recovery middleware already attached.
+
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /events                   --> main.main.func1 (3 handlers)
+[GIN-debug] GET    /events/:id               --> main.main.func2 (3 handlers)
+[GIN-debug] POST   /events                   --> main.main.func3 (3 handlers)
+[GIN-debug] [WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.
+Please check https://github.com/gin-gonic/gin/blob/master/docs/doc.md#dont-trust-all-proxies for details.
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+- The `[WARNING]` lines are reminders from Gin for production. While learning, just ignore them.
+- The three `GET`/`POST` lines are our routes.
+- The last line is the important one: `Listening and serving HTTP on :8080`. The server is running and waiting for requests. This terminal is now "busy"; leave it open.
+
+**If your result is different:**
+
+| What appears | What it means | How to fix it |
+| --- | --- | --- |
+| `go: go.mod file not found in current directory or any parent directory; see 'go help modules'` | you are not in the project folder | `cd booking`, then try again |
+| `[GIN-debug] [ERROR] listen tcp :8080: bind: address already in use` | port 8080 is already in use, usually by a server still running in another terminal | find that terminal, press Ctrl+C, then try again |
+
+## Step 1: try it from Terminal 2
+
+**What to do:** open a second terminal. This is **Terminal 2**. Any folder is fine. Run these commands one at a time.
+
+List all events:
+
+```bash
+curl localhost:8080/events
+```
+
+**Expected result:**
+
+```text
+[{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00Z","price":150000,"quota":100},{"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00Z","price":75000,"quota":50}]
+```
+
+The two events from the slice in `main.go`. The `$` (the terminal prompt) will appear stuck to the end of the JSON; that's normal.
+
+One event, with the status and headers (`-i`):
+
+```bash
 curl -i localhost:8080/events/2
 ```
+
+**Expected result:**
 
 ```text
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:02:30 GMT
 Content-Length: 92
 
 {"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00Z","price":75000,"quota":50}
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /events` | 200 | `[{"id":1,"name":"Konser Senja",...},{"id":2,"name":"Stand Up Malam",...}]` |
-| `GET /events/9` | 404 | `{"error":"event not found"}` |
+The first line, `200 OK`, means it worked. The date in `Date` will surely be different on your computer.
 
-`200 OK` and the JSON for event 2 prove that the route and the lookup work.
+An event that doesn't exist:
+
+```bash
+curl -i localhost:8080/events/9
+```
+
+**Expected result:**
+
+```text
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:02:30 GMT
+Content-Length: 27
+
+{"error":"event not found"}
+```
+
+## Step 1: the log in Terminal 1
+
+Now look at **Terminal 1**. Every request adds one log line under `Listening and serving HTTP on :8080`:
+
+```text
+[GIN] 2026/12/30 - 14:02:30 | 200 | 123.778µs |             ::1 | GET      "/events"
+[GIN] 2026/12/30 - 14:02:30 | 200 | 55.761µs |             ::1 | GET      "/events/2"
+[GIN] 2026/12/30 - 14:02:30 | 404 | 39.071µs |             ::1 | GET      "/events/9"
+```
+
+| Part | Meaning |
+| --- | --- |
+| `2026/12/30 - 14:02:30` | when the request arrived |
+| `200`, `404` | the status that was sent |
+| `123.778µs` | how long it took (µs = a millionth of a second) |
+| `::1` | the sender's address; `::1` = this computer itself |
+| `GET "/events"` | the method and the path |
+
+**If your result is different:** if curl answers
+
+```text
+curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn't connect to server
+```
+
+the server is not running. Look at Terminal 1: if there is no `Listening and serving HTTP on :8080`, run `go run .` again in the `booking` folder.
 
 ## Step 1: but something is still missing
 
-Let's send events that are clearly wrong: a negative quota, then an event that is almost empty.
+**Try it yourself** in Terminal 2: send an event that is clearly wrong, a negative quota.
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `POST /events` `{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":-5}` | 201 | `{"id":3,"name":"Teater Anak",...,"quota":-5}` |
-| `POST /events` `{"price":-1}` | 201 | `{"id":4,"name":"","starts_at":"0001-01-01T00:00:00Z","price":-1,"quota":0}` |
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":-5}'
+```
 
-Both are **accepted** with `201`. Now there is an event with a quota of `-5`, and an event with no name and a price of `-1`. Nothing checks the input.
+**Expected result:**
 
-The second problem: all the code is in one file. Once bookings and payments are added, `main.go` will get very long.
+```text
+{"id":3,"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":-5}
+```
+
+- `-X POST`: send with the POST method. `-H '...'`: add a header that says the body is JSON. `-d '...'`: the body content.
+
+Then an almost empty event:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"price":-1}'
+```
+
+**Expected result:**
+
+```text
+{"id":4,"name":"","starts_at":"0001-01-01T00:00:00Z","price":-1,"quota":0}
+```
+
+Both are **accepted**. Now there is an event with a quota of `-5`, and an event with no name and a price of `-1`. Nothing checks the input. The second problem: all the code is in one file. Once bookings and payments are added, `main.go` will get very long.
+
+Finally, stop the server: click **Terminal 1**, press **Ctrl+C**. The last line in Terminal 1 becomes:
+
+```text
+signal: interrupt
+```
 
 In step 2 we add validation and split the code into layers, like in the Online Shop API.
 
-**Now our API can** list events and add new ones.
+**Now our API can** show and add events.
 
 ## Step 2: layers and validation
 
@@ -261,17 +492,46 @@ In this step you will split `main.go` into layers, and reject wrong input.
 
 **Problem:** an event with a quota of `-5` is accepted, and all the code piles up in one file.
 
-The folder layout is the same as in the [Online Shop API](#dari-nol--slides) (steps 5 to 8 there):
+**Use:** each layer has one job, so the code is easy to find and replace. The folder layout is the same as the [Online Shop API](#dari-nol--slides):
 
 ```text
 booking/
-├── cmd/api/main.go            merakit semuanya, lalu menyalakan server
+├── cmd/api/main.go            wires everything together, then starts the server
 └── internal/
-    ├── model/event.go         bentuk data + aturan input
-    ├── repository/            menyimpan dan membaca data
-    ├── service/event.go       aturan bisnis
-    └── handler/               HTTP: membaca request, menulis response
+    ├── model/event.go         the shape of the data + the input rules
+    ├── repository/            stores and reads data
+    ├── service/event.go       business rules
+    └── handler/               HTTP: reads the request, writes the response
 ```
+
+| New term | Meaning |
+| --- | --- |
+| **package** | one folder of Go code. All files in one folder use the same package name |
+| **layer** | a group of code with one job: handler, service, repository |
+| **interface** | a list of methods a type must have, without their bodies |
+| **validation** | checking input before using it, for example the quota must be more than 0 |
+
+## Step 2: set up the folders
+
+**What to do:**
+
+1. If the step 1 server is still running, click **Terminal 1** and press **Ctrl+C**.
+2. In **Terminal 1**, in the `booking` folder, delete the old `main.go` and make the new folders:
+
+```bash
+rm main.go
+mkdir -p cmd/api internal/model internal/repository internal/service internal/handler
+```
+
+**Expected result:** no text at all. In a terminal, "no text" usually means it worked.
+
+`mkdir -p` makes a folder together with its parent folders (`cmd/api` makes `cmd`, then `api` inside it).
+
+Then create seven files on the next slides. Each slide names the full file path.
+
+## Step 2: model/event.go
+
+**What to do:** create a new file `internal/model/event.go`, copy the whole box into it, then save.
 
 ```go
 package model
@@ -301,10 +561,17 @@ type EventInput struct {
 var ErrNotFound = errors.New("not found")
 ```
 
-- `Event` is the stored data. `EventInput` holds only the fields the client may send, with their rules in the `binding` tag.
-- `required` means it must be filled in, `gt=0` more than 0, `gte=0` 0 or more, `lte=100000` at most 100000, `max=100` at most 100 letters. The full list is in [Gin Validation: Built-in Tags](#gin-validation--tag-bawaan).
+**Code that may look unfamiliar:**
 
-## Step 2: repository
+- `package model`: the package name is the same as its folder name. Other files use it as `model.Event`.
+- `EventInput`: only the fields a client may send. A client can't send its own `id`.
+- `` binding:"required,max=100" ``: rules for Gin. `required` must be filled, `max=100` at most 100 characters, `gt=0` more than 0, `gte=0` 0 or more, `lte=100000` at most 100000. The full list is in [Gin Validation: Built-in Tags](#gin-validation--tag-bawaan).
+- `errors.New("not found")`: makes one error value. `ErrNotFound` is used by every layer for "the data doesn't exist".
+- Names that start with a capital letter (`Event`, `ErrNotFound`) can be used from other packages. Lowercase names only inside their own package.
+
+## Step 2: repository/event.go
+
+**What to do:** create a new file `internal/repository/event.go`, copy all of it, then save.
 
 ```go
 package repository
@@ -325,11 +592,102 @@ type EventRepository interface {
 }
 ```
 
-The `EventRepository` interface is a list of what the storage can do. For now, `Memory` fills it (a slice in memory, in the file `memory.go`). In step 3 we replace it with PostgreSQL without changing the service.
+**Code that may look unfamiliar:**
 
-## Step 2: service
+- `type EventRepository interface { ... }`: the list of ways to store events. Any type that has these four methods counts as an `EventRepository`, without writing "implements".
+- `ctx context.Context`: carries information about the request, for example "this request was cancelled". It is always the first parameter.
+- `([]model.Event, error)`: the method returns two values: the result and an error. If it worked, the error is `nil`.
+- `e *model.Event`: a pointer, so the repository can fill in `e.ID` and the caller sees the change.
+
+More detail: [Go Basics: Interface](#dasar-go--interface) and [Go Basics: Context](#dasar-go--context).
+
+## Step 2: repository/memory.go
+
+**What to do:** create a new file `internal/repository/memory.go`, copy all of it, then save.
 
 ```go
+package repository
+
+import (
+	"context"
+	"sync"
+
+	"booking/internal/model"
+)
+
+// Memory stores events in a slice. The data is lost when the server stops.
+type Memory struct {
+	mu     sync.Mutex
+	nextID int64
+	events []model.Event
+}
+
+func NewMemory(seed []model.Event) *Memory {
+	return &Memory{nextID: int64(len(seed)) + 1, events: seed}
+}
+
+func (m *Memory) List(ctx context.Context) ([]model.Event, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]model.Event(nil), m.events...), nil // a copy, so the original slice cannot be changed from outside
+}
+
+func (m *Memory) Get(ctx context.Context, id int64) (model.Event, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.events {
+		if e.ID == id {
+			return e, nil
+		}
+	}
+	return model.Event{}, model.ErrNotFound
+}
+
+func (m *Memory) Create(ctx context.Context, e *model.Event) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e.ID = m.nextID
+	m.nextID++
+	m.events = append(m.events, *e)
+	return nil
+}
+
+func (m *Memory) Update(ctx context.Context, e *model.Event) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.events {
+		if m.events[i].ID == e.ID {
+			m.events[i] = *e
+			return nil
+		}
+	}
+	return model.ErrNotFound
+}
+```
+
+**Code that may look unfamiliar:**
+
+- `func (m *Memory) List(...)`: a method of `Memory`. `(m *Memory)` is called the **receiver**: inside the method, `m` is the `Memory` it was called on.
+- `NewMemory(seed)`: a function that makes one (a **constructor**). `&Memory{...}` makes a new `Memory` and returns its address.
+- `append([]model.Event(nil), m.events...)`: makes a copy of the slice. `...` means "pass every item of the slice one by one".
+- `return model.Event{}, model.ErrNotFound`: if nothing is found, return an empty event and an error.
+- `m.events[i] = *e`: `*e` takes the value stored at the address `e`.
+
+## Step 2: service/event.go
+
+**What to do:** create a new file `internal/service/event.go`, copy all of it, then save.
+
+```go
+package service
+
+import (
+	"context"
+	"strings"
+
+	"booking/internal/model"
+	"booking/internal/repository"
+)
+
 // EventService: business rules for events. Knows nothing about HTTP.
 type EventService struct {
 	repo repository.EventRepository
@@ -360,11 +718,43 @@ func (s *EventService) Update(ctx context.Context, id int64, in model.EventInput
 }
 ```
 
-The service tidies the name with `strings.TrimSpace` and knows nothing about HTTP.
+**Code that may look unfamiliar:**
 
-## Step 2: one error shape
+- `repo repository.EventRepository`: the service only knows the interface. It doesn't know whether the data is in memory or in a database.
+- `strings.TrimSpace(in.Name)`: removes spaces at the start and end of the name. `"  Konser  "` becomes `"Konser"`.
+- `err := s.repo.Create(ctx, &e)` then `return e, err`: return the event and the error as they are. If `err` is not `nil`, the caller decides the answer.
+
+## Step 2: handler/response.go (1/2)
+
+**What to do:** create a new file `internal/handler/response.go`, copy all of it, then save.
 
 ```go
+package handler
+
+import (
+	"errors"
+	"log"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
+	"github.com/go-playground/validator/v10"
+
+	"booking/internal/model"
+)
+
+// JSONFieldNames: validation errors use the JSON field name ("starts_at"), not the Go name ("StartsAt")
+func JSONFieldNames() {
+	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
+		v.RegisterTagNameFunc(func(f reflect.StructField) string {
+			return strings.SplitN(f.Tag.Get("json"), ",", 2)[0]
+		})
+	}
+}
+
 // writeError: every error uses the same shape {"error": {"code", "message"}}
 func writeError(c *gin.Context, status int, code, message string) {
 	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
@@ -412,11 +802,151 @@ func parseID(c *gin.Context) (int64, bool) {
 }
 ```
 
-- Every error is sent in the same shape: `{"error":{"code":"...","message":"..."}}`. The client only needs to read `code`.
-- `failBind` turns a validation error into a list of the wrong fields, for example `{"quota":"gt=0"}`.
-- `fail` translates an error from the service into an HTTP status. An unknown error becomes 500, and its details are only written to the log.
+## Step 2: handler/response.go (2/2)
 
-The handler (`internal/handler/event.go`) only reads the input, calls the service, then calls `c.JSON`, `failBind`, or `fail`.
+**Code that may look unfamiliar:**
+
+- `JSONFieldNames`: makes validation errors use the JSON names (`"starts_at"`), not the Go names (`"StartsAt"`). Called once in `main`.
+- `writeError`: every error is sent in the same shape: `{"error":{"code":"...","message":"..."}}`. A client only needs to read `code`.
+- `var ve validator.ValidationErrors` and `errors.As(err, &ve)`: "is this error a validation error? If so, fill `ve`". If not (for example broken JSON), answer `bad_request`.
+- `for _, fe := range ve`: every field that is wrong. `fe.Tag()` is the rule name (`gt`), `fe.Param()` its number (`0`), so the result is `"gt=0"`.
+- `switch { case errors.Is(err, model.ErrNotFound): ... }`: `errors.Is` checks "is this error `ErrNotFound`?". A `switch` with no value checks each `case` from the top.
+- `default:` any other error becomes 500. The details are only written to the log with `log.Printf`; the client only gets a general message.
+- `parseID` returns `(int64, bool)`. `false` means the 400 answer was already sent, and the handler just has to `return`.
+
+More detail: [Go Basics: Error](#dasar-go--error) and [Gin Validation: Error Handling](#gin-validation--error-handling).
+
+## Step 2: handler/event.go
+
+**What to do:** create a new file `internal/handler/event.go`, copy all of it, then save.
+
+```go
+package handler
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"booking/internal/model"
+	"booking/internal/service"
+)
+
+type EventHandler struct {
+	svc *service.EventService
+}
+
+func NewEventHandler(svc *service.EventService) *EventHandler {
+	return &EventHandler{svc: svc}
+}
+
+func (h *EventHandler) Register(r *gin.Engine) {
+	r.GET("/events", h.list)
+	r.GET("/events/:id", h.get)
+	r.POST("/events", h.create)
+	r.PUT("/events/:id", h.update)
+}
+
+func (h *EventHandler) list(c *gin.Context) {
+	events, err := h.svc.List(c.Request.Context())
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, events)
+}
+
+func (h *EventHandler) get(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	e, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, e)
+}
+
+func (h *EventHandler) create(c *gin.Context) {
+	var in model.EventInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	e, err := h.svc.Create(c.Request.Context(), in)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, e)
+}
+
+func (h *EventHandler) update(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	var in model.EventInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	e, err := h.svc.Update(c.Request.Context(), id, in)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, e)
+}
+```
+
+**Code that may look unfamiliar:**
+
+- `Register(r *gin.Engine)`: registers all event routes on the router. `h.list` is the `list` method of `h`, passed as a function (not called yet).
+- `c.Request.Context()`: the context of this HTTP request, passed on to the service.
+- `id, ok := parseID(c)` then `if !ok { return }`: if the id is wrong, `parseID` already answered 400, so the handler stops.
+- The pattern is always the same: read the input, call the service, then `c.JSON` if it worked, `failBind` if the input is wrong, or `fail` if the service returned an error.
+
+## Step 2: cmd/api/main.go
+
+**What to do:** create a new file `cmd/api/main.go`, copy all of it, then save.
+
+```go
+package main
+
+import (
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"booking/internal/handler"
+	"booking/internal/model"
+	"booking/internal/repository"
+	"booking/internal/service"
+)
+
+func main() {
+	repo := repository.NewMemory([]model.Event{
+		{ID: 1, Name: "Konser Senja", StartsAt: time.Date(2027, 3, 1, 19, 0, 0, 0, time.UTC), Price: 150000, Quota: 100},
+		{ID: 2, Name: "Stand Up Malam", StartsAt: time.Date(2027, 3, 8, 20, 0, 0, 0, time.UTC), Price: 75000, Quota: 50},
+	})
+	events := handler.NewEventHandler(service.NewEventService(repo))
+
+	handler.JSONFieldNames()
+	r := gin.Default()
+	events.Register(r)
+	r.Run(":8080")
+}
+```
+
+**Code that may look unfamiliar:**
+
+- `"booking/internal/handler"`: imports a package from our own project. `booking` is the module name in `go.mod`, followed by the folder path.
+- `repository.NewMemory([]model.Event{...})`: makes the in-memory storage, filled with two events right away.
+- `handler.NewEventHandler(service.NewEventService(repo))`: wires from the inside out: the repository goes into the service, the service goes into the handler.
+- `events.Register(r)`: the event routes are registered by their own handler.
 
 ## Step 2: the journey of one request
 
@@ -428,7 +958,7 @@ The handler (`internal/handler/event.go`) only reads the input, calls the servic
     {"id": "req", "label": "POST /events", "sub": "event JSON"},
     {"id": "h", "label": "handler", "sub": "ShouldBindJSON"},
     {"id": "s", "label": "service", "sub": "TrimSpace name"},
-    {"id": "r", "label": "repository", "sub": "save, give id"},
+    {"id": "r", "label": "repository", "sub": "store, give id"},
     {"id": "res", "label": "201", "sub": "event + id"}
   ],
   "edges": [
@@ -446,43 +976,194 @@ The handler (`internal/handler/event.go`) only reads the input, calls the servic
 }
 ```
 
-Each layer only talks to the layer next to it. Because the service only knows the interface, in step 3 `Memory` can be replaced with PostgreSQL without changing the service.
+Each layer only talks to the layer next to it. Because the service only knows the interface, in step 3 `Memory` can be replaced by PostgreSQL without changing the service.
 
-## Step 2: run and try it
+## Step 2: check the files, then go mod tidy
+
+**What to do:** in **Terminal 1**, in the `booking` folder, check that all seven files are there:
+
+```bash
+find . -name '*.go' | sort
+```
+
+**Expected result:**
+
+```text
+./cmd/api/main.go
+./internal/handler/event.go
+./internal/handler/response.go
+./internal/model/event.go
+./internal/repository/event.go
+./internal/repository/memory.go
+./internal/service/event.go
+```
+
+If one is missing or has a different name, fix it first. The `main.go` in the top folder must be gone.
+
+Then tidy the list of libraries. `response.go` uses the `validator` package directly, so `go.mod` needs an update:
+
+```bash
+go mod tidy
+```
+
+**Expected result:** no text at all.
+
+## Step 2: run the server (Terminal 1)
+
+**What to do:** in **Terminal 1**, in the `booking` folder, run this. Note: now it's `./cmd/api`, not `.`, because `main.go` moved to the `cmd/api` folder.
 
 ```bash
 go run ./cmd/api
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `POST /events` quota `-5` | 400 | `{"error":{"code":"validation_failed","fields":{"quota":"gt=0"},"message":"input is not valid"}}` |
-| `POST /events` `{"price":-1}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"required","price":"gte=0","quota":"required","starts_at":"required"},"message":"input is not valid"}}` |
-| `POST /events` body `{rusak` | 400 | `{"error":{"code":"bad_request","message":"invalid JSON body"}}` |
-| `POST /events` Teater Anak, quota 40 | 201 | `{"id":3,"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":40}` |
-| `PUT /events/3` price 60000 | 200 | `{"id":3,...,"price":60000,"quota":40}` |
-| `GET /events/abc` | 400 | `{"error":{"code":"bad_request","message":"id must be a positive number"}}` |
-| `GET /events/99` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
+**Expected result:**
 
-The first two rows are the proof: wrong events are now rejected with `400`, and `fields` names every wrong field along with its rule.
+```text
+[GIN-debug] [WARNING] Creating an Engine instance with the Logger and Recovery middleware already attached.
 
-## Step 2: but something is still missing
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
 
-Stop the server with Ctrl+C, start it again, then look for the "Teater Anak" event you just created:
+[GIN-debug] GET    /events                   --> booking/internal/handler.(*EventHandler).list-fm (3 handlers)
+[GIN-debug] GET    /events/:id               --> booking/internal/handler.(*EventHandler).get-fm (3 handlers)
+[GIN-debug] POST   /events                   --> booking/internal/handler.(*EventHandler).create-fm (3 handlers)
+[GIN-debug] PUT    /events/:id               --> booking/internal/handler.(*EventHandler).update-fm (3 handlers)
+[GIN-debug] [WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.
+Please check https://github.com/gin-gonic/gin/blob/master/docs/doc.md#dont-trust-all-proxies for details.
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+There are now four routes, and their handler names point to methods of `EventHandler`.
+
+**If your result is different:** if you see
+
+```text
+no Go files in /home/kamu/booking
+```
+
+you typed `go run .`. The top folder has no `.go` files any more. Use `go run ./cmd/api`.
+
+## Step 2: try it from Terminal 2 (1/2)
+
+**What to do:** in **Terminal 2**, send the event with a negative quota again:
 
 ```bash
-curl localhost:8080/events/3
+curl -i -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":-5}'
+```
+
+**Expected result:**
+
+```text
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:05:33 GMT
+Content-Length: 95
+
+{"error":{"code":"validation_failed","fields":{"quota":"gt=0"},"message":"input is not valid"}}
+```
+
+It is now rejected with `400`, and `fields` names the wrong field with its rule: `quota` must be `gt=0`.
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"price":-1}'
+```
+
+**Expected result:**
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"required","price":"gte=0","quota":"required","starts_at":"required"},"message":"input is not valid"}}
+```
+
+All four mistakes are named at once.
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{rusak'
+```
+
+**Expected result:**
+
+```text
+{"error":{"code":"bad_request","message":"invalid JSON body"}}
+```
+
+## Step 2: try it from Terminal 2 (2/2)
+
+A correct event:
+
+```bash
+curl -i -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":40}'
+```
+
+**Expected result:**
+
+```text
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:05:33 GMT
+Content-Length: 89
+
+{"id":3,"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":40}
+```
+
+`201 Created`, and the event got `"id":3`. Change its price to 60000 with `PUT`:
+
+```bash
+curl -X PUT localhost:8080/events/3 -H 'Content-Type: application/json' -d '{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":60000,"quota":40}'
+```
+
+**Expected result:**
+
+```text
+{"id":3,"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":60000,"quota":40}
+```
+
+An id that isn't a number, then an id that doesn't exist:
+
+```bash
+curl localhost:8080/events/abc
+```
+
+```text
+{"error":{"code":"bad_request","message":"id must be a positive number"}}
+```
+
+```bash
+curl localhost:8080/events/99
 ```
 
 ```text
 {"error":{"code":"not_found","message":"not found"}}
 ```
 
-**Event 3 is gone.** The data only lives in memory, so it disappears when the server stops. For a booking system this is fatal: buyers' bookings would disappear too.
+| Request | Status | `code` |
+| --- | --- | --- |
+| `POST` quota `-5` / `{"price":-1}` | 400 | `validation_failed` |
+| `POST` body `{rusak` | 400 | `bad_request` |
+| `POST` Teater Anak, quota 40 | 201 | |
+| `PUT /events/3` | 200 | |
+| `GET /events/abc` | 400 | `bad_request` |
+| `GET /events/99` | 404 | `not_found` |
 
-In step 3 we store the data in **PostgreSQL**.
+## Step 2: but something is still missing
 
-**Now our API can** reject wrong input with a clear message, and the code is organized in layers.
+**Try it yourself:** stop the server (Terminal 1, **Ctrl+C**), start it again with `go run ./cmd/api`, then in Terminal 2 look for the "Teater Anak" event you just made:
+
+```bash
+curl localhost:8080/events/3
+```
+
+**Expected result:**
+
+```text
+{"error":{"code":"not_found","message":"not found"}}
+```
+
+**Event number 3 is gone.** Its data was only in memory, so it disappeared when the server stopped. For a booking system that's fatal: buyers' orders would be lost too.
+
+Stop the server again (Ctrl+C in Terminal 1). In step 3 we store the data in **PostgreSQL**.
+
+**Now our API can** reject wrong input with a clear message, and its code is organised in layers.
 
 ## Step 3: PostgreSQL, GORM, and goose
 
@@ -490,13 +1171,100 @@ In this step you will store events in PostgreSQL.
 
 **Problem:** the data is lost every time the server stops.
 
-The tools are the same as in the Online Shop API (steps 9 and 10 there): **GORM** to read and write tables from Go, and **goose** to create tables with migration files. The full explanation is in [GORM: Connection](#gorm--koneksi).
+**Use:** a database keeps data on disk, so it is still there after the server stops, and several servers can share it.
+
+| New term | Meaning |
+| --- | --- |
+| **database** | a special program that stores data safely. We use **PostgreSQL** |
+| **table**, **column**, **row** | data is stored like a spreadsheet: an `events` table, columns `id`/`name`/..., one row per event |
+| **SQL** | the language for talking to a database, for example `SELECT * FROM events` |
+| **GORM** | a Go library that translates structs into SQL, so we rarely write SQL ourselves |
+| **migration** | a numbered SQL file that creates or changes tables. **goose** runs them in order |
+| **DSN** | a database address on one line: user, password, host, port, database name |
+
+More detail: [PostgreSQL: Introduction](#postgresql--pengantar) and [GORM: Connection](#gorm--koneksi).
+
+## Step 3: prepare the database (Terminal 2)
+
+PostgreSQL must already be installed and running on your computer (default port 5432).
+
+**What to do:** in **Terminal 2**, create the user `booking` (password `booking`) and the database `booking`. These commands run as the **superuser** `postgres` (PostgreSQL's built-in admin user):
 
 ```bash
-go get gorm.io/gorm gorm.io/driver/postgres github.com/pressly/goose/v3
+psql -U postgres -h localhost -c "CREATE USER booking WITH PASSWORD 'booking';"
 ```
 
-The first migration, `internal/migrations/00001_create_events.sql`:
+**Expected result:**
+
+```text
+CREATE ROLE
+```
+
+```bash
+psql -U postgres -h localhost -c "CREATE DATABASE booking OWNER booking;"
+```
+
+**Expected result:**
+
+```text
+CREATE DATABASE
+```
+
+Check that the new user can log in to its database:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT 1'
+```
+
+**Expected result:**
+
+```text
+ ?column? 
+----------
+        1
+(1 row)
+```
+
+**If your result is different:**
+
+- If it asks `Password for user postgres:`, type the password you set when you installed PostgreSQL.
+- If you see `role "booking" already exists` or `database "booking" already exists`, the user or database is already there. Just continue.
+- If you see this, PostgreSQL isn't running. Start it first (how to install and start it is in [PostgreSQL: Introduction](#postgresql--pengantar)):
+
+```text
+psql: error: connection to server at "localhost" (127.0.0.1), port 5432 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+```
+
+## Step 3: install the libraries
+
+**What to do:** in **Terminal 1**, in the `booking` folder, install GORM, the PostgreSQL driver for GORM, and goose:
+
+```bash
+go get gorm.io/gorm@v1.31.2 gorm.io/driver/postgres@v1.6.3 github.com/pressly/goose/v3@v3.30.2
+```
+
+**Expected result:** about 20 lines of `go: added` and `go: upgraded`. The three important lines:
+
+```text
+go: added github.com/pressly/goose/v3 v3.30.2
+go: added gorm.io/driver/postgres v1.6.3
+go: added gorm.io/gorm v1.31.2
+```
+
+A line like `go: upgraded go 1.25.0 => 1.26.0` is also normal: the new libraries need Go 1.26, so `go.mod` is raised too.
+
+## Step 3: the first migration
+
+**What to do:**
+
+1. In **Terminal 1**, make the migrations folder:
+
+```bash
+mkdir -p internal/migrations
+```
+
+2. Create a new file `internal/migrations/00001_create_events.sql`, copy all of it, then save.
 
 ```sql
 -- +goose Up
@@ -512,14 +1280,99 @@ CREATE TABLE events (
 DROP TABLE events;
 ```
 
-- `-- +goose Up` holds the commands that create the table. `-- +goose Down` undoes them.
-- `BIGSERIAL` creates automatic ids 1, 2, 3, and so on. `TIMESTAMPTZ` stores a time along with its time zone.
+**Code that may look unfamiliar:**
+
+- `-- +goose Up`: the commands below it run when the migration runs. `-- +goose Down` is for undoing it. In SQL, `--` starts a comment, but goose reads these two markers.
+- `CREATE TABLE events ( ... )`: makes the `events` table with five columns.
+- `BIGSERIAL PRIMARY KEY`: a number id that is filled in automatically: 1, 2, 3, and so on. **Primary key** = the unique marker of each row.
+- `TEXT`, `TIMESTAMPTZ`, `BIGINT`, `INTEGER`: text, a time together with its time zone, a big number, a normal number.
+- `NOT NULL`: this column must be filled.
+- `00001_`: the order number. goose runs the files from the smallest number.
+
+## Step 3: migrations.go
+
+**What to do:** create a new file `internal/migrations/migrations.go`, copy all of it, then save.
+
+```go
+package migrations
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"log"
+
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
+)
+
+//go:embed *.sql
+var files embed.FS // all .sql files in this folder are embedded into the program
+
+// Up runs the migrations that have not run yet, from the lowest number up.
+// goose records the ones that have run in the goose_db_version table.
+func Up(ctx context.Context, db *sql.DB) error {
+	// PostgreSQL lock: if two servers start at the same time, only one migrates
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return err
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, db, files, goose.WithSessionLocker(locker))
+	if err != nil {
+		return err
+	}
+	results, err := p.Up(ctx)
+	for _, r := range results {
+		log.Printf("migrate: %s", r) // example: OK up 00001_create_events.sql (5.1ms)
+	}
+	return err
+}
+```
+
+**Code that may look unfamiliar:**
+
+- `//go:embed *.sql` and `embed.FS`: put every `.sql` file in this folder inside the program. The server doesn't need the migrations folder when it runs. The `//go:embed` line must sit right above `var files`.
+- `lock.NewPostgresSessionLocker()`: a lock for migrations. If two servers start at the same time, only one runs the migrations.
+- `goose.NewProvider(...)`: sets goose up for PostgreSQL, with the files from `files`.
+- `results, err := p.Up(ctx)`: run the migrations that have never run. `results` has one result per file.
+- `log.Printf("migrate: %s", r)`: write one log line per migration. `%s` is replaced by the text of `r`.
 
 ## Step 3: the GORM repository
 
-`memory.go` is deleted. `internal/repository/event.go` now holds the same interface, plus `EventGorm`:
+**What to do:**
 
-```go
+1. Delete the in-memory storage, because PostgreSQL replaces it:
+
+```bash
+rm internal/repository/memory.go
+```
+
+2. Open `internal/repository/event.go`. At every **Where**, replace the red lines with the green lines (if there is only an **After** box, add the green lines at that place), then save.
+
+In `internal/repository/event.go`: add 43 lines.
+
+**Where:** the `import` block · insert after line 4
+
+**After**
+
+```go:add=3-5
+import (
+	"context"
+	"errors"
+
+	"gorm.io/gorm"
+
+	"booking/internal/model"
+```
+
+**Where:** new struct `EventGorm`, new function `NewEventGorm`, new method `EventGorm.List`, … · insert after line 16
+
+**After**
+
+```go:add=3-42
+	Update(ctx context.Context, e *model.Event) error
+}
+
 // EventGorm stores events in PostgreSQL through GORM
 type EventGorm struct {
 	db *gorm.DB
@@ -561,41 +1414,88 @@ func (r *EventGorm) Update(ctx context.Context, e *model.Event) error {
 }
 ```
 
-- `First(&e, id)` looks for one row. If there is none, GORM returns `gorm.ErrRecordNotFound`, which we turn into `model.ErrNotFound` (the service doesn't need to know about GORM).
-- `Select(...).Updates(e)` changes only those four columns. `RowsAffected == 0` means the id doesn't exist.
+## Step 3: the GORM repository explained
 
-## Step 3: running migrations at start
+**Code that may look unfamiliar:**
 
-```go
-//go:embed *.sql
-var files embed.FS // all .sql files in this folder are embedded into the program
+- `db *gorm.DB`: the database connection, made once in `main` and then shared.
+- `r.db.WithContext(ctx)`: the query is cancelled too if the request is cancelled.
+- `Order("id").Find(&events)`: `SELECT * FROM events ORDER BY id`, with the result put into `events`. `.Error` takes its error.
+- `First(&e, id)`: find one row with that id. If there is none, the error is `gorm.ErrRecordNotFound`.
+- `errors.Is(err, gorm.ErrRecordNotFound)`: we turn it into `model.ErrNotFound`, so the service doesn't need to know about GORM.
+- `Create(e)`: `INSERT INTO events ...`. GORM fills `e.ID` with the id from the database.
+- `Model(&model.Event{ID: e.ID}).Select("name", ...).Updates(e)`: `UPDATE events SET name=..., ... WHERE id = ...`, only for those four columns.
+- `res.RowsAffected`: the number of rows that changed. `0` means the id doesn't exist.
+- GORM guesses the table name from the struct name: `Event` becomes the `events` table.
 
-// Up runs the migrations that have not run yet, from the lowest number up.
-// goose records the ones that have run in the goose_db_version table.
-func Up(ctx context.Context, db *sql.DB) error {
-	// PostgreSQL lock: if two servers start at the same time, only one migrates
-	locker, err := lock.NewPostgresSessionLocker()
-	if err != nil {
-		return err
-	}
-	p, err := goose.NewProvider(goose.DialectPostgres, db, files, goose.WithSessionLocker(locker))
-	if err != nil {
-		return err
-	}
-	results, err := p.Up(ctx)
-	for _, r := range results {
-		log.Printf("migrate: %s", r) // example: OK up 00001_create_events.sql (5.1ms)
-	}
-	return err
-}
+More detail: [GORM: Query](#gorm--query) and [GORM: Update & Delete](#gorm--update-delete).
+
+## Step 3: main.go (1/2)
+
+**What to do:** open `cmd/api/main.go`. Replace the `import` part like this:
+
+In `cmd/api/main.go`: add 4 lines, change 2 lines.
+
+**Where:** the `import` block · lines 4–9
+
+**Before**
+
+```go:del=2,7
+import (
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"booking/internal/handler"
+	"booking/internal/model"
+	"booking/internal/repository"
+	"booking/internal/service"
 ```
 
-- `//go:embed *.sql` puts all the `.sql` files inside the program, so the server doesn't need the migrations folder when it runs.
-- `NewPostgresSessionLocker` locks the migration: if two servers start at the same time, only one of them runs it.
+**After**
 
-## Step 3: main.go
+```go:add=2-4,7-8,11
+import (
+	"context"
+	"log"
+	"os"
 
-```go
+	"github.com/gin-gonic/gin"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+
+	"booking/internal/handler"
+	"booking/internal/migrations"
+	"booking/internal/repository"
+	"booking/internal/service"
+```
+
+`time` and `model` aren't used any more (the sample events are gone), so their imports are removed too. Go refuses a program that imports a package without using it.
+
+## Step 3: main.go (2/2)
+
+Then in the `main` function, replace the making of `repo` with code that opens the database, then save:
+
+In `cmd/api/main.go`: add 15 lines, change 4 lines.
+
+**Where:** function `main` · lines 15–19
+
+**Before**
+
+```go:del=2-4,6
+func main() {
+	repo := repository.NewMemory([]model.Event{
+		{ID: 1, Name: "Konser Senja", StartsAt: time.Date(2027, 3, 1, 19, 0, 0, 0, time.UTC), Price: 150000, Quota: 100},
+		{ID: 2, Name: "Stand Up Malam", StartsAt: time.Date(2027, 3, 8, 20, 0, 0, 0, time.UTC), Price: 75000, Quota: 50},
+	})
+	events := handler.NewEventHandler(service.NewEventService(repo))
+
+	handler.JSONFieldNames()
+```
+
+**After**
+
+```go:add=2-7,9-21
 func main() {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -619,80 +1519,169 @@ func main() {
 	events := handler.NewEventHandler(service.NewEventService(repository.NewEventGorm(db)))
 
 	handler.JSONFieldNames()
-	r := gin.Default()
-	events.Register(r)
-	r.Run(":8080")
-}
 ```
 
-- `TranslateError: true` lets us check PostgreSQL errors with `errors.Is`, for example `gorm.ErrDuplicatedKey`. This matters from step 10.
-- `SetMaxOpenConns(20)`: at most 20 connections to PostgreSQL. It is explained in step 12 of the Online Shop API.
+**Code that may look unfamiliar:**
 
-## Step 3: run and try it
+- `os.Getenv("DATABASE_URL")`: reads an environment variable. If it is empty (`""`), use the default address `localhost:5432`.
+- `gorm.Open(postgres.Open(dsn), &gorm.Config{...})`: opens the connection to PostgreSQL.
+- `TranslateError: true`: PostgreSQL errors are translated into GORM errors that can be checked with `errors.Is`. Important from step 10.
+- `log.Fatalf(...)`: writes a message, then stops the program. We use it when the server really can't run.
+- `db.DB()`: the `*sql.DB` behind GORM, a set of connections (a pool). goose uses it too.
+- `SetMaxOpenConns(20)`: at most 20 connections to PostgreSQL at the same time.
+- `context.Background()`: an empty context, for work that isn't part of a request.
+
+## Step 3: run the server (Terminal 1)
+
+**What to do:** in **Terminal 1**, in the `booking` folder:
 
 ```bash
-export DATABASE_URL="postgres://booking:booking@127.0.0.1:15434/booking?sslmode=disable"
+go mod tidy
+```
+
+**Expected result:** no text at all. Then run the server:
+
+```bash
 go run ./cmd/api
 ```
 
-The first line in the log shows the migration ran:
+**Expected result:** the first line comes from goose, then Gin's text as in step 2:
 
 ```text
-2026/12/29 15:12:34 migrate: OK    up 00001_create_events.sql (13.09ms)
+2026/12/30 14:13:22 migrate: OK    up 00001_create_events.sql (11.04ms)
 ```
 
-After creating two events, we stopped the server and started it again. `GET /events` still answers:
+```text
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+`OK up 00001_create_events.sql` means the `events` table has been created.
+
+**If your result is different:** if PostgreSQL isn't running, the server stops with this message:
+
+```text
+2026/12/30 14:13:25 /home/kamu/booking/cmd/api/main.go:23
+[error] failed to initialize database, got error failed to connect to `user=booking database=booking`: 127.0.0.1:5432 (localhost): dial error: dial tcp 127.0.0.1:5432: connect: connection refused
+2026/12/30 14:13:25 open database: failed to connect to `user=booking database=booking`: 127.0.0.1:5432 (localhost): dial error: dial tcp 127.0.0.1:5432: connect: connection refused
+exit status 1
+```
+
+`connection refused` on port `5432` means there is no PostgreSQL there. Start PostgreSQL, then try again.
+
+## Step 3: try it from Terminal 2
+
+The database is still empty:
+
+```bash
+curl localhost:8080/events
+```
+
+```text
+[]
+```
+
+Create two events:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100}'
+```
+
+```text
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100}
+```
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00+07:00","price":75000,"quota":50}'
+```
+
+```text
+{"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00+07:00","price":75000,"quota":50}
+```
+
+Now restart the server: **Terminal 1**, Ctrl+C, then `go run ./cmd/api` again. This time there is no `migrate` line, because migration 00001 has already run. Then in Terminal 2:
+
+```bash
+curl localhost:8080/events
+```
+
+**Expected result:**
 
 ```text
 [{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100},{"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00+07:00","price":75000,"quota":50}]
 ```
 
-The data survives a restart. (About the `+07:00` time: the PostgreSQL in this experiment uses the Asia/Jakarta time zone.)
+The data survived the restart. The `+07:00` time appears because the time is stored together with its time zone.
 
-## Step 3: goose keeps a record of migrations
+## Step 3: look inside the database (Terminal 2)
 
-How does goose know which migrations have already run? It creates its own table. In a new database, after the server starts once:
+Let's look straight into PostgreSQL with `psql`. The list of tables (`\dt`):
 
 ```bash
-psql "postgres://booking:booking@127.0.0.1:15434/booking_s3" -c '\dt'
+psql "postgres://booking:booking@localhost:5432/booking" -c '\dt'
 ```
+
+**Expected result:**
 
 ```text
               List of relations
- Schema |       Name       | Type  |  Owner
+ Schema |       Name       | Type  |  Owner  
 --------+------------------+-------+---------
  public | events           | table | booking
  public | goose_db_version | table | booking
+(2 rows)
 ```
 
+`goose_db_version` is goose's own record:
+
 ```bash
-psql "postgres://booking:booking@127.0.0.1:15434/booking_s3" \
-  -c 'SELECT version_id, is_applied FROM goose_db_version ORDER BY id'
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT version_id, is_applied FROM goose_db_version ORDER BY id'
 ```
 
 ```text
- version_id | is_applied
+ version_id | is_applied 
 ------------+------------
           0 | t
           1 | t
+(2 rows)
 ```
 
-Row `0` is made by goose when it creates the table, and row `1` is `00001_create_events.sql`. When the server starts again, goose only runs files whose number is not in this table yet. That is why a migration is **never changed** after it has run: a change is always written in a new file with the next number.
+Row `0` was made by goose when it created the table, row `1` is `00001_create_events.sql`. When the server starts, goose only runs files whose number isn't here yet. That's why a migration is **never changed** after it has run: a change is always written in a new file with the next number.
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT * FROM events'
+```
+
+```text
+ id |      name      |       starts_at        | price  | quota 
+----+----------------+------------------------+--------+-------
+  1 | Konser Senja   | 2027-03-01 19:00:00+07 | 150000 |   100
+  2 | Stand Up Malam | 2027-03-08 20:00:00+07 |  75000 |    50
+(2 rows)
+```
 
 ## Step 3: but something is still missing
 
-The database address is still written in the code (`localhost:5432` as a fallback), and so is the port `:8080`. Now try starting a second server while the first one is still running:
+The database address and the port `:8080` are still written in the code.
 
-```text
-[GIN-debug] Listening and serving HTTP on :18080
-[GIN-debug] [ERROR] listen tcp :18080: bind: address already in use
+**Try it yourself:** while the server in Terminal 1 is still running, in **Terminal 2** go into the `booking` folder (`cd` to that folder), then run a second server. `echo "exit code: $?"` shows the **exit code**: the number a program returns when it finishes (0 = success, anything else = failure).
+
+```bash
+go run ./cmd/api; echo "exit code: $?"
 ```
 
-The second server fails, but the program **ends with exit code 0**, the code for "success". The cause: the error from `r.Run(...)` is never checked. A deploy script would think the server is running.
+**Expected result** (its last lines):
 
-In step 4 we move the settings to a config file, check them at start, and check the error from `r.Run`.
+```text
+[GIN-debug] Listening and serving HTTP on :8080
+[GIN-debug] [ERROR] listen tcp :8080: bind: address already in use
+exit code: 0
+```
 
-**Now our API can** store events in PostgreSQL, and the table is created automatically by a migration.
+The second server failed because port 8080 is already in use, but its exit code is **0**, the code for "success". The cause: the error from `r.Run(":8080")` is never checked. A deploy script would think the server is running.
+
+In step 4 we move the settings into a config file, check them at startup, and check the error from `r.Run`.
+
+**Now our API can** store events in PostgreSQL, and its table is created automatically by a migration.
 
 ## Step 4: config with Viper
 
@@ -700,7 +1689,35 @@ In this step you will read the server and database addresses from `config.yaml`,
 
 **Problem:** the settings are written in the code, and a server that fails to start gives no sign.
 
-It works the same way as steps 14 and 15 of the Online Shop API. The full explanation of Viper is in [Viper: Introduction](#viper--pengantar).
+**Use:** the same code can run on a laptop, a test server, and production, with only different settings.
+
+| New term | Meaning |
+| --- | --- |
+| **config** | a program's settings (port, database address) kept outside the code |
+| **YAML** | a config file format: `key: value`, and indented content belongs to the key above it |
+| **environment variable** (env) | a setting given from the terminal, for example `APP_SERVER_ADDR=:9090 go run ./cmd/api` |
+| **Viper** | a Go library that reads config from files and env |
+
+More detail: [Viper: Introduction](#viper--pengantar) and [Viper: Env](#viper--env).
+
+## Step 4: install Viper and create config.yaml
+
+**What to do:**
+
+1. Stop the old server (Terminal 1, Ctrl+C).
+2. In **Terminal 1**, in the `booking` folder, install Viper:
+
+```bash
+go get github.com/spf13/viper@v1.21.0
+```
+
+**Expected result:** a few `go: added` lines, including:
+
+```text
+go: added github.com/spf13/viper v1.21.0
+```
+
+3. Create a new file `config.yaml` in the `booking` folder (next to `go.mod`, **not** in `cmd/api`), copy its content, then save.
 
 ```yaml
 server:
@@ -710,11 +1727,51 @@ database:
   max_open_conns: 20 # at most 20 connections to PostgreSQL at once
 ```
 
-The values in this file are only fallbacks for your own computer. On a server, env overrides them.
+**Code that may look unfamiliar:**
 
-## Step 4: config.go
+- `server:` then `addr: ":8080"` indented by two spaces: the full key is `server.addr`. In YAML the number of spaces matters; don't use Tab.
+- `# ...`: a comment in YAML.
+- The values in this file are only fallbacks for your own computer. On a server, env overrides them.
+
+## Step 4: config.go (1/2)
+
+**What to do:**
+
+1. Make the config folder:
+
+```bash
+mkdir -p internal/config
+```
+
+2. Create a new file `internal/config/config.go`, copy all of it, then save.
 
 ```go
+package config
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/spf13/viper"
+)
+
+// Config: all app settings in one struct.
+// The mapstructure tag = the key name in config.yaml.
+type Config struct {
+	Server   ServerConfig   `mapstructure:"server"`
+	Database DatabaseConfig `mapstructure:"database"`
+}
+
+type ServerConfig struct {
+	Addr string `mapstructure:"addr"`
+}
+
+type DatabaseConfig struct {
+	DSN          string `mapstructure:"dsn"`
+	MaxOpenConns int    `mapstructure:"max_open_conns"`
+}
+
 // Load reads the config file, then APP_... env vars override the same values.
 func Load(path string) (*Config, error) {
 	v := viper.New()
@@ -752,10 +1809,61 @@ func (c *Config) Validate() error {
 }
 ```
 
-- `SetEnvPrefix("APP")` + `AutomaticEnv()`: the env `APP_SERVER_ADDR` overrides `server.addr`, and `APP_DATABASE_DSN` overrides `database.dsn`.
-- `Validate` collects **all** the mistakes with `errors.Join`, so you can fix them all at once.
+## Step 4: config.go (2/2)
 
-## Step 4: main.go
+**Code that may look unfamiliar:**
+
+- `` `mapstructure:"server"` ``: a tag for Viper. The `server` key in YAML is put into the `Server` field.
+- `viper.New()` and `v.SetConfigFile(path)`: make a config reader, and say which file to read.
+- `v.SetEnvPrefix("APP")` + `v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))` + `v.AutomaticEnv()`: the env `APP_SERVER_ADDR` overrides `server.addr`, `APP_DATABASE_DSN` overrides `database.dsn`.
+- `v.ReadInConfig()`: reads the file. `v.Unmarshal(&cfg)`: copies its content into the `cfg` struct.
+- `fmt.Errorf("read config: %w", err)`: makes a new error that wraps the old one. `%w` keeps the original error, so `errors.Is` can still recognise it.
+- `check := func(ok bool, format string, args ...any) { ... }`: a small function inside a function. `args ...any` means it accepts any number of extra values, of any type.
+- `errors.Join(errs...)`: joins all the mistakes into one error, one mistake per line. The result is `nil` if the list is empty.
+- `(*Config, error)`: `Load` returns a pointer to the config and an error.
+
+## Step 4: main.go (1/2)
+
+**What to do:** open `cmd/api/main.go`. In the `import` part, remove `"os"` and add `"booking/internal/config"`:
+
+In `cmd/api/main.go`: add 1 line, remove 1 line.
+
+**Where:** the `import` block · line 6
+
+**Before**
+
+```go:del=3
+	"context"
+	"log"
+	"os"
+
+	"github.com/gin-gonic/gin"
+```
+
+**After**
+
+```go
+	"context"
+	"log"
+
+	"github.com/gin-gonic/gin"
+```
+
+**Where:** the `import` block · insert after line 11
+
+**After**
+
+```go:add=3
+	"gorm.io/gorm"
+
+	"booking/internal/config"
+	"booking/internal/handler"
+	"booking/internal/migrations"
+```
+
+## Step 4: main.go (2/2)
+
+Then in the `main` function, change these three places, then save:
 
 In `cmd/api/main.go`: add 2 lines, change 6 lines.
 
@@ -831,65 +1939,175 @@ func main() {
 }
 ```
 
-- Red lines in **Before** are the old code, green lines in **After** are the new code.
-- **Where** tells you which part of the code to look for, for example `function main · lines 19–23`.
+**Code that may look unfamiliar:**
 
-`r.Run` is now checked. If it fails, `log.Fatalf` writes the error and exits with exit code 1.
+- `cfg, err := config.Load("config.yaml")`: reads the config. The file name is relative to the folder where you run `go run`.
+- `cfg.Database.DSN`: the value of `database.dsn` from YAML (or from the env `APP_DATABASE_DSN`).
+- `if err := r.Run(cfg.Server.Addr); err != nil { log.Fatalf(...) }`: the error from `r.Run` is now checked. If the port is already in use, the program exits with exit code 1.
 
-## Step 4: run and try it
+## Step 4: run the server (Terminal 1)
 
-A second server on a port that is already in use:
+**What to do:** in **Terminal 1**, in the `booking` folder:
 
-```text
-2026/12/29 15:13:37 listen: listen tcp :18080: bind: address already in use
-exit=1
+```bash
+go mod tidy
 ```
 
-A wrong config (`addr: ""` in `config.yaml`, and `APP_DATABASE_MAX_OPEN_CONNS=0`):
+**Expected result:** no text at all.
+
+```bash
+go run ./cmd/api
+```
+
+**Expected result:** the same Gin text as in step 3, ending with:
 
 ```text
-2026/12/29 15:13:37 config: invalid config:
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+There is no `migrate` line, because there is no new migration yet. Check from **Terminal 2** that the data from step 3 is still there:
+
+```bash
+curl localhost:8080/events
+```
+
+```text
+[{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100},{"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00+07:00","price":75000,"quota":50}]
+```
+
+**If your result is different:** if the server stops with
+
+```text
+2026/12/30 14:14:08 config: read config: open config.yaml: no such file or directory
+exit status 1
+```
+
+`config.yaml` wasn't found. There are two causes: you ran `go run` from another folder (for example from `cmd/api`), or `config.yaml` was saved in the wrong folder. Go back to the `booking` folder and make sure `ls` shows `config.yaml`.
+
+## Step 4: try a wrong config
+
+**Try it yourself:** while the server in Terminal 1 runs, start a second server from **Terminal 2** (in the `booking` folder):
+
+```bash
+go run ./cmd/api
+```
+
+**Expected result** (its last lines):
+
+```text
+[GIN-debug] [ERROR] listen tcp :8080: bind: address already in use
+2026/12/30 14:14:08 listen: listen tcp :8080: bind: address already in use
+exit status 1
+```
+
+The error is checked now: `log.Fatalf` writes `listen: ...`, and `exit status 1` means the program exited with exit code 1 (failure).
+
+**Try it yourself, then change it back:** stop the server in Terminal 1 (Ctrl+C). In `config.yaml`, change `addr: ":8080"` to `addr: ""`, save, then run it with an env that is also wrong:
+
+```bash
+APP_DATABASE_MAX_OPEN_CONNS=0 go run ./cmd/api
+```
+
+**Expected result:**
+
+```text
+2026/12/30 14:14:10 config: invalid config:
 server.addr is required
 database.max_open_conns must be at least 1 (got 0)
-exit=1
+exit status 1
 ```
 
-Both mistakes show up together, and the server refuses to run. With `APP_SERVER_ADDR=:19090`, the server runs on port 19090 without changing the file:
+Both mistakes appear together, and the server refuses to run. **Change** `addr: ":8080"` back in `config.yaml` and save.
+
+## Step 4: the port from env
+
+**Try it yourself:** in **Terminal 1**, run the server on port 9090 without changing any file:
+
+```bash
+APP_SERVER_ADDR=:9090 go run ./cmd/api
+```
+
+**Expected result** (its last line):
 
 ```text
-[GIN-debug] Listening and serving HTTP on :19090
+[GIN-debug] Listening and serving HTTP on :9090
 ```
+
+In **Terminal 2**, port 9090 answers and port 8080 doesn't:
+
+```bash
+curl localhost:9090/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100}
+```
+
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn't connect to server
+```
+
+The env only applies to that one command. Stop the server (Ctrl+C), then run it again normally: `go run ./cmd/api`. The server is back on port 8080.
 
 ## Step 4: but something is still missing
 
-Our API is tidy now, but it can't do its main job yet. Try booking a ticket:
+Our API is tidy now, but it can't yet do its main job. Try to book a ticket from **Terminal 2**:
 
 ```bash
 curl -i -X POST localhost:8080/events/1/bookings
 ```
 
+**Expected result:**
+
 ```text
 HTTP/1.1 404 Not Found
 Content-Type: text/plain
+Date: Wed, 30 Dec 2026 07:14:08 GMT
 Content-Length: 18
 
 404 page not found
 ```
 
-There is no route for booking yet. In step 5 we create the first booking.
+`404 page not found` (plain text, not our JSON) is Gin's built-in answer when there is no such route. In step 5 we make the first booking.
 
-**Now our API can** read its settings from `config.yaml` and env, and refuse to run if the config is wrong.
-
+**Now our API can** read its settings from `config.yaml` and env, and refuses to run if the config is wrong.
 
 ## Step 5: the first booking
 
 In this step you will build `POST /events/:id/bookings`: booking several tickets for one event.
 
-**Problem:** events exist, but nobody can book them yet.
+**Problem:** events exist, but nobody can book yet.
 
-**Use:** this is the heart of a booking system. We start with the way that is easiest to think about: read the tickets left, check, then save.
+**Use:** this is the heart of a booking system. We start with the easiest way to think about it: read the tickets left, check, then save.
 
-A new migration, `00002_create_bookings.sql`. Events get a `sold` column (tickets sold), and there is a `bookings` table:
+| New term | Meaning |
+| --- | --- |
+| **booking** | one order: for which event, how many tickets |
+| **sold** | a new event column: the number of tickets already sold |
+| **foreign key** | a column that must point to a row that really exists in another table |
+| **409 Conflict** | an HTTP status: the request is fine, but it clashes with the current state of the data (tickets are gone) |
+
+Files created and changed in this step:
+
+| File | What happens |
+| --- | --- |
+| `internal/migrations/00002_create_bookings.sql` | new |
+| `internal/model/booking.go` | new |
+| `internal/repository/booking.go` | new |
+| `internal/service/booking.go` | new |
+| `internal/handler/booking.go` | new |
+| `internal/model/event.go` | changed: the `Sold` field |
+| `internal/repository/event.go` | changed: the `SetSold` method |
+| `internal/handler/response.go` | changed: the `ErrSoldOut` error |
+| `cmd/api/main.go` | changed: wires up bookings |
+
+## Step 5: migration 00002
+
+**What to do:** create a new file `internal/migrations/00002_create_bookings.sql`, copy all of it, then save.
 
 ```sql
 -- +goose Up
@@ -907,9 +2125,20 @@ DROP TABLE bookings;
 ALTER TABLE events DROP COLUMN sold;
 ```
 
-`REFERENCES events (id)` is a **foreign key**: a booking can only point to an event that really exists.
+**Code that may look unfamiliar:**
 
-## Step 5: the booking model
+- `ALTER TABLE events ADD COLUMN sold INTEGER NOT NULL DEFAULT 0`: adds the `sold` column to a table that already exists. Old events automatically get `sold` = 0.
+- `REFERENCES events (id)`: a **foreign key**. A booking can only point to an event that really exists.
+- `DEFAULT now()`: if it isn't filled, `created_at` gets the current time.
+- `-- +goose Down` undoes it in reverse order: drop the table first, then the column.
+
+Remember: migration 00001 is **not changed**. A table change is always written in a new file.
+
+## Step 5: model
+
+**What to do:**
+
+1. Create a new file `internal/model/booking.go`, copy all of it, then save.
 
 ```go
 package model
@@ -935,11 +2164,126 @@ type BookingInput struct {
 var ErrSoldOut = errors.New("not enough tickets left")
 ```
 
-One booking holds at most 10 tickets (`lte=10`).
+2. Open `internal/model/event.go`. Add the green line to the `Event` struct, then save:
+
+In `internal/model/event.go`: add 1 line.
+
+**Where:** struct `Event` · insert after line 14
+
+**After**
+
+```go:add=3
+	Price    int64     `json:"price"` // price of one ticket, in rupiah
+	Quota    int       `json:"quota"` // number of tickets for sale
+	Sold     int       `json:"sold"`  // number of tickets already booked
+}
+```
+
+**Code that may look unfamiliar:**
+
+- `` binding:"required,gt=0,lte=10" ``: the number of tickets must be filled, more than 0, at most 10 per order.
+- `ErrSoldOut`: a new error for "not enough tickets". The handler turns it into 409.
+- `Sold int` with the tag `json:"sold"`: GORM fills it from the `sold` column, and the event JSON now shows `"sold"`.
+
+## Step 5: repository (1/2)
+
+**What to do:** create a new file `internal/repository/booking.go`, copy all of it, then save.
+
+```go
+package repository
+
+import (
+	"context"
+
+	"gorm.io/gorm"
+
+	"booking/internal/model"
+)
+
+// BookingRepository: stores ticket bookings
+type BookingRepository interface {
+	Create(ctx context.Context, b *model.Booking) error
+}
+
+// BookingGorm stores bookings in PostgreSQL
+type BookingGorm struct {
+	db *gorm.DB
+}
+
+func NewBookingGorm(db *gorm.DB) *BookingGorm {
+	return &BookingGorm{db: db}
+}
+
+func (r *BookingGorm) Create(ctx context.Context, b *model.Booking) error {
+	return r.db.WithContext(ctx).Create(b).Error
+}
+```
+
+**Code that may look unfamiliar:**
+
+- The pattern is the same as `EventGorm` in step 3: a `BookingRepository` interface, a `BookingGorm` struct that holds a `*gorm.DB`, and a `NewBookingGorm` constructor.
+- `r.db.WithContext(ctx).Create(b).Error`: `INSERT INTO bookings ...`. GORM fills `b.ID` and `b.CreatedAt`. The table is `bookings`, guessed from the struct name `Booking`.
+
+## Step 5: repository (2/2)
+
+**What to do:** open `internal/repository/event.go`. At every **Where**, add the green lines, then save.
+
+In `internal/repository/event.go`: add 6 lines.
+
+**Where:** interface `EventRepository` · insert after line 18
+
+**After**
+
+```go:add=3
+	Create(ctx context.Context, e *model.Event) error
+	Update(ctx context.Context, e *model.Event) error
+	SetSold(ctx context.Context, id int64, sold int) error
+}
+```
+
+**Where:** new method `EventGorm.SetSold` · insert after line 59
+
+**After**
+
+```go:add=3-7
+	return nil
+}
+
+// SetSold writes the new number of tickets sold
+func (r *EventGorm) SetSold(ctx context.Context, id int64, sold int) error {
+	return r.db.WithContext(ctx).Model(&model.Event{ID: id}).Update("sold", sold).Error
+}
+```
+
+**Code that may look unfamiliar:**
+
+- `SetSold` is added twice: in the `EventRepository` interface (the list of abilities) and as an `EventGorm` method (its body). With only one of them, the program doesn't compile.
+- `Model(&model.Event{ID: id}).Update("sold", sold)`: `UPDATE events SET sold = ... WHERE id = ...`, only one column.
 
 ## Step 5: the Book service
 
+**What to do:** create a new file `internal/service/booking.go`, copy all of it, then save.
+
 ```go
+package service
+
+import (
+	"context"
+
+	"booking/internal/model"
+	"booking/internal/repository"
+)
+
+// BookingService: rules for booking tickets
+type BookingService struct {
+	events   repository.EventRepository
+	bookings repository.BookingRepository
+}
+
+func NewBookingService(events repository.EventRepository, bookings repository.BookingRepository) *BookingService {
+	return &BookingService{events: events, bookings: bookings}
+}
+
 // Book: the simplest version. Read the tickets left, check, then save.
 func (s *BookingService) Book(ctx context.Context, eventID int64, in model.BookingInput) (model.Booking, error) {
 	// 1. read the event: what the quota is and how many are sold
@@ -964,20 +2308,71 @@ func (s *BookingService) Book(ctx context.Context, eventID int64, in model.Booki
 }
 ```
 
-Four steps that make sense:
+Four sensible steps:
 
-| No | Step | Database command |
+| No | Step | Command to the database |
 | --- | --- | --- |
 | 1 | read the event | `SELECT * FROM events WHERE id = 3` |
-| 2 | check the tickets left in Go | (none, computed in Go) |
+| 2 | check the tickets left in Go | (none, it's computed in Go) |
 | 3 | save the booking | `INSERT INTO bookings ...` |
 | 4 | write the new `sold` | `UPDATE events SET sold = 8 WHERE id = 3` |
 
-`SetSold` is a new method in `EventRepository`, and `BookingRepository.Create` saves one booking row.
+**Code that may look unfamiliar:**
 
-## Step 5: the handler and new errors
+- `BookingService` holds **two** repositories: events (to read and write `sold`) and bookings (to save the order).
+- `return model.Booking{}, err`: if it fails, return an empty booking with its error, then stop. This "check `err`, then return" pattern shows up in almost every function.
+- `e.Sold+in.Quantity > e.Quota`: tickets sold plus this order is more than the quota, so there aren't enough.
 
-The handler (`internal/handler/booking.go`) is like the event handler: `parseID`, `ShouldBindJSON`, call the service, then `201`. In `fail`, the new errors get a status:
+## Step 5: handler
+
+**What to do:**
+
+1. Create a new file `internal/handler/booking.go`, copy all of it, then save.
+
+```go
+package handler
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"booking/internal/model"
+	"booking/internal/service"
+)
+
+type BookingHandler struct {
+	svc *service.BookingService
+}
+
+func NewBookingHandler(svc *service.BookingService) *BookingHandler {
+	return &BookingHandler{svc: svc}
+}
+
+func (h *BookingHandler) Register(r *gin.Engine) {
+	r.POST("/events/:id/bookings", h.book)
+}
+
+func (h *BookingHandler) book(c *gin.Context) {
+	eventID, ok := parseID(c)
+	if !ok {
+		return
+	}
+	var in model.BookingInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	b, err := h.svc.Book(c.Request.Context(), eventID, in)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, b)
+}
+```
+
+2. Open `internal/handler/response.go`. In the `fail` function, add the green lines, then save:
 
 In `internal/handler/response.go`: add 2 lines.
 
@@ -994,34 +2389,209 @@ In `internal/handler/response.go`: add 2 lines.
 		log.Printf("error: %v", err) // details are only for the log, the client gets a generic message
 ```
 
-**409 Conflict** means the request is valid, but it clashes with the current state of the data (the tickets are sold out).
+**Code that may look unfamiliar:**
 
-## Step 5: run and try it
+- `r.POST("/events/:id/bookings", h.book)`: here `:id` is the **event** id. `parseID` reads it, just like in the event handler.
+- `c.JSON(http.StatusCreated, b)`: answer 201 with the new booking.
+- `case errors.Is(err, model.ErrSoldOut)`: the sold-out error is answered with `409` and the code `sold_out`.
 
-The event "Promo Kilat" has a quota of 10. We book 8, then 3, then 2, then 1:
+## Step 5: main.go
 
-| Request | Status | Response |
+**What to do:** open `cmd/api/main.go`. In the `main` function, replace the red line with the green lines, then save:
+
+In `cmd/api/main.go`: add 3 lines, change 1 line.
+
+**Where:** function `main` · lines 38–42
+
+**Before**
+
+```go:del=3
+	}
+
+	events := handler.NewEventHandler(service.NewEventService(repository.NewEventGorm(db)))
+
+	handler.JSONFieldNames()
+	r := gin.Default()
+	events.Register(r)
+	if err := r.Run(cfg.Server.Addr); err != nil {
+		log.Fatalf("listen: %v", err) // example: the port is already used by another program
+```
+
+**After**
+
+```go:add=3-5,10
+	}
+
+	eventRepo := repository.NewEventGorm(db)
+	events := handler.NewEventHandler(service.NewEventService(eventRepo))
+	bookings := handler.NewBookingHandler(service.NewBookingService(eventRepo, repository.NewBookingGorm(db)))
+
+	handler.JSONFieldNames()
+	r := gin.Default()
+	events.Register(r)
+	bookings.Register(r)
+	if err := r.Run(cfg.Server.Addr); err != nil {
+		log.Fatalf("listen: %v", err) // example: the port is already used by another program
+```
+
+**Code that may look unfamiliar:**
+
+- `eventRepo := repository.NewEventGorm(db)`: the event repository is now kept in a variable, because **two** services use it.
+- `bookings.Register(r)`: registers the booking route on the same router.
+
+## Step 5: run the server (Terminal 1)
+
+**What to do:** in **Terminal 1**, stop the old server (Ctrl+C), then from the `booking` folder:
+
+```bash
+go run ./cmd/api
+```
+
+**Expected result:** the first line from goose, then Gin's text with the new route:
+
+```text
+2026/12/30 14:14:48 migrate: OK    up 00002_create_bookings.sql (12.32ms)
+```
+
+```text
+[GIN-debug] POST   /events/:id/bookings      --> booking/internal/handler.(*BookingHandler).book-fm (3 handlers)
+```
+
+```text
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+Migration 00002 runs by itself at startup. You don't need to run any SQL.
+
+## Step 5: try it from Terminal 2 (1/2)
+
+Create the event "Promo Kilat" with a quota of 10:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Promo Kilat","starts_at":"2027-04-10T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+**Expected result:**
+
+```text
+{"id":3,"name":"Promo Kilat","starts_at":"2027-04-10T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+This event got `"id":3`. All the next commands use the number 3 in the URL. If your id is different (for example because you made extra events), replace 3 with your id.
+
+Book 8 tickets:
+
+```bash
+curl -i -X POST localhost:8080/events/3/bookings -H 'Content-Type: application/json' -d '{"quantity":8}'
+```
+
+**Expected result:**
+
+```text
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:14:48 GMT
+Content-Length: 85
+
+{"id":1,"event_id":3,"quantity":8,"created_at":"2026-12-30T14:14:48.893730173+07:00"}
+```
+
+Book 3 more. Only 2 are left, so it must be rejected:
+
+```bash
+curl -i -X POST localhost:8080/events/3/bookings -H 'Content-Type: application/json' -d '{"quantity":3}'
+```
+
+**Expected result:**
+
+```text
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:14:48 GMT
+Content-Length: 65
+
+{"error":{"code":"sold_out","message":"not enough tickets left"}}
+```
+
+**If your result is different:** if the answer is `404 page not found`, your server is still running the step 4 code. Ctrl+C in Terminal 1, then `go run ./cmd/api` again.
+
+## Step 5: try it from Terminal 2 (2/2)
+
+Book 2 (exactly what's left), then 1 (already gone):
+
+```bash
+curl -X POST localhost:8080/events/3/bookings -H 'Content-Type: application/json' -d '{"quantity":2}'
+```
+
+```text
+{"id":2,"event_id":3,"quantity":2,"created_at":"2026-12-30T14:14:48.936007087+07:00"}
+```
+
+```bash
+curl -X POST localhost:8080/events/3/bookings -H 'Content-Type: application/json' -d '{"quantity":1}'
+```
+
+```text
+{"error":{"code":"sold_out","message":"not enough tickets left"}}
+```
+
+```bash
+curl localhost:8080/events/3
+```
+
+```text
+{"id":3,"name":"Promo Kilat","starts_at":"2027-04-10T19:00:00+07:00","price":50000,"quota":10,"sold":10}
+```
+
+`"sold":10`: 8 + 2 = 10, the same as the quota. Then wrong input, on event 2:
+
+```bash
+curl -X POST localhost:8080/events/2/bookings -H 'Content-Type: application/json' -d '{"quantity":0}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"quantity":"required"},"message":"input is not valid"}}
+```
+
+```bash
+curl -X POST localhost:8080/events/2/bookings -H 'Content-Type: application/json' -d '{"quantity":49}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"quantity":"lte=10"},"message":"input is not valid"}}
+```
+
+```bash
+curl -X POST localhost:8080/events/9/bookings -H 'Content-Type: application/json' -d '{"quantity":1}'
+```
+
+```text
+{"error":{"code":"not_found","message":"not found"}}
+```
+
+| Request | Status | Why |
 | --- | --- | --- |
-| `POST /events/3/bookings` `{"quantity":8}` | 201 | `{"id":3,"event_id":3,"quantity":8,...}` |
-| `POST /events/3/bookings` `{"quantity":3}` | 409 | `{"error":{"code":"sold_out","message":"not enough tickets left"}}` |
-| `POST /events/3/bookings` `{"quantity":2}` | 201 | `{"id":4,"event_id":3,"quantity":2,...}` |
-| `POST /events/3/bookings` `{"quantity":1}` | 409 | `{"error":{"code":"sold_out",...}}` |
-| `GET /events/3` | 200 | `{"id":3,"name":"Promo Kilat",...,"quota":10,"sold":10}` |
-| `POST /events/2/bookings` `{"quantity":0}` | 400 | `{"error":{"code":"validation_failed","fields":{"quantity":"required"},...}}` |
-| `POST /events/2/bookings` `{"quantity":49}` | 400 | `{"error":{"code":"validation_failed","fields":{"quantity":"lte=10"},...}}` |
-| `POST /events/9/bookings` `{"quantity":1}` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
-
-How to read the results:
-
-- 8 + 2 = 10 tickets sold, and the requests for 3 and then 1 are rejected with `409`, because not enough are left.
-- `GET /events/3` shows `"sold":10`, the same as the quota.
-- `{"quantity":0}` gets `required`, not `gt=0`: to the validator, the number 0 is the same as "not filled in".
-
-When we try them one at a time, everything is correct.
+| 8, then 2 tickets | 201 | still enough |
+| 3, then 1 ticket | 409 | not enough left |
+| `{"quantity":0}` | 400 | to the validator, 0 is the same as "not filled", so `required` |
+| `{"quantity":49}` | 400 | more than 10 |
+| event 9 | 404 | the event doesn't exist |
 
 ## Step 5: but something is still missing
 
-In the real world, buyers don't come one at a time. We create an event "Flash Sale" with a quota of 10 (id 4), then send **100 requests at the same time**, each booking 1 ticket. The `&` runs curl in the background, so a hundred curls run at once:
+In the real world, buyers don't come one at a time.
+
+**Try it yourself** in **Terminal 2**. Create the event "Flash Sale" with a quota of 10 (its id is 4):
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Flash Sale","starts_at":"2027-05-01T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+```text
+{"id":4,"name":"Flash Sale","starts_at":"2027-05-01T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+Then send **100 requests at the same time**, each booking 1 ticket. Copy all four lines at once:
 
 ```bash
 { for i in $(seq 100); do
@@ -1030,23 +2600,40 @@ In the real world, buyers don't come one at a time. We create an event "Flash Sa
   done; wait; } | sort | uniq -c
 ```
 
+**Expected result:**
+
 ```text
     100 201
 ```
 
+- `for i in $(seq 100)`: repeat 100 times. The `&` at the end of curl runs it in the background, so a hundred curls run at once. `wait` waits until they are all done.
+- `-s -o /dev/null -w '%{http_code}\n'`: don't show the body, only the status code. `sort | uniq -c` counts how many times each code appears.
+
 **A hundred requests got `201`.** Check the database:
 
-```text
- bookings | tickets
-----------+---------
-      100 |     100
-
- quota | sold
--------+------
-    10 |    2
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT count(*) AS bookings, sum(quantity) AS tickets FROM bookings WHERE event_id = 4'
 ```
 
-There are 100 bookings for an event that has only 10 seats, and the `sold` column is only `2`. This is called a **race condition**. If this were a real concert, 90 people would show up with no seat.
+```text
+ bookings | tickets 
+----------+---------
+      100 |     100
+(1 row)
+```
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT quota, sold FROM events WHERE id = 4'
+```
+
+```text
+ quota | sold 
+-------+------
+    10 |    3
+(1 row)
+```
+
+There are 100 bookings for an event with only 10 seats, and `sold` is only `3`. Your `sold` number may be different (2, 5, 11, ...), because it depends on the order of the requests. One thing is certain: it's far from right. This is called a **race condition**. If this were a real concert, 90 people would turn up with no seat.
 
 ## Step 5: why does this happen?
 
@@ -1077,55 +2664,57 @@ There are 100 bookings for an event that has only 10 seats, and the `sold` colum
 }
 ```
 
-The problem is the **gap between reading and writing**. During that gap, another request can read the same number.
+The problem is the **gap between reading and writing**. During that gap, another request can read the same number. A **goroutine** is a function that runs at the same time as other functions; Gin makes one goroutine for every request.
 
 ## Step 5: the gap on a timeline
 
-The animation above as a table. Each row is one moment, from top to bottom:
+The animation as a table. Each row is one moment, from top to bottom:
 
 | Moment | Request A | Request B | `sold` in the table |
 | --- | --- | --- | --- |
-| 1 | read event: `sold` 9 | | 9 |
-| 2 | | read event: `sold` 9 | 9 |
+| 1 | read the event: `sold` 9 | | 9 |
+| 2 | | read the event: `sold` 9 | 9 |
 | 3 | check: 9 + 1 ≤ 10, passes | check: 9 + 1 ≤ 10, passes | 9 |
 | 4 | `INSERT` booking | `INSERT` booking | 9 |
 | 5 | `UPDATE ... sold = 10` | | 10 |
 | 6 | | `UPDATE ... sold = 10` | 10 |
 
-At moment 6, B writes a number it computed from what it read at moment 2. What A wrote at moment 5 is overwritten. That is why 100 bookings only raise `sold` to 2: almost every write overwrites another.
+At moment 6, B writes a number it computed from what it read at moment 2. A's write at moment 5 is overwritten. That's why 100 bookings only raise `sold` a little: almost every write overwrites another.
 
 In step 6 we close that gap with a **transaction** and a **row lock**.
 
-**Now our API can** accept ticket bookings, as long as buyers come one at a time.
+**Now our API can** take ticket orders, as long as buyers come one at a time.
 
-## Step 6: transactions and SELECT ... FOR UPDATE
+## Step 6: a transaction and SELECT ... FOR UPDATE
 
-In this step you will make reading, checking, and writing one unit that no other request can slip into.
+In this step you will make read, check, and write one unit that no other request can slip into.
 
 **Problem:** 100 requests at the same time get 100 bookings for 10 seats.
 
 **Use:** two tools from PostgreSQL:
 
-- **Transaction** (`BEGIN ... COMMIT`): several commands count as one. If one of them fails, they are all cancelled (**ROLLBACK**).
-- **`SELECT ... FOR UPDATE`**: reads a row and **locks** it. Another transaction that wants to lock the same row has to wait until we COMMIT or ROLLBACK.
+- **Transaction** (`BEGIN ... COMMIT`): several commands count as one. If one fails, they are all cancelled (**ROLLBACK**).
+- **`SELECT ... FOR UPDATE`**: reads a row while **locking** it. Another transaction that wants to lock the same row has to wait until we COMMIT or ROLLBACK.
 
-The full explanation is in [PostgreSQL: Transaction & Lock](#postgresql--transaction-lock) and [GORM: Transaction](#gorm--transaction).
+Files changed: `internal/repository/booking.go`, `internal/repository/event.go`, `internal/service/booking.go`, `cmd/api/main.go`. No new files.
 
-## Step 6: what is a transaction
+More detail: [PostgreSQL: Transaction & Lock](#postgresql--transaction-lock) and [GORM: Transaction](#gorm--transaction).
+
+## Step 6: what a transaction is
 
 Three commands control a transaction:
 
 | Command | Meaning |
 | --- | --- |
-| `BEGIN` | start a transaction; the commands after it are not visible to others yet |
+| `BEGIN` | start a transaction; the commands after it aren't visible to others yet |
 | `COMMIT` | save everything at once; now everyone can see it |
 | `ROLLBACK` | cancel everything, as if it never happened |
 
-An example for booking: the booking `INSERT` works, but the `UPDATE` of sold fails. Without a transaction, the booking stays saved, and `sold` does not go up. With a transaction, both are cancelled together. There is no half-done state.
+An example for booking: the booking `INSERT` succeeds, but the sold `UPDATE` fails. Without a transaction, the booking stays saved and `sold` doesn't go up. With a transaction, both are cancelled together. There is no half-done state.
 
-A transaction alone is not enough for a race condition: two transactions can still read `sold` 9 at the same time. That is why we also need a **lock**.
+A transaction alone isn't enough for the race condition: two transactions can still read `sold` 9 at the same time. That's why we also need a **lock**.
 
-## Step 6: the idea, a queue at the event row
+## Step 6: the idea, a queue on the event row
 
 ```anim
 {
@@ -1153,26 +2742,67 @@ A transaction alone is not enough for a race condition: two transactions can sti
 }
 ```
 
-It's like a queue at a single cashier: whoever holds the event row, the others wait behind them. The gap between reading and writing is now closed, because nobody else may read with a lock at the same time.
+Like a queue at a single checkout: whoever holds the event row, the others wait behind them. The gap between reading and writing is now closed.
 
 ## Step 6: Book in the repository
 
-Since transactions are a database matter, `Book` moves to the repository:
+Because a transaction is a database matter, `Book` moves to the repository.
 
-```go
+**What to do:** open `internal/repository/booking.go`. At every **Where**, replace the red lines with the green lines (an **After** box alone = add the green lines), then save.
+
+In `internal/repository/booking.go`: add 28 lines, change 3 lines.
+
+**Where:** the `import` block · lines 5–6
+
+**After**
+
+```go:add=3,6
+import (
+	"context"
+	"errors"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"booking/internal/model"
+```
+
+**Where:** interface `BookingRepository` · line 13
+
+**Before**
+
+```go:del=3
+// BookingRepository: stores ticket bookings
+type BookingRepository interface {
+	Create(ctx context.Context, b *model.Booking) error
+}
+```
+
+**After**
+
+```go:add=3-4
 // BookingRepository: stores ticket bookings
 type BookingRepository interface {
 	// Book books qty tickets for one event: checks the tickets left and saves, in one transaction
 	Book(ctx context.Context, eventID int64, qty int) (model.Booking, error)
 }
+```
 
-// BookingGorm stores bookings in PostgreSQL
-type BookingGorm struct {
-	db *gorm.DB
+**Where:** method `BookingGorm.Create` and method `BookingGorm.Book` · lines 25–26
+
+**Before**
+
+```go:del=3-4
 }
 
-func NewBookingGorm(db *gorm.DB) *BookingGorm {
-	return &BookingGorm{db: db}
+func (r *BookingGorm) Create(ctx context.Context, b *model.Booking) error {
+	return r.db.WithContext(ctx).Create(b).Error
+}
+```
+
+**After**
+
+```go:add=3-29
 }
 
 // Book: every step inside ONE transaction, and the event row is locked first.
@@ -1205,13 +2835,114 @@ func (r *BookingGorm) Book(ctx context.Context, eventID int64, qty int) (model.B
 }
 ```
 
-- `Transaction(func(tx) error)`: GORM opens a transaction. If the function returns `nil`, it COMMITs. If it returns an error, it does a ROLLBACK. Every command inside must use `tx`, not `r.db`.
-- `clause.Locking{Strength: "UPDATE"}` adds `FOR UPDATE` to the end of the `SELECT`.
-- `SetSold` in `EventRepository` is removed, because sold is now written inside the transaction.
+## Step 6: Book explained
 
-## Step 6: the service gets short
+**Code that may look unfamiliar:**
+
+- `r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { ... })`: GORM opens a transaction (`BEGIN`), then runs our function. The function returns `nil` = `COMMIT`, returns an error = `ROLLBACK`.
+- `tx`: the connection **inside** the transaction. Every command inside the function must use `tx`, not `r.db`. A command through `r.db` runs outside the transaction and isn't covered by the lock.
+- `var b model.Booking` is written outside the function, then filled inside it (`b = ...`, without `:=`). A function inside a function can change variables outside it; that way the booking can be returned after the transaction ends.
+- `tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&e, eventID)`: `SELECT * FROM events WHERE id = ... FOR UPDATE`. `clause` is GORM's package for adding parts of SQL.
+- `errors.Is(err, gorm.ErrRecordNotFound)`: the event doesn't exist, return `model.ErrNotFound`.
+- `return model.ErrSoldOut`: returns an error, so the transaction is rolled back, and the same error reaches the service and the handler (409).
+- `tx.Model(&e).Update("sold", e.Sold+qty)`: `UPDATE events SET sold = ... WHERE id = ...`.
+
+More detail: [GORM: Transaction](#gorm--transaction) and [GORM: Clause](#gorm--clause).
+
+## Step 6: event.go and the service
+
+**What to do:**
+
+1. Open `internal/repository/event.go`. `SetSold` isn't used any more (sold is written inside the transaction). Remove the red lines at both **Where** lines, then save:
+
+In `internal/repository/event.go`: remove 6 lines.
+
+**Where:** interface `EventRepository` · line 19
+
+**Before**
+
+```go:del=3
+	Create(ctx context.Context, e *model.Event) error
+	Update(ctx context.Context, e *model.Event) error
+	SetSold(ctx context.Context, id int64, sold int) error
+}
+```
+
+**After**
 
 ```go
+	Create(ctx context.Context, e *model.Event) error
+	Update(ctx context.Context, e *model.Event) error
+}
+```
+
+**Where:** method `EventGorm.SetSold` (removed) · lines 61–65
+
+**Before**
+
+```go:del=3-7
+	return nil
+}
+
+// SetSold writes the new number of tickets sold
+func (r *EventGorm) SetSold(ctx context.Context, id int64, sold int) error {
+	return r.db.WithContext(ctx).Model(&model.Event{ID: id}).Update("sold", sold).Error
+}
+```
+
+**After**
+
+```go
+	return nil
+}
+```
+
+2. Open `internal/service/booking.go`. Replace the red lines with the green lines, then save:
+
+In `internal/service/booking.go`: change 4 lines, remove 19 lines.
+
+**Where:** struct `BookingService`, function `NewBookingService`, method `BookingService.Book` · lines 12–40
+
+**Before**
+
+```go:del=3,7-8,11,13-31
+// BookingService: rules for booking tickets
+type BookingService struct {
+	events   repository.EventRepository
+	bookings repository.BookingRepository
+}
+
+func NewBookingService(events repository.EventRepository, bookings repository.BookingRepository) *BookingService {
+	return &BookingService{events: events, bookings: bookings}
+}
+
+// Book: the simplest version. Read the tickets left, check, then save.
+func (s *BookingService) Book(ctx context.Context, eventID int64, in model.BookingInput) (model.Booking, error) {
+	// 1. read the event: what the quota is and how many are sold
+	e, err := s.events.Get(ctx, eventID)
+	if err != nil {
+		return model.Booking{}, err
+	}
+	// 2. check: are there enough left?
+	if e.Sold+in.Quantity > e.Quota {
+		return model.Booking{}, model.ErrSoldOut
+	}
+	// 3. save the booking
+	b := model.Booking{EventID: eventID, Quantity: in.Quantity}
+	if err := s.bookings.Create(ctx, &b); err != nil {
+		return model.Booking{}, err
+	}
+	// 4. write the new sold count
+	if err := s.events.SetSold(ctx, eventID, e.Sold+in.Quantity); err != nil {
+		return model.Booking{}, err
+	}
+	return b, nil
+}
+```
+
+**After**
+
+```go:add=6-7,10,12
 // BookingService: rules for booking tickets
 type BookingService struct {
 	bookings repository.BookingRepository
@@ -1227,26 +2958,165 @@ func (s *BookingService) Book(ctx context.Context, eventID int64, in model.Booki
 }
 ```
 
-The service no longer reads the event itself. The check and the save must happen inside the same transaction, and the transaction lives in the repository.
+**Code that may look unfamiliar:**
 
-## Step 6: run and try it (1/2)
+- The service now only holds a `BookingRepository`, and `Book` is a single line: it passes the order on to the repository. Checking and saving must happen inside the same transaction, and the transaction lives in the repository.
+- `in.Quantity`: the field from the JSON input, passed on as `qty`.
 
-The same experiment: a new event with a quota of 10 (id 5), 100 requests at the same time.
+## Step 6: main.go
+
+**What to do:** open `cmd/api/main.go`. `NewBookingService` now takes only one repository. Replace the red line with the green line, then save:
+
+In `cmd/api/main.go`: change 1 line.
+
+**Where:** function `main` · line 40
+
+**Before**
+
+```go:del=3
+	eventRepo := repository.NewEventGorm(db)
+	events := handler.NewEventHandler(service.NewEventService(eventRepo))
+	bookings := handler.NewBookingHandler(service.NewBookingService(eventRepo, repository.NewBookingGorm(db)))
+
+	handler.JSONFieldNames()
+```
+
+**After**
+
+```go:add=3
+	eventRepo := repository.NewEventGorm(db)
+	events := handler.NewEventHandler(service.NewEventService(eventRepo))
+	bookings := handler.NewBookingHandler(service.NewBookingService(repository.NewBookingGorm(db)))
+
+	handler.JSONFieldNames()
+```
+
+**Code that may look unfamiliar:** `eventRepo` is still used by `NewEventService` on the line above, so the variable stays.
+
+## Step 6: run the server (Terminal 1)
+
+**What to do:** in **Terminal 1**, Ctrl+C, then:
+
+```bash
+go run ./cmd/api
+```
+
+**Expected result:** Gin's text as in step 5, ending with `Listening and serving HTTP on :8080`. There is no `migrate` line, because there is no new migration.
+
+**If your result is different:** if you see
+
+```text
+# booking/cmd/api
+cmd/api/main.go:40:77: too many arguments in call to service.NewBookingService
+	have (*repository.EventGorm, *repository.BookingGorm)
+	want (repository.BookingRepository)
+```
+
+you forgot to change `main.go`. `cmd/api/main.go:40:77` means the file `cmd/api/main.go`, line 40, column 77. `have` is what you passed (two repositories), `want` is what the function asks for (one). Go back to the slide **Step 6: main.go**.
+
+## Step 6: try it from Terminal 2 (1/2)
+
+The same experiment as in step 5, on a new event:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Flash Sale 2","starts_at":"2027-05-02T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+```text
+{"id":5,"name":"Flash Sale 2","starts_at":"2027-05-02T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+```bash
+{ for i in $(seq 100); do
+    curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/events/5/bookings \
+      -H 'Content-Type: application/json' -d '{"quantity":1}' &
+  done; wait; } | sort | uniq -c
+```
+
+**Expected result:**
 
 ```text
      10 201
      90 409
 ```
 
-```text
- bookings | tickets
-----------+---------
-       10 |      10
+Exactly 10 succeed, 90 get `409 sold_out`. Check the database and the event:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT count(*) AS bookings, sum(quantity) AS tickets FROM bookings WHERE event_id = 5'
 ```
 
-Exactly 10 succeed, 90 get `409 sold_out`, and `GET /events/5` shows `"quota":10,"sold":10`. No more tickets are sold beyond the quota.
+```text
+ bookings | tickets 
+----------+---------
+       10 |      10
+(1 row)
+```
 
-This is the PostgreSQL log for one booking (with `log_statement = all`). The order is exactly like our code:
+```bash
+curl localhost:8080/events/5
+```
+
+```text
+{"id":5,"name":"Flash Sale 2","starts_at":"2027-05-02T19:00:00+07:00","price":50000,"quota":10,"sold":10}
+```
+
+10 bookings, 10 tickets, `"sold":10`. No more tickets are sold beyond the quota. This result must be **exactly the same** on your computer.
+
+## Step 6: try it from Terminal 2 (2/2)
+
+**Try it yourself:** let's prove that the second request really **waits**. You need a third terminal.
+
+1. Open **Terminal 3**, then start psql:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking"
+```
+
+2. In Terminal 3 (the prompt is now `booking=>`), type these two commands. Don't type COMMIT yet:
+
+```sql
+BEGIN;
+SELECT id, quota, sold FROM events WHERE id = 1 FOR UPDATE;
+```
+
+**Expected result:**
+
+```text
+BEGIN
+ id | quota | sold 
+----+-------+------
+  1 |   100 |    0
+(1 row)
+```
+
+3. In **Terminal 2**, book a ticket for the same event:
+
+```bash
+curl -X POST localhost:8080/events/1/bookings -H 'Content-Type: application/json' -d '{"quantity":2}'
+```
+
+**Expected result:** **no answer**, curl stays silent. The request is waiting for the lock that Terminal 3 holds.
+
+4. In **Terminal 3**, type `COMMIT;`. Terminal 3 answers `COMMIT`, and right away curl in Terminal 2 answers:
+
+```text
+{"id":113,"event_id":1,"quantity":2,"created_at":"2026-12-30T14:14:58.4302219+07:00"}
+```
+
+Your `"id"` number may differ. In **Terminal 1** there is a note from GORM that the query was slow (about 4 seconds, for as long as you didn't COMMIT):
+
+```text
+2026/12/30 14:14:58 /home/kamu/booking/internal/repository/booking.go:35 SLOW SQL >= 200ms
+[3999.163ms] [rows:1] SELECT * FROM "events" WHERE "events"."id" = 1 ORDER BY "events"."id" LIMIT 1 FOR UPDATE
+[GIN] 2026/12/30 - 14:14:58 | 201 |       4s |             ::1 | POST     "/events/1/bookings"
+```
+
+Type `\q` in Terminal 3 to leave psql.
+
+## Step 6: what happens in PostgreSQL
+
+**Just read:** this is the PostgreSQL log for one booking (it needs the setting `log_statement = all` on the PostgreSQL server). The order is exactly like our code:
 
 ```text
 statement: begin
@@ -1256,62 +3126,27 @@ execute stmtcache_7e1c5640312862e020ef600af32d60f835a9eb87d0250568: UPDATE "even
 statement: commit
 ```
 
-(`execute stmtcache_...` is how the Go driver sends a prepared query. What matters is the query behind it.)
-
-## Step 6: run and try it (2/2)
-
-Let's prove that the second request really **waits**. In a fresh database, `psql` opens a transaction, locks event 1, then sleeps 5 seconds before COMMIT:
-
-```sql
-BEGIN;
-SELECT id, quota, sold FROM events WHERE id = 1 FOR UPDATE;
-SELECT pg_sleep(5);
-COMMIT;
-```
-
-Half a second later, the API gets a booking for the same event (`time` measures how long curl takes):
-
-```bash
-time curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/events/1/bookings \
-  -H 'Content-Type: application/json' -d '{"quantity":2}'
-```
-
-While curl waits, we look at what PostgreSQL is doing (`pg_stat_activity`):
-
-```text
-  pid  | state  | wait_event_type |  wait_event   |                            query
--------+--------+-----------------+---------------+--------------------------------------------------------------
- 75434 | active | Lock            | transactionid | SELECT * FROM "events" WHERE "events"."id" = $1 ORDER BY "ev
- 75472 | active | Timeout         | PgSleep       | SELECT pg_sleep(5)
-```
-
-The curl result:
-
-```text
-{"id":1,"event_id":1,"quantity":2,"created_at":"2026-12-30T09:46:50.878464264+07:00"} [201]
-real 4.51s
-```
-
-- First row of the table: the API's `SELECT ... FOR UPDATE` query has the state `Lock`, which means it is waiting for the lock.
-- Curl finishes after **4.51 seconds**: the time left in psql's `pg_sleep(5)`. Only after psql COMMITs is the booking processed.
+- `begin` and `commit` are sent by `Transaction`.
+- `$1`, `$2`: places for values sent separately from the SQL (the event id, the number of tickets).
+- `execute stmtcache_...` is how the Go driver sends a prepared query. What matters is the query behind it.
 
 ## Step 6: but something is still missing
 
-This code is **already correct**. The weak spot is speed: the lock is held from `SELECT ... FOR UPDATE` until `COMMIT`, which is **four commands**, and every command is one round trip between the app and the database. During that time, every buyer of the same event waits, like the curl above.
+This code is **already correct**. What's missing is speed: the lock is held from `SELECT ... FOR UPDATE` until `COMMIT`, that's **four commands**, and every command is one round trip between the app and the database. During that time, every buyer of the same event waits, like the curl just now.
 
-On the same computer, a round trip takes almost no time. In production, the app and the database are usually on different machines, and every round trip takes time. We measured it with `pgbench` (PostgreSQL's built-in benchmark tool): 20 clients book the same event for 8 seconds, through a proxy that adds a 0.5 ms delay in each direction, like a network:
+**Just read:** in production, the app and the database are usually on different machines, and every round trip takes time. We measured it with `pgbench` (PostgreSQL's built-in benchmark tool): 20 clients book the same event for 8 seconds, through a proxy that adds a 0.5 ms delay in each direction, like a network:
 
-| Method | Transactions per second | Average time |
+| Approach | Transactions per second | Average time |
 | --- | --- | --- |
 | `SELECT ... FOR UPDATE` then `UPDATE` | 87 | 230 ms |
 
-In step 7 we try a method with fewer round trips, then compare the two.
+In step 7 we try an approach with fewer round trips, then compare them.
 
 **Now our API can** sell tickets without going over the quota, even when 100 buyers book in the same second.
 
 ## Step 7: one UPDATE that checks and adds
 
-In this step you will combine "check the tickets left" and "add to sold" into one SQL command.
+In this step you will merge "check the tickets left" and "add to sold" into one SQL command.
 
 **Problem:** the row lock is held for four round trips to the database.
 
@@ -1321,7 +3156,14 @@ In this step you will combine "check the tickets left" and "add to sold" into on
 UPDATE events SET sold = sold + 1 WHERE id = 4 AND sold + 1 <= quota;
 ```
 
-If there are enough tickets, the row changes (1 row). If there aren't, no row changes (0 rows). There is no more "read it in Go first" step. A command like this is called **atomic**: it happens completely, or not at all.
+If there are enough tickets, the row changes (1 row). If not, no row changes (0 rows). There is no more "read first in Go" step.
+
+| New term | Meaning |
+| --- | --- |
+| **atomic** | happens completely, or not at all; nothing can slip in halfway |
+| **RowsAffected** | the number of rows changed by one `UPDATE` command |
+
+File changed: only `internal/repository/booking.go`.
 
 ## Step 7: the idea, why one command is safe
 
@@ -1351,33 +3193,144 @@ If there are enough tickets, the row changes (1 row). If there aren't, no row ch
 }
 ```
 
-The difference from step 5: there, the check used the **old** number that Go read. Here, the check uses the **latest** number in the table, at the moment the row is really changed.
+The difference from step 5: there, what was checked was the **old** number Go had read. Here, what is checked is the **newest** number in the table, at the moment the row is really changed.
 
 ## Step 7: try it in psql first
 
-Before changing the Go code, we try the command directly in `psql`. The event "Kursi Terakhir" (id 3) has a quota of 10, and we set its `sold` to 9:
+**Try it yourself, then change it back.** The step 6 server is still running in Terminal 1. In **Terminal 2**, create the event "Kursi Terakhir" with a quota of 10, then book 9 tickets:
 
-```sql
-UPDATE events SET sold = sold + 1 WHERE id = 3 AND sold + 1 <= quota;
-UPDATE events SET sold = sold + 1 WHERE id = 3 AND sold + 1 <= quota;
-SELECT id, quota, sold FROM events WHERE id = 3;
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Kursi Terakhir","starts_at":"2027-05-05T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+```text
+{"id":6,"name":"Kursi Terakhir","starts_at":"2027-05-05T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+```bash
+curl -X POST localhost:8080/events/6/bookings -H 'Content-Type: application/json' -d '{"quantity":9}'
+```
+
+```text
+{"id":114,"event_id":6,"quantity":9,"created_at":"2026-12-30T14:15:26.561513254+07:00"}
+```
+
+Now run the conditional `UPDATE` **twice**, straight in PostgreSQL:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'UPDATE events SET sold = sold + 1 WHERE id = 6 AND sold + 1 <= quota'
 ```
 
 ```text
 UPDATE 1
-UPDATE 0
- id | quota | sold
-----+-------+------
-  3 |    10 |   10
 ```
 
-- The first command: `UPDATE 1`, one row changed. The last seat is sold.
-- The second command, exactly the same: `UPDATE 0`. The condition `10 + 1 <= 10` is false, so nothing changes.
-- `sold` stops at 10. This `1` or `0` is the number Go reads through `RowsAffected`.
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'UPDATE events SET sold = sold + 1 WHERE id = 6 AND sold + 1 <= quota'
+```
+
+```text
+UPDATE 0
+```
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT id, quota, sold FROM events WHERE id = 6'
+```
+
+```text
+ id | quota | sold 
+----+-------+------
+  6 |    10 |   10
+(1 row)
+```
+
+- First `UPDATE 1`: one row changed, the last seat is "sold".
+- Second, the exact same command: `UPDATE 0`. The condition `10 + 1 <= 10` is false, so nothing changes. This `1` or `0` is what Go will read later through `RowsAffected`.
+
+**Change** `sold` back to 9, because psql didn't make a booking:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'UPDATE events SET sold = 9 WHERE id = 6'
+```
+
+```text
+UPDATE 1
+```
 
 ## Step 7: the new Book
 
+**What to do:** open `internal/repository/booking.go`. At both **Where** lines, replace the red lines with the green lines, then save.
+
+In `internal/repository/booking.go`: add 13 lines, change 11 lines, remove 10 lines.
+
+**Where:** the `import` block · lines 5–8
+
+**Before**
+
+```go:del=3,6
+import (
+	"context"
+	"errors"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"booking/internal/model"
+```
+
+**After**
+
 ```go
+import (
+	"context"
+
+	"gorm.io/gorm"
+
+	"booking/internal/model"
+```
+
+**Where:** method `BookingGorm.Book` and new method `BookingGorm.whyNot` · lines 28–55
+
+**Before**
+
+```go:del=3,7-12,14-15,17-21,23-27
+}
+
+// Book: every step inside ONE transaction, and the event row is locked first.
+func (r *BookingGorm) Book(ctx context.Context, eventID int64, qty int) (model.Booking, error) {
+	var b model.Booking
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. SELECT ... FOR UPDATE: lock this event row.
+		// Other requests for the same event wait here until our transaction finishes.
+		var e model.Event
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&e, eventID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		// 2. check: are there enough left? (sold is surely the latest, because we locked the row)
+		if e.Sold+qty > e.Quota {
+			return model.ErrSoldOut // return error = ROLLBACK
+		}
+		// 3. save the booking
+		b = model.Booking{EventID: eventID, Quantity: qty}
+		if err := tx.Create(&b).Error; err != nil {
+			return err
+		}
+		// 4. write the new sold count
+		return tx.Model(&e).Update("sold", e.Sold+qty).Error // return nil = COMMIT, lock released
+	})
+	return b, err
+}
+```
+
+**After**
+
+```go:add=3,7-13,15-16,18,20,24-35
+}
+
 // Book: one UPDATE that checks and adds at once, then saves the booking.
 func (r *BookingGorm) Book(ctx context.Context, eventID int64, qty int) (model.Booking, error) {
 	var b model.Booking
@@ -1413,20 +3366,118 @@ func (r *BookingGorm) whyNot(tx *gorm.DB, eventID int64) error {
 }
 ```
 
-- `gorm.Expr("sold + ?", qty)` produces the SQL `sold = sold + 1`. PostgreSQL computes it from the latest number in the table, not from a number Go read earlier.
-- `RowsAffected == 0`: no row changed. `whyNot` checks whether the event exists, to tell a 404 from a 409.
-- It is still inside a transaction: if the booking `INSERT` fails, the `UPDATE` of sold is cancelled too.
+## Step 7: the new Book explained
+
+**Code that may look unfamiliar:**
+
+- `tx.Model(&model.Event{}).Where("id = ? AND sold + ? <= quota", eventID, qty)`: each `?` is replaced by the next value, in order: `eventID`, then `qty`. GORM sends the values separately from the SQL, so it's safe from SQL injection.
+- `Update("sold", gorm.Expr("sold + ?", qty))`: `gorm.Expr` means "this is an SQL formula, not a number". The result is `SET sold = sold + 1`, computed by PostgreSQL from the newest number in the table.
+- `res := ...` then `res.Error` and `res.RowsAffected`: the result of the command. `RowsAffected == 0` means no row changed.
+- `r.whyNot(tx, eventID)`: nothing changed, but why? `Count(&n)` counts the events with that id. `0` = the event doesn't exist (404), otherwise = the tickets are gone (409).
+- Still inside `Transaction`: if the booking `INSERT` fails, the sold `UPDATE` is cancelled too.
+- The `errors` and `clause` imports are removed, because they aren't used any more.
 
 ## Step 7: run and try it (1/2)
 
-The 100 simultaneous requests experiment (a new event with a quota of 10, id 18):
+**What to do:** in **Terminal 1**, Ctrl+C, then `go run ./cmd/api`. **Expected result:** ends with `Listening and serving HTTP on :8080`, with no `migrate` line.
+
+In **Terminal 2**, the 100-request experiment on a new event:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+```text
+{"id":7,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+```bash
+{ for i in $(seq 100); do
+    curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/events/7/bookings \
+      -H 'Content-Type: application/json' -d '{"quantity":1}' &
+  done; wait; } | sort | uniq -c
+```
+
+**Expected result:**
 
 ```text
      10 201
      90 409
 ```
 
-The result is just as correct as in step 6. The PostgreSQL log for one booking now has only two commands between `begin` and `commit`:
+```bash
+curl localhost:8080/events/7
+```
+
+```text
+{"id":7,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":10,"sold":10}
+```
+
+Just as correct as step 6. An event that doesn't exist is still answered with 404, thanks to `whyNot`:
+
+```bash
+curl -X POST localhost:8080/events/99/bookings -H 'Content-Type: application/json' -d '{"quantity":1}'
+```
+
+```text
+{"error":{"code":"not_found","message":"not found"}}
+```
+
+## Step 7: run and try it (2/2)
+
+**Try it yourself** with three terminals, like in step 6. Event 6 ("Kursi Terakhir") now has `sold` 9.
+
+1. **Terminal 3:** `psql "postgres://booking:booking@localhost:5432/booking"`, then type (don't COMMIT yet):
+
+```sql
+BEGIN;
+UPDATE events SET sold = sold + 1 WHERE id = 6 AND sold + 1 <= quota;
+```
+
+**Expected result:**
+
+```text
+BEGIN
+UPDATE 1
+```
+
+2. **Terminal 2:** book 1 ticket for event 6. curl will stay **silent**, waiting for the row lock:
+
+```bash
+curl -X POST localhost:8080/events/6/bookings -H 'Content-Type: application/json' -d '{"quantity":1}'
+```
+
+3. **Terminal 3:** type `COMMIT;`. Right away curl in Terminal 2 answers:
+
+```text
+{"error":{"code":"sold_out","message":"not enough tickets left"}}
+```
+
+When the API's `UPDATE` is finally allowed to run, `sold` is already 10. PostgreSQL checks the condition again, 0 rows change, and the API answers `409`. Check in Terminal 2:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT count(*) AS bookings, sum(quantity) AS tickets FROM bookings WHERE event_id = 6'
+```
+
+```text
+ bookings | tickets 
+----------+---------
+        1 |       9
+(1 row)
+```
+
+Still one booking of 9 tickets. The request that lost saved nothing. Type `\q` in Terminal 3.
+
+## Step 7: compared with step 6
+
+**Just read:** a comparison with `pgbench` (20 clients, 8 seconds, the same event):
+
+| Approach | Direct: transactions/s | With 0.5 ms delay: transactions/s | With delay: average |
+| --- | --- | --- | --- |
+| `FOR UPDATE` (step 6) | 282 | 87 | 230 ms |
+| Conditional `UPDATE` (step 7) | 315 | 117 | 170 ms |
+
+On the same computer the difference is small (282 and 315). Once there is network delay, the conditional `UPDATE` serves about 35% more orders, because the lock is held for a shorter time: from `UPDATE` to `COMMIT` there are two commands, not four. This is the PostgreSQL log for one booking:
 
 ```text
 statement: begin
@@ -1435,62 +3486,50 @@ execute stmtcache_325bb9451c5a6bb359c378f5ccaf48dead7d1ed43465e1f0: INSERT INTO 
 statement: commit
 ```
 
-## Step 7: run and try it (2/2)
-
-Now we prove the animation above. The event "Kursi Terakhir" goes back to `sold` 9. `psql` runs the conditional `UPDATE` inside a transaction (`UPDATE 1`), then sleeps 4 seconds before COMMIT. Half a second later, the API gets a booking for 1 ticket for the same event.
-
-While it waits, `pg_stat_activity`:
-
-```text
-  pid  | state  | wait_event_type |  wait_event   |                                 query
--------+--------+-----------------+---------------+------------------------------------------------------------------------
- 75787 | active | Lock            | transactionid | UPDATE "events" SET "sold"=sold + $1 WHERE id = $2 AND sold + $3 <= qu
- 75830 | active | Timeout         | PgSleep       | SELECT pg_sleep(4)
-```
-
-The curl result, then the table contents:
-
-```text
-{"error":{"code":"sold_out","message":"not enough tickets left"}} [409]
-real 3.51s
-```
-
-```text
- id | quota | sold
-----+-------+------
-  3 |    10 |   10
-
- count
--------
-     0
-```
-
-- The API's `UPDATE` waits for the lock (`Lock`) for **3.51 seconds**.
-- When it starts, `sold` is already 10. PostgreSQL checks the condition again, the `UPDATE` changes 0 rows, and the API answers `409 sold_out`.
-- `sold` stays at 10 and no booking is saved. We don't need our own `SELECT ... FOR UPDATE`.
-
-## Step 7: compared with step 6
-
-A comparison with `pgbench` (20 clients, 8 seconds, the same event):
-
-| Method | Direct: transactions/second | With 0.5 ms delay: transactions/second | With delay: average |
-| --- | --- | --- | --- |
-| `FOR UPDATE` (step 6) | 282 | 87 | 230 ms |
-| Conditional `UPDATE` (step 7) | 315 | 117 | 170 ms |
-
-On the same computer the difference is small (282 and 315). Once there is network delay, the conditional `UPDATE` serves about 35% more bookings, because the lock is held for a shorter time: from `UPDATE` to `COMMIT` there are two commands, not four.
-
 ## Step 7: but something is still missing
 
-Booking is safe now. Let's look at the admin side. Two admins open event 1 at the same time, and both read the price 150000:
+Booking is safe now. Let's look at the admin side.
 
-| Who | Request | Response |
-| --- | --- | --- |
-| Admin A | `PUT /events/1` price 175000 | `{"id":1,"name":"Konser Senja",...,"price":175000,...}` |
-| Admin B | `PUT /events/1` name "Konser Senja Spesial", old price 150000 | `{"id":1,"name":"Konser Senja Spesial",...,"price":150000,...}` |
-| | `GET /events/1` | `{"id":1,"name":"Konser Senja Spesial",...,"price":150000,...}` |
+**Try it yourself** in **Terminal 2**. Two admins open event 1 at the same time, and both read the price 150000:
 
-Admin A's price increase is **lost without a trace**. Admin B doesn't know that the data they sent was out of date. This is called a **lost update**.
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":2}
+```
+
+Admin A raises the price to 175000:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":175000,"quota":100}'
+```
+
+```text
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":175000,"quota":100,"sold":0}
+```
+
+Admin B changes the name, with the old price they read earlier:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100}'
+```
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":0}
+```
+
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":2}
+```
+
+- Admin A's price increase is **gone without a trace**. Admin B doesn't know the data they sent was out of date. This is called a **lost update**.
+- Notice also `"sold":0` in the `PUT` answers, while `sold` = 2 in the database (see the `GET`). `PUT` returns the data that was sent, not what's in the table. Step 8 fixes this too.
 
 We can't use `FOR UPDATE` here: an admin reads the data, then thinks for a few minutes before saving. A database lock must not be held that long.
 
@@ -1498,16 +3537,18 @@ We can't use `FOR UPDATE` here: an admin reads the data, then thinks for a few m
 
 ## Step 8: a version column for editing events
 
-In this step you will reject changes made from out-of-date data.
+In this step you will reject changes made from data that is already out of date.
 
 **Problem:** two admins edit an event at the same time, and the first change is lost.
 
-**Use:** every event has a `version` number. The client sends the version number it read. The server only saves if the version is still the same, then increases it. If it has changed, the server answers **409** and the client must read the data again. This is called **optimistic locking**: no lock is held, we only check when saving.
+**Use:** every event has a `version` number. The client sends the version it read. The server only saves if the version is still the same, then raises it. If it has changed, the server answers **409** and the client must read again. This is called **optimistic locking**: no lock is held, we only check when saving.
 
-| Method | When it checks | Good for |
+| Approach | When it checks | Good for |
 | --- | --- | --- |
-| `FOR UPDATE` (step 6) | before reading: others wait | quick changes, inside one request |
+| `FOR UPDATE` (step 6) | before reading: others wait | quick changes, within one request |
 | `version` (this step) | when saving: the loser is rejected | people read, think for a long time, then save |
+
+New file: `internal/migrations/00003_add_event_version.sql`. Files changed: `internal/model/event.go`, `internal/repository/event.go`, `internal/service/event.go`, `internal/handler/event.go`, `internal/handler/response.go`.
 
 ## Step 8: the idea
 
@@ -1537,9 +3578,13 @@ In this step you will reject changes made from out-of-date data.
 }
 ```
 
-Nobody waits. The one who is late is only told that their data is out of date.
+Nobody waits. Whoever is late is just told their data is out of date.
 
-## Step 8: migration
+## Step 8: migration and model
+
+**What to do:**
+
+1. Create a new file `internal/migrations/00003_add_event_version.sql`, copy all of it, then save.
 
 ```sql
 -- +goose Up
@@ -1549,9 +3594,7 @@ ALTER TABLE events ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE events DROP COLUMN version;
 ```
 
-A new `version` column with a starting value of 1. Existing events get `version` = 1 automatically.
-
-## Step 8: model
+2. Open `internal/model/event.go`. At both **Where** lines, replace the red lines with the green lines, then save.
 
 In `internal/model/event.go`: add 10 lines, change 4 lines.
 
@@ -1607,12 +3650,57 @@ var (
 )
 ```
 
-- `gorm:"default:1"`: without this, GORM sends `0` when creating a new event (the empty value of an `int`) instead of using the table's `DEFAULT 1`.
-- `EventUpdate` = `EventInput` + `Version`. The fields of `EventInput` become fields of `EventUpdate` (**embedding**), so the JSON stays flat.
+## Step 8: migration and model explained
+
+**Code that may look unfamiliar:**
+
+- `ADD COLUMN version INTEGER NOT NULL DEFAULT 1`: a new column starting at 1. Events that already exist automatically get `version` = 1.
+- `` gorm:"default:1" ``: without this, GORM sends `0` when creating a new event (the empty value of `int`), instead of using `DEFAULT 1` from the table.
+- The spaces before `//` on the `Price`, `Quota`, `Sold` lines change too: that's `gofmt` (Go's code formatter) lining up the comments. The content is the same.
+- `type EventUpdate struct { EventInput; Version int ... }`: `EventInput` is written without a field name. This is called **embedding**: every field of `EventInput` (`Name`, `Price`, ...) also becomes a field of `EventUpdate`, and the JSON stays flat (`{"name":..., "version":2}`).
+- `var ( ErrNotFound = ...; ErrConflict = ... )`: two errors made in one `var` block. `ErrConflict` is a new error for "someone else already changed it".
 
 ## Step 8: an Update that checks the version
 
-```go
+**What to do:** open `internal/repository/event.go`. At both **Where** lines, replace the red lines with the green lines (an **After** box alone = add the green lines), then save.
+
+In `internal/repository/event.go`: add 10 lines, change 4 lines.
+
+**Where:** the `import` block · insert after line 7
+
+**After**
+
+```go:add=2
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"booking/internal/model"
+```
+
+**Where:** method `EventGorm.Update` · lines 49–56
+
+**Before**
+
+```go:del=4-5,9-10
+}
+
+func (r *EventGorm) Update(ctx context.Context, e *model.Event) error {
+	res := r.db.WithContext(ctx).Model(&model.Event{ID: e.ID}).
+		Select("name", "starts_at", "price", "quota").Updates(e)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return model.ErrNotFound
+	}
+	return nil
+```
+
+**After**
+
+```go:add=3-4,6-11,15-19
+}
+
 // Update only succeeds if the version is still the same as the one the client read.
 // UPDATE events SET ..., version = version + 1 WHERE id = ? AND version = ? RETURNING *
 func (r *EventGorm) Update(ctx context.Context, e *model.Event) error {
@@ -1632,15 +3720,75 @@ func (r *EventGorm) Update(ctx context.Context, e *model.Event) error {
 		return model.ErrConflict
 	}
 	return nil
-}
 ```
 
-- `Where("version = ?", e.Version)`: only change the row if the version is still the one the client read.
-- `"version": gorm.Expr("version + 1")`: every change increases the version.
-- `clause.Returning{}` adds `RETURNING *`, so `e` holds the latest data right away (including the new `sold` and `version`).
-- `RowsAffected == 0`: the id doesn't exist (404), or the version has changed (409 `version_conflict`).
+**Code that may look unfamiliar:**
 
-The service and handler only change `EventInput` to `EventUpdate`, and `fail` gets one line for `ErrConflict`:
+- `Model(e).Clauses(clause.Returning{})`: adds `RETURNING *` at the end of the `UPDATE`. PostgreSQL sends back the row after the change, so `e` right away holds the new `sold` and `version`.
+- `Where("version = ?", e.Version)`: only change it if the version is still the one the client read.
+- `Updates(map[string]any{ ... })`: a **map** from column names to values. `any` means the values can be of any type.
+- `"version": gorm.Expr("version + 1")`: every change raises the version, computed by PostgreSQL.
+- `if _, err := r.Get(ctx, e.ID); err != nil`: `RowsAffected == 0` can have two causes. We read the event: if it doesn't exist, return `Get`'s error (`ErrNotFound`, 404). If it exists, its version has changed (`ErrConflict`, 409). `_` throws away the event because we don't use it.
+
+## Step 8: service and handler
+
+**What to do:** change these three files. At every **Where**, replace the red lines with the green lines (or add the green lines), then save.
+
+1. `internal/service/event.go`:
+
+In `internal/service/event.go`: change 2 lines.
+
+**Where:** method `EventService.Update` · lines 34–35
+
+**Before**
+
+```go:del=3-4
+}
+
+func (s *EventService) Update(ctx context.Context, id int64, in model.EventInput) (model.Event, error) {
+	e := model.Event{ID: id, Name: strings.TrimSpace(in.Name), StartsAt: in.StartsAt, Price: in.Price, Quota: in.Quota}
+	err := s.repo.Update(ctx, &e)
+	return e, err
+```
+
+**After**
+
+```go:add=3-4
+}
+
+func (s *EventService) Update(ctx context.Context, id int64, in model.EventUpdate) (model.Event, error) {
+	e := model.Event{ID: id, Name: strings.TrimSpace(in.Name), StartsAt: in.StartsAt, Price: in.Price, Quota: in.Quota, Version: in.Version}
+	err := s.repo.Update(ctx, &e)
+	return e, err
+```
+
+2. `internal/handler/event.go`:
+
+In `internal/handler/event.go`: change 1 line.
+
+**Where:** method `EventHandler.update` · line 68
+
+**Before**
+
+```go:del=3
+		return
+	}
+	var in model.EventInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+```
+
+**After**
+
+```go:add=3
+		return
+	}
+	var in model.EventUpdate
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+```
+
+3. `internal/handler/response.go`:
 
 In `internal/handler/response.go`: add 2 lines.
 
@@ -1657,27 +3805,126 @@ In `internal/handler/response.go`: add 2 lines.
 		writeError(c, http.StatusConflict, "sold_out", "not enough tickets left")
 ```
 
-## Step 8: run and try it
+**Code that may look unfamiliar:**
 
-Both admins read event 1 with `"version":1`:
+- `in model.EventUpdate`: `PUT` now reads an `EventUpdate` (with `version`), while `POST` stays `EventInput`.
+- `Version: in.Version`: the client's version is passed on to the repository.
+- `case errors.Is(err, model.ErrConflict)`: answered with `409` and the code `version_conflict`. It's 409 like `sold_out`, but the `code` is different, so the client knows what to do.
 
-| Who | Request | Status | Response |
-| --- | --- | --- | --- |
-| Admin A | `PUT /events/1` price 175000, `"version":1` | 200 | `{...,"price":175000,...,"version":2}` |
-| Admin B | `PUT /events/1` new name, `"version":1` | 409 | `{"error":{"code":"version_conflict","message":"changed by someone else, read it again and retry"}}` |
-| Admin B | `GET /events/1` | 200 | `{...,"price":175000,...,"version":2}` |
-| Admin B | `PUT /events/1` new name, price 175000, `"version":2` | 200 | `{"id":1,"name":"Konser Senja Spesial",...,"price":175000,...,"version":3}` |
-| | `PUT` without `version` | 400 | `{"error":{"code":"validation_failed","fields":{"version":"required"},...}}` |
-| | `PUT /events/99` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
+## Step 8: run the server (Terminal 1)
 
-How to read the results:
+**What to do:** in **Terminal 1**, Ctrl+C, then:
 
-- Second row: admin B is rejected with `409`, because B sent version 1 while the table already has 2.
-- Fourth row: after reading again, B saves with version 2. The final result carries **both** changes: the new name and the price 175000, with version 3.
+```bash
+go run ./cmd/api
+```
+
+**Expected result:** the first line from goose:
+
+```text
+2026/12/30 14:15:35 migrate: OK    up 00003_add_event_version.sql (3.6ms)
+```
+
+then Gin's text, ending with `Listening and serving HTTP on :8080`.
+
+In **Terminal 2**, events now have a `version`:
+
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":2,"version":1}
+```
+
+**If your result is different:** if `"version"` doesn't appear in the JSON, your server is still the old code. Ctrl+C and run it again.
+
+## Step 8: try it from Terminal 2 (1/2)
+
+A `PUT` without `version` is now rejected:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":175000,"quota":100}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"version":"required"},"message":"input is not valid"}}
+```
+
+Both admins read `"version":1`. Admin A saves first, with a price of 200000:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"version":1}'
+```
+
+**Expected result:**
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"sold":2,"version":2}
+```
+
+Saved, `version` goes up to 2, and `"sold":2` is now correct (thanks to `RETURNING`). Admin B saves a new name, still with `"version":1`:
+
+```bash
+curl -i -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja Akustik","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"version":1}'
+```
+
+**Expected result:**
+
+```text
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:15:36 GMT
+Content-Length: 98
+
+{"error":{"code":"version_conflict","message":"changed by someone else, read it again and retry"}}
+```
+
+Admin B is rejected, and admin A's change is safe.
+
+## Step 8: try it from Terminal 2 (2/2)
+
+Admin B reads again:
+
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"sold":2,"version":2}
+```
+
+They see the new price 200000 and `"version":2`, then save their name with the newest data:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja Akustik","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"version":2}'
+```
+
+```text
+{"id":1,"name":"Konser Senja Akustik","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"sold":2,"version":3}
+```
+
+The final result carries **both** changes: B's name and A's price, with `version` 3. An event that doesn't exist is still 404:
+
+```bash
+curl -X PUT localhost:8080/events/99 -H 'Content-Type: application/json' -d '{"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":175000,"quota":100,"version":1}'
+```
+
+```text
+{"error":{"code":"not_found","message":"not found"}}
+```
+
+| Request | Status | Why |
+| --- | --- | --- |
+| `PUT` without `version` | 400 | `version` is required |
+| A, `version` 1 | 200 | the version matches, goes up to 2 |
+| B, `version` 1 | 409 | the version in the table is already 2 |
+| B, `version` 2 after reading again | 200 | the version matches, goes up to 3 |
+| `PUT /events/99` | 404 | the event doesn't exist |
 
 ## Step 8: why doesn't booking use version?
 
-If version is so good, why not use it for booking tickets too? We tried it in the `try-optimistic` folder (not part of the steps): `Book` reads the event without a lock, then runs `UPDATE ... WHERE version = ?`.
+**Just read.** If version is so good, why not use it for booking tickets too? We tried it in the `try-optimistic` folder (not part of the steps, don't change your code): `Book` reads the event without a lock, then runs `UPDATE ... WHERE version = ?`.
 
 In `internal/repository/booking.go`: add 6 lines, change 7 lines, remove 1 line.
 
@@ -1740,7 +3987,7 @@ func (r *BookingGorm) Book(ctx context.Context, eventID int64, qty int) (model.B
 
 ## Step 8: try-optimistic results
 
-100 requests at the same time for an event with a quota of **50**:
+**Just read.** 100 requests at the same time for an event with a quota of **50**:
 
 ```text
      10 201
@@ -1751,21 +3998,30 @@ func (r *BookingGorm) Book(ctx context.Context, eventID int64, qty int) (model.B
 {"id":21,"name":"Coba Optimistic",...,"quota":50,"sold":10,"version":11}
 ```
 
-Only 10 succeed (the others get `409 version_conflict`), even though **40 seats are still left**. Every time one request succeeds, the version changes, and everyone who read the old version is rejected. `"version":11` means this event changed only 10 times.
+Only 10 succeeded (the rest got `409 version_conflict`), even though **40 seats were still left**. Every time one request succeeds, the version changes, and everyone who read the old version is rejected. `"version":11` means this event only changed 10 times.
 
-Optimistic locking suits data that is **rarely** changed at the same time, like editing an event. For a fight over tickets, the conditional `UPDATE` from step 7 is much better: a request is rejected only when the seats are really gone.
+Optimistic locking fits data that is **rarely** changed at the same time, like editing an event. For a fight over tickets, the conditional `UPDATE` from step 7 is much better: a request is only rejected when the seats really are gone.
 
 ## Step 8: but something is still missing
 
-The event "Flash Sale 3" is sold out: quota 10, sold 10. An admin lowers its quota to 5:
+**Try it yourself** in **Terminal 2**. Event 7 ("Flash Sale 3") is sold out:
 
 ```bash
-curl -X PUT localhost:8080/events/18 -H 'Content-Type: application/json' \
-  -d '{"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":5,"version":1}'
+curl localhost:8080/events/7
 ```
 
 ```text
-{"id":18,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":5,"sold":10,"version":2}
+{"id":7,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":10,"sold":10,"version":1}
+```
+
+An admin lowers its quota to 5:
+
+```bash
+curl -X PUT localhost:8080/events/7 -H 'Content-Type: application/json' -d '{"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":5,"version":1}'
+```
+
+```text
+{"id":7,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":5,"sold":10,"version":2}
 ```
 
 Accepted. Now the event has sold 10 out of a quota of 5, which is impossible data. Our booking code guards the quota, but the event edit code doesn't. Every new piece of code that touches `sold` or `quota` has to remember the rule on its own.

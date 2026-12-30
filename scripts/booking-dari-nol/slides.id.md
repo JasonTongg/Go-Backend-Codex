@@ -6,16 +6,51 @@ Setiap langkah hanya menambah **satu hal baru**, dan punya pola yang sama:
 
 1. **Masalah:** apa yang kurang dari versi sebelumnya.
 2. **Idenya:** cara kerjanya dulu, sering dengan animasi langkah demi langkah. Tekan tombol putar, atau maju satu per satu.
-3. **Perubahan:** kode baru. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Kalimat di atasnya menyebut nama file dan berapa baris yang ditambah, diubah, atau dihapus. Baris **Lokasi** menyebut fungsi, method, atau struct yang diubah, plus nomor barisnya di file kamu (nomor baris sebelum diubah).
-4. **Jalankan dan coba:** perintah untuk mengecek, hasil aslinya, dan bagian mana dari hasil itu yang membuktikan kodenya bekerja. Termasuk percobaan yang **harus gagal**.
+3. **Perubahan:** daftar **Yang harus kamu lakukan** (file mana, folder mana), lalu kodenya. File baru ditulis lengkap. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Baris **Lokasi** menyebut fungsi, method, atau struct yang diubah, plus nomor barisnya di file kamu (nomor baris sebelum diubah). Sesudah kode ada **Kode yang mungkin asing**: penjelasan singkat setiap bagian kode yang mungkin baru atau terlupa.
+4. **Jalankan dan coba:** perintah yang harus diketik, di terminal mana, dan **Hasil yang benar** yang harus kamu lihat. Termasuk percobaan yang **harus gagal**.
 5. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
 6. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
 
-Semua kode di slide ini sudah dijalankan, dan semua hasil yang ditampilkan adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/booking-dari-nol/step01` sampai `step37` di repo docs ini. Setelah langkah 37 ada **Penutup**: struktur akhir, arah dependency, dan latihan menambah fitur daftar tunggu (`extra-waitlist`).
+Semua kode di slide ini sudah dijalankan, dan semua hasil yang ditampilkan adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/booking-dari-nol/step01` sampai `step37` di repo docs ini. Kalau kodemu tidak jalan, bandingkan dengan folder langkah yang sama. Setelah langkah 37 ada **Penutup**: struktur akhir, arah dependency, dan latihan menambah fitur daftar tunggu (`extra-waitlist`).
 
 Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
 
-> **Kapan membaca slide ini?** Setelah slide [API Toko Online](#dari-nol--slides). Dasar-dasar yang sudah dibahas di sana (Gin, lapisan handler/service/repository, GORM, goose, Viper, JWT, middleware, Wire) di sini hanya diulang singkat. Yang baru dan dibahas pelan-pelan: transaksi, penguncian baris, kursi yang tidak boleh dobel, waktu tahan, worker, pembayaran yang aman diulang, webhook, dan state machine.
+> **Kapan membaca slide ini?** Setelah slide [API Toko Online](#dari-nol--slides). Hal yang sudah dibahas di sana (Gin, lapisan handler/service/repository, GORM, goose, Viper, JWT, middleware, Wire) tetap dijelaskan lagi singkat di sini, jadi tidak apa-apa kalau kamu sudah lupa. Yang baru dan dibahas pelan-pelan: transaksi, penguncian baris, kursi yang tidak boleh dobel, waktu tahan, worker, pembayaran yang aman diulang, webhook, dan state machine.
+
+## Cara memakai slide ini (1/2)
+
+Kamu akan memakai **dua terminal** (jendela command line) sekaligus. Di VS Code: menu **Terminal → New Terminal**, lalu tombol **+** untuk terminal kedua.
+
+| Nama di slide | Gunanya | Isinya |
+| --- | --- | --- |
+| **Terminal 1 (server)** | menjalankan API kita | `go run ...`; terminal ini "sibuk" selama server jalan, jangan ditutup |
+| **Terminal 2 (untuk mencoba)** | mengirim request ke API | `curl ...`, `psql ...` |
+| **Terminal 3** | hanya di beberapa percobaan | dijelaskan di slide-nya |
+
+Setiap perintah ditulis di kotak sendiri. Salin satu kotak, tempel di terminal yang disebut, lalu tekan Enter. Perintahnya untuk terminal **bash**: Linux, macOS, WSL, atau Git Bash di Windows.
+
+Sesudah perintah ada **Hasil yang benar**: tulisan yang seharusnya muncul. Bandingkan dengan layarmu. Angka yang berubah setiap kali dijalankan (jam, tanggal, waktu proses seperti `123.778µs`) boleh berbeda. Yang harus sama adalah bentuknya, kode status (`200`, `404`, ...), dan isi JSON-nya.
+
+Kalau hasilmu berbeda, cari kotak **Kalau hasilmu beda**. Di situ ada pesan error yang paling sering muncul, beserta artinya dan cara memperbaikinya.
+
+## Cara memakai slide ini (2/2)
+
+Tiga kebiasaan yang mencegah kebanyakan masalah:
+
+1. **Setiap kali kode diubah, restart server.** Klik Terminal 1, tekan **Ctrl+C** (server berhenti), lalu jalankan lagi perintah `go run` yang sama. Server yang sedang jalan masih memakai kode lama.
+2. **Jalankan perintah dari folder project.** Semua perintah `go ...` dijalankan di folder `booking` (folder yang berisi `go.mod`). Cek dengan `pwd` (folder saat ini) dan `ls` (isi folder).
+3. **Simpan file sebelum menjalankan.** Di VS Code: **Ctrl+S**. File yang belum disimpan punya tanda titik di tab-nya.
+
+Nomor baris di **Lokasi** adalah nomor sebelum file diubah. Kalau satu file punya beberapa Lokasi, nomor di bawahnya bisa bergeser setelah perubahan pertama. Pegangan yang pasti: nama fungsi di Lokasi, dan baris yang tidak berwarna di kotak **Sebelum** (baris itu ada di file-mu persis seperti di kotak).
+
+Dua jenis percobaan di bagian **tapi masih ada kekurangan**:
+
+| Tulisan di slide | Artinya |
+| --- | --- |
+| **Coba sendiri** | ketik perintahnya; kalau kodenya diubah untuk percobaan, slide menyuruh mengembalikannya |
+| **Cukup baca** | percobaan yang butuh alat atau persiapan khusus; baca hasilnya saja |
+
+Catatan port: langkah 1 sampai 8 dijalankan persis seperti di komputermu, dengan API di port 8080 dan PostgreSQL di port 5432. Mulai langkah 9, hasilnya berasal dari percobaan di server terpisah dengan port 18080 (API), 15434 (PostgreSQL), dan 16391 (Redis). Di komputermu, tetap pakai port bawaan 8080, 5432, dan 6379 seperti di `config.yaml`.
 
 ## Kata-kata yang sering muncul
 
@@ -121,67 +156,263 @@ Setiap kalimat di animasi ini adalah satu masalah yang kita pecahkan di slide in
 | 36 | Test dengan database sungguhan | perebutan kursi dicek otomatis |
 | 37 | Test service dengan repository palsu | aturan bisnis dicek otomatis, cepat, tanpa database |
 
-Yang kamu butuhkan: Go 1.26 ke atas, curl, PostgreSQL (mulai langkah 3), dan Redis (mulai langkah 28). Catatan: output di slide ini memakai port 18080 (API), 15434 (PostgreSQL), dan 16391 (Redis), karena percobaannya dijalankan di server terpisah. Di komputermu, pakai port bawaan 8080, 5432, dan 6379 seperti di `config.yaml`.
+Yang kamu butuhkan: Go 1.26 ke atas, curl, PostgreSQL (mulai langkah 3), dan Redis (mulai langkah 28). Cara memasangnya ada di [Dasar Go: Pengantar](#dasar-go--pengantar), [PostgreSQL: Pengantar](#postgresql--pengantar), dan [Redis: Setup](#redis--setup).
 
 ## Langkah 1: daftar event di memori
 
 Di langkah ini kamu akan membuat API yang menampilkan daftar event dan menambah event baru.
 
-**Kegunaan:** titik awal yang paling sederhana. Semua di satu file `main.go`, datanya di memori. Kalau Gin masih asing, baca dulu langkah 1 sampai 4 di [API Toko Online](#dari-nol--slides) atau [Golang Gin: Pengantar](#gin--pengantar).
+**Kegunaan:** titik awal yang paling sederhana. Semua kode ada di satu file `main.go`, dan datanya disimpan di memori (RAM). Dari sini kita perbaiki sedikit demi sedikit.
+
+| Istilah baru | Artinya |
+| --- | --- |
+| **API** | program yang menerima request dan menjawab dengan data (di sini JSON), bukan halaman web |
+| **route** | pasangan method + alamat, misalnya `GET /events`, beserta kode yang menjawabnya |
+| **JSON** | format teks untuk data, misalnya `{"id":1,"name":"Konser Senja"}` |
+| **module** | satu project Go. Namanya ditulis di file `go.mod` |
+| **memori** | tempat data selama program jalan. Data di memori hilang saat program berhenti |
+
+Kalau Gin masih asing, baca dulu [Golang Gin: Pengantar](#gin--pengantar).
+
+## Langkah 1: siapkan folder project
+
+**Yang harus kamu lakukan:**
+
+1. Buka satu terminal. Ini **Terminal 1**.
+2. Cek bahwa Go sudah terpasang.
+3. Buat folder `booking`, masuk ke folder itu, lalu jadikan module Go.
+4. Pasang Gin, library untuk membuat API.
+
+```bash
+go version
+```
+
+**Hasil yang benar:**
+
+```text
+go version go1.26.0 linux/amd64
+```
+
+Angkanya harus 1.26 atau lebih baru. Bagian `linux/amd64` bisa berbeda (misalnya `windows/amd64` atau `darwin/arm64`).
 
 ```bash
 mkdir booking && cd booking
 go mod init booking
-go get github.com/gin-gonic/gin
 ```
 
-@@code step01/main.go 1-28@@
+**Hasil yang benar:**
 
-- `Event` adalah data satu acara. Tag `json:"starts_at"` menentukan nama field di JSON.
-- `Quota` adalah jumlah tiket yang dijual. Angka inilah yang nanti diperebutkan.
-- `mu` (mutex) menjaga slice `events` supaya dua request tidak menulisnya bersamaan.
+```text
+go: creating new go.mod: module booking
+```
 
-## Langkah 1: route
+```bash
+go get github.com/gin-gonic/gin@v1.12.0
+```
 
-@@code step01/main.go 30-67@@
+**Hasil yang benar:** sekitar 30 baris yang diawali `go: added`. Yang paling penting adalah baris ini:
 
-- `GET /events` mengirim semua event. `GET /events/:id` mencari satu event, atau menjawab 404.
-- `POST /events` membaca JSON dari body dengan `c.ShouldBindJSON`, memberi id, lalu menyimpannya.
+```text
+go: added github.com/gin-gonic/gin v1.12.0
+```
 
-## Langkah 1: jalankan dan coba
+`@v1.12.0` memilih versi yang sama dengan slide ini, supaya hasilmu sama. Sekarang folder `booking` berisi `go.mod` (nama module dan daftar library) dan `go.sum` (sidik jari setiap library).
+
+## Langkah 1: main.go
+
+**Yang harus kamu lakukan:** buat file baru `main.go` di folder `booking` (sejajar dengan `go.mod`), salin seluruh isi kotak ini, lalu simpan.
+
+@@code step01/main.go@@
+
+Isinya: struct `Event`, daftar dua event di memori, dan tiga route: `GET /events`, `GET /events/:id`, `POST /events`.
+
+## Langkah 1: penjelasan main.go (1/2)
+
+**Kode yang mungkin asing** (baris 1 sampai 28):
+
+- `package main`: file ini adalah program yang bisa dijalankan. Go mulai menjalankannya dari fungsi `main`.
+- `import ( ... )`: daftar package yang dipakai. `net/http` berisi kode status (`http.StatusOK` = 200), `strconv` mengubah teks menjadi angka, `sync` berisi mutex, `time` untuk tanggal dan jam, dan `github.com/gin-gonic/gin` adalah Gin.
+- `type Event struct { ... }`: membuat tipe data baru yang berisi beberapa field. Satu `Event` = satu acara.
+- `int64`, `int`, `string`, `time.Time`: angka bulat besar, angka bulat, teks, dan waktu.
+- `` `json:"starts_at"` ``: **struct tag**. Field `StartsAt` ditulis sebagai `"starts_at"` di JSON.
+- `var ( ... )`: membuat beberapa variabel di luar fungsi. Semua fungsi di file ini bisa memakainya.
+- `sync.Mutex`: kunci. `mu.Lock()` hanya mengizinkan satu request lewat; request lain menunggu sampai `mu.Unlock()`. Ini mencegah dua request mengubah `events` bersamaan.
+- `[]Event{ ... }`: **slice** (daftar) berisi `Event`, langsung diisi dua event.
+- `time.Date(2027, 3, 1, 19, 0, 0, 0, time.UTC)`: waktu 1 Maret 2027 jam 19:00 zona UTC.
+
+Penjelasan lengkap: [Dasar Go: Struct & Method](#dasar-go--struct-method) dan [Dasar Go: Slice & Map](#dasar-go--slice-map).
+
+## Langkah 1: penjelasan main.go (2/2)
+
+**Kode yang mungkin asing** (baris 30 sampai 67):
+
+- `r := gin.Default()`: `:=` membuat variabel baru sekaligus mengisinya. `gin.Default()` membuat router yang sudah punya logger (baris log di Terminal 1) dan recovery (server tidak mati kalau ada panic).
+- `r.GET("/events", func(c *gin.Context) { ... })`: kalau datang request `GET /events`, jalankan fungsi ini. Fungsi tanpa nama yang ditulis langsung seperti ini disebut **fungsi anonim**.
+- `c *gin.Context`: semua tentang request ini (path, body, header) dan cara menjawabnya. Tanda `*` artinya **pointer**: fungsi menerima alamat `Context`, bukan salinannya.
+- `defer mu.Unlock()`: `defer` menjalankan perintah saat fungsi selesai. Jadi kunci pasti dilepas, walaupun fungsi berhenti di tengah dengan `return`.
+- `c.JSON(http.StatusOK, events)`: kirim jawaban dengan status 200, isinya `events` yang diubah menjadi JSON.
+- `c.Param("id")`: bagian `:id` dari URL, berupa teks. Untuk `/events/2` hasilnya `"2"`.
+- `id, _ := strconv.ParseInt(..., 10, 64)`: ubah teks menjadi angka (basis 10, 64 bit). Fungsi ini mengembalikan **dua nilai**: angka dan error. `_` artinya nilai kedua dibuang (di langkah 2 kita memeriksanya).
+- `for _, e := range events`: ulangi untuk setiap event. `_` membuang nomor urut, `e` berisi event-nya.
+- `gin.H{"error": "event not found"}`: cara singkat membuat JSON `{"error":"event not found"}`.
+- `var e Event`: variabel kosong bertipe `Event`.
+- `if err := c.ShouldBindJSON(&e); err != nil { ... }`: baca body JSON ke `e`. `&e` adalah alamat `e`, supaya `ShouldBindJSON` bisa mengisinya. `err != nil` artinya ada error: jawab 400, lalu `return` (berhenti).
+- `nextID++`: tambah 1. `append(events, e)`: tambahkan `e` di akhir slice.
+- `r.Run(":8080")`: nyalakan server di port 8080. Program diam di baris ini selama server jalan.
+
+Penjelasan lengkap: [Golang Gin: Routing](#gin--routing) dan [Pointer: Artinya](#pointer--arti).
+
+## Langkah 1: jalankan server (Terminal 1)
+
+**Yang harus kamu lakukan:** di **Terminal 1**, pastikan kamu masih di folder `booking`, lalu jalankan:
 
 ```bash
 go run .
+```
+
+**Hasil yang benar:**
+
+```text
+[GIN-debug] [WARNING] Creating an Engine instance with the Logger and Recovery middleware already attached.
+
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /events                   --> main.main.func1 (3 handlers)
+[GIN-debug] GET    /events/:id               --> main.main.func2 (3 handlers)
+[GIN-debug] POST   /events                   --> main.main.func3 (3 handlers)
+[GIN-debug] [WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.
+Please check https://github.com/gin-gonic/gin/blob/master/docs/doc.md#dont-trust-all-proxies for details.
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+- Baris `[WARNING]` adalah pengingat dari Gin untuk production. Untuk belajar, abaikan saja.
+- Tiga baris `GET`/`POST` adalah route kita.
+- Baris terakhir yang penting: `Listening and serving HTTP on :8080`. Server sudah jalan dan menunggu request. Terminal ini sekarang "sibuk"; biarkan terbuka.
+
+**Kalau hasilmu beda:**
+
+| Yang muncul | Artinya | Perbaikannya |
+| --- | --- | --- |
+| `go: go.mod file not found in current directory or any parent directory; see 'go help modules'` | kamu tidak berada di folder project | `cd booking`, lalu ulangi |
+| `[GIN-debug] [ERROR] listen tcp :8080: bind: address already in use` | port 8080 sudah dipakai, biasanya oleh server yang masih jalan di terminal lain | cari terminal itu, tekan Ctrl+C, lalu ulangi |
+
+## Langkah 1: coba dari Terminal 2
+
+**Yang harus kamu lakukan:** buka terminal kedua. Ini **Terminal 2**. Folder-nya bebas. Jalankan perintah ini satu per satu.
+
+Daftar semua event:
+
+```bash
+curl localhost:8080/events
+```
+
+**Hasil yang benar:**
+
+```text
+[{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00Z","price":150000,"quota":100},{"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00Z","price":75000,"quota":50}]
+```
+
+Dua event dari slice di `main.go`. Tanda `$` (prompt terminal) akan muncul menempel di akhir JSON; itu normal.
+
+Satu event, dengan status dan header (`-i`):
+
+```bash
 curl -i localhost:8080/events/2
 ```
+
+**Hasil yang benar:**
 
 ```text
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:02:30 GMT
 Content-Length: 92
 
 {"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00Z","price":75000,"quota":50}
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /events` | 200 | `[{"id":1,"name":"Konser Senja",...},{"id":2,"name":"Stand Up Malam",...}]` |
-| `GET /events/9` | 404 | `{"error":"event not found"}` |
+Baris pertama `200 OK` artinya berhasil. Tanggal di `Date` pasti berbeda di komputermu.
 
-`200 OK` dan JSON event nomor 2 membuktikan route dan pencariannya bekerja.
+Event yang tidak ada:
+
+```bash
+curl -i localhost:8080/events/9
+```
+
+**Hasil yang benar:**
+
+```text
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:02:30 GMT
+Content-Length: 27
+
+{"error":"event not found"}
+```
+
+## Langkah 1: log di Terminal 1
+
+Sekarang lihat **Terminal 1**. Setiap request menambah satu baris log di bawah `Listening and serving HTTP on :8080`:
+
+```text
+[GIN] 2026/12/30 - 14:02:30 | 200 | 123.778µs |             ::1 | GET      "/events"
+[GIN] 2026/12/30 - 14:02:30 | 200 | 55.761µs |             ::1 | GET      "/events/2"
+[GIN] 2026/12/30 - 14:02:30 | 404 | 39.071µs |             ::1 | GET      "/events/9"
+```
+
+| Bagian | Artinya |
+| --- | --- |
+| `2026/12/30 - 14:02:30` | kapan request datang |
+| `200`, `404` | status yang dikirim |
+| `123.778µs` | lama memproses (µs = sepersejuta detik) |
+| `::1` | alamat pengirim; `::1` = komputer ini sendiri |
+| `GET "/events"` | method dan path |
+
+**Kalau hasilmu beda:** kalau curl menjawab
+
+```text
+curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn't connect to server
+```
+
+artinya server tidak jalan. Lihat Terminal 1: kalau tidak ada tulisan `Listening and serving HTTP on :8080`, jalankan lagi `go run .` di folder `booking`.
 
 ## Langkah 1: tapi masih ada kekurangan
 
-Kita coba kirim event yang jelas salah: kuota minus, lalu event yang hampir kosong.
+**Coba sendiri** di Terminal 2: kirim event yang jelas salah, kuota minus.
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `POST /events` `{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":-5}` | 201 | `{"id":3,"name":"Teater Anak",...,"quota":-5}` |
-| `POST /events` `{"price":-1}` | 201 | `{"id":4,"name":"","starts_at":"0001-01-01T00:00:00Z","price":-1,"quota":0}` |
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":-5}'
+```
 
-Keduanya **diterima** dengan `201`. Sekarang ada event dengan kuota `-5`, dan event tanpa nama dengan harga `-1`. Tidak ada yang memeriksa input.
+**Hasil yang benar:**
 
-Kekurangan kedua: semua kode di satu file. Begitu booking dan pembayaran ditambah, `main.go` akan sangat panjang.
+```text
+{"id":3,"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":-5}
+```
+
+- `-X POST`: kirim dengan method POST. `-H '...'`: tambah header yang memberi tahu bahwa body-nya JSON. `-d '...'`: isi body.
+
+Lalu event yang hampir kosong:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"price":-1}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"id":4,"name":"","starts_at":"0001-01-01T00:00:00Z","price":-1,"quota":0}
+```
+
+Keduanya **diterima**. Sekarang ada event dengan kuota `-5`, dan event tanpa nama dengan harga `-1`. Tidak ada yang memeriksa input. Kekurangan kedua: semua kode ada di satu file. Begitu booking dan pembayaran ditambah, `main.go` akan sangat panjang.
+
+Terakhir, matikan server: klik **Terminal 1**, tekan **Ctrl+C**. Baris terakhir di Terminal 1 menjadi:
+
+```text
+signal: interrupt
+```
 
 Di langkah 2 kita menambah validasi dan memecah kode menjadi lapisan, seperti di API Toko Online.
 
@@ -193,7 +424,7 @@ Di langkah ini kamu akan memecah `main.go` menjadi lapisan, dan menolak input ya
 
 **Masalah:** event dengan kuota `-5` diterima, dan semua kode menumpuk di satu file.
 
-Susunan foldernya sama dengan [API Toko Online](#dari-nol--slides) (langkah 5 sampai 8 di sana):
+**Kegunaan:** setiap lapisan punya satu tugas, jadi kodenya mudah dicari dan diganti. Susunan foldernya sama dengan [API Toko Online](#dari-nol--slides):
 
 ```text
 booking/
@@ -205,32 +436,131 @@ booking/
     └── handler/               HTTP: membaca request, menulis response
 ```
 
+| Istilah baru | Artinya |
+| --- | --- |
+| **package** | satu folder kode Go. Semua file di satu folder memakai nama package yang sama |
+| **lapisan** (layer) | kelompok kode dengan satu tugas: handler, service, repository |
+| **interface** | daftar method yang harus dimiliki sebuah tipe, tanpa isinya |
+| **validasi** | memeriksa input sebelum dipakai, misalnya kuota harus lebih dari 0 |
+
+## Langkah 2: siapkan folder
+
+**Yang harus kamu lakukan:**
+
+1. Kalau server langkah 1 masih jalan, klik **Terminal 1** dan tekan **Ctrl+C**.
+2. Di **Terminal 1**, di folder `booking`, hapus `main.go` lama dan buat folder-folder baru:
+
+```bash
+rm main.go
+mkdir -p cmd/api internal/model internal/repository internal/service internal/handler
+```
+
+**Hasil yang benar:** tidak ada tulisan apa pun. Di terminal, "tidak ada tulisan" biasanya artinya berhasil.
+
+`mkdir -p` membuat folder beserta folder induknya sekaligus (`cmd/api` membuat `cmd` lalu `api` di dalamnya).
+
+Lalu buat tujuh file di slide-slide berikutnya. Setiap slide menyebut nama file lengkapnya.
+
+## Langkah 2: model/event.go
+
+**Yang harus kamu lakukan:** buat file baru `internal/model/event.go`, salin seluruh isi kotak ini, lalu simpan.
+
 @@code step02/internal/model/event.go@@
 
-- `Event` adalah data yang disimpan. `EventInput` hanya berisi field yang boleh dikirim client, lengkap dengan aturannya di tag `binding`.
-- `required` artinya wajib diisi, `gt=0` lebih dari 0, `gte=0` 0 atau lebih, `lte=100000` paling banyak 100000, `max=100` paling banyak 100 huruf. Daftar lengkapnya ada di [Validasi Gin: Tag Bawaan](#gin-validation--tag-bawaan).
+**Kode yang mungkin asing:**
 
-## Langkah 2: repository
+- `package model`: nama package sama dengan nama folder-nya. File lain memanggilnya dengan `model.Event`.
+- `EventInput`: hanya field yang boleh dikirim client. Client tidak bisa mengirim `id` sendiri.
+- `` binding:"required,max=100" ``: aturan untuk Gin. `required` wajib diisi, `max=100` paling banyak 100 huruf, `gt=0` lebih dari 0, `gte=0` 0 atau lebih, `lte=100000` paling banyak 100000. Daftar lengkapnya di [Validasi Gin: Tag Bawaan](#gin-validation--tag-bawaan).
+- `errors.New("not found")`: membuat satu nilai error. `ErrNotFound` dipakai semua lapisan untuk "data tidak ada".
+- Nama yang diawali huruf besar (`Event`, `ErrNotFound`) bisa dipakai dari package lain. Huruf kecil hanya di package itu sendiri.
+
+## Langkah 2: repository/event.go
+
+**Yang harus kamu lakukan:** buat file baru `internal/repository/event.go`, salin seluruh isinya, lalu simpan.
 
 @@code step02/internal/repository/event.go@@
 
-Interface `EventRepository` adalah daftar kemampuan penyimpanan. Untuk sekarang yang memenuhinya adalah `Memory` (slice di memori, file `memory.go`). Di langkah 3 kita menggantinya dengan PostgreSQL tanpa mengubah service.
+**Kode yang mungkin asing:**
 
-## Langkah 2: service
+- `type EventRepository interface { ... }`: daftar kemampuan penyimpanan event. Tipe apa pun yang punya keempat method ini dianggap `EventRepository`, tanpa perlu menulis "implements".
+- `ctx context.Context`: membawa informasi request, misalnya "request ini sudah dibatalkan". Selalu jadi parameter pertama.
+- `([]model.Event, error)`: method mengembalikan dua nilai: hasilnya dan error. Kalau berhasil, error-nya `nil`.
+- `e *model.Event`: pointer, supaya repository bisa mengisi `e.ID` dan pemanggil melihat perubahannya.
 
-@@code step02/internal/service/event.go 11-38@@
+Penjelasan lengkap: [Dasar Go: Interface](#dasar-go--interface) dan [Dasar Go: Context](#dasar-go--context).
 
-Service merapikan nama dengan `strings.TrimSpace` dan tidak tahu apa-apa soal HTTP.
+## Langkah 2: repository/memory.go
 
-## Langkah 2: satu bentuk error
+**Yang harus kamu lakukan:** buat file baru `internal/repository/memory.go`, salin seluruh isinya, lalu simpan.
 
-@@code step02/internal/handler/response.go 27-71@@
+@@code step02/internal/repository/memory.go@@
 
-- Semua error dikirim dengan bentuk yang sama: `{"error":{"code":"...","message":"..."}}`. Client cukup membaca `code`.
-- `failBind` mengubah error validasi menjadi daftar field yang salah, misalnya `{"quota":"gt=0"}`.
-- `fail` menerjemahkan error dari service menjadi status HTTP. Error yang tidak dikenal menjadi 500, dan detailnya hanya ditulis ke log.
+**Kode yang mungkin asing:**
 
-Handler-nya (`internal/handler/event.go`) hanya membaca input, memanggil service, lalu memanggil `c.JSON`, `failBind`, atau `fail`.
+- `func (m *Memory) List(...)`: method milik `Memory`. `(m *Memory)` disebut **receiver**: di dalam method, `m` adalah `Memory` yang dipanggil.
+- `NewMemory(seed)`: fungsi pembuat (**constructor**). `&Memory{...}` membuat `Memory` baru dan mengembalikan alamatnya.
+- `append([]model.Event(nil), m.events...)`: membuat salinan slice. `...` artinya "masukkan semua isi slice satu per satu".
+- `return model.Event{}, model.ErrNotFound`: kalau tidak ketemu, kembalikan event kosong dan error.
+- `m.events[i] = *e`: `*e` mengambil isi dari alamat `e`.
+
+## Langkah 2: service/event.go
+
+**Yang harus kamu lakukan:** buat file baru `internal/service/event.go`, salin seluruh isinya, lalu simpan.
+
+@@code step02/internal/service/event.go@@
+
+**Kode yang mungkin asing:**
+
+- `repo repository.EventRepository`: service hanya kenal interface. Ia tidak tahu datanya di memori atau di database.
+- `strings.TrimSpace(in.Name)`: membuang spasi di awal dan akhir nama. `"  Konser  "` menjadi `"Konser"`.
+- `err := s.repo.Create(ctx, &e)` lalu `return e, err`: kembalikan event dan error apa adanya. Kalau `err` bukan `nil`, pemanggil yang memutuskan jawabannya.
+
+## Langkah 2: handler/response.go (1/2)
+
+**Yang harus kamu lakukan:** buat file baru `internal/handler/response.go`, salin seluruh isinya, lalu simpan.
+
+@@code step02/internal/handler/response.go@@
+
+## Langkah 2: handler/response.go (2/2)
+
+**Kode yang mungkin asing:**
+
+- `JSONFieldNames`: membuat error validasi memakai nama JSON (`"starts_at"`), bukan nama Go (`"StartsAt"`). Dipanggil sekali di `main`.
+- `writeError`: semua error dikirim dengan bentuk yang sama: `{"error":{"code":"...","message":"..."}}`. Client cukup membaca `code`.
+- `var ve validator.ValidationErrors` dan `errors.As(err, &ve)`: "apakah error ini error validasi? Kalau ya, isi `ve`". Kalau bukan (misalnya JSON rusak), jawab `bad_request`.
+- `for _, fe := range ve`: setiap field yang salah. `fe.Tag()` adalah nama aturannya (`gt`), `fe.Param()` angkanya (`0`), jadi hasilnya `"gt=0"`.
+- `switch { case errors.Is(err, model.ErrNotFound): ... }`: `errors.Is` mengecek "apakah error ini `ErrNotFound`?". `switch` tanpa nilai memeriksa setiap `case` dari atas.
+- `default:` error lain menjadi 500. Detailnya hanya ditulis ke log dengan `log.Printf`, client hanya mendapat pesan umum.
+- `parseID` mengembalikan `(int64, bool)`. `false` artinya jawaban 400 sudah dikirim, handler tinggal `return`.
+
+Penjelasan lengkap: [Dasar Go: Error](#dasar-go--error) dan [Validasi Gin: Error Handling](#gin-validation--error-handling).
+
+## Langkah 2: handler/event.go
+
+**Yang harus kamu lakukan:** buat file baru `internal/handler/event.go`, salin seluruh isinya, lalu simpan.
+
+@@code step02/internal/handler/event.go@@
+
+**Kode yang mungkin asing:**
+
+- `Register(r *gin.Engine)`: mendaftarkan semua route event ke router. `h.list` adalah method `list` milik `h`, dikirim sebagai fungsi (belum dipanggil).
+- `c.Request.Context()`: context dari request HTTP ini, diteruskan ke service.
+- `id, ok := parseID(c)` lalu `if !ok { return }`: kalau id salah, `parseID` sudah menjawab 400, jadi handler berhenti.
+- Polanya selalu sama: baca input, panggil service, lalu `c.JSON` kalau berhasil, `failBind` kalau input salah, atau `fail` kalau service mengembalikan error.
+
+## Langkah 2: cmd/api/main.go
+
+**Yang harus kamu lakukan:** buat file baru `cmd/api/main.go`, salin seluruh isinya, lalu simpan.
+
+@@code step02/cmd/api/main.go@@
+
+**Kode yang mungkin asing:**
+
+- `"booking/internal/handler"`: import package dari project sendiri. `booking` adalah nama module di `go.mod`, lalu path foldernya.
+- `repository.NewMemory([]model.Event{...})`: membuat penyimpanan di memori, langsung diisi dua event.
+- `handler.NewEventHandler(service.NewEventService(repo))`: merakit dari dalam ke luar: repository masuk ke service, service masuk ke handler.
+- `events.Register(r)`: route event didaftarkan oleh handler-nya sendiri.
 
 ## Langkah 2: perjalanan satu request
 
@@ -262,31 +592,182 @@ Handler-nya (`internal/handler/event.go`) hanya membaca input, memanggil service
 
 Setiap lapisan hanya bicara dengan lapisan di sebelahnya. Karena service hanya kenal interface, di langkah 3 `Memory` bisa diganti PostgreSQL tanpa mengubah service.
 
-## Langkah 2: jalankan dan coba
+## Langkah 2: cek file, lalu go mod tidy
+
+**Yang harus kamu lakukan:** di **Terminal 1**, di folder `booking`, cek bahwa ketujuh file sudah ada:
+
+```bash
+find . -name '*.go' | sort
+```
+
+**Hasil yang benar:**
+
+```text
+./cmd/api/main.go
+./internal/handler/event.go
+./internal/handler/response.go
+./internal/model/event.go
+./internal/repository/event.go
+./internal/repository/memory.go
+./internal/service/event.go
+```
+
+Kalau ada yang kurang atau namanya beda, perbaiki dulu. `main.go` di folder paling atas harus sudah tidak ada.
+
+Lalu rapikan daftar library. `response.go` memakai package `validator` secara langsung, jadi `go.mod` perlu diperbarui:
+
+```bash
+go mod tidy
+```
+
+**Hasil yang benar:** tidak ada tulisan apa pun.
+
+## Langkah 2: jalankan server (Terminal 1)
+
+**Yang harus kamu lakukan:** di **Terminal 1**, di folder `booking`, jalankan. Perhatikan: sekarang `./cmd/api`, bukan `.`, karena `main.go` pindah ke folder `cmd/api`.
 
 ```bash
 go run ./cmd/api
 ```
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `POST /events` kuota `-5` | 400 | `{"error":{"code":"validation_failed","fields":{"quota":"gt=0"},"message":"input is not valid"}}` |
-| `POST /events` `{"price":-1}` | 400 | `{"error":{"code":"validation_failed","fields":{"name":"required","price":"gte=0","quota":"required","starts_at":"required"},"message":"input is not valid"}}` |
-| `POST /events` body `{rusak` | 400 | `{"error":{"code":"bad_request","message":"invalid JSON body"}}` |
-| `POST /events` Teater Anak, kuota 40 | 201 | `{"id":3,"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":40}` |
-| `PUT /events/3` harga 60000 | 200 | `{"id":3,...,"price":60000,"quota":40}` |
-| `GET /events/abc` | 400 | `{"error":{"code":"bad_request","message":"id must be a positive number"}}` |
-| `GET /events/99` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
+**Hasil yang benar:**
 
-Dua baris pertama adalah buktinya: event yang salah sekarang ditolak dengan `400`, dan `fields` menyebut setiap field yang salah beserta aturannya.
+```text
+[GIN-debug] [WARNING] Creating an Engine instance with the Logger and Recovery middleware already attached.
+
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /events                   --> booking/internal/handler.(*EventHandler).list-fm (3 handlers)
+[GIN-debug] GET    /events/:id               --> booking/internal/handler.(*EventHandler).get-fm (3 handlers)
+[GIN-debug] POST   /events                   --> booking/internal/handler.(*EventHandler).create-fm (3 handlers)
+[GIN-debug] PUT    /events/:id               --> booking/internal/handler.(*EventHandler).update-fm (3 handlers)
+[GIN-debug] [WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.
+Please check https://github.com/gin-gonic/gin/blob/master/docs/doc.md#dont-trust-all-proxies for details.
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+Sekarang ada empat route, dan nama handler-nya menunjuk ke method di `EventHandler`.
+
+**Kalau hasilmu beda:** kalau muncul
+
+```text
+no Go files in /home/kamu/booking
+```
+
+kamu mengetik `go run .`. Folder paling atas tidak punya file `.go` lagi. Pakai `go run ./cmd/api`.
+
+## Langkah 2: coba dari Terminal 2 (1/2)
+
+**Yang harus kamu lakukan:** di **Terminal 2**, kirim lagi event dengan kuota minus:
+
+```bash
+curl -i -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":-5}'
+```
+
+**Hasil yang benar:**
+
+```text
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:05:33 GMT
+Content-Length: 95
+
+{"error":{"code":"validation_failed","fields":{"quota":"gt=0"},"message":"input is not valid"}}
+```
+
+Sekarang ditolak dengan `400`, dan `fields` menyebut field yang salah beserta aturannya: `quota` harus `gt=0`.
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"price":-1}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"error":{"code":"validation_failed","fields":{"name":"required","price":"gte=0","quota":"required","starts_at":"required"},"message":"input is not valid"}}
+```
+
+Keempat kesalahan disebut sekaligus.
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{rusak'
+```
+
+**Hasil yang benar:**
+
+```text
+{"error":{"code":"bad_request","message":"invalid JSON body"}}
+```
+
+## Langkah 2: coba dari Terminal 2 (2/2)
+
+Event yang benar:
+
+```bash
+curl -i -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":40}'
+```
+
+**Hasil yang benar:**
+
+```text
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:05:33 GMT
+Content-Length: 89
+
+{"id":3,"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":50000,"quota":40}
+```
+
+`201 Created` dan event mendapat `"id":3`. Ubah harganya menjadi 60000 dengan `PUT`:
+
+```bash
+curl -X PUT localhost:8080/events/3 -H 'Content-Type: application/json' -d '{"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":60000,"quota":40}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"id":3,"name":"Teater Anak","starts_at":"2027-04-01T10:00:00Z","price":60000,"quota":40}
+```
+
+Id yang bukan angka, lalu id yang tidak ada:
+
+```bash
+curl localhost:8080/events/abc
+```
+
+```text
+{"error":{"code":"bad_request","message":"id must be a positive number"}}
+```
+
+```bash
+curl localhost:8080/events/99
+```
+
+```text
+{"error":{"code":"not_found","message":"not found"}}
+```
+
+| Request | Status | `code` |
+| --- | --- | --- |
+| `POST` kuota `-5` / `{"price":-1}` | 400 | `validation_failed` |
+| `POST` body `{rusak` | 400 | `bad_request` |
+| `POST` Teater Anak, kuota 40 | 201 | |
+| `PUT /events/3` | 200 | |
+| `GET /events/abc` | 400 | `bad_request` |
+| `GET /events/99` | 404 | `not_found` |
 
 ## Langkah 2: tapi masih ada kekurangan
 
-Matikan server dengan Ctrl+C, nyalakan lagi, lalu cari event "Teater Anak" yang baru saja dibuat:
+**Coba sendiri:** matikan server (Terminal 1, **Ctrl+C**), nyalakan lagi dengan `go run ./cmd/api`, lalu di Terminal 2 cari event "Teater Anak" yang baru saja dibuat:
 
 ```bash
 curl localhost:8080/events/3
 ```
+
+**Hasil yang benar:**
 
 ```text
 {"error":{"code":"not_found","message":"not found"}}
@@ -294,7 +775,7 @@ curl localhost:8080/events/3
 
 **Event nomor 3 hilang.** Datanya hanya di memori, jadi ikut hilang saat server mati. Untuk sistem booking ini fatal: pesanan pembeli juga akan hilang.
 
-Di langkah 3 kita menyimpan data di **PostgreSQL**.
+Matikan server lagi (Ctrl+C di Terminal 1). Di langkah 3 kita menyimpan data di **PostgreSQL**.
 
 **Sekarang API kita bisa** menolak input yang salah dengan pesan yang jelas, dan kodenya tersusun per lapisan.
 
@@ -304,103 +785,327 @@ Di langkah ini kamu akan menyimpan event di PostgreSQL.
 
 **Masalah:** data hilang setiap server mati.
 
-Alatnya sama dengan API Toko Online (langkah 9 dan 10 di sana): **GORM** untuk membaca dan menulis tabel dari Go, dan **goose** untuk membuat tabel lewat file migration. Penjelasan lengkapnya ada di [GORM: Koneksi](#gorm--koneksi).
+**Kegunaan:** database menyimpan data di disk, jadi data tetap ada setelah server dimatikan, dan bisa dipakai bersama oleh beberapa server.
+
+| Istilah baru | Artinya |
+| --- | --- |
+| **database** | program khusus untuk menyimpan data dengan aman. Kita memakai **PostgreSQL** |
+| **tabel**, **kolom**, **baris** | data disimpan seperti spreadsheet: tabel `events`, kolom `id`/`name`/..., satu baris per event |
+| **SQL** | bahasa untuk bicara dengan database, misalnya `SELECT * FROM events` |
+| **GORM** | library Go yang menerjemahkan struct menjadi SQL, jadi kita jarang menulis SQL sendiri |
+| **migration** | file SQL bernomor yang membuat atau mengubah tabel. **goose** menjalankannya berurutan |
+| **DSN** | alamat database dalam satu baris: user, password, host, port, nama database |
+
+Penjelasan lengkap: [PostgreSQL: Pengantar](#postgresql--pengantar) dan [GORM: Koneksi](#gorm--koneksi).
+
+## Langkah 3: siapkan database (Terminal 2)
+
+PostgreSQL harus sudah terpasang dan berjalan di komputermu (port bawaan 5432).
+
+**Yang harus kamu lakukan:** di **Terminal 2**, buat user `booking` (password `booking`) dan database `booking`. Perintah ini dijalankan sebagai **superuser** `postgres` (user admin bawaan PostgreSQL):
 
 ```bash
-go get gorm.io/gorm gorm.io/driver/postgres github.com/pressly/goose/v3
+psql -U postgres -h localhost -c "CREATE USER booking WITH PASSWORD 'booking';"
 ```
 
-Migration pertama, `internal/migrations/00001_create_events.sql`:
+**Hasil yang benar:**
+
+```text
+CREATE ROLE
+```
+
+```bash
+psql -U postgres -h localhost -c "CREATE DATABASE booking OWNER booking;"
+```
+
+**Hasil yang benar:**
+
+```text
+CREATE DATABASE
+```
+
+Cek bahwa user baru bisa masuk ke database-nya:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT 1'
+```
+
+**Hasil yang benar:**
+
+```text
+ ?column? 
+----------
+        1
+(1 row)
+```
+
+**Kalau hasilmu beda:**
+
+- Kalau diminta `Password for user postgres:`, ketik password yang kamu buat saat memasang PostgreSQL.
+- Kalau muncul `role "booking" already exists` atau `database "booking" already exists`, user atau database-nya sudah ada. Lanjut saja.
+- Kalau muncul ini, PostgreSQL belum jalan. Nyalakan dulu (cara memasang dan menyalakan ada di [PostgreSQL: Pengantar](#postgresql--pengantar)):
+
+```text
+psql: error: connection to server at "localhost" (127.0.0.1), port 5432 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+```
+
+## Langkah 3: pasang library
+
+**Yang harus kamu lakukan:** di **Terminal 1**, di folder `booking`, pasang GORM, driver PostgreSQL untuk GORM, dan goose:
+
+```bash
+go get gorm.io/gorm@v1.31.2 gorm.io/driver/postgres@v1.6.3 github.com/pressly/goose/v3@v3.30.2
+```
+
+**Hasil yang benar:** sekitar 20 baris `go: added` dan `go: upgraded`. Tiga baris yang penting:
+
+```text
+go: added github.com/pressly/goose/v3 v3.30.2
+go: added gorm.io/driver/postgres v1.6.3
+go: added gorm.io/gorm v1.31.2
+```
+
+Baris seperti `go: upgraded go 1.25.0 => 1.26.0` juga normal: library baru butuh Go 1.26, jadi `go.mod` ikut dinaikkan.
+
+## Langkah 3: migration pertama
+
+**Yang harus kamu lakukan:**
+
+1. Di **Terminal 1**, buat folder migration:
+
+```bash
+mkdir -p internal/migrations
+```
+
+2. Buat file baru `internal/migrations/00001_create_events.sql`, salin seluruh isinya, lalu simpan.
 
 @@code step03/internal/migrations/00001_create_events.sql@@
 
-- `-- +goose Up` adalah perintah untuk membuat tabel. `-- +goose Down` untuk membatalkannya.
-- `BIGSERIAL` membuat id otomatis 1, 2, 3, dan seterusnya. `TIMESTAMPTZ` menyimpan waktu beserta zona waktunya.
+**Kode yang mungkin asing:**
+
+- `-- +goose Up`: perintah di bawahnya dijalankan saat migration dijalankan. `-- +goose Down` untuk membatalkannya. Di SQL, `--` adalah awal komentar, tapi goose membaca dua tanda ini.
+- `CREATE TABLE events ( ... )`: membuat tabel `events` dengan lima kolom.
+- `BIGSERIAL PRIMARY KEY`: id angka yang diisi otomatis 1, 2, 3, dan seterusnya. **Primary key** = penanda unik setiap baris.
+- `TEXT`, `TIMESTAMPTZ`, `BIGINT`, `INTEGER`: teks, waktu beserta zona waktunya, angka besar, angka biasa.
+- `NOT NULL`: kolom ini wajib diisi.
+- `00001_`: nomor urut. goose menjalankan file dari nomor terkecil.
+
+## Langkah 3: migrations.go
+
+**Yang harus kamu lakukan:** buat file baru `internal/migrations/migrations.go`, salin seluruh isinya, lalu simpan.
+
+@@code step03/internal/migrations/migrations.go@@
+
+**Kode yang mungkin asing:**
+
+- `//go:embed *.sql` dan `embed.FS`: memasukkan semua file `.sql` di folder ini ke dalam program. Server tidak butuh folder migration saat dijalankan. Baris `//go:embed` harus menempel tepat di atas `var files`.
+- `lock.NewPostgresSessionLocker()`: kunci migration. Kalau dua server start bersamaan, hanya satu yang menjalankan migration.
+- `goose.NewProvider(...)`: menyiapkan goose untuk PostgreSQL, dengan file dari `files`.
+- `results, err := p.Up(ctx)`: jalankan migration yang belum pernah jalan. `results` berisi satu hasil per file.
+- `log.Printf("migrate: %s", r)`: tulis satu baris log per migration. `%s` diganti dengan teks dari `r`.
 
 ## Langkah 3: repository GORM
 
-`memory.go` dihapus. `internal/repository/event.go` sekarang berisi interface yang sama, ditambah `EventGorm`:
+**Yang harus kamu lakukan:**
 
-@@code step03/internal/repository/event.go 21-59@@
-
-- `First(&e, id)` mencari satu baris. Kalau tidak ada, GORM mengembalikan `gorm.ErrRecordNotFound`, yang kita ubah menjadi `model.ErrNotFound` (service tidak perlu tahu soal GORM).
-- `Select(...).Updates(e)` hanya mengubah empat kolom itu. `RowsAffected == 0` artinya id-nya tidak ada.
-
-## Langkah 3: menjalankan migration saat start
-
-@@code step03/internal/migrations/migrations.go 13-33@@
-
-- `//go:embed *.sql` memasukkan semua file `.sql` ke dalam program, jadi server tidak butuh folder migration saat dijalankan.
-- `NewPostgresSessionLocker` mengunci migration: kalau dua server start bersamaan, hanya satu yang menjalankannya.
-
-## Langkah 3: main.go
-
-@@code step03/cmd/api/main.go 18-44@@
-
-- `TranslateError: true` membuat error PostgreSQL bisa dicek dengan `errors.Is`, misalnya `gorm.ErrDuplicatedKey`. Ini penting mulai langkah 10.
-- `SetMaxOpenConns(20)`: paling banyak 20 koneksi ke PostgreSQL. Penjelasannya ada di API Toko Online langkah 12.
-
-## Langkah 3: jalankan dan coba
+1. Hapus penyimpanan memori, karena diganti PostgreSQL:
 
 ```bash
-export DATABASE_URL="postgres://booking:booking@127.0.0.1:15434/booking?sslmode=disable"
+rm internal/repository/memory.go
+```
+
+2. Buka `internal/repository/event.go`. Di setiap **Lokasi**, ganti baris merah dengan baris hijau (kalau hanya ada kotak **Sesudah**, tambahkan baris hijau di tempat itu), lalu simpan.
+
+@@diff step02/internal/repository/event.go step03/internal/repository/event.go@@
+
+## Langkah 3: penjelasan repository GORM
+
+**Kode yang mungkin asing:**
+
+- `db *gorm.DB`: koneksi ke database, dibuat sekali di `main` lalu dipakai bersama.
+- `r.db.WithContext(ctx)`: query ikut batal kalau request-nya dibatalkan.
+- `Order("id").Find(&events)`: `SELECT * FROM events ORDER BY id`, hasilnya diisi ke `events`. `.Error` mengambil error-nya.
+- `First(&e, id)`: cari satu baris dengan id itu. Kalau tidak ada, error-nya `gorm.ErrRecordNotFound`.
+- `errors.Is(err, gorm.ErrRecordNotFound)`: kita ubah menjadi `model.ErrNotFound`, supaya service tidak perlu tahu soal GORM.
+- `Create(e)`: `INSERT INTO events ...`. GORM mengisi `e.ID` dengan id dari database.
+- `Model(&model.Event{ID: e.ID}).Select("name", ...).Updates(e)`: `UPDATE events SET name=..., ... WHERE id = ...`, hanya untuk empat kolom itu.
+- `res.RowsAffected`: jumlah baris yang berubah. `0` artinya id-nya tidak ada.
+- GORM menebak nama tabel dari nama struct: `Event` menjadi tabel `events`.
+
+Penjelasan lengkap: [GORM: Query](#gorm--query) dan [GORM: Update & Delete](#gorm--update-delete).
+
+## Langkah 3: main.go (1/2)
+
+**Yang harus kamu lakukan:** buka `cmd/api/main.go`. Ganti bagian `import` seperti ini:
+
+@@diff step02/cmd/api/main.go step03/cmd/api/main.go hunks=1@@
+
+`time` dan `model` tidak dipakai lagi (event contoh dihapus), jadi import-nya juga dihapus. Go menolak program yang meng-import package tanpa memakainya.
+
+## Langkah 3: main.go (2/2)
+
+Lalu di fungsi `main`, ganti pembuatan `repo` dengan kode yang membuka database, lalu simpan:
+
+@@diff step02/cmd/api/main.go step03/cmd/api/main.go hunks=2@@
+
+**Kode yang mungkin asing:**
+
+- `os.Getenv("DATABASE_URL")`: baca environment variable. Kalau kosong (`""`), pakai alamat bawaan `localhost:5432`.
+- `gorm.Open(postgres.Open(dsn), &gorm.Config{...})`: buka koneksi ke PostgreSQL.
+- `TranslateError: true`: error PostgreSQL diterjemahkan menjadi error GORM yang bisa dicek dengan `errors.Is`. Penting mulai langkah 10.
+- `log.Fatalf(...)`: tulis pesan, lalu hentikan program. Kita memakainya saat server memang tidak bisa jalan.
+- `db.DB()`: `*sql.DB` di balik GORM, yaitu kumpulan koneksi (pool). goose memakainya juga.
+- `SetMaxOpenConns(20)`: paling banyak 20 koneksi ke PostgreSQL sekaligus.
+- `context.Background()`: context kosong, untuk pekerjaan yang bukan bagian dari request.
+
+## Langkah 3: jalankan server (Terminal 1)
+
+**Yang harus kamu lakukan:** di **Terminal 1**, di folder `booking`:
+
+```bash
+go mod tidy
+```
+
+**Hasil yang benar:** tidak ada tulisan apa pun. Lalu jalankan server:
+
+```bash
 go run ./cmd/api
 ```
 
-Baris pertama di log menunjukkan migration berjalan:
+**Hasil yang benar:** baris pertama berasal dari goose, lalu tulisan Gin seperti di langkah 2:
 
 ```text
-2026/12/29 15:12:34 migrate: OK    up 00001_create_events.sql (13.09ms)
+2026/12/30 14:13:22 migrate: OK    up 00001_create_events.sql (11.04ms)
 ```
 
-Setelah membuat dua event, server dimatikan lalu dinyalakan lagi. `GET /events` masih menjawab:
+```text
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+`OK up 00001_create_events.sql` artinya tabel `events` sudah dibuat.
+
+**Kalau hasilmu beda:** kalau PostgreSQL tidak jalan, server berhenti dengan pesan ini:
+
+```text
+2026/12/30 14:13:25 /home/kamu/booking/cmd/api/main.go:23
+[error] failed to initialize database, got error failed to connect to `user=booking database=booking`: 127.0.0.1:5432 (localhost): dial error: dial tcp 127.0.0.1:5432: connect: connection refused
+2026/12/30 14:13:25 open database: failed to connect to `user=booking database=booking`: 127.0.0.1:5432 (localhost): dial error: dial tcp 127.0.0.1:5432: connect: connection refused
+exit status 1
+```
+
+`connection refused` di port `5432` artinya tidak ada PostgreSQL di sana. Nyalakan PostgreSQL, lalu ulangi.
+
+## Langkah 3: coba dari Terminal 2
+
+Database-nya masih kosong:
+
+```bash
+curl localhost:8080/events
+```
+
+```text
+[]
+```
+
+Buat dua event:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100}'
+```
+
+```text
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100}
+```
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00+07:00","price":75000,"quota":50}'
+```
+
+```text
+{"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00+07:00","price":75000,"quota":50}
+```
+
+Sekarang restart server: **Terminal 1**, Ctrl+C, lalu `go run ./cmd/api` lagi. Kali ini tidak ada baris `migrate`, karena migration 00001 sudah pernah jalan. Lalu di Terminal 2:
+
+```bash
+curl localhost:8080/events
+```
+
+**Hasil yang benar:**
 
 ```text
 [{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100},{"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00+07:00","price":75000,"quota":50}]
 ```
 
-Data selamat setelah restart. (Jam `+07:00`: PostgreSQL di percobaan ini memakai zona waktu Asia/Jakarta.)
+Data selamat setelah restart. Jam `+07:00` muncul karena waktu disimpan beserta zona waktunya.
 
-## Langkah 3: goose mencatat migration
+## Langkah 3: lihat isi database (Terminal 2)
 
-Bagaimana goose tahu migration mana yang sudah jalan? Ia membuat tabel sendiri. Di database baru, setelah server start sekali:
+Kita intip langsung ke PostgreSQL dengan `psql`. Daftar tabel (`\dt`):
 
 ```bash
-psql "postgres://booking:booking@127.0.0.1:15434/booking_s3" -c '\dt'
+psql "postgres://booking:booking@localhost:5432/booking" -c '\dt'
 ```
+
+**Hasil yang benar:**
 
 ```text
               List of relations
- Schema |       Name       | Type  |  Owner
+ Schema |       Name       | Type  |  Owner  
 --------+------------------+-------+---------
  public | events           | table | booking
  public | goose_db_version | table | booking
+(2 rows)
 ```
 
+`goose_db_version` adalah catatan milik goose:
+
 ```bash
-psql "postgres://booking:booking@127.0.0.1:15434/booking_s3" \
-  -c 'SELECT version_id, is_applied FROM goose_db_version ORDER BY id'
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT version_id, is_applied FROM goose_db_version ORDER BY id'
 ```
 
 ```text
- version_id | is_applied
+ version_id | is_applied 
 ------------+------------
           0 | t
           1 | t
+(2 rows)
 ```
 
-Baris `0` dibuat goose saat tabelnya dibuat, baris `1` adalah `00001_create_events.sql`. Saat server start lagi, goose hanya menjalankan file dengan nomor yang belum ada di tabel ini. Karena itu migration **tidak pernah diubah** setelah dijalankan: perubahan selalu ditulis di file baru dengan nomor berikutnya.
+Baris `0` dibuat goose saat tabelnya dibuat, baris `1` adalah `00001_create_events.sql`. Saat server start, goose hanya menjalankan file yang nomornya belum ada di sini. Karena itu migration **tidak pernah diubah** setelah dijalankan: perubahan selalu ditulis di file baru dengan nomor berikutnya.
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT * FROM events'
+```
+
+```text
+ id |      name      |       starts_at        | price  | quota 
+----+----------------+------------------------+--------+-------
+  1 | Konser Senja   | 2027-03-01 19:00:00+07 | 150000 |   100
+  2 | Stand Up Malam | 2027-03-08 20:00:00+07 |  75000 |    50
+(2 rows)
+```
 
 ## Langkah 3: tapi masih ada kekurangan
 
-Alamat database masih ditulis di kode (`localhost:5432` sebagai cadangan), begitu juga port `:8080`. Lalu coba nyalakan server kedua saat yang pertama masih jalan:
+Alamat database dan port `:8080` masih ditulis di kode.
 
-```text
-[GIN-debug] Listening and serving HTTP on :18080
-[GIN-debug] [ERROR] listen tcp :18080: bind: address already in use
+**Coba sendiri:** selagi server di Terminal 1 masih jalan, di **Terminal 2** masuk ke folder `booking` (`cd` ke folder itu), lalu jalankan server kedua. `echo "exit code: $?"` menampilkan **exit code**: angka yang dikembalikan program saat selesai (0 = berhasil, selain 0 = gagal).
+
+```bash
+go run ./cmd/api; echo "exit code: $?"
 ```
 
-Server kedua gagal, tapi program **selesai dengan exit code 0**, kode untuk "berhasil". Penyebabnya: error dari `r.Run(...)` tidak pernah dicek. Skrip deploy akan mengira server sudah jalan.
+**Hasil yang benar** (baris terakhirnya):
+
+```text
+[GIN-debug] Listening and serving HTTP on :8080
+[GIN-debug] [ERROR] listen tcp :8080: bind: address already in use
+exit code: 0
+```
+
+Server kedua gagal karena port 8080 sudah dipakai, tapi exit code-nya **0**, kode untuk "berhasil". Penyebabnya: error dari `r.Run(":8080")` tidak pernah dicek. Skrip deploy akan mengira server sudah jalan.
 
 Di langkah 4 kita pindahkan pengaturan ke file config, memeriksanya saat start, dan mengecek error `r.Run`.
 
@@ -412,72 +1117,219 @@ Di langkah ini kamu akan membaca alamat server dan database dari `config.yaml`, 
 
 **Masalah:** pengaturan ditulis di kode, dan server yang gagal start tidak memberi tanda.
 
-Caranya sama dengan API Toko Online langkah 14 dan 15. Penjelasan lengkap Viper ada di [Viper: Pengantar](#viper--pengantar).
+**Kegunaan:** satu kode bisa dijalankan di laptop, di server test, dan di production, hanya dengan pengaturan yang berbeda.
+
+| Istilah baru | Artinya |
+| --- | --- |
+| **config** | pengaturan program (port, alamat database) yang disimpan di luar kode |
+| **YAML** | format file config: `kunci: nilai`, dan isi yang menjorok ke dalam adalah bagian dari kunci di atasnya |
+| **environment variable** (env) | pengaturan dari terminal, misalnya `APP_SERVER_ADDR=:9090 go run ./cmd/api` |
+| **Viper** | library Go untuk membaca config dari file dan env |
+
+Penjelasan lengkap: [Viper: Pengantar](#viper--pengantar) dan [Viper: Env](#viper--env).
+
+## Langkah 4: pasang Viper dan buat config.yaml
+
+**Yang harus kamu lakukan:**
+
+1. Matikan server lama (Terminal 1, Ctrl+C).
+2. Di **Terminal 1**, di folder `booking`, pasang Viper:
+
+```bash
+go get github.com/spf13/viper@v1.21.0
+```
+
+**Hasil yang benar:** beberapa baris `go: added`, termasuk:
+
+```text
+go: added github.com/spf13/viper v1.21.0
+```
+
+3. Buat file baru `config.yaml` di folder `booking` (sejajar dengan `go.mod`, **bukan** di `cmd/api`), salin isinya, lalu simpan.
 
 @@code step04/config.yaml@@
 
-Nilai di file ini hanya cadangan untuk komputer sendiri. Di server, nilainya ditimpa env.
+**Kode yang mungkin asing:**
 
-## Langkah 4: config.go
+- `server:` lalu `addr: ":8080"` yang menjorok dua spasi: kunci lengkapnya `server.addr`. Di YAML, jumlah spasi penting; jangan pakai Tab.
+- `# ...`: komentar di YAML.
+- Nilai di file ini hanya cadangan untuk komputer sendiri. Di server, nilainya ditimpa env.
 
-@@code step04/internal/config/config.go 27-61@@
+## Langkah 4: config.go (1/2)
 
-- `SetEnvPrefix("APP")` + `AutomaticEnv()`: env `APP_SERVER_ADDR` menimpa `server.addr`, `APP_DATABASE_DSN` menimpa `database.dsn`.
-- `Validate` mengumpulkan **semua** kesalahan dengan `errors.Join`, supaya bisa diperbaiki sekaligus.
+**Yang harus kamu lakukan:**
 
-## Langkah 4: main.go
+1. Buat folder config:
+
+```bash
+mkdir -p internal/config
+```
+
+2. Buat file baru `internal/config/config.go`, salin seluruh isinya, lalu simpan.
+
+@@code step04/internal/config/config.go@@
+
+## Langkah 4: config.go (2/2)
+
+**Kode yang mungkin asing:**
+
+- `` `mapstructure:"server"` ``: tag untuk Viper. Kunci `server` di YAML diisi ke field `Server`.
+- `viper.New()` dan `v.SetConfigFile(path)`: buat pembaca config, dan tentukan file-nya.
+- `v.SetEnvPrefix("APP")` + `v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))` + `v.AutomaticEnv()`: env `APP_SERVER_ADDR` menimpa `server.addr`, `APP_DATABASE_DSN` menimpa `database.dsn`.
+- `v.ReadInConfig()`: baca file-nya. `v.Unmarshal(&cfg)`: salin isinya ke struct `cfg`.
+- `fmt.Errorf("read config: %w", err)`: membuat error baru yang membungkus error lama. `%w` menyimpan error aslinya, jadi `errors.Is` tetap bisa mengenalinya.
+- `check := func(ok bool, format string, args ...any) { ... }`: fungsi kecil di dalam fungsi. `args ...any` artinya boleh diberi berapa pun nilai tambahan, dengan tipe apa pun.
+- `errors.Join(errs...)`: menggabungkan semua kesalahan menjadi satu error, satu kesalahan per baris. Hasilnya `nil` kalau daftarnya kosong.
+- `(*Config, error)`: `Load` mengembalikan pointer ke config dan error.
+
+## Langkah 4: main.go (1/2)
+
+**Yang harus kamu lakukan:** buka `cmd/api/main.go`. Di bagian `import`, hapus `"os"` dan tambahkan `"booking/internal/config"`:
+
+@@diff step03/cmd/api/main.go step04/cmd/api/main.go hunks=1-2@@
+
+## Langkah 4: main.go (2/2)
+
+Lalu di fungsi `main`, ganti tiga tempat ini, lalu simpan:
 
 @@diff step03/cmd/api/main.go step04/cmd/api/main.go hunks=3-5@@
 
-- Baris merah di **Sebelum** adalah kode lama, baris hijau di **Sesudah** adalah kode barunya.
-- **Lokasi** menunjukkan bagian kode yang harus kamu cari, misalnya `fungsi main · baris 19–23`.
+**Kode yang mungkin asing:**
 
-`r.Run` sekarang dicek. Kalau gagal, `log.Fatalf` menulis errornya lalu keluar dengan exit code 1.
+- `cfg, err := config.Load("config.yaml")`: baca config. Nama file-nya relatif terhadap folder tempat kamu menjalankan `go run`.
+- `cfg.Database.DSN`: nilai `database.dsn` dari YAML (atau dari env `APP_DATABASE_DSN`).
+- `if err := r.Run(cfg.Server.Addr); err != nil { log.Fatalf(...) }`: sekarang error dari `r.Run` dicek. Kalau port sudah dipakai, program keluar dengan exit code 1.
 
-## Langkah 4: jalankan dan coba
+## Langkah 4: jalankan server (Terminal 1)
 
-Server kedua di port yang sudah dipakai:
+**Yang harus kamu lakukan:** di **Terminal 1**, di folder `booking`:
 
-```text
-2026/12/29 15:13:37 listen: listen tcp :18080: bind: address already in use
-exit=1
+```bash
+go mod tidy
 ```
 
-Config yang salah (`addr: ""` di `config.yaml`, dan `APP_DATABASE_MAX_OPEN_CONNS=0`):
+**Hasil yang benar:** tidak ada tulisan apa pun.
+
+```bash
+go run ./cmd/api
+```
+
+**Hasil yang benar:** tulisan Gin yang sama dengan langkah 3, diakhiri:
 
 ```text
-2026/12/29 15:13:37 config: invalid config:
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+Tidak ada baris `migrate`, karena belum ada migration baru. Cek dari **Terminal 2** bahwa data langkah 3 masih ada:
+
+```bash
+curl localhost:8080/events
+```
+
+```text
+[{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100},{"id":2,"name":"Stand Up Malam","starts_at":"2027-03-08T20:00:00+07:00","price":75000,"quota":50}]
+```
+
+**Kalau hasilmu beda:** kalau server berhenti dengan
+
+```text
+2026/12/30 14:14:08 config: read config: open config.yaml: no such file or directory
+exit status 1
+```
+
+`config.yaml` tidak ditemukan. Ada dua penyebab: kamu menjalankan `go run` dari folder lain (misalnya dari `cmd/api`), atau `config.yaml` tersimpan di folder yang salah. Kembali ke folder `booking` dan pastikan `ls` menampilkan `config.yaml`.
+
+## Langkah 4: coba config yang salah
+
+**Coba sendiri:** selagi server di Terminal 1 jalan, jalankan server kedua dari **Terminal 2** (di folder `booking`):
+
+```bash
+go run ./cmd/api
+```
+
+**Hasil yang benar** (baris terakhirnya):
+
+```text
+[GIN-debug] [ERROR] listen tcp :8080: bind: address already in use
+2026/12/30 14:14:08 listen: listen tcp :8080: bind: address already in use
+exit status 1
+```
+
+Sekarang errornya dicek: `log.Fatalf` menulis `listen: ...`, dan `exit status 1` artinya program keluar dengan exit code 1 (gagal).
+
+**Coba sendiri, lalu kembalikan:** matikan server di Terminal 1 (Ctrl+C). Di `config.yaml`, ubah `addr: ":8080"` menjadi `addr: ""`, simpan, lalu jalankan dengan env yang juga salah:
+
+```bash
+APP_DATABASE_MAX_OPEN_CONNS=0 go run ./cmd/api
+```
+
+**Hasil yang benar:**
+
+```text
+2026/12/30 14:14:10 config: invalid config:
 server.addr is required
 database.max_open_conns must be at least 1 (got 0)
-exit=1
+exit status 1
 ```
 
-Kedua kesalahan muncul bersamaan, dan server menolak jalan. Dengan `APP_SERVER_ADDR=:19090`, server jalan di port 19090 tanpa mengubah file:
+Kedua kesalahan muncul bersamaan, dan server menolak jalan. **Kembalikan** `addr: ":8080"` di `config.yaml` dan simpan.
+
+## Langkah 4: port dari env
+
+**Coba sendiri:** di **Terminal 1**, jalankan server di port 9090 tanpa mengubah file:
+
+```bash
+APP_SERVER_ADDR=:9090 go run ./cmd/api
+```
+
+**Hasil yang benar** (baris terakhirnya):
 
 ```text
-[GIN-debug] Listening and serving HTTP on :19090
+[GIN-debug] Listening and serving HTTP on :9090
 ```
+
+Di **Terminal 2**, port 9090 menjawab, port 8080 tidak:
+
+```bash
+curl localhost:9090/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100}
+```
+
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn't connect to server
+```
+
+Env hanya berlaku untuk perintah itu saja. Matikan server (Ctrl+C), lalu jalankan lagi dengan biasa: `go run ./cmd/api`. Server kembali di port 8080.
 
 ## Langkah 4: tapi masih ada kekurangan
 
-API kita sudah rapi, tapi belum bisa dipakai untuk tujuan utamanya. Coba memesan tiket:
+API kita sudah rapi, tapi belum bisa dipakai untuk tujuan utamanya. Coba memesan tiket dari **Terminal 2**:
 
 ```bash
 curl -i -X POST localhost:8080/events/1/bookings
 ```
 
+**Hasil yang benar:**
+
 ```text
 HTTP/1.1 404 Not Found
 Content-Type: text/plain
+Date: Wed, 30 Dec 2026 07:14:08 GMT
 Content-Length: 18
 
 404 page not found
 ```
 
-Belum ada route untuk memesan. Di langkah 5 kita membuat booking pertama.
+`404 page not found` (teks biasa, bukan JSON kita) adalah jawaban bawaan Gin kalau route-nya tidak ada. Di langkah 5 kita membuat booking pertama.
 
 **Sekarang API kita bisa** membaca pengaturan dari `config.yaml` dan env, dan menolak jalan kalau config-nya salah.
-
 
 ## Langkah 5: booking pertama
 
@@ -487,21 +1339,87 @@ Di langkah ini kamu akan membuat `POST /events/:id/bookings`: memesan beberapa t
 
 **Kegunaan:** inilah inti sistem booking. Kita mulai dengan cara yang paling mudah dipikirkan: baca sisa tiket, cek, lalu simpan.
 
-Migration baru, `00002_create_bookings.sql`. Event mendapat kolom `sold` (tiket terjual), dan ada tabel `bookings`:
+| Istilah baru | Artinya |
+| --- | --- |
+| **booking** | satu pesanan: untuk event mana, berapa tiket |
+| **sold** | kolom baru di event: jumlah tiket yang sudah terjual |
+| **foreign key** | kolom yang harus menunjuk baris yang benar-benar ada di tabel lain |
+| **409 Conflict** | status HTTP: request-nya benar, tapi bertabrakan dengan keadaan data saat ini (tiket habis) |
+
+File yang dibuat dan diubah di langkah ini:
+
+| File | Apa yang dilakukan |
+| --- | --- |
+| `internal/migrations/00002_create_bookings.sql` | baru |
+| `internal/model/booking.go` | baru |
+| `internal/repository/booking.go` | baru |
+| `internal/service/booking.go` | baru |
+| `internal/handler/booking.go` | baru |
+| `internal/model/event.go` | diubah: field `Sold` |
+| `internal/repository/event.go` | diubah: method `SetSold` |
+| `internal/handler/response.go` | diubah: error `ErrSoldOut` |
+| `cmd/api/main.go` | diubah: merakit booking |
+
+## Langkah 5: migration 00002
+
+**Yang harus kamu lakukan:** buat file baru `internal/migrations/00002_create_bookings.sql`, salin seluruh isinya, lalu simpan.
 
 @@code step05/internal/migrations/00002_create_bookings.sql@@
 
-`REFERENCES events (id)` adalah **foreign key**: booking hanya bisa menunjuk event yang benar-benar ada.
+**Kode yang mungkin asing:**
 
-## Langkah 5: model booking
+- `ALTER TABLE events ADD COLUMN sold INTEGER NOT NULL DEFAULT 0`: menambah kolom `sold` ke tabel yang sudah ada. Event lama otomatis mendapat `sold` = 0.
+- `REFERENCES events (id)`: **foreign key**. Booking hanya bisa menunjuk event yang benar-benar ada.
+- `DEFAULT now()`: kalau tidak diisi, `created_at` diisi waktu saat ini.
+- `-- +goose Down` membatalkan dengan urutan terbalik: hapus tabel dulu, baru kolomnya.
+
+Ingat: migration 00001 **tidak diubah**. Perubahan tabel selalu ditulis di file baru.
+
+## Langkah 5: model
+
+**Yang harus kamu lakukan:**
+
+1. Buat file baru `internal/model/booking.go`, salin seluruh isinya, lalu simpan.
 
 @@code step05/internal/model/booking.go@@
 
-Satu pesanan paling banyak 10 tiket (`lte=10`).
+2. Buka `internal/model/event.go`. Tambahkan baris hijau di struct `Event`, lalu simpan:
+
+@@diff step04/internal/model/event.go step05/internal/model/event.go@@
+
+**Kode yang mungkin asing:**
+
+- `` binding:"required,gt=0,lte=10" ``: jumlah tiket wajib diisi, lebih dari 0, paling banyak 10 per pesanan.
+- `ErrSoldOut`: error baru untuk "tiket tidak cukup". Handler nanti mengubahnya menjadi 409.
+- `Sold int` dengan tag `json:"sold"`: GORM mengisinya dari kolom `sold`, dan JSON event sekarang menampilkan `"sold"`.
+
+## Langkah 5: repository (1/2)
+
+**Yang harus kamu lakukan:** buat file baru `internal/repository/booking.go`, salin seluruh isinya, lalu simpan.
+
+@@code step05/internal/repository/booking.go@@
+
+**Kode yang mungkin asing:**
+
+- Polanya sama dengan `EventGorm` di langkah 3: interface `BookingRepository`, struct `BookingGorm` yang memegang `*gorm.DB`, dan constructor `NewBookingGorm`.
+- `r.db.WithContext(ctx).Create(b).Error`: `INSERT INTO bookings ...`. GORM mengisi `b.ID` dan `b.CreatedAt`. Tabelnya `bookings`, ditebak dari nama struct `Booking`.
+
+## Langkah 5: repository (2/2)
+
+**Yang harus kamu lakukan:** buka `internal/repository/event.go`. Di setiap **Lokasi**, tambahkan baris hijau, lalu simpan.
+
+@@diff step04/internal/repository/event.go step05/internal/repository/event.go@@
+
+**Kode yang mungkin asing:**
+
+- `SetSold` ditambahkan dua kali: di interface `EventRepository` (daftar kemampuan) dan sebagai method `EventGorm` (isinya). Kalau hanya salah satu, program tidak bisa di-compile.
+- `Model(&model.Event{ID: id}).Update("sold", sold)`: `UPDATE events SET sold = ... WHERE id = ...`, hanya satu kolom.
 
 ## Langkah 5: service Book
 
-@@code step05/internal/service/booking.go 20-41@@
+**Yang harus kamu lakukan:** buat file baru `internal/service/booking.go`, salin seluruh isinya, lalu simpan.
+
+@@code step05/internal/service/booking.go@@
 
 Empat langkah yang masuk akal:
 
@@ -512,42 +1430,194 @@ Empat langkah yang masuk akal:
 | 3 | simpan booking | `INSERT INTO bookings ...` |
 | 4 | tulis `sold` yang baru | `UPDATE events SET sold = 8 WHERE id = 3` |
 
-`SetSold` adalah method baru di `EventRepository`, dan `BookingRepository.Create` menyimpan satu baris booking.
+**Kode yang mungkin asing:**
 
-## Langkah 5: handler dan error baru
+- `BookingService` memegang **dua** repository: event (untuk membaca dan menulis `sold`) dan booking (untuk menyimpan pesanan).
+- `return model.Booking{}, err`: kalau gagal, kembalikan booking kosong beserta error-nya, lalu berhenti. Pola "cek `err`, lalu return" ini muncul di hampir setiap fungsi.
+- `e.Sold+in.Quantity > e.Quota`: tiket terjual ditambah pesanan ini melebihi kuota, berarti tidak cukup.
 
-Handler-nya (`internal/handler/booking.go`) sama seperti handler event: `parseID`, `ShouldBindJSON`, panggil service, lalu `201`. Di `fail`, error baru diberi status:
+## Langkah 5: handler
+
+**Yang harus kamu lakukan:**
+
+1. Buat file baru `internal/handler/booking.go`, salin seluruh isinya, lalu simpan.
+
+@@code step05/internal/handler/booking.go@@
+
+2. Buka `internal/handler/response.go`. Di fungsi `fail`, tambahkan baris hijau, lalu simpan:
 
 @@diff step04/internal/handler/response.go step05/internal/handler/response.go@@
 
-**409 Conflict** artinya request-nya benar, tapi bertabrakan dengan keadaan data saat ini (tiketnya sudah habis).
+**Kode yang mungkin asing:**
 
-## Langkah 5: jalankan dan coba
+- `r.POST("/events/:id/bookings", h.book)`: `:id` di sini adalah id **event**. `parseID` membacanya, sama seperti di handler event.
+- `c.JSON(http.StatusCreated, b)`: jawab 201 dengan booking yang baru dibuat.
+- `case errors.Is(err, model.ErrSoldOut)`: error tiket habis dijawab `409` dengan code `sold_out`.
 
-Event "Promo Kilat" punya kuota 10. Kita pesan 8, lalu 3, lalu 2, lalu 1:
+## Langkah 5: main.go
 
-| Request | Status | Response |
+**Yang harus kamu lakukan:** buka `cmd/api/main.go`. Di fungsi `main`, ganti baris merah dengan baris hijau, lalu simpan:
+
+@@diff step04/cmd/api/main.go step05/cmd/api/main.go@@
+
+**Kode yang mungkin asing:**
+
+- `eventRepo := repository.NewEventGorm(db)`: repository event sekarang disimpan di variabel, karena dipakai oleh **dua** service.
+- `bookings.Register(r)`: daftarkan route booking ke router yang sama.
+
+## Langkah 5: jalankan server (Terminal 1)
+
+**Yang harus kamu lakukan:** di **Terminal 1**, matikan server lama (Ctrl+C), lalu dari folder `booking`:
+
+```bash
+go run ./cmd/api
+```
+
+**Hasil yang benar:** baris pertama dari goose, lalu tulisan Gin dengan route baru:
+
+```text
+2026/12/30 14:14:48 migrate: OK    up 00002_create_bookings.sql (12.32ms)
+```
+
+```text
+[GIN-debug] POST   /events/:id/bookings      --> booking/internal/handler.(*BookingHandler).book-fm (3 handlers)
+```
+
+```text
+[GIN-debug] Listening and serving HTTP on :8080
+```
+
+Migration 00002 jalan sendiri saat start. Kamu tidak perlu menjalankan SQL apa pun.
+
+## Langkah 5: coba dari Terminal 2 (1/2)
+
+Buat event "Promo Kilat" dengan kuota 10:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Promo Kilat","starts_at":"2027-04-10T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"id":3,"name":"Promo Kilat","starts_at":"2027-04-10T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+Event ini mendapat `"id":3`. Semua perintah berikutnya memakai angka 3 di URL. Kalau id-mu berbeda (misalnya karena kamu membuat event tambahan), ganti angka 3 dengan id-mu.
+
+Pesan 8 tiket:
+
+```bash
+curl -i -X POST localhost:8080/events/3/bookings -H 'Content-Type: application/json' -d '{"quantity":8}'
+```
+
+**Hasil yang benar:**
+
+```text
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:14:48 GMT
+Content-Length: 85
+
+{"id":1,"event_id":3,"quantity":8,"created_at":"2026-12-30T14:14:48.893730173+07:00"}
+```
+
+Pesan 3 lagi. Sisanya hanya 2, jadi harus ditolak:
+
+```bash
+curl -i -X POST localhost:8080/events/3/bookings -H 'Content-Type: application/json' -d '{"quantity":3}'
+```
+
+**Hasil yang benar:**
+
+```text
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:14:48 GMT
+Content-Length: 65
+
+{"error":{"code":"sold_out","message":"not enough tickets left"}}
+```
+
+**Kalau hasilmu beda:** kalau jawabannya `404 page not found`, server-mu masih menjalankan kode langkah 4. Ctrl+C di Terminal 1, lalu `go run ./cmd/api` lagi.
+
+## Langkah 5: coba dari Terminal 2 (2/2)
+
+Pesan 2 (pas sisa), lalu 1 (sudah habis):
+
+```bash
+curl -X POST localhost:8080/events/3/bookings -H 'Content-Type: application/json' -d '{"quantity":2}'
+```
+
+```text
+{"id":2,"event_id":3,"quantity":2,"created_at":"2026-12-30T14:14:48.936007087+07:00"}
+```
+
+```bash
+curl -X POST localhost:8080/events/3/bookings -H 'Content-Type: application/json' -d '{"quantity":1}'
+```
+
+```text
+{"error":{"code":"sold_out","message":"not enough tickets left"}}
+```
+
+```bash
+curl localhost:8080/events/3
+```
+
+```text
+{"id":3,"name":"Promo Kilat","starts_at":"2027-04-10T19:00:00+07:00","price":50000,"quota":10,"sold":10}
+```
+
+`"sold":10`: 8 + 2 = 10, sama dengan kuota. Lalu input yang salah, di event 2:
+
+```bash
+curl -X POST localhost:8080/events/2/bookings -H 'Content-Type: application/json' -d '{"quantity":0}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"quantity":"required"},"message":"input is not valid"}}
+```
+
+```bash
+curl -X POST localhost:8080/events/2/bookings -H 'Content-Type: application/json' -d '{"quantity":49}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"quantity":"lte=10"},"message":"input is not valid"}}
+```
+
+```bash
+curl -X POST localhost:8080/events/9/bookings -H 'Content-Type: application/json' -d '{"quantity":1}'
+```
+
+```text
+{"error":{"code":"not_found","message":"not found"}}
+```
+
+| Request | Status | Kenapa |
 | --- | --- | --- |
-| `POST /events/3/bookings` `{"quantity":8}` | 201 | `{"id":3,"event_id":3,"quantity":8,...}` |
-| `POST /events/3/bookings` `{"quantity":3}` | 409 | `{"error":{"code":"sold_out","message":"not enough tickets left"}}` |
-| `POST /events/3/bookings` `{"quantity":2}` | 201 | `{"id":4,"event_id":3,"quantity":2,...}` |
-| `POST /events/3/bookings` `{"quantity":1}` | 409 | `{"error":{"code":"sold_out",...}}` |
-| `GET /events/3` | 200 | `{"id":3,"name":"Promo Kilat",...,"quota":10,"sold":10}` |
-| `POST /events/2/bookings` `{"quantity":0}` | 400 | `{"error":{"code":"validation_failed","fields":{"quantity":"required"},...}}` |
-| `POST /events/2/bookings` `{"quantity":49}` | 400 | `{"error":{"code":"validation_failed","fields":{"quantity":"lte=10"},...}}` |
-| `POST /events/9/bookings` `{"quantity":1}` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
-
-Cara membaca hasilnya:
-
-- 8 + 2 = 10 tiket terjual, dan permintaan 3 lalu 1 ditolak `409`, karena sisanya tidak cukup.
-- `GET /events/3` menunjukkan `"sold":10`, sama dengan kuota.
-- `{"quantity":0}` dijawab `required`, bukan `gt=0`: untuk validator, angka 0 sama dengan "tidak diisi".
-
-Kalau dicoba satu per satu, semuanya benar.
+| 8, lalu 2 tiket | 201 | masih cukup |
+| 3, lalu 1 tiket | 409 | sisa tidak cukup |
+| `{"quantity":0}` | 400 | untuk validator, 0 sama dengan "tidak diisi", jadi `required` |
+| `{"quantity":49}` | 400 | lebih dari 10 |
+| event 9 | 404 | event tidak ada |
 
 ## Langkah 5: tapi masih ada kekurangan
 
-Di dunia nyata, pembeli tidak datang satu per satu. Kita buat event "Flash Sale" berkuota 10 (id 4), lalu mengirim **100 request bersamaan**, masing-masing memesan 1 tiket. Tanda `&` menjalankan curl di belakang, jadi seratus curl berjalan sekaligus:
+Di dunia nyata, pembeli tidak datang satu per satu.
+
+**Coba sendiri** di **Terminal 2**. Buat event "Flash Sale" berkuota 10 (id-nya 4):
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Flash Sale","starts_at":"2027-05-01T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+```text
+{"id":4,"name":"Flash Sale","starts_at":"2027-05-01T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+Lalu kirim **100 request bersamaan**, masing-masing memesan 1 tiket. Salin keempat baris sekaligus:
 
 ```bash
 { for i in $(seq 100); do
@@ -556,23 +1626,40 @@ Di dunia nyata, pembeli tidak datang satu per satu. Kita buat event "Flash Sale"
   done; wait; } | sort | uniq -c
 ```
 
+**Hasil yang benar:**
+
 ```text
     100 201
 ```
 
+- `for i in $(seq 100)`: ulangi 100 kali. `&` di akhir curl menjalankannya di belakang, jadi seratus curl berjalan sekaligus. `wait` menunggu semuanya selesai.
+- `-s -o /dev/null -w '%{http_code}\n'`: jangan tampilkan body, cukup kode statusnya. `sort | uniq -c` menghitung berapa kali setiap kode muncul.
+
 **Seratus request mendapat `201`.** Cek database:
 
-```text
- bookings | tickets
-----------+---------
-      100 |     100
-
- quota | sold
--------+------
-    10 |    2
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT count(*) AS bookings, sum(quantity) AS tickets FROM bookings WHERE event_id = 4'
 ```
 
-Ada 100 booking untuk event yang hanya punya 10 kursi, dan kolom `sold` bahkan hanya `2`. Ini disebut **race condition**. Kalau ini konser sungguhan, 90 orang datang tanpa kursi.
+```text
+ bookings | tickets 
+----------+---------
+      100 |     100
+(1 row)
+```
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT quota, sold FROM events WHERE id = 4'
+```
+
+```text
+ quota | sold 
+-------+------
+    10 |    3
+(1 row)
+```
+
+Ada 100 booking untuk event yang hanya punya 10 kursi, dan `sold` hanya `3`. Angka `sold`-mu mungkin berbeda (2, 5, 11, ...), karena tergantung urutan request. Yang pasti: jauh dari benar. Ini disebut **race condition**. Kalau ini konser sungguhan, 90 orang datang tanpa kursi.
 
 ## Langkah 5: kenapa bisa terjadi?
 
@@ -603,7 +1690,7 @@ Ada 100 booking untuk event yang hanya punya 10 kursi, dan kolom `sold` bahkan h
 }
 ```
 
-Masalahnya ada di **celah antara membaca dan menulis**. Selama celah itu, request lain bisa membaca angka yang sama.
+Masalahnya ada di **celah antara membaca dan menulis**. Selama celah itu, request lain bisa membaca angka yang sama. **Goroutine** adalah fungsi yang berjalan bersamaan dengan fungsi lain; Gin membuat satu goroutine untuk setiap request.
 
 ## Langkah 5: celahnya di garis waktu
 
@@ -618,7 +1705,7 @@ Animasi tadi sebagai tabel. Setiap baris adalah satu saat, dari atas ke bawah:
 | 5 | `UPDATE ... sold = 10` | | 10 |
 | 6 | | `UPDATE ... sold = 10` | 10 |
 
-Di saat 6, B menulis angka yang ia hitung dari bacaan di saat 2. Tulisan A di saat 5 tertimpa. Itulah kenapa 100 booking hanya membuat `sold` naik menjadi 2: hampir semua tulisan saling menimpa.
+Di saat 6, B menulis angka yang ia hitung dari bacaan di saat 2. Tulisan A di saat 5 tertimpa. Itulah kenapa 100 booking hanya membuat `sold` naik sedikit: hampir semua tulisan saling menimpa.
 
 Di langkah 6 kita menutup celah itu dengan **transaksi** dan **kunci baris**.
 
@@ -635,7 +1722,9 @@ Di langkah ini kamu akan membuat baca, cek, dan tulis menjadi satu kesatuan yang
 - **Transaksi** (`BEGIN ... COMMIT`): beberapa perintah dianggap satu. Kalau ada yang gagal, semuanya dibatalkan (**ROLLBACK**).
 - **`SELECT ... FOR UPDATE`**: membaca baris sambil **menguncinya**. Transaksi lain yang ingin mengunci baris yang sama harus menunggu sampai kita COMMIT atau ROLLBACK.
 
-Penjelasan lengkapnya ada di [PostgreSQL: Transaction & Lock](#postgresql--transaction-lock) dan [GORM: Transaction](#gorm--transaction).
+File yang diubah: `internal/repository/booking.go`, `internal/repository/event.go`, `internal/service/booking.go`, `cmd/api/main.go`. Tidak ada file baru.
+
+Penjelasan lengkap: [PostgreSQL: Transaction & Lock](#postgresql--transaction-lock) dan [GORM: Transaction](#gorm--transaction).
 
 ## Langkah 6: apa itu transaksi
 
@@ -679,42 +1768,179 @@ Transaksi saja belum cukup untuk race condition: dua transaksi tetap bisa membac
 }
 ```
 
-Seperti antrean satu kasir: siapa pun yang memegang baris event, yang lain menunggu di belakangnya. Celah antara membaca dan menulis sekarang tertutup, karena tidak ada orang lain yang boleh membaca dengan kunci di saat yang sama.
+Seperti antrean satu kasir: siapa pun yang memegang baris event, yang lain menunggu di belakangnya. Celah antara membaca dan menulis sekarang tertutup.
 
 ## Langkah 6: Book di repository
 
-Karena transaksi adalah urusan database, `Book` pindah ke repository:
+Karena transaksi adalah urusan database, `Book` pindah ke repository.
 
-@@code step06/internal/repository/booking.go 13-55@@
+**Yang harus kamu lakukan:** buka `internal/repository/booking.go`. Di setiap **Lokasi**, ganti baris merah dengan baris hijau (kotak **Sesudah** saja = tambahkan baris hijau), lalu simpan.
 
-- `Transaction(func(tx) error)`: GORM membuka transaksi. Fungsi mengembalikan `nil` = COMMIT, mengembalikan error = ROLLBACK. Semua perintah di dalamnya harus memakai `tx`, bukan `r.db`.
-- `clause.Locking{Strength: "UPDATE"}` menambahkan `FOR UPDATE` di akhir `SELECT`.
-- `SetSold` di `EventRepository` dihapus, karena sekarang ditulis di dalam transaksi.
+@@diff step05/internal/repository/booking.go step06/internal/repository/booking.go@@
 
-## Langkah 6: service jadi pendek
+## Langkah 6: penjelasan Book
 
-@@code step06/internal/service/booking.go 10-22@@
+**Kode yang mungkin asing:**
 
-Service tidak lagi membaca event sendiri. Pengecekan dan penyimpanan harus terjadi di dalam transaksi yang sama, dan transaksi ada di repository.
+- `r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { ... })`: GORM membuka transaksi (`BEGIN`), lalu menjalankan fungsi kita. Fungsi mengembalikan `nil` = `COMMIT`, mengembalikan error = `ROLLBACK`.
+- `tx`: koneksi **di dalam** transaksi. Semua perintah di dalam fungsi harus memakai `tx`, bukan `r.db`. Perintah lewat `r.db` berjalan di luar transaksi dan tidak ikut dikunci.
+- `var b model.Booking` ditulis di luar fungsi, lalu diisi di dalamnya (`b = ...`, tanpa `:=`). Fungsi di dalam fungsi bisa mengubah variabel di luarnya; dengan begitu booking-nya bisa dikembalikan setelah transaksi selesai.
+- `tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&e, eventID)`: `SELECT * FROM events WHERE id = ... FOR UPDATE`. `clause` adalah package GORM untuk menambah bagian SQL.
+- `errors.Is(err, gorm.ErrRecordNotFound)`: event tidak ada, kembalikan `model.ErrNotFound`.
+- `return model.ErrSoldOut`: mengembalikan error, jadi transaksinya di-ROLLBACK, lalu error yang sama sampai ke service dan handler (409).
+- `tx.Model(&e).Update("sold", e.Sold+qty)`: `UPDATE events SET sold = ... WHERE id = ...`.
 
-## Langkah 6: jalankan dan coba (1/2)
+Penjelasan lengkap: [GORM: Transaction](#gorm--transaction) dan [GORM: Clause](#gorm--clause).
 
-Percobaan yang sama: event baru berkuota 10 (id 5), 100 request bersamaan.
+## Langkah 6: event.go dan service
+
+**Yang harus kamu lakukan:**
+
+1. Buka `internal/repository/event.go`. `SetSold` tidak dipakai lagi (sold ditulis di dalam transaksi). Hapus baris merah di kedua **Lokasi**, lalu simpan:
+
+@@diff step05/internal/repository/event.go step06/internal/repository/event.go@@
+
+2. Buka `internal/service/booking.go`. Ganti baris merah dengan baris hijau, lalu simpan:
+
+@@diff step05/internal/service/booking.go step06/internal/service/booking.go@@
+
+**Kode yang mungkin asing:**
+
+- Service sekarang hanya memegang `BookingRepository`, dan `Book` cukup satu baris: meneruskan pesanan ke repository. Pengecekan dan penyimpanan harus terjadi di dalam transaksi yang sama, dan transaksi ada di repository.
+- `in.Quantity`: field dari input JSON, diteruskan sebagai `qty`.
+
+## Langkah 6: main.go
+
+**Yang harus kamu lakukan:** buka `cmd/api/main.go`. `NewBookingService` sekarang hanya menerima satu repository. Ganti baris merah dengan baris hijau, lalu simpan:
+
+@@diff step05/cmd/api/main.go step06/cmd/api/main.go@@
+
+**Kode yang mungkin asing:** `eventRepo` masih dipakai oleh `NewEventService` di baris atasnya, jadi variabelnya tetap ada.
+
+## Langkah 6: jalankan server (Terminal 1)
+
+**Yang harus kamu lakukan:** di **Terminal 1**, Ctrl+C, lalu:
+
+```bash
+go run ./cmd/api
+```
+
+**Hasil yang benar:** tulisan Gin seperti di langkah 5, diakhiri `Listening and serving HTTP on :8080`. Tidak ada baris `migrate`, karena tidak ada migration baru.
+
+**Kalau hasilmu beda:** kalau muncul
+
+```text
+# booking/cmd/api
+cmd/api/main.go:40:77: too many arguments in call to service.NewBookingService
+	have (*repository.EventGorm, *repository.BookingGorm)
+	want (repository.BookingRepository)
+```
+
+kamu lupa mengubah `main.go`. `cmd/api/main.go:40:77` artinya file `cmd/api/main.go`, baris 40, kolom 77. `have` adalah yang kamu kirim (dua repository), `want` adalah yang diminta fungsi (satu). Kembali ke slide **Langkah 6: main.go**.
+
+## Langkah 6: coba dari Terminal 2 (1/2)
+
+Percobaan yang sama dengan langkah 5, di event baru:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Flash Sale 2","starts_at":"2027-05-02T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+```text
+{"id":5,"name":"Flash Sale 2","starts_at":"2027-05-02T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+```bash
+{ for i in $(seq 100); do
+    curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/events/5/bookings \
+      -H 'Content-Type: application/json' -d '{"quantity":1}' &
+  done; wait; } | sort | uniq -c
+```
+
+**Hasil yang benar:**
 
 ```text
      10 201
      90 409
 ```
 
-```text
- bookings | tickets
-----------+---------
-       10 |      10
+Tepat 10 berhasil, 90 mendapat `409 sold_out`. Cek database dan event-nya:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT count(*) AS bookings, sum(quantity) AS tickets FROM bookings WHERE event_id = 5'
 ```
 
-Tepat 10 berhasil, 90 mendapat `409 sold_out`, dan `GET /events/5` menunjukkan `"quota":10,"sold":10`. Tidak ada lagi tiket yang terjual melebihi kuota.
+```text
+ bookings | tickets 
+----------+---------
+       10 |      10
+(1 row)
+```
 
-Ini log PostgreSQL untuk satu booking (dengan `log_statement = all`), urutannya persis seperti kode kita:
+```bash
+curl localhost:8080/events/5
+```
+
+```text
+{"id":5,"name":"Flash Sale 2","starts_at":"2027-05-02T19:00:00+07:00","price":50000,"quota":10,"sold":10}
+```
+
+10 booking, 10 tiket, `"sold":10`. Tidak ada lagi tiket yang terjual melebihi kuota. Hasil ini harus **sama persis** di komputermu.
+
+## Langkah 6: coba dari Terminal 2 (2/2)
+
+**Coba sendiri:** kita buktikan bahwa request kedua benar-benar **menunggu**. Kamu butuh terminal ketiga.
+
+1. Buka **Terminal 3**, lalu masuk ke psql:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking"
+```
+
+2. Di Terminal 3 (sekarang prompt-nya `booking=>`), ketik dua perintah ini. Jangan ketik COMMIT dulu:
+
+```sql
+BEGIN;
+SELECT id, quota, sold FROM events WHERE id = 1 FOR UPDATE;
+```
+
+**Hasil yang benar:**
+
+```text
+BEGIN
+ id | quota | sold 
+----+-------+------
+  1 |   100 |    0
+(1 row)
+```
+
+3. Di **Terminal 2**, pesan tiket untuk event yang sama:
+
+```bash
+curl -X POST localhost:8080/events/1/bookings -H 'Content-Type: application/json' -d '{"quantity":2}'
+```
+
+**Hasil yang benar:** **tidak ada jawaban**, curl diam. Request-nya menunggu kunci yang dipegang Terminal 3.
+
+4. Di **Terminal 3**, ketik `COMMIT;`. Terminal 3 menjawab `COMMIT`, dan seketika curl di Terminal 2 menjawab:
+
+```text
+{"id":113,"event_id":1,"quantity":2,"created_at":"2026-12-30T14:14:58.4302219+07:00"}
+```
+
+Angka `"id"`-mu boleh berbeda. Di **Terminal 1** ada catatan dari GORM bahwa query-nya lambat (sekitar 4 detik, selama kamu belum COMMIT):
+
+```text
+2026/12/30 14:14:58 /home/kamu/booking/internal/repository/booking.go:35 SLOW SQL >= 200ms
+[3999.163ms] [rows:1] SELECT * FROM "events" WHERE "events"."id" = 1 ORDER BY "events"."id" LIMIT 1 FOR UPDATE
+[GIN] 2026/12/30 - 14:14:58 | 201 |       4s |             ::1 | POST     "/events/1/bookings"
+```
+
+Ketik `\q` di Terminal 3 untuk keluar dari psql.
+
+## Langkah 6: yang terjadi di PostgreSQL
+
+**Cukup baca:** ini log PostgreSQL untuk satu booking (butuh pengaturan `log_statement = all` di server PostgreSQL). Urutannya persis seperti kode kita:
 
 ```text
 statement: begin
@@ -724,50 +1950,15 @@ execute stmtcache_7e1c5640312862e020ef600af32d60f835a9eb87d0250568: UPDATE "even
 statement: commit
 ```
 
-(`execute stmtcache_...` adalah cara driver Go mengirim query yang sudah disiapkan. Yang penting adalah query di belakangnya.)
-
-## Langkah 6: jalankan dan coba (2/2)
-
-Kita buktikan bahwa request kedua benar-benar **menunggu**. Di database baru, `psql` membuka transaksi, mengunci event 1, lalu diam 5 detik sebelum COMMIT:
-
-```sql
-BEGIN;
-SELECT id, quota, sold FROM events WHERE id = 1 FOR UPDATE;
-SELECT pg_sleep(5);
-COMMIT;
-```
-
-Setengah detik kemudian, API menerima booking untuk event yang sama (`time` mengukur lamanya curl):
-
-```bash
-time curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/events/1/bookings \
-  -H 'Content-Type: application/json' -d '{"quantity":2}'
-```
-
-Selagi curl menunggu, kita lihat apa yang sedang dikerjakan PostgreSQL (`pg_stat_activity`):
-
-```text
-  pid  | state  | wait_event_type |  wait_event   |                            query
--------+--------+-----------------+---------------+--------------------------------------------------------------
- 75434 | active | Lock            | transactionid | SELECT * FROM "events" WHERE "events"."id" = $1 ORDER BY "ev
- 75472 | active | Timeout         | PgSleep       | SELECT pg_sleep(5)
-```
-
-Hasil curl:
-
-```text
-{"id":1,"event_id":1,"quantity":2,"created_at":"2026-12-30T09:46:50.878464264+07:00"} [201]
-real 4.51s
-```
-
-- Baris pertama tabel: query `SELECT ... FOR UPDATE` dari API berstatus `Lock`, artinya sedang menunggu kunci.
-- Curl selesai setelah **4,51 detik**: sisa waktu `pg_sleep(5)` dari psql. Baru setelah psql COMMIT, booking-nya diproses.
+- `begin` dan `commit` dikirim oleh `Transaction`.
+- `$1`, `$2`: tempat nilai yang dikirim terpisah dari SQL-nya (id event, jumlah tiket).
+- `execute stmtcache_...` adalah cara driver Go mengirim query yang sudah disiapkan. Yang penting adalah query di belakangnya.
 
 ## Langkah 6: tapi masih ada kekurangan
 
 Kode ini **sudah benar**. Kekurangannya soal kecepatan: kunci dipegang sejak `SELECT ... FOR UPDATE` sampai `COMMIT`, yaitu **empat perintah**, dan setiap perintah adalah satu kali bolak-balik antara aplikasi dan database. Selama itu, semua pembeli event yang sama menunggu, seperti curl tadi.
 
-Di komputer yang sama, bolak-balik itu hampir tanpa jeda. Di production, aplikasi dan database biasanya di mesin berbeda, dan setiap bolak-balik memakan waktu. Kita mengukurnya dengan `pgbench` (alat ukur bawaan PostgreSQL): 20 client memesan event yang sama selama 8 detik, lewat proxy yang menambah jeda 0,5 ms setiap arah, seperti jaringan:
+**Cukup baca:** di production, aplikasi dan database biasanya di mesin berbeda, dan setiap bolak-balik memakan waktu. Kami mengukurnya dengan `pgbench` (alat ukur bawaan PostgreSQL): 20 client memesan event yang sama selama 8 detik, lewat proxy yang menambah jeda 0,5 ms setiap arah, seperti jaringan:
 
 | Cara | Transaksi per detik | Rata-rata waktu |
 | --- | --- | --- |
@@ -789,7 +1980,14 @@ Di langkah ini kamu akan menggabungkan "cek sisa tiket" dan "tambah sold" menjad
 UPDATE events SET sold = sold + 1 WHERE id = 4 AND sold + 1 <= quota;
 ```
 
-Kalau tiketnya cukup, barisnya berubah (1 baris). Kalau tidak cukup, tidak ada baris yang berubah (0 baris). Tidak ada lagi langkah "baca dulu di Go". Perintah seperti ini disebut **atomik**: terjadi seluruhnya, atau tidak sama sekali.
+Kalau tiketnya cukup, barisnya berubah (1 baris). Kalau tidak cukup, tidak ada baris yang berubah (0 baris). Tidak ada lagi langkah "baca dulu di Go".
+
+| Istilah baru | Artinya |
+| --- | --- |
+| **atomik** | terjadi seluruhnya, atau tidak sama sekali; tidak ada yang bisa menyelip di tengah |
+| **RowsAffected** | jumlah baris yang diubah oleh satu perintah `UPDATE` |
+
+File yang diubah: hanya `internal/repository/booking.go`.
 
 ## Langkah 7: idenya, kenapa satu perintah aman
 
@@ -823,44 +2021,184 @@ Bedanya dengan langkah 5: di sana yang dicek adalah angka **lama** yang dibaca G
 
 ## Langkah 7: coba di psql dulu
 
-Sebelum mengubah kode Go, kita coba perintahnya langsung di `psql`. Event "Kursi Terakhir" (id 3) berkuota 10, dan `sold`-nya kita set 9:
+**Coba sendiri, lalu kembalikan.** Server langkah 6 masih jalan di Terminal 1. Di **Terminal 2**, buat event "Kursi Terakhir" berkuota 10, lalu pesan 9 tiket:
 
-```sql
-UPDATE events SET sold = sold + 1 WHERE id = 3 AND sold + 1 <= quota;
-UPDATE events SET sold = sold + 1 WHERE id = 3 AND sold + 1 <= quota;
-SELECT id, quota, sold FROM events WHERE id = 3;
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Kursi Terakhir","starts_at":"2027-05-05T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+```text
+{"id":6,"name":"Kursi Terakhir","starts_at":"2027-05-05T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+```bash
+curl -X POST localhost:8080/events/6/bookings -H 'Content-Type: application/json' -d '{"quantity":9}'
+```
+
+```text
+{"id":114,"event_id":6,"quantity":9,"created_at":"2026-12-30T14:15:26.561513254+07:00"}
+```
+
+Sekarang jalankan `UPDATE` bersyarat **dua kali** langsung di PostgreSQL:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'UPDATE events SET sold = sold + 1 WHERE id = 6 AND sold + 1 <= quota'
 ```
 
 ```text
 UPDATE 1
-UPDATE 0
- id | quota | sold
-----+-------+------
-  3 |    10 |   10
 ```
 
-- Perintah pertama: `UPDATE 1`, satu baris berubah. Kursi terakhir terjual.
-- Perintah kedua, persis sama: `UPDATE 0`. Syaratnya `10 + 1 <= 10` salah, jadi tidak ada yang berubah.
-- `sold` berhenti di 10. Angka `1` atau `0` inilah yang dibaca Go lewat `RowsAffected`.
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'UPDATE events SET sold = sold + 1 WHERE id = 6 AND sold + 1 <= quota'
+```
+
+```text
+UPDATE 0
+```
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT id, quota, sold FROM events WHERE id = 6'
+```
+
+```text
+ id | quota | sold 
+----+-------+------
+  6 |    10 |   10
+(1 row)
+```
+
+- Pertama `UPDATE 1`: satu baris berubah, kursi terakhir "terjual".
+- Kedua, perintah yang persis sama: `UPDATE 0`. Syaratnya `10 + 1 <= 10` salah, jadi tidak ada yang berubah. Angka `1` atau `0` inilah yang nanti dibaca Go lewat `RowsAffected`.
+
+**Kembalikan** `sold` menjadi 9, karena psql tadi tidak membuat booking:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'UPDATE events SET sold = 9 WHERE id = 6'
+```
+
+```text
+UPDATE 1
+```
 
 ## Langkah 7: Book versi baru
 
-@@code step07/internal/repository/booking.go 26-58@@
+**Yang harus kamu lakukan:** buka `internal/repository/booking.go`. Di kedua **Lokasi**, ganti baris merah dengan baris hijau, lalu simpan.
 
-- `gorm.Expr("sold + ?", qty)` membuat SQL `sold = sold + 1`. PostgreSQL menghitungnya dari angka terbaru di tabel, bukan dari angka yang dibaca Go sebelumnya.
-- `RowsAffected == 0`: tidak ada baris yang berubah. `whyNot` menghitung apakah event-nya ada, untuk membedakan 404 dan 409.
-- Masih di dalam transaksi: kalau `INSERT` booking gagal, `UPDATE` sold ikut dibatalkan.
+@@diff step06/internal/repository/booking.go step07/internal/repository/booking.go@@
+
+## Langkah 7: penjelasan Book versi baru
+
+**Kode yang mungkin asing:**
+
+- `tx.Model(&model.Event{}).Where("id = ? AND sold + ? <= quota", eventID, qty)`: setiap `?` diganti nilai berikutnya, berurutan: `eventID`, lalu `qty`. GORM mengirim nilainya terpisah dari SQL, jadi aman dari SQL injection.
+- `Update("sold", gorm.Expr("sold + ?", qty))`: `gorm.Expr` artinya "ini rumus SQL, bukan angka". Hasilnya `SET sold = sold + 1`, dihitung PostgreSQL dari angka terbaru di tabel.
+- `res := ...` lalu `res.Error` dan `res.RowsAffected`: hasil perintahnya. `RowsAffected == 0` artinya tidak ada baris yang berubah.
+- `r.whyNot(tx, eventID)`: tidak ada yang berubah karena apa? `Count(&n)` menghitung event dengan id itu. `0` = event tidak ada (404), selain itu = tiket habis (409).
+- Masih di dalam `Transaction`: kalau `INSERT` booking gagal, `UPDATE` sold ikut dibatalkan.
+- Import `errors` dan `clause` dihapus, karena tidak dipakai lagi.
 
 ## Langkah 7: jalankan dan coba (1/2)
 
-Percobaan 100 request bersamaan (event baru berkuota 10, id 18):
+**Yang harus kamu lakukan:** di **Terminal 1**, Ctrl+C, lalu `go run ./cmd/api`. **Hasil yang benar:** diakhiri `Listening and serving HTTP on :8080`, tanpa baris `migrate`.
+
+Di **Terminal 2**, percobaan 100 request di event baru:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' -d '{"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":10}'
+```
+
+```text
+{"id":7,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":10,"sold":0}
+```
+
+```bash
+{ for i in $(seq 100); do
+    curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/events/7/bookings \
+      -H 'Content-Type: application/json' -d '{"quantity":1}' &
+  done; wait; } | sort | uniq -c
+```
+
+**Hasil yang benar:**
 
 ```text
      10 201
      90 409
 ```
 
-Hasilnya sama benarnya dengan langkah 6. Log PostgreSQL untuk satu booking sekarang hanya berisi dua perintah di antara `begin` dan `commit`:
+```bash
+curl localhost:8080/events/7
+```
+
+```text
+{"id":7,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":10,"sold":10}
+```
+
+Sama benarnya dengan langkah 6. Event yang tidak ada tetap dijawab 404, berkat `whyNot`:
+
+```bash
+curl -X POST localhost:8080/events/99/bookings -H 'Content-Type: application/json' -d '{"quantity":1}'
+```
+
+```text
+{"error":{"code":"not_found","message":"not found"}}
+```
+
+## Langkah 7: jalankan dan coba (2/2)
+
+**Coba sendiri** dengan tiga terminal, seperti di langkah 6. Event 6 ("Kursi Terakhir") sekarang punya `sold` 9.
+
+1. **Terminal 3:** `psql "postgres://booking:booking@localhost:5432/booking"`, lalu ketik (jangan COMMIT dulu):
+
+```sql
+BEGIN;
+UPDATE events SET sold = sold + 1 WHERE id = 6 AND sold + 1 <= quota;
+```
+
+**Hasil yang benar:**
+
+```text
+BEGIN
+UPDATE 1
+```
+
+2. **Terminal 2:** pesan 1 tiket untuk event 6. curl akan **diam**, menunggu kunci baris:
+
+```bash
+curl -X POST localhost:8080/events/6/bookings -H 'Content-Type: application/json' -d '{"quantity":1}'
+```
+
+3. **Terminal 3:** ketik `COMMIT;`. Seketika curl di Terminal 2 menjawab:
+
+```text
+{"error":{"code":"sold_out","message":"not enough tickets left"}}
+```
+
+Saat `UPDATE` dari API akhirnya boleh jalan, `sold` sudah 10. PostgreSQL memeriksa ulang syaratnya, 0 baris berubah, dan API menjawab `409`. Cek di Terminal 2:
+
+```bash
+psql "postgres://booking:booking@localhost:5432/booking" -c 'SELECT count(*) AS bookings, sum(quantity) AS tickets FROM bookings WHERE event_id = 6'
+```
+
+```text
+ bookings | tickets 
+----------+---------
+        1 |       9
+(1 row)
+```
+
+Tetap satu booking berisi 9 tiket. Request yang kalah tidak menyimpan apa pun. Ketik `\q` di Terminal 3.
+
+## Langkah 7: dibanding langkah 6
+
+**Cukup baca:** perbandingan dengan `pgbench` (20 client, 8 detik, event yang sama):
+
+| Cara | Langsung: transaksi/detik | Lewat jeda 0,5 ms: transaksi/detik | Lewat jeda: rata-rata |
+| --- | --- | --- | --- |
+| `FOR UPDATE` (langkah 6) | 282 | 87 | 230 ms |
+| `UPDATE` bersyarat (langkah 7) | 315 | 117 | 170 ms |
+
+Di komputer yang sama bedanya kecil (282 dan 315). Begitu ada jeda jaringan, `UPDATE` bersyarat melayani sekitar 35% lebih banyak pesanan, karena kunci dipegang lebih singkat: dari `UPDATE` sampai `COMMIT` ada dua perintah, bukan empat. Ini log PostgreSQL untuk satu booking:
 
 ```text
 statement: begin
@@ -869,62 +2207,50 @@ execute stmtcache_325bb9451c5a6bb359c378f5ccaf48dead7d1ed43465e1f0: INSERT INTO 
 statement: commit
 ```
 
-## Langkah 7: jalankan dan coba (2/2)
-
-Sekarang kita buktikan animasi tadi. Event "Kursi Terakhir" kembali ke `sold` 9. `psql` menjalankan `UPDATE` bersyarat di dalam transaksi (`UPDATE 1`), lalu diam 4 detik sebelum COMMIT. Setengah detik kemudian, API menerima booking 1 tiket untuk event yang sama.
-
-Selagi menunggu, `pg_stat_activity`:
-
-```text
-  pid  | state  | wait_event_type |  wait_event   |                                 query
--------+--------+-----------------+---------------+------------------------------------------------------------------------
- 75787 | active | Lock            | transactionid | UPDATE "events" SET "sold"=sold + $1 WHERE id = $2 AND sold + $3 <= qu
- 75830 | active | Timeout         | PgSleep       | SELECT pg_sleep(4)
-```
-
-Hasil curl, lalu isi tabel:
-
-```text
-{"error":{"code":"sold_out","message":"not enough tickets left"}} [409]
-real 3.51s
-```
-
-```text
- id | quota | sold
-----+-------+------
-  3 |    10 |   10
-
- count
--------
-     0
-```
-
-- `UPDATE` dari API menunggu kunci (`Lock`) selama **3,51 detik**.
-- Saat ia mulai, `sold` sudah 10. PostgreSQL memeriksa ulang syaratnya, `UPDATE`-nya mengubah 0 baris, dan API menjawab `409 sold_out`.
-- `sold` tetap 10 dan tidak ada booking yang tersimpan. Tidak perlu `SELECT ... FOR UPDATE` sendiri.
-
-## Langkah 7: dibanding langkah 6
-
-Perbandingan dengan `pgbench` (20 client, 8 detik, event yang sama):
-
-| Cara | Langsung: transaksi/detik | Lewat jeda 0,5 ms: transaksi/detik | Lewat jeda: rata-rata |
-| --- | --- | --- | --- |
-| `FOR UPDATE` (langkah 6) | 282 | 87 | 230 ms |
-| `UPDATE` bersyarat (langkah 7) | 315 | 117 | 170 ms |
-
-Di komputer yang sama bedanya kecil (282 dan 315). Begitu ada jeda jaringan, `UPDATE` bersyarat melayani sekitar 35% lebih banyak pesanan, karena kunci dipegang lebih singkat: dari `UPDATE` sampai `COMMIT` ada dua perintah, bukan empat.
-
 ## Langkah 7: tapi masih ada kekurangan
 
-Booking sudah aman. Sekarang lihat sisi admin. Dua admin membuka event 1 bersamaan, keduanya membaca harga 150000:
+Booking sudah aman. Sekarang lihat sisi admin.
 
-| Siapa | Request | Response |
-| --- | --- | --- |
-| Admin A | `PUT /events/1` harga 175000 | `{"id":1,"name":"Konser Senja",...,"price":175000,...}` |
-| Admin B | `PUT /events/1` nama "Konser Senja Spesial", harga lama 150000 | `{"id":1,"name":"Konser Senja Spesial",...,"price":150000,...}` |
-| | `GET /events/1` | `{"id":1,"name":"Konser Senja Spesial",...,"price":150000,...}` |
+**Coba sendiri** di **Terminal 2**. Dua admin membuka event 1 bersamaan, keduanya membaca harga 150000:
 
-Kenaikan harga dari admin A **hilang tanpa jejak**. Admin B tidak tahu bahwa data yang ia kirim sudah basi. Ini disebut **lost update**.
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":2}
+```
+
+Admin A menaikkan harga menjadi 175000:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":175000,"quota":100}'
+```
+
+```text
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":175000,"quota":100,"sold":0}
+```
+
+Admin B mengganti nama, dengan harga lama yang ia baca tadi:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100}'
+```
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":0}
+```
+
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":2}
+```
+
+- Kenaikan harga dari admin A **hilang tanpa jejak**. Admin B tidak tahu bahwa data yang ia kirim sudah basi. Ini disebut **lost update**.
+- Perhatikan juga `"sold":0` di jawaban `PUT`, padahal di database `sold` = 2 (lihat `GET`). `PUT` mengembalikan data yang dikirim, bukan isi tabel. Di langkah 8 ini ikut diperbaiki.
 
 Kita tidak bisa memakai `FOR UPDATE` di sini: admin membaca data, lalu berpikir beberapa menit sebelum menyimpan. Kunci database tidak boleh dipegang selama itu.
 
@@ -942,6 +2268,8 @@ Di langkah ini kamu akan menolak perubahan yang dibuat dari data yang sudah basi
 | --- | --- | --- |
 | `FOR UPDATE` (langkah 6) | sebelum membaca: yang lain menunggu | perubahan cepat, dalam satu request |
 | `version` (langkah ini) | saat menyimpan: yang kalah ditolak | orang membaca, berpikir lama, lalu menyimpan |
+
+File baru: `internal/migrations/00003_add_event_version.sql`. File yang diubah: `internal/model/event.go`, `internal/repository/event.go`, `internal/service/event.go`, `internal/handler/event.go`, `internal/handler/response.go`.
 
 ## Langkah 8: idenya
 
@@ -973,59 +2301,184 @@ Di langkah ini kamu akan menolak perubahan yang dibuat dari data yang sudah basi
 
 Tidak ada yang menunggu. Yang terlambat hanya diberi tahu bahwa datanya sudah basi.
 
-## Langkah 8: migration
+## Langkah 8: migration dan model
+
+**Yang harus kamu lakukan:**
+
+1. Buat file baru `internal/migrations/00003_add_event_version.sql`, salin seluruh isinya, lalu simpan.
 
 @@code step08/internal/migrations/00003_add_event_version.sql@@
 
-Kolom baru `version` dengan nilai awal 1. Event yang sudah ada otomatis mendapat `version` = 1.
-
-## Langkah 8: model
+2. Buka `internal/model/event.go`. Di kedua **Lokasi**, ganti baris merah dengan baris hijau, lalu simpan.
 
 @@diff step07/internal/model/event.go step08/internal/model/event.go@@
 
-- `gorm:"default:1"`: tanpa ini, GORM mengirim `0` saat membuat event baru (nilai kosong `int`), bukan memakai `DEFAULT 1` dari tabel.
-- `EventUpdate` = `EventInput` + `Version`. Field `EventInput` ikut menjadi field `EventUpdate` (**embedding**), jadi JSON-nya tetap datar.
+## Langkah 8: penjelasan migration dan model
+
+**Kode yang mungkin asing:**
+
+- `ADD COLUMN version INTEGER NOT NULL DEFAULT 1`: kolom baru dengan nilai awal 1. Event yang sudah ada otomatis mendapat `version` = 1.
+- `` gorm:"default:1" ``: tanpa ini, GORM mengirim `0` saat membuat event baru (nilai kosong `int`), bukan memakai `DEFAULT 1` dari tabel.
+- Spasi sebelum `//` di baris `Price`, `Quota`, `Sold` ikut berubah: itu hasil `gofmt` (perapi kode Go) yang meluruskan komentar. Isinya sama.
+- `type EventUpdate struct { EventInput; Version int ... }`: `EventInput` ditulis tanpa nama field. Ini disebut **embedding**: semua field `EventInput` (`Name`, `Price`, ...) ikut menjadi field `EventUpdate`, dan JSON-nya tetap datar (`{"name":..., "version":2}`).
+- `var ( ErrNotFound = ...; ErrConflict = ... )`: dua error dibuat dalam satu blok `var`. `ErrConflict` adalah error baru untuk "sudah diubah orang lain".
 
 ## Langkah 8: Update yang memeriksa version
 
-@@code step08/internal/repository/event.go 50-69@@
+**Yang harus kamu lakukan:** buka `internal/repository/event.go`. Di kedua **Lokasi**, ganti baris merah dengan baris hijau (kotak **Sesudah** saja = tambahkan baris hijau), lalu simpan.
 
+@@diff step07/internal/repository/event.go step08/internal/repository/event.go@@
+
+**Kode yang mungkin asing:**
+
+- `Model(e).Clauses(clause.Returning{})`: menambah `RETURNING *` di akhir `UPDATE`. PostgreSQL mengirim balik isi baris setelah diubah, jadi `e` langsung berisi `sold` dan `version` yang baru.
 - `Where("version = ?", e.Version)`: hanya ubah kalau versinya masih yang dibaca client.
-- `"version": gorm.Expr("version + 1")`: setiap perubahan menaikkan versi.
-- `clause.Returning{}` menambah `RETURNING *`, jadi `e` langsung berisi data terbaru (termasuk `sold` dan `version` baru).
-- `RowsAffected == 0`: id-nya tidak ada (404), atau versinya sudah berubah (409 `version_conflict`).
+- `Updates(map[string]any{ ... })`: **map** dari nama kolom ke nilai. `any` artinya nilainya boleh bertipe apa saja.
+- `"version": gorm.Expr("version + 1")`: setiap perubahan menaikkan versi, dihitung oleh PostgreSQL.
+- `if _, err := r.Get(ctx, e.ID); err != nil`: `RowsAffected == 0` bisa karena dua hal. Kita baca event-nya: kalau tidak ada, kembalikan error `Get` (`ErrNotFound`, 404). Kalau ada, berarti versinya sudah berubah (`ErrConflict`, 409). `_` membuang event-nya karena tidak dipakai.
 
-Service dan handler hanya mengganti `EventInput` menjadi `EventUpdate`, dan `fail` mendapat satu baris untuk `ErrConflict`:
+## Langkah 8: service dan handler
+
+**Yang harus kamu lakukan:** ubah tiga file ini. Di setiap **Lokasi**, ganti baris merah dengan baris hijau (atau tambahkan baris hijau), lalu simpan.
+
+1. `internal/service/event.go`:
+
+@@diff step07/internal/service/event.go step08/internal/service/event.go@@
+
+2. `internal/handler/event.go`:
+
+@@diff step07/internal/handler/event.go step08/internal/handler/event.go@@
+
+3. `internal/handler/response.go`:
 
 @@diff step07/internal/handler/response.go step08/internal/handler/response.go@@
 
-## Langkah 8: jalankan dan coba
+**Kode yang mungkin asing:**
 
-Kedua admin membaca event 1 dengan `"version":1`:
+- `in model.EventUpdate`: `PUT` sekarang membaca `EventUpdate` (dengan `version`), sedangkan `POST` tetap `EventInput`.
+- `Version: in.Version`: versi dari client diteruskan ke repository.
+- `case errors.Is(err, model.ErrConflict)`: dijawab `409` dengan code `version_conflict`. Sama-sama 409 dengan `sold_out`, tapi `code`-nya berbeda, jadi client tahu harus berbuat apa.
 
-| Siapa | Request | Status | Response |
-| --- | --- | --- | --- |
-| Admin A | `PUT /events/1` harga 175000, `"version":1` | 200 | `{...,"price":175000,...,"version":2}` |
-| Admin B | `PUT /events/1` nama baru, `"version":1` | 409 | `{"error":{"code":"version_conflict","message":"changed by someone else, read it again and retry"}}` |
-| Admin B | `GET /events/1` | 200 | `{...,"price":175000,...,"version":2}` |
-| Admin B | `PUT /events/1` nama baru, harga 175000, `"version":2` | 200 | `{"id":1,"name":"Konser Senja Spesial",...,"price":175000,...,"version":3}` |
-| | `PUT` tanpa `version` | 400 | `{"error":{"code":"validation_failed","fields":{"version":"required"},...}}` |
-| | `PUT /events/99` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
+## Langkah 8: jalankan server (Terminal 1)
 
-Cara membaca hasilnya:
+**Yang harus kamu lakukan:** di **Terminal 1**, Ctrl+C, lalu:
 
-- Baris kedua: admin B ditolak `409`, karena ia mengirim version 1 padahal di tabel sudah 2.
-- Baris keempat: setelah membaca ulang, B menyimpan dengan version 2. Hasil akhirnya membawa **kedua** perubahan: nama baru dan harga 175000, dengan version 3.
+```bash
+go run ./cmd/api
+```
+
+**Hasil yang benar:** baris pertama dari goose:
+
+```text
+2026/12/30 14:15:35 migrate: OK    up 00003_add_event_version.sql (3.6ms)
+```
+
+lalu tulisan Gin, diakhiri `Listening and serving HTTP on :8080`.
+
+Di **Terminal 2**, event sekarang punya `version`:
+
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":2,"version":1}
+```
+
+**Kalau hasilmu beda:** kalau `"version"` tidak muncul di JSON, server-mu masih kode lama. Ctrl+C dan jalankan lagi.
+
+## Langkah 8: coba dari Terminal 2 (1/2)
+
+`PUT` tanpa `version` sekarang ditolak:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":175000,"quota":100}'
+```
+
+```text
+{"error":{"code":"validation_failed","fields":{"version":"required"},"message":"input is not valid"}}
+```
+
+Kedua admin membaca `"version":1`. Admin A menyimpan lebih dulu, dengan harga 200000:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"version":1}'
+```
+
+**Hasil yang benar:**
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"sold":2,"version":2}
+```
+
+Tersimpan, `version` naik menjadi 2, dan `"sold":2` sekarang benar (berkat `RETURNING`). Admin B menyimpan nama baru, masih dengan `"version":1`:
+
+```bash
+curl -i -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja Akustik","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"version":1}'
+```
+
+**Hasil yang benar:**
+
+```text
+HTTP/1.1 409 Conflict
+Content-Type: application/json; charset=utf-8
+Date: Wed, 30 Dec 2026 07:15:36 GMT
+Content-Length: 98
+
+{"error":{"code":"version_conflict","message":"changed by someone else, read it again and retry"}}
+```
+
+Admin B ditolak, dan perubahan admin A selamat.
+
+## Langkah 8: coba dari Terminal 2 (2/2)
+
+Admin B membaca ulang:
+
+```bash
+curl localhost:8080/events/1
+```
+
+```text
+{"id":1,"name":"Konser Senja Spesial","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"sold":2,"version":2}
+```
+
+Ia melihat harga baru 200000 dan `"version":2`, lalu menyimpan namanya dengan data terbaru:
+
+```bash
+curl -X PUT localhost:8080/events/1 -H 'Content-Type: application/json' -d '{"name":"Konser Senja Akustik","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"version":2}'
+```
+
+```text
+{"id":1,"name":"Konser Senja Akustik","starts_at":"2027-03-01T19:00:00+07:00","price":200000,"quota":100,"sold":2,"version":3}
+```
+
+Hasil akhirnya membawa **kedua** perubahan: nama dari B dan harga dari A, dengan `version` 3. Event yang tidak ada tetap 404:
+
+```bash
+curl -X PUT localhost:8080/events/99 -H 'Content-Type: application/json' -d '{"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":175000,"quota":100,"version":1}'
+```
+
+```text
+{"error":{"code":"not_found","message":"not found"}}
+```
+
+| Request | Status | Kenapa |
+| --- | --- | --- |
+| `PUT` tanpa `version` | 400 | `version` wajib |
+| A, `version` 1 | 200 | versi cocok, naik ke 2 |
+| B, `version` 1 | 409 | versi di tabel sudah 2 |
+| B, `version` 2 setelah membaca ulang | 200 | versi cocok, naik ke 3 |
+| `PUT /events/99` | 404 | event tidak ada |
 
 ## Langkah 8: kenapa booking tidak memakai version?
 
-Kalau version bagus, kenapa memesan tiket tidak memakainya juga? Kami mencobanya di folder `try-optimistic` (bukan bagian dari langkah): `Book` membaca event tanpa kunci, lalu `UPDATE ... WHERE version = ?`.
+**Cukup baca.** Kalau version bagus, kenapa memesan tiket tidak memakainya juga? Kami mencobanya di folder `try-optimistic` (bukan bagian dari langkah, jangan ubah kodemu): `Book` membaca event tanpa kunci, lalu `UPDATE ... WHERE version = ?`.
 
 @@diff step08/internal/repository/booking.go try-optimistic/internal/repository/booking.go@@
 
 ## Langkah 8: hasil percobaan try-optimistic
 
-100 request bersamaan untuk event berkuota **50**:
+**Cukup baca.** 100 request bersamaan untuk event berkuota **50**:
 
 ```text
      10 201
@@ -1042,15 +2495,24 @@ Optimistic locking cocok untuk data yang **jarang** diubah bersamaan, seperti me
 
 ## Langkah 8: tapi masih ada kekurangan
 
-Event "Flash Sale 3" sudah terjual habis: kuota 10, terjual 10. Admin menurunkan kuotanya menjadi 5:
+**Coba sendiri** di **Terminal 2**. Event 7 ("Flash Sale 3") sudah terjual habis:
 
 ```bash
-curl -X PUT localhost:8080/events/18 -H 'Content-Type: application/json' \
-  -d '{"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":5,"version":1}'
+curl localhost:8080/events/7
 ```
 
 ```text
-{"id":18,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":5,"sold":10,"version":2}
+{"id":7,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":10,"sold":10,"version":1}
+```
+
+Admin menurunkan kuotanya menjadi 5:
+
+```bash
+curl -X PUT localhost:8080/events/7 -H 'Content-Type: application/json' -d '{"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":5,"version":1}'
+```
+
+```text
+{"id":7,"name":"Flash Sale 3","starts_at":"2027-05-03T19:00:00+07:00","price":50000,"quota":5,"sold":10,"version":2}
 ```
 
 Diterima. Sekarang event itu terjual 10 dari kuota 5, data yang mustahil. Kode booking kita menjaga kuota, tapi kode edit event tidak. Setiap kode baru yang menyentuh `sold` atau `quota` harus ingat aturannya sendiri.
