@@ -108,7 +108,8 @@ export function useSymTip({
               setTip(null);
             }}
           />,
-          document.body,
+          /* in full screen only the full-screen box is drawn, so the tip goes inside it */
+          document.fullscreenElement || document.body,
         )
       : null;
   return { bind, node };
@@ -153,7 +154,7 @@ function TipBox({
       aria-label={name}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
-      className="pj pj-tip fixed z-50 max-h-[min(60vh,460px)] w-[min(420px,calc(100vw_-_16px))] overflow-auto rounded-xl border border-line bg-bg text-[14px] text-ink shadow-[0_18px_40px_-12px_rgb(0_0_0/0.45)]"
+      className="pj pj-tip fixed z-[70] max-h-[min(60vh,460px)] w-[min(420px,calc(100vw_-_16px))] overflow-auto rounded-xl border border-line bg-bg text-[14px] text-ink shadow-[0_18px_40px_-12px_rgb(0_0_0/0.45)]"
       style={{ ...style, top: pos?.top ?? at.bottom + 6, left: pos?.left ?? at.left, visibility: pos ? 'visible' : 'hidden' }}
     >
       <div className="border-b border-line bg-[color:color-mix(in_srgb,var(--acc)_8%,var(--bg))] px-3 pt-2 pb-[10px]">

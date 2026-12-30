@@ -6,7 +6,7 @@
    works with back/forward, search and split view. Up to 1180px wide (where the site sidebar takes
    room) and in split view, the file list folds into a button. */
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { BookOpen, Check, ChevronDown, ChevronRight, Copy, FileCode, FileText, Folder, FolderOpen, Settings, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, ChevronRight, Copy, FileCode, FileText, Folder, FolderOpen, Maximize2, Minimize2, Settings, X } from 'lucide-react';
 import { T, type Lang } from '@/lib/i18n';
 import { href, loadJson, pageText, type Col, type Fw, type Page } from '@/lib/docs';
 import { highlightCode, renderDoc, renderInline } from '@/lib/markdown';
@@ -15,6 +15,7 @@ import { folders, markSymbols, splitFile, tree, type Node as TreeNode, type Symb
 import { useSymTip } from './SymTip';
 import { PaneCtx } from './Views';
 import { cx } from './cx';
+import { FULL, useFullscreen } from './useFullscreen';
 
 function FileIcon({ name }: { name: string }) {
   if (/\.go$/.test(name)) return <FileCode className="h-4 w-4 flex-none text-[color:var(--pj-go)]" aria-hidden />;
@@ -27,7 +28,10 @@ const BOX = 'rounded-xl border border-line bg-bg';
 
 export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; col: Col; pages: Page[]; pg: Page | null }) {
   const t = T[lang];
-  const { split, toTop } = useContext(PaneCtx);
+  const { split, toTop, active = true } = useContext(PaneCtx);
+  /* full screen: the toolbar button, or F (in split view only in the active panel) */
+  const box = useRef<HTMLDivElement>(null);
+  const full = useFullscreen(box, !split || active);
   const nodes = useMemo(() => tree(pages), [pages]);
   const cur = pg || pages.find((p) => /^readme\.md$/i.test(p.title)) || pages[0];
   const [open, setOpen] = useState<Set<string>>(() => new Set(folders(nodes)));
@@ -196,8 +200,9 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
   const root = col.root || col.id;
   /* Wide screens (over 1180px, one panel) keep the file list beside the code; narrower ones and split
      view fold it into the toolbar button, opening as a panel over the code. */
-  const wideOnly = split ? 'hidden' : 'hidden min-[1181px]:flex';
-  const narrowOnly = split ? 'flex' : 'flex min-[1181px]:hidden';
+  const folded = split && !full.on; /* full screen has the whole window, even from split view */
+  const wideOnly = folded ? 'hidden' : 'hidden min-[1181px]:flex';
+  const narrowOnly = folded ? 'flex' : 'flex min-[1181px]:hidden';
   /* Fill the screen exactly, so only the code (or the file list) scrolls, never the page.
      One panel: window minus top bar 60, main padding 16+16, footer 44. Split: the panel minus its bar 50
      and padding 24+40 (and the 52px tabs up to 1180px). */
@@ -220,7 +225,7 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
   const tool = 'inline-flex h-8 flex-none cursor-pointer items-center gap-[6px] rounded-[7px] border px-[10px] font-sans text-[13px] leading-none';
 
   return (
-    <div className={cx('pj mx-auto flex min-h-[360px] max-w-[1400px] gap-4', height)} style={col.style}>
+    <div ref={box} className={cx('pj mx-auto flex min-h-[360px] max-w-[1400px] gap-4', full.on ? FULL : height)} style={col.style}>
       {/* folders and files, beside the code on wide screens */}
       <aside className={cx(BOX, wideOnly, 'w-[260px] flex-none flex-col overflow-hidden')}>{treeBox}</aside>
 
@@ -265,6 +270,16 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
               <span className="max-phone:hidden">{copied ? t.copied : t.copy}</span>
             </button>
           )}
+          <button
+            type="button"
+            aria-pressed={full.on}
+            aria-label={full.on ? t.unfull : t.full}
+            title={full.on ? t.unfull : t.full}
+            onClick={full.toggle}
+            className={cx(tool, 'px-2 border-line bg-bg text-ink hover:border-acc hover:text-acc-ink')}
+          >
+            {full.on ? <Minimize2 className="h-[14px] w-[14px]" aria-hidden /> : <Maximize2 className="h-[14px] w-[14px]" aria-hidden />}
+          </button>
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col">

@@ -8,13 +8,14 @@
    The slide you were on is kept per chapter for the session; a search result or ask answer that points at
    a heading opens the slide holding it (DocPage's pendingH). */
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject, type TouchEvent } from 'react';
-import { ArrowLeft, ArrowRight, ListOrdered, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ListOrdered, Maximize2, Minimize2, X } from 'lucide-react';
 import { T, type Lang } from '@/lib/i18n';
 import { colTitle, hasGin, href, pgTitle, type Fw, type Page } from '@/lib/docs';
 import { renderDoc, renderInline } from '@/lib/markdown';
 import { mountAnim } from '@/lib/anim';
 import { findSlide, splitSlides } from '@/lib/slides';
 import { cx } from './cx';
+import { FULL, useFullscreen } from './useFullscreen';
 
 const spotKey = (pg: Page) => 'slide:' + pg.col.id + '--' + pg.id;
 const readSpot = (pg: Page) => {
@@ -118,17 +119,23 @@ export function SlideDeck({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         setMenu(false);
         menuBtn.current?.focus();
       }
     };
     addEventListener('pointerdown', onDown);
-    addEventListener('keydown', onKey);
+    /* capture: runs before the full-screen fallback's Esc, which then leaves it alone */
+    addEventListener('keydown', onKey, true);
     return () => {
       removeEventListener('pointerdown', onDown);
-      removeEventListener('keydown', onKey);
+      removeEventListener('keydown', onKey, true);
     };
   }, [menu]);
+
+  /* full screen: the button in the header, or F */
+  const box = useRef<HTMLDivElement>(null);
+  const full = useFullscreen(box, !split || active);
 
   /* keyboard: ← → PageUp PageDown Home End */
   const goRef = useRef(go);
@@ -208,7 +215,7 @@ export function SlideDeck({
     last = i === n - 1;
 
   return (
-    <div className={cx('mx-auto flex min-h-[380px] max-w-[1100px] flex-col', height)} style={col.style}>
+    <div ref={box} className={cx('mx-auto flex min-h-[380px] max-w-[1100px] flex-col', full.on ? FULL : height)} style={col.style}>
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-bg shadow-[0_14px_34px_-22px_var(--shadow)]">
         {/* progress */}
         <div className="h-[4px] flex-none bg-[color:color-mix(in_srgb,var(--acc)_16%,var(--bg))]" aria-hidden>
@@ -228,7 +235,17 @@ export function SlideDeck({
               {colTitle(col, lang)}
             </a>
             <span aria-hidden>·</span>
-            <span className="min-w-0 truncate">{title}</span>
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <button
+              type="button"
+              aria-pressed={full.on}
+              aria-label={full.on ? t.unfull : t.full}
+              title={full.on ? t.unfull : t.full}
+              onClick={full.toggle}
+              className="-my-1 grid h-8 w-8 flex-none cursor-pointer place-items-center rounded-md border border-line bg-bg text-mute transition-colors duration-100 hover:border-acc hover:text-acc-ink motion-reduce:transition-none"
+            >
+              {full.on ? <Minimize2 className="h-4 w-4" aria-hidden /> : <Maximize2 className="h-4 w-4" aria-hidden />}
+            </button>
           </div>
           <h1
             className="m-0 font-display text-[clamp(20px,2.6vw,30px)] leading-[1.15] font-semibold tracking-[-0.015em] [&_code]:rounded-[6px] [&_code]:bg-[color:color-mix(in_srgb,var(--acc)_12%,var(--bg))] [&_code]:px-[.3em] [&_code]:font-mono [&_code]:text-[.85em] [&_code]:text-acc-ink"
