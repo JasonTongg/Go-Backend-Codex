@@ -261,7 +261,8 @@ export function SlideDeck({
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
         >
-          <div className="mx-auto max-w-[860px]">
+          {/* full screen: the slide uses the whole width (paragraphs too, which normally stop at 70ch) */}
+          <div className={cx('mx-auto', full.on ? 'max-w-none [&_.md_li]:max-w-none [&_.md_p]:max-w-none' : 'max-w-[860px]')}>
             {i === 0 && fallback && <p className="mt-0 mb-5 rounded-lg bg-brand-bg px-[14px] py-[10px] text-[14px] text-ink">{t.fallback}</p>}
             {i === 0 && md != null && hasGin(pg) && (
               <p className="mt-0 mb-5 rounded-lg border border-line px-[14px] py-[10px] text-[14px] text-mute">{t.fwNote(fw === 'gin' ? 'Gin' : 'Fiber')}</p>
