@@ -1,4 +1,4 @@
-Ini adalah **kode akhir slide [API Booking Tiket: Dari Nol](#booking--slides)**, persis hasil langkah 28, ditampilkan file demi file. Tidak ada kode tambahan dan tidak ada yang dikurangi: kalau kamu mengikuti slide sampai selesai, hasilnya adalah project ini.
+Ini adalah **kode akhir slide [API Booking Tiket: Dari Nol](#booking--slides)**, persis hasil langkah 37, ditampilkan file demi file. Tidak ada kode tambahan dan tidak ada yang dikurangi: kalau kamu mengikuti slide sampai selesai, hasilnya adalah project ini.
 
 Aplikasinya adalah API booking tiket acara (konser, teater, seminar):
 
@@ -112,7 +112,7 @@ booking/
     ├── handler/                       ← auth, event, booking, payment, health, response
     ├── logging/logging.go             ← logger per request lewat context
     ├── middleware/                    ← requestid, logger, errors, auth, ratelimit
-    ├── migrations/                    ← 12 file SQL + migrations.go (goose)
+    ├── migrations/                    ← 13 file SQL + migrations.go (goose)
     ├── model/                         ← Event, Booking, Payment, User, status, error
     ├── payment/signature.go           ← Sign dan Verify: HMAC-SHA256
     ├── platform/platform.go           ← koneksi PostgreSQL dan Redis, logger, rate limiter
@@ -133,13 +133,13 @@ Setiap baris adalah satu masalah yang benar-benar terjadi di slide (dengan hasil
 | Dua admin mengubah event yang sama, satu perubahan hilang | kolom `version`: `UPDATE ... WHERE version = ?`, 0 baris berarti `version_conflict` | 8 |
 | Satu kursi dipesan dua orang | `UNIQUE (event_id, seat_no)` di tabel `seats` | 10 |
 | Beberapa kursi sekaligus: setengah tersimpan, atau deadlock | semua dalam satu transaksi; baris event dikunci lebih dulu oleh `UPDATE`, jadi booking untuk satu event selalu antre di baris yang sama | 11 |
-| Kursi ditahan selamanya oleh yang tidak membayar | `expires_at` + worker `Expirer`; `FOR UPDATE SKIP LOCKED` supaya beberapa server tidak memproses booking yang sama | 12 sampai 14 |
-| Tombol bayar diklik dua kali, uang terpotong dua kali | header `Idempotency-Key`: `INSERT ... ON CONFLICT DO NOTHING` ke tabel `idempotency_keys` di transaksi yang sama dengan pembayarannya; key yang sama menjawab salinan pertama | 16 |
-| Siapa pun bisa memanggil webhook dan menandai lunas | HMAC-SHA256 dari `timestamp.body` dengan secret bersama, dicek dengan `hmac.Equal`, webhook lebih tua dari 5 menit ditolak | 17 |
-| Status melompat (`paid` menjadi `cancelled`), webhook ulangan | state machine `CanMove` + `FOR UPDATE` + `CHECK` status di database; webhook ulangan dijawab `ignored` | 18 |
-| Dua key berbeda, dua pembayaran aktif untuk satu booking | partial unique index: satu pembayaran `pending` atau `succeeded` per booking | 19 |
-| Detail event dibaca terus-menerus | cache Redis 5 detik, dihapus setelah booking berubah; Redis mati = langsung ke database | 22 |
-| Satu user membanjiri booking | rate limit per user di Redis (10 per menit); Redis mati = request tetap dilayani | 23 |
+| Kursi ditahan selamanya oleh yang tidak membayar | `expires_at` + worker `Expirer`; `FOR UPDATE SKIP LOCKED` supaya beberapa server tidak memproses booking yang sama | 12 sampai 15 |
+| Tombol bayar diklik dua kali, uang terpotong dua kali | header `Idempotency-Key`: `INSERT ... ON CONFLICT DO NOTHING` ke tabel `idempotency_keys` di transaksi yang sama dengan pembayarannya; key yang sama menjawab salinan pertama | 17 |
+| Siapa pun bisa memanggil webhook dan menandai lunas | HMAC-SHA256 dari `timestamp.body` dengan secret bersama, dicek dengan `hmac.Equal`, webhook lebih tua dari 5 menit ditolak | 18 sampai 20 |
+| Status melompat (`paid` menjadi `cancelled`), webhook ulangan | state machine `CanMove` + `FOR UPDATE` + `CHECK` status di database; webhook ulangan dijawab `ignored` | 21, 22 |
+| Dua key berbeda, dua pembayaran aktif untuk satu booking | partial unique index: satu pembayaran `pending` atau `succeeded` per booking | 23 |
+| Detail event dibaca terus-menerus | cache Redis 5 detik, dihapus setelah booking berubah; Redis mati = langsung ke database | 28, 29 |
+| Satu user membanjiri booking | rate limit per user di Redis (10 per menit); Redis mati = request tetap dilayani | 30 |
 
 ## Cara menjalankan
 
@@ -155,7 +155,7 @@ Tabel tidak perlu dibuat sendiri: saat start, aplikasi menjalankan file migratio
 **2. Isi kedua secret.** Nilai di `config.yaml` hanya contoh, dan server menolak jalan dengan nilai itu. Hasil asli:
 
 ```text
-2026/12/30 09:15:51 ERROR config error="invalid config:\npayment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET\nauth.secret is still the example from config.yaml: set APP_AUTH_SECRET"
+2026/12/30 13:51:17 ERROR config error="invalid config:\npayment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET\nauth.secret is still the example from config.yaml: set APP_AUTH_SECRET"
 ```
 
 ```bash
@@ -169,7 +169,7 @@ export APP_AUTH_SECRET="$(openssl rand -hex 32)"
 go run ./cmd/api
 ```
 
-Saat database masih kosong, output berisi 12 baris `migrate: OK` lalu `level=INFO msg=listening addr=:8080`. Kalau PostgreSQL atau Redis ada di alamat lain, timpa lewat env tanpa mengubah file: `APP_DATABASE_DSN=...` dan `APP_REDIS_ADDR=...`. Setiap key bisa ditimpa dengan cara yang sama (`booking.hold_ttl` menjadi `APP_BOOKING_HOLD_TTL`).
+Saat database masih kosong, output berisi 13 baris `migrate: OK` lalu `level=INFO msg=listening addr=:8080`. Kalau PostgreSQL atau Redis ada di alamat lain, timpa lewat env tanpa mengubah file: `APP_DATABASE_DSN=...` dan `APP_REDIS_ADDR=...`. Setiap key bisa ditimpa dengan cara yang sama (`booking.hold_ttl` menjadi `APP_BOOKING_HOLD_TTL`).
 
 **4. Buat admin pertama.** Setiap akun baru adalah `customer`. Setelah register, jadikan satu akun admin langsung di database, lalu login lagi supaya tokennya membawa role `admin`:
 
@@ -196,7 +196,7 @@ Hasil asli yang kedua (baris `[no test files]` dihilangkan):
 ```text
 ok  	booking/internal/model	0.002s
 ok  	booking/internal/payment	0.002s
-ok  	booking/internal/repository	0.146s
+ok  	booking/internal/repository	0.269s
 ok  	booking/internal/service	0.004s
 ```
 

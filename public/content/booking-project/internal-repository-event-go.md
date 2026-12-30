@@ -1,6 +1,6 @@
 **Kegunaan:** menyimpan dan membaca event di PostgreSQL: daftar event, satu event, membuat event baru, dan mengedit event oleh admin. Interface `EventRepository` dipakai `EventService` (dan `PaymentService` untuk membaca harga); `EventGorm` adalah implementasinya dengan GORM.
 
-- Service hanya kenal interface `EventRepository`, tidak peduli datanya di memori atau di database. Karena itu langkah 3 bisa mengganti penyimpanan di memori dengan PostgreSQL tanpa mengubah service, dan test service di langkah 28 bisa memakai repository palsu.
+- Service hanya kenal interface `EventRepository`, tidak peduli datanya di memori atau di database. Karena itu langkah 3 bisa mengganti penyimpanan di memori dengan PostgreSQL tanpa mengubah service, dan test service di langkah 37 bisa memakai repository palsu.
 - `Get`: `gorm.ErrRecordNotFound` diubah menjadi `model.ErrNotFound`, jadi lapisan di atas tidak perlu tahu GORM. Middleware error menjawabnya `404 not_found`.
 - `Update` memakai **optimistic locking**: `WHERE version = ?` dengan versi yang dibaca client, dan `version = version + 1` di setiap perubahan. Kalau dua admin mengedit dari data yang sama, yang kedua tidak lagi menimpa perubahan yang pertama tanpa jejak (**lost update**), tapi ditolak.
 - `clause.Returning{}` menambahkan `RETURNING *`, jadi `e` langsung berisi baris terbaru dari database, termasuk `sold` dan `version` yang baru.

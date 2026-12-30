@@ -123,7 +123,7 @@ The data: booking 10 can still be paid (2 seats, deadline 5 minutes from now), b
 - `t.Fatalf` when the error is wrong: the `replayed` and `amount` checks after it no longer mean anything. `amount` is only checked when there is no error.
 - What this test does **not** prove: two simultaneous clicks with the same key still produce one payment. The database guards that (the `idempotency_keys` table), and `fakePayments` doesn't imitate that behaviour.
 
-Real result in the slides (step 28):
+Real result in the slides (step 37):
 
 ```text
 === RUN   TestPay
@@ -137,7 +137,7 @@ Real result in the slides (step 28):
 PASS
 ```
 
-Then the deadline check in `Pay` was removed. The integration test from step 27 still passed, but this test catches it right away, with a case name that says what broke:
+Then the deadline check in `Pay` was removed. The integration test from step 36 still passed, but this test catches it right away, with a case name that says what broke:
 
 ```text
 --- FAIL: TestPay (0.00s)
@@ -148,4 +148,4 @@ FAIL
 
 See [Binding Interfaces](#wire--binding-interface) and [Testing Basics](#dasar-go--testing).
 
-**In the slides:** created in step 28 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 37 ([Ticket Booking API: From Zero](#booking--slides)).

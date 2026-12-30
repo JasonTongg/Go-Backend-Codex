@@ -17,7 +17,6 @@ import (
 
 	"booking/internal/config"
 	"booking/internal/handler"
-	"booking/internal/middleware"
 	"booking/internal/migrations"
 	"booking/internal/repository"
 	"booking/internal/service"
@@ -50,17 +49,13 @@ func main() {
 	events := handler.NewEventHandler(service.NewEventService(eventRepo))
 	bookings := handler.NewBookingHandler(service.NewBookingService(bookingRepo, cfg.Booking))
 	payments := handler.NewPaymentHandler(service.NewPaymentService(bookingRepo, eventRepo, repository.NewPaymentGorm(db)), cfg.Payment)
-	authSvc := service.NewAuthService(repository.NewUserGorm(db), cfg.Auth)
-	auth := handler.NewAuthHandler(authSvc)
 	expirer := worker.NewExpirer(bookingRepo, cfg.Booking)
 
 	handler.JSONFieldNames()
 	r := gin.Default()
-	requireLogin := middleware.RequireLogin(authSvc)
-	auth.Register(r)
-	events.Register(r, requireLogin, middleware.RequireAdmin())
-	bookings.Register(r, requireLogin)
-	payments.Register(r, requireLogin)
+	events.Register(r)
+	bookings.Register(r)
+	payments.Register(r)
 	srv := &http.Server{Addr: cfg.Server.Addr, Handler: r}
 
 	// ctx batal saat Ctrl+C (SIGINT) atau saat platform mematikan app (SIGTERM)

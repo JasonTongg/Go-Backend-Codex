@@ -5,11 +5,11 @@
 - A second payment is rejected with `gorm.ErrDuplicatedKey`, then [repository/payment.go](#booking-project--internal-repository-payment-go) answers it with `ErrPaymentExists` (`409 payment_exists`). The transaction rolls back, so the key used is cancelled too.
 - `Down` only drops the index. Statuses already changed to `refund_needed` aren't restored, because their original status wasn't recorded.
 
-Real result in step 19: at start, payment 3 of booking 2 (the double from step 15) became `refund_needed`. Then for booking 14, the second tab (key `tab-b`) got `409 payment_exists`. After the first payment `failed`, `tab-b` was tried again and succeeded.
+Real result in step 23: at start, payment 3 of booking 2 (the double from step 16) became `refund_needed`. Then for booking 14, the second tab (key `tab-b`) got `409 payment_exists`. After the first payment `failed`, `tab-b` was tried again and succeeded.
 
 See [Constraints, Indexes & Full-Text Search](#postgresql--constraint-index).
 
-**In the slides:** created in step 19 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 23 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```sql
 -- +goose Up

@@ -13,11 +13,11 @@
 - `Pay` tidak mengubah booking menjadi `paid`. API kita tidak tahu apakah uangnya masuk; yang tahu payment gateway. `HandleWebhook` meneruskan isi webhook (yang tanda tangannya sudah dicek handler) ke `Confirm`, yang memilih `updated` atau `ignored` sesuai state machine.
 - Service hanya bergantung pada tiga interface repository, jadi bisa dites tanpa database dengan repository palsu di memori: [service/payment_test.go](#booking-project--internal-service-payment-test-go).
 
-Hasil asli di slide langkah 28, `go test` dengan `-v` tanpa database: keenam kasus lulus (`--- PASS: TestPay/owner_pays`, `same_key_again`, `same_key,_other_booking`, `not_the_owner`, `hold_expired`, `already_paid`). Kalau pemeriksaan `ExpiresAt` di nomor 3 dihapus, test-nya langsung gagal dengan `--- FAIL: TestPay/hold_expired` dan `payment_test.go:84: err = <nil>, want booking cannot be paid`.
+Hasil asli di slide langkah 37, `go test` dengan `-v` tanpa database: keenam kasus lulus (`--- PASS: TestPay/owner_pays`, `same_key_again`, `same_key,_other_booking`, `not_the_owner`, `hold_expired`, `already_paid`). Kalau pemeriksaan `ExpiresAt` di nomor 3 dihapus, test-nya langsung gagal dengan `--- FAIL: TestPay/hold_expired` dan `payment_test.go:84: err = <nil>, want booking cannot be paid`.
 
 Contoh dengan curl ada di [docs/curl.md](#booking-project--docs-curl-md).
 
-**Di slide:** dibuat di langkah 15 (simulasi: uang dianggap langsung masuk, booking langsung `paid`), `Idempotency-Key` dengan `FindByKey`, `CreateWithKey`, dan `sameBooking` di langkah 16, pembayaran `pending` dan `HandleWebhook` di langkah 17, `model.CanMove` dan `WebhookResult` di langkah 18, lalu pemeriksaan pemilik di awal `Pay` di langkah 21 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 16 (simulasi: uang dianggap langsung masuk, booking langsung `paid`), `Idempotency-Key` dengan `FindByKey`, `CreateWithKey`, dan `sameBooking` di langkah 17, pembayaran `pending` dan `HandleWebhook` di langkah 18, `model.CanMove` dan `WebhookResult` di langkah 21, lalu pemeriksaan pemilik di awal `Pay` di langkah 26 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package service

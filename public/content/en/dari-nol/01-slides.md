@@ -5,7 +5,7 @@ Every step adds only **one new thing**. So you always know why a line of code is
 Every step follows the same pattern:
 
 1. **Problem:** what the previous version is missing.
-2. **Change:** the new code. When existing code changes, there are two boxes: **Before** (lines with a red background are removed or replaced) and **After** (lines with a green background are new or changed). The sentence above them names the file and how many lines are added, changed, or removed.
+2. **Change:** the new code. When existing code changes, there are two boxes: **Before** (lines with a red background are removed or replaced) and **After** (lines with a green background are new or changed). The sentence above them names the file and how many lines are added, changed, or removed. The **Where** line names the function, method, or struct that changes, plus its line numbers in your file (the numbers before the change).
 3. **Run and try it:** the commands to check it, their real result, and which part of that result proves the code works.
 4. **But something is still missing:** we try what isn't handled yet, look at the result, then decide what the next step adds.
 5. **Now our API can ...:** a one-sentence summary.
@@ -209,6 +209,8 @@ go get github.com/gin-gonic/gin
 `go get` downloads a library and records it in `go.mod`.
 
 In `main.go`: add 2 lines, change 5 lines, remove 3 lines.
+
+**Where:** the `import` block and function `main` · lines 4–17
 
 **Before**
 
@@ -594,12 +596,16 @@ The fix is a **mutex** (short for *mutual exclusion*), a lock for data. Like the
 
 In `main.go`: add 5 lines.
 
+**Where:** the `import` block · insert after line 6
+
 **After**
 
 ```go:add=2
 	"strings"
 	"sync"
 ```
+
+**Where:** the `var` block · insert after line 18
 
 **After**
 
@@ -609,6 +615,8 @@ var (
 	products = []Product{{ID: 1, Name: "Kopi", Price: 20000}, {ID: 2, Name: "Teh", Price: 15000}}
 ```
 
+**Where:** function `listProducts` · insert after line 35
+
 **After**
 
 ```go:add=2-3
@@ -617,6 +625,8 @@ var (
 	defer mu.RUnlock()
 	out := []Product{} // not nil, so the JSON is [] and not null
 ```
+
+**Where:** function `findIndex` · insert after line 46
 
 **After**
 
@@ -636,6 +646,8 @@ The other handlers:
 
 In `main.go`: add 8 lines.
 
+**Where:** function `getProduct` · insert after line 62
+
 **After**
 
 ```go:add=2-3
@@ -644,6 +656,8 @@ func getProduct(c *gin.Context) {
 	defer mu.RUnlock()
 	i, ok := findIndex(c)
 ```
+
+**Where:** function `createProduct` · insert after line 75
 
 **After**
 
@@ -654,6 +668,8 @@ func getProduct(c *gin.Context) {
 	p.ID = nextID // the server picks the ID, not the client
 ```
 
+**Where:** function `updateProduct` · insert after line 87
+
 **After**
 
 ```go:add=2-3
@@ -662,6 +678,8 @@ func getProduct(c *gin.Context) {
 	defer mu.Unlock()
 	i, ok := findIndex(c)
 ```
+
+**Where:** function `deleteProduct` · insert after line 97
 
 **After**
 
@@ -1320,6 +1338,8 @@ The service is still thin for now: it only tidies the name and passes the call t
 
 In `main.go`: add 1 line, change 5 lines.
 
+**Where:** the `import` block, `var repo` (removed), new `var svc` · lines 14–17
+
 **Before**
 
 ```go:del=4-5
@@ -1341,6 +1361,8 @@ var repo = repository.NewMemory()
 var svc = service.NewProductService(repository.NewMemory())
 ```
 
+**Where:** function `failErr` · line 54
+
 **Before**
 
 ```go:del=1
@@ -1354,6 +1376,8 @@ func failErr(c *gin.Context, err error) {
 // failErr: turns a service error into an HTTP status
 func failErr(c *gin.Context, err error) {
 ```
+
+**Where:** function `listProducts` · line 70
 
 **Before**
 
@@ -1370,6 +1394,8 @@ func failErr(c *gin.Context, err error) {
 	out, err := svc.List(c.Request.Context(), q)
 	if err != nil {
 ```
+
+**Where:** function `getProduct` · line 93
 
 **Before**
 
@@ -1388,12 +1414,15 @@ func failErr(c *gin.Context, err error) {
 ```
 
 - Red lines in **Before** are the old code, green lines in **After** are the new code.
+- **Where** tells you which part of the code to look for, for example `function main · lines 12–15`.
 - `repo` is replaced by `svc`. The repository is created and handed straight to the service.
 - The handlers now call `svc.List` and `svc.Get` instead of `repo.List` and `repo.Get`.
 
 ## Step 7: main.go uses the service (2/2)
 
 In `main.go`: change 5 lines.
+
+**Where:** function `createProduct` · lines 107–108
 
 **Before**
 
@@ -1413,6 +1442,8 @@ In `main.go`: change 5 lines.
 		failErr(c, err)
 ```
 
+**Where:** function `updateProduct` · lines 125–126
+
 **Before**
 
 ```go:del=2-3
@@ -1430,6 +1461,8 @@ In `main.go`: change 5 lines.
 	if err != nil {
 		failErr(c, err)
 ```
+
+**Where:** function `deleteProduct` · line 138
 
 **Before**
 
@@ -1715,6 +1748,8 @@ In `model`, `Product` gets `gorm` tags so GORM knows the shape of its columns:
 
 In `internal/model/product.go`: add 1 line, change 4 lines.
 
+**Where:** struct `Product` · lines 5–9
+
 **Before**
 
 ```go:del=3,5-7
@@ -1843,6 +1878,8 @@ New imports in `main.go`:
 
 In `cmd/api/main.go`: add 6 lines.
 
+**Where:** the `import` block · lines 4–6
+
 **After**
 
 ```go:add=2-4,6-7,10
@@ -1866,6 +1903,8 @@ import (
 ## Step 9: main.go opens the database (2/2)
 
 In `cmd/api/main.go`: add 13 lines, change 2 lines.
+
+**Where:** function `main` · lines 12–13
 
 **Before**
 
@@ -2069,6 +2108,8 @@ func Up(ctx context.Context, db *sql.DB) error {
 
 In `cmd/api/main.go`: add 5 lines, change 3 lines.
 
+**Where:** the `import` block · insert after line 3
+
 **After**
 
 ```go:add=2
@@ -2077,6 +2118,8 @@ import (
 	"log"
 	"os"
 ```
+
+**Where:** the `import` block · line 12
 
 **Before**
 
@@ -2095,6 +2138,8 @@ import (
 	"toko/internal/repository"
 	"toko/internal/service"
 ```
+
+**Where:** function `main` · lines 27–28
 
 **Before**
 
@@ -2127,6 +2172,8 @@ import (
 The `gorm` tags in `Product` are no longer needed, because the table shape is now written in the SQL file:
 
 In `internal/model/product.go`: change 4 lines.
+
+**Where:** struct `Product` · lines 6–10
 
 **Before**
 
@@ -2254,6 +2301,8 @@ Two new fields in `Product`:
 
 In `internal/model/product.go`: add 6 lines, change 1 line.
 
+**Where:** the `import` block (removed) and the `import` block · line 3
+
 **Before**
 
 ```go:del=3
@@ -2277,6 +2326,8 @@ import (
 // Product: the product data that is stored and sent to the client.
 ```
 
+**Where:** struct `Product` · insert after line 10
+
 **After**
 
 ```go:add=3-5
@@ -2293,6 +2344,8 @@ import (
 
 In `internal/repository/gorm.go`: add 3 lines, change 2 lines.
 
+**Where:** the `import` block · insert after line 7
+
 **After**
 
 ```go:add=2
@@ -2301,6 +2354,8 @@ In `internal/repository/gorm.go`: add 3 lines, change 2 lines.
 
 	"toko/internal/model"
 ```
+
+**Where:** method `gormRepo.Create` and method `gormRepo.Update` · lines 42–46
 
 **Before**
 
@@ -2412,6 +2467,8 @@ For now we write the values straight in `main.go`:
 
 In `cmd/api/main.go`: add 5 lines.
 
+**Where:** the `import` block · insert after line 6
+
 **After**
 
 ```go:add=3
@@ -2421,6 +2478,8 @@ In `cmd/api/main.go`: add 5 lines.
 
 	"github.com/gin-gonic/gin"
 ```
+
+**Where:** function `main` · insert after line 31
 
 **After**
 
@@ -2498,6 +2557,8 @@ A new query string `after_id`:
 
 In `internal/model/product.go`: add 1 line, change 3 lines.
 
+**Where:** struct `ListQuery` · lines 25–28
+
 **Before**
 
 ```go:del=3,5-6
@@ -2532,6 +2593,8 @@ The `List` interface gets an `afterID` parameter:
 
 In `internal/repository/product.go`: change 1 line.
 
+**Where:** interface `ProductRepository` · line 12
+
 **Before**
 
 ```go:del=3
@@ -2555,6 +2618,8 @@ type ProductRepository interface {
 In GORM one extra `Where` is enough. The list is already sorted with `Order("id")`, so "after the last id" is always clear:
 
 In `internal/repository/gorm.go`: add 1 line, change 1 line.
+
+**Where:** method `gormRepo.List` · lines 22–26
 
 **Before**
 
@@ -2589,6 +2654,8 @@ The memory repository and the service follow along:
 
 In `internal/repository/memory.go`: change 2 lines.
 
+**Where:** method `memoryRepo.List` · line 25
+
 **Before**
 
 ```go:del=3
@@ -2608,6 +2675,8 @@ func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit in
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 ```
+
+**Where:** method `memoryRepo.List` · line 34
 
 **Before**
 
@@ -2630,6 +2699,8 @@ func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit in
 ```
 
 In `internal/service/product.go`: change 1 line.
+
+**Where:** method `ProductService.List` · line 21
 
 **Before**
 
@@ -2837,6 +2908,8 @@ func Load(path string) (*Config, error) {
 
 In `cmd/api/main.go`: add 3 lines, change 10 lines, remove 3 lines.
 
+**Where:** the `import` block · lines 6–7
+
 **Before**
 
 ```go:del=2-3
@@ -2851,12 +2924,16 @@ In `cmd/api/main.go`: add 3 lines, change 10 lines, remove 3 lines.
 	"log"
 ```
 
+**Where:** the `import` block · insert after line 12
+
 **After**
 
 ```go:add=1
 	"toko/internal/config"
 	"toko/internal/handler"
 ```
+
+**Where:** function `main` · lines 20–25
 
 **Before**
 
@@ -2885,6 +2962,8 @@ func main() {
 	if err != nil {
 ```
 
+**Where:** function `main` · lines 33–36
+
 **Before**
 
 ```go:del=2-5
@@ -2907,6 +2986,8 @@ func main() {
 	// run the migration files that have not run yet
 ```
 
+**Where:** function `main` · line 42
+
 **Before**
 
 ```go:del=1
@@ -2920,6 +3001,8 @@ func main() {
 	repo := repository.NewGorm(db)
 	svc := service.NewProductService(repo)
 ```
+
+**Where:** function `main` · line 48
 
 **Before**
 
@@ -3163,6 +3246,8 @@ New config: the Redis address, and the cache TTL:
 
 In `config.yaml`: add 4 lines.
 
+**Where:** the `redis:` section and the `cache:` section · insert after line 8
+
 **After**
 
 ```yaml:add=3-6
@@ -3182,6 +3267,8 @@ The full explanation of cache patterns is in [Caching Concepts](#caching--pengan
 
 In `internal/config/config.go`: add 12 lines.
 
+**Where:** struct `Config` · insert after line 17
+
 **After**
 
 ```go:add=3-4
@@ -3191,6 +3278,8 @@ In `internal/config/config.go`: add 12 lines.
 	Cache    CacheConfig    `mapstructure:"cache"`
 }
 ```
+
+**Where:** struct `DatabaseConfig`, new struct `RedisConfig`, struct `CacheConfig` · insert after line 29
 
 **After**
 
@@ -3207,6 +3296,8 @@ type CacheConfig struct {
 	TTL time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
 }
 ```
+
+**Where:** method `Config.Validate` · insert after line 69
 
 **After**
 
@@ -3323,6 +3414,8 @@ The `get` handler adds an `X-Cache` header holding `HIT` or `MISS`, so we can se
 
 In `internal/handler/product.go`: add 5 lines, change 1 line.
 
+**Where:** method `ProductHandler.get` · lines 51–55
+
 **Before**
 
 ```go:del=3
@@ -3362,6 +3455,8 @@ In `main.go`, the Redis client is created and passed to the service. `Ping` make
 
 In `cmd/api/main.go`: add 6 lines, change 1 line.
 
+**Where:** the `import` block · insert after line 7
+
 **After**
 
 ```go:add=2
@@ -3370,6 +3465,8 @@ In `cmd/api/main.go`: add 6 lines, change 1 line.
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 ```
+
+**Where:** function `main` · lines 42–43
 
 **Before**
 
@@ -3514,6 +3611,8 @@ Normally Redis answers in less than 1 millisecond, so 200ms is already very gene
 
 In `config.yaml`: add 3 lines.
 
+**Where:** the `redis:` section · insert after line 10
+
 **After**
 
 ```yaml:add=3-5
@@ -3531,6 +3630,8 @@ cache:
 `RedisConfig` gets three new fields, and `Validate` makes sure their values are more than 0:
 
 In `internal/config/config.go`: add 5 lines, change 1 line.
+
+**Where:** struct `RedisConfig` · line 35
 
 **Before**
 
@@ -3551,6 +3652,8 @@ type RedisConfig struct {
 }
 ```
 
+**Where:** method `Config.Validate` · insert after line 80
+
 **After**
 
 ```go:add=3-4
@@ -3565,6 +3668,8 @@ type RedisConfig struct {
 In `main.go`, the values are passed on to `redis.Options`:
 
 In `cmd/api/main.go`: add 6 lines, change 1 line.
+
+**Where:** function `main` · line 43
 
 **Before**
 
@@ -3665,6 +3770,8 @@ All the changes are in the service's `product.go`:
 
 In `internal/service/product.go`: add 10 lines, change 2 lines.
 
+**Where:** the `import` block · line 9
+
 **After**
 
 ```go:add=3,5
@@ -3676,6 +3783,8 @@ In `internal/service/product.go`: add 10 lines, change 2 lines.
 
 	"github.com/redis/go-redis/v9"
 ```
+
+**Where:** function `cacheKey` and method `ProductService.ttl` · lines 29–30
 
 **Before**
 
@@ -3704,6 +3813,8 @@ func (s *ProductService) ttl() time.Duration {
 	return s.cfg.TTL + rand.N(s.cfg.TTL/10)
 }
 ```
+
+**Where:** method `ProductService.Get` · line 56
 
 **Before**
 
@@ -3812,6 +3923,8 @@ This short TTL goes into the config:
 
 In `config.yaml`: add 1 line.
 
+**Where:** the `cache:` section · insert after line 15
+
 **After**
 
 ```yaml:add=3
@@ -3821,6 +3934,8 @@ cache:
 ```
 
 In `internal/config/config.go`: add 2 lines, change 1 line.
+
+**Where:** struct `CacheConfig` · line 42
 
 **Before**
 
@@ -3838,6 +3953,8 @@ type CacheConfig struct {
 	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
 }
 ```
+
+**Where:** method `Config.Validate` · insert after line 86
 
 **After**
 
@@ -3927,6 +4044,8 @@ Without this line, a new product with id 4 could still be answered with 404 for 
 The `X-Cache` header is now set **before** the error check, so a 404 answer also tells whether it came from Redis:
 
 In `internal/handler/product.go`: add 5 lines, remove 5 lines.
+
+**Where:** method `ProductHandler.get` · lines 52–60
 
 **Before**
 
@@ -4217,6 +4336,8 @@ In `main.go`, `gin.Default()` is replaced by `gin.New()` (an empty router), and 
 
 In `cmd/api/main.go`: add 3 lines, change 1 line.
 
+**Where:** the `import` block · insert after line 13
+
 **After**
 
 ```go:add=3
@@ -4226,6 +4347,8 @@ In `cmd/api/main.go`: add 3 lines, change 1 line.
 	"toko/internal/migrations"
 	"toko/internal/repository"
 ```
+
+**Where:** function `main` · line 58
 
 **Before**
 
@@ -4372,6 +4495,8 @@ func Logger(log *slog.Logger) gin.HandlerFunc {
 
 In `cmd/api/main.go`: add 4 lines, change 2 lines.
 
+**Where:** the `import` block · insert after line 5
+
 **After**
 
 ```go:add=3-4
@@ -4382,6 +4507,8 @@ In `cmd/api/main.go`: add 4 lines, change 2 lines.
 
 	"github.com/gin-gonic/gin"
 ```
+
+**Where:** function `main` · lines 59–61
 
 **Before**
 
@@ -4503,6 +4630,8 @@ func From(ctx context.Context) *slog.Logger {
 
 In `internal/middleware/logger.go`: add 6 lines, change 1 line, remove 1 line.
 
+**Where:** the `import` block · insert after line 7
+
 **After**
 
 ```go:add=2-3
@@ -4511,6 +4640,8 @@ In `internal/middleware/logger.go`: add 6 lines, change 1 line, remove 1 line.
 	"toko/internal/logging"
 )
 ```
+
+**Where:** function `Logger` · insert after line 13
 
 **After**
 
@@ -4523,6 +4654,8 @@ In `internal/middleware/logger.go`: add 6 lines, change 1 line, remove 1 line.
 		c.Request = c.Request.WithContext(logging.With(c.Request.Context(), reqLog))
 		c.Next()
 ```
+
+**Where:** function `Logger` · line 23
 
 **Before**
 
@@ -4543,6 +4676,8 @@ In `internal/middleware/logger.go`: add 6 lines, change 1 line, remove 1 line.
 			"method", c.Request.Method,
 			"path", c.Request.URL.Path,
 ```
+
+**Where:** function `Logger` · line 29
 
 **Before**
 
@@ -4573,6 +4708,8 @@ The three `log.Printf` calls in the service are replaced with the logger from th
 
 In `internal/service/product.go`: add 2 lines, change 3 lines, remove 1 line.
 
+**Where:** the `import` block · line 8
+
 **Before**
 
 ```go:del=3
@@ -4592,6 +4729,8 @@ In `internal/service/product.go`: add 2 lines, change 3 lines, remove 1 line.
 	"strings"
 ```
 
+**Where:** the `import` block · insert after line 16
+
 **After**
 
 ```go:add=2
@@ -4600,6 +4739,8 @@ In `internal/service/product.go`: add 2 lines, change 3 lines, remove 1 line.
 	"toko/internal/model"
 	"toko/internal/repository"
 ```
+
+**Where:** method `ProductService.Get` · line 66
 
 **Before**
 
@@ -4620,6 +4761,8 @@ In `internal/service/product.go`: add 2 lines, change 3 lines, remove 1 line.
 	}
 ```
 
+**Where:** method `ProductService.save` · line 106
+
 **Before**
 
 ```go:del=3
@@ -4639,6 +4782,8 @@ func (s *ProductService) save(ctx context.Context, key string, value any, ttl ti
 	}
 }
 ```
+
+**Where:** method `ProductService.forget` · line 113
 
 **Before**
 
@@ -4668,6 +4813,8 @@ func (s *ProductService) forget(ctx context.Context, id int64) {
 
 In `cmd/api/main.go`: add 7 lines, remove 2 lines.
 
+**Where:** function `main` · insert after line 27
+
 **After**
 
 ```go:add=3-9
@@ -4683,6 +4830,8 @@ In `cmd/api/main.go`: add 7 lines, remove 2 lines.
 
 	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
 ```
+
+**Where:** function `main` · lines 61–62
 
 **Before**
 
@@ -4795,6 +4944,8 @@ func NoMethod(c *gin.Context) {
 ## Step 24: main.go
 
 In `cmd/api/main.go`: add 3 lines, change 2 lines.
+
+**Where:** function `main` · lines 68–70
 
 **Before**
 
@@ -4984,6 +5135,8 @@ In the handler, every `failErr(c, err)` is replaced by `c.Error(err)` (see the r
 
 In `internal/handler/product.go`: change 5 lines.
 
+**Where:** method `ProductHandler.list` · line 40
+
 **Before**
 
 ```go:del=2
@@ -5000,21 +5153,7 @@ In `internal/handler/product.go`: change 5 lines.
 		return
 ```
 
-**Before**
-
-```go:del=2
-	if err != nil {
-		failErr(c, err)
-		return
-```
-
-**After**
-
-```go:add=2
-	if err != nil {
-		c.Error(err)
-		return
-```
+**Where:** method `ProductHandler.get` · line 58
 
 **Before**
 
@@ -5032,6 +5171,8 @@ In `internal/handler/product.go`: change 5 lines.
 		return
 ```
 
+**Where:** method `ProductHandler.create` · line 72
+
 **Before**
 
 ```go:del=2
@@ -5047,6 +5188,26 @@ In `internal/handler/product.go`: change 5 lines.
 		c.Error(err)
 		return
 ```
+
+**Where:** method `ProductHandler.update` · line 90
+
+**Before**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**After**
+
+```go:add=2
+	if err != nil {
+		c.Error(err)
+		return
+```
+
+**Where:** method `ProductHandler.delete` · line 102
 
 **Before**
 
@@ -5072,6 +5233,8 @@ The `return` after it stays, so the handler stops right there.
 
 In `internal/handler/response.go`: add 1 line, remove 12 lines.
 
+**Where:** the `import` block · insert after line 4
+
 **After**
 
 ```go:add=2
@@ -5079,6 +5242,8 @@ In `internal/handler/response.go`: add 1 line, remove 12 lines.
 	"fmt"
 	"net/http"
 ```
+
+**Where:** the `import` block · lines 11–12
 
 **Before**
 
@@ -5095,6 +5260,8 @@ In `internal/handler/response.go`: add 1 line, remove 12 lines.
 	"github.com/go-playground/validator/v10"
 )
 ```
+
+**Where:** function `failErr` (removed) · lines 40–49
 
 **Before**
 
@@ -5126,6 +5293,8 @@ A panic also becomes an entry in the `c.Errors` notebook, so it goes the same wa
 
 In `internal/handler/response.go`: add 1 line, change 2 lines, remove 1 line.
 
+**Where:** function `Panic` · lines 60–64
+
 **Before**
 
 ```go:del=1-2,5
@@ -5154,6 +5323,8 @@ func Panic(c *gin.Context, recovered any) {
 ## Step 25: middleware order
 
 In `cmd/api/main.go`: add 4 lines, change 2 lines.
+
+**Where:** function `main` · lines 70–71
 
 **Before**
 
@@ -5465,6 +5636,8 @@ Every entry in the `c.Errors` notebook can get a **label**. Gin calls it an `Err
 
 In `internal/handler/product.go`: change 3 lines.
 
+**Where:** method `ProductHandler.list` · line 35
+
 **Before**
 
 ```go:del=2
@@ -5481,6 +5654,8 @@ In `internal/handler/product.go`: change 3 lines.
 		return
 ```
 
+**Where:** method `ProductHandler.create` · line 67
+
 **Before**
 
 ```go:del=2
@@ -5496,6 +5671,8 @@ In `internal/handler/product.go`: change 3 lines.
 		c.Error(err).SetType(gin.ErrorTypeBind)
 		return
 ```
+
+**Where:** method `ProductHandler.update` · line 81
 
 **Before**
 
@@ -5639,6 +5816,8 @@ go get github.com/gin-contrib/cors@v1.7.9
 
 In `config.yaml`: add 3 lines.
 
+**Where:** the `cors:` section · insert after line 16
+
 **After**
 
 ```yaml:add=3-5
@@ -5651,6 +5830,8 @@ cors:
 
 In `internal/config/config.go`: add 5 lines.
 
+**Where:** struct `Config` · insert after line 19
+
 **After**
 
 ```go:add=3
@@ -5659,6 +5840,8 @@ In `internal/config/config.go`: add 5 lines.
 	CORS     CORSConfig     `mapstructure:"cors"`
 }
 ```
+
+**Where:** struct `CacheConfig` and struct `CORSConfig` · insert after line 43
 
 **After**
 
@@ -5676,6 +5859,8 @@ type CORSConfig struct {
 
 In `cmd/api/main.go`: add 11 lines.
 
+**Where:** the `import` block · line 8
+
 **After**
 
 ```go:add=3,5
@@ -5687,6 +5872,8 @@ In `cmd/api/main.go`: add 11 lines.
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 ```
+
+**Where:** function `main` · insert after line 74
 
 **After**
 
@@ -5809,6 +5996,8 @@ func RateLimit(limiter *redis_rate.Limiter, cfg config.RateConfig) gin.HandlerFu
 
 In `config.yaml`: add 2 lines.
 
+**Where:** the `rate:` section · insert after line 19
+
 **After**
 
 ```yaml:add=3-4
@@ -5820,6 +6009,8 @@ rate:
 
 In `internal/config/config.go`: add 6 lines.
 
+**Where:** struct `Config` · insert after line 20
+
 **After**
 
 ```go:add=3
@@ -5828,6 +6019,8 @@ In `internal/config/config.go`: add 6 lines.
 	Rate     RateConfig     `mapstructure:"rate"`
 }
 ```
+
+**Where:** struct `CORSConfig` and struct `RateConfig` · insert after line 48
 
 **After**
 
@@ -5840,6 +6033,8 @@ type RateConfig struct {
 	PerMinute int `mapstructure:"per_minute"`
 }
 ```
+
+**Where:** method `Config.Validate` · insert after line 93
 
 **After**
 
@@ -5857,6 +6052,8 @@ A limit of 0 or less would refuse every request, so the server refuses to start 
 
 In `cmd/api/main.go`: add 4 lines.
 
+**Where:** the `import` block · insert after line 11
+
 **After**
 
 ```go:add=3
@@ -5867,6 +6064,8 @@ In `cmd/api/main.go`: add 4 lines.
 	"gorm.io/driver/postgres"
 ```
 
+**Where:** function `main` · insert after line 71
+
 **After**
 
 ```go:add=3
@@ -5876,6 +6075,8 @@ In `cmd/api/main.go`: add 4 lines.
 	r.Use(
 		middleware.RequestID(),            // 1. ID first, so every log has a request_id
 ```
+
+**Where:** function `main` · lines 83–85
 
 **After**
 
@@ -6244,6 +6445,8 @@ func (h *AuthHandler) login(c *gin.Context) {
 
 In `cmd/api/main.go`: add 4 lines, change 1 line.
 
+**Where:** function `main` · line 39
+
 **Before**
 
 ```go:del=3
@@ -6266,6 +6469,8 @@ In `cmd/api/main.go`: add 4 lines, change 1 line.
 		log.Fatalf("open database: %v", err)
 ```
 
+**Where:** function `main` · insert after line 69
+
 **After**
 
 ```go:add=3
@@ -6275,6 +6480,8 @@ In `cmd/api/main.go`: add 4 lines, change 1 line.
 
 	r := gin.New()                  // empty, no built-in middleware
 ```
+
+**Where:** function `main` · insert after line 93
 
 **After**
 
@@ -6376,6 +6583,8 @@ In this step you will make a login with an unregistered email take as long as a 
 
 In `internal/service/auth.go`: add 8 lines, change 2 lines.
 
+**Where:** struct `AuthService` · line 18
+
 **Before**
 
 ```go:del=3
@@ -6394,6 +6603,8 @@ type AuthService struct {
 	dummyHash []byte // a fake bcrypt hash, used when the email is not registered
 }
 ```
+
+**Where:** function `NewAuthService` · line 25
 
 **Before**
 
@@ -6415,6 +6626,8 @@ func NewAuthService(users repository.UserRepository) *AuthService {
 	return &AuthService{users: users, dummyHash: dummy}
 }
 ```
+
+**Where:** method `AuthService.Login` · insert after line 46
 
 **After**
 
@@ -6505,6 +6718,8 @@ The per-email limit matters most: an attacker may switch IPs as often as they li
 
 In `config.yaml`: add 2 lines.
 
+**Where:** the `rate:` section · insert after line 21
+
 **After**
 
 ```yaml:add=3-4
@@ -6515,6 +6730,8 @@ rate:
 ```
 
 In `internal/config/config.go`: add 4 lines, change 1 line.
+
+**Where:** struct `RateConfig` · line 53
 
 **Before**
 
@@ -6533,6 +6750,8 @@ type RateConfig struct {
 	LoginEmailPerMinute int `mapstructure:"login_email_per_minute"`
 }
 ```
+
+**Where:** method `Config.Validate` · insert after line 99
 
 **After**
 
@@ -6553,6 +6772,8 @@ The `RateLimit` middleware now takes a **name** and its own allowance, so it can
 
 In `internal/middleware/ratelimit.go`: add 1 line, change 5 lines, remove 1 line.
 
+**Where:** the `import` block · line 12
+
 **Before**
 
 ```go:del=2
@@ -6569,6 +6790,8 @@ In `internal/middleware/ratelimit.go`: add 1 line, change 5 lines, remove 1 line
 	"toko/internal/logging"
 )
 ```
+
+**Where:** function `RateLimit` · lines 18–22
 
 **Before**
 
@@ -6598,6 +6821,8 @@ func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.Hand
 		if err != nil {
 			// Redis has a problem: log it, then still serve the request
 ```
+
+**Where:** function `RateLimit` · line 29
 
 **Before**
 
@@ -6653,6 +6878,8 @@ func (s *AuthService) allowLogin(ctx context.Context, email string) error {
 
 In `internal/service/auth.go`: add 11 lines, change 5 lines.
 
+**Where:** struct `AuthService` · lines 18–19
+
 **Before**
 
 ```go:del=3-4
@@ -6675,6 +6902,8 @@ type AuthService struct {
 }
 ```
 
+**Where:** function `NewAuthService` · line 25
+
 **Before**
 
 ```go:del=3
@@ -6694,6 +6923,8 @@ func NewAuthService(users repository.UserRepository, limiter *redis_rate.Limiter
 	// made once at start, with the same cost as real user hashes
 	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
 ```
+
+**Where:** function `NewAuthService` · line 31
 
 **Before**
 
@@ -6717,6 +6948,8 @@ func NewAuthService(users repository.UserRepository, limiter *redis_rate.Limiter
 	}
 }
 ```
+
+**Where:** method `AuthService.Login` · line 51
 
 **Before**
 
@@ -6749,6 +6982,8 @@ func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (model.User
 
 In `internal/handler/auth.go`: add 1 line, change 2 lines.
 
+**Where:** method `AuthHandler.Register` · lines 21–24
+
 **Before**
 
 ```go:del=3,6
@@ -6776,6 +7011,8 @@ func (h *AuthHandler) Register(r gin.IRouter, loginLimit gin.HandlerFunc) {
 
 In `cmd/api/main.go`: add 2 lines, change 3 lines.
 
+**Where:** function `main` · line 72
+
 **Before**
 
 ```go:del=3
@@ -6796,6 +7033,8 @@ In `cmd/api/main.go`: add 2 lines, change 3 lines.
 
 	r := gin.New()                  // empty, no built-in middleware
 ```
+
+**Where:** function `main` · lines 92–97
 
 **Before**
 
@@ -6980,6 +7219,8 @@ The secret and the token lifetime go into the config:
 
 In `config.yaml`: add 3 lines.
 
+**Where:** the `auth:` section · insert after line 23
+
 **After**
 
 ```yaml:add=3-5
@@ -6998,6 +7239,8 @@ Anyone who knows the secret can make a fake token, for example "I am user 1". So
 
 In `internal/config/config.go`: add 11 lines.
 
+**Where:** new struct `AuthConfig` · insert after line 57
+
 **After**
 
 ```go:add=3-7
@@ -7012,6 +7255,8 @@ type AuthConfig struct {
 func Load(path string) (*Config, error) {
 ```
 
+**Where:** new `const exampleSecret` · insert after line 77
+
 **After**
 
 ```go:add=3-5
@@ -7023,6 +7268,8 @@ const exampleSecret = "ganti-dengan-rahasia-panjang"
 
 // Validate checks every value. All mistakes are collected first,
 ```
+
+**Where:** method `Config.Validate` · insert after line 101
 
 **After**
 
@@ -7138,6 +7385,8 @@ Middleware can be attached to **a single route**, just by writing it before the 
 
 In `internal/handler/product.go`: add 1 line, change 5 lines.
 
+**Where:** method `ProductHandler.Register` · lines 22–23
+
 **Before**
 
 ```go:del=1-2
@@ -7154,6 +7403,8 @@ func (h *ProductHandler) Register(r gin.IRouter) {
 func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
 	g := r.Group("/products")
 ```
+
+**Where:** method `ProductHandler.Register` · lines 27–29
 
 **Before**
 
@@ -7179,6 +7430,8 @@ The login handler now sends the token:
 
 In `internal/handler/auth.go`: change 2 lines.
 
+**Where:** method `AuthHandler.login` · line 48
+
 **Before**
 
 ```go:del=2
@@ -7194,6 +7447,8 @@ In `internal/handler/auth.go`: change 2 lines.
 	token, err := h.svc.Login(c.Request.Context(), in)
 	if err != nil {
 ```
+
+**Where:** method `AuthHandler.login` · line 53
 
 **Before**
 
@@ -7217,6 +7472,8 @@ In `main.go`, the `Auth` middleware is created and passed to `Register`. CORS al
 
 In `cmd/api/main.go`: add 2 lines, change 3 lines.
 
+**Where:** function `main` · line 73
+
 **Before**
 
 ```go:del=2
@@ -7231,6 +7488,8 @@ In `cmd/api/main.go`: add 2 lines, change 3 lines.
 	authSvc := service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate, cfg.Auth)
 	authH := handler.NewAuthHandler(authSvc)
 ```
+
+**Where:** function `main` · line 86
 
 **Before**
 
@@ -7247,6 +7506,8 @@ In `cmd/api/main.go`: add 2 lines, change 3 lines.
 			AllowHeaders: []string{"Content-Type", "Authorization"},
 			ExposeHeaders: []string{ // headers JavaScript may read
 ```
+
+**Where:** function `main` · line 97
 
 **Before**
 
@@ -7363,6 +7624,8 @@ The `User` struct gets a `Role` field, and the role names are written once as co
 
 In `internal/model/user.go`: add 7 lines.
 
+**Where:** struct `User` and the `const` block · line 10
+
 **After**
 
 ```go:add=3,5-10
@@ -7383,6 +7646,8 @@ const (
 Register always makes a customer. The client can't pick its own role, because `AuthInput` has no `role` field:
 
 In `internal/service/auth.go`: change 1 line.
+
+**Where:** method `AuthService.Register` · line 55
 
 **Before**
 
@@ -7497,6 +7762,8 @@ The product write routes get two middlewares, in order:
 
 In `internal/handler/product.go`: change 5 lines.
 
+**Where:** method `ProductHandler.Register` · lines 23–24
+
 **Before**
 
 ```go:del=2-3
@@ -7514,6 +7781,8 @@ func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
 func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
 	g := r.Group("/products")
 ```
+
+**Where:** method `ProductHandler.Register` · lines 28–30
 
 **Before**
 
@@ -7536,6 +7805,8 @@ func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
 ```
 
 In `cmd/api/main.go`: change 2 lines.
+
+**Where:** function `main` · lines 98–99
 
 **Before**
 
@@ -7728,6 +7999,8 @@ func RequireLogin() gin.HandlerFunc {
 
 In `internal/middleware/ratelimit.go`: add 15 lines, change 4 lines.
 
+**Where:** function `RateLimit` · lines 15–22
+
 **Before**
 
 ```go:del=3,6,9-10
@@ -7763,6 +8036,8 @@ func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int, by func(
 			// Redis has a problem: log it, then still serve the request
 ```
 
+**Where:** new function `ByIP` and new function `ByUser` · insert after line 41
+
 **After**
 
 ```go:add=3-16
@@ -7797,6 +8072,8 @@ The prefixes `user:` and `ip:` keep the two kinds of count from ever mixing up.
 
 In `cmd/api/main.go`: add 1 line, change 3 lines.
 
+**Where:** function `main` · line 94
+
 **Before**
 
 ```go:del=2
@@ -7813,6 +8090,8 @@ In `cmd/api/main.go`: add 1 line, change 3 lines.
 		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. a limit per user, or per IP for guests
 	)
 ```
+
+**Where:** function `main` · lines 99–101
 
 **Before**
 
@@ -7917,6 +8196,8 @@ The refresh token lifetime goes into the config, and it must be longer than the 
 
 In `config.yaml`: add 1 line, change 1 line.
 
+**Where:** the `auth:` section · line 26
+
 **Before**
 
 ```yaml:del=3
@@ -7936,6 +8217,8 @@ auth:
 
 In `internal/config/config.go`: add 1 line.
 
+**Where:** method `Config.Validate` · insert after line 113
+
 **After**
 
 ```go:add=3
@@ -7949,6 +8232,8 @@ In `internal/config/config.go`: add 1 line.
 The answer to login and refresh now has a fixed shape, and the body for refresh and logout holds only the refresh token:
 
 In `internal/model/user.go`: add 13 lines.
+
+**Where:** new struct `Tokens` and new struct `RefreshInput` · insert after line 24
 
 **After**
 
@@ -8303,6 +8588,8 @@ When the time runs out, GORM returns an error that wraps `context.DeadlineExceed
 
 In `internal/middleware/errors.go`: add 3 lines.
 
+**Where:** the `import` block · insert after line 3
+
 **After**
 
 ```go:add=2
@@ -8311,6 +8598,8 @@ import (
 	"errors"
 	"net/http"
 ```
+
+**Where:** function `ErrorHandler` · insert after line 41
 
 **After**
 
@@ -8332,6 +8621,8 @@ The time limit comes from the config, and is checked at start too (step 15):
 
 In `config.yaml`: add 1 line.
 
+**Where:** the `server:` section · insert after line 3
+
 **After**
 
 ```yaml:add=3
@@ -8343,6 +8634,8 @@ database:
 ```
 
 In `internal/config/config.go`: add 2 lines, change 2 lines.
+
+**Where:** struct `ServerConfig` · lines 26–27
 
 **Before**
 
@@ -8363,6 +8656,8 @@ type ServerConfig struct {
 }
 ```
 
+**Where:** method `Config.Validate` · insert after line 98
+
 **After**
 
 ```go:add=3
@@ -8376,6 +8671,8 @@ type ServerConfig struct {
 Then `Timeout` is attached last (number 8), closest to the handler:
 
 In `cmd/api/main.go`: add 1 line.
+
+**Where:** function `main` · insert after line 95
 
 **After**
 
@@ -8511,6 +8808,8 @@ func (h *UploadHandler) single(c *gin.Context) {
 
 In `cmd/api/main.go`: add 2 lines.
 
+**Where:** function `main` · insert after line 74
+
 **After**
 
 ```go:add=3
@@ -8520,6 +8819,8 @@ In `cmd/api/main.go`: add 2 lines.
 
 	r := gin.New()                  // empty, no built-in middleware
 ```
+
+**Where:** function `main` · insert after line 103
 
 **After**
 
@@ -8638,6 +8939,8 @@ For many files, use `c.MultipartForm()`, which reads the **whole form** at once.
 
 In `internal/handler/upload.go`: add 20 lines.
 
+**Where:** method `UploadHandler.Register` · insert after line 22
+
 **After**
 
 ```go:add=3
@@ -8646,6 +8949,8 @@ func (h *UploadHandler) Register(r gin.IRouter) {
 	r.POST("/images/many", h.many)
 }
 ```
+
+**Where:** new method `UploadHandler.many` · insert after line 38
 
 **After**
 
@@ -8976,6 +9281,8 @@ In this step you will close the seven upload gaps from step 39, so uploads are r
 
 In `config.yaml`: add 4 lines.
 
+**Where:** the `upload:` section · insert after line 28
+
 **After**
 
 ```yaml:add=3-6
@@ -8989,6 +9296,8 @@ upload:
 
 In `internal/config/config.go`: add 9 lines.
 
+**Where:** struct `Config` · insert after line 22
+
 **After**
 
 ```go:add=3
@@ -8997,6 +9306,8 @@ In `internal/config/config.go`: add 9 lines.
 	Upload   UploadConfig   `mapstructure:"upload"`
 }
 ```
+
+**Where:** struct `AuthConfig` and struct `UploadConfig` · insert after line 63
 
 **After**
 
@@ -9011,6 +9322,8 @@ type UploadConfig struct {
 	MaxFiles    int    `mapstructure:"max_files"`
 }
 ```
+
+**Where:** method `Config.Validate` · insert after line 117
 
 **After**
 
@@ -9403,6 +9716,8 @@ An error from `FormFile` or `MultipartForm` is turned into an `AppError`. Read f
 
 In `cmd/api/main.go`: add 1 line, change 2 lines.
 
+**Where:** function `main` · line 75
+
 **Before**
 
 ```go:del=3
@@ -9422,6 +9737,8 @@ In `cmd/api/main.go`: add 1 line, change 2 lines.
 
 	r := gin.New()                  // empty, no built-in middleware
 ```
+
+**Where:** function `main` · line 105
 
 **Before**
 
@@ -9516,6 +9833,8 @@ In this step you will make uploaded images openable through a URL.
 Gin can serve a folder's content with one line, `r.Static`. "Static" means the files are served as they are, with no handler processing them:
 
 In `cmd/api/main.go`: add 2 lines.
+
+**Where:** function `main` · insert after line 106
 
 **After**
 
@@ -9643,6 +9962,8 @@ ALTER TABLE products DROP COLUMN image_url;
 
 In `internal/model/product.go`: add 2 lines.
 
+**Where:** struct `Product` · insert after line 13
+
 **After**
 
 ```go:add=3-4
@@ -9661,6 +9982,8 @@ In `internal/model/product.go`: add 2 lines.
 The repository interface gets one new method:
 
 In `internal/repository/product.go`: add 1 line.
+
+**Where:** interface `ProductRepository` · insert after line 16
 
 **After**
 
@@ -9783,6 +10106,8 @@ func (h *ProductHandler) image(c *gin.Context) {
 - The route is `g.POST("/:id/image", auth, admin, h.image)`: admin only, like the other product write routes.
 
 In `cmd/api/main.go`: add 1 line, change 3 lines.
+
+**Where:** function `main` · lines 70–75
 
 **Before**
 
@@ -10328,6 +10653,8 @@ Compare `wire_gen.go` with `di.go` from step 43.
 
 In `cmd/api/main.go`: change 1 line.
 
+**Where:** function `main` · line 23
+
 **Before**
 
 ```go:del=3
@@ -10470,6 +10797,8 @@ The `NewHTTPServer` provider is added to `wire.go`, and `InitializeRouter` is re
 
 In `internal/di/wire.go`: add 2 lines, change 3 lines.
 
+**Where:** the `import` block · line 6
+
 **Before**
 
 ```go:del=2
@@ -10486,6 +10815,8 @@ import (
 
 	"github.com/google/wire"
 ```
+
+**Where:** function `InitializeRouter` and function `InitializeServer` · lines 17–19
 
 **Before**
 
@@ -10510,6 +10841,8 @@ func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
 	wire.Build(
 		// split Config into its parts; each provider asks only for what it needs
 ```
+
+**Where:** function `InitializeServer` · insert after line 35
 
 **After**
 
@@ -10849,6 +11182,8 @@ func (h *Health) Drain() {
 
 In `internal/server/router.go`: add 5 lines.
 
+**Where:** function `NewRouter` · insert after line 25
+
 **After**
 
 ```go:add=3
@@ -10858,6 +11193,8 @@ In `internal/server/router.go`: add 5 lines.
 ) *gin.Engine {
 	gin.SetMode(cfg.Server.Mode)
 ```
+
+**Where:** function `NewRouter` · insert after line 30
 
 **After**
 
@@ -10896,6 +11233,8 @@ func NewApp(srv *http.Server, health *Health) *App {
 
 In `internal/di/wire.go`: add 2 lines, change 2 lines, remove 2 lines.
 
+**Where:** the `import` block · lines 6–7
+
 **Before**
 
 ```go:del=2-3
@@ -10911,6 +11250,8 @@ import (
 import (
 	"github.com/google/wire"
 ```
+
+**Where:** function `InitializeServer` and function `InitializeApp` · lines 18–20
 
 **Before**
 
@@ -10936,6 +11277,8 @@ func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 		// split Config into its parts; each provider asks only for what it needs
 ```
 
+**Where:** function `InitializeApp` · insert after line 37
+
 **After**
 
 ```go:add=3-4
@@ -10952,6 +11295,8 @@ func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 One new setting. In `config.go` it becomes the field `DrainDelay` in `ServerConfig`, and `Validate` rejects negative values:
 
 In `config.yaml`: add 1 line.
+
+**Where:** the `server:` section · insert after line 4
 
 **After**
 
@@ -12152,6 +12497,8 @@ The old row is changed, and three new rows are added so that every rule has a ca
 
 In `internal/server/router_test.go`: add 6 lines, change 1 line.
 
+**Where:** function `TestProductRoutes` · line 102
+
 **Before**
 
 ```go:del=2
@@ -12388,6 +12735,8 @@ An example with the header `fr-FR,id;q=0.8` (French first, then Indonesian):
 
 In `internal/middleware/errors.go`: add 3 lines, change 2 lines, remove 1 line.
 
+**Where:** the `import` block · line 7
+
 **Before**
 
 ```go:del=2
@@ -12403,6 +12752,8 @@ In `internal/middleware/errors.go`: add 3 lines, change 2 lines, remove 1 line.
 	"strings"
 ```
 
+**Where:** the `import` block · insert after line 10
+
 **After**
 
 ```go:add=2
@@ -12411,6 +12762,8 @@ In `internal/middleware/errors.go`: add 3 lines, change 2 lines, remove 1 line.
 	"github.com/go-playground/validator/v10"
 ```
 
+**Where:** the `import` block · insert after line 15
+
 **After**
 
 ```go:add=2
@@ -12418,6 +12771,8 @@ In `internal/middleware/errors.go`: add 3 lines, change 2 lines, remove 1 line.
 	"toko/internal/validation"
 )
 ```
+
+**Where:** function `ErrorHandler` · line 20
 
 **Before**
 
@@ -12434,6 +12789,8 @@ func ErrorHandler() gin.HandlerFunc {
 func ErrorHandler(uni *ut.UniversalTranslator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 ```
+
+**Where:** function `ErrorHandler` · lines 37–38
 
 **Before**
 
@@ -12461,6 +12818,8 @@ func ErrorHandler(uni *ut.UniversalTranslator) gin.HandlerFunc {
 ## Step 50: ErrorHandler uses the translator (2/2)
 
 In `internal/middleware/errors.go`: change 3 lines, remove 1 line.
+
+**Where:** function `fieldErrors` · lines 59–64
 
 **Before**
 
@@ -12495,6 +12854,8 @@ func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
 
 In `internal/server/router.go`: add 1 line, change 1 line.
 
+**Where:** function `NewRouter` · insert after line 20
+
 **After**
 
 ```go:add=3
@@ -12504,6 +12865,8 @@ In `internal/server/router.go`: add 1 line, change 1 line.
 	limiter *redis_rate.Limiter,
 	authSvc *service.AuthService,
 ```
+
+**Where:** function `NewRouter` · line 39
 
 **Before**
 
@@ -12532,6 +12895,8 @@ In `r.Use`, only the `ErrorHandler` line changes.
 `validation.Setup` is registered as a provider in `wire.go`:
 
 In `internal/di/wire.go`: add 1 line.
+
+**Where:** function `InitializeApp` · insert after line 25
 
 **After**
 
@@ -12573,6 +12938,8 @@ FAIL
 
 In `internal/server/router_test.go`: add 5 lines, change 1 line.
 
+**Where:** the `import` block · insert after line 27
+
 **After**
 
 ```go:add=2
@@ -12580,6 +12947,8 @@ In `internal/server/router_test.go`: add 5 lines, change 1 line.
 	"toko/internal/validation"
 )
 ```
+
+**Where:** function `newTestRouter` · insert after line 55
 
 **After**
 
@@ -12591,6 +12960,8 @@ In `internal/server/router_test.go`: add 5 lines, change 1 line.
 	}
 	limiter := platform.NewLimiter(rdb)
 ```
+
+**Where:** function `newTestRouter` · line 60
 
 **Before**
 
@@ -12615,6 +12986,8 @@ In `internal/server/router_test.go`: add 5 lines, change 1 line.
 The translation package's sentences differ a little from ours, for example `Name is a required field` instead of `name is required`. The old validation cases fail, so the four table rows are updated:
 
 In `internal/server/router_test.go`: change 4 lines.
+
+**Where:** function `TestProductRoutes` · lines 102–108
 
 **Before**
 
@@ -12806,6 +13179,8 @@ In `Setup`, one new line goes first, before the translated sentences:
 
 In `internal/validation/validation.go`: add 4 lines.
 
+**Where:** the `import` block · insert after line 4
+
 **After**
 
 ```go:add=3
@@ -12814,6 +13189,8 @@ import (
 	"reflect"
 	"strings"
 ```
+
+**Where:** function `Setup` · insert after line 24
 
 **After**
 
@@ -12835,6 +13212,8 @@ import (
 The `fieldName` function is added below `Setup`:
 
 In `internal/validation/validation.go`: add 15 lines.
+
+**Where:** function `Setup` and function `fieldName` · insert after line 37
 
 **After**
 
@@ -12882,6 +13261,8 @@ Examples from our project:
 
 In `internal/middleware/errors.go`: change 2 lines, remove 1 line.
 
+**Where:** the `import` block · line 7
+
 **Before**
 
 ```go:del=2
@@ -12894,6 +13275,8 @@ In `internal/middleware/errors.go`: change 2 lines, remove 1 line.
 ```go
 	"net/http"
 ```
+
+**Where:** function `fieldErrors` · line 61
 
 **Before**
 
@@ -12908,6 +13291,8 @@ func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
 // fieldErrors: {"name": "name is a required field", "price": "price must be greater than 0"}
 func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
 ```
+
+**Where:** function `fieldErrors` · line 65
 
 **Before**
 
@@ -12944,6 +13329,8 @@ The step 50 tests fail again, this time only because of capital letters:
 (Six more cases that fail the same way, and the summary lines, were removed to fit.) In `router_test.go`, four table rows and the two bodies in `TestValidationLanguage` are changed to lower case. For example, those two bodies:
 
 In `internal/server/router_test.go`: change 2 lines.
+
+**Where:** function `TestValidationLanguage` · lines 235–236
 
 **Before**
 
@@ -13198,6 +13585,8 @@ The shape of the answer changed, so the test table fails right away:
 
 In `internal/server/router_test.go`: change 1 line.
 
+**Where:** function `TestProductRoutes` · line 113
+
 **Before**
 
 ```go:del=1
@@ -13441,6 +13830,8 @@ Three messages in `internal/service/upload.go` that used to be built with `fmt.S
 
 In `internal/service/upload.go`: add 3 lines, change 6 lines.
 
+**Where:** method `UploadService.Save` · lines 42–43
+
 **Before**
 
 ```go:del=2-3
@@ -13460,6 +13851,8 @@ In `internal/service/upload.go`: add 3 lines, change 6 lines.
 	}
 ```
 
+**Where:** method `UploadService.check` · lines 75–76
+
 **Before**
 
 ```go:del=2-3
@@ -13478,6 +13871,8 @@ In `internal/service/upload.go`: add 3 lines, change 6 lines.
 		return "", err
 	}
 ```
+
+**Where:** method `UploadService.check` · lines 88–89
 
 **Before**
 
@@ -13580,6 +13975,8 @@ So `Message` never returns an empty sentence. At worst, the result is the Englis
 
 In `internal/validation/validation.go`: add 7 lines.
 
+**Where:** function `Setup` · insert after line 40
+
 **After**
 
 ```go:add=3-9
@@ -13604,6 +14001,8 @@ In `internal/validation/validation.go`: add 7 lines.
 The translator is now picked **at the start**, for every branch of the `switch`:
 
 In `internal/middleware/errors.go`: add 5 lines, change 1 line.
+
+**Where:** function `ErrorHandler` · line 30
 
 **Before**
 
@@ -13631,6 +14030,8 @@ In `internal/middleware/errors.go`: add 5 lines, change 1 line.
 ## Step 53: ErrorHandler (2/2)
 
 In `internal/middleware/errors.go`: add 3 lines, change 10 lines, remove 1 line.
+
+**Where:** function `ErrorHandler` · lines 36–51
 
 **Before**
 
@@ -13679,6 +14080,8 @@ In `internal/middleware/errors.go`: add 3 lines, change 10 lines, remove 1 line.
 		}
 ```
 
+**Where:** function `writeError` · lines 56–58
+
 **Before**
 
 ```go:del=1-3
@@ -13717,6 +14120,8 @@ The language test from step 50 catches the change right away:
 
 In `internal/server/router_test.go`: add 4 lines, change 4 lines.
 
+**Where:** function `TestValidationLanguage` · lines 240–244
+
 **Before**
 
 ```go:del=3-6
@@ -13741,6 +14146,8 @@ In `internal/server/router_test.go`: add 4 lines, change 4 lines.
 		{"ja", en, "en"},                      // not supported: the backup language
 	}
 ```
+
+**Where:** function `TestValidationLanguage` · insert after line 261
 
 **After**
 
@@ -14178,6 +14585,8 @@ The routes are registered in the router, with the same login and admin middlewar
 
 In `internal/server/router.go`: add 3 lines.
 
+**Where:** function `NewRouter` · insert after line 27
+
 **After**
 
 ```go:add=3
@@ -14187,6 +14596,8 @@ In `internal/server/router.go`: add 3 lines.
 	health *Health,
 ) *gin.Engine {
 ```
+
+**Where:** function `NewRouter` · insert after line 64
 
 **After**
 
@@ -14203,6 +14614,8 @@ The new message `category already exists` must also go into the translation tabl
 
 In `internal/validation/messages.go`: add 1 line.
 
+**Where:** `var indonesian` · insert after line 41
+
 **After**
 
 ```go:add=3
@@ -14217,6 +14630,8 @@ The table is created by a new migration file. No extra command is needed: when t
 ## Wrap-up: categories, Wire
 
 In `internal/di/wire.go`: add 3 lines.
+
+**Where:** function `InitializeApp` · lines 30–35
 
 **After**
 

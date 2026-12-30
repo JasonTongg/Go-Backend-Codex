@@ -48,12 +48,12 @@ func main() {
 
 - Setiap kegagalan keluar dengan exit code 1, jadi skrip deploy tahu server tidak jalan. Di langkah 3, server yang gagal listen (port terpakai) malah keluar dengan exit code 0.
 - `cleanup()` dipanggil manual sebelum `os.Exit(1)`, karena `os.Exit` langsung mematikan program **tanpa** menjalankan `defer`.
-- Semua yang dulu ada di sini (120 baris di langkah 24) pindah ke [platform/platform.go](#booking-project--internal-platform-platform-go), [server/router.go](#booking-project--internal-server-router-go), dan `server/app.go`.
+- Semua yang dulu ada di sini (120 baris di langkah 32) pindah ke [platform/platform.go](#booking-project--internal-platform-platform-go), [server/router.go](#booking-project--internal-server-router-go), dan `server/app.go`.
 
-Hasil asli di slide (langkah 25), server dijalankan dengan `APP_SERVER_MODE=prod` (salah ketik) dan menolak jalan:
+Hasil asli di slide (langkah 33), server dijalankan dengan `APP_SERVER_MODE=prod` (salah ketik) dan menolak jalan:
 
 ```text
-2026/12/29 15:53:29 ERROR config error="invalid config:\nserver.mode must be debug or release (got \"prod\")"
+2026/12/30 10:30:34 ERROR config error="invalid config:\nserver.mode must be debug or release (got \"prod\")"
 ```
 
-**Di slide:** dibuat di langkah 2 (merakit lapisan event), PostgreSQL dan migration di langkah 3, config Viper dan cek error `r.Run` di langkah 4, booking di langkah 5 dan 6, `cfg.Booking` di langkah 12, worker dan graceful shutdown di langkah 13, pembayaran di langkah 15, secret webhook di langkah 17, login di langkah 20, admin di langkah 21, Redis di langkah 22, rate limit di langkah 23, `slog` dan `gin.New()` di langkah 24, lalu dipangkas menjadi 37 baris dengan Wire dan `App` di langkah 25 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 2 (merakit lapisan event), PostgreSQL dan migration di langkah 3, config Viper dan cek error `r.Run` di langkah 4, booking di langkah 5 dan 6, `cfg.Booking` di langkah 12, worker di langkah 13, graceful shutdown di langkah 14, pembayaran di langkah 16, secret webhook di langkah 19, login di langkah 24, admin di langkah 27, Redis di langkah 28, rate limit di langkah 30, `slog` dan `gin.New()` di langkah 31, lalu dipangkas menjadi 37 baris dengan `di.go` dan `App` di langkah 33, dan perakitannya ditulis Wire di langkah 34 ([API Booking Tiket: Dari Nol](#booking--slides)).

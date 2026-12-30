@@ -18,9 +18,9 @@
 | `middleware/auth.go` | 401 `unauthorized`, 403 `forbidden` |
 | `middleware/ratelimit.go` | 429 `rate_limited` |
 
-Hasil asli di langkah 24: `GET /events/abc` dijawab `400` dengan `{"error":{"code":"bad_request","message":"id must be a positive number"}}`.
+Hasil asli di langkah 32: `GET /events/abc` dijawab `400` dengan `{"error":{"code":"bad_request","message":"id must be a positive number"}}`.
 
-**Di slide:** dibuat di langkah 24, saat semua error mulai dijawab di satu middleware ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 32, saat semua error mulai dijawab di satu middleware ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package apperror

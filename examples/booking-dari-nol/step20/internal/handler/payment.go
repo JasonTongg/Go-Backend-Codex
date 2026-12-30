@@ -24,8 +24,8 @@ func NewPaymentHandler(svc *service.PaymentService, cfg config.PaymentConfig) *P
 	return &PaymentHandler{svc: svc, cfg: cfg}
 }
 
-func (h *PaymentHandler) Register(r *gin.Engine, auth gin.HandlerFunc) {
-	r.POST("/bookings/:id/pay", auth, h.pay)
+func (h *PaymentHandler) Register(r *gin.Engine) {
+	r.POST("/bookings/:id/pay", h.pay)
 	r.POST("/webhooks/payments", h.webhook) // dipanggil payment gateway, bukan oleh pembeli
 }
 
@@ -71,11 +71,10 @@ func (h *PaymentHandler) webhook(c *gin.Context) {
 		failBind(c, err)
 		return
 	}
-	res, err := h.svc.HandleWebhook(c.Request.Context(), ev)
+	p, err := h.svc.HandleWebhook(c.Request.Context(), ev)
 	if err != nil {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, res) // 200: payment gateway tidak perlu mengirim ulang
-
+	c.JSON(http.StatusOK, p)
 }

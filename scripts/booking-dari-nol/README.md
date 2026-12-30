@@ -17,23 +17,28 @@ Every step passes `go build ./... && go vet ./...`.
 |---|---|
 | 1-4 | events in memory, then handler/service/repository + validation, PostgreSQL + GORM + goose, Viper config |
 | 5-11 | bookings and the race for the last seat: read-check-write (5), transaction + `FOR UPDATE` (6), one conditional `UPDATE` (7), `version` for editing events (8), `CHECK` (9), seat numbers with `UNIQUE` (10), several seats in one transaction (11) |
-| 12-14 | seat holds with `expires_at` (12), the `Expirer` worker (13), `FOR UPDATE SKIP LOCKED` with two servers (14) |
-| 15-19 | payments (15), `Idempotency-Key` (16), HMAC-signed webhooks + `cmd/fakepay` (17), state machine (18), one active payment per booking, partial unique index (19) |
-| 20-23 | register/login + JWT (20), admin role and booking owner (21), Redis cache for event details (22), per-user rate limit (23) |
-| 24-26 | request ID + slog + central `ErrorHandler`/`AppError` (24), Wire + `App` (25), `/healthz` + `/readyz` (26) |
-| 27-28 | integration test with a real PostgreSQL, 100 concurrent bookings (27), unit tests with fake repositories (28) |
+| 12-15 | seat holds with `expires_at` (12), the `Expirer` worker (13), graceful shutdown of server + worker (14), `FOR UPDATE SKIP LOCKED` with two servers (15) |
+| 16-19 | simulated payment (16), `Idempotency-Key` (17), unsigned webhook + `cmd/fakepay` (18), HMAC over the body (19) |
+| 20-23 | timestamp + tolerance + `hmac.Equal` (20), state machine without cancel, `refund_needed` (21), cancel + status `CHECK` (22), one active payment per booking, partial unique index (23) |
+| 24-27 | register/login + JWT (24), `RequireLogin` + booking owner column (25), ownership checks + `GET /bookings` (26), admin role (27) |
+| 28-30 | Redis cache-aside with a short TTL (28), cache invalidation with `Forget` (29), per-user rate limit (30) |
+| 31-35 | request ID + slog (31), central `ErrorHandler`/`AppError` (32), hand-written `di.go` + `App` (33), Wire (34), `/healthz` + `/readyz` (35) |
+| 36-37 | integration test with a real PostgreSQL, 100 concurrent bookings (36), unit tests with fake repositories (37) |
 
 `try-*` folders are copies used only for comparisons on the slides, not steps: `try-optimistic` (step 8
 idea applied to booking), `try-deadlock` (seats locked before the event row, step 11), `try-race-test`
-(step 27 with the naive read-check-write `Book`, the test must fail), `try-pay-bug` (step 27 without the
+(step 36 with the naive read-check-write `Book`, the test must fail), `try-pay-bug` (step 36 without the
 hold-expiry check in `Pay`, the repository test still passes).
+
+`extra-waitlist` is the wrap-up exercise, not a step: step 37 plus `POST /events/:id/waitlist`
+(migration 00014, a conditional `INSERT ... SELECT`, two new entries in the `known` error table, Wire).
 
 ## After changing a step's code
 
-1. Run the step for real. Steps 3+ need PostgreSQL, 22+ also Redis; set `APP_DATABASE_DSN` and
-   `APP_REDIS_ADDR` if they are not on the default ports, plus `APP_PAYMENT_WEBHOOK_SECRET` (17+) and
-   `APP_AUTH_SECRET` (20+) with at least 32 characters. After editing `internal/di/wire.go` (25+), run
-   `go run github.com/google/wire/cmd/wire@v0.7.0 ./internal/di`. Step 27's repository test needs
+1. Run the step for real. Steps 3+ need PostgreSQL, 28+ also Redis; set `APP_DATABASE_DSN` and
+   `APP_REDIS_ADDR` if they are not on the default ports, plus `APP_PAYMENT_WEBHOOK_SECRET` (19+) and
+   `APP_AUTH_SECRET` (24+) with at least 32 characters. After editing `internal/di/wire.go` (34+), run
+   `go run github.com/google/wire/cmd/wire@v0.7.0 ./internal/di`. Step 36's repository test needs
    `APP_TEST_DATABASE_DSN` pointing at a database just for tests; without it it is skipped.
    The outputs on the slides were captured on ports 18080 (API), 15434 (PostgreSQL) and 16391 (Redis);
    the slides say so in the intro.

@@ -129,7 +129,7 @@ func (a *App) Run(ctx context.Context) error {
 }
 ```
 
-Hasil asli di slide (langkah 25): server melayani satu request, lalu dihentikan dengan Ctrl+C. Urutannya sama seperti diagram: berhenti menerima request, worker berhenti, baru program selesai:
+Hasil asli di slide (langkah 34): server melayani satu request, lalu dihentikan dengan Ctrl+C. Urutannya sama seperti diagram: berhenti menerima request, worker berhenti, baru program selesai:
 
 ```text
 time=2026-12-29T15:53:13.089+07:00 level=INFO msg=listening addr=:18080
@@ -143,4 +143,4 @@ Lihat [Server, Graceful Shutdown & Konfigurasi](#gin--server).
 
 Hasil asli saat port `:18080` sudah dipakai program lain: `level=INFO msg="shutting down"`, `level=INFO msg="expirer stopped"`, lalu `level=ERROR msg=server error="listen tcp :18080: bind: address already in use"` dan program keluar dengan `exit=1`.
 
-**Di slide:** dibuat di langkah 25: graceful shutdown server dan worker yang sejak langkah 13 ada di `main.go` dipindah ke `App.Run`, dan `http.Server` mendapat batas waktu ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 33: graceful shutdown server dan worker yang sejak langkah 14 ada di `main.go` dipindah ke `App.Run`, dan `http.Server` mendapat batas waktu ([API Booking Tiket: Dari Nol](#booking--slides)).

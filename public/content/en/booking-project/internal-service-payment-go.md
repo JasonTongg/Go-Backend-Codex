@@ -13,11 +13,11 @@
 - `Pay` does not set the booking to `paid`. Our API doesn't know whether the money arrived; the payment gateway does. `HandleWebhook` passes the webhook content (whose signature the handler has already checked) to `Confirm`, which picks `updated` or `ignored` according to the state machine.
 - The service depends only on three repository interfaces, so it can be tested without a database using fake in-memory repositories: [service/payment_test.go](#booking-project--internal-service-payment-test-go).
 
-Real result from the slides, step 28, `go test` with `-v` and no database: all six cases pass (`--- PASS: TestPay/owner_pays`, `same_key_again`, `same_key,_other_booking`, `not_the_owner`, `hold_expired`, `already_paid`). If the `ExpiresAt` check at item 3 is removed, the test fails right away with `--- FAIL: TestPay/hold_expired` and `payment_test.go:84: err = <nil>, want booking cannot be paid`.
+Real result from the slides, step 37, `go test` with `-v` and no database: all six cases pass (`--- PASS: TestPay/owner_pays`, `same_key_again`, `same_key,_other_booking`, `not_the_owner`, `hold_expired`, `already_paid`). If the `ExpiresAt` check at item 3 is removed, the test fails right away with `--- FAIL: TestPay/hold_expired` and `payment_test.go:84: err = <nil>, want booking cannot be paid`.
 
 Examples with curl are in [docs/curl.md](#booking-project--docs-curl-md).
 
-**In the slides:** created in step 15 (simulated: the money counts as received right away, the booking becomes `paid` immediately), the `Idempotency-Key` with `FindByKey`, `CreateWithKey`, and `sameBooking` in step 16, `pending` payments and `HandleWebhook` in step 17, `model.CanMove` and `WebhookResult` in step 18, then the owner check at the start of `Pay` in step 21 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 16 (simulated: the money counts as received right away, the booking becomes `paid` immediately), the `Idempotency-Key` with `FindByKey`, `CreateWithKey`, and `sameBooking` in step 17, `pending` payments and `HandleWebhook` in step 18, `model.CanMove` and `WebhookResult` in step 21, then the owner check at the start of `Pay` in step 26 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package service

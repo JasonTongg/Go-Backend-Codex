@@ -48,7 +48,7 @@
 }
 ```
 
-Hasil asli di slide langkah 16: dua klik bersamaan dengan key `7f3a9c1e-klik` sama-sama mendapat `{"id":4,"booking_id":3,"amount":150000,"status":"succeeded",...}` dengan status 201, dan tabel `payments` hanya berisi satu baris (id 4). Di langkah 16 pembayaran masih simulasi, jadi langsung `succeeded`. Langkah 18, webhook untuk pembayaran 9 (lewat `cmd/fakepay`):
+Hasil asli di slide langkah 17: dua klik bersamaan dengan key `7f3a9c1e-klik` sama-sama mendapat `{"id":4,"booking_id":3,"amount":150000,"status":"succeeded",...}` dengan status 201, dan tabel `payments` hanya berisi satu baris (id 4). Di langkah 17 pembayaran masih simulasi, jadi langsung `succeeded`. Langkah 22, webhook untuk pembayaran 9 (lewat `cmd/fakepay`):
 
 | Webhook | Jawaban |
 |---|---|
@@ -58,7 +58,7 @@ Hasil asli di slide langkah 16: dua klik bersamaan dengan key `7f3a9c1e-klik` sa
 
 Lihat juga [Insert, Update, Delete & Upsert](#postgresql--crud) (untuk `ON CONFLICT`) dan [Transaction, MVCC & Locking](#postgresql--transaction-lock).
 
-**Di slide:** dibuat di langkah 15 (hanya `Create`), `FindByKey` dan `CreateWithKey` di langkah 16 (saat itu sekaligus mengubah booking menjadi `paid`), `Confirm` versi sederhana di langkah 17 (status `paid` pindah ke sini, menunggu webhook), `Confirm` dengan state machine, `FOR UPDATE`, dan `refund_needed` di langkah 18, lalu `ErrPaymentExists` di langkah 19 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 16 (hanya `Create`), `FindByKey` dan `CreateWithKey` di langkah 17 (saat itu sekaligus mengubah booking menjadi `paid`), `Confirm` versi sederhana di langkah 18 (status `paid` pindah ke sini, menunggu webhook), `Confirm` dengan state machine, `FOR UPDATE`, dan `refund_needed` di langkah 21, lalu `ErrPaymentExists` di langkah 23 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package repository

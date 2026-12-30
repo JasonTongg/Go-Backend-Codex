@@ -19,17 +19,5 @@ type Payment struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// IdempotencyKey: key dari header Idempotency-Key, dan pembayaran yang dibuat dengan key itu
-type IdempotencyKey struct {
-	Key       string `gorm:"primaryKey"`
-	BookingID int64
-	PaymentID *int64 // diisi setelah pembayarannya tersimpan
-	CreatedAt time.Time
-}
-
-var (
-	// ErrNotPayable: booking tidak bisa dibayar, misalnya sudah lunas atau sudah kedaluwarsa
-	ErrNotPayable = errors.New("booking cannot be paid")
-	// ErrKeyReused: Idempotency-Key yang sama dipakai untuk booking lain
-	ErrKeyReused = errors.New("idempotency key was used for another request")
-)
+// ErrNotPayable: booking tidak bisa dibayar, misalnya sudah lunas atau sudah kedaluwarsa
+var ErrNotPayable = errors.New("booking cannot be paid")

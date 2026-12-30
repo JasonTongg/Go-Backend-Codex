@@ -6,7 +6,7 @@
 - `register` answers with the user without the password hash, because that field has the `json:"-"` tag in the model.
 - These routes don't use `RequireLogin`: people must be able to register and log in before they have a token.
 
-Real result in step 20:
+Real result in step 25:
 
 | Request | Status | Response |
 |---|---|---|
@@ -18,7 +18,7 @@ Real result in step 20:
 
 See [Golang JWT: What Is a JWT](#jwt--pengantar).
 
-**In the slides:** created in step 20, then `failBind` and `fail` replaced by `badInput` and `c.Error` in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 24, then `failBind` and `fail` replaced by `badInput` and `c.Error` in step 32 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package handler

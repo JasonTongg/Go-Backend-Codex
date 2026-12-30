@@ -14,11 +14,9 @@ import (
 type PaymentRepository interface {
 	// FindByKey: pembayaran yang dulu dibuat dengan key ini; found = false kalau key belum pernah dipakai
 	FindByKey(ctx context.Context, key string) (p model.Payment, found bool, err error)
-	// CreateWithKey menyimpan key dan pembayaran dalam satu transaksi.
+	// CreateWithKey menyimpan key, pembayaran, dan status lunas dalam satu transaksi.
 	// Kalau request lain dengan key yang sama lebih dulu, pembayarannya yang dikembalikan (replayed = true).
 	CreateWithKey(ctx context.Context, key string, p *model.Payment) (replayed bool, err error)
-	// Confirm mencatat hasil dari webhook
-	Confirm(ctx context.Context, paymentID int64, status string) (model.Payment, error)
 }
 
 type PaymentGorm struct {
@@ -72,29 +70,11 @@ func (r *PaymentGorm) CreateWithKey(ctx context.Context, key string, p *model.Pa
 		if err := tx.Create(p).Error; err != nil {
 			return err
 		}
-		return tx.Model(&model.IdempotencyKey{Key: key}).Update("payment_id", p.ID).Error
+		if err := tx.Model(&model.IdempotencyKey{Key: key}).Update("payment_id", p.ID).Error; err != nil {
+			return err
+		}
+		// 3. booking lunas
+		return tx.Model(&model.Booking{ID: p.BookingID}).Update("status", model.StatusPaid).Error
 	})
 	return replayed, err
-}
-
-// Confirm (versi sederhana): langsung ikuti isi webhook
-func (r *PaymentGorm) Confirm(ctx context.Context, paymentID int64, status string) (model.Payment, error) {
-	var p model.Payment
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		err := tx.First(&p, paymentID).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return model.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if err := tx.Model(&p).Update("status", status).Error; err != nil {
-			return err
-		}
-		if status == model.PaymentSucceeded { // uang masuk: booking lunas
-			return tx.Model(&model.Booking{ID: p.BookingID}).Update("status", model.StatusPaid).Error
-		}
-		return nil
-	})
-	return p, err
 }

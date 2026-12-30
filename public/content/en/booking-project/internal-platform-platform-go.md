@@ -92,9 +92,9 @@ func NewLimiter(rdb *redis.Client) *redis_rate.Limiter {
 - `TranslateError: true`: PostgreSQL errors become GORM errors you can check with `errors.Is`. Example: `gorm.ErrDuplicatedKey` when the same seat is booked twice (the `UNIQUE` from step 10).
 - GORM logs through `slog` (`NewSlogLogger`): only queries that fail and queries slower than 200 ms. `IgnoreRecordNotFoundError`: "no such row" is not a problem, so it isn't logged.
 - `SetMaxOpenConns`: at most 20 connections (from `config.yaml`). When 100 booking requests arrive at once, the rest wait their turn instead of opening 100 connections and using up PostgreSQL's slots.
-- Redis with a 200 ms `ReadTimeout` and `WriteTimeout`: the cache only speeds things up. If Redis hangs, it is better to give up quickly and read the database (cache and rate limit were made fail-open in steps 22 and 23). At start, though, a failed `Ping` makes the server refuse to run.
+- Redis with a 200 ms `ReadTimeout` and `WriteTimeout`: the cache only speeds things up. If Redis hangs, it is better to give up quickly and read the database (cache and rate limit were made fail-open in steps 29 and 30). At start, though, a failed `Ping` makes the server refuse to run.
 
-Real result in the slides (step 25), the same log line in both modes. With `server.mode: debug`:
+Real result in the slides (step 34), the same log line in both modes. With `server.mode: debug`:
 
 ```text
 time=2026-12-29T15:53:13.089+07:00 level=INFO msg=listening addr=:18080
@@ -108,4 +108,4 @@ With `APP_SERVER_MODE=release`:
 
 See [Connecting](#gorm--koneksi) and [Errors, Cleanup & Injector Parameters](#wire--error-cleanup).
 
-**In the slides:** created in step 25 from the earlier contents of `main.go`: the PostgreSQL connection and migrations (step 3), the pool from the config (step 4), Redis with time limits and `Ping` (step 22), the rate limiter (step 23), the `slog` logger and GORM logs (step 24); `release` mode with JSON logs was added in step 25 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 33 from the earlier contents of `main.go`: the PostgreSQL connection and migrations (step 3), the pool from the config (step 4), Redis with time limits and `Ping` (step 28), the rate limiter (step 30), the `slog` logger and GORM logs (step 31); `release` mode with JSON logs was added in step 33 ([Ticket Booking API: From Zero](#booking--slides)).

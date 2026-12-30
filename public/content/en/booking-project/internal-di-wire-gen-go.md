@@ -74,7 +74,7 @@ func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 - The returned cleanup function closes Redis (`cleanup2`) and then the database (`cleanup`): the **reverse** of the creation order. `main.go` runs it with `defer cleanup()`.
 - The `//go:generate` line lets `go generate ./internal/di` run Wire as well.
 
-Real result in the slides (step 25): `main.go` dropped from 120 lines to 37, because the wiring (64 lines at that time) is now written by Wire:
+Real result in the slides (step 34): `main.go` stays at 37 lines (already shortened with `di.go` in step 33), and the wiring (64 lines at that time) is now written by Wire:
 
 ```text
   37 cmd/api/main.go
@@ -83,4 +83,4 @@ Real result in the slides (step 25): `main.go` dropped from 120 lines to 37, bec
 
 See [Errors, Cleanup & Injector Parameters](#wire--error-cleanup).
 
-**In the slides:** created by the `wire` command in step 25, then regenerated in step 26 after `NewHealthHandler` went into `wire.go` (the line `healthHandler := handler.NewHealthHandler(db, client)` and a new `NewRouter` parameter) ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created by the `wire` command in step 34, then regenerated in step 35 after `NewHealthHandler` went into `wire.go` (the line `healthHandler := handler.NewHealthHandler(db, client)` and a new `NewRouter` parameter) ([Ticket Booking API: From Zero](#booking--slides)).

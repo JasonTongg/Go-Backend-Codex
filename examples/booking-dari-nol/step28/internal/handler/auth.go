@@ -25,12 +25,12 @@ func (h *AuthHandler) Register(r *gin.Engine) {
 func (h *AuthHandler) register(c *gin.Context) {
 	var in model.RegisterInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		badInput(c, err)
+		failBind(c, err)
 		return
 	}
 	u, err := h.svc.Register(c.Request.Context(), in)
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, u)
@@ -39,12 +39,12 @@ func (h *AuthHandler) register(c *gin.Context) {
 func (h *AuthHandler) login(c *gin.Context) {
 	var in model.LoginInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		badInput(c, err)
+		failBind(c, err)
 		return
 	}
 	token, err := h.svc.Login(c.Request.Context(), in)
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"token": token}) // client mengirim token ini di header Authorization

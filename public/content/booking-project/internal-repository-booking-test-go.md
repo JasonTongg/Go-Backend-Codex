@@ -144,7 +144,7 @@ Helper di bagian atas:
 - Error yang **tidak dikenal** masuk `default` dan membuat test gagal. Jadi test ini juga menangkap error selain "kursi sudah dipesan" atau "tiket habis".
 - Isi database ikut dicek, bukan hanya error yang dikembalikan. Tulisan yang saling menimpa (lost update) tidak mengembalikan error apa pun; yang terlihat hanya angka `sold` yang salah.
 
-Hasil asli di slide (langkah 27):
+Hasil asli di slide (langkah 36):
 
 ```bash
 createdb booking_test
@@ -170,4 +170,4 @@ FAIL
 
 `UNIQUE` masih menjaga kursi (10 kursi terisi), tapi `sold` hanya 1 karena tulisan saling menimpa. Lihat [repository/booking.go](#booking-project--internal-repository-booking-go), [Transaction, MVCC & Locking](#postgresql--transaction-lock), dan [Testing Dasar](#dasar-go--testing).
 
-**Di slide:** dibuat di langkah 27 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 36 ([API Booking Tiket: Dari Nol](#booking--slides)).

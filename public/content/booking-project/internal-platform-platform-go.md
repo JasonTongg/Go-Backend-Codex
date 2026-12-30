@@ -92,9 +92,9 @@ func NewLimiter(rdb *redis.Client) *redis_rate.Limiter {
 - `TranslateError: true`: error PostgreSQL menjadi error GORM yang bisa dicek dengan `errors.Is`. Contoh: `gorm.ErrDuplicatedKey` saat kursi yang sama dipesan dua kali (`UNIQUE` di langkah 10).
 - Log GORM lewat `slog` (`NewSlogLogger`): hanya query yang error dan query yang lebih lambat dari 200 ms. `IgnoreRecordNotFoundError`: "data tidak ada" bukan masalah, jadi tidak dicatat.
 - `SetMaxOpenConns`: paling banyak 20 koneksi (dari `config.yaml`). Saat 100 request booking datang bersamaan, sisanya menunggu giliran, bukan membuka 100 koneksi dan menghabiskan slot PostgreSQL.
-- Redis dengan `ReadTimeout` dan `WriteTimeout` 200 ms: cache hanya mempercepat. Kalau Redis macet, lebih baik cepat menyerah lalu membaca database (cache dan rate limit dibuat fail-open di langkah 22 dan 23). Tapi saat start, `Ping` yang gagal membuat server menolak jalan.
+- Redis dengan `ReadTimeout` dan `WriteTimeout` 200 ms: cache hanya mempercepat. Kalau Redis macet, lebih baik cepat menyerah lalu membaca database (cache dan rate limit dibuat fail-open di langkah 29 dan 30). Tapi saat start, `Ping` yang gagal membuat server menolak jalan.
 
-Hasil asli di slide (langkah 25), baris log yang sama dalam dua mode. Dengan `server.mode: debug`:
+Hasil asli di slide (langkah 34), baris log yang sama dalam dua mode. Dengan `server.mode: debug`:
 
 ```text
 time=2026-12-29T15:53:13.089+07:00 level=INFO msg=listening addr=:18080
@@ -108,4 +108,4 @@ Dengan `APP_SERVER_MODE=release`:
 
 Lihat [Koneksi](#gorm--koneksi) dan [Error, Cleanup & Parameter Injector](#wire--error-cleanup).
 
-**Di slide:** dibuat di langkah 25 dari isi `main.go` sebelumnya: koneksi PostgreSQL dan migration (langkah 3), pool dari config (langkah 4), Redis dengan batas waktu dan `Ping` (langkah 22), rate limiter (langkah 23), logger `slog` dan log GORM (langkah 24); mode `release` dengan log JSON baru ditambah di langkah 25 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 33 dari isi `main.go` sebelumnya: koneksi PostgreSQL dan migration (langkah 3), pool dari config (langkah 4), Redis dengan batas waktu dan `Ping` (langkah 28), rate limiter (langkah 30), logger `slog` dan log GORM (langkah 31); mode `release` dengan log JSON baru ditambah di langkah 33 ([API Booking Tiket: Dari Nol](#booking--slides)).

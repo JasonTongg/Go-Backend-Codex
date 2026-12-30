@@ -63,7 +63,7 @@
 - `Recovery`: a panic in a handler is still answered with a JSON 500, not a dropped connection, and the panic is logged with the `request_id`. In the router it is installed after `ErrorHandler`, so it runs inside it.
 - `NotFound` is installed with `r.NoRoute`: an address that doesn't exist is answered in the same JSON shape too.
 
-Real result in step 24:
+Real result in step 32:
 
 | Request | Status | Response |
 |---|---|---|
@@ -73,7 +73,7 @@ Real result in step 24:
 
 The cause of that 500 is only in the server log: `level=ERROR msg="request failed" request_id=S26XS5LNZBG2JUFG5XP7FBJY42 error="FATAL: terminating connection due to administrator command (SQLSTATE 57P01)"`. See [Golang Gin: Error Handling](#gin--error-handling).
 
-**In the slides:** created in step 24, from `fail` and `failBind`, which had lived in `handler/response.go` since step 2; each `case` of `fail` is now one row of `known` ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 32, from `fail` and `failBind`, which had lived in `handler/response.go` since step 2; each `case` of `fail` is now one row of `known` ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package middleware

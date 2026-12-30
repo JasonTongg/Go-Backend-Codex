@@ -103,6 +103,143 @@ def trim(lines, marks):
     return lines, marks
 
 
+DECL = re.compile(r'^(func|type|var|const|import)\b')
+ROUTE = re.compile(r'\.(GET|POST|PUT|PATCH|DELETE)\("([^"]+)"')
+
+
+def indent(line):
+    return len(line) - len(line.lstrip('\t'))
+
+
+def closes(line):
+    """a top-level closing brace; not the '}{' between a struct type and its values (var x = []struct{...}{...})"""
+    return line.startswith('}') and not line.rstrip().endswith('{')
+
+
+def go_decl(lines, k):
+    """the top-level Go declaration around line index k: (start, end) or None. A doc comment right above a
+    declaration belongs to it."""
+    j = k
+    while j < len(lines) and lines[j].startswith('//'):
+        j += 1
+    if j < len(lines) and DECL.match(lines[j]) and (j == k or lines[k].startswith('//')):
+        k = j
+    for s in range(k, -1, -1):
+        if DECL.match(lines[s]):
+            # a func ends at its closing brace (its parameter list may span lines: ") *gin.Engine {");
+            # import/var/const ( ... ) at the lone ")"; a struct or interface at "}"
+            head = lines[s].rstrip()
+            if head.startswith('func') or head.endswith('{'):
+                e = next((x for x in range(s + 1, len(lines)) if closes(lines[x])), len(lines) - 1)
+            elif head.endswith('('):
+                e = next((x for x in range(s + 1, len(lines)) if lines[x].rstrip() == ')'), len(lines) - 1)
+            else:
+                e = s
+            return (s, e) if k <= e else None
+        if s < k and (closes(lines[s]) or lines[s].rstrip() == ')'):
+            return None
+    return None
+
+
+def go_name(line, en):
+    """'func (h *Handler) List(c *gin.Context) {' -> 'method `Handler.List`'"""
+    m = re.match(r'func \(\w+ \*?(\w+)\) (\w+)', line)
+    if m:
+        return f'method `{m[1]}.{m[2]}`'
+    m = re.match(r'func (\w+)', line)
+    if m:
+        return f'{"function" if en else "fungsi"} `{m[1]}`'
+    m = re.match(r'type (\w+) (struct|interface)', line)
+    if m:
+        return f'{m[2]} `{m[1]}`'
+    m = re.match(r'type (\w+)', line)
+    if m:
+        return f'{"type" if en else "tipe"} `{m[1]}`'
+    m = re.match(r'(var|const) (\w+)', line)
+    if m and m[2] != '(':
+        return f'`{m[1]} {m[2]}`'
+    word = line.split()[0]
+    return f'the `{word}` block' if en else f'bagian `{word}`'
+
+
+def go_where(lines, k, new_decl, en):
+    """where line index k sits: 'function `main` → the `GET /products` handler', or None between declarations"""
+    d = go_decl(lines, k)
+    if not d:
+        return None
+    s, e = d
+    name = go_name(lines[s], en)
+    if new_decl(s, e):
+        return (f'new {name}' if en else f'{name} baru') if not name.startswith('the ') else name
+    # a route handler written inside the function (gofmt indents with tabs): the nearest opener above
+    depth, route = indent(lines[k]), None
+    for x in range(k - 1, s, -1):
+        if lines[x].strip() and indent(lines[x]) < depth:
+            depth = indent(lines[x])
+            m = ROUTE.search(lines[x])
+            if m and lines[x].rstrip().endswith('{'):
+                route = f'{m[1]} {m[2]}'
+                break
+    if route:
+        name += f' → the `{route}` handler' if en else f' → handler `{route}`'
+    return name
+
+
+def yaml_where(lines, k, en):
+    for x in range(k, -1, -1):
+        m = re.match(r'^([\w-]+):', lines[x])
+        if m:
+            return f'the `{m[1]}:` section' if en else f'bagian `{m[1]}:`'
+    return None
+
+
+def where(old_lines, new_lines, g, lang, en):
+    """one line per hunk: which declaration it touches and which lines of the old file (as it is in the
+    reader's editor before the change)"""
+    names = []
+
+    def add(n):
+        if n and n not in names:
+            names.append(n)
+
+    for op, i1, i2, j1, j2 in g:
+        if op == 'equal':
+            continue
+        for side, lo, hi, other in ((old_lines, i1, i2, 'del'), (new_lines, j1, j2, 'add')):
+            for k in range(lo, hi):
+                if not side[k].strip():
+                    continue
+                if lang == 'go':
+                    whole = (lambda s, e, lo=lo, hi=hi: lo <= s and e < hi) if other == 'add' else (lambda s, e: False)
+                    n = go_where(side, k, whole, en)
+                    if n is None and other == 'del':
+                        d = go_decl(side, k)
+                        n = d and go_name(side[d[0]], en)
+                    if other == 'del' and n:
+                        d = go_decl(side, k)
+                        if d and lo <= d[0] and d[1] < hi:
+                            n = f'{n} (removed)' if en else f'{n} (dihapus)'
+                    add(n)
+                elif lang == 'yaml':
+                    add(yaml_where(side, k, en))
+    # "function `main`" already covers "function `main` → the `GET /ping` handler"
+    names = [x for x in names if not any(x.startswith(y + ' → ') for y in names)]
+    ops = [o for o in g if o[0] != 'equal']
+    lo = min(o[1] + 1 for o in ops)
+    hi = max(o[2] if o[0] != 'insert' else o[1] for o in ops)
+    if hi < lo:
+        at = (f'insert after line {hi}' if hi else 'insert at the very top') if en else (f'sisipkan setelah baris {hi}' if hi else 'sisipkan di baris paling atas')
+    elif lo == hi:
+        at = f'line {lo}' if en else f'baris {lo}'
+    else:
+        at = f'lines {lo}–{hi}' if en else f'baris {lo}–{hi}'
+    if len(names) > 3:
+        names = names[:3] + ['…']
+    joined = (' and ' if en else ' dan ').join(names) if len(names) < 3 else ', '.join(names)
+    label = '**Where:**' if en else '**Lokasi:**'
+    return f'{label} {joined} · {at}' if names else f'{label} {at}'
+
+
 def diff_block(args, en):
     """A change between two files, shown as "Before" and "After" code blocks (no +/- lines).
     Lines that are removed or changed get a red background in Before (```go:del=2,3), lines that are
@@ -145,6 +282,7 @@ def diff_block(args, en):
                 changed += k
                 added += (j2 - j1) - k
                 removed += (i2 - i1) - k
+        blocks += ['', where(a, b, g, lang, en)]
         if dels:
             lines, marks = trim(a[i0:i9], dels)
             blocks += ['', '**Before**' if en else '**Sebelum**', '', f'```{lang}:del={ranges(marks)}'] + lines + ['```']

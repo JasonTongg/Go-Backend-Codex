@@ -59,14 +59,14 @@ func main() {
 - `-age 10m` moves the timestamp back 10 minutes. The server only accepts webhooks whose age is within `payment.webhook_tolerance` (5 minutes), so an old intercepted webhook can't be sent again (a **replay attack**).
 - Errors from `json.Marshal` and `http.NewRequest` are ignored on purpose (`_`), because this is a helper for trying things out, not part of the API. In a real app, this program is replaced by webhooks from the real payment gateway.
 
-Real result in the slides (step 17): a correct webhook is accepted, a webhook that is too old is rejected:
+Real result in the slides (step 20): a correct webhook is accepted, a webhook that is too old is rejected:
 
 | Command | Result |
 |---|---|
 | `go run ./cmd/fakepay -payment 6 -status succeeded` | `sent {"payment_id":6,"status":"succeeded"} -> 200 {"id":6,...,"status":"succeeded",...}` |
 | `fakepay -payment 6 -status failed -age 10m` | `sent {"payment_id":6,"status":"failed"} -> 401 {"error":{"code":"bad_signature",...}}` |
 
-Step 18: the same webhook sent twice, then a late `failed`. Only the first one changes the data:
+Step 22: the same webhook sent twice, then a late `failed`. Only the first one changes the data:
 
 ```text
 sent {"payment_id":9,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":9,...,"status":"succeeded",...}}
@@ -74,4 +74,4 @@ sent {"payment_id":9,"status":"succeeded"} -> 200 {"result":"ignored","payment":
 sent {"payment_id":9,"status":"failed"} -> 200 {"result":"ignored","payment":{"id":9,...,"status":"succeeded",...}}
 ```
 
-**In the slides:** created in step 17, together with the HMAC signature and the webhook handler ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 19, together with the HMAC signature (the webhook handler exists since step 18), then `-age` and the timestamp in step 20 ([Ticket Booking API: From Zero](#booking--slides)).

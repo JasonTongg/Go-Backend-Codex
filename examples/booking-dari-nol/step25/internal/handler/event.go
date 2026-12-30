@@ -17,18 +17,17 @@ func NewEventHandler(svc *service.EventService) *EventHandler {
 	return &EventHandler{svc: svc}
 }
 
-// Register: membaca event boleh siapa saja; membuat dan mengubah hanya admin
-func (h *EventHandler) Register(r *gin.Engine, login, admin gin.HandlerFunc) {
+func (h *EventHandler) Register(r *gin.Engine) {
 	r.GET("/events", h.list)
 	r.GET("/events/:id", h.get)
-	r.POST("/events", login, admin, h.create)
-	r.PUT("/events/:id", login, admin, h.update)
+	r.POST("/events", h.create)
+	r.PUT("/events/:id", h.update)
 }
 
 func (h *EventHandler) list(c *gin.Context) {
 	events, err := h.svc.List(c.Request.Context())
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, events)
@@ -39,28 +38,23 @@ func (h *EventHandler) get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	e, hit, err := h.svc.Get(c.Request.Context(), id)
+	e, err := h.svc.Get(c.Request.Context(), id)
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
-	source := "MISS" // dari database
-	if hit {
-		source = "HIT" // dari Redis
-	}
-	c.Header("X-Cache", source)
 	c.JSON(http.StatusOK, e)
 }
 
 func (h *EventHandler) create(c *gin.Context) {
 	var in model.EventInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		badInput(c, err)
+		failBind(c, err)
 		return
 	}
 	e, err := h.svc.Create(c.Request.Context(), in)
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, e)
@@ -73,12 +67,12 @@ func (h *EventHandler) update(c *gin.Context) {
 	}
 	var in model.EventUpdate
 	if err := c.ShouldBindJSON(&in); err != nil {
-		badInput(c, err)
+		failBind(c, err)
 		return
 	}
 	e, err := h.svc.Update(c.Request.Context(), id, in)
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, e)

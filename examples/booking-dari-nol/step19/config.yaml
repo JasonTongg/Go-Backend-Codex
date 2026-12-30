@@ -8,4 +8,3 @@ booking:
   expire_every: 30s # seberapa sering worker mencari booking yang kedaluwarsa
 payment:
   webhook_secret: "ganti-dengan-rahasia-webhook-panjang" # di production isi lewat env APP_PAYMENT_WEBHOOK_SECRET
-  webhook_tolerance: 5m # webhook yang lebih tua dari ini ditolak

@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"booking/internal/middleware"
 	"booking/internal/model"
 	"booking/internal/service"
 )
@@ -18,13 +17,11 @@ func NewBookingHandler(svc *service.BookingService) *BookingHandler {
 	return &BookingHandler{svc: svc}
 }
 
-// Register: memesan, melihat, dan membatalkan booking harus login (middleware auth)
-func (h *BookingHandler) Register(r *gin.Engine, auth gin.HandlerFunc) {
-	r.POST("/events/:id/bookings", auth, h.book)
+func (h *BookingHandler) Register(r *gin.Engine) {
+	r.POST("/events/:id/bookings", h.book)
 	r.GET("/events/:id/seats", h.seats)
-	r.GET("/bookings", auth, h.listMine)
-	r.GET("/bookings/:id", auth, h.get)
-	r.POST("/bookings/:id/cancel", auth, h.cancel)
+	r.GET("/bookings/:id", h.get)
+	r.POST("/bookings/:id/cancel", h.cancel)
 }
 
 func (h *BookingHandler) book(c *gin.Context) {
@@ -37,7 +34,7 @@ func (h *BookingHandler) book(c *gin.Context) {
 		failBind(c, err)
 		return
 	}
-	b, err := h.svc.Book(c.Request.Context(), middleware.UserID(c), eventID, in)
+	b, err := h.svc.Book(c.Request.Context(), eventID, in)
 	if err != nil {
 		fail(c, err)
 		return
@@ -50,7 +47,7 @@ func (h *BookingHandler) get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	b, err := h.svc.Get(c.Request.Context(), middleware.UserID(c), id)
+	b, err := h.svc.Get(c.Request.Context(), id)
 	if err != nil {
 		fail(c, err)
 		return
@@ -58,22 +55,12 @@ func (h *BookingHandler) get(c *gin.Context) {
 	c.JSON(http.StatusOK, b)
 }
 
-// listMine: booking milik user yang login
-func (h *BookingHandler) listMine(c *gin.Context) {
-	list, err := h.svc.ListMine(c.Request.Context(), middleware.UserID(c))
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, list)
-}
-
 func (h *BookingHandler) cancel(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	b, err := h.svc.Cancel(c.Request.Context(), middleware.UserID(c), id)
+	b, err := h.svc.Cancel(c.Request.Context(), id)
 	if err != nil {
 		fail(c, err)
 		return

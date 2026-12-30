@@ -12,7 +12,7 @@
 - `role` is stored inside the token, so the middleware doesn't read the database on every request. The cost: a changed role only takes effect after the user logs in again.
 - This middleware only checks **who** the user is and what their **role** is. Whether booking 17 belongs to this user is checked in [service/booking.go](#booking-project--internal-service-booking-go), because the booking has to be read first.
 
-Real result in step 21 (budi made admin through `psql`):
+Real result in step 27 (budi made admin through `psql`):
 
 | Request | Status | Response |
 |---|---|---|
@@ -23,7 +23,7 @@ Real result in step 21 (budi made admin through `psql`):
 
 The third row proves the note above: budi's old token still carries the `customer` role. See [Golang JWT: Middleware](#jwt--middleware).
 
-**In the slides:** created in step 20 (`RequireLogin` and `UserID`), `RequireAdmin` and `role` in step 21, then switched to `apperror` and `c.Error` in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 25 (`RequireLogin` and `UserID`), `RequireAdmin` and `role` in step 27, then switched to `apperror` and `c.Error` in step 32 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package middleware

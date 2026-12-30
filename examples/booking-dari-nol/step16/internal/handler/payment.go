@@ -25,19 +25,10 @@ func (h *PaymentHandler) pay(c *gin.Context) {
 	if !ok {
 		return
 	}
-	// key unik buatan client (misalnya UUID); klik ulang atau retry memakai key yang sama
-	key := c.GetHeader("Idempotency-Key")
-	if key == "" || len(key) > 100 {
-		writeError(c, http.StatusBadRequest, "idempotency_key_required", "header Idempotency-Key (1-100 characters) is required")
-		return
-	}
-	p, replayed, err := h.svc.Pay(c.Request.Context(), key, id)
+	p, err := h.svc.Pay(c.Request.Context(), id)
 	if err != nil {
 		fail(c, err)
 		return
-	}
-	if replayed {
-		c.Header("Idempotent-Replayed", "true") // jawaban ini salinan dari request pertama
 	}
 	c.JSON(http.StatusCreated, p)
 }

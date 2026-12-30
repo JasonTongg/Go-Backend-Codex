@@ -16,22 +16,23 @@ go run ./cmd/api
 ```
 
 ```text
-time=2026-12-30T09:14:56.367+07:00 level=INFO msg="migrate: OK    up 00001_create_events.sql (14.23ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00002_create_bookings.sql (14.29ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00003_add_event_version.sql (3.74ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00004_add_event_sold_check.sql (3.95ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00005_create_seats.sql (14.54ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00006_add_booking_hold.sql (10.87ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00007_create_payments.sql (8.45ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00008_create_idempotency_keys.sql (11.07ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00009_add_status_checks.sql (3.7ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00010_one_active_payment.sql (8.79ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00011_create_users.sql (19.4ms)"
-time=2026-12-30T09:14:56.368+07:00 level=INFO msg="migrate: OK    up 00012_add_user_role.sql (3.41ms)"
-time=2026-12-30T09:14:56.429+07:00 level=INFO msg=listening addr=:18080
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00001_create_events.sql (10.19ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00002_create_bookings.sql (7.04ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00003_add_event_version.sql (2.24ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00004_add_event_sold_check.sql (1.94ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00005_create_seats.sql (9.64ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00006_add_booking_hold.sql (5.11ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00007_create_payments.sql (8.05ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00008_create_idempotency_keys.sql (9.69ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00009_add_status_checks.sql (2.96ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00010_one_active_payment.sql (5.18ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00011_create_users.sql (10.14ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00012_add_booking_owner.sql (2.61ms)"
+time=2026-12-30T13:50:25.476+07:00 level=INFO msg="migrate: OK    up 00013_add_user_role.sql (2.17ms)"
+time=2026-12-30T13:50:25.527+07:00 level=INFO msg=listening addr=:18080
 ```
 
-Database masih kosong, jadi kedua belas file migration dijalankan berurutan. Saat start berikutnya, file yang sudah tercatat di tabel `goose_db_version` dilewati. Di antara baris-baris ini, mode debug Gin juga mencetak peringatan dan daftar route.
+Database masih kosong, jadi ketiga belas file migration dijalankan berurutan. Saat start berikutnya, file yang sudah tercatat di tabel `goose_db_version` dilewati. Di antara baris-baris ini, mode debug Gin juga mencetak peringatan dan daftar route.
 
 ## 2. Register
 
@@ -40,7 +41,7 @@ curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register -H 'Content-
 ```
 
 ```text
-{"id":1,"email":"budi@example.com","role":"customer","created_at":"2026-12-30T09:14:57.781167431+07:00"} [201]
+{"id":1,"email":"budi@example.com","role":"customer","created_at":"2026-12-30T13:50:26.146676012+07:00"} [201]
 ```
 
 Setiap user baru mendapat role `customer`. Hash password tidak ada di response karena tag `json:"-"` di `model.User`.
@@ -68,7 +69,7 @@ curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/register -H 'Content-
 ```
 
 ```text
-{"id":3,"email":"ani@example.com","role":"customer","created_at":"2026-12-30T09:14:57.928149334+07:00"} [201]
+{"id":3,"email":"ani@example.com","role":"customer","created_at":"2026-12-30T13:50:26.291528379+07:00"} [201]
 ```
 
 ## 3. Admin pertama dan login
@@ -94,7 +95,7 @@ curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/auth/login -H 'Content-Typ
 ```
 
 ```text
-{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJzdWIiOiIxIiwiZXhwIjoxNzk4NTk3Nzk4LCJpYXQiOjE3OTg1OTY4OTh9.FDXbPAWESJ_PSP4p7tExtfjScmWIr81P81S3L5TdB1o"} [200]
+{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4iLCJzdWIiOiIxIiwiZXhwIjoxNzk4NjE0MzI2LCJpYXQiOjE3OTg2MTM0MjZ9.v2IQoTfRZc93hlO-6Ys0hSaS3Di6Rhow44mhXvPy6T0"} [200]
 ```
 
 Password salah dijawab 401 `bad_login`, dengan pesan yang sama seperti email yang tidak terdaftar, supaya orang tidak bisa menebak email mana yang punya akun. Token budi dibuat setelah role-nya diubah, jadi klaim `role` di dalamnya sudah `admin`.
@@ -145,7 +146,7 @@ curl -s -i localhost:8080/events/1
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 X-Cache: MISS
-X-Request-Id: TQCC5TKSGGPBBEQ3FOD4NVJ5NV
+X-Request-Id: 2SX2UVAMTBXN3E3S2FCZ4LWHPI
 
 {"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":0,"version":1}
 ```
@@ -158,7 +159,7 @@ curl -s -i localhost:8080/events/1
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 X-Cache: HIT
-X-Request-Id: 6LKT3R4YOLM2BR4WRRPPNB3JWJ
+X-Request-Id: KVBURY4RL72ELUDNIPA2RE2A7J
 
 {"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":0,"version":1}
 ```
@@ -200,7 +201,7 @@ curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/events/1/bookings -H "Auth
 ```
 
 ```text
-{"id":1,"event_id":1,"user_id":3,"quantity":2,"seats":[3,4],"status":"pending","expires_at":"2026-12-30T09:24:58.283216551+07:00","created_at":"2026-12-30T09:14:58.284408168+07:00"} [201]
+{"id":1,"event_id":1,"user_id":3,"quantity":2,"seats":[3,4],"status":"pending","expires_at":"2026-12-30T14:00:26.640050336+07:00","created_at":"2026-12-30T13:50:26.64125805+07:00"} [201]
 ```
 
 Booking dibuat dengan status `pending` dan `expires_at` 10 menit dari sekarang (`booking.hold_ttl`). Kursi 3 dan 4 sudah ditahan untuk ani.
@@ -244,7 +245,7 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/events/1/seats
 Di log server, bentrokan kursi tercatat oleh GORM sebagai `level=ERROR`, karena database memang mengembalikan error. Itu yang diubah repository menjadi `seat_taken`:
 
 ```text
-time=2026-12-30T09:14:58.303+07:00 level=ERROR msg="SQL executed" trace.duration=0.537ms trace.sql="INSERT INTO \"seats\" (\"event_id\",\"seat_no\",\"booking_id\") VALUES (1,4,2),(1,5,2) RETURNING \"id\"" trace.rows=0 trace.error="duplicated key not allowed: ERROR: duplicate key value violates unique constraint \"seats_event_id_seat_no_key\" (SQLSTATE 23505)"
+time=2026-12-30T13:50:26.654+07:00 level=ERROR msg="SQL executed" trace.duration=0.398ms trace.sql="INSERT INTO \"seats\" (\"event_id\",\"seat_no\",\"booking_id\") VALUES (1,4,2),(1,5,2) RETURNING \"id\"" trace.rows=0 trace.error="duplicated key not allowed: ERROR: duplicate key value violates unique constraint \"seats_event_id_seat_no_key\" (SQLSTATE 23505)"
 ```
 
 ## 8. Booking hanya untuk pemiliknya
@@ -276,9 +277,9 @@ curl -s -i -X POST localhost:8080/bookings/1/pay -H "Authorization: Bearer $ANI"
 ```text
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
-X-Request-Id: NNH4J37WGPYBWUKTXQIKL7BJLQ
+X-Request-Id: IYZGG5WSZHA7M7NEKDAUIU2VAO
 
-{"id":1,"booking_id":1,"amount":350000,"status":"pending","created_at":"2026-12-30T09:14:58.378257664+07:00"}
+{"id":1,"booking_id":1,"amount":350000,"status":"pending","created_at":"2026-12-30T13:50:26.710149707+07:00"}
 ```
 
 ```bash
@@ -289,9 +290,9 @@ curl -s -i -X POST localhost:8080/bookings/1/pay -H "Authorization: Bearer $ANI"
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
 Idempotent-Replayed: true
-X-Request-Id: VBB7GTPULHAZN5UXCLEPJNRFN6
+X-Request-Id: 3YKJHI7MW5GAMAOLQHT2FGCQPQ
 
-{"id":1,"booking_id":1,"amount":350000,"status":"pending","created_at":"2026-12-30T09:14:58.378257+07:00"}
+{"id":1,"booking_id":1,"amount":350000,"status":"pending","created_at":"2026-12-30T13:50:26.710149+07:00"}
 ```
 
 Tanpa header key: 400. Request pertama membuat pembayaran (harga 175000 x 2 kursi = 350000). Request kedua dengan key yang sama tidak membuat pembayaran baru: jawabannya pembayaran yang sama, dengan header `Idempotent-Replayed: true`. Inilah yang terjadi kalau tombol bayar terklik dua kali atau koneksi putus lalu client mencoba lagi.
@@ -327,7 +328,7 @@ sent {"payment_id":1,"status":"succeeded"} -> 401 {"error":{"code":"bad_signatur
 Tanda tangan tebakan ditolak 401. Webhook bertanda tangan benar tapi dibuat 10 menit lalu (`-age 10m`) juga ditolak, karena batasnya 5 menit (`payment.webhook_tolerance`). Alasannya hanya ditulis di log server, tidak dikirim ke pengirim:
 
 ```text
-time=2026-12-30T09:14:58.672+07:00 level=WARN msg="webhook rejected" request_id=P3EGCBWP2TMTC6SGAC5UJDN7W4 error="invalid webhook signature: timestamp too old or in the future"
+time=2026-12-30T13:50:26.984+07:00 level=WARN msg="webhook rejected" request_id=RN5DCXRGL2ETBUVX7B3F7Q7M6I error="invalid webhook signature: timestamp too old or in the future"
 ```
 
 ```bash
@@ -335,7 +336,7 @@ go run ./cmd/fakepay -url http://localhost:8080/webhooks/payments -payment 1 -st
 ```
 
 ```text
-sent {"payment_id":1,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":1,"booking_id":1,"amount":350000,"status":"succeeded","created_at":"2026-12-30T09:14:58.378257+07:00"}}
+sent {"payment_id":1,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":1,"booking_id":1,"amount":350000,"status":"succeeded","created_at":"2026-12-30T13:50:26.710149+07:00"}}
 ```
 
 ```bash
@@ -343,7 +344,7 @@ go run ./cmd/fakepay -url http://localhost:8080/webhooks/payments -payment 1 -st
 ```
 
 ```text
-sent {"payment_id":1,"status":"succeeded"} -> 200 {"result":"ignored","payment":{"id":1,"booking_id":1,"amount":350000,"status":"succeeded","created_at":"2026-12-30T09:14:58.378257+07:00"}}
+sent {"payment_id":1,"status":"succeeded"} -> 200 {"result":"ignored","payment":{"id":1,"booking_id":1,"amount":350000,"status":"succeeded","created_at":"2026-12-30T13:50:26.710149+07:00"}}
 ```
 
 ```bash
@@ -351,7 +352,7 @@ go run ./cmd/fakepay -url http://localhost:8080/webhooks/payments -payment 1 -st
 ```
 
 ```text
-sent {"payment_id":1,"status":"failed"} -> 200 {"result":"ignored","payment":{"id":1,"booking_id":1,"amount":350000,"status":"succeeded","created_at":"2026-12-30T09:14:58.378257+07:00"}}
+sent {"payment_id":1,"status":"failed"} -> 200 {"result":"ignored","payment":{"id":1,"booking_id":1,"amount":350000,"status":"succeeded","created_at":"2026-12-30T13:50:26.710149+07:00"}}
 ```
 
 ```bash
@@ -359,7 +360,7 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/bookings/1 -H "Authorization: Bear
 ```
 
 ```text
-{"id":1,"event_id":1,"user_id":3,"quantity":2,"seats":[3,4],"status":"paid","expires_at":"2026-12-30T09:24:58.283216+07:00","created_at":"2026-12-30T09:14:58.284408+07:00"} [200]
+{"id":1,"event_id":1,"user_id":3,"quantity":2,"seats":[3,4],"status":"paid","expires_at":"2026-12-30T14:00:26.64005+07:00","created_at":"2026-12-30T13:50:26.641258+07:00"} [200]
 ```
 
 ```bash
@@ -379,7 +380,7 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/bookings -H "Authorization: Bearer
 ```
 
 ```text
-[{"id":1,"event_id":1,"user_id":3,"quantity":2,"seats":[3,4],"status":"paid","expires_at":"2026-12-30T09:24:58.283216+07:00","created_at":"2026-12-30T09:14:58.284408+07:00"}] [200]
+[{"id":1,"event_id":1,"user_id":3,"quantity":2,"seats":[3,4],"status":"paid","expires_at":"2026-12-30T14:00:26.64005+07:00","created_at":"2026-12-30T13:50:26.641258+07:00"}] [200]
 ```
 
 ## 11. Rate limit booking per user
@@ -401,7 +402,7 @@ HTTP/1.1 429 Too Many Requests
 Content-Type: application/json; charset=utf-8
 Retry-After: 6
 X-Ratelimit-Remaining: 0
-X-Request-Id: XXNFLWDRJQC7UE556RDGH7O5S3
+X-Request-Id: H3SWLCFECXCWH5SKPDCBKKQIGG
 
 {"error":{"code":"rate_limited","message":"too many requests, try again later"}}
 ```
@@ -417,7 +418,7 @@ curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/events/1/bookings -H "Auth
 ```
 
 ```text
-{"id":10,"event_id":1,"user_id":3,"quantity":2,"seats":[8,9],"status":"pending","expires_at":"2026-12-30T09:15:26.161784828+07:00","created_at":"2026-12-30T09:15:23.163576073+07:00"} [201]
+{"id":10,"event_id":1,"user_id":3,"quantity":2,"seats":[8,9],"status":"pending","expires_at":"2026-12-30T13:50:33.135205748+07:00","created_at":"2026-12-30T13:50:30.136756314+07:00"} [201]
 ```
 
 ```bash
@@ -437,7 +438,7 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/bookings/10 -H "Authorization: Bea
 ```
 
 ```text
-{"id":10,"event_id":1,"user_id":3,"quantity":2,"seats":[],"status":"expired","expires_at":"2026-12-30T09:15:26.161784+07:00","created_at":"2026-12-30T09:15:23.163576+07:00"} [200]
+{"id":10,"event_id":1,"user_id":3,"quantity":2,"seats":[],"status":"expired","expires_at":"2026-12-30T13:50:33.135205+07:00","created_at":"2026-12-30T13:50:30.136756+07:00"} [200]
 ```
 
 ```bash
@@ -467,7 +468,7 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/events/1
 Di log server, worker melepasnya tepat setelah batas waktu lewat:
 
 ```text
-time=2026-12-30T09:15:26.666+07:00 level=INFO msg="expired bookings released" count=1
+time=2026-12-30T13:50:33.529+07:00 level=INFO msg="expired bookings released" count=1
 ```
 
 Booking menjadi `expired`, kursi 8 dan 9 kosong lagi, `sold` kembali 9 (2 kursi ani yang lunas + 7 kursi budi dari bagian 11), dan membayar booking itu ditolak 409.
@@ -498,16 +499,16 @@ curl -s -w ' [%{http_code}]\n' localhost:8080/tidak-ada
 {"error":{"code":"not_found","message":"route not found"}} [404]
 ```
 
-Bagaimana `/readyz` menjawab saat PostgreSQL atau Redis mati ada di slide langkah 26 dan di [handler/health.go](#booking-project--internal-handler-health-go).
+Bagaimana `/readyz` menjawab saat PostgreSQL atau Redis mati ada di slide langkah 35 dan di [handler/health.go](#booking-project--internal-handler-health-go).
 
 ## 14. Berhenti dengan rapi
 
 Setelah Ctrl+C (SIGTERM):
 
 ```text
-time=2026-12-30T09:15:28.229+07:00 level=INFO msg="shutting down"
-time=2026-12-30T09:15:28.229+07:00 level=INFO msg="expirer stopped"
-time=2026-12-30T09:15:28.229+07:00 level=INFO msg=stopped
+time=2026-12-30T13:50:35.200+07:00 level=INFO msg="shutting down"
+time=2026-12-30T13:50:35.200+07:00 level=INFO msg="expirer stopped"
+time=2026-12-30T13:50:35.200+07:00 level=INFO msg=stopped
 ```
 
 Server berhenti menerima request baru, menunggu request yang sedang berjalan, worker berhenti, lalu program selesai. Lihat [server/app.go](#booking-project--internal-server-app-go).

@@ -4,9 +4,9 @@
 - `ByEmail`: "not there" becomes `model.ErrNotFound`. `AuthService.Login` turns it into the same answer as a wrong password, so outsiders can't guess which emails are registered.
 - Emails are stored and looked up in lower case. `AuthService` does the lowercasing, not the repository.
 
-Real result from the slides, step 20: budi registers twice, and the second one gets 409 `{"error":{"code":"email_taken","message":"email is already registered"}}`. The next user (ani) gets id 3, not 2: the `INSERT` rejected by UNIQUE still used up one number from `BIGSERIAL`.
+Real result from the slides, step 25: budi registers twice, and the second one gets 409 `{"error":{"code":"email_taken","message":"email is already registered"}}`. The next user (ani) gets id 3, not 2: the `INSERT` rejected by UNIQUE still used up one number from `BIGSERIAL`.
 
-**In the slides:** created in step 20 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package repository

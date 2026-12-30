@@ -19,9 +19,9 @@
 | `ErrPaymentExists` | 409 `payment_exists` | the booking already has a `pending` or `succeeded` payment |
 | `ErrBadSignature` | 401 `bad_signature` | the webhook signature is wrong, or its timestamp is outside `webhook_tolerance` |
 
-Real result in step 18: the webhook `{"payment_id":9,"status":"succeeded"}` is sent twice, then a late `failed`. The answers are `"result":"updated"`, then `"result":"ignored"` twice, and payment 9 stays `succeeded`. Payment 10, whose money arrived after booking 11 was `expired`, became `"status":"refund_needed"`.
+Real result in step 22: the webhook `{"payment_id":9,"status":"succeeded"}` is sent twice, then a late `failed`. The answers are `"result":"updated"`, then `"result":"ignored"` twice, and payment 9 stays `succeeded`. Payment 10, whose money arrived after booking 11 was `expired`, became `"status":"refund_needed"`.
 
-**In the slides:** created in step 15 (`Payment`, `PaymentSucceeded`, `ErrNotPayable`), `IdempotencyKey` and `ErrKeyReused` in step 16, `PaymentPending`, `PaymentFailed`, `WebhookEvent`, and `ErrBadSignature` in step 17, `PaymentRefundNeeded`, `paymentFlow`, `CanMovePayment`, and `WebhookResult` in step 18, `ErrPaymentExists` in step 19 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 16 (`Payment`, `PaymentSucceeded`, `ErrNotPayable`), `IdempotencyKey` and `ErrKeyReused` in step 17, `PaymentPending`, `PaymentFailed`, and `WebhookEvent` in step 18, `ErrBadSignature` in step 19, `PaymentRefundNeeded`, `paymentFlow`, `CanMovePayment`, and `WebhookResult` in step 21, `ErrPaymentExists` in step 23 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package model

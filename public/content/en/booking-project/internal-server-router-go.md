@@ -11,8 +11,8 @@ Global middleware runs in the order it is added:
 
 - The order matters: `RequestID` first, because `Logger` needs its ID. `Logger` sits outside `ErrorHandler` and `Recovery`, so the status it logs is the final one, including a 500 caused by a panic.
 - `ErrorHandler` before `Recovery`: a panic is already answered by `Recovery` inside, so `ErrorHandler` sees the response has been written (`c.Writer.Written()`) and does not write twice.
-- `gin.New()`: an empty Gin, without the built-in Logger and Recovery of `gin.Default()` (used up to step 23). Both are replaced by ours, which log through `slog` and answer in JSON.
-- `r.NoRoute(middleware.NotFound)`: a route that doesn't exist gets the same error shape as every other error. Real result from step 24: `GET /tidak-ada` → 404 `{"error":{"code":"not_found","message":"route not found"}}`.
+- `gin.New()`: an empty Gin, without the built-in Logger and Recovery of `gin.Default()` (used up to step 30). Both are replaced by ours, which log through `slog` and answer in JSON.
+- `r.NoRoute(middleware.NotFound)`: a route that doesn't exist gets the same error shape as every other error. Real result from step 32: `GET /tidak-ada` → 404 `{"error":{"code":"not_found","message":"route not found"}}`.
 - `handler.JSONFieldNames()`: validation messages use the JSON field name (`email`), not the Go field name (`Email`).
 - The guards are built once here, then handed to the handlers: `requireLogin` (a JWT token is required), `RequireAdmin()` (admin role), and `bookLimit` (rate limit `"book"`, `rate.book_per_minute` per user per minute). Each handler decides which route uses which guard:
 
@@ -29,11 +29,11 @@ Global middleware runs in the order it is added:
 | `payments` | `POST /webhooks/payments` | - (guarded by the HMAC signature in the handler) |
 
 - `bookLimit` comes after `requireLogin`, because it counts per user (`UserID(c)`), and the user is only known once the token has been checked.
-- The health checks are registered after `r.Use`, so they still get a `request_id` and a log line (the `readiness: redis` log in step 26 carries a `request_id`), but they need no token and are not rate limited.
+- The health checks are registered after `r.Use`, so they still get a `request_id` and a log line (the `readiness: redis` log in step 35 carries a `request_id`), but they need no token and are not rate limited.
 
 See [Middleware](#gin--middleware) and [HTTP Middleware & 429 Responses](#rate-limit--middleware).
 
-**In the slides:** created in step 25 (moved out of `main.go`, with the middleware from step 24, the login and admin guards from steps 20 and 21, and the rate limit from step 23), then `health.Register(r)` was added in step 26 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 33 (moved out of `main.go`, with the middleware from steps 31 and 32, the login and admin guards from steps 25 and 27, and the rate limit from step 30), then `health.Register(r)` was added in step 35 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package server

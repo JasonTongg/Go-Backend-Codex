@@ -48,11 +48,11 @@
 }
 ```
 
-Hasil asli di slide langkah 11: 200 pasang request dengan urutan kursi berlawanan (`[1,2]` dan `[2,1]`, `[3,4]` dan `[4,3]`, dan seterusnya) dikirim bersamaan. Hasilnya `200 201` dan `200 409`, tanpa satu pun deadlock. Versi percobaan yang menyimpan kursi dulu sebelum menambah `sold` mendapat `2 500` karena `deadlock detected`. Langkah 14: dua server, 500 booking `pending` yang lewat waktu bersamaan. Hasilnya `A released: 355` dan `B released: 145`: setiap booking dilepas tepat sekali, dibagi dua worker.
+Hasil asli di slide langkah 11: 200 pasang request dengan urutan kursi berlawanan (`[1,2]` dan `[2,1]`, `[3,4]` dan `[4,3]`, dan seterusnya) dikirim bersamaan. Hasilnya `200 201` dan `200 409`, tanpa satu pun deadlock. Versi percobaan yang menyimpan kursi dulu sebelum menambah `sold` mendapat `2 500` karena `deadlock detected`. Langkah 15: dua server, 500 booking `pending` yang lewat waktu bersamaan. Hasilnya `A released: 355` dan `B released: 145`: setiap booking dilepas tepat sekali, dibagi dua worker.
 
 Penjelasan dasarnya ada di [Transaction, MVCC & Locking](#postgresql--transaction-lock), [GORM: Transaction](#gorm--transaction), dan [GORM: Clause](#gorm--clause). Test 100 goroutine yang memperebutkan 10 kursi ada di [repository/booking_test.go](#booking-project--internal-repository-booking-test-go).
 
-**Di slide:** dibuat di langkah 5 (menyimpan satu booking), transaksi dengan `SELECT ... FOR UPDATE` di langkah 6, `UPDATE` bersyarat dan `whyNot` di langkah 7, tabel kursi dengan UNIQUE dan `TakenSeats` di langkah 10, banyak kursi dalam satu `INSERT` di langkah 11, booking `pending` dan `Get` di langkah 12, `ExpireDue` dan `release` di langkah 13, `SKIP LOCKED` di langkah 14, `SetStatus` ditambah di langkah 15 lalu dihapus di langkah 16 (status `paid` pindah ke repository pembayaran), `Cancel` di langkah 18, `ListByUser` di langkah 21, dan `ExpireDue` mengembalikan booking yang dilepas di langkah 22 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 5 (menyimpan satu booking), transaksi dengan `SELECT ... FOR UPDATE` di langkah 6, `UPDATE` bersyarat dan `whyNot` di langkah 7, tabel kursi dengan UNIQUE dan `TakenSeats` di langkah 10, banyak kursi dalam satu `INSERT` di langkah 11, booking `pending` dan `Get` di langkah 12, `ExpireDue` dan `release` di langkah 13, `SKIP LOCKED` di langkah 15, `SetStatus` ditambah di langkah 16 lalu dihapus di langkah 17 (status `paid` pindah ke repository pembayaran), `Cancel` di langkah 22, `ListByUser` di langkah 26, dan `ExpireDue` mengembalikan booking yang dilepas di langkah 29 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package repository

@@ -6,14 +6,14 @@
 - Semua request dicatat dengan level `INFO`, termasuk yang 500. Penyebab error-nya ada di baris `ERROR` terpisah dari `ErrorHandler`, dengan `request_id` yang sama.
 - Bentuk log (`key=value` atau JSON) ditentukan oleh `base`, logger yang dibuat [platform/platform.go](#booking-project--internal-platform-platform-go) sesuai `server.mode`.
 
-Hasil asli di langkah 24, `GET /events` saat PostgreSQL dimatikan:
+Hasil asli di langkah 32, `GET /events` saat PostgreSQL dimatikan:
 
 - `time=2026-12-29T15:50:08.358+07:00 level=ERROR msg="request failed" request_id=S26XS5LNZBG2JUFG5XP7FBJY42 error="FATAL: terminating connection due to administrator command (SQLSTATE 57P01)"`
 - `time=2026-12-29T15:50:08.358+07:00 level=INFO msg=request request_id=S26XS5LNZBG2JUFG5XP7FBJY42 method=GET path=/events status=500 latency=323.568µs`
 
 Baris pertama ditulis `ErrorHandler`, baris kedua oleh middleware ini. Pembeli melaporkan ID dari header `X-Request-Id`, dan `grep S26XS5LNZBG2JUFG5XP7FBJY42` menemukan keduanya. Lihat [Golang Gin: Middleware](#gin--middleware).
 
-**Di slide:** dibuat di langkah 24, menggantikan log bawaan `gin.Default()` yang tidak punya penanda request ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 31, menggantikan log bawaan `gin.Default()` yang tidak punya penanda request ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package middleware

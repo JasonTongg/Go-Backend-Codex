@@ -31,11 +31,6 @@ func (s *BookingService) Get(ctx context.Context, id int64) (model.Booking, erro
 	return s.bookings.Get(ctx, id)
 }
 
-// Cancel: hanya booking pending yang boleh dibatalkan (lihat model.CanMove)
-func (s *BookingService) Cancel(ctx context.Context, id int64) (model.Booking, error) {
-	return s.bookings.Cancel(ctx, id)
-}
-
 func (s *BookingService) TakenSeats(ctx context.Context, eventID int64) ([]int, error) {
 	return s.bookings.TakenSeats(ctx, eventID)
 }

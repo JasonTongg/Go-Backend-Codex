@@ -2,15 +2,16 @@ Di slide ini kita membuat **API Booking Tiket** dari nol sampai menjadi API prop
 
 Bedanya dengan [API Toko Online](#dari-nol--slides): di sistem booking, **barangnya terbatas dan diperebutkan**. Seratus orang bisa menekan tombol "pesan" di detik yang sama untuk 10 kursi terakhir. API yang kelihatannya benar saat dicoba sendirian bisa menjual tiket lebih banyak dari kursinya. Sebagian besar slide ini membahas cara mencegah hal itu.
 
-Setiap langkah punya pola yang sama:
+Setiap langkah hanya menambah **satu hal baru**, dan punya pola yang sama:
 
 1. **Masalah:** apa yang kurang dari versi sebelumnya.
-2. **Perubahan:** kode baru, atau `diff`. Di `diff`, baris berawalan `+` adalah baris yang ditambah, dan baris berawalan `-` adalah baris yang dihapus.
-3. **Jalankan dan coba:** perintah untuk mengecek, hasil aslinya, dan bagian mana dari hasil itu yang membuktikan kodenya bekerja.
-4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
-5. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
+2. **Idenya:** cara kerjanya dulu, sering dengan animasi langkah demi langkah. Tekan tombol putar, atau maju satu per satu.
+3. **Perubahan:** kode baru. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Kalimat di atasnya menyebut nama file dan berapa baris yang ditambah, diubah, atau dihapus. Baris **Lokasi** menyebut fungsi, method, atau struct yang diubah, plus nomor barisnya di file kamu (nomor baris sebelum diubah).
+4. **Jalankan dan coba:** perintah untuk mengecek, hasil aslinya, dan bagian mana dari hasil itu yang membuktikan kodenya bekerja. Termasuk percobaan yang **harus gagal**.
+5. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
+6. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
 
-Semua kode di slide ini sudah dijalankan, dan semua hasil yang ditampilkan adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/booking-dari-nol/step01` sampai `step28` di repo docs ini.
+Semua kode di slide ini sudah dijalankan, dan semua hasil yang ditampilkan adalah hasil asli. Kode lengkap tiap langkah ada di folder `examples/booking-dari-nol/step01` sampai `step37` di repo docs ini. Setelah langkah 37 ada **Penutup**: struktur akhir, arah dependency, dan latihan menambah fitur daftar tunggu (`extra-waitlist`).
 
 Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
 
@@ -27,12 +28,53 @@ Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
 | **race condition** | dua request berjalan bersamaan dan saling menimpa, sehingga hasilnya salah | 100 tiket terjual dari kuota 10 |
 | **transaksi** | beberapa perintah database yang berhasil semua atau batal semua | simpan booking + kursi |
 | **lock** (kunci) | tanda di database: "baris ini sedang dipakai, tunggu" | `SELECT ... FOR UPDATE` |
+| **deadlock** | dua transaksi saling menunggu kunci milik yang lain, selamanya | A memegang kursi 1, B memegang kursi 2 |
+| **worker** | kode yang bekerja sendiri di belakang layar, tanpa menunggu request | melepas kursi yang tidak dibayar |
 | **idempotent** | dikirim dua kali hasilnya sama dengan dikirim sekali | tombol bayar diklik dua kali |
 | **webhook** | request dari layanan lain ke API kita untuk memberi kabar | "pembayaran 3 berhasil" |
+| **HMAC** | tanda tangan dari sebuah teks dan sebuah rahasia; tanpa rahasianya tidak bisa dibuat | header `X-Webhook-Signature` |
+| **state machine** | daftar status dan perpindahan status yang boleh | `pending` → `paid` |
+| **cache** | salinan data di tempat yang lebih cepat dibaca | detail event di Redis |
+| **token** (JWT) | bukti login yang dikirim di setiap request | header `Authorization: Bearer ...` |
+| **rate limit** | batas jumlah request per user dalam waktu tertentu | 10 booking per menit |
+| **integration test** / **unit test** | test bersama database sungguhan / test tanpa database, dengan bagian tiruan | 100 goroutine memperebutkan 10 kursi |
 
-`curl` adalah program di terminal untuk mengirim request. Kita memakainya sebagai client di sepanjang slide ini.
+`curl` adalah program di terminal untuk mengirim request. Kita memakainya sebagai client di sepanjang slide ini. `psql` adalah program untuk mengetik perintah SQL langsung ke PostgreSQL. Kita memakainya untuk melihat isi tabel, dan kadang untuk memegang kunci baris dengan sengaja.
 
-## Peta perjalanan
+## Perjalanan satu tiket
+
+Sebelum menulis kode, lihat dulu tujuan akhirnya: perjalanan satu tiket di API yang sudah jadi (langkah 37).
+
+```anim
+{
+  "title": "Perjalanan satu tiket sampai lunas",
+  "layout": "flow",
+  "nodes": [
+    {"id": "pick", "label": "pilih kursi", "sub": "POST /events/1/bookings"},
+    {"id": "hold", "label": "pending", "sub": "kursi ditahan 10 menit"},
+    {"id": "pay", "label": "bayar", "sub": "POST /bookings/7/pay"},
+    {"id": "hook", "label": "webhook", "sub": "dari payment gateway"},
+    {"id": "paid", "label": "paid", "sub": "tiket milik pembeli"}
+  ],
+  "edges": [
+    {"from": "pick", "to": "hold"},
+    {"from": "hold", "to": "pay"},
+    {"from": "pay", "to": "hook", "dashed": true},
+    {"from": "hook", "to": "paid"}
+  ],
+  "steps": [
+    {"nodes": ["pick"], "text": "Pembeli memilih kursi. Seratus orang bisa memilih kursi yang sama di detik yang sama, tapi hanya satu yang boleh menang."},
+    {"nodes": ["pick", "hold"], "edges": ["pick>hold"], "text": "Booking baru berstatus pending: kursinya ditahan untuk pembeli ini, dan orang lain tidak bisa memesannya."},
+    {"nodes": ["hold", "pay"], "edges": ["hold>pay"], "text": "Pembeli membayar. Klik dua kali tidak boleh menarik uang dua kali."},
+    {"nodes": ["pay", "hook"], "edges": ["pay>hook"], "text": "Hasil pembayaran datang belakangan, lewat webhook dari payment gateway. Webhook palsu harus ditolak."},
+    {"nodes": ["hook", "paid"], "edges": ["hook>paid"], "text": "Webhook yang sah memindahkan booking ke paid. Kalau pembeli tidak membayar dalam 10 menit, worker melepas kursinya untuk orang lain."}
+  ]
+}
+```
+
+Setiap kalimat di animasi ini adalah satu masalah yang kita pecahkan di slide ini.
+
+## Peta perjalanan (1/2)
 
 | Langkah | Yang ditambah | Kenapa |
 | --- | --- | --- |
@@ -48,24 +90,38 @@ Pindah slide dengan tombol panah, atau tombol ← → di keyboard.
 | 10 | Nomor kursi + `UNIQUE` | satu kursi tidak bisa dijual dua kali |
 | 11 | Beberapa kursi sekaligus | semua kursi didapat, atau tidak sama sekali |
 | 12 | Status `pending` + batas waktu | kursi ditahan selama pembeli membayar |
-| 13 | Worker + graceful shutdown | kursi yang tidak dibayar dilepas otomatis |
-| 14 | `FOR UPDATE SKIP LOCKED` | dua server tidak melepas kursi yang sama |
-| 15 | Bayar (simulasi) | booking bisa menjadi `paid` |
-| 16 | `Idempotency-Key` | klik dua kali tidak membayar dua kali |
-| 17 | Webhook + tanda tangan HMAC | hasil bayar datang dari payment gateway, tidak bisa dipalsukan |
-| 18 | State machine | webhook dobel atau terlambat tidak merusak status |
-| 19 | Satu pembayaran aktif | dua tab tidak membuat dua pembayaran |
-| 20 | Register, login, JWT | setiap booking punya pemilik |
-| 21 | Role admin + pemilik | hanya pemilik yang melihat bookingnya, hanya admin yang mengubah event |
-| 22 | Redis cache | detail event cepat, database lebih ringan |
-| 23 | Rate limit per user | satu user tidak bisa memborong kursi dengan skrip |
-| 24 | Request ID + `slog` + error terpusat | setiap error bisa dilacak di log |
-| 25 | Wire + `App` | `main.go` pendek, semua komponen dirakit otomatis |
-| 26 | `/healthz` dan `/readyz` | load balancer tahu kapan server siap |
-| 27 | Test dengan database sungguhan | perebutan kursi dicek otomatis |
-| 28 | Test service dengan repository palsu | aturan bisnis dicek otomatis, cepat, tanpa database |
+| 13 | Worker | kursi yang tidak dibayar dilepas otomatis |
+| 14 | Graceful shutdown | server dan worker berhenti tanpa memutus pekerjaan |
+| 15 | `FOR UPDATE SKIP LOCKED` | dua server tidak melepas kursi yang sama |
+| 16 | Bayar (simulasi) | booking bisa menjadi `paid` |
+| 17 | `Idempotency-Key` | klik dua kali tidak membayar dua kali |
+| 18 | Webhook | hasil bayar datang dari payment gateway |
+| 19 | Tanda tangan HMAC | webhook palsu ditolak |
 
-Yang kamu butuhkan: Go 1.26 ke atas, curl, PostgreSQL (mulai langkah 3), dan Redis (mulai langkah 22). Catatan: output di slide ini memakai port 18080 (API), 15434 (PostgreSQL), dan 16391 (Redis), karena percobaannya dijalankan di server terpisah. Di komputermu, pakai port bawaan 8080, 5432, dan 6379 seperti di `config.yaml`.
+## Peta perjalanan (2/2)
+
+| Langkah | Yang ditambah | Kenapa |
+| --- | --- | --- |
+| 20 | Timestamp + `hmac.Equal` | webhook lama yang direkam tidak bisa dikirim ulang |
+| 21 | State machine | webhook dobel atau terlambat tidak merusak status |
+| 22 | Batal + `CHECK` status | pembeli bisa membatalkan, status aneh ditolak database |
+| 23 | Satu pembayaran aktif | dua tab tidak membuat dua pembayaran |
+| 24 | Register + login | user punya akun dan token |
+| 25 | Wajib login | setiap booking punya pemilik |
+| 26 | Hanya pemilik | booking orang lain tidak bisa dilihat atau dibatalkan |
+| 27 | Role admin | hanya admin yang mengubah event |
+| 28 | Redis cache | detail event cepat, database lebih ringan |
+| 29 | Hapus cache saat data berubah | angka kursi di halaman event tidak basi |
+| 30 | Rate limit per user | satu user tidak bisa memborong kursi dengan skrip |
+| 31 | Request ID + `slog` | setiap baris log bisa dilacak ke request-nya |
+| 32 | Error di satu tempat | semua error dijawab dengan bentuk yang sama |
+| 33 | `App` + provider | `main.go` pendek, server dan worker dijalankan bersama |
+| 34 | Wire | kode perakitan ditulis otomatis |
+| 35 | `/healthz` dan `/readyz` | load balancer tahu kapan server siap |
+| 36 | Test dengan database sungguhan | perebutan kursi dicek otomatis |
+| 37 | Test service dengan repository palsu | aturan bisnis dicek otomatis, cepat, tanpa database |
+
+Yang kamu butuhkan: Go 1.26 ke atas, curl, PostgreSQL (mulai langkah 3), dan Redis (mulai langkah 28). Catatan: output di slide ini memakai port 18080 (API), 15434 (PostgreSQL), dan 16391 (Redis), karena percobaannya dijalankan di server terpisah. Di komputermu, pakai port bawaan 8080, 5432, dan 6379 seperti di `config.yaml`.
 
 ## Langkah 1: daftar event di memori
 
@@ -248,7 +304,7 @@ var ErrNotFound = errors.New("not found")
 - `Event` adalah data yang disimpan. `EventInput` hanya berisi field yang boleh dikirim client, lengkap dengan aturannya di tag `binding`.
 - `required` artinya wajib diisi, `gt=0` lebih dari 0, `gte=0` 0 atau lebih, `lte=100000` paling banyak 100000, `max=100` paling banyak 100 huruf. Daftar lengkapnya ada di [Validasi Gin: Tag Bawaan](#gin-validation--tag-bawaan).
 
-## Langkah 2: repository dan service
+## Langkah 2: repository
 
 ```go
 package repository
@@ -270,6 +326,8 @@ type EventRepository interface {
 ```
 
 Interface `EventRepository` adalah daftar kemampuan penyimpanan. Untuk sekarang yang memenuhinya adalah `Memory` (slice di memori, file `memory.go`). Di langkah 3 kita menggantinya dengan PostgreSQL tanpa mengubah service.
+
+## Langkah 2: service
 
 ```go
 // EventService: aturan bisnis event. Tidak tahu apa-apa soal HTTP.
@@ -359,6 +417,36 @@ func parseID(c *gin.Context) (int64, bool) {
 - `fail` menerjemahkan error dari service menjadi status HTTP. Error yang tidak dikenal menjadi 500, dan detailnya hanya ditulis ke log.
 
 Handler-nya (`internal/handler/event.go`) hanya membaca input, memanggil service, lalu memanggil `c.JSON`, `failBind`, atau `fail`.
+
+## Langkah 2: perjalanan satu request
+
+```anim
+{
+  "title": "POST /events melewati tiga lapisan",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "POST /events", "sub": "JSON event"},
+    {"id": "h", "label": "handler", "sub": "ShouldBindJSON"},
+    {"id": "s", "label": "service", "sub": "TrimSpace nama"},
+    {"id": "r", "label": "repository", "sub": "simpan, beri id"},
+    {"id": "res", "label": "201", "sub": "event + id"}
+  ],
+  "edges": [
+    {"from": "req", "to": "h"},
+    {"from": "h", "to": "s"},
+    {"from": "s", "to": "r"},
+    {"from": "r", "to": "res"}
+  ],
+  "steps": [
+    {"nodes": ["req", "h"], "edges": ["req>h"], "text": "Handler membaca JSON ke EventInput. Kalau aturan binding dilanggar, failBind menjawab 400 dan request berhenti di sini."},
+    {"nodes": ["h", "s"], "edges": ["h>s"], "text": "Input yang lolos diteruskan ke service. Service merapikan nama dengan strings.TrimSpace, tanpa tahu apa pun soal HTTP."},
+    {"nodes": ["s", "r"], "edges": ["s>r"], "text": "Service memanggil repository lewat interface EventRepository. Untuk sekarang isinya Memory: slice di memori."},
+    {"nodes": ["r", "res"], "edges": ["r>res"], "text": "Event mendapat id, lalu handler mengirimnya dengan c.JSON dan status 201."}
+  ]
+}
+```
+
+Setiap lapisan hanya bicara dengan lapisan di sebelahnya. Karena service hanya kenal interface, di langkah 3 `Memory` bisa diganti PostgreSQL tanpa mengubah service.
 
 ## Langkah 2: jalankan dan coba
 
@@ -561,6 +649,36 @@ Setelah membuat dua event, server dimatikan lalu dinyalakan lagi. `GET /events` 
 
 Data selamat setelah restart. (Jam `+07:00`: PostgreSQL di percobaan ini memakai zona waktu Asia/Jakarta.)
 
+## Langkah 3: goose mencatat migration
+
+Bagaimana goose tahu migration mana yang sudah jalan? Ia membuat tabel sendiri. Di database baru, setelah server start sekali:
+
+```bash
+psql "postgres://booking:booking@127.0.0.1:15434/booking_s3" -c '\dt'
+```
+
+```text
+              List of relations
+ Schema |       Name       | Type  |  Owner
+--------+------------------+-------+---------
+ public | events           | table | booking
+ public | goose_db_version | table | booking
+```
+
+```bash
+psql "postgres://booking:booking@127.0.0.1:15434/booking_s3" \
+  -c 'SELECT version_id, is_applied FROM goose_db_version ORDER BY id'
+```
+
+```text
+ version_id | is_applied
+------------+------------
+          0 | t
+          1 | t
+```
+
+Baris `0` dibuat goose saat tabelnya dibuat, baris `1` adalah `00001_create_events.sql`. Saat server start lagi, goose hanya menjalankan file dengan nomor yang belum ada di tabel ini. Karena itu migration **tidak pernah diubah** setelah dijalankan: perubahan selalu ditulis di file baru dengan nomor berikutnya.
+
 ## Langkah 3: tapi masih ada kekurangan
 
 Alamat database masih ditulis di kode (`localhost:5432` sebagai cadangan), begitu juga port `:8080`. Lalu coba nyalakan server kedua saat yang pertama masih jalan:
@@ -591,6 +709,10 @@ database:
   dsn: "postgres://booking:booking@localhost:5432/booking?sslmode=disable"
   max_open_conns: 20 # paling banyak 20 koneksi ke PostgreSQL sekaligus
 ```
+
+Nilai di file ini hanya cadangan untuk komputer sendiri. Di server, nilainya ditimpa env.
+
+## Langkah 4: config.go
 
 ```go
 // Load membaca file config, lalu env APP_... menimpa nilai yang sama.
@@ -635,36 +757,82 @@ func (c *Config) Validate() error {
 
 ## Langkah 4: main.go
 
-```diff
- 
- func main() {
--	dsn := os.Getenv("DATABASE_URL")
--	if dsn == "" {
--		dsn = "postgres://booking:booking@localhost:5432/booking?sslmode=disable"
-+	cfg, err := config.Load("config.yaml")
-+	if err != nil {
-+		log.Fatalf("config: %v", err)
- 	}
--	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{
- 		TranslateError: true, // error PostgreSQL -> error GORM yang bisa dicek dengan errors.Is
- 	})
-@@ ... @@
- 		log.Fatalf("database: %v", err)
- 	}
--	sqlDB.SetMaxOpenConns(20) // paling banyak 20 koneksi ke PostgreSQL sekaligus
-+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
- 	if err := migrations.Up(context.Background(), sqlDB); err != nil {
- 		log.Fatalf("migrate: %v", err)
-@@ ... @@
- 	r := gin.Default()
- 	events.Register(r)
--	r.Run(":8080")
-+	if err := r.Run(cfg.Server.Addr); err != nil {
-+		log.Fatalf("listen: %v", err) // contoh: port sudah dipakai program lain
-+	}
- }
+Di `cmd/api/main.go`: tambah 2 baris, ubah 6 baris.
+
+**Lokasi:** fungsi `main` · baris 19–23
+
+**Sebelum**
+
+```go:del=2-4,6
+func main() {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		dsn = "postgres://booking:booking@localhost:5432/booking?sslmode=disable"
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+		TranslateError: true, // error PostgreSQL -> error GORM yang bisa dicek dengan errors.Is
+	})
 ```
+
+**Sesudah**
+
+```go:add=2-4,6
+func main() {
+	cfg, err := config.Load("config.yaml")
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{
+		TranslateError: true, // error PostgreSQL -> error GORM yang bisa dicek dengan errors.Is
+	})
+```
+
+**Lokasi:** fungsi `main` · baris 33
+
+**Sebelum**
+
+```go:del=3
+		log.Fatalf("database: %v", err)
+	}
+	sqlDB.SetMaxOpenConns(20) // paling banyak 20 koneksi ke PostgreSQL sekaligus
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
+		log.Fatalf("migrate: %v", err)
+```
+
+**Sesudah**
+
+```go:add=3
+		log.Fatalf("database: %v", err)
+	}
+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
+		log.Fatalf("migrate: %v", err)
+```
+
+**Lokasi:** fungsi `main` · baris 43
+
+**Sebelum**
+
+```go:del=3
+	r := gin.Default()
+	events.Register(r)
+	r.Run(":8080")
+}
+```
+
+**Sesudah**
+
+```go:add=3-5
+	r := gin.Default()
+	events.Register(r)
+	if err := r.Run(cfg.Server.Addr); err != nil {
+		log.Fatalf("listen: %v", err) // contoh: port sudah dipakai program lain
+	}
+}
+```
+
+- Baris merah di **Sebelum** adalah kode lama, baris hijau di **Sesudah** adalah kode barunya.
+- **Lokasi** menunjukkan bagian kode yang harus kamu cari, misalnya `fungsi main · baris 19–23`.
 
 `r.Run` sekarang dicek. Kalau gagal, `log.Fatalf` menulis errornya lalu keluar dengan exit code 1.
 
@@ -712,6 +880,7 @@ Belum ada route untuk memesan. Di langkah 5 kita membuat booking pertama.
 
 **Sekarang API kita bisa** membaca pengaturan dari `config.yaml` dan env, dan menolak jalan kalau config-nya salah.
 
+
 ## Langkah 5: booking pertama
 
 Di langkah ini kamu akan membuat `POST /events/:id/bookings`: memesan beberapa tiket untuk satu event.
@@ -739,6 +908,8 @@ ALTER TABLE events DROP COLUMN sold;
 ```
 
 `REFERENCES events (id)` adalah **foreign key**: booking hanya bisa menunjuk event yang benar-benar ada.
+
+## Langkah 5: model booking
 
 ```go
 package model
@@ -793,17 +964,34 @@ func (s *BookingService) Book(ctx context.Context, eventID int64, in model.Booki
 }
 ```
 
-Empat langkah yang masuk akal: baca event, cek sisa tiket, simpan booking, tulis `sold` yang baru. `SetSold` adalah method baru di `EventRepository` (satu `UPDATE events SET sold = ?`), dan `BookingRepository.Create` menyimpan satu baris booking.
+Empat langkah yang masuk akal:
+
+| No | Langkah | Perintah ke database |
+| --- | --- | --- |
+| 1 | baca event | `SELECT * FROM events WHERE id = 3` |
+| 2 | cek sisa tiket di Go | (tidak ada, dihitung di Go) |
+| 3 | simpan booking | `INSERT INTO bookings ...` |
+| 4 | tulis `sold` yang baru | `UPDATE events SET sold = 8 WHERE id = 3` |
+
+`SetSold` adalah method baru di `EventRepository`, dan `BookingRepository.Create` menyimpan satu baris booking.
+
+## Langkah 5: handler dan error baru
 
 Handler-nya (`internal/handler/booking.go`) sama seperti handler event: `parseID`, `ShouldBindJSON`, panggil service, lalu `201`. Di `fail`, error baru diberi status:
 
-```diff
- 	case errors.Is(err, model.ErrNotFound):
- 		writeError(c, http.StatusNotFound, "not_found", "not found")
-+	case errors.Is(err, model.ErrSoldOut):
-+		writeError(c, http.StatusConflict, "sold_out", "not enough tickets left")
- 	default:
- 		log.Printf("error: %v", err) // detail hanya untuk log, client menerima pesan umum
+Di `internal/handler/response.go`: tambah 2 baris.
+
+**Lokasi:** fungsi `fail` · sisipkan setelah baris 56
+
+**Sesudah**
+
+```go:add=3-4
+	case errors.Is(err, model.ErrNotFound):
+		writeError(c, http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, model.ErrSoldOut):
+		writeError(c, http.StatusConflict, "sold_out", "not enough tickets left")
+	default:
+		log.Printf("error: %v", err) // detail hanya untuk log, client menerima pesan umum
 ```
 
 **409 Conflict** artinya request-nya benar, tapi bertabrakan dengan keadaan data saat ini (tiketnya sudah habis).
@@ -823,7 +1011,13 @@ Event "Promo Kilat" punya kuota 10. Kita pesan 8, lalu 3, lalu 2, lalu 1:
 | `POST /events/2/bookings` `{"quantity":49}` | 400 | `{"error":{"code":"validation_failed","fields":{"quantity":"lte=10"},...}}` |
 | `POST /events/9/bookings` `{"quantity":1}` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
 
-8 + 2 = 10 tiket terjual, dan sisanya ditolak. `{"quantity":0}` dijawab `required`, bukan `gt=0`: untuk validator, angka 0 sama dengan "tidak diisi". Kalau dicoba satu per satu, semuanya benar.
+Cara membaca hasilnya:
+
+- 8 + 2 = 10 tiket terjual, dan permintaan 3 lalu 1 ditolak `409`, karena sisanya tidak cukup.
+- `GET /events/3` menunjukkan `"sold":10`, sama dengan kuota.
+- `{"quantity":0}` dijawab `required`, bukan `gt=0`: untuk validator, angka 0 sama dengan "tidak diisi".
+
+Kalau dicoba satu per satu, semuanya benar.
 
 ## Langkah 5: tapi masih ada kekurangan
 
@@ -883,7 +1077,24 @@ Ada 100 booking untuk event yang hanya punya 10 kursi, dan kolom `sold` bahkan h
 }
 ```
 
-Masalahnya ada di **celah antara membaca dan menulis**. Selama celah itu, request lain bisa membaca angka yang sama. Di langkah 6 kita menutup celah itu dengan **transaksi** dan **kunci baris**.
+Masalahnya ada di **celah antara membaca dan menulis**. Selama celah itu, request lain bisa membaca angka yang sama.
+
+## Langkah 5: celahnya di garis waktu
+
+Animasi tadi sebagai tabel. Setiap baris adalah satu saat, dari atas ke bawah:
+
+| Saat | Request A | Request B | `sold` di tabel |
+| --- | --- | --- | --- |
+| 1 | baca event: `sold` 9 | | 9 |
+| 2 | | baca event: `sold` 9 | 9 |
+| 3 | cek: 9 + 1 ≤ 10, lolos | cek: 9 + 1 ≤ 10, lolos | 9 |
+| 4 | `INSERT` booking | `INSERT` booking | 9 |
+| 5 | `UPDATE ... sold = 10` | | 10 |
+| 6 | | `UPDATE ... sold = 10` | 10 |
+
+Di saat 6, B menulis angka yang ia hitung dari bacaan di saat 2. Tulisan A di saat 5 tertimpa. Itulah kenapa 100 booking hanya membuat `sold` naik menjadi 2: hampir semua tulisan saling menimpa.
+
+Di langkah 6 kita menutup celah itu dengan **transaksi** dan **kunci baris**.
 
 **Sekarang API kita bisa** menerima pesanan tiket, asalkan pembelinya datang satu per satu.
 
@@ -898,7 +1109,51 @@ Di langkah ini kamu akan membuat baca, cek, dan tulis menjadi satu kesatuan yang
 - **Transaksi** (`BEGIN ... COMMIT`): beberapa perintah dianggap satu. Kalau ada yang gagal, semuanya dibatalkan (**ROLLBACK**).
 - **`SELECT ... FOR UPDATE`**: membaca baris sambil **menguncinya**. Transaksi lain yang ingin mengunci baris yang sama harus menunggu sampai kita COMMIT atau ROLLBACK.
 
-Seperti antrean satu kasir: siapa pun yang memegang baris event, yang lain menunggu di belakangnya. Penjelasan lengkapnya ada di [PostgreSQL: Transaction & Lock](#postgresql--transaction-lock) dan [GORM: Transaction](#gorm--transaction).
+Penjelasan lengkapnya ada di [PostgreSQL: Transaction & Lock](#postgresql--transaction-lock) dan [GORM: Transaction](#gorm--transaction).
+
+## Langkah 6: apa itu transaksi
+
+Tiga perintah yang mengatur transaksi:
+
+| Perintah | Artinya |
+| --- | --- |
+| `BEGIN` | mulai transaksi; perintah sesudahnya belum terlihat oleh orang lain |
+| `COMMIT` | simpan semuanya sekaligus; sekarang terlihat oleh semua orang |
+| `ROLLBACK` | batalkan semuanya, seolah-olah tidak pernah terjadi |
+
+Contoh untuk booking: `INSERT` booking berhasil, tapi `UPDATE` sold gagal. Tanpa transaksi, booking-nya tetap tersimpan, dan `sold` tidak naik. Dengan transaksi, keduanya dibatalkan bersama. Tidak ada keadaan setengah jadi.
+
+Transaksi saja belum cukup untuk race condition: dua transaksi tetap bisa membaca `sold` 9 bersamaan. Karena itu kita juga butuh **kunci**.
+
+## Langkah 6: idenya, antrean di baris event
+
+```anim
+{
+  "title": "FOR UPDATE membuat request kedua menunggu",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "request A"},
+    {"id": "db", "label": "baris event", "sub": "sold = 9"},
+    {"id": "b", "label": "request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "id": "la", "label": "FOR UPDATE: dapat"},
+    {"from": "b", "to": "db", "id": "lb", "label": "FOR UPDATE: tunggu"},
+    {"from": "a", "to": "db", "id": "ca", "label": "sold = 10, COMMIT"},
+    {"from": "db", "to": "b", "id": "gb", "label": "baca: sold 10", "dashed": true},
+    {"from": "b", "to": "b", "id": "no", "label": "409 sold_out"}
+  ],
+  "steps": [
+    {"nodes": ["a", "db"], "edges": ["la"], "token": {"edge": "la", "label": "A"}, "text": "A membuka transaksi dan mengunci baris event dengan FOR UPDATE. Terbaca: terjual 9."},
+    {"nodes": ["b", "db"], "edges": ["lb"], "token": {"edge": "lb", "label": "B"}, "text": "B ingin mengunci baris yang sama. PostgreSQL menyuruhnya menunggu."},
+    {"nodes": ["a", "db"], "edges": ["ca"], "token": {"edge": "ca", "label": "A"}, "text": "A menyimpan booking, menulis sold = 10, lalu COMMIT. Kuncinya dilepas."},
+    {"nodes": ["db", "b"], "edges": ["gb"], "token": {"edge": "gb", "label": "10"}, "text": "Baru sekarang B mendapat kunci, dan membaca angka terbaru: terjual 10."},
+    {"nodes": ["b"], "edges": ["no"], "text": "Tidak ada sisa, jadi B ROLLBACK dan client-nya menerima 409 sold_out."}
+  ]
+}
+```
+
+Seperti antrean satu kasir: siapa pun yang memegang baris event, yang lain menunggu di belakangnya. Celah antara membaca dan menulis sekarang tertutup, karena tidak ada orang lain yang boleh membaca dengan kunci di saat yang sama.
 
 ## Langkah 6: Book di repository
 
@@ -974,33 +1229,7 @@ func (s *BookingService) Book(ctx context.Context, eventID int64, in model.Booki
 
 Service tidak lagi membaca event sendiri. Pengecekan dan penyimpanan harus terjadi di dalam transaksi yang sama, dan transaksi ada di repository.
 
-```anim
-{
-  "title": "FOR UPDATE membuat request kedua menunggu",
-  "layout": "sequence",
-  "nodes": [
-    {"id": "a", "label": "request A"},
-    {"id": "db", "label": "baris event", "sub": "sold = 9"},
-    {"id": "b", "label": "request B"}
-  ],
-  "edges": [
-    {"from": "a", "to": "db", "id": "la", "label": "FOR UPDATE: dapat"},
-    {"from": "b", "to": "db", "id": "lb", "label": "FOR UPDATE: tunggu"},
-    {"from": "a", "to": "db", "id": "ca", "label": "sold = 10, COMMIT"},
-    {"from": "db", "to": "b", "id": "gb", "label": "baca: sold 10", "dashed": true},
-    {"from": "b", "to": "b", "id": "no", "label": "409 sold_out"}
-  ],
-  "steps": [
-    {"nodes": ["a", "db"], "edges": ["la"], "token": {"edge": "la", "label": "A"}, "text": "A membuka transaksi dan mengunci baris event dengan FOR UPDATE. Terbaca: terjual 9."},
-    {"nodes": ["b", "db"], "edges": ["lb"], "token": {"edge": "lb", "label": "B"}, "text": "B ingin mengunci baris yang sama. PostgreSQL menyuruhnya menunggu."},
-    {"nodes": ["a", "db"], "edges": ["ca"], "token": {"edge": "ca", "label": "A"}, "text": "A menyimpan booking, menulis sold = 10, lalu COMMIT. Kuncinya dilepas."},
-    {"nodes": ["db", "b"], "edges": ["gb"], "token": {"edge": "gb", "label": "10"}, "text": "Baru sekarang B mendapat kunci, dan membaca angka terbaru: terjual 10."},
-    {"nodes": ["b"], "edges": ["no"], "text": "Tidak ada sisa, jadi B ROLLBACK dan client-nya menerima 409 sold_out."}
-  ]
-}
-```
-
-## Langkah 6: jalankan dan coba
+## Langkah 6: jalankan dan coba (1/2)
 
 Percobaan yang sama: event baru berkuota 10 (id 5), 100 request bersamaan.
 
@@ -1021,15 +1250,54 @@ Ini log PostgreSQL untuk satu booking (dengan `log_statement = all`), urutannya 
 
 ```text
 statement: begin
-SELECT * FROM "events" WHERE "events"."id" = $1 ORDER BY "events"."id" LIMIT $2 FOR UPDATE
-INSERT INTO "bookings" ("event_id","quantity","created_at") VALUES ($1,$2,$3) RETURNING "id"
-UPDATE "events" SET "sold"=$1 WHERE "id" = $2
+execute stmtcache_9253aa6ff2114beac2aef03a914e849fa894dc1efc929708: SELECT * FROM "events" WHERE "events"."id" = $1 ORDER BY "events"."id" LIMIT $2 FOR UPDATE
+execute stmtcache_325bb9451c5a6bb359c378f5ccaf48dead7d1ed43465e1f0: INSERT INTO "bookings" ("event_id","quantity","created_at") VALUES ($1,$2,$3) RETURNING "id"
+execute stmtcache_7e1c5640312862e020ef600af32d60f835a9eb87d0250568: UPDATE "events" SET "sold"=$1 WHERE "id" = $2
 statement: commit
 ```
 
+(`execute stmtcache_...` adalah cara driver Go mengirim query yang sudah disiapkan. Yang penting adalah query di belakangnya.)
+
+## Langkah 6: jalankan dan coba (2/2)
+
+Kita buktikan bahwa request kedua benar-benar **menunggu**. Di database baru, `psql` membuka transaksi, mengunci event 1, lalu diam 5 detik sebelum COMMIT:
+
+```sql
+BEGIN;
+SELECT id, quota, sold FROM events WHERE id = 1 FOR UPDATE;
+SELECT pg_sleep(5);
+COMMIT;
+```
+
+Setengah detik kemudian, API menerima booking untuk event yang sama (`time` mengukur lamanya curl):
+
+```bash
+time curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/events/1/bookings \
+  -H 'Content-Type: application/json' -d '{"quantity":2}'
+```
+
+Selagi curl menunggu, kita lihat apa yang sedang dikerjakan PostgreSQL (`pg_stat_activity`):
+
+```text
+  pid  | state  | wait_event_type |  wait_event   |                            query
+-------+--------+-----------------+---------------+--------------------------------------------------------------
+ 75434 | active | Lock            | transactionid | SELECT * FROM "events" WHERE "events"."id" = $1 ORDER BY "ev
+ 75472 | active | Timeout         | PgSleep       | SELECT pg_sleep(5)
+```
+
+Hasil curl:
+
+```text
+{"id":1,"event_id":1,"quantity":2,"created_at":"2026-12-30T09:46:50.878464264+07:00"} [201]
+real 4.51s
+```
+
+- Baris pertama tabel: query `SELECT ... FOR UPDATE` dari API berstatus `Lock`, artinya sedang menunggu kunci.
+- Curl selesai setelah **4,51 detik**: sisa waktu `pg_sleep(5)` dari psql. Baru setelah psql COMMIT, booking-nya diproses.
+
 ## Langkah 6: tapi masih ada kekurangan
 
-Kode ini **sudah benar**. Kekurangannya soal kecepatan: kunci dipegang sejak `SELECT ... FOR UPDATE` sampai `COMMIT`, yaitu **empat perintah**, dan setiap perintah adalah satu kali bolak-balik antara aplikasi dan database. Selama itu, semua pembeli event yang sama menunggu.
+Kode ini **sudah benar**. Kekurangannya soal kecepatan: kunci dipegang sejak `SELECT ... FOR UPDATE` sampai `COMMIT`, yaitu **empat perintah**, dan setiap perintah adalah satu kali bolak-balik antara aplikasi dan database. Selama itu, semua pembeli event yang sama menunggu, seperti curl tadi.
 
 Di komputer yang sama, bolak-balik itu hampir tanpa jeda. Di production, aplikasi dan database biasanya di mesin berbeda, dan setiap bolak-balik memakan waktu. Kita mengukurnya dengan `pgbench` (alat ukur bawaan PostgreSQL): 20 client memesan event yang sama selama 8 detik, lewat proxy yang menambah jeda 0,5 ms setiap arah, seperti jaringan:
 
@@ -1053,7 +1321,59 @@ Di langkah ini kamu akan menggabungkan "cek sisa tiket" dan "tambah sold" menjad
 UPDATE events SET sold = sold + 1 WHERE id = 4 AND sold + 1 <= quota;
 ```
 
-Kalau tiketnya cukup, barisnya berubah (1 baris). Kalau tidak cukup, tidak ada baris yang berubah (0 baris). Selama perintah itu berjalan, PostgreSQL mengunci barisnya sendiri, jadi tidak ada celah di antara cek dan tulis. Perintah seperti ini disebut **atomik**: terjadi seluruhnya, atau tidak sama sekali.
+Kalau tiketnya cukup, barisnya berubah (1 baris). Kalau tidak cukup, tidak ada baris yang berubah (0 baris). Tidak ada lagi langkah "baca dulu di Go". Perintah seperti ini disebut **atomik**: terjadi seluruhnya, atau tidak sama sekali.
+
+## Langkah 7: idenya, kenapa satu perintah aman
+
+```anim
+{
+  "title": "UPDATE bersyarat menunggu, lalu memeriksa ulang",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "request A"},
+    {"id": "db", "label": "baris event", "sub": "sold = 9"},
+    {"id": "b", "label": "request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "id": "ua", "label": "UPDATE: 1 baris"},
+    {"from": "b", "to": "db", "id": "ub", "label": "UPDATE: tunggu"},
+    {"from": "a", "to": "db", "id": "ca", "label": "COMMIT, sold 10"},
+    {"from": "db", "to": "db", "id": "re", "label": "cek ulang WHERE"},
+    {"from": "db", "to": "b", "id": "zb", "label": "0 baris", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["a", "db"], "edges": ["ua"], "token": {"edge": "ua", "label": "A"}, "text": "A menjalankan UPDATE bersyarat. Syaratnya terpenuhi (9 + 1 ≤ 10), barisnya berubah, dan PostgreSQL menguncinya sampai A selesai."},
+    {"nodes": ["b", "db"], "edges": ["ub"], "token": {"edge": "ub", "label": "B"}, "text": "B menjalankan UPDATE yang sama untuk baris yang sama. Baris itu sedang dikunci A, jadi B menunggu."},
+    {"nodes": ["a", "db"], "edges": ["ca"], "token": {"edge": "ca", "label": "A"}, "text": "A COMMIT. Isi baris sekarang sold = 10, dan kuncinya dilepas."},
+    {"nodes": ["db"], "edges": ["re"], "text": "Sebelum mengubah, PostgreSQL memeriksa ulang WHERE milik B terhadap isi baris yang terbaru: 10 + 1 ≤ 10 salah."},
+    {"nodes": ["db", "b"], "edges": ["zb"], "token": {"edge": "zb", "label": "0"}, "text": "UPDATE milik B mengubah 0 baris. Kode kita melihat RowsAffected = 0 dan menjawab 409 sold_out."}
+  ]
+}
+```
+
+Bedanya dengan langkah 5: di sana yang dicek adalah angka **lama** yang dibaca Go. Di sini yang dicek adalah angka **terbaru** di tabel, pada saat baris itu benar-benar diubah.
+
+## Langkah 7: coba di psql dulu
+
+Sebelum mengubah kode Go, kita coba perintahnya langsung di `psql`. Event "Kursi Terakhir" (id 3) berkuota 10, dan `sold`-nya kita set 9:
+
+```sql
+UPDATE events SET sold = sold + 1 WHERE id = 3 AND sold + 1 <= quota;
+UPDATE events SET sold = sold + 1 WHERE id = 3 AND sold + 1 <= quota;
+SELECT id, quota, sold FROM events WHERE id = 3;
+```
+
+```text
+UPDATE 1
+UPDATE 0
+ id | quota | sold
+----+-------+------
+  3 |    10 |   10
+```
+
+- Perintah pertama: `UPDATE 1`, satu baris berubah. Kursi terakhir terjual.
+- Perintah kedua, persis sama: `UPDATE 0`. Syaratnya `10 + 1 <= 10` salah, jadi tidak ada yang berubah.
+- `sold` berhenti di 10. Angka `1` atau `0` inilah yang dibaca Go lewat `RowsAffected`.
 
 ## Langkah 7: Book versi baru
 
@@ -1097,7 +1417,7 @@ func (r *BookingGorm) whyNot(tx *gorm.DB, eventID int64) error {
 - `RowsAffected == 0`: tidak ada baris yang berubah. `whyNot` menghitung apakah event-nya ada, untuk membedakan 404 dan 409.
 - Masih di dalam transaksi: kalau `INSERT` booking gagal, `UPDATE` sold ikut dibatalkan.
 
-## Langkah 7: jalankan dan coba
+## Langkah 7: jalankan dan coba (1/2)
 
 Percobaan 100 request bersamaan (event baru berkuota 10, id 18):
 
@@ -1110,10 +1430,46 @@ Hasilnya sama benarnya dengan langkah 6. Log PostgreSQL untuk satu booking sekar
 
 ```text
 statement: begin
-UPDATE "events" SET "sold"=sold + $1 WHERE id = $2 AND sold + $3 <= quota
-INSERT INTO "bookings" ("event_id","quantity","created_at") VALUES ($1,$2,$3) RETURNING "id"
+execute stmtcache_3b922c988bcd9d98c3ed98463403e5498720f07ca4c0a5b3: UPDATE "events" SET "sold"=sold + $1 WHERE id = $2 AND sold + $3 <= quota
+execute stmtcache_325bb9451c5a6bb359c378f5ccaf48dead7d1ed43465e1f0: INSERT INTO "bookings" ("event_id","quantity","created_at") VALUES ($1,$2,$3) RETURNING "id"
 statement: commit
 ```
+
+## Langkah 7: jalankan dan coba (2/2)
+
+Sekarang kita buktikan animasi tadi. Event "Kursi Terakhir" kembali ke `sold` 9. `psql` menjalankan `UPDATE` bersyarat di dalam transaksi (`UPDATE 1`), lalu diam 4 detik sebelum COMMIT. Setengah detik kemudian, API menerima booking 1 tiket untuk event yang sama.
+
+Selagi menunggu, `pg_stat_activity`:
+
+```text
+  pid  | state  | wait_event_type |  wait_event   |                                 query
+-------+--------+-----------------+---------------+------------------------------------------------------------------------
+ 75787 | active | Lock            | transactionid | UPDATE "events" SET "sold"=sold + $1 WHERE id = $2 AND sold + $3 <= qu
+ 75830 | active | Timeout         | PgSleep       | SELECT pg_sleep(4)
+```
+
+Hasil curl, lalu isi tabel:
+
+```text
+{"error":{"code":"sold_out","message":"not enough tickets left"}} [409]
+real 3.51s
+```
+
+```text
+ id | quota | sold
+----+-------+------
+  3 |    10 |   10
+
+ count
+-------
+     0
+```
+
+- `UPDATE` dari API menunggu kunci (`Lock`) selama **3,51 detik**.
+- Saat ia mulai, `sold` sudah 10. PostgreSQL memeriksa ulang syaratnya, `UPDATE`-nya mengubah 0 baris, dan API menjawab `409 sold_out`.
+- `sold` tetap 10 dan tidak ada booking yang tersimpan. Tidak perlu `SELECT ... FOR UPDATE` sendiri.
+
+## Langkah 7: dibanding langkah 6
 
 Perbandingan dengan `pgbench` (20 client, 8 detik, event yang sama):
 
@@ -1122,7 +1478,7 @@ Perbandingan dengan `pgbench` (20 client, 8 detik, event yang sama):
 | `FOR UPDATE` (langkah 6) | 282 | 87 | 230 ms |
 | `UPDATE` bersyarat (langkah 7) | 315 | 117 | 170 ms |
 
-Di komputer yang sama bedanya kecil (282 dan 315). Begitu ada jeda jaringan, `UPDATE` bersyarat melayani sekitar 35% lebih banyak pesanan, karena kunci dipegang lebih singkat.
+Di komputer yang sama bedanya kecil (282 dan 315). Begitu ada jeda jaringan, `UPDATE` bersyarat melayani sekitar 35% lebih banyak pesanan, karena kunci dipegang lebih singkat: dari `UPDATE` sampai `COMMIT` ada dua perintah, bukan empat.
 
 ## Langkah 7: tapi masih ada kekurangan
 
@@ -1148,6 +1504,43 @@ Di langkah ini kamu akan menolak perubahan yang dibuat dari data yang sudah basi
 
 **Kegunaan:** setiap event punya nomor `version`. Client mengirim nomor versi yang ia baca. Server hanya menyimpan kalau versinya masih sama, lalu menaikkannya. Kalau sudah berubah, server menjawab **409** dan client harus membaca ulang. Cara ini disebut **optimistic locking**: tidak ada kunci yang dipegang, kita hanya memeriksa saat menyimpan.
 
+| Cara | Kapan memeriksa | Cocok untuk |
+| --- | --- | --- |
+| `FOR UPDATE` (langkah 6) | sebelum membaca: yang lain menunggu | perubahan cepat, dalam satu request |
+| `version` (langkah ini) | saat menyimpan: yang kalah ditolak | orang membaca, berpikir lama, lalu menyimpan |
+
+## Langkah 8: idenya
+
+```anim
+{
+  "title": "Dua admin, satu version",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "admin A"},
+    {"id": "db", "label": "event 1", "sub": "version 1"},
+    {"id": "b", "label": "admin B"}
+  ],
+  "edges": [
+    {"from": "db", "to": "a", "id": "ra", "label": "baca: version 1", "dashed": true},
+    {"from": "db", "to": "b", "id": "rb", "label": "baca: version 1", "dashed": true},
+    {"from": "a", "to": "db", "id": "wa", "label": "simpan, version 1"},
+    {"from": "b", "to": "db", "id": "wb", "label": "simpan, version 1"},
+    {"from": "db", "to": "b", "id": "no", "label": "409 conflict", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["db", "a"], "edges": ["ra"], "token": {"edge": "ra", "label": "v1"}, "text": "Admin A membuka event 1 dan membaca version 1."},
+    {"nodes": ["db", "b"], "edges": ["rb"], "token": {"edge": "rb", "label": "v1"}, "text": "Admin B membuka event yang sama, juga version 1. Tidak ada yang dikunci."},
+    {"nodes": ["a", "db"], "edges": ["wa"], "token": {"edge": "wa", "label": "A"}, "text": "A menyimpan harga baru dengan version 1. Masih sama, jadi tersimpan, dan version naik menjadi 2."},
+    {"nodes": ["b", "db"], "edges": ["wb"], "token": {"edge": "wb", "label": "B"}, "text": "B menyimpan dengan version 1. Di tabel sudah version 2: WHERE version = 1 tidak cocok dengan baris mana pun."},
+    {"nodes": ["db", "b"], "edges": ["no"], "token": {"edge": "no", "label": "409"}, "text": "B menerima 409 version_conflict. Ia membaca ulang, melihat harga baru dari A, lalu menyimpan lagi dengan version 2."}
+  ]
+}
+```
+
+Tidak ada yang menunggu. Yang terlambat hanya diberi tahu bahwa datanya sudah basi.
+
+## Langkah 8: migration
+
 ```sql
 -- +goose Up
 ALTER TABLE events ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
@@ -1156,32 +1549,62 @@ ALTER TABLE events ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE events DROP COLUMN version;
 ```
 
-```diff
- 	Name     string    `json:"name"`
- 	StartsAt time.Time `json:"starts_at"`
--	Price    int64     `json:"price"` // harga satu tiket, dalam rupiah
--	Quota    int       `json:"quota"` // jumlah tiket yang dijual
--	Sold     int       `json:"sold"`  // jumlah tiket yang sudah dipesan
-+	Price    int64     `json:"price"`                    // harga satu tiket, dalam rupiah
-+	Quota    int       `json:"quota"`                    // jumlah tiket yang dijual
-+	Sold     int       `json:"sold"`                     // jumlah tiket yang sudah dipesan
-+	Version  int       `json:"version" gorm:"default:1"` // naik 1 setiap kali event diubah; event baru mulai dari 1
- }
- 
-@@ ... @@
- }
- 
--var ErrNotFound = errors.New("not found")
-+// EventUpdate: untuk PUT. Version = versi event yang terakhir dibaca client.
-+type EventUpdate struct {
-+	EventInput
-+	Version int `json:"version" binding:"required,gt=0"`
-+}
-+
-+var (
-+	ErrNotFound = errors.New("not found")
-+	ErrConflict = errors.New("changed by someone else")
-+)
+Kolom baru `version` dengan nilai awal 1. Event yang sudah ada otomatis mendapat `version` = 1.
+
+## Langkah 8: model
+
+Di `internal/model/event.go`: tambah 10 baris, ubah 4 baris.
+
+**Lokasi:** struct `Event` · baris 13–15
+
+**Sebelum**
+
+```go:del=3-5
+	Name     string    `json:"name"`
+	StartsAt time.Time `json:"starts_at"`
+	Price    int64     `json:"price"` // harga satu tiket, dalam rupiah
+	Quota    int       `json:"quota"` // jumlah tiket yang dijual
+	Sold     int       `json:"sold"`  // jumlah tiket yang sudah dipesan
+}
+```
+
+**Sesudah**
+
+```go:add=3-6
+	Name     string    `json:"name"`
+	StartsAt time.Time `json:"starts_at"`
+	Price    int64     `json:"price"`                    // harga satu tiket, dalam rupiah
+	Quota    int       `json:"quota"`                    // jumlah tiket yang dijual
+	Sold     int       `json:"sold"`                     // jumlah tiket yang sudah dipesan
+	Version  int       `json:"version" gorm:"default:1"` // naik 1 setiap kali event diubah; event baru mulai dari 1
+}
+```
+
+**Lokasi:** `var ErrNotFound` (dihapus), struct `EventUpdate` baru, bagian `var` baru · baris 26
+
+**Sebelum**
+
+```go:del=3
+}
+
+var ErrNotFound = errors.New("not found")
+```
+
+**Sesudah**
+
+```go:add=3-12
+}
+
+// EventUpdate: untuk PUT. Version = versi event yang terakhir dibaca client.
+type EventUpdate struct {
+	EventInput
+	Version int `json:"version" binding:"required,gt=0"`
+}
+
+var (
+	ErrNotFound = errors.New("not found")
+	ErrConflict = errors.New("changed by someone else")
+)
 ```
 
 - `gorm:"default:1"`: tanpa ini, GORM mengirim `0` saat membuat event baru (nilai kosong `int`), bukan memakai `DEFAULT 1` dari tabel.
@@ -1219,13 +1642,19 @@ func (r *EventGorm) Update(ctx context.Context, e *model.Event) error {
 
 Service dan handler hanya mengganti `EventInput` menjadi `EventUpdate`, dan `fail` mendapat satu baris untuk `ErrConflict`:
 
-```diff
- 	case errors.Is(err, model.ErrNotFound):
- 		writeError(c, http.StatusNotFound, "not_found", "not found")
-+	case errors.Is(err, model.ErrConflict):
-+		writeError(c, http.StatusConflict, "version_conflict", "changed by someone else, read it again and retry")
- 	case errors.Is(err, model.ErrSoldOut):
- 		writeError(c, http.StatusConflict, "sold_out", "not enough tickets left")
+Di `internal/handler/response.go`: tambah 2 baris.
+
+**Lokasi:** fungsi `fail` · sisipkan setelah baris 56
+
+**Sesudah**
+
+```go:add=3-4
+	case errors.Is(err, model.ErrNotFound):
+		writeError(c, http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, model.ErrConflict):
+		writeError(c, http.StatusConflict, "version_conflict", "changed by someone else, read it again and retry")
+	case errors.Is(err, model.ErrSoldOut):
+		writeError(c, http.StatusConflict, "sold_out", "not enough tickets left")
 ```
 
 ## Langkah 8: jalankan dan coba
@@ -1239,48 +1668,77 @@ Kedua admin membaca event 1 dengan `"version":1`:
 | Admin B | `GET /events/1` | 200 | `{...,"price":175000,...,"version":2}` |
 | Admin B | `PUT /events/1` nama baru, harga 175000, `"version":2` | 200 | `{"id":1,"name":"Konser Senja Spesial",...,"price":175000,...,"version":3}` |
 | | `PUT` tanpa `version` | 400 | `{"error":{"code":"validation_failed","fields":{"version":"required"},...}}` |
+| | `PUT /events/99` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
 
-Admin B ditolak, membaca ulang, melihat harga baru, lalu menyimpan lagi. Hasil akhirnya membawa **kedua** perubahan: nama baru dan harga 175000.
+Cara membaca hasilnya:
+
+- Baris kedua: admin B ditolak `409`, karena ia mengirim version 1 padahal di tabel sudah 2.
+- Baris keempat: setelah membaca ulang, B menyimpan dengan version 2. Hasil akhirnya membawa **kedua** perubahan: nama baru dan harga 175000, dengan version 3.
 
 ## Langkah 8: kenapa booking tidak memakai version?
 
 Kalau version bagus, kenapa memesan tiket tidak memakainya juga? Kami mencobanya di folder `try-optimistic` (bukan bagian dari langkah): `Book` membaca event tanpa kunci, lalu `UPDATE ... WHERE version = ?`.
 
-```diff
- }
- 
--// Book: satu UPDATE yang mengecek dan menambah sekaligus, lalu simpan booking.
-+// Book (PERCOBAAN): optimistic locking untuk memesan tiket.
-+// Baca tanpa kunci, lalu UPDATE hanya kalau version belum diubah orang lain.
- func (r *BookingGorm) Book(ctx context.Context, eventID int64, qty int) (model.Booking, error) {
- 	var b model.Booking
- 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
--		// 1. UPDATE events SET sold = sold + qty WHERE id = ? AND sold + qty <= quota
--		//    PostgreSQL mengecek dan menambah dalam satu perintah, jadi tidak ada celah di antaranya.
-+		var e model.Event
-+		if err := tx.First(&e, eventID).Error; err != nil {
-+			return err
-+		}
-+		if e.Sold+qty > e.Quota {
-+			return model.ErrSoldOut
-+		}
- 		res := tx.Model(&model.Event{}).
--			Where("id = ? AND sold + ? <= quota", eventID, qty).
--			Update("sold", gorm.Expr("sold + ?", qty))
-+			Where("id = ? AND version = ?", eventID, e.Version).
-+			Updates(map[string]any{"sold": e.Sold + qty, "version": gorm.Expr("version + 1")})
- 		if res.Error != nil {
- 			return res.Error
- 		}
--		if res.RowsAffected == 0 { // tidak ada baris yang berubah: event tidak ada, atau tiket kurang
--			return r.whyNot(tx, eventID)
-+		if res.RowsAffected == 0 { // ada request lain yang lebih dulu mengubah event ini
-+			return model.ErrConflict
- 		}
--		// 2. simpan booking; kalau gagal, UPDATE di atas ikut dibatalkan (ROLLBACK)
- 		b = model.Booking{EventID: eventID, Quantity: qty}
- 		return tx.Create(&b).Error
+Di `internal/repository/booking.go`: tambah 6 baris, ubah 7 baris, hapus 1 baris.
+
+**Lokasi:** method `BookingGorm.Book` · baris 26–41
+
+**Sebelum**
+
+```go:del=3,7-8,10-11,15-16,18
+}
+
+// Book: satu UPDATE yang mengecek dan menambah sekaligus, lalu simpan booking.
+func (r *BookingGorm) Book(ctx context.Context, eventID int64, qty int) (model.Booking, error) {
+	var b model.Booking
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. UPDATE events SET sold = sold + qty WHERE id = ? AND sold + qty <= quota
+		//    PostgreSQL mengecek dan menambah dalam satu perintah, jadi tidak ada celah di antaranya.
+		res := tx.Model(&model.Event{}).
+			Where("id = ? AND sold + ? <= quota", eventID, qty).
+			Update("sold", gorm.Expr("sold + ?", qty))
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 { // tidak ada baris yang berubah: event tidak ada, atau tiket kurang
+			return r.whyNot(tx, eventID)
+		}
+		// 2. simpan booking; kalau gagal, UPDATE di atas ikut dibatalkan (ROLLBACK)
+		b = model.Booking{EventID: eventID, Quantity: qty}
+		return tx.Create(&b).Error
 ```
+
+**Sesudah**
+
+```go:add=3-4,8-14,16-17,21-22
+}
+
+// Book (PERCOBAAN): optimistic locking untuk memesan tiket.
+// Baca tanpa kunci, lalu UPDATE hanya kalau version belum diubah orang lain.
+func (r *BookingGorm) Book(ctx context.Context, eventID int64, qty int) (model.Booking, error) {
+	var b model.Booking
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var e model.Event
+		if err := tx.First(&e, eventID).Error; err != nil {
+			return err
+		}
+		if e.Sold+qty > e.Quota {
+			return model.ErrSoldOut
+		}
+		res := tx.Model(&model.Event{}).
+			Where("id = ? AND version = ?", eventID, e.Version).
+			Updates(map[string]any{"sold": e.Sold + qty, "version": gorm.Expr("version + 1")})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 { // ada request lain yang lebih dulu mengubah event ini
+			return model.ErrConflict
+		}
+		b = model.Booking{EventID: eventID, Quantity: qty}
+		return tx.Create(&b).Error
+```
+
+## Langkah 8: hasil percobaan try-optimistic
 
 100 request bersamaan untuk event berkuota **50**:
 
@@ -1293,7 +1751,9 @@ Kalau version bagus, kenapa memesan tiket tidak memakainya juga? Kami mencobanya
 {"id":21,"name":"Coba Optimistic",...,"quota":50,"sold":10,"version":11}
 ```
 
-Hanya 10 yang berhasil (yang lain mendapat `409 version_conflict`), padahal **masih ada 40 kursi**. Setiap kali satu request berhasil, versi berubah, dan semua yang membaca versi lama ditolak. Optimistic locking cocok untuk data yang **jarang** diubah bersamaan, seperti mengedit event. Untuk perebutan tiket, `UPDATE` bersyarat dari langkah 7 jauh lebih baik.
+Hanya 10 yang berhasil (yang lain mendapat `409 version_conflict`), padahal **masih ada 40 kursi**. Setiap kali satu request berhasil, versi berubah, dan semua yang membaca versi lama ditolak. `"version":11` artinya event ini hanya berubah 10 kali.
+
+Optimistic locking cocok untuk data yang **jarang** diubah bersamaan, seperti mengedit event. Untuk perebutan tiket, `UPDATE` bersyarat dari langkah 7 jauh lebih baik: yang ditolak hanya kalau kursinya memang habis.
 
 ## Langkah 8: tapi masih ada kekurangan
 
@@ -1318,7 +1778,16 @@ Di langkah ini kamu akan menulis aturan "sold tidak boleh minus dan tidak boleh 
 
 **Masalah:** aturan kuota hanya dijaga oleh sebagian kode Go.
 
-**Kegunaan:** **CHECK constraint** adalah syarat yang diperiksa PostgreSQL setiap kali baris ditulis. Siapa pun yang menulis (kode kita, kode lain, admin lewat `psql`), baris yang melanggar ditolak. Ini penjaga terakhir.
+**Kegunaan:** **CHECK constraint** adalah syarat yang diperiksa PostgreSQL setiap kali baris ditulis. Siapa pun yang menulis, baris yang melanggar ditolak. Ini penjaga terakhir:
+
+| Siapa yang menulis `sold` atau `quota` | Dijaga kode Go? | Dijaga `CHECK`? |
+| --- | --- | --- |
+| `Book` (langkah 7) | ya, `UPDATE` bersyarat | ya |
+| `PUT /events/:id` | tidak | ya |
+| admin lewat `psql` | tidak | ya |
+| kode baru yang belum ditulis | belum tentu | ya |
+
+## Langkah 9: migration dan error baru
 
 ```sql
 -- +goose Up
@@ -1332,19 +1801,25 @@ ALTER TABLE events DROP CONSTRAINT events_sold_check;
 
 GORM mengubah error PostgreSQL ini (kode `23514`) menjadi `gorm.ErrCheckConstraintViolated`, karena kita memasang `TranslateError: true` di langkah 3:
 
-```diff
- 			"version": gorm.Expr("version + 1"),
- 		})
-+	if errors.Is(res.Error, gorm.ErrCheckConstraintViolated) { // PostgreSQL menolak: CHECK events_sold_check
-+		return model.ErrQuotaBelowSold
-+	}
- 	if res.Error != nil {
- 		return res.Error
+Di `internal/repository/event.go`: tambah 3 baris.
+
+**Lokasi:** method `EventGorm.Update` · sisipkan setelah baris 58
+
+**Sesudah**
+
+```go:add=3-5
+			"version": gorm.Expr("version + 1"),
+		})
+	if errors.Is(res.Error, gorm.ErrCheckConstraintViolated) { // PostgreSQL menolak: CHECK events_sold_check
+		return model.ErrQuotaBelowSold
+	}
+	if res.Error != nil {
+		return res.Error
 ```
 
 `ErrQuotaBelowSold` adalah error baru di `model`, dan `fail` menjawabnya dengan `409 quota_below_sold`.
 
-## Langkah 9: jalankan dan coba
+## Langkah 9: jalankan dan coba (1/2)
 
 Saat server dinyalakan, migration-nya **gagal**:
 
@@ -1367,7 +1842,7 @@ UPDATE events SET quota = sold WHERE sold > quota;
 
 Setelah itu server jalan: `migrate: OK    up 00004_add_event_sold_check.sql (6.38ms)`.
 
-## Langkah 9: aturan dijaga di mana pun
+## Langkah 9: jalankan dan coba (2/2)
 
 Sekarang admin mencoba lagi menurunkan kuota event 18 menjadi 5 (`"version":2`):
 
@@ -1432,37 +1907,85 @@ DROP TABLE seats;
 - `ON DELETE CASCADE`: kalau booking-nya dihapus, kursinya ikut terhapus.
 - Nama constraint ditulis sendiri (`seats_event_id_seat_no_key`), supaya mudah dikenali di pesan error.
 
+## Langkah 10: idenya, dua INSERT untuk kursi yang sama
+
+```anim
+{
+  "title": "UNIQUE: INSERT kedua menunggu, lalu ditolak",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "request A"},
+    {"id": "db", "label": "tabel seats", "sub": "UNIQUE (event, kursi)"},
+    {"id": "b", "label": "request B"}
+  ],
+  "edges": [
+    {"from": "a", "to": "db", "id": "ia", "label": "INSERT kursi 7"},
+    {"from": "b", "to": "db", "id": "ib", "label": "INSERT kursi 7: tunggu"},
+    {"from": "a", "to": "db", "id": "ca", "label": "COMMIT"},
+    {"from": "db", "to": "b", "id": "eb", "label": "23505: sudah ada", "dashed": true},
+    {"from": "b", "to": "b", "id": "rb", "label": "ROLLBACK, 409"}
+  ],
+  "steps": [
+    {"nodes": ["a", "db"], "edges": ["ia"], "token": {"edge": "ia", "label": "A"}, "text": "A memasukkan kursi 7 di dalam transaksinya. Belum COMMIT, jadi belum pasti."},
+    {"nodes": ["b", "db"], "edges": ["ib"], "token": {"edge": "ib", "label": "B"}, "text": "B memasukkan kursi 7 juga. PostgreSQL belum tahu apakah A akan COMMIT atau ROLLBACK, jadi B disuruh menunggu."},
+    {"nodes": ["a", "db"], "edges": ["ca"], "token": {"edge": "ca", "label": "A"}, "text": "A COMMIT. Kursi 7 sekarang resmi milik A."},
+    {"nodes": ["db", "b"], "edges": ["eb"], "token": {"edge": "eb", "label": "err"}, "text": "INSERT milik B gagal dengan kode 23505 (unique violation)."},
+    {"nodes": ["b"], "edges": ["rb"], "text": "Transaksi B ROLLBACK, termasuk sold yang sudah ditambah, dan client-nya menerima 409 seat_taken. Kalau A tadi ROLLBACK, B yang mendapat kursinya."}
+  ]
+}
+```
+
 ## Langkah 10: model
 
-```diff
- 	ID        int64     `json:"id"`
- 	EventID   int64     `json:"event_id"`
--	Quantity  int       `json:"quantity"` // jumlah tiket di pesanan ini
-+	Quantity  int       `json:"quantity"`       // jumlah tiket di pesanan ini
-+	Seats     []int     `json:"seats" gorm:"-"` // nomor kursi; disimpan di tabel seats, bukan di bookings
- 	CreatedAt time.Time `json:"created_at"`
-+}
-+
-+// Seat: satu kursi yang sudah dipesan
-+type Seat struct {
-+	ID        int64
-+	EventID   int64
-+	SeatNo    int
-+	BookingID int64
- }
- 
- // BookingInput: yang dikirim client saat memesan
- type BookingInput struct {
--	Quantity int `json:"quantity" binding:"required,gt=0,lte=10"`
-+	Seat int `json:"seat" binding:"required,gt=0"` // nomor kursi, 1 sampai quota
- }
- 
--var ErrSoldOut = errors.New("not enough tickets left")
-+var (
-+	ErrSoldOut     = errors.New("not enough tickets left")
-+	ErrSeatTaken   = errors.New("seat is already taken")
-+	ErrInvalidSeat = errors.New("seat does not exist")
-+)
+Di `internal/model/booking.go`: tambah 13 baris, ubah 3 baris.
+
+**Lokasi:** struct `Booking`, struct `Seat`, struct `BookingInput`, … · baris 12–21
+
+**Sebelum**
+
+```go:del=3,9,12
+	ID        int64     `json:"id"`
+	EventID   int64     `json:"event_id"`
+	Quantity  int       `json:"quantity"` // jumlah tiket di pesanan ini
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// BookingInput: yang dikirim client saat memesan
+type BookingInput struct {
+	Quantity int `json:"quantity" binding:"required,gt=0,lte=10"`
+}
+
+var ErrSoldOut = errors.New("not enough tickets left")
+```
+
+**Sesudah**
+
+```go:add=3-4,6-13,18,21-25
+	ID        int64     `json:"id"`
+	EventID   int64     `json:"event_id"`
+	Quantity  int       `json:"quantity"`       // jumlah tiket di pesanan ini
+	Seats     []int     `json:"seats" gorm:"-"` // nomor kursi; disimpan di tabel seats, bukan di bookings
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Seat: satu kursi yang sudah dipesan
+type Seat struct {
+	ID        int64
+	EventID   int64
+	SeatNo    int
+	BookingID int64
+}
+
+// BookingInput: yang dikirim client saat memesan
+type BookingInput struct {
+	Seat int `json:"seat" binding:"required,gt=0"` // nomor kursi, 1 sampai quota
+}
+
+var (
+	ErrSoldOut     = errors.New("not enough tickets left")
+	ErrSeatTaken   = errors.New("seat is already taken")
+	ErrInvalidSeat = errors.New("seat does not exist")
+)
 ```
 
 - `Seats []int` dengan `gorm:"-"`: ikut dikirim di JSON, tapi GORM tidak mencari kolom `seats` di tabel `bookings`.
@@ -1525,45 +2048,66 @@ func (r *BookingGorm) whyNot(tx *gorm.DB, eventID int64, seat int) error {
 
 Client perlu tahu kursi mana yang masih kosong. Route baru `GET /events/:id/seats`:
 
-```diff
- func (h *BookingHandler) Register(r *gin.Engine) {
- 	r.POST("/events/:id/bookings", h.book)
-+	r.GET("/events/:id/seats", h.seats)
- }
- 
-@@ ... @@
- 	c.JSON(http.StatusCreated, b)
- }
-+
-+// seats: kursi yang sudah dipesan, supaya client bisa memilih yang masih kosong
-+func (h *BookingHandler) seats(c *gin.Context) {
-+	eventID, ok := parseID(c)
-+	if !ok {
-+		return
-+	}
-+	taken, err := h.svc.TakenSeats(c.Request.Context(), eventID)
-+	if err != nil {
-+		fail(c, err)
-+		return
-+	}
-+	c.JSON(http.StatusOK, gin.H{"event_id": eventID, "taken": taken})
-+}
+Di `internal/handler/booking.go`: tambah 15 baris.
+
+**Lokasi:** method `BookingHandler.Register` · sisipkan setelah baris 21
+
+**Sesudah**
+
+```go:add=3
+func (h *BookingHandler) Register(r *gin.Engine) {
+	r.POST("/events/:id/bookings", h.book)
+	r.GET("/events/:id/seats", h.seats)
+}
 ```
 
-`TakenSeats` di repository mengambil semua `seat_no` untuk satu event, urut dari kecil. Di `fail`, dua error baru:
+**Lokasi:** method `BookingHandler.seats` baru · sisipkan setelah baris 40
 
-```diff
- 	case errors.Is(err, model.ErrSoldOut):
- 		writeError(c, http.StatusConflict, "sold_out", "not enough tickets left")
-+	case errors.Is(err, model.ErrSeatTaken):
-+		writeError(c, http.StatusConflict, "seat_taken", "seat is already taken")
-+	case errors.Is(err, model.ErrInvalidSeat):
-+		writeError(c, http.StatusBadRequest, "invalid_seat", "seat number must be between 1 and quota")
- 	default:
- 		log.Printf("error: %v", err) // detail hanya untuk log, client menerima pesan umum
+**Sesudah**
+
+```go:add=3-16
+	c.JSON(http.StatusCreated, b)
+}
+
+// seats: kursi yang sudah dipesan, supaya client bisa memilih yang masih kosong
+func (h *BookingHandler) seats(c *gin.Context) {
+	eventID, ok := parseID(c)
+	if !ok {
+		return
+	}
+	taken, err := h.svc.TakenSeats(c.Request.Context(), eventID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"event_id": eventID, "taken": taken})
+}
 ```
 
-## Langkah 10: jalankan dan coba
+`TakenSeats` di repository mengambil semua `seat_no` untuk satu event, urut dari kecil.
+
+## Langkah 10: error kursi
+
+Di `fail`, dua error baru:
+
+Di `internal/handler/response.go`: tambah 4 baris.
+
+**Lokasi:** fungsi `fail` · sisipkan setelah baris 62
+
+**Sesudah**
+
+```go:add=3-6
+	case errors.Is(err, model.ErrSoldOut):
+		writeError(c, http.StatusConflict, "sold_out", "not enough tickets left")
+	case errors.Is(err, model.ErrSeatTaken):
+		writeError(c, http.StatusConflict, "seat_taken", "seat is already taken")
+	case errors.Is(err, model.ErrInvalidSeat):
+		writeError(c, http.StatusBadRequest, "invalid_seat", "seat number must be between 1 and quota")
+	default:
+		log.Printf("error: %v", err) // detail hanya untuk log, client menerima pesan umum
+```
+
+## Langkah 10: jalankan dan coba (1/3)
 
 Event "Teater Anak" (id 20, kuota 40):
 
@@ -1574,6 +2118,12 @@ Event "Teater Anak" (id 20, kuota 40):
 | `POST /events/20/bookings` `{"seat":41}` | 400 | `{"error":{"code":"invalid_seat","message":"seat number must be between 1 and quota"}}` |
 | `POST /events/20/bookings` `{"quantity":1}` (cara lama) | 400 | `{"error":{"code":"validation_failed","fields":{"seat":"required"},...}}` |
 | `GET /events/20/seats` | 200 | `{"event_id":20,"taken":[7]}` |
+
+- Baris kedua: kursi yang sama ditolak `409 seat_taken`.
+- Baris ketiga: event ini hanya punya 40 kursi, jadi kursi 41 ditolak `400`.
+- Baris terakhir: daftar kursi terisi hanya berisi kursi 7.
+
+## Langkah 10: jalankan dan coba (2/3)
 
 Lalu **50 orang memesan kursi 12 bersamaan**:
 
@@ -1586,7 +2136,27 @@ Lalu **50 orang memesan kursi 12 bersamaan**:
 {"event_id":20,"taken":[7,12]}
 ```
 
-Satu orang mendapat kursi 12, 49 lainnya `409 seat_taken`. `sold` naik tepat 2 (kursi 7 dan 12), karena 49 transaksi yang gagal di-ROLLBACK.
+Satu orang mendapat kursi 12, 49 lainnya `409 seat_taken`. `GET /events/20` menunjukkan `"sold":2` (kursi 7 dan 12), karena 49 transaksi yang gagal di-ROLLBACK, termasuk `sold + 1` mereka.
+
+## Langkah 10: jalankan dan coba (3/3)
+
+Animasi tadi berkata: `INSERT` kedua **menunggu** sampai yang pertama selesai. Kita buktikan di database baru. Untuk percobaan ini kami siapkan dua baris booking lewat `psql` (id 1 dan 2), supaya ada `booking_id` yang bisa dipakai. Lalu `psql` memasukkan kursi 7 ke event 1 di dalam transaksi, diam 3 detik, lalu COMMIT. Setengah detik kemudian, API menerima `{"seat":7}`.
+
+Selagi menunggu, `pg_stat_activity`:
+
+```text
+ state  | wait_event_type |  wait_event   |                            query
+--------+-----------------+---------------+--------------------------------------------------------------
+ active | Lock            | transactionid | INSERT INTO "seats" ("event_id","seat_no","booking_id") VALU
+ active | Timeout         | PgSleep       | SELECT pg_sleep(3)
+```
+
+| psql mengakhiri dengan | Hasil curl | Lama curl |
+| --- | --- | --- |
+| `COMMIT` (kursi 7) | `{"error":{"code":"seat_taken","message":"seat is already taken"}} [409]` | 2,51 detik |
+| `ROLLBACK` (kursi 8) | `{"id":4,"event_id":1,"quantity":1,"seats":[8],...} [201]` | 2,51 detik |
+
+`INSERT` dari API menunggu (`Lock`), lalu hasilnya bergantung pada transaksi pertama: COMMIT berarti kursinya sudah diambil (`409`), ROLLBACK berarti kursinya kosong lagi (`201`). Booking id 3 terlewat karena dipakai percobaan yang gagal.
 
 ## Langkah 10: tapi masih ada kekurangan
 
@@ -1612,15 +2182,30 @@ Di langkah ini kamu akan menerima beberapa kursi dalam satu booking: **semuanya 
 
 **Kegunaan:** transaksi sudah memberi sifat "semua atau tidak sama sekali". Kita tinggal memasukkan semua kursi ke dalam satu transaksi. Satu saja yang sudah dipesan, seluruh transaksi ROLLBACK.
 
-```diff
- // BookingInput: yang dikirim client saat memesan
- type BookingInput struct {
--	Seat int `json:"seat" binding:"required,gt=0"` // nomor kursi, 1 sampai quota
-+	// 1 sampai 10 kursi, tidak boleh ada nomor yang sama, setiap nomor > 0
-+	Seats []int `json:"seats" binding:"required,min=1,max=10,unique,dive,gt=0"`
- }
- 
+Di `internal/model/booking.go`: tambah 1 baris, ubah 1 baris.
+
+**Lokasi:** struct `BookingInput` · baris 27
+
+**Sebelum**
+
+```go:del=3
+// BookingInput: yang dikirim client saat memesan
+type BookingInput struct {
+	Seat int `json:"seat" binding:"required,gt=0"` // nomor kursi, 1 sampai quota
+}
 ```
+
+**Sesudah**
+
+```go:add=3-4
+// BookingInput: yang dikirim client saat memesan
+type BookingInput struct {
+	// 1 sampai 10 kursi, tidak boleh ada nomor yang sama, setiap nomor > 0
+	Seats []int `json:"seats" binding:"required,min=1,max=10,unique,dive,gt=0"`
+}
+```
+
+## Langkah 11: aturan input
 
 Aturan di tag `binding`, dibaca dari kiri ke kanan:
 
@@ -1632,50 +2217,79 @@ Aturan di tag `binding`, dibaca dari kiri ke kanan:
 
 ## Langkah 11: Book dengan banyak kursi
 
-```diff
- }
- 
--func (r *BookingGorm) Book(ctx context.Context, eventID int64, seat int) (model.Booking, error) {
-+func (r *BookingGorm) Book(ctx context.Context, eventID int64, seats []int) (model.Booking, error) {
- 	var b model.Booking
-+	n := len(seats)
- 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
--		// 1. ambil satu tiket, hanya kalau masih ada dan nomor kursinya tidak melebihi quota
-+		// 1. ambil n tiket, hanya kalau masih cukup dan nomor kursi terbesar tidak melebihi quota
- 		res := tx.Model(&model.Event{}).
--			Where("id = ? AND sold + 1 <= quota AND ? <= quota", eventID, seat).
--			Update("sold", gorm.Expr("sold + 1"))
-+			Where("id = ? AND sold + ? <= quota AND ? <= quota", eventID, n, slices.Max(seats)).
-+			Update("sold", gorm.Expr("sold + ?", n))
- 		if res.Error != nil {
- 			return res.Error
- 		}
- 		if res.RowsAffected == 0 {
--			return r.whyNot(tx, eventID, seat)
-+			return r.whyNot(tx, eventID, slices.Max(seats))
- 		}
- 		// 2. simpan booking
--		b = model.Booking{EventID: eventID, Quantity: 1}
-+		b = model.Booking{EventID: eventID, Quantity: n}
- 		if err := tx.Create(&b).Error; err != nil {
- 			return err
- 		}
--		// 3. simpan kursinya; UNIQUE (event_id, seat_no) menolak kursi yang sudah dipesan
--		err := tx.Create(&model.Seat{EventID: eventID, SeatNo: seat, BookingID: b.ID}).Error
-+		// 3. simpan semua kursi dalam satu INSERT; satu saja yang sudah dipesan = semuanya batal
-+		rows := make([]model.Seat, n)
-+		for i, no := range seats {
-+			rows[i] = model.Seat{EventID: eventID, SeatNo: no, BookingID: b.ID}
-+		}
-+		err := tx.Create(&rows).Error
- 		if errors.Is(err, gorm.ErrDuplicatedKey) {
--			return model.ErrSeatTaken // ROLLBACK: sold dan booking di atas ikut dibatalkan
-+			return model.ErrSeatTaken // ROLLBACK: tidak ada kursi, booking, atau sold yang tersimpan
- 		}
--		b.Seats = []int{seat}
-+		b.Seats = seats
- 		return err
- 	})
+Di `internal/repository/booking.go`: tambah 5 baris, ubah 10 baris.
+
+**Lokasi:** method `BookingGorm.Book` · baris 29–52
+
+**Sebelum**
+
+```go:del=3,6,8-9,14,17,21-22,24,26
+}
+
+func (r *BookingGorm) Book(ctx context.Context, eventID int64, seat int) (model.Booking, error) {
+	var b model.Booking
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. ambil satu tiket, hanya kalau masih ada dan nomor kursinya tidak melebihi quota
+		res := tx.Model(&model.Event{}).
+			Where("id = ? AND sold + 1 <= quota AND ? <= quota", eventID, seat).
+			Update("sold", gorm.Expr("sold + 1"))
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return r.whyNot(tx, eventID, seat)
+		}
+		// 2. simpan booking
+		b = model.Booking{EventID: eventID, Quantity: 1}
+		if err := tx.Create(&b).Error; err != nil {
+			return err
+		}
+		// 3. simpan kursinya; UNIQUE (event_id, seat_no) menolak kursi yang sudah dipesan
+		err := tx.Create(&model.Seat{EventID: eventID, SeatNo: seat, BookingID: b.ID}).Error
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return model.ErrSeatTaken // ROLLBACK: sold dan booking di atas ikut dibatalkan
+		}
+		b.Seats = []int{seat}
+		return err
+	})
+```
+
+**Sesudah**
+
+```go:add=3,5,7,9-10,15,18,22-27,29,31
+}
+
+func (r *BookingGorm) Book(ctx context.Context, eventID int64, seats []int) (model.Booking, error) {
+	var b model.Booking
+	n := len(seats)
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. ambil n tiket, hanya kalau masih cukup dan nomor kursi terbesar tidak melebihi quota
+		res := tx.Model(&model.Event{}).
+			Where("id = ? AND sold + ? <= quota AND ? <= quota", eventID, n, slices.Max(seats)).
+			Update("sold", gorm.Expr("sold + ?", n))
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return r.whyNot(tx, eventID, slices.Max(seats))
+		}
+		// 2. simpan booking
+		b = model.Booking{EventID: eventID, Quantity: n}
+		if err := tx.Create(&b).Error; err != nil {
+			return err
+		}
+		// 3. simpan semua kursi dalam satu INSERT; satu saja yang sudah dipesan = semuanya batal
+		rows := make([]model.Seat, n)
+		for i, no := range seats {
+			rows[i] = model.Seat{EventID: eventID, SeatNo: no, BookingID: b.ID}
+		}
+		err := tx.Create(&rows).Error
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return model.ErrSeatTaken // ROLLBACK: tidak ada kursi, booking, atau sold yang tersimpan
+		}
+		b.Seats = seats
+		return err
+	})
 ```
 
 - `n := len(seats)`: `sold` naik sebanyak jumlah kursi.
@@ -1697,9 +2311,9 @@ Event "Teater Keluarga" (id 22, kuota 40). Seseorang sudah memesan kursi 22:
 
 Baris pertama dan kedua adalah buktinya: permintaan empat kursi ditolak, dan kursi 20, 21, 23 **tidak** ikut terpesan. Yang terisi tetap hanya kursi 22. Setelah semuanya, event 22 menunjukkan `"sold":5` (kursi 22 + empat kursi 30 sampai 33).
 
-## Langkah 11: urutan mengunci itu penting
+## Langkah 11: idenya, deadlock
 
-Bayangkan A memesan `[1,2]` dan B memesan `[2,1]` di saat yang sama. Kalau setiap transaksi mengunci kursi satu per satu sesuai urutan dari client, bisa terjadi **deadlock**: dua transaksi saling menunggu selamanya.
+Sekarang satu transaksi bisa memegang beberapa kursi. Bayangkan A memesan `[1,2]` dan B memesan `[2,1]` di saat yang sama. Kalau setiap transaksi memegang kursi satu per satu sesuai urutan dari client, bisa terjadi **deadlock**: dua transaksi saling menunggu selamanya.
 
 ```anim
 {
@@ -1728,7 +2342,7 @@ Bayangkan A memesan `[1,2]` dan B memesan `[2,1]` di saat yang sama. Kalau setia
 }
 ```
 
-## Langkah 11: kode kita aman dari deadlock
+## Langkah 11: deadlock sungguhan
 
 Kami mencobanya di folder `try-deadlock` (bukan bagian dari langkah): kursi disimpan dulu satu per satu sesuai urutan client, baru `sold` ditambah. 200 pasang request berlawanan urutan (`[1,2]` dan `[2,1]`, `[3,4]` dan `[4,3]`, dan seterusnya) dikirim bersamaan:
 
@@ -1738,20 +2352,66 @@ Kami mencobanya di folder `try-deadlock` (bukan bagian dari langkah): kursi disi
       2 500
 ```
 
+Log PostgreSQL untuk salah satu `500`:
+
 ```text
 ERROR:  deadlock detected
 DETAIL:  Process 232365 waits for ShareLock on transaction 34656; blocked by process 232357.
 	Process 232357 waits for ShareLock on transaction 34653; blocked by process 232365.
 ```
 
-Kode langkah 11, dengan percobaan yang sama:
+- `200 201`: dari setiap pasang, satu menang.
+- `198 409`: yang kalah ditolak dengan rapi, `seat_taken`.
+- `2 500`: dua request terjebak deadlock. PostgreSQL membatalkan salah satu transaksinya, dan client menerima error server.
+
+## Langkah 11: idenya, urutan yang sama
+
+Kode langkah 11 tidak memegang kursi lebih dulu. Ia **selalu** mengubah baris event dulu (`UPDATE events ...`), baru menyimpan kursi:
+
+```anim
+{
+  "title": "Semua transaksi mengunci baris event dulu",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "a", "label": "A: [1,2]"},
+    {"id": "ev", "label": "baris event"},
+    {"id": "st", "label": "kursi 1 dan 2"},
+    {"id": "b", "label": "B: [2,1]"}
+  ],
+  "edges": [
+    {"from": "a", "to": "ev", "id": "ae", "label": "UPDATE: dapat"},
+    {"from": "b", "to": "ev", "id": "be", "label": "UPDATE: tunggu"},
+    {"from": "a", "to": "st", "id": "as", "label": "INSERT, COMMIT"},
+    {"from": "b", "to": "st", "id": "bs", "label": "INSERT: 23505"},
+    {"from": "b", "to": "b", "id": "bx", "label": "ROLLBACK, 409"}
+  ],
+  "steps": [
+    {"nodes": ["a", "ev"], "edges": ["ae"], "token": {"edge": "ae", "label": "A"}, "text": "A mengubah baris event lebih dulu (sold + 2). Baris event sekarang dikunci A."},
+    {"nodes": ["b", "ev"], "edges": ["be"], "token": {"edge": "be", "label": "B"}, "text": "B juga mulai dari baris event, dan menunggu di sana. B belum memegang kursi apa pun."},
+    {"nodes": ["a", "st"], "edges": ["as"], "token": {"edge": "as", "label": "A"}, "text": "A menyimpan kursi 1 dan 2 tanpa gangguan, lalu COMMIT."},
+    {"nodes": ["b", "st"], "edges": ["bs"], "token": {"edge": "bs", "label": "B"}, "text": "B mendapat baris event, lalu mencoba menyimpan kursinya: UNIQUE menolak."},
+    {"nodes": ["b"], "edges": ["bx"], "text": "B ROLLBACK dan menerima 409 seat_taken. Tidak ada yang saling menunggu, jadi tidak ada deadlock."}
+  ]
+}
+```
+
+Aturan umumnya: **kalau beberapa transaksi mengunci beberapa baris, kunci dengan urutan yang sama.**
+
+## Langkah 11: kode kita aman dari deadlock
+
+Percobaan yang sama (200 pasang request berlawanan urutan) dengan kode langkah 11:
 
 ```text
     200 201
     200 409
 ```
 
-Tidak ada deadlock. Rahasianya ada di urutan: setiap booking **selalu** mengubah baris event dulu (`UPDATE events ...`), baru menyimpan kursi. Siapa yang pertama mengubah baris event, dia yang lanjut. Yang lain menunggu di baris event, sebelum memegang kursi apa pun. Aturan umumnya: **kalau beberapa transaksi mengunci beberapa baris, kunci dengan urutan yang sama**.
+Tidak ada `500`. Dari setiap pasang, satu menang dan satu ditolak dengan rapi. Siapa yang pertama mengubah baris event, dia yang lanjut. Yang lain menunggu di baris event, sebelum memegang kursi apa pun.
+
+| Kode | Urutan mengunci | 200 pasang berlawanan |
+| --- | --- | --- |
+| `try-deadlock` | kursi dulu, sesuai urutan client | 2 kali `500` (deadlock) |
+| langkah 11 | baris event dulu, baru kursi | 0 kali `500` |
 
 ## Langkah 11: tapi masih ada kekurangan
 
@@ -1779,6 +2439,39 @@ Di langkah ini kamu akan memberi setiap booking **status** dan **batas waktu bay
 
 **Kegunaan:** begitulah cara kerja situs tiket sungguhan. Setelah memilih kursi, kursinya **ditahan** untuk kamu selama beberapa menit (status `pending`). Kalau dibayar, statusnya menjadi `paid`. Kalau tidak, kursinya dilepas untuk orang lain. Di langkah ini kita membuat bagian "ditahan" dulu.
 
+| Status | Artinya | Kursinya |
+| --- | --- | --- |
+| `pending` | menunggu dibayar sampai `expires_at` | ditahan untuk pembeli ini |
+| `paid` | sudah dibayar | milik pembeli ini |
+
+## Langkah 12: idenya, masa tahan
+
+```anim
+{
+  "title": "Masa tahan satu booking",
+  "layout": "flow",
+  "nodes": [
+    {"id": "new", "label": "booking dibuat", "sub": "09:56:35"},
+    {"id": "hold", "label": "pending", "sub": "kursi 20, 21 ditahan"},
+    {"id": "exp", "label": "expires_at", "sub": "09:56:55"},
+    {"id": "after", "label": "sesudahnya", "sub": "kursi dilepas?"}
+  ],
+  "edges": [
+    {"from": "new", "to": "hold"},
+    {"from": "hold", "to": "exp", "label": "20 detik"},
+    {"from": "exp", "to": "after", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["new"], "text": "Pembeli memesan kursi 20 dan 21. Service mencatat jam sekarang, lalu menambah lama penahanan (di percobaan ini 20 detik)."},
+    {"nodes": ["new", "hold"], "edges": ["new>hold"], "text": "Booking disimpan dengan status pending. Kursinya sudah ada di tabel seats, jadi orang lain mendapat 409 seat_taken."},
+    {"nodes": ["hold", "exp"], "edges": ["hold>exp"], "text": "Batas waktu bayar disimpan di kolom expires_at. Sampai jam itu, pembeli boleh membayar."},
+    {"nodes": ["exp", "after"], "edges": ["exp>after"], "text": "Setelah expires_at lewat, kursinya seharusnya kembali kosong. Di langkah ini belum ada yang melakukannya: kita lihat akibatnya di akhir langkah."}
+  ]
+}
+```
+
+## Langkah 12: migration
+
 ```sql
 -- +goose Up
 -- booking lama (dibuat sebelum ada hold) dianggap sudah lunas
@@ -1795,61 +2488,102 @@ ALTER TABLE bookings DROP COLUMN status;
 
 Perhatikan trik dua baris pertama. Kolom baru diisi `'paid'` untuk semua booking yang **sudah ada** (dibuat sebelum ada fitur bayar, jadi dianggap lunas). Lalu nilai bawaannya diganti `'pending'` untuk booking **baru**.
 
-## Langkah 12: config dan model
+| Booking | `status` | `expires_at` |
+| --- | --- | --- |
+| lama, sebelum migration | `paid` | `NULL` |
+| baru, sesudah migration | `pending` | jam dibuat + lama tahan |
+
+## Langkah 12: config
 
 Lama penahanan diatur di config:
 
-```diff
-   dsn: "postgres://booking:booking@localhost:5432/booking?sslmode=disable"
-   max_open_conns: 20 # paling banyak 20 koneksi ke PostgreSQL sekaligus
-+booking:
-+  hold_ttl: 10m # kursi ditahan 10 menit; lewat dari itu booking kedaluwarsa
+Di `config.yaml`: tambah 2 baris.
+
+**Lokasi:** bagian `booking:` · sisipkan setelah baris 5
+
+**Sesudah**
+
+```yaml:add=3-4
+  dsn: "postgres://booking:booking@localhost:5432/booking?sslmode=disable"
+  max_open_conns: 20 # paling banyak 20 koneksi ke PostgreSQL sekaligus
+booking:
+  hold_ttl: 10m # kursi ditahan 10 menit; lewat dari itu booking kedaluwarsa
 ```
 
-```diff
- 	DSN          string `mapstructure:"dsn"`
- 	MaxOpenConns int    `mapstructure:"max_open_conns"`
-+}
-+
-+type BookingConfig struct {
-+	HoldTTL time.Duration `mapstructure:"hold_ttl"` // "10m" otomatis menjadi 10 * time.Minute
- }
- 
-@@ ... @@
- 	check(c.Database.DSN != "", "database.dsn is required")
- 	check(c.Database.MaxOpenConns >= 1, "database.max_open_conns must be at least 1 (got %d)", c.Database.MaxOpenConns)
-+	check(c.Booking.HoldTTL >= time.Second, "booking.hold_ttl must be at least 1s (got %s)", c.Booking.HoldTTL)
- 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
- }
+Di `internal/config/config.go`: tambah 5 baris.
+
+**Lokasi:** struct `DatabaseConfig` dan struct `BookingConfig` · sisipkan setelah baris 24
+
+**Sesudah**
+
+```go:add=3-6
+	DSN          string `mapstructure:"dsn"`
+	MaxOpenConns int    `mapstructure:"max_open_conns"`
+}
+
+type BookingConfig struct {
+	HoldTTL time.Duration `mapstructure:"hold_ttl"` // "10m" otomatis menjadi 10 * time.Minute
+}
 ```
 
-Viper mengubah teks `"10m"` menjadi `time.Duration` 10 menit secara otomatis. Model booking mendapat dua field:
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 59
 
-```diff
- )
- 
-+// Status booking
-+const (
-+	StatusPending = "pending" // kursi ditahan, menunggu dibayar sampai ExpiresAt
-+	StatusPaid    = "paid"
-+)
-+
- // Booking: satu pesanan tiket untuk satu event
- type Booking struct {
--	ID        int64     `json:"id"`
--	EventID   int64     `json:"event_id"`
--	Quantity  int       `json:"quantity"`       // jumlah tiket di pesanan ini
--	Seats     []int     `json:"seats" gorm:"-"` // nomor kursi; disimpan di tabel seats, bukan di bookings
--	CreatedAt time.Time `json:"created_at"`
-+	ID        int64      `json:"id"`
-+	EventID   int64      `json:"event_id"`
-+	Quantity  int        `json:"quantity"`       // jumlah tiket di pesanan ini
-+	Seats     []int      `json:"seats" gorm:"-"` // nomor kursi; disimpan di tabel seats, bukan di bookings
-+	Status    string     `json:"status"`
-+	ExpiresAt *time.Time `json:"expires_at"` // batas waktu bayar; nil untuk booking lama
-+	CreatedAt time.Time  `json:"created_at"`
- }
- 
+**Sesudah**
+
+```go:add=3
+	check(c.Database.DSN != "", "database.dsn is required")
+	check(c.Database.MaxOpenConns >= 1, "database.max_open_conns must be at least 1 (got %d)", c.Database.MaxOpenConns)
+	check(c.Booking.HoldTTL >= time.Second, "booking.hold_ttl must be at least 1s (got %s)", c.Booking.HoldTTL)
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
+}
+```
+
+Viper mengubah teks `"10m"` menjadi `time.Duration` 10 menit secara otomatis.
+
+## Langkah 12: model
+
+Model booking mendapat dua field:
+
+Di `internal/model/booking.go`: tambah 8 baris, ubah 5 baris.
+
+**Lokasi:** bagian `const` baru dan struct `Booking` · baris 8–14
+
+**Sebelum**
+
+```go:del=5-9
+)
+
+// Booking: satu pesanan tiket untuk satu event
+type Booking struct {
+	ID        int64     `json:"id"`
+	EventID   int64     `json:"event_id"`
+	Quantity  int       `json:"quantity"`       // jumlah tiket di pesanan ini
+	Seats     []int     `json:"seats" gorm:"-"` // nomor kursi; disimpan di tabel seats, bukan di bookings
+	CreatedAt time.Time `json:"created_at"`
+}
+```
+
+**Sesudah**
+
+```go:add=3-8,11-17
+)
+
+// Status booking
+const (
+	StatusPending = "pending" // kursi ditahan, menunggu dibayar sampai ExpiresAt
+	StatusPaid    = "paid"
+)
+
+// Booking: satu pesanan tiket untuk satu event
+type Booking struct {
+	ID        int64      `json:"id"`
+	EventID   int64      `json:"event_id"`
+	Quantity  int        `json:"quantity"`       // jumlah tiket di pesanan ini
+	Seats     []int      `json:"seats" gorm:"-"` // nomor kursi; disimpan di tabel seats, bukan di bookings
+	Status    string     `json:"status"`
+	ExpiresAt *time.Time `json:"expires_at"` // batas waktu bayar; nil untuk booking lama
+	CreatedAt time.Time  `json:"created_at"`
+}
 ```
 
 `ExpiresAt` berupa pointer (`*time.Time`), karena booking lama tidak punya batas waktu (`NULL` di database, `null` di JSON).
@@ -1878,43 +2612,63 @@ func (s *BookingService) Book(ctx context.Context, eventID int64, in model.Booki
 
 Service yang menentukan aturan bisnis "pending selama `holdTTL`". Repository hanya menyimpan: `Book` sekarang menerima `*model.Booking` yang sudah diisi service, lalu melengkapi `ID` dan `Quantity`.
 
+## Langkah 12: Get di repository
+
 Repository juga mendapat `Get` untuk route baru `GET /bookings/:id`:
 
-```diff
- }
- 
-+// Get: satu booking beserta nomor kursinya
-+func (r *BookingGorm) Get(ctx context.Context, id int64) (model.Booking, error) {
-+	var b model.Booking
-+	err := r.db.WithContext(ctx).First(&b, id).Error
-+	if errors.Is(err, gorm.ErrRecordNotFound) {
-+		return b, model.ErrNotFound
-+	}
-+	if err != nil {
-+		return b, err
-+	}
-+	err = r.db.WithContext(ctx).Model(&model.Seat{}).
-+		Where("booking_id = ?", id).Order("seat_no").Pluck("seat_no", &b.Seats).Error
-+	return b, err
-+}
-+
- func (r *BookingGorm) TakenSeats(ctx context.Context, eventID int64) ([]int, error) {
- 	seats := []int{}
+Di `internal/repository/booking.go`: tambah 15 baris.
+
+**Lokasi:** method `BookingGorm.Get` baru · sisipkan setelah baris 79
+
+**Sesudah**
+
+```go:add=3-17
+}
+
+// Get: satu booking beserta nomor kursinya
+func (r *BookingGorm) Get(ctx context.Context, id int64) (model.Booking, error) {
+	var b model.Booking
+	err := r.db.WithContext(ctx).First(&b, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return b, model.ErrNotFound
+	}
+	if err != nil {
+		return b, err
+	}
+	err = r.db.WithContext(ctx).Model(&model.Seat{}).
+		Where("booking_id = ?", id).Order("seat_no").Pluck("seat_no", &b.Seats).Error
+	return b, err
+}
+
+func (r *BookingGorm) TakenSeats(ctx context.Context, eventID int64) ([]int, error) {
+	seats := []int{}
 ```
 
 `Pluck("seat_no", &b.Seats)` mengambil satu kolom saja dari tabel `seats` ke dalam slice.
 
-## Langkah 12: jalankan dan coba
+## Langkah 12: jalankan dan coba (1/2)
 
-Database lama berisi 825 booking dari percobaan sebelumnya. Setelah migration:
+Kita mulai dari database baru. Dengan kode langkah 11, tiga booking dibuat di Konser Senja: kursi `[1,2]`, `[5]`, dan `[10,11,12]`. Lalu server langkah 12 dinyalakan:
+
+```text
+2026/12/30 09:56:34 migrate: OK    up 00006_add_booking_hold.sql (13.55ms)
+```
+
+```sql
+SELECT status, count(*), count(expires_at) AS with_expiry FROM bookings GROUP BY status;
+```
 
 ```text
  status | count | with_expiry
 --------+-------+-------------
- paid   |   825 |           0
+ paid   |     3 |           0
 ```
 
-Semua booking lama menjadi `paid` tanpa batas waktu, sesuai rencana. Untuk percobaan berikutnya kami memakai database kosong, dan menahan kursi hanya 20 detik supaya tidak perlu menunggu 10 menit:
+Ketiga booking lama menjadi `paid` tanpa batas waktu (`with_expiry` 0), sesuai rencana di migration.
+
+## Langkah 12: jalankan dan coba (2/2)
+
+Supaya tidak perlu menunggu 10 menit, server dijalankan dengan kursi ditahan 20 detik:
 
 ```bash
 APP_BOOKING_HOLD_TTL=20s go run ./cmd/api
@@ -1922,23 +2676,34 @@ APP_BOOKING_HOLD_TTL=20s go run ./cmd/api
 
 | Request | Status | Response |
 | --- | --- | --- |
-| `POST /events/1/bookings` `{"seats":[1,2]}` | 201 | `{"id":1,"event_id":1,"quantity":2,"seats":[1,2],"status":"pending","expires_at":"2026-12-29T15:28:04.828209531+07:00",...}` |
-| `GET /bookings/1` | 200 | `{"id":1,...,"seats":[1,2],"status":"pending","expires_at":"2026-12-29T15:28:04.828209+07:00",...}` |
+| `POST /events/1/bookings` `{"seats":[20,21]}` | 201 | `{"id":4,...,"seats":[20,21],"status":"pending","expires_at":"2026-12-30T09:56:55.82799294+07:00","created_at":"2026-12-30T09:56:35.830078416+07:00"}` |
+| `GET /bookings/4` | 200 | `{"id":4,...,"seats":[20,21],"status":"pending","expires_at":"2026-12-30T09:56:55.827992+07:00",...}` |
+| `GET /bookings/1` | 200 | `{"id":1,...,"seats":[1,2],"status":"paid","expires_at":null,...}` |
 | `GET /bookings/99` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
 
-Booking dibuat pukul 15:27:44, dan `expires_at` 20 detik kemudian: 15:28:04.
+- Booking 4 dibuat pukul 09:56:35, dan `expires_at` 20 detik kemudian: 09:56:55.
+- Booking 1 (lama) `paid` dengan `"expires_at":null`.
+
+Config yang salah ditolak, seperti di langkah 4:
+
+```text
+$ APP_BOOKING_HOLD_TTL=0s ./app
+2026/12/30 09:57:01 config: invalid config:
+booking.hold_ttl must be at least 1s (got 0s)
+exit=1
+```
 
 ## Langkah 12: tapi masih ada kekurangan
 
-Kita tunggu 25 detik, sampai batas waktunya lewat (jam menunjukkan 15:28:07), lalu cek lagi:
+Kita tunggu 25 detik, sampai batas waktunya lewat (jam menunjukkan 09:57:00), lalu cek lagi:
 
 | Request | Status | Response |
 | --- | --- | --- |
-| `GET /bookings/1` | 200 | `{"id":1,...,"seats":[1,2],"status":"pending","expires_at":"2026-12-29T15:28:04.828209+07:00",...}` |
-| `GET /events/1/seats` | 200 | `{"event_id":1,"taken":[1,2]}` |
-| `POST /events/1/bookings` `{"seats":[2]}` | 409 | `{"error":{"code":"seat_taken","message":"seat is already taken"}}` |
+| `GET /bookings/4` | 200 | `{"id":4,...,"seats":[20,21],"status":"pending","expires_at":"2026-12-30T09:56:55.827992+07:00",...}` |
+| `GET /events/1/seats` | 200 | `{"event_id":1,"taken":[1,2,5,10,11,12,20,21]}` |
+| `POST /events/1/bookings` `{"seats":[21]}` | 409 | `{"error":{"code":"seat_taken","message":"seat is already taken"}}` |
 
-Batas waktunya sudah lewat, tapi booking masih `pending` dan kursi 1 dan 2 masih terisi. `expires_at` hanya **tulisan**. Tidak ada yang bertindak saat waktunya habis.
+Batas waktunya sudah lewat, tapi booking 4 masih `pending`, kursi 20 dan 21 masih terisi, dan pembeli lain ditolak. `expires_at` hanya **tulisan**. Tidak ada yang bertindak saat waktunya habis.
 
 **Sekarang API kita bisa** mencatat bahwa sebuah booking sedang menunggu dibayar, dan sampai kapan.
 
@@ -1948,15 +2713,51 @@ Di langkah ini kamu akan membuat **worker**: kode yang berjalan sendiri di belak
 
 **Masalah:** booking yang lewat batas waktu tetap menahan kursinya.
 
-**Kegunaan:** tidak semua pekerjaan dipicu oleh request. Melepas kursi harus terjadi walaupun tidak ada yang membuka API. Di Go, cukup sebuah **goroutine** dengan **ticker** (jam yang berdetak setiap sekian detik).
+**Kegunaan:** tidak semua pekerjaan dipicu oleh request. Melepas kursi harus terjadi walaupun tidak ada yang membuka API. Di Go, cukup sebuah **goroutine** dengan **ticker** (jam yang berdetak setiap sekian detik). Contoh lain pekerjaan worker: mengirim email antrean, membersihkan data lama, mengecek pembayaran yang menggantung.
 
-```diff
- booking:
-   hold_ttl: 10m # kursi ditahan 10 menit; lewat dari itu booking kedaluwarsa
-+  expire_every: 30s # seberapa sering worker mencari booking yang kedaluwarsa
+Seberapa sering worker bekerja diatur di config:
+
+Di `config.yaml`: tambah 1 baris.
+
+**Lokasi:** bagian `booking:` · sisipkan setelah baris 7
+
+**Sesudah**
+
+```yaml:add=3
+booking:
+  hold_ttl: 10m # kursi ditahan 10 menit; lewat dari itu booking kedaluwarsa
+  expire_every: 30s # seberapa sering worker mencari booking yang kedaluwarsa
 ```
 
 `StatusExpired = "expired"` ditambahkan di `model`, dan `ExpireEvery` di `BookingConfig` (dengan cek `>= 1s`).
+
+## Langkah 13: idenya, satu putaran worker
+
+```anim
+{
+  "title": "Setiap detak ticker, worker melepas booking yang lewat waktu",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "t", "label": "ticker", "sub": "setiap 30 detik"},
+    {"id": "w", "label": "worker"},
+    {"id": "db", "label": "PostgreSQL"}
+  ],
+  "edges": [
+    {"from": "t", "to": "w", "id": "tick", "label": "detak"},
+    {"from": "w", "to": "db", "id": "find", "label": "cari pending yang lewat"},
+    {"from": "db", "to": "w", "id": "list", "label": "booking 4", "dashed": true},
+    {"from": "w", "to": "db", "id": "rel", "label": "sold - 2, hapus kursi, expired"},
+    {"from": "w", "to": "w", "id": "wait", "label": "tunggu detak berikutnya"}
+  ],
+  "steps": [
+    {"nodes": ["t", "w"], "edges": ["tick"], "token": {"edge": "tick", "label": "⏰"}, "text": "Ticker mengirim sinyal ke worker setiap ExpireEvery. Tidak ada request yang terlibat."},
+    {"nodes": ["w", "db"], "edges": ["find"], "token": {"edge": "find", "label": "?"}, "text": "Worker mencari booking berstatus pending yang expires_at-nya sudah lewat."},
+    {"nodes": ["db", "w"], "edges": ["list"], "token": {"edge": "list", "label": "4"}, "text": "PostgreSQL mengembalikan daftarnya, misalnya booking 4 dengan kursi 20 dan 21."},
+    {"nodes": ["w", "db"], "edges": ["rel"], "token": {"edge": "rel", "label": "tx"}, "text": "Untuk setiap booking, dalam satu transaksi: sold dikurangi, kursinya dihapus, statusnya menjadi expired."},
+    {"nodes": ["w"], "edges": ["wait"], "text": "Selesai. Worker diam sampai detak berikutnya, lalu mengulang dari awal."}
+  ]
+}
+```
 
 ## Langkah 13: melepas booking yang lewat waktu
 
@@ -2035,20 +2836,181 @@ func (x *Expirer) Run(ctx context.Context) {
 ```
 
 - `time.NewTicker(x.every)` mengirim sinyal ke `ticker.C` setiap `every` (30 detik).
-- `select` menunggu salah satu dari dua hal: sinyal ticker (kerjakan), atau `ctx.Done()` (server berhenti, keluar dari loop).
-- Error tidak menghentikan worker. Ia mencatatnya, lalu mencoba lagi di detik berikutnya.
+- `select` menunggu salah satu dari dua hal: sinyal ticker (kerjakan), atau `ctx.Done()` (diminta berhenti, keluar dari loop).
+- Error tidak menghentikan worker. Ia mencatatnya, lalu mencoba lagi di detak berikutnya.
 
-## Langkah 13: graceful shutdown
+## Langkah 13: menyalakan worker di main.go
 
-Sekarang ada dua hal yang berjalan: server HTTP dan worker. Saat server dimatikan (Ctrl+C, atau deploy versi baru), keduanya harus berhenti dengan rapi: tidak memutus request di tengah jalan, dan tidak memutus worker di tengah transaksi. Ini disebut **graceful shutdown** (penjelasan lengkap ada di [Golang Gin: Server](#gin--server)).
+Di `cmd/api/main.go`: tambah 4 baris, ubah 1 baris.
 
-```go
+**Lokasi:** bagian `import` · sisipkan setelah baris 15
+
+**Sesudah**
+
+```go:add=3
+	"booking/internal/repository"
+	"booking/internal/service"
+	"booking/internal/worker"
+)
+```
+
+**Lokasi:** fungsi `main` · baris 39–40
+
+**Sebelum**
+
+```go:del=3
+	eventRepo := repository.NewEventGorm(db)
+	events := handler.NewEventHandler(service.NewEventService(eventRepo))
+	bookings := handler.NewBookingHandler(service.NewBookingService(repository.NewBookingGorm(db), cfg.Booking))
+
+	handler.JSONFieldNames()
+```
+
+**Sesudah**
+
+```go:add=2,4-6
 	eventRepo := repository.NewEventGorm(db)
 	bookingRepo := repository.NewBookingGorm(db)
 	events := handler.NewEventHandler(service.NewEventService(eventRepo))
 	bookings := handler.NewBookingHandler(service.NewBookingService(bookingRepo, cfg.Booking))
 	expirer := worker.NewExpirer(bookingRepo, cfg.Booking)
+	go expirer.Run(context.Background()) // worker jalan sendiri di goroutine, di samping server
 
+	handler.JSONFieldNames()
+```
+
+- `go expirer.Run(...)`: worker berjalan di goroutine sendiri, di samping server HTTP.
+- `context.Background()` adalah context yang **tidak pernah** batal. Jadi cabang `ctx.Done()` di worker belum pernah terjadi. Kita kembali ke sini di langkah 14.
+
+## Langkah 13: jalankan dan coba
+
+Database yang sama dengan langkah 12. Server dijalankan dengan `APP_BOOKING_HOLD_TTL=10s APP_BOOKING_EXPIRE_EVERY=2s`. Booking 4 dari langkah 12 masih tertahan. Kita pesan kursi 30 dan 31, lalu menunggu 14 detik:
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `GET /bookings/4` | 200 | `{"id":4,...,"seats":[],"status":"expired",...}` |
+| `POST /events/1/bookings` `{"seats":[30,31]}` | 201 | `{"id":6,...,"seats":[30,31],"status":"pending",...}` |
+| `GET /events/1` | 200 | `{"id":1,"name":"Konser Senja",...,"sold":8,...}` |
+| (14 detik kemudian) `GET /bookings/6` | 200 | `{"id":6,...,"seats":[],"status":"expired",...}` |
+| `GET /events/1/seats` | 200 | `{"event_id":1,"taken":[1,2,5,10,11,12]}` |
+| `GET /events/1` | 200 | `{"id":1,...,"sold":6,...}` |
+| `POST /events/1/bookings` `{"seats":[21]}` | 201 | `{"id":7,...,"seats":[21],"status":"pending",...}` |
+
+Log server (hanya baris dari worker):
+
+```text
+2026/12/30 09:57:04 expirer: released 1 booking(s)
+2026/12/30 09:57:18 expirer: released 1 booking(s)
+```
+
+- Booking 4 (langkah 12) dilepas di putaran pertama, 2 detik setelah server jalan. Booking 6 dilepas setelah batas waktunya lewat.
+- `sold` turun dari 8 ke 6, dan yang tersisa hanya kursi milik booking yang sudah `paid`.
+- Kursi 21, yang di langkah 12 ditolak, sekarang bisa dipesan. (Id 5 terlewat karena dipakai booking yang ditolak di langkah 12.)
+
+## Langkah 13: tapi masih ada kekurangan (1/2)
+
+Apa yang terjadi saat server dimatikan, misalnya saat deploy versi baru, ketika ada request yang **sedang** diproses? Supaya request-nya pasti sedang berjalan, `psql` memegang baris event 1 selama 5 detik (seperti percobaan di langkah 6):
+
+```sql
+BEGIN;
+SELECT id FROM events WHERE id = 1 FOR UPDATE;
+SELECT pg_sleep(5);
+COMMIT;
+```
+
+Setengah detik kemudian, pembeli memesan kursi 40. Request-nya menunggu baris event. Satu detik kemudian, server dimatikan dengan Ctrl+C (sinyal `SIGINT`):
+
+```bash
+curl -sS -w ' [%{http_code}]\n' -X POST localhost:8080/events/1/bookings \
+  -H 'Content-Type: application/json' -d '{"seats":[40]}'
+```
+
+## Langkah 13: tapi masih ada kekurangan (2/2)
+
+Hasil curl:
+
+```text
+curl: (52) Empty reply from server
+ [000]
+```
+
+```text
+server exit=130
+```
+
+Tiga hitungan dari `psql` (`SELECT count(*)`): booking sebelum percobaan, booking sesudahnya, dan kursi 40:
+
+```text
+ bookings_before
+-----------------
+               6
+
+ bookings_after
+----------------
+              6
+
+ seat_40
+---------
+       0
+```
+
+- `Empty reply from server` dan status `[000]`: server mati di tengah request, tanpa jawaban apa pun. Pembeli tidak tahu apakah kursi 40 miliknya.
+- `exit=130` artinya program dihentikan paksa oleh sinyal, bukan selesai dengan rapi.
+- Jumlah booking tetap 6 dan kursi 40 kosong: PostgreSQL membatalkan transaksinya karena koneksinya putus. Datanya selamat berkat transaksi, tapi pembelinya tidak mendapat jawaban.
+- Log server tidak berisi apa pun setelah Ctrl+C. Worker juga dimatikan di tengah jalan, tanpa sempat menulis `expirer: stopped`.
+
+**Sekarang API kita bisa** melepas kursi yang tidak dibayar secara otomatis.
+
+## Langkah 14: graceful shutdown
+
+Di langkah ini kamu akan membuat server dan worker berhenti **dengan rapi** saat dimatikan.
+
+**Masalah:** Ctrl+C atau deploy memutus request yang sedang berjalan, dan worker mati di tengah pekerjaan.
+
+**Kegunaan:** **graceful shutdown** artinya mematikan server dengan sopan (penjelasan lengkap ada di [Golang Gin: Server](#gin--server)). Urutannya:
+
+| No | Yang terjadi | Kenapa |
+| --- | --- | --- |
+| 1 | sinyal berhenti diterima | Ctrl+C (`SIGINT`) atau platform yang mematikan app (`SIGTERM`) |
+| 2 | berhenti menerima request baru | tidak ada pekerjaan baru yang dimulai |
+| 3 | tunggu request yang sedang berjalan | setiap pembeli mendapat jawaban |
+| 4 | minta worker berhenti, lalu tunggu | worker selesai dengan putaran yang sedang ia kerjakan |
+| 5 | program selesai | tidak ada yang terputus |
+
+## Langkah 14: idenya, urutan berhenti
+
+```anim
+{
+  "title": "Urutan berhenti: server dan worker",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "os", "label": "sinyal", "sub": "Ctrl+C"},
+    {"id": "main", "label": "main"},
+    {"id": "srv", "label": "server"},
+    {"id": "wk", "label": "worker"}
+  ],
+  "edges": [
+    {"from": "os", "to": "main", "id": "sig", "label": "SIGINT: ctx batal"},
+    {"from": "main", "to": "wk", "id": "stop", "label": "ctx.Done()"},
+    {"from": "main", "to": "srv", "id": "shut", "label": "Shutdown"},
+    {"from": "srv", "to": "srv", "id": "drain", "label": "selesaikan request"},
+    {"from": "srv", "to": "main", "id": "done", "label": "selesai", "dashed": true},
+    {"from": "wk", "to": "main", "id": "wdone", "label": "wg.Wait() lewat", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["os", "main"], "edges": ["sig"], "token": {"edge": "sig", "label": "SIGINT"}, "text": "signal.NotifyContext menangkap Ctrl+C. Program tidak langsung mati: ctx dibatalkan."},
+    {"nodes": ["main", "wk"], "edges": ["stop"], "token": {"edge": "stop", "label": "ctx"}, "text": "Worker memakai ctx yang sama. select-nya melihat ctx.Done(), lalu keluar dari loop."},
+    {"nodes": ["main", "srv"], "edges": ["shut"], "token": {"edge": "shut", "label": "stop"}, "text": "main memanggil srv.Shutdown: berhenti menerima koneksi baru."},
+    {"nodes": ["srv"], "edges": ["drain"], "text": "Request yang sedang berjalan dibiarkan selesai, paling lama 10 detik."},
+    {"nodes": ["srv", "main"], "edges": ["done"], "token": {"edge": "done", "label": "ok"}, "text": "Shutdown kembali setelah request terakhir menjawab."},
+    {"nodes": ["wk", "main"], "edges": ["wdone"], "token": {"edge": "wdone", "label": "ok"}, "text": "wg.Wait() memastikan worker sudah keluar. Baru sekarang program selesai."}
+  ]
+}
+```
+
+## Langkah 14: main.go
+
+```go
 	handler.JSONFieldNames()
 	r := gin.Default()
 	events.Register(r)
@@ -2080,45 +3042,75 @@ Sekarang ada dua hal yang berjalan: server HTTP dan worker. Saat server dimatika
 }
 ```
 
-- `signal.NotifyContext`: `ctx` dibatalkan saat Ctrl+C (SIGINT) atau SIGTERM (sinyal yang dikirim platform saat mematikan aplikasi).
-- `wg.Go(...)` (Go 1.25 ke atas) menjalankan worker di goroutine dan mencatatnya di `WaitGroup`.
-- `srv.Shutdown` berhenti menerima request baru dan menunggu request yang sedang berjalan, paling lama 10 detik. `wg.Wait()` menunggu worker keluar.
+## Langkah 14: membaca kodenya
 
-## Langkah 13: jalankan dan coba
+| Bagian | Gunanya |
+| --- | --- |
+| `signal.NotifyContext(...)` | `ctx` dibatalkan saat `SIGINT` atau `SIGTERM` datang |
+| `wg.Go(func() { expirer.Run(ctx) })` | worker jalan di goroutine dan dicatat di `WaitGroup` (Go 1.25 ke atas) |
+| `go func() { srv.ListenAndServe() }()` | server jalan di goroutine, supaya `main` bisa menunggu sinyal |
+| `<-ctx.Done()` | `main` diam di sini sampai ada sinyal |
+| `srv.Shutdown(shutdownCtx)` | berhenti menerima request baru, tunggu yang sedang berjalan, paling lama 10 detik |
+| `wg.Wait()` | tunggu worker keluar |
 
-Server dijalankan dengan `APP_BOOKING_HOLD_TTL=10s` dan `APP_BOOKING_EXPIRE_EVERY=2s`. Booking 1 dari slide sebelumnya masih tertahan. Kita pesan kursi 3 dan 4, lalu menunggu 14 detik:
+`gin.Engine` diberikan ke `http.Server` sebagai `Handler`. `r.Run` tidak bisa dipakai lagi, karena `r.Run` tidak punya cara untuk berhenti dengan rapi.
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `POST /events/1/bookings` `{"seats":[3,4]}` | 201 | `{"id":3,...,"seats":[3,4],"status":"pending",...}` |
-| `GET /events/1` | 200 | `{"id":1,"name":"Konser Senja",...,"sold":4,...}` |
-| (14 detik kemudian) `GET /bookings/1` | 200 | `{"id":1,"event_id":1,"quantity":2,"seats":[],"status":"expired",...}` |
-| `GET /events/1/seats` | 200 | `{"event_id":1,"taken":[]}` |
-| `GET /events/1` | 200 | `{"id":1,...,"sold":0,...}` |
-| `POST /events/1/bookings` `{"seats":[2]}` | 201 | `{"id":4,...,"seats":[2],"status":"pending",...}` |
+## Langkah 14: jalankan dan coba
 
-Booking 1 menjadi `expired` tanpa kursi, `sold` kembali 0, dan kursi 2 bisa dipesan orang lain. Lalu Ctrl+C. Log server (hanya baris dari worker dan shutdown):
+Percobaan yang sama persis dengan akhir langkah 13: `psql` memegang event 1 selama 5 detik, pembeli memesan kursi 40, lalu Ctrl+C satu detik kemudian.
 
 ```text
-2026/12/29 15:29:06 expirer: released 1 booking(s)
-2026/12/29 15:29:08 expirer: released 1 booking(s)
-2026/12/29 15:29:10 shutting down...
-2026/12/29 15:29:10 expirer: stopped
-2026/12/29 15:29:10 stopped
+{"id":8,"event_id":1,"quantity":1,"seats":[40],"status":"pending",...,"created_at":"2026-12-30T09:57:33.70136333+07:00"} [201]
+real 4.52s
 ```
 
-Worker melepas booking 1, lalu booking 3. Saat Ctrl+C, server berhenti menerima request, worker keluar, dan baru setelah itu program selesai.
+```text
+server exit=0
+```
 
-## Langkah 13: tapi masih ada kekurangan
+Log server (tanpa baris peringatan `[GIN-debug]`):
 
-Di production biasanya ada **dua server atau lebih** di belakang load balancer, supaya tetap jalan kalau satu mati. Setiap server menjalankan worker-nya sendiri. Kita coba: dua server (port 18080 dan 18081, keduanya `APP_BOOKING_HOLD_TTL=20s APP_BOOKING_EXPIRE_EVERY=1s`), event berkuota 1000, 30 booking sudah dibayar (diubah lewat `psql` menjadi `paid`), dan 500 booking `pending` yang akan lewat waktu bersamaan.
+```text
+2026/12/30 09:57:30 shutting down...
+2026/12/30 09:57:30 expirer: stopped
+2026/12/30 09:57:33 /home/jason/golang-development/dari-nol-wip/booking-v2/run/step14/internal/repository/booking.go:41 SLOW SQL >= 200ms
+[4508.215ms] [rows:1] UPDATE "events" SET "sold"=sold + 1 WHERE id = 1 AND sold + 1 <= quota AND 40 <= quota
+[GIN] 2026/12/30 - 09:57:33 | 201 |    4.51s |       127.0.0.1 | POST     "/events/1/bookings"
+2026/12/30 09:57:33 stopped
+```
 
-Setelah 30 detik:
+## Langkah 14: membaca hasilnya
+
+| Jam | Kejadian |
+| --- | --- |
+| 09:57:30 | Ctrl+C: `shutting down...`, worker langsung keluar (`expirer: stopped`) |
+| 09:57:30 sampai 09:57:33 | server tidak menerima request baru, tapi request kursi 40 tetap ditunggu |
+| 09:57:33 | psql selesai, `UPDATE` jalan (GORM mencatatnya `SLOW SQL`, 4,5 detik menunggu kunci), pembeli mendapat `201` |
+| 09:57:33 | baru setelah itu `stopped`, program keluar dengan `exit=0` |
+
+Bandingkan dengan langkah 13: pembeli yang sama sekarang mendapat jawaban `201` dan booking 8, bukan `Empty reply`.
+
+## Langkah 14: tapi masih ada kekurangan (1/2)
+
+Di production biasanya ada **dua server atau lebih** di belakang load balancer, supaya tetap jalan kalau satu mati. Setiap server menjalankan worker-nya sendiri. Kita coba: dua server (port 18080 dan 18081, keduanya `APP_BOOKING_HOLD_TTL=20s APP_BOOKING_EXPIRE_EVERY=1s`), event berkuota 1000, 30 booking sudah dibayar (diubah lewat `psql` menjadi `paid`), dan 500 booking `pending` yang akan lewat waktu bersamaan:
+
+```text
+ status  | count
+---------+-------
+ paid    |    30
+ pending |   500
+```
+
+Setelah 30 detik, jumlah booking yang dilepas menurut log masing-masing server:
 
 ```text
 A released: 363
 B released:
 ```
+
+## Langkah 14: tapi masih ada kekurangan (2/2)
+
+Log server B penuh dengan error, setiap detik:
 
 ```text
 2026/12/29 15:31:02 expirer: violates check constraint: ERROR: new row for relation "events" violates check constraint "events_sold_check" (SQLSTATE 23514)
@@ -2141,9 +3133,9 @@ B released:
 
 Kacau. Kedua worker menemukan booking yang sama dan sama-sama mengurangi `sold`. Hasilnya `sold` menjadi 0 padahal 66 kursi masih terisi (30 di antaranya sudah dibayar!). Lalu `CHECK` dari langkah 9 menolak `sold` menjadi minus, sehingga 36 booking tidak pernah bisa dilepas, dan log terus berisi error setiap detik.
 
-**Sekarang API kita bisa** melepas kursi yang tidak dibayar secara otomatis, dan berhenti dengan rapi, asalkan hanya ada satu server.
+**Sekarang API kita bisa** berhenti dengan rapi: request yang sedang berjalan selesai, worker berhenti, baru program keluar.
 
-## Langkah 14: FOR UPDATE SKIP LOCKED
+## Langkah 15: FOR UPDATE SKIP LOCKED
 
 Di langkah ini kamu akan membuat beberapa worker membagi pekerjaan tanpa pernah memproses booking yang sama.
 
@@ -2153,82 +3145,14 @@ Di langkah ini kamu akan membuat beberapa worker membagi pekerjaan tanpa pernah 
 
 Solusinya `SELECT ... FOR UPDATE SKIP LOCKED`:
 
-- `FOR UPDATE` mengunci baris booking yang diambil, seperti langkah 6.
-- `SKIP LOCKED`: baris yang sedang dikunci transaksi lain **dilewati**, bukan ditunggu. Worker kedua langsung mengambil booking lain yang belum dipegang siapa pun.
+| Bagian | Artinya |
+| --- | --- |
+| `FOR UPDATE` | kunci baris booking yang diambil, seperti langkah 6 |
+| `SKIP LOCKED` | baris yang sedang dikunci transaksi lain **dilewati**, bukan ditunggu |
 
 Seperti dua kasir yang mengambil nomor antrean: yang sudah dipanggil kasir satu tidak akan dipanggil kasir dua.
 
-## Langkah 14: ExpireDue versi baru
-
-```diff
- }
- 
--// ExpireDue (versi sederhana): cari booking yang lewat waktu, lalu lepas satu per satu
-+// ExpireDue mengambil paling banyak 100 booking yang lewat waktu, lalu melepasnya, dalam satu transaksi.
-+// FOR UPDATE SKIP LOCKED: baris yang sedang dikunci worker lain dilewati, jadi dua worker
-+// tidak pernah memproses booking yang sama, dan tidak saling menunggu.
- func (r *BookingGorm) ExpireDue(ctx context.Context, now time.Time) (int, error) {
- 	var due []model.Booking
--	err := r.db.WithContext(ctx).
--		Where("status = ? AND expires_at < ?", model.StatusPending, now).Find(&due).Error
-+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-+		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
-+			Where("status = ? AND expires_at < ?", model.StatusPending, now).
-+			Order("event_id, id"). // event dikunci urut dari id kecil: dua worker tidak saling deadlock
-+			Limit(100).Find(&due).Error
-+		if err != nil {
-+			return err
-+		}
-+		for _, b := range due {
-+			if err := release(tx, b); err != nil {
-+				return err
-+			}
-+		}
-+		return nil
-+	})
- 	if err != nil {
- 		return 0, err
--	}
--	for _, b := range due {
--		if err := r.release(ctx, b); err != nil {
--			return 0, err
--		}
- 	}
- 	return len(due), nil
- }
- 
--// release: kembalikan tiket, hapus kursi, tandai expired; dalam satu transaksi.
-+// release: kembalikan tiket, hapus kursi, tandai expired.
- // Urutannya sama dengan Book: baris event dulu, baru kursi, supaya tidak deadlock.
--func (r *BookingGorm) release(ctx context.Context, b model.Booking) error {
--	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
--		err := tx.Model(&model.Event{}).Where("id = ?", b.EventID).
--			Update("sold", gorm.Expr("sold - ?", b.Quantity)).Error
--		if err != nil {
--			return err
--		}
--		if err := tx.Where("booking_id = ?", b.ID).Delete(&model.Seat{}).Error; err != nil {
--			return err
--		}
--		return tx.Model(&b).Update("status", model.StatusExpired).Error
--	})
-+func release(tx *gorm.DB, b model.Booking) error {
-+	err := tx.Model(&model.Event{}).Where("id = ?", b.EventID).
-+		Update("sold", gorm.Expr("sold - ?", b.Quantity)).Error
-+	if err != nil {
-+		return err
-+	}
-+	if err := tx.Where("booking_id = ?", b.ID).Delete(&model.Seat{}).Error; err != nil {
-+		return err
-+	}
-+	return tx.Model(&b).Update("status", model.StatusExpired).Error
- }
-```
-
-- Mencari dan melepas sekarang terjadi di **satu transaksi**, jadi kuncinya dipegang sampai semua booking itu selesai dilepas.
-- `Limit(100)`: paling banyak 100 booking per putaran, supaya transaksinya tidak terlalu lama. Sisanya diambil di putaran berikutnya.
-- `Order("event_id, id")`: semua worker mengunci dengan urutan yang sama (pelajaran langkah 11).
-- `release` sekarang menerima `tx`, bukan membuka transaksi sendiri.
+## Langkah 15: idenya
 
 ```anim
 {
@@ -2256,7 +3180,110 @@ Seperti dua kasir yang mengambil nomor antrean: yang sudah dipanggil kasir satu 
 }
 ```
 
-## Langkah 14: jalankan dan coba
+Kenapa tidak cukup `FOR UPDATE` saja? Tanpa `SKIP LOCKED`, worker B **menunggu** 100 baris milik A, lalu mendapati semuanya sudah `expired`. Aman, tapi B membuang waktu menunggu, dan kedua worker selalu mengerjakan baris yang sama.
+
+## Langkah 15: ExpireDue versi baru
+
+Di `internal/repository/booking.go`: tambah 15 baris, ubah 14 baris, hapus 7 baris.
+
+**Lokasi:** method `BookingGorm.ExpireDue`, method `BookingGorm.release`, fungsi `release` · baris 105–134
+
+**Sebelum**
+
+```go:del=3,6-7,10-14,19,21-32
+}
+
+// ExpireDue (versi sederhana): cari booking yang lewat waktu, lalu lepas satu per satu
+func (r *BookingGorm) ExpireDue(ctx context.Context, now time.Time) (int, error) {
+	var due []model.Booking
+	err := r.db.WithContext(ctx).
+		Where("status = ? AND expires_at < ?", model.StatusPending, now).Find(&due).Error
+	if err != nil {
+		return 0, err
+	}
+	for _, b := range due {
+		if err := r.release(ctx, b); err != nil {
+			return 0, err
+		}
+	}
+	return len(due), nil
+}
+
+// release: kembalikan tiket, hapus kursi, tandai expired; dalam satu transaksi.
+// Urutannya sama dengan Book: baris event dulu, baru kursi, supaya tidak deadlock.
+func (r *BookingGorm) release(ctx context.Context, b model.Booking) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := tx.Model(&model.Event{}).Where("id = ?", b.EventID).
+			Update("sold", gorm.Expr("sold - ?", b.Quantity)).Error
+		if err != nil {
+			return err
+		}
+		if err := tx.Where("booking_id = ?", b.ID).Delete(&model.Seat{}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&b).Update("status", model.StatusExpired).Error
+	})
+}
+```
+
+**Sesudah**
+
+```go:add=3-5,8-22,29,31-40
+}
+
+// ExpireDue mengambil paling banyak 100 booking yang lewat waktu, lalu melepasnya, dalam satu transaksi.
+// FOR UPDATE SKIP LOCKED: baris yang sedang dikunci worker lain dilewati, jadi dua worker
+// tidak pernah memproses booking yang sama, dan tidak saling menunggu.
+func (r *BookingGorm) ExpireDue(ctx context.Context, now time.Time) (int, error) {
+	var due []model.Booking
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+			Where("status = ? AND expires_at < ?", model.StatusPending, now).
+			Order("event_id, id"). // event dikunci urut dari id kecil: dua worker tidak saling deadlock
+			Limit(100).Find(&due).Error
+		if err != nil {
+			return err
+		}
+		for _, b := range due {
+			if err := release(tx, b); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return len(due), nil
+}
+
+// release: kembalikan tiket, hapus kursi, tandai expired.
+// Urutannya sama dengan Book: baris event dulu, baru kursi, supaya tidak deadlock.
+func release(tx *gorm.DB, b model.Booking) error {
+	err := tx.Model(&model.Event{}).Where("id = ?", b.EventID).
+		Update("sold", gorm.Expr("sold - ?", b.Quantity)).Error
+	if err != nil {
+		return err
+	}
+	if err := tx.Where("booking_id = ?", b.ID).Delete(&model.Seat{}).Error; err != nil {
+		return err
+	}
+	return tx.Model(&b).Update("status", model.StatusExpired).Error
+}
+```
+
+- Mencari dan melepas sekarang terjadi di **satu transaksi**, jadi kuncinya dipegang sampai semua booking itu selesai dilepas.
+- `release` sekarang menerima `tx`, bukan membuka transaksi sendiri.
+
+## Langkah 15: Limit dan Order
+
+| Bagian | Gunanya |
+| --- | --- |
+| `Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"})` | `FOR UPDATE SKIP LOCKED` di akhir `SELECT` |
+| `Limit(100)` | paling banyak 100 booking per putaran, supaya transaksinya tidak terlalu lama; sisanya diambil di putaran berikutnya |
+| `Order("event_id, id")` | semua worker mengunci dengan urutan yang sama (pelajaran langkah 11) |
+
+## Langkah 15: jalankan dan coba
 
 Percobaan yang sama persis: dua server, 30 booking `paid`, 500 booking `pending` yang lewat waktu bersamaan.
 
@@ -2278,7 +3305,13 @@ B released: 145
  paid    |    30
 ```
 
-355 + 145 = 500: setiap booking dilepas tepat sekali, dibagi oleh dua worker. `sold` sama dengan jumlah kursi terisi (30, milik booking yang sudah dibayar), dan tidak ada satu pun error di log. Potongan log server A:
+- 355 + 145 = 500: setiap booking dilepas tepat sekali, dibagi oleh dua worker.
+- `sold` sama dengan jumlah kursi terisi (30, milik booking yang sudah dibayar).
+- Tidak ada satu pun error di log.
+
+## Langkah 15: log kedua server
+
+Potongan log server A dan B, perhatikan jamnya:
 
 ```text
 2026/12/29 15:32:09 expirer: released 100 booking(s)
@@ -2286,7 +3319,15 @@ B released: 145
 2026/12/29 15:32:15 expirer: released 100 booking(s)
 ```
 
-## Langkah 14: tapi masih ada kekurangan
+```text
+2026/12/29 15:32:14 expirer: released 15 booking(s)
+2026/12/29 15:32:15 expirer: released 34 booking(s)
+2026/12/29 15:32:16 expirer: released 96 booking(s)
+```
+
+Pada detik yang sama (15:32:14 dan 15:32:15), kedua server bekerja bersamaan, tapi masing-masing mendapat booking yang berbeda. Tidak ada yang menunggu yang lain.
+
+## Langkah 15: tapi masih ada kekurangan
 
 Kursi sekarang ditahan dan dilepas dengan benar. Tapi pembeli yang **ingin** membayar tidak bisa:
 
@@ -2306,13 +3347,13 @@ Belum ada cara membayar. Setiap booking pasti berakhir `expired`.
 
 **Sekarang API kita bisa** menjalankan banyak server sekaligus, dan worker-nya membagi pekerjaan tanpa bentrok.
 
-## Langkah 15: membayar booking (simulasi)
+## Langkah 16: membayar booking (simulasi)
 
 Di langkah ini kamu akan membuat `POST /bookings/:id/pay`, yang mengubah booking menjadi `paid`.
 
 **Masalah:** tidak ada cara membayar, jadi setiap booking berakhir `expired`.
 
-**Kegunaan:** kita mulai dengan **simulasi**: uangnya dianggap langsung diterima. Payment gateway sungguhan (layanan yang memproses kartu atau transfer, misalnya Midtrans atau Xendit) baru masuk di langkah 17. Yang penting sekarang: ada tabel pembayaran dan alurnya.
+**Kegunaan:** kita mulai dengan **simulasi**: uangnya dianggap langsung diterima. Payment gateway sungguhan (layanan yang memproses kartu atau transfer, misalnya Midtrans atau Xendit) baru masuk di langkah 18. Yang penting sekarang: ada tabel pembayaran dan alurnya.
 
 ```sql
 -- +goose Up
@@ -2347,7 +3388,36 @@ type Payment struct {
 var ErrNotPayable = errors.New("booking cannot be paid")
 ```
 
-## Langkah 15: service Pay
+## Langkah 16: alur bayar
+
+```anim
+{
+  "title": "POST /bookings/1/pay, versi simulasi",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "request bayar", "sub": "booking 1"},
+    {"id": "check", "label": "cek booking", "sub": "pending? belum lewat?"},
+    {"id": "price", "label": "hitung total", "sub": "harga x kursi"},
+    {"id": "save", "label": "simpan payment", "sub": "succeeded"},
+    {"id": "paid", "label": "booking paid", "sub": "kursi milik pembeli"}
+  ],
+  "edges": [
+    {"from": "req", "to": "check"},
+    {"from": "check", "to": "price"},
+    {"from": "price", "to": "save"},
+    {"from": "save", "to": "paid"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "text": "Pembeli menekan Bayar untuk booking 1 (kursi 10 dan 11)."},
+    {"nodes": ["req", "check"], "edges": ["req>check"], "text": "Booking harus masih pending dan expires_at belum lewat. Kalau tidak, jawabannya 409 not_payable."},
+    {"nodes": ["check", "price"], "edges": ["check>price"], "text": "Total diambil dari harga event di database: 2 x 150000 = 300000. Tidak pernah dari request."},
+    {"nodes": ["price", "save"], "edges": ["price>save"], "text": "Simulasi: pembayaran langsung disimpan dengan status succeeded."},
+    {"nodes": ["save", "paid"], "edges": ["save>paid"], "text": "Booking diubah menjadi paid. Kursinya sekarang milik pembeli, worker tidak akan melepasnya."}
+  ]
+}
+```
+
+## Langkah 16: service Pay
 
 ```go
 // Pay (versi sederhana): cek booking, "tarik" uangnya, lalu tandai lunas.
@@ -2380,30 +3450,61 @@ func (s *PaymentService) Pay(ctx context.Context, bookingID int64) (model.Paymen
 - Total dihitung dari harga event dikali jumlah kursi. Harga **selalu** diambil dari database, tidak pernah dari request (client bisa saja mengirim harga palsu).
 - `SetStatus` adalah method baru di `BookingRepository`. Handler-nya hanya `parseID`, panggil `Pay`, lalu `201`. `ErrNotPayable` dijawab `409 not_payable`.
 
-## Langkah 15: jalankan dan coba
+## Langkah 16: jalankan dan coba (1/2)
 
-Database baru. Booking 1 berisi kursi 10 dan 11 di Konser Senja (2 x 150000):
+Kita mulai dari database baru (tabel `payments` dibuat saat start):
+
+```text
+2026/12/30 10:07:48 migrate: OK    up 00007_create_payments.sql (9.69ms)
+```
+
+Mulai langkah ini, curl dijalankan dengan `-s -w ' [%{http_code}]\n'`, jadi status HTTP ikut tercetak di akhir, misalnya `[201]`.
+
+Booking 1 berisi kursi 10 dan 11 di Konser Senja (2 x 150000):
 
 | Request | Status | Response |
 | --- | --- | --- |
 | `POST /bookings/1/pay` | 201 | `{"id":1,"booking_id":1,"amount":300000,"status":"succeeded",...}` |
 | `GET /bookings/1` | 200 | `{"id":1,...,"seats":[10,11],"status":"paid",...}` |
 | `POST /bookings/1/pay` | 409 | `{"error":{"code":"not_payable","message":"booking is not pending or its hold has expired"}}` |
+| `POST /bookings/99/pay` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
 
-Pembayaran 300000 tersimpan, booking menjadi `paid`, dan membayar lagi ditolak.
+```text
+ id | booking_id | amount |  status
+----+------------+--------+-----------
+  1 |          1 | 300000 | succeeded
+```
 
-## Langkah 15: tapi masih ada kekurangan
+- `amount` 300000: dihitung server dari harga di database.
+- Membayar lagi ditolak `409`, karena booking 1 sudah bukan `pending`.
+
+## Langkah 16: jalankan dan coba (2/2)
+
+Bagaimana kalau pembeli membayar **setelah** batas waktu, tapi worker belum sempat lewat? Server dijalankan dengan kursi ditahan 3 detik dan worker hanya setiap 1 menit:
+
+```bash
+APP_BOOKING_HOLD_TTL=3s APP_BOOKING_EXPIRE_EVERY=1m go run ./cmd/api
+```
+
+| Waktu | Request | Status | Response |
+| --- | --- | --- | --- |
+| 10:07:52 | `POST /events/1/bookings` `{"seats":[25]}` | 201 | `{"id":3,...,"status":"pending","expires_at":"2026-12-30T10:07:55.648297169+07:00",...}` |
+| 10:07:56 | `POST /bookings/3/pay` | 409 | `{"error":{"code":"not_payable","message":"booking is not pending or its hold has expired"}}` |
+
+Booking 3 masih `pending` (worker belum berjalan), tapi `expires_at` 10:07:55 sudah lewat. Pengecekan `time.Now().After(*b.ExpiresAt)` di `Pay` menolaknya. Jadi kita tidak bergantung pada kapan worker lewat.
+
+## Langkah 16: tapi masih ada kekurangan
 
 Pembeli dengan sinyal lemah menekan tombol "Bayar" dua kali. Dua request untuk booking 2 (kursi 20) berangkat hampir bersamaan:
 
 ```bash
-{ curl -s -X POST localhost:8080/bookings/2/pay &
-  curl -s -X POST localhost:8080/bookings/2/pay & wait; }
+( curl -s -X POST localhost:8080/bookings/2/pay &
+  curl -s -X POST localhost:8080/bookings/2/pay & wait )
 ```
 
 ```text
-{"id":2,"booking_id":2,"amount":150000,"status":"succeeded",...} [201]
-{"id":3,"booking_id":2,"amount":150000,"status":"succeeded",...} [201]
+{"id":2,"booking_id":2,"amount":150000,"status":"succeeded","created_at":"2026-12-30T10:07:50.045688734+07:00"} [201]
+{"id":3,"booking_id":2,"amount":150000,"status":"succeeded","created_at":"2026-12-30T10:07:50.04971791+07:00"} [201]
 ```
 
 ```text
@@ -2413,17 +3514,56 @@ Pembeli dengan sinyal lemah menekan tombol "Bayar" dua kali. Dua request untuk b
   3 |          2 | 150000 | succeeded
 ```
 
-**Uang pembeli ditarik dua kali** untuk satu kursi. Kedua request membaca booking yang masih `pending` sebelum salah satunya sempat mengubahnya. Masalah baca-cek-tulis lagi, kali ini dengan uang.
+Dua pembayaran (nomor 2 dan 3), selisih 4 milidetik. **Uang pembeli ditarik dua kali** untuk satu kursi.
+
+## Langkah 16: kenapa bisa dua kali?
+
+```anim
+{
+  "title": "Dua klik membaca booking yang sama",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "k1", "label": "klik 1"},
+    {"id": "db", "label": "PostgreSQL"},
+    {"id": "k2", "label": "klik 2"}
+  ],
+  "edges": [
+    {"from": "k1", "to": "db", "id": "r1", "label": "baca booking 2"},
+    {"from": "k2", "to": "db", "id": "r2", "label": "baca booking 2"},
+    {"from": "db", "to": "k1", "id": "a1", "label": "pending", "dashed": true},
+    {"from": "db", "to": "k2", "id": "a2", "label": "pending", "dashed": true},
+    {"from": "k1", "to": "db", "id": "w1", "label": "payment 2, paid"},
+    {"from": "k2", "to": "db", "id": "w2", "label": "payment 3, paid"}
+  ],
+  "steps": [
+    {"nodes": ["k1", "db"], "edges": ["r1"], "token": {"edge": "r1", "label": "?"}, "text": "Klik pertama membaca booking 2."},
+    {"nodes": ["k2", "db"], "edges": ["r2"], "token": {"edge": "r2", "label": "?"}, "text": "Beberapa milidetik kemudian, klik kedua juga membaca booking 2. Belum ada yang menulis apa pun."},
+    {"nodes": ["db", "k1", "k2"], "edges": ["a1", "a2"], "text": "Keduanya melihat status pending, jadi keduanya lolos pengecekan."},
+    {"nodes": ["k1", "db"], "edges": ["w1"], "token": {"edge": "w1", "label": "Rp"}, "text": "Klik pertama menyimpan pembayaran 2 dan menandai booking paid."},
+    {"nodes": ["k2", "db"], "edges": ["w2"], "token": {"edge": "w2", "label": "Rp"}, "text": "Klik kedua menyimpan pembayaran 3. Ia sudah lolos pengecekan, jadi tidak tahu booking-nya baru saja dibayar."}
+  ]
+}
+```
+
+Masalah baca-cek-tulis lagi (seperti langkah 5), kali ini dengan uang.
 
 **Sekarang API kita bisa** menerima pembayaran, dan booking yang dibayar menjadi `paid`.
 
-## Langkah 16: Idempotency-Key
+## Langkah 17: Idempotency-Key
 
 Di langkah ini kamu akan membuat request bayar yang dikirim berkali-kali tetap hanya membayar **satu kali**.
 
 **Masalah:** klik dua kali atau retry otomatis membuat dua pembayaran.
 
 **Kegunaan:** client membuat satu **key** unik untuk satu niat membayar (misalnya UUID), lalu mengirimnya di header `Idempotency-Key`. Klik ulang dan retry memakai key yang **sama**. Server mencatat key itu bersama pembayarannya. Request berikutnya dengan key yang sama tidak membayar lagi, tapi menerima **salinan jawaban pertama**. Request seperti ini disebut **idempotent**. Pola ini dipakai Stripe dan banyak payment gateway lain.
+
+| Request | Key | Yang terjadi |
+| --- | --- | --- |
+| klik pertama | `7f3a9c1e-klik` | bayar, simpan key + pembayaran |
+| klik kedua, retry | `7f3a9c1e-klik` | tidak bayar lagi, kirim salinan |
+| niat bayar lain | key baru | dianggap permintaan baru |
+
+## Langkah 17: tabel idempotency_keys
 
 ```sql
 -- +goose Up
@@ -2439,9 +3579,9 @@ CREATE TABLE idempotency_keys (
 DROP TABLE idempotency_keys;
 ```
 
-`key TEXT PRIMARY KEY`: satu key hanya bisa disimpan sekali. Inilah yang menjaga dari request bersamaan.
+`key TEXT PRIMARY KEY`: satu key hanya bisa disimpan sekali. Inilah yang menjaga dari request bersamaan, dengan cara yang sama seperti UNIQUE di langkah 10.
 
-## Langkah 16: menyimpan key dan pembayaran bersama
+## Langkah 17: menyimpan key dan pembayaran bersama
 
 ```go
 func (r *PaymentGorm) CreateWithKey(ctx context.Context, key string, p *model.Payment) (bool, error) {
@@ -2483,7 +3623,7 @@ func (r *PaymentGorm) CreateWithKey(ctx context.Context, key string, p *model.Pa
 - Kalau dua transaksi memasukkan key yang sama bersamaan, PostgreSQL membuat yang kedua **menunggu** sampai yang pertama selesai. Setelah itu, yang kedua melihat key sudah ada, lalu mengambil pembayaran yang dibuat transaksi pertama.
 - Key, pembayaran, dan status `paid` disimpan dalam **satu transaksi**. Tidak mungkin ada key tanpa pembayaran, atau pembayaran tanpa key.
 
-## Langkah 16: service dan handler
+## Langkah 17: service
 
 ```go
 // Pay membayar booking satu kali untuk satu key. Request ulang dengan key yang sama
@@ -2531,6 +3671,8 @@ func sameBooking(p model.Payment, bookingID int64, replayed bool) (model.Payment
 - Langkah 1 adalah jalan cepat: key sudah pernah dipakai, langsung kirim hasil lamanya.
 - `sameBooking`: satu key hanya untuk satu booking. Key yang dipakai untuk booking lain dijawab `422 idempotency_key_reused`.
 
+## Langkah 17: handler
+
 ```go
 func (h *PaymentHandler) pay(c *gin.Context) {
 	id, ok := parseID(c)
@@ -2556,6 +3698,8 @@ func (h *PaymentHandler) pay(c *gin.Context) {
 ```
 
 Header `Idempotent-Replayed: true` memberi tahu client bahwa jawaban ini salinan, bukan pembayaran baru.
+
+## Langkah 17: idenya
 
 ```anim
 {
@@ -2583,79 +3727,644 @@ Header `Idempotent-Replayed: true` memberi tahu client bahwa jawaban ini salinan
 }
 ```
 
-## Langkah 16: jalankan dan coba
+## Langkah 17: jalankan dan coba (1/2)
 
-Booking 3 (kursi 30). Dua klik bersamaan dengan key yang sama:
+Booking 4 (kursi 30). Tanpa header, request ditolak:
+
+```text
+$ curl -X POST localhost:8080/bookings/4/pay
+{"error":{"code":"idempotency_key_required","message":"header Idempotency-Key (1-100 characters) is required"}} [400]
+```
+
+Dua klik bersamaan dengan key yang sama:
 
 ```bash
-{ curl -s -X POST localhost:8080/bookings/3/pay -H 'Idempotency-Key: 7f3a9c1e-klik' &
-  curl -s -X POST localhost:8080/bookings/3/pay -H 'Idempotency-Key: 7f3a9c1e-klik' & wait; }
+( curl -s -X POST localhost:8080/bookings/4/pay -H 'Idempotency-Key: 7f3a9c1e-klik' &
+  curl -s -X POST localhost:8080/bookings/4/pay -H 'Idempotency-Key: 7f3a9c1e-klik' & wait )
 ```
 
 ```text
-{"id":4,"booking_id":3,"amount":150000,"status":"succeeded","created_at":"2026-12-29T15:34:58.556474543+07:00"} [201]
-{"id":4,"booking_id":3,"amount":150000,"status":"succeeded","created_at":"2026-12-29T15:34:58.556474+07:00"} [201]
+{"id":4,"booking_id":4,"amount":150000,"status":"succeeded","created_at":"2026-12-30T10:07:59.33443464+07:00"} [201]
+{"id":4,"booking_id":4,"amount":150000,"status":"succeeded","created_at":"2026-12-30T10:07:59.334434+07:00"} [201]
 ```
 
-Keduanya pembayaran **nomor 4**. Retry beberapa saat kemudian, dengan `curl -i`:
+Keduanya pembayaran **nomor 4**. Perhatikan `created_at`: yang pertama lebih panjang (`.33443464`, jam dari Go saat pembayaran dibuat). Yang kedua hanya 6 angka (`.334434`): dibaca dari PostgreSQL, berarti ini pembayaran yang sudah tersimpan, bukan yang baru.
+
+## Langkah 17: jalankan dan coba (2/2)
+
+Retry beberapa saat kemudian, dengan `curl -i` untuk melihat header:
 
 ```text
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
 Idempotent-Replayed: true
+Date: Wed, 30 Dec 2026 03:07:59 GMT
 Content-Length: 108
 
-{"id":4,"booking_id":3,"amount":150000,"status":"succeeded","created_at":"2026-12-29T15:34:58.556474+07:00"}
+{"id":4,"booking_id":4,"amount":150000,"status":"succeeded","created_at":"2026-12-30T10:07:59.334434+07:00"}
 ```
 
 ```text
  id | booking_id | amount |  status
 ----+------------+--------+-----------
-  4 |          3 | 150000 | succeeded
+  4 |          4 | 150000 | succeeded
 
       key      | booking_id | payment_id
 ---------------+------------+------------
- 7f3a9c1e-klik |          3 |          4
+ 7f3a9c1e-klik |          4 |          4
 ```
+
+Tiga request, satu pembayaran. Kasus salah pakai:
 
 | Request | Status | Response |
 | --- | --- | --- |
-| `POST /bookings/3/pay` tanpa header | 400 | `{"error":{"code":"idempotency_key_required","message":"header Idempotency-Key (1-100 characters) is required"}}` |
-| `POST /bookings/4/pay` key `7f3a9c1e-klik` | 422 | `{"error":{"code":"idempotency_key_reused","message":"this Idempotency-Key was used for another booking"}}` |
-| `POST /bookings/3/pay` key `key-baru` | 409 | `{"error":{"code":"not_payable",...}}` |
+| `POST /bookings/5/pay` key `7f3a9c1e-klik` | 422 | `{"error":{"code":"idempotency_key_reused","message":"this Idempotency-Key was used for another booking"}}` |
+| `POST /bookings/4/pay` key `key-baru` | 409 | `{"error":{"code":"not_payable","message":"booking is not pending or its hold has expired"}}` |
 
-## Langkah 16: tapi masih ada kekurangan
+Key baru tidak membuat booking yang sudah `paid` bisa dibayar lagi: pengecekan dari langkah 16 tetap berlaku.
 
-Pembayaran kita masih **pura-pura**. Pembeli dengan kartu tanpa saldo membayar booking 4:
+## Langkah 17: tapi masih ada kekurangan
+
+Pembayaran kita masih **pura-pura**. Pembeli dengan kartu tanpa saldo membayar booking 5 (kursi 31):
 
 ```bash
-curl -X POST localhost:8080/bookings/4/pay -H 'Idempotency-Key: kartu-kosong-1'
+curl -X POST localhost:8080/bookings/5/pay -H 'Idempotency-Key: kartu-kosong-1'
 ```
 
 ```text
-{"id":5,"booking_id":4,"amount":150000,"status":"succeeded",...}
+{"id":5,"booking_id":5,"amount":150000,"status":"succeeded","created_at":"2026-12-30T10:07:59.412294181+07:00"} [201]
 ```
 
-Langsung `succeeded`, dan booking 4 menjadi `paid`. Di dunia nyata, API kita tidak tahu apakah uangnya masuk. Yang tahu adalah payment gateway, dan jawabannya sering datang **beberapa detik atau menit kemudian** (misalnya setelah pembeli transfer lewat m-banking).
+```text
+$ curl localhost:8080/bookings/5
+{"id":5,"event_id":1,"quantity":1,"seats":[31],"status":"paid",...} [200]
+```
+
+Langsung `succeeded`, dan booking 5 menjadi `paid`. Di dunia nyata, API kita tidak tahu apakah uangnya masuk. Yang tahu adalah payment gateway, dan jawabannya sering datang **beberapa detik atau menit kemudian** (misalnya setelah pembeli transfer lewat m-banking).
 
 **Sekarang API kita bisa** menerima klik ganda dan retry tanpa pernah menarik uang dua kali.
 
-## Langkah 17: webhook dari payment gateway
+## Langkah 18: webhook dari payment gateway
 
-Di langkah ini kamu akan menerima hasil pembayaran dari payment gateway lewat **webhook**, dan memastikan webhook itu tidak bisa dipalsukan.
+Di langkah ini kamu akan menerima hasil pembayaran dari payment gateway lewat **webhook**.
 
 **Masalah:** API kita memutuskan sendiri bahwa pembayaran berhasil.
 
-**Kegunaan:** alurnya menjadi dua tahap:
+**Kegunaan:** **webhook** adalah alamat di API kita yang dipanggil oleh **server lain** saat sesuatu terjadi. Di sini: payment gateway memanggil `POST /webhooks/payments` saat uang masuk atau ditolak. Alurnya menjadi dua tahap:
 
 1. `POST /bookings/:id/pay` membuat pembayaran berstatus `pending`. (Di aplikasi sungguhan, di sini kita juga meminta payment gateway membuat tagihan.)
-2. Saat uang masuk atau ditolak, payment gateway memanggil `POST /webhooks/payments` di API kita: "pembayaran 6 `succeeded`".
+2. Saat uang masuk atau ditolak, payment gateway memanggil webhook kita: "pembayaran 6 `succeeded`".
 
-Masalahnya: alamat webhook bisa dipanggil **siapa saja**. Orang iseng bisa mengirim "pembayaran 6 succeeded" tanpa membayar. Karena itu setiap webhook membawa **tanda tangan**.
+## Langkah 18: alur webhook
 
-## Langkah 17: tanda tangan HMAC
+```anim
+{
+  "title": "Bayar dalam dua tahap",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "u", "label": "pembeli"},
+    {"id": "api", "label": "API kita"},
+    {"id": "pg", "label": "gateway", "sub": "Midtrans, Xendit"}
+  ],
+  "edges": [
+    {"from": "u", "to": "api", "id": "pay", "label": "POST /pay"},
+    {"from": "api", "to": "u", "id": "pend", "label": "201 pending", "dashed": true},
+    {"from": "u", "to": "pg", "id": "money", "label": "transfer uang"},
+    {"from": "pg", "to": "api", "id": "hook", "label": "webhook succeeded"},
+    {"from": "api", "to": "api", "id": "mark", "label": "payment + booking"},
+    {"from": "api", "to": "pg", "id": "ok", "label": "200", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["u", "api"], "edges": ["pay"], "token": {"edge": "pay", "label": "6"}, "text": "Pembeli menekan Bayar untuk booking 6. API membuat pembayaran 6 berstatus pending."},
+    {"nodes": ["api", "u"], "edges": ["pend"], "text": "Jawabannya 201 dengan status pending. Booking 6 juga masih pending."},
+    {"nodes": ["u", "pg"], "edges": ["money"], "token": {"edge": "money", "label": "Rp"}, "text": "Pembeli membayar di payment gateway: kartu, transfer, atau dompet digital. Bisa makan waktu beberapa menit."},
+    {"nodes": ["pg", "api"], "edges": ["hook"], "token": {"edge": "hook", "label": "6"}, "text": "Uang masuk. Payment gateway memanggil POST /webhooks/payments di API kita."},
+    {"nodes": ["api"], "edges": ["mark"], "text": "API mengubah pembayaran 6 menjadi succeeded dan booking 6 menjadi paid."},
+    {"nodes": ["api", "pg"], "edges": ["ok"], "text": "Jawaban 200 memberi tahu payment gateway bahwa webhook sudah diterima."}
+  ]
+}
+```
 
-**HMAC-SHA256** adalah cara membuat tanda tangan dari sebuah teks dengan sebuah **secret** (rahasia) yang hanya diketahui payment gateway dan API kita. Tanpa secret itu, tanda tangan yang benar tidak bisa dibuat. Satu huruf saja di body diubah, tanda tangannya berubah total.
+## Langkah 18: model pembayaran
+
+Di `internal/model/payment.go`: tambah 8 baris.
+
+**Lokasi:** bagian `const` · baris 10
+
+**Sesudah**
+
+```go:add=3,5
+// Status pembayaran
+const (
+	PaymentPending   = "pending"   // menunggu kabar dari payment gateway
+	PaymentSucceeded = "succeeded" // uang sudah diterima
+	PaymentFailed    = "failed"    // ditolak, misalnya saldo kurang
+)
+```
+
+**Lokasi:** struct `WebhookEvent` baru · sisipkan setelah baris 29
+
+**Sesudah**
+
+```go:add=3-8
+}
+
+// WebhookEvent: isi webhook dari payment gateway
+type WebhookEvent struct {
+	PaymentID int64  `json:"payment_id" binding:"required,gt=0"`
+	Status    string `json:"status" binding:"required,oneof=succeeded failed"`
+}
+
+var (
+	// ErrNotPayable: booking tidak bisa dibayar, misalnya sudah lunas atau sudah kedaluwarsa
+```
+
+`oneof=succeeded failed`: status selain dua itu ditolak validasi.
+
+## Langkah 18: Pay membuat pembayaran pending
+
+Di `internal/service/payment.go`: tambah 5 baris, ubah 2 baris.
+
+**Lokasi:** method `PaymentService.Pay` · baris 46–47
+
+**Sebelum**
+
+```go:del=3-4
+		return model.Payment{}, false, err
+	}
+	// 4. simulasi: anggap uangnya langsung diterima; key, pembayaran, dan status lunas disimpan bersama
+	p = model.Payment{BookingID: b.ID, Amount: e.Price * int64(b.Quantity), Status: model.PaymentSucceeded}
+	replayed, err := s.payments.CreateWithKey(ctx, key, &p)
+	if err != nil {
+```
+
+**Sesudah**
+
+```go:add=3-4
+		return model.Payment{}, false, err
+	}
+	// 4. pembayaran menunggu kabar dari payment gateway; key dan pembayaran disimpan bersama
+	p = model.Payment{BookingID: b.ID, Amount: e.Price * int64(b.Quantity), Status: model.PaymentPending}
+	replayed, err := s.payments.CreateWithKey(ctx, key, &p)
+	if err != nil {
+```
+
+**Lokasi:** method `PaymentService.HandleWebhook` baru · sisipkan setelah baris 61
+
+**Sesudah**
+
+```go:add=3-7
+	return p, replayed, nil
+}
+
+// HandleWebhook mencatat hasil pembayaran yang dikirim payment gateway
+func (s *PaymentService) HandleWebhook(ctx context.Context, ev model.WebhookEvent) (model.Payment, error) {
+	return s.payments.Confirm(ctx, ev.PaymentID, ev.Status)
+}
+```
+
+## Langkah 18: Confirm
+
+`CreateWithKey` tidak lagi mengubah booking menjadi `paid`. Yang mengubahnya sekarang `Confirm`, versi paling sederhana dulu:
+
+```go
+// Confirm (versi sederhana): langsung ikuti isi webhook
+func (r *PaymentGorm) Confirm(ctx context.Context, paymentID int64, status string) (model.Payment, error) {
+	var p model.Payment
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := tx.First(&p, paymentID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := tx.Model(&p).Update("status", status).Error; err != nil {
+			return err
+		}
+		if status == model.PaymentSucceeded { // uang masuk: booking lunas
+			return tx.Model(&model.Booking{ID: p.BookingID}).Update("status", model.StatusPaid).Error
+		}
+		return nil
+	})
+	return p, err
+}
+```
+
+## Langkah 18: handler webhook
+
+```go
+// webhook: dipanggil payment gateway saat pembayaran berhasil atau gagal
+func (h *PaymentHandler) webhook(c *gin.Context) {
+	var ev model.WebhookEvent
+	if err := c.ShouldBindJSON(&ev); err != nil {
+		failBind(c, err)
+		return
+	}
+	p, err := h.svc.HandleWebhook(c.Request.Context(), ev)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+```
+
+Route-nya didaftarkan di `Register`: `r.POST("/webhooks/payments", h.webhook)`.
+
+## Langkah 18: jalankan dan coba
+
+Booking 6 (kursi 40 dan 41):
+
+| Langkah | Status | Response |
+| --- | --- | --- |
+| `POST /bookings/6/pay` key `bayar-6` | 201 | `{"id":6,"booking_id":6,"amount":300000,"status":"pending",...}` |
+| `GET /bookings/6` | 200 | `{"id":6,...,"seats":[40,41],"status":"pending",...}` |
+| webhook `{"payment_id":6,"status":"succeeded"}` | 200 | `{"id":6,"booking_id":6,"amount":300000,"status":"succeeded",...}` |
+| `GET /bookings/6` | 200 | `{"id":6,...,"seats":[40,41],"status":"paid",...}` |
+
+Setelah bayar, booking masih `pending`. Baru setelah webhook datang, booking menjadi `paid`. Webhook yang salah:
+
+| Webhook | Status | Response |
+| --- | --- | --- |
+| `{"payment_id":6,"status":"refunded"}` | 400 | `{"error":{"code":"validation_failed","fields":{"status":"oneof=succeeded failed"},"message":"input is not valid"}}` |
+| `{"payment_id":999,"status":"succeeded"}` | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
+
+Webhook dikirim dengan curl biasa, misalnya:
+
+```bash
+curl -X POST localhost:8080/webhooks/payments -H 'Content-Type: application/json' \
+  -d '{"payment_id":6,"status":"succeeded"}'
+```
+
+## Langkah 18: tapi masih ada kekurangan
+
+Perintah curl di atas bisa diketik **siapa saja**. Orang iseng memesan kursi 50 (booking 7), menekan Bayar (pembayaran 7 `pending`), lalu **tidak membayar**, tapi mengirim webhook sendiri:
+
+```bash
+curl -X POST localhost:8080/webhooks/payments -H 'Content-Type: application/json' \
+  -d '{"payment_id":7,"status":"succeeded"}'
+```
+
+```text
+{"id":7,"booking_id":7,"amount":150000,"status":"succeeded",...} [200]
+```
+
+```text
+$ curl localhost:8080/bookings/7
+{"id":7,"event_id":1,"quantity":1,"seats":[50],"status":"paid",...} [200]
+```
+
+Kursi 50 lunas **tanpa uang sepeser pun**. Di log server, webhook palsu ini tidak bisa dibedakan dari webhook asli:
+
+```text
+[GIN] 2026/12/30 - 10:08:02 | 200 |    3.7ms |       127.0.0.1 | POST     "/webhooks/payments"
+[GIN] 2026/12/30 - 10:08:02 | 400 | 82.657µs |       127.0.0.1 | POST     "/webhooks/payments"
+[GIN] 2026/12/30 - 10:08:02 | 404 |   1.64ms |       127.0.0.1 | POST     "/webhooks/payments"
+[GIN] 2026/12/30 - 10:08:02 | 200 |    3.3ms |       127.0.0.1 | POST     "/webhooks/payments"
+```
+
+Baris pertama dari "payment gateway", baris terakhir dari orang iseng. Keduanya sama persis.
+
+**Sekarang API kita bisa** menerima hasil pembayaran dari payment gateway, dan booking baru `paid` setelah uangnya benar-benar masuk.
+
+## Langkah 19: tanda tangan HMAC
+
+Di langkah ini kamu akan membuat webhook palsu ditolak, dengan **tanda tangan**.
+
+**Masalah:** siapa saja bisa memanggil webhook dan menandai pembayaran berhasil.
+
+**Kegunaan:** **HMAC-SHA256** adalah cara membuat tanda tangan dari sebuah teks dengan sebuah **secret** (rahasia) yang hanya diketahui payment gateway dan API kita. Payment gateway mengirim tanda tangan itu di header `X-Webhook-Signature`. API kita menghitung ulang dari body yang diterima. Cocok berarti pengirimnya tahu secret, dan body-nya tidak diubah di jalan.
+
+| Yang dikirim | Tanpa secret, bisa dibuat? |
+| --- | --- |
+| body `{"payment_id":8,"status":"succeeded"}` | bisa, siapa saja |
+| tanda tangan yang cocok untuk body itu | tidak bisa |
+
+## Langkah 19: idenya
+
+```anim
+{
+  "title": "Tanda tangan dibuat dan dicek dengan secret yang sama",
+  "layout": "flow",
+  "nodes": [
+    {"id": "body", "label": "body webhook", "sub": "payment 8 succeeded"},
+    {"id": "sign", "label": "HMAC-SHA256", "sub": "di gateway"},
+    {"id": "sig", "label": "signature", "sub": "7c5db55c..."},
+    {"id": "check", "label": "hitung ulang", "sub": "di API kita"},
+    {"id": "ok", "label": "cocok?", "sub": "ya: proses, tidak: 401"}
+  ],
+  "edges": [
+    {"from": "body", "to": "sign", "label": "+ secret"},
+    {"from": "sign", "to": "sig"},
+    {"from": "sig", "to": "check", "label": "header"},
+    {"from": "check", "to": "ok"}
+  ],
+  "steps": [
+    {"nodes": ["body"], "text": "Payment gateway menyiapkan body: pembayaran 8 succeeded."},
+    {"nodes": ["body", "sign"], "edges": ["body>sign"], "text": "Body dan secret dimasukkan ke HMAC-SHA256. Secret hanya diketahui payment gateway dan API kita."},
+    {"nodes": ["sign", "sig"], "edges": ["sign>sig"], "text": "Hasilnya 64 huruf hex. Satu huruf saja di body diubah, hasilnya berubah total."},
+    {"nodes": ["sig", "check"], "edges": ["sig>check"], "text": "Body dan tanda tangan dikirim bersama. API kita menghitung ulang HMAC dari body yang diterima, dengan secret yang sama."},
+    {"nodes": ["check", "ok"], "edges": ["check>ok"], "text": "Sama: webhook asli, diproses. Beda: 401 bad_signature, dan body tidak disentuh sama sekali."}
+  ]
+}
+```
+
+## Langkah 19: Sign dan Verify
+
+```go
+// Sign membuat tanda tangan webhook: HMAC-SHA256(secret, body), ditulis sebagai hex.
+// Hanya yang tahu secret yang bisa membuatnya. Dipakai payment gateway (dan cmd/fakepay).
+func Sign(secret string, body []byte) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// Verify dipakai API kita: hitung ulang tanda tangan dari body, lalu bandingkan dengan yang dikirim
+func Verify(secret, signature string, body []byte) error {
+	if Sign(secret, body) != signature {
+		return fmt.Errorf("%w: signature mismatch", model.ErrBadSignature)
+	}
+	return nil
+}
+```
+
+- `Sign` dipakai pengirim (payment gateway). `Verify` dipakai penerima (API kita). Keduanya memakai fungsi yang sama, jadi hasilnya pasti sama kalau secret dan body-nya sama.
+- `hex.EncodeToString`: 32 byte hasil SHA-256 ditulis sebagai 64 huruf `0-9a-f`, supaya bisa dikirim di header.
+- Package baru `internal/payment`: urusan tanda tangan bukan urusan handler atau database.
+
+## Langkah 19: config secret
+
+Di `config.yaml`: tambah 2 baris.
+
+**Lokasi:** bagian `payment:` · sisipkan setelah baris 8
+
+**Sesudah**
+
+```yaml:add=3-4
+  hold_ttl: 10m # kursi ditahan 10 menit; lewat dari itu booking kedaluwarsa
+  expire_every: 30s # seberapa sering worker mencari booking yang kedaluwarsa
+payment:
+  webhook_secret: "ganti-dengan-rahasia-webhook-panjang" # di production isi lewat env APP_PAYMENT_WEBHOOK_SECRET
+```
+
+Di `internal/config/config.go`: tambah 9 baris.
+
+**Lokasi:** struct `BookingConfig` dan struct `PaymentConfig` · sisipkan setelah baris 31
+
+**Sesudah**
+
+```go:add=3-6
+	HoldTTL     time.Duration `mapstructure:"hold_ttl"` // "10m" otomatis menjadi 10 * time.Minute
+	ExpireEvery time.Duration `mapstructure:"expire_every"`
+}
+
+type PaymentConfig struct {
+	WebhookSecret string `mapstructure:"webhook_secret"` // kunci rahasia bersama payment gateway
+}
+```
+
+**Lokasi:** `const exampleSecret` baru · sisipkan setelah baris 54
+
+**Sesudah**
+
+```go:add=3-5
+}
+
+// exampleSecret: nilai contoh di config.yaml. Semua orang bisa membacanya, jadi tidak boleh dipakai.
+const exampleSecret = "ganti-dengan-rahasia-webhook-panjang"
+
+// Validate memeriksa setiap nilai. Semua kesalahan dikumpulkan dulu,
+// supaya bisa diperbaiki sekaligus, bukan satu per satu.
+```
+
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 68
+
+**Sesudah**
+
+```go:add=3-4
+	check(c.Booking.HoldTTL >= time.Second, "booking.hold_ttl must be at least 1s (got %s)", c.Booking.HoldTTL)
+	check(c.Booking.ExpireEvery >= time.Second, "booking.expire_every must be at least 1s (got %s)", c.Booking.ExpireEvery)
+	check(c.Payment.WebhookSecret != exampleSecret, "payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET")
+	check(len(c.Payment.WebhookSecret) >= 32, "payment.webhook_secret must be at least 32 characters (got %d)", len(c.Payment.WebhookSecret))
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
+}
+```
+
+Server **menolak jalan** kalau secret masih contoh dari `config.yaml` atau terlalu pendek. Secret asli diisi lewat env, tidak pernah ditulis di file yang masuk git. Membuat secret acak: `openssl rand -hex 32`.
+
+## Langkah 19: handler webhook
+
+```go
+// webhook: cek tanda tangan dulu, baru percaya isinya
+func (h *PaymentHandler) webhook(c *gin.Context) {
+	// tanda tangan dihitung dari byte body yang persis, jadi body dibaca mentah dulu (maks. 64 KiB)
+	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 64<<10))
+	if err != nil {
+		writeError(c, http.StatusBadRequest, "bad_request", "cannot read body")
+		return
+	}
+	err = payment.Verify(h.cfg.WebhookSecret, c.GetHeader("X-Webhook-Signature"), body)
+	if err != nil {
+		log.Printf("webhook rejected: %v", err)
+		writeError(c, http.StatusUnauthorized, "bad_signature", "invalid webhook signature")
+		return
+	}
+	var ev model.WebhookEvent
+	if err := binding.JSON.BindBody(body, &ev); err != nil { // JSON + validasi tag binding
+		failBind(c, err)
+		return
+	}
+	p, err := h.svc.HandleWebhook(c.Request.Context(), ev)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+```
+
+- Body dibaca **mentah** dulu dengan `io.ReadAll`, karena tanda tangan dihitung dari byte yang persis. Satu spasi berbeda, tanda tangannya berbeda. `io.LimitReader` membatasinya 64 KiB.
+- Baru setelah tanda tangan cocok, body diubah menjadi struct dengan `binding.JSON.BindBody` (JSON + validasi tag `binding`).
+- Tanda tangan salah dijawab `401`, dan alasannya hanya ditulis di log. `NewPaymentHandler` sekarang menerima `cfg.Payment`.
+
+## Langkah 19: payment gateway palsu
+
+Untuk mencoba tanpa payment gateway sungguhan, kita membuat program kecil `cmd/fakepay` yang mengirim webhook bertanda tangan, persis seperti payment gateway:
+
+```go
+func main() {
+	url := flag.String("url", "http://localhost:8080/webhooks/payments", "alamat webhook API")
+	id := flag.Int64("payment", 0, "id pembayaran")
+	status := flag.String("status", "succeeded", "succeeded atau failed")
+	flag.Parse()
+	secret := os.Getenv("APP_PAYMENT_WEBHOOK_SECRET") // secret yang sama dengan API
+
+	body, _ := json.Marshal(map[string]any{"payment_id": *id, "status": *status})
+
+	req, _ := http.NewRequest(http.MethodPost, *url, strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Webhook-Signature", payment.Sign(secret, body))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer resp.Body.Close()
+	answer, _ := io.ReadAll(resp.Body)
+	fmt.Printf("sent %s -> %d %s\n", body, resp.StatusCode, answer)
+}
+```
+
+Ia memakai `payment.Sign` dan env `APP_PAYMENT_WEBHOOK_SECRET` yang sama dengan server.
+
+## Langkah 19: jalankan dan coba (1/3)
+
+Tanpa secret, server menolak jalan:
+
+```text
+$ go run ./cmd/api
+2026/12/30 10:08:03 config: invalid config:
+payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET
+exit status 1
+```
+
+Dengan secret (`export APP_PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)`, di terminal server **dan** terminal fakepay). Booking 8 (kursi 60):
+
+| Langkah | Hasil |
+| --- | --- |
+| `POST /bookings/8/pay` key `bayar-8` | 201 `{"id":8,"booking_id":8,"amount":150000,"status":"pending",...}` |
+| `go run ./cmd/fakepay -payment 8 -status succeeded` | `sent {"payment_id":8,"status":"succeeded"} -> 200 {"id":8,...,"status":"succeeded",...}` |
+| `GET /bookings/8` | 200 `{"id":8,...,"seats":[60],"status":"paid",...}` |
+
+Webhook asli tetap diterima seperti di langkah 18.
+
+## Langkah 19: jalankan dan coba (2/3)
+
+Tanda tangan bukan sihir. `openssl` bisa membuat tanda tangan yang sama, **kalau** tahu secret-nya:
+
+```bash
+echo -n '{"payment_id":8,"status":"succeeded"}' | openssl dgst -sha256 -hmac "$APP_PAYMENT_WEBHOOK_SECRET"
+```
+
+```text
+SHA2-256(stdin)= 7c5db55c261572fb84748b2662c52b2d90624a1e7c6c7fd772a29f5afc65bc30
+```
+
+Inilah yang dikirim fakepay di header `X-Webhook-Signature`. Tanpa secret, tidak ada cara menebaknya.
+
+## Langkah 19: jalankan dan coba (3/3)
+
+Sekarang orang iseng mencoba lagi. Booking 9 (kursi 61), pembayaran 9 `pending`:
+
+| Percobaan | Status | Response |
+| --- | --- | --- |
+| header `X-Webhook-Signature: 1234abcd`, body pembayaran 8 | 401 | `{"error":{"code":"bad_signature","message":"invalid webhook signature"}}` |
+| tanpa header tanda tangan | 401 | `{"error":{"code":"bad_signature",...}}` |
+| tanda tangan asli milik pembayaran 8, body diubah menjadi `"payment_id":9` | 401 | `{"error":{"code":"bad_signature",...}}` |
+
+```text
+2026/12/30 10:08:05 webhook rejected: invalid webhook signature: signature mismatch
+2026/12/30 10:08:05 webhook rejected: invalid webhook signature: signature mismatch
+2026/12/30 10:08:05 webhook rejected: invalid webhook signature: signature mismatch
+```
+
+```text
+$ curl localhost:8080/bookings/9
+{"id":9,"event_id":1,"quantity":1,"seats":[61],"status":"pending",...} [200]
+```
+
+Percobaan ketiga paling penting: tanda tangan **asli** yang pernah dilihat orang, tapi body-nya diubah sedikit, tetap ditolak. Booking 9 masih `pending`.
+
+## Langkah 19: tapi masih ada kekurangan (1/2)
+
+Tanda tangan membuktikan "body ini pernah dibuat payment gateway". Tapi **tidak** membuktikan **kapan**. Contoh: pembayaran 9 memakai satu tagihan. Pembeli mencoba kartu pertama (ditolak), lalu kartu kedua (berhasil). Payment gateway mengirim dua webhook asli:
+
+```text
+$ go run ./cmd/fakepay -payment 9 -status failed
+sent {"payment_id":9,"status":"failed"} -> 200 {"id":9,"booking_id":9,"amount":150000,"status":"failed",...}
+$ go run ./cmd/fakepay -payment 9 -status succeeded
+sent {"payment_id":9,"status":"succeeded"} -> 200 {"id":9,"booking_id":9,"amount":150000,"status":"succeeded",...}
+```
+
+Booking 9 sekarang `paid`. Tapi seseorang sempat **merekam** webhook pertama (body dan header-nya), misalnya dari log proxy:
+
+```bash
+echo -n '{"payment_id":9,"status":"failed"}' | openssl dgst -sha256 -hmac "$APP_PAYMENT_WEBHOOK_SECRET"
+```
+
+```text
+SHA2-256(stdin)= 8672dc6292cd742e199ae2b6543a1ec70bea308f142a97db8fd42968b8be9766
+```
+
+## Langkah 19: tapi masih ada kekurangan (2/2)
+
+Satu menit kemudian (10:08:05 → 10:09:05), rekaman itu dikirim ulang **persis sama**:
+
+```bash
+curl -X POST localhost:8080/webhooks/payments -H 'Content-Type: application/json' \
+  -H 'X-Webhook-Signature: 8672dc6292cd742e199ae2b6543a1ec70bea308f142a97db8fd42968b8be9766' \
+  -d '{"payment_id":9,"status":"failed"}'
+```
+
+```text
+{"id":9,"booking_id":9,"amount":150000,"status":"failed",...} [200]
+```
+
+```text
+ booking_id | booking_status | payment_id | payment_status
+------------+----------------+------------+----------------
+          9 | paid           |          9 | failed
+```
+
+Diterima, karena tanda tangannya memang asli. Data kita sekarang bertentangan: booking `paid`, tapi pembayarannya `failed`. Mengirim ulang rekaman seperti ini disebut **replay attack**, dan rekaman itu berlaku **selamanya**.
+
+**Sekarang API kita bisa** menolak webhook palsu dan webhook yang body-nya diubah.
+
+## Langkah 20: timestamp melawan replay
+
+Di langkah ini kamu akan membuat rekaman webhook lama tidak bisa dikirim ulang.
+
+**Masalah:** tanda tangan langkah 19 berlaku selamanya, jadi webhook yang direkam bisa dikirim ulang kapan saja.
+
+**Kegunaan:** payment gateway menambahkan **jam kirim** (timestamp, dalam detik sejak 1970) di header `X-Webhook-Timestamp`, dan jam itu **ikut ditandatangani**: yang di-HMAC sekarang `timestamp + "." + body`. API kita menolak webhook yang umurnya lebih dari **tolerance** (di sini 5 menit). Cara ini dipakai Stripe, Slack, dan banyak layanan lain.
+
+| Perekam mencoba | Hasil |
+| --- | --- |
+| kirim ulang rekaman lama apa adanya | umurnya lewat tolerance: ditolak |
+| ganti timestamp dengan jam sekarang | tanda tangan tidak cocok lagi: ditolak |
+
+## Langkah 20: idenya
+
+```anim
+{
+  "title": "Rekaman webhook kedaluwarsa",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "pg", "label": "gateway"},
+    {"id": "api", "label": "API kita", "sub": "tolerance 10 detik"},
+    {"id": "rec", "label": "perekam"}
+  ],
+  "edges": [
+    {"from": "pg", "to": "api", "id": "send", "label": "ts 10:09:08 + sig"},
+    {"from": "api", "to": "pg", "id": "ok", "label": "200", "dashed": true},
+    {"from": "rec", "to": "api", "id": "old", "label": "rekaman, 10:09:20"},
+    {"from": "api", "to": "rec", "id": "no1", "label": "401: terlalu tua", "dashed": true},
+    {"from": "rec", "to": "api", "id": "newts", "label": "ts diganti"},
+    {"from": "api", "to": "rec", "id": "no2", "label": "401: sig salah", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["pg", "api"], "edges": ["send"], "token": {"edge": "send", "label": "ts"}, "text": "Payment gateway mengirim webhook dengan timestamp 1798600148 (10:09:08) dan tanda tangan atas timestamp + body."},
+    {"nodes": ["api", "pg"], "edges": ["ok"], "text": "Umurnya 0 detik, tanda tangannya cocok: diterima."},
+    {"nodes": ["rec", "api"], "edges": ["old"], "token": {"edge": "old", "label": "ts"}, "text": "Perekam mengirim rekaman yang sama 12 detik kemudian."},
+    {"nodes": ["api", "rec"], "edges": ["no1"], "text": "Umurnya 12 detik, lebih dari tolerance 10 detik: 401, tanpa menyentuh data."},
+    {"nodes": ["rec", "api"], "edges": ["newts"], "token": {"edge": "newts", "label": "ts"}, "text": "Perekam mengganti header timestamp dengan jam sekarang, tapi tanda tangannya tetap yang lama."},
+    {"nodes": ["api", "rec"], "edges": ["no2"], "text": "Tanda tangan dihitung dari timestamp yang baru, jadi tidak cocok: 401. Tanpa secret, perekam tidak bisa membuat yang baru."}
+  ]
+}
+```
+
+## Langkah 20: Sign dan Verify versi baru
 
 ```go
 // Sign membuat tanda tangan webhook: HMAC-SHA256(secret, timestamp + "." + body), ditulis sebagai hex.
@@ -2686,116 +4395,124 @@ func Verify(secret, timestamp, signature string, body []byte, now time.Time, tol
 }
 ```
 
-- Yang ditandatangani: `timestamp + "." + body`. Timestamp ikut ditandatangani, jadi tidak bisa diganti.
-- Webhook yang lebih tua (atau lebih "masa depan") dari `tolerance` ditolak. Tanpa ini, orang yang pernah menyadap satu webhook bisa mengirimnya ulang kapan saja (**replay attack**).
-- `hmac.Equal`, bukan `==`: `==` berhenti di huruf pertama yang berbeda, jadi lama prosesnya membocorkan berapa huruf yang sudah cocok.
+- `Sign` menulis `timestamp + "."` dulu, baru body. Timestamp ikut ditandatangani, jadi tidak bisa diganti.
+- Webhook yang lebih tua (atau lebih "masa depan") dari `tolerance` ditolak. Batas ke masa depan menjaga kalau jam kedua server sedikit berbeda.
+- Timestamp yang bukan angka (atau tidak ada) ditolak dengan alasan `bad timestamp`.
 
-## Langkah 17: config secret
+## Langkah 20: hmac.Equal, bukan ==
 
-```diff
-   hold_ttl: 10m # kursi ditahan 10 menit; lewat dari itu booking kedaluwarsa
-   expire_every: 30s # seberapa sering worker mencari booking yang kedaluwarsa
-+payment:
-+  webhook_secret: "ganti-dengan-rahasia-webhook-panjang" # di production isi lewat env APP_PAYMENT_WEBHOOK_SECRET
-+  webhook_tolerance: 5m # webhook yang lebih tua dari ini ditolak
+Perhatikan baris terakhir: `hmac.Equal`, bukan `!=` seperti di langkah 19.
+
+| Tebakan penyerang | `==` berhenti di | Lama membandingkan |
+| --- | --- | --- |
+| `0000...` | huruf ke-1 | paling cepat |
+| `7c00...` | huruf ke-3 | sedikit lebih lama |
+| `7c5d...` | huruf ke-5 | lebih lama lagi |
+
+`==` berhenti di huruf pertama yang berbeda. Penyerang yang mengirim jutaan tebakan dan mengukur lama jawaban bisa menebak tanda tangan **huruf demi huruf**. Ini disebut **timing attack**. `hmac.Equal` selalu membandingkan semua huruf, jadi lama jawabannya sama untuk tebakan apa pun. Aturannya mudah: membandingkan rahasia (tanda tangan, token) selalu dengan `hmac.Equal`.
+
+## Langkah 20: config
+
+Di `config.yaml`: tambah 1 baris.
+
+**Lokasi:** bagian `payment:` · sisipkan setelah baris 10
+
+**Sesudah**
+
+```yaml:add=3
+payment:
+  webhook_secret: "ganti-dengan-rahasia-webhook-panjang" # di production isi lewat env APP_PAYMENT_WEBHOOK_SECRET
+  webhook_tolerance: 5m # webhook yang lebih tua dari ini ditolak
 ```
 
-```diff
- 	check(c.Booking.HoldTTL >= time.Second, "booking.hold_ttl must be at least 1s (got %s)", c.Booking.HoldTTL)
- 	check(c.Booking.ExpireEvery >= time.Second, "booking.expire_every must be at least 1s (got %s)", c.Booking.ExpireEvery)
-+	check(c.Payment.WebhookSecret != exampleSecret, "payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET")
-+	check(len(c.Payment.WebhookSecret) >= 32, "payment.webhook_secret must be at least 32 characters (got %d)", len(c.Payment.WebhookSecret))
-+	check(c.Payment.WebhookTolerance > 0, "payment.webhook_tolerance must be more than 0 (got %s)", c.Payment.WebhookTolerance)
- 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
- }
+Di `internal/config/config.go`: tambah 2 baris, ubah 1 baris.
+
+**Lokasi:** struct `PaymentConfig` · baris 36
+
+**Sebelum**
+
+```go:del=2
+type PaymentConfig struct {
+	WebhookSecret string `mapstructure:"webhook_secret"` // kunci rahasia bersama payment gateway
+}
 ```
 
-Server **menolak jalan** kalau secret masih contoh dari `config.yaml` atau terlalu pendek. Secret asli diisi lewat env, tidak pernah ditulis di file yang masuk git. Membuat secret acak: `openssl rand -hex 32`.
+**Sesudah**
 
-## Langkah 17: handler webhook
+```go:add=2-3
+type PaymentConfig struct {
+	WebhookSecret    string        `mapstructure:"webhook_secret"` // kunci rahasia bersama payment gateway
+	WebhookTolerance time.Duration `mapstructure:"webhook_tolerance"`
+}
+```
 
-```go
-// webhook: cek tanda tangan dulu, baru percaya isinya
-func (h *PaymentHandler) webhook(c *gin.Context) {
-	// tanda tangan dihitung dari byte body yang persis, jadi body dibaca mentah dulu (maks. 64 KiB)
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 64<<10))
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 78
+
+**Sesudah**
+
+```go:add=3
+	check(c.Payment.WebhookSecret != exampleSecret, "payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET")
+	check(len(c.Payment.WebhookSecret) >= 32, "payment.webhook_secret must be at least 32 characters (got %d)", len(c.Payment.WebhookSecret))
+	check(c.Payment.WebhookTolerance > 0, "payment.webhook_tolerance must be more than 0 (got %s)", c.Payment.WebhookTolerance)
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
+}
+```
+
+## Langkah 20: handler
+
+Di `internal/handler/payment.go`: tambah 1 baris, ubah 1 baris.
+
+**Lokasi:** method `PaymentHandler.webhook` · baris 61
+
+**Sebelum**
+
+```go:del=3
+		return
+	}
+	err = payment.Verify(h.cfg.WebhookSecret, c.GetHeader("X-Webhook-Signature"), body)
 	if err != nil {
-		writeError(c, http.StatusBadRequest, "bad_request", "cannot read body")
+		log.Printf("webhook rejected: %v", err)
+```
+
+**Sesudah**
+
+```go:add=3-4
 		return
 	}
 	err = payment.Verify(h.cfg.WebhookSecret, c.GetHeader("X-Webhook-Timestamp"),
 		c.GetHeader("X-Webhook-Signature"), body, time.Now(), h.cfg.WebhookTolerance)
 	if err != nil {
 		log.Printf("webhook rejected: %v", err)
-		writeError(c, http.StatusUnauthorized, "bad_signature", "invalid webhook signature")
-		return
-	}
-	var ev model.WebhookEvent
-	if err := binding.JSON.BindBody(body, &ev); err != nil { // JSON + validasi tag binding
-		failBind(c, err)
-		return
-	}
-	p, err := h.svc.HandleWebhook(c.Request.Context(), ev)
+```
+
+`time.Now()` dikirim dari handler, bukan dipanggil di dalam `Verify`. Dengan begitu `Verify` mudah dites dengan jam berapa pun.
+
+## Langkah 20: fakepay
+
+Di `cmd/fakepay/main.go`: tambah 3 baris, ubah 1 baris.
+
+**Lokasi:** fungsi `main` · baris 23–30
+
+**Sebelum**
+
+```go:del=10
+	id := flag.Int64("payment", 0, "id pembayaran")
+	status := flag.String("status", "succeeded", "succeeded atau failed")
+	flag.Parse()
+	secret := os.Getenv("APP_PAYMENT_WEBHOOK_SECRET") // secret yang sama dengan API
+
+	body, _ := json.Marshal(map[string]any{"payment_id": *id, "status": *status})
+
+	req, _ := http.NewRequest(http.MethodPost, *url, strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Webhook-Signature", payment.Sign(secret, body))
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fail(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, p)
-}
 ```
 
-- Body dibaca **mentah** dulu dengan `io.ReadAll`, karena tanda tangan dihitung dari byte yang persis. `io.LimitReader` membatasinya 64 KiB.
-- Baru setelah tanda tangan cocok, body diubah menjadi struct dengan `binding.JSON.BindBody` (JSON + validasi tag `binding`).
-- Tanda tangan salah dijawab `401`, dan alasannya hanya ditulis di log.
+**Sesudah**
 
-```diff
- }
- 
-+// WebhookEvent: isi webhook dari payment gateway
-+type WebhookEvent struct {
-+	PaymentID int64  `json:"payment_id" binding:"required,gt=0"`
-+	Status    string `json:"status" binding:"required,oneof=succeeded failed"`
-+}
-+
- var (
- 	// ErrNotPayable: booking tidak bisa dibayar, misalnya sudah lunas atau sudah kedaluwarsa
-```
-
-`oneof=succeeded failed`: status selain dua itu ditolak validasi.
-
-## Langkah 17: Confirm dan payment gateway palsu
-
-`Pay` sekarang membuat pembayaran `pending`, dan `CreateWithKey` tidak lagi mengubah booking menjadi `paid`. Yang mengubahnya adalah `Confirm`, versi paling sederhana dulu:
-
-```go
-// Confirm (versi sederhana): langsung ikuti isi webhook
-func (r *PaymentGorm) Confirm(ctx context.Context, paymentID int64, status string) (model.Payment, error) {
-	var p model.Payment
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		err := tx.First(&p, paymentID).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return model.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if err := tx.Model(&p).Update("status", status).Error; err != nil {
-			return err
-		}
-		if status == model.PaymentSucceeded { // uang masuk: booking lunas
-			return tx.Model(&model.Booking{ID: p.BookingID}).Update("status", model.StatusPaid).Error
-		}
-		return nil
-	})
-	return p, err
-}
-```
-
-Untuk mencoba tanpa payment gateway sungguhan, kita membuat program kecil `cmd/fakepay` yang mengirim webhook bertanda tangan, persis seperti payment gateway:
-
-```go
-func main() {
-	url := flag.String("url", "http://localhost:8080/webhooks/payments", "alamat webhook API")
+```go:add=3,8,12-13
 	id := flag.Int64("payment", 0, "id pembayaran")
 	status := flag.String("status", "succeeded", "succeeded atau failed")
 	age := flag.Duration("age", 0, "buat webhook seolah-olah dikirim selama ini yang lalu, contoh 10m")
@@ -2811,92 +4528,137 @@ func main() {
 	req.Header.Set("X-Webhook-Signature", payment.Sign(secret, ts, body))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		log.Fatal(err)
-	}
-	defer resp.Body.Close()
-	answer, _ := io.ReadAll(resp.Body)
-	fmt.Printf("sent %s -> %d %s\n", body, resp.StatusCode, answer)
-}
 ```
 
 `-age 10m` membuat webhook seolah-olah dikirim 10 menit lalu, untuk mencoba penolakan webhook lama.
 
-## Langkah 17: jalankan dan coba
+## Langkah 20: jalankan dan coba (1/3)
 
-Tanpa secret, server menolak jalan:
+Supaya tidak menunggu 5 menit, server dijalankan dengan tolerance 10 detik:
 
-```text
-2026/12/29 15:36:16 config: invalid config:
-payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET
-exit status 1
+```bash
+APP_PAYMENT_WEBHOOK_TOLERANCE=10s go run ./cmd/api
 ```
 
-Dengan secret (`export APP_PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)`, di terminal server dan terminal fakepay). Booking 5 (kursi 40 dan 41):
+Pertama, rekaman dari langkah 19 ("pembayaran 9 failed", tanpa timestamp) dikirim lagi:
+
+```text
+{"error":{"code":"bad_signature","message":"invalid webhook signature"}} [401]
+```
+
+Lalu alur normal. Booking 10 (kursi 62), pembayaran 10:
 
 | Langkah | Hasil |
 | --- | --- |
-| `POST /bookings/5/pay` key `bayar-5` | 201 `{"id":6,"booking_id":5,"amount":300000,"status":"pending",...}` |
-| `GET /bookings/5` | 200 `{"id":5,...,"status":"pending",...}` |
-| `go run ./cmd/fakepay -payment 6 -status succeeded` | `sent {"payment_id":6,"status":"succeeded"} -> 200 {"id":6,...,"status":"succeeded",...}` |
-| `GET /bookings/5` | 200 `{"id":5,...,"seats":[40,41],"status":"paid",...}` |
+| `go run ./cmd/fakepay -payment 10 -status succeeded` | `sent {"payment_id":10,"status":"succeeded"} -> 200 {"id":10,...,"status":"succeeded",...}` |
+| `GET /bookings/10` | 200 `{"id":10,...,"seats":[62],"status":"paid",...}` |
+| `go run ./cmd/fakepay -payment 10 -status failed -age 10m` | `sent {"payment_id":10,"status":"failed"} -> 401 {"error":{"code":"bad_signature",...}}` |
 
-Booking baru menjadi `paid` setelah webhook datang. Lalu dua percobaan curang:
+Webhook baru diterima. Webhook "10 menit lalu" ditolak, dan booking 10 tetap `paid`.
 
-| Percobaan | Hasil |
+## Langkah 20: jalankan dan coba (2/3)
+
+Sekarang kita yang merekam. Webhook dibuat dengan tangan pada 10:09:08 (timestamp `1798600148`):
+
+```bash
+printf '%s.%s' '1798600148' '{"payment_id":10,"status":"succeeded"}' | openssl dgst -sha256 -hmac "$APP_PAYMENT_WEBHOOK_SECRET"
+```
+
+```text
+SHA2-256(stdin)= a8d37baa2490a12bc96f467ce8deab7c337f7814257ba566643753d883653df1
+```
+
+```bash
+curl -X POST localhost:8080/webhooks/payments -H 'Content-Type: application/json' \
+  -H 'X-Webhook-Timestamp: 1798600148' \
+  -H 'X-Webhook-Signature: a8d37baa2490a12bc96f467ce8deab7c337f7814257ba566643753d883653df1' \
+  -d '{"payment_id":10,"status":"succeeded"}'
+```
+
+| Jam | Dikirim | Status |
+| --- | --- | --- |
+| 10:09:08 | rekaman, langsung | 200 |
+| 10:09:20 | rekaman yang sama persis | 401 |
+| 10:09:20 | rekaman, tapi `X-Webhook-Timestamp: 1798600160` (jam sekarang) | 401 |
+
+## Langkah 20: jalankan dan coba (3/3)
+
+Alasan setiap penolakan ada di log server:
+
+```text
+2026/12/30 10:09:08 webhook rejected: invalid webhook signature: bad timestamp
+2026/12/30 10:09:08 webhook rejected: invalid webhook signature: timestamp too old or in the future
+2026/12/30 10:09:20 webhook rejected: invalid webhook signature: timestamp too old or in the future
+2026/12/30 10:09:20 webhook rejected: invalid webhook signature: signature mismatch
+```
+
+| Baris log | Dari percobaan |
 | --- | --- |
-| curl dengan `X-Webhook-Signature: 1234abcd` | 401 `{"error":{"code":"bad_signature","message":"invalid webhook signature"}}` |
-| `fakepay -payment 6 -status failed -age 10m` | `sent {"payment_id":6,"status":"failed"} -> 401 {"error":{"code":"bad_signature",...}}` |
+| `bad timestamp` | rekaman langkah 19, tanpa header timestamp |
+| `timestamp too old` (10:09:08) | fakepay `-age 10m` |
+| `timestamp too old` (10:09:20) | rekaman, 12 detik kemudian |
+| `signature mismatch` | rekaman dengan timestamp diganti |
+
+Client tetap hanya melihat `401 bad_signature`. Penyerang tidak diberi tahu bagian mana yang salah.
+
+## Langkah 20: tapi masih ada kekurangan (1/2)
+
+Payment gateway sungguhan **sering mengirim webhook lebih dari sekali** (kalau jawaban kita lambat, mereka mengirim ulang), dan urutannya **tidak dijamin**. Semua ini webhook asli dengan timestamp baru, jadi lolos pemeriksaan. Booking 11 (kursi 63), pembayaran 11:
 
 ```text
-2026/12/29 15:36:18 webhook rejected: invalid webhook signature: signature mismatch
-2026/12/29 15:36:18 webhook rejected: invalid webhook signature: timestamp too old or in the future
+$ go run ./cmd/fakepay -payment 11 -status succeeded
+sent {"payment_id":11,"status":"succeeded"} -> 200 {"id":11,"booking_id":11,"amount":150000,"status":"succeeded",...}
+$ go run ./cmd/fakepay -payment 11 -status succeeded
+sent {"payment_id":11,"status":"succeeded"} -> 200 {"id":11,"booking_id":11,"amount":150000,"status":"succeeded",...}
+$ go run ./cmd/fakepay -payment 11 -status failed
+sent {"payment_id":11,"status":"failed"} -> 200 {"id":11,"booking_id":11,"amount":150000,"status":"failed",...}
 ```
 
-## Langkah 17: tapi masih ada kekurangan (1/2)
-
-Payment gateway sungguhan **sering mengirim webhook lebih dari sekali** (kalau jawaban kita lambat, mereka mengirim ulang), dan urutannya **tidak dijamin**. Kita kirim ulang "succeeded" untuk pembayaran 6, lalu "failed" yang datang terlambat:
-
 ```text
-sent {"payment_id":6,"status":"succeeded"} -> 200 {"id":6,"booking_id":5,"amount":300000,"status":"succeeded",...}
-sent {"payment_id":6,"status":"failed"} -> 200 {"id":6,"booking_id":5,"amount":300000,"status":"failed",...}
-```
-
-```text
-{"id":5,...,"seats":[40,41],"status":"paid",...}
+{"id":11,"event_id":1,"quantity":1,"seats":[63],"status":"paid",...} [200]
 ```
 
 ```text
  id | booking_id | status
 ----+------------+--------
-  6 |          5 | failed
+ 11 |         11 | failed
 ```
 
-Booking `paid`, tapi pembayarannya `failed`. Data kita bertentangan sendiri: uangnya sudah diterima, tapi tercatat gagal.
+Booking `paid`, tapi pembayarannya `failed`. Kekacauan yang sama seperti replay di langkah 19, kali ini dari webhook yang sah.
 
-## Langkah 17: tapi masih ada kekurangan (2/2)
+## Langkah 20: tapi masih ada kekurangan (2/2)
 
-Kasus kedua, server dijalankan dengan kursi ditahan 5 detik (`APP_BOOKING_HOLD_TTL=5s APP_BOOKING_EXPIRE_EVERY=1s`). Pembeli memesan kursi 60 (booking 8) dan membayar (pembayaran 8), tapi uangnya baru masuk setelah batas waktu:
+Kasus kedua, server dijalankan dengan kursi ditahan 5 detik (`APP_BOOKING_HOLD_TTL=5s APP_BOOKING_EXPIRE_EVERY=1s`). Pembeli memesan kursi 64 (booking 12) dan membayar (pembayaran 12), tapi uangnya baru masuk setelah batas waktu:
 
 | Urutan | Hasil |
 | --- | --- |
-| booking 8, kursi 60, bayar | pembayaran 8 `pending` |
-| 8 detik kemudian, `GET /bookings/8` | `{"id":8,...,"seats":[],"status":"expired",...}` |
-| orang lain memesan kursi 60 | `{"id":9,...,"seats":[60],"status":"pending",...}` |
-| `fakepay -payment 8 -status succeeded` | `-> 200 {"id":8,...,"status":"succeeded",...}` |
-| `GET /bookings/8` | `{"id":8,...,"seats":[],"status":"paid",...}` |
-| `GET /bookings/9` | `{"id":9,...,"seats":[60],"status":"pending",...}` |
+| booking 12, kursi 64, bayar | pembayaran 12 `pending` |
+| 8 detik kemudian, `GET /bookings/12` | `{"id":12,...,"seats":[],"status":"expired",...}` |
+| orang lain memesan kursi 64 | `{"id":13,...,"seats":[64],"status":"pending",...}` |
+| `fakepay -payment 12 -status succeeded` | `-> 200 {"id":12,...,"status":"succeeded",...}` |
+| `GET /bookings/12` | `{"id":12,...,"seats":[],"status":"paid",...}` |
+| `GET /bookings/13` | `{"id":13,...,"seats":[64],"status":"pending",...}` |
 
-Booking 8 menjadi `paid` **tanpa kursi**, karena kursi 60 sudah milik booking 9. Pembeli pertama membayar dan tidak mendapat apa-apa. `Confirm` mengikuti isi webhook begitu saja, tanpa melihat status saat ini.
+Booking 12 menjadi `paid` **tanpa kursi**, karena kursi 64 sudah milik booking 13. Pembeli pertama membayar dan tidak mendapat apa-apa. `Confirm` mengikuti isi webhook begitu saja, tanpa melihat status saat ini.
 
-**Sekarang API kita bisa** menerima hasil pembayaran dari payment gateway, dan menolak webhook palsu atau lama.
+**Sekarang API kita bisa** menolak webhook palsu, webhook yang diubah, dan rekaman webhook lama.
 
-## Langkah 18: state machine
+## Langkah 21: state machine
 
 Di langkah ini kamu akan menulis **aturan perpindahan status**: dari status mana ke status mana yang boleh.
 
 **Masalah:** webhook dobel, terlambat, atau datang setelah booking expired merusak status.
 
-**Kegunaan:** booking dan pembayaran adalah **state machine** (mesin status): setiap status hanya boleh pindah ke status tertentu. Booking `paid` tidak boleh kembali ke apa pun. Pembayaran `failed` tidak boleh menjadi `succeeded`. Semua perubahan status lewat satu pemeriksaan yang sama.
+**Kegunaan:** booking dan pembayaran adalah **state machine** (mesin status): setiap status hanya boleh pindah ke status tertentu. Booking `paid` tidak boleh kembali ke apa pun. Pembayaran `failed` tidak boleh menjadi `succeeded`. Semua perubahan status lewat **satu pemeriksaan yang sama**.
+
+| Dari | Boleh ke | Siapa yang memindahkan |
+| --- | --- | --- |
+| booking `pending` | `paid`, `expired` | webhook, worker |
+| booking `paid` / `expired` | tidak ada | status akhir |
+| pembayaran `pending` | `succeeded`, `failed`, `refund_needed` | webhook |
+| pembayaran lainnya | tidak ada | status akhir |
+
+## Langkah 21: status booking
 
 ```anim
 {
@@ -2905,92 +4667,148 @@ Di langkah ini kamu akan menulis **aturan perpindahan status**: dari status mana
   "nodes": [
     {"id": "pending", "label": "pending", "sub": "kursi ditahan"},
     {"id": "paid", "label": "paid", "kind": "end"},
-    {"id": "expired", "label": "expired", "kind": "end"},
-    {"id": "cancelled", "label": "cancelled", "kind": "end"}
+    {"id": "expired", "label": "expired", "kind": "end"}
   ],
   "edges": [
     {"from": "pending", "to": "paid", "label": "webhook succeeded"},
-    {"from": "pending", "to": "expired", "label": "worker"},
-    {"from": "pending", "to": "cancelled", "label": "pembeli batal"}
+    {"from": "pending", "to": "expired", "label": "worker"}
   ],
   "steps": [
     {"nodes": ["pending"], "text": "Booking baru selalu pending: kursinya ditahan sampai expires_at."},
     {"nodes": ["pending", "paid"], "edges": ["pending>paid"], "text": "Webhook succeeded memindahkannya ke paid."},
     {"nodes": ["pending", "expired"], "edges": ["pending>expired"], "text": "Kalau tidak dibayar tepat waktu, worker memindahkannya ke expired dan melepas kursinya."},
-    {"nodes": ["pending", "cancelled"], "edges": ["pending>cancelled"], "text": "Pembeli bisa membatalkan sendiri selama masih pending."},
-    {"nodes": ["paid", "expired", "cancelled"], "text": "Tiga status ini adalah status akhir: tidak ada panah keluar, jadi tidak bisa berubah lagi."}
+    {"nodes": ["paid", "expired"], "text": "Dua status ini adalah status akhir: tidak ada panah keluar. Booking 12 di langkah 20 (expired lalu paid) tidak mungkin terjadi lagi."}
   ]
 }
 ```
 
-## Langkah 18: aturan di model
+## Langkah 21: status pembayaran
 
-```diff
- // Status booking
- const (
--	StatusPending = "pending" // kursi ditahan, menunggu dibayar sampai ExpiresAt
--	StatusPaid    = "paid"
--	StatusExpired = "expired" // tidak dibayar tepat waktu; kursinya sudah dilepas
-+	StatusPending   = "pending" // kursi ditahan, menunggu dibayar sampai ExpiresAt
-+	StatusPaid      = "paid"
-+	StatusExpired   = "expired"   // tidak dibayar tepat waktu; kursinya sudah dilepas
-+	StatusCancelled = "cancelled" // dibatalkan pembeli; kursinya sudah dilepas
- )
-+
-+// bookingFlow: ke status mana booking boleh pindah dari setiap status (state machine).
-+// paid, expired, dan cancelled adalah status akhir: tidak bisa pindah ke mana pun.
-+var bookingFlow = map[string][]string{
-+	StatusPending: {StatusPaid, StatusExpired, StatusCancelled},
-+}
-+
-+// CanMove: bolehkah booking pindah dari status from ke status to?
-+func CanMove(from, to string) bool {
-+	return slices.Contains(bookingFlow[from], to)
-+}
- 
- // Booking: satu pesanan tiket untuk satu event
-@@ ... @@
- 	ErrSeatTaken   = errors.New("seat is already taken")
- 	ErrInvalidSeat = errors.New("seat does not exist")
-+	// ErrInvalidTransition: perpindahan status yang tidak ada di bookingFlow, misalnya paid -> cancelled
-+	ErrInvalidTransition = errors.New("status change not allowed")
- )
+```anim
+{
+  "title": "Status pembayaran dan perpindahannya",
+  "layout": "graph",
+  "nodes": [
+    {"id": "pending", "label": "pending", "sub": "menunggu webhook"},
+    {"id": "succeeded", "label": "succeeded", "kind": "end"},
+    {"id": "failed", "label": "failed", "kind": "end"},
+    {"id": "refund", "label": "refund_needed", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "pending", "to": "succeeded", "label": "uang masuk"},
+    {"from": "pending", "to": "failed", "label": "ditolak"},
+    {"from": "pending", "to": "refund", "label": "telat"}
+  ],
+  "steps": [
+    {"nodes": ["pending"], "text": "Pembayaran dibuat pending oleh POST /pay."},
+    {"nodes": ["pending", "succeeded"], "edges": ["pending>succeeded"], "text": "Uang masuk dan booking masih pending: pembayaran succeeded, booking paid."},
+    {"nodes": ["pending", "failed"], "edges": ["pending>failed"], "text": "Kartu ditolak: pembayaran failed. Booking tetap pending, pembeli boleh mencoba lagi."},
+    {"nodes": ["pending", "refund"], "edges": ["pending>refund"], "text": "Uang masuk, tapi booking sudah expired: pembayaran refund_needed. Uangnya harus dikembalikan, booking tidak disentuh."},
+    {"nodes": ["succeeded", "failed", "refund"], "text": "Tiga status akhir. Webhook succeeded kedua, atau failed yang terlambat, tidak bisa mengubahnya lagi."}
+  ]
+}
 ```
 
-Pembayaran mendapat aturan yang sama, ditambah status `refund_needed`: uang sudah masuk, tapi booking-nya sudah expired atau dibatalkan, jadi uangnya harus dikembalikan.
+## Langkah 21: aturan booking di model
 
-```diff
- 	PaymentSucceeded = "succeeded" // uang sudah diterima
- 	PaymentFailed    = "failed"    // ditolak, misalnya saldo kurang
-+	// PaymentRefundNeeded: uang masuk, tapi bookingnya sudah expired atau cancelled: uang harus dikembalikan
-+	PaymentRefundNeeded = "refund_needed"
- )
-+
-+// paymentFlow: state machine pembayaran. Hanya pending yang boleh berubah.
-+var paymentFlow = map[string][]string{
-+	PaymentPending: {PaymentSucceeded, PaymentFailed, PaymentRefundNeeded},
-+}
-+
-+// CanMovePayment: bolehkah pembayaran pindah dari status from ke status to?
-+func CanMovePayment(from, to string) bool {
-+	return slices.Contains(paymentFlow[from], to)
-+}
- 
- // Payment: satu pembayaran untuk satu booking
-@@ ... @@
- }
- 
-+// WebhookResult: jawaban untuk payment gateway. Result "ignored" = webhook ulangan atau terlambat.
-+type WebhookResult struct {
-+	Result  string  `json:"result"`
-+	Payment Payment `json:"payment"`
-+}
-+
- // WebhookEvent: isi webhook dari payment gateway
- type WebhookEvent struct {
+Di `internal/model/booking.go`: tambah 12 baris.
+
+**Lokasi:** bagian `import` · sisipkan setelah baris 4
+
+**Sesudah**
+
+```go:add=3
+import (
+	"errors"
+	"slices"
+	"time"
+)
 ```
 
-## Langkah 18: Confirm mengikuti state machine
+**Lokasi:** `var bookingFlow` baru dan fungsi `CanMove` baru · sisipkan setelah baris 13
+
+**Sesudah**
+
+```go:add=3-13
+	StatusExpired = "expired" // tidak dibayar tepat waktu; kursinya sudah dilepas
+)
+
+// bookingFlow: ke status mana booking boleh pindah dari setiap status (state machine).
+// paid dan expired adalah status akhir: tidak bisa pindah ke mana pun.
+var bookingFlow = map[string][]string{
+	StatusPending: {StatusPaid, StatusExpired},
+}
+
+// CanMove: bolehkah booking pindah dari status from ke status to?
+func CanMove(from, to string) bool {
+	return slices.Contains(bookingFlow[from], to)
+}
+
+// Booking: satu pesanan tiket untuk satu event
+```
+
+Aturannya hanya **data** (map dari status ke daftar tujuan). Menambah status baru nanti cukup mengubah map ini.
+
+## Langkah 21: aturan pembayaran di model
+
+Di `internal/model/payment.go`: tambah 19 baris.
+
+**Lokasi:** bagian `import` · sisipkan setelah baris 4
+
+**Sesudah**
+
+```go:add=3
+import (
+	"errors"
+	"slices"
+	"time"
+)
+```
+
+**Lokasi:** bagian `const`, `var paymentFlow` baru, fungsi `CanMovePayment` baru · baris 13
+
+**Sesudah**
+
+```go:add=3-4,6-15
+	PaymentSucceeded = "succeeded" // uang sudah diterima
+	PaymentFailed    = "failed"    // ditolak, misalnya saldo kurang
+	// PaymentRefundNeeded: uang masuk, tapi bookingnya sudah expired: uang harus dikembalikan
+	PaymentRefundNeeded = "refund_needed"
+)
+
+// paymentFlow: state machine pembayaran. Hanya pending yang boleh berubah.
+var paymentFlow = map[string][]string{
+	PaymentPending: {PaymentSucceeded, PaymentFailed, PaymentRefundNeeded},
+}
+
+// CanMovePayment: bolehkah pembayaran pindah dari status from ke status to?
+func CanMovePayment(from, to string) bool {
+	return slices.Contains(paymentFlow[from], to)
+}
+
+// Payment: satu pembayaran untuk satu booking
+```
+
+**Lokasi:** struct `WebhookResult` baru · sisipkan setelah baris 31
+
+**Sesudah**
+
+```go:add=3-8
+}
+
+// WebhookResult: jawaban untuk payment gateway. Result "ignored" = webhook ulangan atau terlambat.
+type WebhookResult struct {
+	Result  string  `json:"result"`
+	Payment Payment `json:"payment"`
+}
+
+// WebhookEvent: isi webhook dari payment gateway
+type WebhookEvent struct {
+```
+
+`WebhookResult` memberi tahu payment gateway apakah webhook ini mengubah sesuatu (`updated`) atau tidak (`ignored`).
+
+## Langkah 21: Confirm mengikuti state machine
 
 ```go
 // Confirm mengikuti state machine. Baris pembayaran dan booking dikunci (FOR UPDATE),
@@ -3017,7 +4835,7 @@ func (r *PaymentGorm) Confirm(ctx context.Context, paymentID int64, status strin
 				return err
 			}
 			if !model.CanMove(b.Status, model.StatusPaid) {
-				status = model.PaymentRefundNeeded // booking sudah expired/cancelled: kursinya mungkin sudah milik orang lain
+				status = model.PaymentRefundNeeded // booking sudah expired: kursinya mungkin sudah milik orang lain
 			} else if err := tx.Model(&b).Update("status", model.StatusPaid).Error; err != nil {
 				return err
 			}
@@ -3029,13 +4847,163 @@ func (r *PaymentGorm) Confirm(ctx context.Context, paymentID int64, status strin
 }
 ```
 
-- Baris pembayaran dikunci `FOR UPDATE`. Dua webhook untuk pembayaran yang sama diproses **satu per satu**, dan yang kedua melihat status yang sudah diubah yang pertama.
+- Baris pembayaran dikunci `FOR UPDATE` (langkah 6). Dua webhook untuk pembayaran yang sama diproses **satu per satu**, dan yang kedua melihat status yang sudah diubah yang pertama.
 - `CanMovePayment` gagal (misalnya `succeeded` → `succeeded`, atau `succeeded` → `failed`): tidak ada yang diubah, jawabannya `"ignored"`. Tetap `200`, supaya payment gateway berhenti mengirim ulang.
 - Uang masuk untuk booking yang tidak bisa lagi menjadi `paid`: pembayaran ditandai `refund_needed`, bukan `succeeded`. Booking-nya tidak disentuh.
 
-## Langkah 18: batal, dan CHECK untuk status
+`Pay` juga memakai aturan yang sama (`model.CanMove(b.Status, model.StatusPaid)`), dan handler webhook sekarang mengirim `WebhookResult`.
 
-Pembeli sekarang bisa membatalkan booking `pending` sendiri (`POST /bookings/:id/cancel`):
+## Langkah 21: jalankan dan coba (1/2)
+
+Server dengan kursi ditahan 8 detik (`APP_BOOKING_HOLD_TTL=8s APP_BOOKING_EXPIRE_EVERY=1s`). Booking 14 (kursi 70), pembayaran 13. Webhook yang sama dikirim dua kali, lalu "failed" yang terlambat:
+
+```text
+sent {"payment_id":13,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":13,...,"status":"succeeded",...}}
+sent {"payment_id":13,"status":"succeeded"} -> 200 {"result":"ignored","payment":{"id":13,...,"status":"succeeded",...}}
+sent {"payment_id":13,"status":"failed"} -> 200 {"result":"ignored","payment":{"id":13,...,"status":"succeeded",...}}
+```
+
+```text
+{"id":14,"event_id":1,"quantity":1,"seats":[70],"status":"paid",...} [200]
+```
+
+Hanya webhook pertama yang mengubah data (`updated`). Dua lainnya `ignored`: pembayaran 13 tetap `succeeded`, booking 14 tetap `paid`. Bandingkan dengan pembayaran 11 di langkah 20, yang berakhir `failed`.
+
+## Langkah 21: jalankan dan coba (2/2)
+
+Uang yang datang terlambat: booking 15 (kursi 71), pembayaran 14, lalu ditunggu 11 detik:
+
+```text
+$ curl localhost:8080/bookings/15
+{"id":15,"event_id":1,"quantity":1,"seats":[],"status":"expired",...} [200]
+$ go run ./cmd/fakepay -payment 14 -status succeeded
+sent {"payment_id":14,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":14,"booking_id":15,"amount":150000,"status":"refund_needed",...}}
+$ curl localhost:8080/bookings/15
+{"id":15,"event_id":1,"quantity":1,"seats":[],"status":"expired",...} [200]
+```
+
+Booking 15 tetap `expired` dengan `"seats":[]`, tidak menjadi `paid` tanpa kursi seperti booking 12. Pembayarannya ditandai `refund_needed`, jadi tim keuangan tahu uang siapa yang harus dikembalikan.
+
+## Langkah 21: tapi masih ada kekurangan
+
+Pertama, pembeli yang berubah pikiran **tidak bisa membatalkan**. Ia memesan kursi 72 dan 73 (booking 16):
+
+```text
+$ curl -X POST localhost:8080/bookings/16/cancel
+404 page not found [404]
+```
+
+Kursinya tetap tertahan sampai `expires_at` (di production 10 menit), padahal orang lain mungkin ingin membelinya.
+
+Kedua, aturan status hanya ada di **kode Go**. Dari `psql` (atau dari kode lain yang lupa memanggil `CanMove`), status apa pun diterima, termasuk yang tidak ada:
+
+```sql
+UPDATE bookings SET status = 'refunded' WHERE id = 14;
+```
+
+```text
+UPDATE 1
+```
+
+```text
+$ curl localhost:8080/bookings/14
+{"id":14,"event_id":1,"quantity":1,"seats":[70],"status":"refunded",...} [200]
+```
+
+`refunded` tidak ada di state machine kita. Booking 14 sekarang tidak bisa dipindahkan ke mana pun, tapi juga bukan status akhir yang kita kenal.
+
+**Sekarang API kita bisa** menerima webhook dobel, terlambat, atau tidak berurutan tanpa merusak status.
+
+## Langkah 22: batal, dan CHECK untuk status
+
+Di langkah ini kamu akan menambah status `cancelled` lewat `POST /bookings/:id/cancel`, dan membuat database ikut menjaga daftar status.
+
+**Masalah:** pembeli tidak bisa membatalkan, dan database menerima status sembarangan.
+
+**Kegunaan:** karena aturannya sudah berupa state machine, menambah `cancelled` cukup **satu baris** di `bookingFlow`. Pemeriksaannya otomatis ikut. Lalu seperti langkah 9, `CHECK` di database menjadi penjaga terakhir untuk siapa pun yang menulis langsung.
+
+## Langkah 22: status booking lengkap
+
+```anim
+{
+  "title": "Status booking, sekarang dengan cancelled",
+  "layout": "graph",
+  "nodes": [
+    {"id": "pending", "label": "pending", "sub": "kursi ditahan"},
+    {"id": "paid", "label": "paid", "kind": "end"},
+    {"id": "expired", "label": "expired", "kind": "end"},
+    {"id": "cancelled", "label": "cancelled", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "pending", "to": "paid", "label": "webhook succeeded"},
+    {"from": "pending", "to": "expired", "label": "worker"},
+    {"from": "pending", "to": "cancelled", "label": "pembeli batal"}
+  ],
+  "steps": [
+    {"nodes": ["pending"], "text": "Booking baru selalu pending: kursinya ditahan sampai expires_at."},
+    {"nodes": ["pending", "paid"], "edges": ["pending>paid"], "text": "Webhook succeeded memindahkannya ke paid."},
+    {"nodes": ["pending", "expired"], "edges": ["pending>expired"], "text": "Kalau tidak dibayar tepat waktu, worker memindahkannya ke expired dan melepas kursinya."},
+    {"nodes": ["pending", "cancelled"], "edges": ["pending>cancelled"], "text": "Baru: pembeli bisa membatalkan sendiri selama masih pending. Kursinya langsung dilepas."},
+    {"nodes": ["paid", "cancelled"], "text": "Tidak ada panah dari paid ke cancelled: membatalkan booking yang sudah dibayar ditolak 409 invalid_transition."},
+    {"nodes": ["cancelled"], "text": "Begitu juga cancelled ke cancelled: membatalkan dua kali ditolak. Tiga status akhir, tidak ada panah keluar."}
+  ]
+}
+```
+
+## Langkah 22: aturan baru
+
+Di `internal/model/booking.go`: tambah 3 baris, ubah 5 baris.
+
+**Lokasi:** bagian `const` dan `var bookingFlow` · baris 11–19
+
+**Sebelum**
+
+```go:del=3-5,9,11
+// Status booking
+const (
+	StatusPending = "pending" // kursi ditahan, menunggu dibayar sampai ExpiresAt
+	StatusPaid    = "paid"
+	StatusExpired = "expired" // tidak dibayar tepat waktu; kursinya sudah dilepas
+)
+
+// bookingFlow: ke status mana booking boleh pindah dari setiap status (state machine).
+// paid dan expired adalah status akhir: tidak bisa pindah ke mana pun.
+var bookingFlow = map[string][]string{
+	StatusPending: {StatusPaid, StatusExpired},
+}
+```
+
+**Sesudah**
+
+```go:add=3-6,10,12
+// Status booking
+const (
+	StatusPending   = "pending" // kursi ditahan, menunggu dibayar sampai ExpiresAt
+	StatusPaid      = "paid"
+	StatusExpired   = "expired"   // tidak dibayar tepat waktu; kursinya sudah dilepas
+	StatusCancelled = "cancelled" // dibatalkan pembeli; kursinya sudah dilepas
+)
+
+// bookingFlow: ke status mana booking boleh pindah dari setiap status (state machine).
+// paid, expired, dan cancelled adalah status akhir: tidak bisa pindah ke mana pun.
+var bookingFlow = map[string][]string{
+	StatusPending: {StatusPaid, StatusExpired, StatusCancelled},
+}
+```
+
+**Lokasi:** bagian `var` · sisipkan setelah baris 55
+
+**Sesudah**
+
+```go:add=3-4
+	ErrSeatTaken   = errors.New("seat is already taken")
+	ErrInvalidSeat = errors.New("seat does not exist")
+	// ErrInvalidTransition: perpindahan status yang tidak ada di bookingFlow, misalnya paid -> cancelled
+	ErrInvalidTransition = errors.New("status change not allowed")
+)
+```
+
+## Langkah 22: Cancel di repository
 
 ```go
 // Cancel: kunci booking, cek state machine, lalu lepas kursinya
@@ -3075,7 +5043,11 @@ func release(tx *gorm.DB, b model.Booking, status string) error {
 }
 ```
 
-`release` sekarang menerima status tujuan, jadi dipakai bersama oleh worker (`expired`) dan pembatalan (`cancelled`). `ErrInvalidTransition` dijawab `409 invalid_transition`. Seperti langkah 9, database juga ikut menjaga:
+- `release` sekarang menerima status tujuan, jadi dipakai bersama oleh worker (`expired`) dan pembatalan (`cancelled`).
+- Booking dikunci `FOR UPDATE` dulu, supaya worker dan pembatalan tidak melepas kursi yang sama dua kali.
+- `ErrInvalidTransition` dijawab `409 invalid_transition`.
+
+## Langkah 22: CHECK untuk status
 
 ```sql
 -- +goose Up
@@ -3090,80 +5062,119 @@ ALTER TABLE payments DROP CONSTRAINT payments_status_check;
 ALTER TABLE bookings DROP CONSTRAINT bookings_status_check;
 ```
 
-## Langkah 18: jalankan dan coba
+Daftar di `CHECK` sama dengan daftar status di model. Kalau nanti ada status baru, keduanya diubah bersama: model di kode, CHECK lewat migration baru.
 
-Server dengan kursi ditahan 8 detik. Booking 10 (kursi 70), pembayaran 9. Webhook yang sama dikirim dua kali, lalu "failed" yang terlambat:
+## Langkah 22: jalankan dan coba (1/3)
 
-```text
-sent {"payment_id":9,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":9,...,"status":"succeeded",...}}
-sent {"payment_id":9,"status":"succeeded"} -> 200 {"result":"ignored","payment":{"id":9,...,"status":"succeeded",...}}
-sent {"payment_id":9,"status":"failed"} -> 200 {"result":"ignored","payment":{"id":9,...,"status":"succeeded",...}}
-```
-
-Hanya webhook pertama yang mengubah data. Booking 10 tetap `paid`, pembayaran 9 tetap `succeeded`.
-
-Uang yang datang terlambat: booking 11 (kursi 71), pembayaran 10, lalu ditunggu 11 detik sampai booking-nya `expired`:
+Server langkah 22 dinyalakan di database yang sama:
 
 ```text
-sent {"payment_id":10,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":10,"booking_id":11,"amount":150000,"status":"refund_needed",...}}
+$ go run ./cmd/api
+2026/12/30 10:09:46 migrate: partial migration error (type:sql,version:9): ERROR: check constraint "bookings_status_check" of relation "bookings" is violated by some row (SQLSTATE 23514)
+exit status 1
 ```
 
-Booking 11 tetap `expired` dengan `"seats":[]`. Pembayarannya ditandai `refund_needed`, jadi tim keuangan tahu uang siapa yang harus dikembalikan.
+**Gagal**, dan ini pelajaran langkah 9 lagi: `CHECK` tidak bisa dipasang selama ada baris yang melanggarnya. Baris mana?
 
-## Langkah 18: membatalkan
+```sql
+SELECT id, status FROM bookings WHERE status NOT IN ('pending', 'paid', 'expired', 'cancelled');
+```
+
+```text
+ id |  status
+----+----------
+ 14 | refunded
+```
+
+Booking 14 yang kita rusak dengan `psql` di langkah 21. Kembalikan ke status aslinya:
+
+```sql
+UPDATE bookings SET status = 'paid' WHERE id = 14;
+```
+
+```text
+UPDATE 1
+```
+
+Lalu start lagi:
+
+```text
+2026/12/30 10:09:47 migrate: OK    up 00009_add_status_checks.sql (3.29ms)
+```
+
+Migration yang gagal tidak tercatat, jadi goose mencobanya lagi, dan kali ini berhasil. Di production, data selalu dicek dulu sebelum menambah `CHECK`.
+
+## Langkah 22: jalankan dan coba (2/3)
 
 | Request | Status | Response |
 | --- | --- | --- |
-| `POST /events/1/bookings` `{"seats":[72,73]}` | 201 | `{"id":12,...,"seats":[72,73],"status":"pending",...}` |
-| `POST /bookings/12/cancel` | 200 | `{"id":12,...,"seats":[],"status":"cancelled",...}` |
-| `POST /bookings/12/cancel` | 409 | `{"error":{"code":"invalid_transition","message":"this booking cannot change to that status"}}` |
-| `POST /bookings/10/cancel` (sudah `paid`) | 409 | `{"error":{"code":"invalid_transition",...}}` |
-| `GET /events/1/seats` | 200 | `{"event_id":1,"taken":[10,11,20,30,31,40,41,70]}` |
+| `POST /events/1/bookings` `{"seats":[74,75]}` | 201 | `{"id":17,...,"seats":[74,75],"status":"pending",...}` |
+| `POST /bookings/17/cancel` | 200 | `{"id":17,...,"seats":[],"status":"cancelled",...}` |
+| `POST /bookings/17/cancel` | 409 | `{"error":{"code":"invalid_transition","message":"this booking cannot change to that status"}}` |
+| `POST /bookings/14/cancel` (sudah `paid`) | 409 | `{"error":{"code":"invalid_transition",...}}` |
+| `GET /events/1/seats` | 200 | `{"event_id":1,"taken":[10,11,20,30,31,40,41,50,60,61,62,63,70,72,73]}` |
 
-Kursi 72 dan 73 kembali kosong. Dari `psql`, status yang tidak dikenal ditolak:
+- Kursi 74 dan 75 tidak ada di daftar `taken`: langsung kembali kosong.
+- Membatalkan dua kali, atau membatalkan booking `paid`, ditolak oleh `CanMove` yang sama.
+
+## Langkah 22: jalankan dan coba (3/3)
+
+Dari `psql`, percobaan yang di langkah 21 berhasil sekarang ditolak database:
 
 ```sql
-UPDATE bookings SET status = 'refunded' WHERE id = 10;
+UPDATE bookings SET status = 'refunded' WHERE id = 14;
+UPDATE payments SET status = 'done' WHERE booking_id = 14;
 ```
 
 ```text
 ERROR:  new row for relation "bookings" violates check constraint "bookings_status_check"
+DETAIL:  Failing row contains (14, 1, 1, 2026-12-30 10:09:34.02581+07, refunded, 2026-12-30 10:09:42.023193+07).
+ERROR:  new row for relation "payments" violates check constraint "payments_status_check"
+DETAIL:  Failing row contains (13, 14, 150000, done, 2026-12-30 10:09:34.04896+07).
 ```
 
-## Langkah 18: tapi masih ada kekurangan
+Kode Go menjaga **perpindahan** (dari mana ke mana). `CHECK` menjaga **nilai** (status yang dikenal saja). Keduanya saling melengkapi.
 
-Pembeli membuka halaman bayar di **dua tab**. Setiap tab membuat Idempotency-Key sendiri (`tab-1` dan `tab-2`), jadi menurut langkah 16 keduanya permintaan berbeda:
+## Langkah 22: tapi masih ada kekurangan
+
+Pembeli membuka halaman bayar di **dua tab**. Setiap tab membuat Idempotency-Key sendiri (`tab-1` dan `tab-2`), jadi menurut langkah 17 keduanya permintaan berbeda. Booking 18 (kursi 80):
 
 ```text
-{"id":11,"booking_id":13,"amount":150000,"status":"pending",...} [201]
-{"id":12,"booking_id":13,"amount":150000,"status":"pending",...} [201]
+{"id":15,"booking_id":18,"amount":150000,"status":"pending",...} [201]
+{"id":16,"booking_id":18,"amount":150000,"status":"pending",...} [201]
 ```
 
 Pembeli membayar di kedua tab, dan payment gateway mengirim dua webhook:
 
 ```text
-sent {"payment_id":11,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":11,...,"status":"succeeded",...}}
-sent {"payment_id":12,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":12,...,"status":"refund_needed",...}}
+sent {"payment_id":15,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":15,...,"status":"succeeded",...}}
+sent {"payment_id":16,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":16,...,"status":"refund_needed",...}}
 ```
 
 ```text
  id | booking_id | amount |    status
 ----+------------+--------+---------------
- 11 |         13 | 150000 | succeeded
- 12 |         13 | 150000 | refund_needed
+ 15 |         18 | 150000 | succeeded
+ 16 |         18 | 150000 | refund_needed
 ```
 
 State machine mencegah data rusak (pembayaran kedua ditandai `refund_needed`), tapi uangnya **sudah ditarik dua kali**. Lebih baik pembayaran kedua tidak pernah dibuat.
 
-**Sekarang API kita bisa** menerima webhook dobel, terlambat, atau tidak berurutan tanpa merusak status, dan pembeli bisa membatalkan booking.
+**Sekarang API kita bisa** membatalkan booking, dan database menolak status yang tidak dikenal.
 
-## Langkah 19: satu pembayaran aktif per booking
+## Langkah 23: satu pembayaran aktif per booking
 
 Di langkah ini kamu akan membuat database menolak pembayaran kedua selama yang pertama masih berjalan atau sudah berhasil.
 
 **Masalah:** dua tab dengan dua key membuat dua pembayaran untuk satu booking.
 
 **Kegunaan:** **partial unique index**: aturan UNIQUE yang hanya berlaku untuk sebagian baris. Di sini: `booking_id` harus unik **di antara pembayaran yang `pending` atau `succeeded`**. Pembayaran `failed` tidak dihitung, jadi pembeli tetap bisa mencoba lagi setelah gagal.
+
+| Pembayaran booking 19 | Dihitung index? |
+| --- | --- |
+| `pending` | ya: hanya boleh satu |
+| `succeeded` | ya: hanya boleh satu |
+| `failed`, `refund_needed` | tidak: boleh berapa saja |
 
 ```sql
 -- +goose Up
@@ -3185,31 +5196,50 @@ CREATE UNIQUE INDEX payments_one_active_per_booking
 DROP INDEX payments_one_active_per_booking;
 ```
 
-Bagian pertama membereskan data lama dulu (pelajaran dari langkah 9: index tidak bisa dibuat selama ada data yang melanggarnya).
+Bagian pertama membereskan data lama dulu (pelajaran dari langkah 9 dan 22: index tidak bisa dibuat selama ada data yang melanggarnya).
 
-## Langkah 19: menerjemahkan error
+## Langkah 23: menerjemahkan error
 
-```diff
- 			return nil
- 		}
--		// 2. simpan pembayaran, lalu catat di key mana pembayaran ini
--		if err := tx.Create(p).Error; err != nil {
-+		// 2. simpan pembayaran, lalu catat di key mana pembayaran ini.
-+		//    Index payments_one_active_per_booking menolak pembayaran aktif kedua untuk booking yang sama.
-+		err := tx.Create(p).Error
-+		if errors.Is(err, gorm.ErrDuplicatedKey) {
-+			return model.ErrPaymentExists // ROLLBACK: key ini juga batal, jadi boleh dipakai lagi
-+		}
-+		if err != nil {
- 			return err
- 		}
+Di `internal/repository/payment.go`: tambah 5 baris, ubah 2 baris.
+
+**Lokasi:** method `PaymentGorm.CreateWithKey` · baris 71–72
+
+**Sebelum**
+
+```go:del=3-4
+			return nil
+		}
+		// 2. simpan pembayaran, lalu catat di key mana pembayaran ini
+		if err := tx.Create(p).Error; err != nil {
+			return err
+		}
+```
+
+**Sesudah**
+
+```go:add=3-9
+			return nil
+		}
+		// 2. simpan pembayaran, lalu catat di key mana pembayaran ini.
+		//    Index payments_one_active_per_booking menolak pembayaran aktif kedua untuk booking yang sama.
+		err := tx.Create(p).Error
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return model.ErrPaymentExists // ROLLBACK: key ini juga batal, jadi boleh dipakai lagi
+		}
+		if err != nil {
+			return err
+		}
 ```
 
 `ErrPaymentExists` dijawab `409 payment_exists`. Karena transaksinya ROLLBACK, key yang dipakai juga ikut batal, jadi boleh dipakai lagi nanti.
 
-## Langkah 19: jalankan dan coba
+## Langkah 23: jalankan dan coba (1/2)
 
-Saat start, migration membereskan data lama: booking 2 dari langkah 15 punya dua pembayaran `succeeded`:
+Saat start, migration membereskan data lama. Booking 2 dari langkah 16 (klik dua kali) punya dua pembayaran `succeeded`:
+
+```text
+2026/12/30 10:09:50 migrate: OK    up 00010_one_active_payment.sql (14.77ms)
+```
 
 ```text
  id | booking_id |    status
@@ -3218,39 +5248,82 @@ Saat start, migration membereskan data lama: booking 2 dari langkah 15 punya dua
   3 |          2 | refund_needed
 ```
 
-Dua tab untuk booking 14 (kursi 90):
+Yang pertama dibiarkan, yang kedua ditandai `refund_needed`. Uang dobel dari langkah 16 akhirnya tercatat untuk dikembalikan.
+
+## Langkah 23: jalankan dan coba (2/2)
+
+Dua tab untuk booking 19 (kursi 90):
 
 | Langkah | Hasil |
 | --- | --- |
-| `POST /bookings/14/pay` key `tab-a` | 201 `{"id":13,"booking_id":14,"amount":150000,"status":"pending",...}` |
-| `POST /bookings/14/pay` key `tab-b` | 409 `{"error":{"code":"payment_exists","message":"this booking already has a payment in progress or paid"}}` |
-| `fakepay -payment 13 -status failed` | `-> 200 {"result":"updated","payment":{"id":13,...,"status":"failed",...}}` |
-| `POST /bookings/14/pay` key `tab-b` | 201 `{"id":15,"booking_id":14,"amount":150000,"status":"pending",...}` |
-| `fakepay -payment 15 -status succeeded` | `-> 200 {"result":"updated","payment":{"id":15,...,"status":"succeeded",...}}` |
-| `GET /bookings/14` | 200 `{"id":14,...,"seats":[90],"status":"paid",...}` |
+| `POST /bookings/19/pay` key `tab-a` | 201 `{"id":17,"booking_id":19,"amount":150000,"status":"pending",...}` |
+| `POST /bookings/19/pay` key `tab-b` | 409 `{"error":{"code":"payment_exists","message":"this booking already has a payment in progress or paid"}}` |
+| `fakepay -payment 17 -status failed` | `-> 200 {"result":"updated","payment":{"id":17,...,"status":"failed",...}}` |
+| `POST /bookings/19/pay` key `tab-b` | 201 `{"id":19,"booking_id":19,"amount":150000,"status":"pending",...}` |
+| `fakepay -payment 19 -status succeeded` | `-> 200 {"result":"updated","payment":{"id":19,...,"status":"succeeded",...}}` |
+| `GET /bookings/19` | 200 `{"id":19,...,"seats":[90],"status":"paid",...}` |
 
-Tab kedua ditolak selama pembayaran pertama masih berjalan. Setelah pembayaran pertama gagal, mencoba lagi boleh, dan berhasil. (Nomor 14 terlewat karena `INSERT` yang di-ROLLBACK tetap memakai satu nomor dari `BIGSERIAL`.)
+```text
+ id | booking_id |  status
+----+------------+-----------
+ 17 |         19 | failed
+ 19 |         19 | succeeded
+```
 
-## Langkah 19: tapi masih ada kekurangan
+Tab kedua ditolak selama pembayaran pertama masih berjalan. Setelah pembayaran pertama gagal, mencoba lagi boleh, dan berhasil. (Nomor 18 terlewat karena `INSERT` yang di-ROLLBACK tetap memakai satu nomor dari `BIGSERIAL`.)
 
-Alur booking dan pembayaran sudah aman. Sekarang lihat **siapa** yang memakainya. Pembeli memesan kursi 95 dan 96 (booking 15). Orang lain, cukup dengan menebak nomor:
+## Langkah 23: dicoba langsung di psql
+
+Penjaganya ada di database, bukan di Go. Buktinya: di database baru dengan migration langkah 23 (`booking_s23`), booking 1 sudah punya pembayaran `succeeded`. Lalu kita menulis langsung dengan psql, tanpa melewati API:
+
+```bash
+psql "postgres://booking:booking@127.0.0.1:15434/booking_s23" \
+  -c "INSERT INTO payments (booking_id, amount, status) VALUES (1, 150000, 'pending')"
+```
+
+```text
+ERROR:  duplicate key value violates unique constraint "payments_one_active_per_booking"
+DETAIL:  Key (booking_id)=(1) already exists.
+```
+
+| Status yang ditulis | Hasil |
+| --- | --- |
+| `pending` | `ERROR: duplicate key ... "payments_one_active_per_booking"` |
+| `failed` | `INSERT 0 1` |
+| `refund_needed` | `INSERT 0 1` |
+
+Index ini hanya berlaku untuk baris `pending` dan `succeeded` (`WHERE status IN (...)`). Pembayaran yang gagal atau harus dikembalikan boleh ada berapa pun.
+
+## Langkah 23: tapi masih ada kekurangan
+
+Alur booking dan pembayaran sudah aman. Sekarang lihat **siapa** yang memakainya. Pembeli memesan kursi 95 dan 96 (booking 20). Orang lain, cukup dengan menebak nomor:
 
 | Request | Status | Response |
 | --- | --- | --- |
-| `GET /bookings/15` | 200 | `{"id":15,...,"seats":[95,96],"status":"pending",...}` |
-| `POST /bookings/15/cancel` | 200 | `{"id":15,...,"seats":[],"status":"cancelled",...}` |
+| `GET /bookings/20` | 200 | `{"id":20,...,"seats":[95,96],"status":"pending",...}` |
+| `POST /bookings/20/cancel` | 200 | `{"id":20,...,"seats":[],"status":"cancelled",...}` |
+| `POST /events` `{"name":"Konser Palsu",...,"price":1000,"quota":5}` | 201 | `{"id":3,"name":"Konser Palsu",...,"price":1000,"quota":5,"sold":0,"version":1}` |
 
-Orang asing bisa melihat dan **membatalkan** booking milik orang lain. API kita tidak tahu siapa yang memesan. Siapa pun juga bisa membuat dan mengubah event.
+Orang asing bisa melihat dan **membatalkan** booking milik orang lain, dan siapa pun bisa membuat event. API kita tidak tahu **siapa** yang mengirim request.
 
 **Sekarang API kita bisa** memastikan satu booking hanya punya satu pembayaran yang berjalan atau berhasil.
 
-## Langkah 20: register, login, dan token JWT
+## Langkah 24: register dan login
 
-Di langkah ini kamu akan membuat akun user, dan mewajibkan login untuk memesan.
+Di langkah ini kamu akan membuat akun user: daftar dengan email dan password, lalu login untuk mendapat **token**.
 
 **Masalah:** API tidak tahu siapa yang memesan, jadi siapa pun bisa melihat dan membatalkan booking orang lain.
 
-**Kegunaan:** caranya sama dengan [API Toko Online](#dari-nol--slides) langkah 29 sampai 32: password disimpan sebagai hash **bcrypt**, login menghasilkan token **JWT**, dan middleware memeriksa token di setiap request. Penjelasan lengkapnya ada di [JWT: Pengantar](#jwt--pengantar). Yang baru di sini: setiap booking mendapat **pemilik**.
+**Kegunaan:** caranya sama dengan [API Toko Online](#dari-nol--slides) langkah 29 sampai 32. Penjelasan lengkapnya ada di [JWT: Pengantar](#jwt--pengantar). Ringkasnya:
+
+| Bagian | Gunanya |
+| --- | --- |
+| hash **bcrypt** | password tidak pernah disimpan apa adanya; yang disimpan hanya hasil acakannya |
+| token **JWT** | "kartu tanda masuk" dari server: berisi id user dan jam kedaluwarsa, ditandatangani dengan HMAC seperti webhook di langkah 19 |
+
+Di langkah ini kita membuat akun dan tokennya dulu. Memakai token untuk menjaga route baru di langkah 25.
+
+## Langkah 24: tabel users
 
 ```sql
 -- +goose Up
@@ -3261,15 +5334,13 @@ CREATE TABLE users (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- pemilik booking; NULL untuk booking lama yang dibuat sebelum ada login
-ALTER TABLE bookings ADD COLUMN user_id BIGINT REFERENCES users (id);
-
 -- +goose Down
-ALTER TABLE bookings DROP COLUMN user_id;
 DROP TABLE users;
 ```
 
-`bookings.user_id` boleh `NULL`, untuk booking lama yang dibuat sebelum ada login.
+`email ... UNIQUE`: satu email hanya untuk satu akun, dijaga database seperti kursi di langkah 10.
+
+## Langkah 24: model user
 
 ```go
 // User: akun pembeli
@@ -3297,11 +5368,22 @@ var (
 )
 ```
 
-`json:"-"`: hash password tidak pernah ikut dikirim ke client.
+- `json:"-"`: hash password tidak pernah ikut dikirim ke client.
+- `max=72`: bcrypt hanya membaca 72 byte pertama. Password lebih panjang ditolak, supaya tidak ada yang mengira sisanya ikut dicek.
 
-## Langkah 20: AuthService
+## Langkah 24: AuthService
 
 ```go
+func (s *AuthService) Register(ctx context.Context, in model.RegisterInput) (model.User, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return model.User{}, err
+	}
+	u := model.User{Email: strings.ToLower(strings.TrimSpace(in.Email)), PasswordHash: string(hash)}
+	err = s.users.Create(ctx, &u)
+	return u, err
+}
+
 // Login mengembalikan token kalau email dan password cocok
 func (s *AuthService) Login(ctx context.Context, in model.LoginInput) (string, error) {
 	u, err := s.users.ByEmail(ctx, strings.ToLower(strings.TrimSpace(in.Email)))
@@ -3323,7 +5405,233 @@ func (s *AuthService) Login(ctx context.Context, in model.LoginInput) (string, e
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
 }
+```
 
+- Email dirapikan (`ToLower`, `TrimSpace`) sebelum disimpan dan dicari, jadi `Budi@Example.com` dan `budi@example.com` dianggap sama.
+- Email yang tidak terdaftar tetap menjalankan `bcrypt` dengan hash palsu (`dummyHash`). Tanpa ini, login dengan email tidak terdaftar menjawab jauh lebih cepat, dan penyerang bisa menebak email mana yang terdaftar.
+- Token berisi `sub` (id user), `iat` (jam dibuat), dan `exp` (kedaluwarsa, 15 menit), ditandatangani dengan HMAC-SHA256.
+
+## Langkah 24: config
+
+Di `config.yaml`: tambah 3 baris.
+
+**Lokasi:** bagian `auth:` · sisipkan setelah baris 11
+
+**Sesudah**
+
+```yaml:add=3-5
+  webhook_secret: "ganti-dengan-rahasia-webhook-panjang" # di production isi lewat env APP_PAYMENT_WEBHOOK_SECRET
+  webhook_tolerance: 5m # webhook yang lebih tua dari ini ditolak
+auth:
+  secret: "ganti-dengan-rahasia-jwt-yang-panjang" # di production isi lewat env APP_AUTH_SECRET
+  token_ttl: 15m # token berlaku 15 menit
+```
+
+Di `internal/config/config.go`: tambah 3 baris.
+
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 80
+
+**Sesudah**
+
+```go:add=3-5
+	check(len(c.Payment.WebhookSecret) >= 32, "payment.webhook_secret must be at least 32 characters (got %d)", len(c.Payment.WebhookSecret))
+	check(c.Payment.WebhookTolerance > 0, "payment.webhook_tolerance must be more than 0 (got %s)", c.Payment.WebhookTolerance)
+	check(c.Auth.Secret != exampleJWTSecret, "auth.secret is still the example from config.yaml: set APP_AUTH_SECRET")
+	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
+	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
+}
+```
+
+`auth.secret` diperiksa saat start seperti secret webhook: minimal 32 karakter, bukan contoh dari `config.yaml`. Isi lewat `APP_AUTH_SECRET`.
+
+## Langkah 24: handler dan route
+
+```go
+func (h *AuthHandler) Register(r *gin.Engine) {
+	r.POST("/auth/register", h.register)
+	r.POST("/auth/login", h.login)
+}
+
+func (h *AuthHandler) register(c *gin.Context) {
+	var in model.RegisterInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	u, err := h.svc.Register(c.Request.Context(), in)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, u)
+}
+
+func (h *AuthHandler) login(c *gin.Context) {
+	var in model.LoginInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+	}
+	token, err := h.svc.Login(c.Request.Context(), in)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"token": token}) // client mengirim token ini di header Authorization
+}
+```
+
+`UserGorm.Create` menerjemahkan pelanggaran UNIQUE (`23505`) menjadi `ErrEmailTaken`, dan `fail` menjawabnya `409 email_taken`. Login yang salah dijawab `401 bad_login`.
+
+## Langkah 24: jalankan dan coba (1/3)
+
+Database baru. Dengan kode langkah 23, satu booking dibuat dulu (booking 1, kursi 1), sebelum ada akun. Lalu server langkah 24, tanpa secret:
+
+```text
+$ go run ./cmd/api
+2026/12/30 10:20:24 config: invalid config:
+auth.secret is still the example from config.yaml: set APP_AUTH_SECRET
+exit status 1
+```
+
+Dengan `export APP_AUTH_SECRET=$(openssl rand -hex 32)`:
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `POST /auth/register` `budi@example.com`, `rahasia123` | 201 | `{"id":1,"email":"budi@example.com","created_at":"2026-12-30T10:20:25.838342092+07:00"}` |
+| `POST /auth/register` `Budi@Example.com`, `lainlagi99` | 409 | `{"error":{"code":"email_taken","message":"email is already registered"}}` |
+| `POST /auth/register` `ani@example.com`, `pendek` | 400 | `{"error":{"code":"validation_failed","fields":{"password":"min=8"},...}}` |
+| `POST /auth/register` `bukan-email`, `rahasia123` | 400 | `{"error":{"code":"validation_failed","fields":{"email":"email"},...}}` |
+| `POST /auth/register` `ani@example.com`, `rahasiaani` | 201 | `{"id":3,"email":"ani@example.com",...}` |
+
+Baris kedua: huruf besar tetap dianggap email budi. Ani mendapat id 3: id 2 terpakai oleh `INSERT` yang ditolak UNIQUE.
+
+## Langkah 24: jalankan dan coba (2/3)
+
+Yang tersimpan di database:
+
+```sql
+SELECT id, email, left(password_hash, 29) AS hash_awal, length(password_hash) AS panjang FROM users ORDER BY id;
+```
+
+```text
+ id |      email       |           hash_awal           | panjang
+----+------------------+-------------------------------+---------
+  1 | budi@example.com | $2a$10$VPstECo92DVdaFpV0Ttbve |      60
+  3 | ani@example.com  | $2a$10$XoqJP1lbkwQQSCfuOuJXv. |      60
+```
+
+Tidak ada `rahasia123` di mana pun. `$2a$` = bcrypt, `10` = tingkat kesulitan (`DefaultCost`), lalu garam acak dan hasilnya, total 60 karakter.
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `POST /auth/login` budi, `salah123` | 401 | `{"error":{"code":"bad_login","message":"wrong email or password"}}` |
+| `POST /auth/login` budi, `rahasia123` | 200 | `{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwiZXhwIjoxNzk4NjAxNzI2LCJpYXQiOjE3OTg2MDA4MjZ9.kGXHXcluAYjVVrj_d4Lf2aRSxijo-5A4D4cFaXRfiaM"}` |
+
+Token terdiri dari tiga bagian dipisah titik. Bagian tengah hanya base64, bisa dibaca siapa saja:
+
+```text
+$ echo '<token>' | cut -d. -f2 | tr '_-' '/+' | base64 -d
+{"sub":"1","exp":1798601726,"iat":1798600826}
+```
+
+`exp - iat` = 900 detik = 15 menit, sesuai `token_ttl`. Karena isinya bisa dibaca, token tidak boleh berisi rahasia. Yang membuatnya aman adalah bagian ketiga: tanda tangan.
+
+## Langkah 24: jalankan dan coba (3/3)
+
+Apakah penyerang bisa tahu email mana yang terdaftar dari lama jawaban login? Tiga kali password salah untuk budi, lalu tiga kali email yang tidak ada:
+
+```bash
+for i in 1 2 3; do curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' -X POST localhost:8080/auth/login \
+  -H 'Content-Type: application/json' -d '{"email":"budi@example.com","password":"salah123"}'; done
+```
+
+| Email | Percobaan 1 | Percobaan 2 | Percobaan 3 |
+| --- | --- | --- | --- |
+| `budi@example.com` (terdaftar) | 401, 0.049885s | 401, 0.052460s | 401, 0.051010s |
+| `tidakada@example.com` | 401, 0.053663s | 401, 0.052616s | 401, 0.053080s |
+
+Jawaban dan lamanya sama (sekitar 50 ms, waktu bcrypt). Itu hasil kerja `dummyHash`.
+
+## Langkah 24: tapi masih ada kekurangan
+
+Token sudah dibuat, tapi **tidak ada yang memeriksanya**:
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `POST /events/1/bookings` `{"seats":[2]}` tanpa token | 201 | `{"id":2,"event_id":1,"quantity":1,"seats":[2],"status":"pending",...}` |
+| sama, `{"seats":[3]}` dengan token budi | 201 | `{"id":3,"event_id":1,"quantity":1,"seats":[3],"status":"pending",...}` |
+| sama, `{"seats":[4]}` dengan `Authorization: Bearer ngawur` | 201 | `{"id":4,"event_id":1,"quantity":1,"seats":[4],"status":"pending",...}` |
+
+Ketiganya sama persis. Booking 3 tidak tercatat milik budi, dan token ngawur pun diterima. Bahkan tidak ada kolom untuk mencatat pemilik booking.
+
+**Sekarang API kita bisa** mendaftarkan user dengan password yang aman, dan memberi token saat login.
+
+## Langkah 25: wajib login untuk memesan
+
+Di langkah ini kamu akan mewajibkan token yang sah untuk memesan, melihat, membatalkan, dan membayar booking, dan mencatat **pemilik** setiap booking.
+
+**Masalah:** token diabaikan, dan booking tidak punya pemilik.
+
+**Kegunaan:** **middleware** memeriksa token sebelum handler berjalan. Kalau tidak sah, request berhenti di situ dengan `401`. Kalau sah, id user dititipkan ke context, dan service mencatatnya di booking.
+
+```anim
+{
+  "title": "Token dipakai di setiap request",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "c", "label": "client"},
+    {"id": "mw", "label": "middleware"},
+    {"id": "h", "label": "handler"}
+  ],
+  "edges": [
+    {"from": "c", "to": "mw", "id": "req", "label": "Bearer token"},
+    {"from": "mw", "to": "mw", "id": "chk", "label": "tanda tangan, exp"},
+    {"from": "mw", "to": "c", "id": "no", "label": "401", "dashed": true},
+    {"from": "mw", "to": "h", "id": "ok", "label": "userID = 1"},
+    {"from": "h", "to": "c", "id": "res", "label": "201, user_id 1", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["c", "mw"], "edges": ["req"], "token": {"edge": "req", "label": "JWT"}, "text": "Client mengirim token dari login di header Authorization: Bearer <token>."},
+    {"nodes": ["mw"], "edges": ["chk"], "text": "Middleware menghitung ulang tanda tangan dengan auth.secret, lalu memeriksa exp."},
+    {"nodes": ["mw", "c"], "edges": ["no"], "text": "Tanda tangan salah, token kedaluwarsa, atau tidak ada token: berhenti di sini dengan 401. Handler tidak pernah berjalan."},
+    {"nodes": ["mw", "h"], "edges": ["ok"], "token": {"edge": "ok", "label": "1"}, "text": "Token sah: id user (sub) dititipkan dengan c.Set, lalu c.Next() menjalankan handler."},
+    {"nodes": ["h", "c"], "edges": ["res"], "text": "Handler membaca id itu dengan middleware.UserID(c), dan booking baru tercatat milik user 1."}
+  ]
+}
+```
+
+## Langkah 25: kolom pemilik
+
+```sql
+-- +goose Up
+-- pemilik booking; NULL untuk booking lama yang dibuat sebelum ada login
+ALTER TABLE bookings ADD COLUMN user_id BIGINT REFERENCES users (id);
+
+-- +goose Down
+ALTER TABLE bookings DROP COLUMN user_id;
+```
+
+`user_id` boleh `NULL`, untuk booking lama yang dibuat sebelum ada login.
+
+Di `internal/model/booking.go`: tambah 1 baris.
+
+**Lokasi:** struct `Booking` · sisipkan setelah baris 31
+
+**Sesudah**
+
+```go:add=3
+	ID        int64      `json:"id"`
+	EventID   int64      `json:"event_id"`
+	UserID    *int64     `json:"user_id"`        // pemilik booking; nil untuk booking lama
+	Quantity  int        `json:"quantity"`       // jumlah tiket di pesanan ini
+	Seats     []int      `json:"seats" gorm:"-"` // nomor kursi; disimpan di tabel seats, bukan di bookings
+```
+
+## Langkah 25: ParseToken dan middleware
+
+```go
 // ParseToken memeriksa tanda tangan dan masa berlaku token, lalu mengembalikan id user
 func (s *AuthService) ParseToken(token string) (int64, error) {
 	var claims jwt.RegisteredClaims
@@ -3336,13 +5644,8 @@ func (s *AuthService) ParseToken(token string) (int64, error) {
 }
 ```
 
-- Email yang tidak terdaftar tetap menjalankan `bcrypt` dengan hash palsu (`dummyHash`). Tanpa ini, login dengan email tidak terdaftar menjawab jauh lebih cepat, dan penyerang bisa menebak email mana yang terdaftar.
-- Token berisi `sub` (id user) dan `exp` (kedaluwarsa, 15 menit), ditandatangani dengan HMAC-SHA256, sama seperti webhook di langkah 17.
-- `WithValidMethods` menolak token dengan algoritma lain, `WithExpirationRequired` menolak token tanpa `exp`.
-
-`auth.secret` diperiksa saat start seperti secret webhook: minimal 32 karakter, bukan contoh dari `config.yaml`. Isi lewat `APP_AUTH_SECRET`.
-
-## Langkah 20: middleware RequireLogin
+- `WithValidMethods([]string{"HS256"})` menolak token dengan algoritma lain, termasuk `none` (token tanpa tanda tangan).
+- `WithExpirationRequired` menolak token tanpa `exp`.
 
 ```go
 // RequireLogin: route di belakangnya hanya untuk request dengan header Authorization: Bearer <token> yang valid
@@ -3367,79 +5670,376 @@ func UserID(c *gin.Context) int64 {
 }
 ```
 
-`c.Set("userID", id)` menitipkan id user ke context Gin, dan handler membacanya dengan `middleware.UserID(c)`. Route booking dan pembayaran sekarang dipasang di belakang middleware ini:
+`strings.CutPrefix` memisahkan kata `Bearer ` dari tokennya. Header tanpa `Bearer ` juga ditolak.
 
-```diff
- }
- 
--func (h *BookingHandler) Register(r *gin.Engine) {
--	r.POST("/events/:id/bookings", h.book)
-+// Register: memesan, melihat, dan membatalkan booking harus login (middleware auth)
-+func (h *BookingHandler) Register(r *gin.Engine, auth gin.HandlerFunc) {
-+	r.POST("/events/:id/bookings", auth, h.book)
- 	r.GET("/events/:id/seats", h.seats)
--	r.GET("/bookings/:id", h.get)
--	r.POST("/bookings/:id/cancel", h.cancel)
-+	r.GET("/bookings/:id", auth, h.get)
-+	r.POST("/bookings/:id/cancel", auth, h.cancel)
- }
- 
-@@ ... @@
- 		return
- 	}
--	b, err := h.svc.Book(c.Request.Context(), eventID, in)
-+	b, err := h.svc.Book(c.Request.Context(), middleware.UserID(c), eventID, in)
- 	if err != nil {
- 		fail(c, err)
+## Langkah 25: route di belakang middleware (1/2)
+
+Di `internal/handler/booking.go`: tambah 2 baris, ubah 5 baris.
+
+**Lokasi:** bagian `import` · sisipkan setelah baris 7
+
+**Sesudah**
+
+```go:add=3
+	"github.com/gin-gonic/gin"
+
+	"booking/internal/middleware"
+	"booking/internal/model"
+	"booking/internal/service"
 ```
 
-Service `Book` menerima `userID` dan mengisinya ke `Booking.UserID`. `GET /events/:id/seats` tetap terbuka: siapa saja boleh melihat kursi kosong.
+**Lokasi:** method `BookingHandler.Register` · baris 20–24
 
-## Langkah 20: jalankan dan coba
+**Sebelum**
+
+```go:del=3-4,6-7
+}
+
+func (h *BookingHandler) Register(r *gin.Engine) {
+	r.POST("/events/:id/bookings", h.book)
+	r.GET("/events/:id/seats", h.seats)
+	r.GET("/bookings/:id", h.get)
+	r.POST("/bookings/:id/cancel", h.cancel)
+}
+```
+
+**Sesudah**
+
+```go:add=3-5,7-8
+}
+
+// Register: memesan, melihat, dan membatalkan booking harus login (middleware auth)
+func (h *BookingHandler) Register(r *gin.Engine, auth gin.HandlerFunc) {
+	r.POST("/events/:id/bookings", auth, h.book)
+	r.GET("/events/:id/seats", h.seats)
+	r.GET("/bookings/:id", auth, h.get)
+	r.POST("/bookings/:id/cancel", auth, h.cancel)
+}
+```
+
+**Lokasi:** method `BookingHandler.book` · baris 37
+
+**Sebelum**
+
+```go:del=3
+		return
+	}
+	b, err := h.svc.Book(c.Request.Context(), eventID, in)
+	if err != nil {
+		fail(c, err)
+```
+
+**Sesudah**
+
+```go:add=3
+		return
+	}
+	b, err := h.svc.Book(c.Request.Context(), middleware.UserID(c), eventID, in)
+	if err != nil {
+		fail(c, err)
+```
+
+## Langkah 25: route di belakang middleware (2/2)
+
+Di `cmd/api/main.go`: tambah 2 baris, ubah 3 baris.
+
+**Lokasi:** fungsi `main` · baris 52–60
+
+**Sebelum**
+
+```go:del=3,10-11
+	bookings := handler.NewBookingHandler(service.NewBookingService(bookingRepo, cfg.Booking))
+	payments := handler.NewPaymentHandler(service.NewPaymentService(bookingRepo, eventRepo, repository.NewPaymentGorm(db)), cfg.Payment)
+	auth := handler.NewAuthHandler(service.NewAuthService(repository.NewUserGorm(db), cfg.Auth))
+	expirer := worker.NewExpirer(bookingRepo, cfg.Booking)
+
+	handler.JSONFieldNames()
+	r := gin.Default()
+	auth.Register(r)
+	events.Register(r)
+	bookings.Register(r)
+	payments.Register(r)
+	srv := &http.Server{Addr: cfg.Server.Addr, Handler: r}
+```
+
+**Sesudah**
+
+```go:add=3-4,9,12-13
+	bookings := handler.NewBookingHandler(service.NewBookingService(bookingRepo, cfg.Booking))
+	payments := handler.NewPaymentHandler(service.NewPaymentService(bookingRepo, eventRepo, repository.NewPaymentGorm(db)), cfg.Payment)
+	authSvc := service.NewAuthService(repository.NewUserGorm(db), cfg.Auth)
+	auth := handler.NewAuthHandler(authSvc)
+	expirer := worker.NewExpirer(bookingRepo, cfg.Booking)
+
+	handler.JSONFieldNames()
+	r := gin.Default()
+	requireLogin := middleware.RequireLogin(authSvc)
+	auth.Register(r)
+	events.Register(r)
+	bookings.Register(r, requireLogin)
+	payments.Register(r, requireLogin)
+	srv := &http.Server{Addr: cfg.Server.Addr, Handler: r}
+```
+
+`PaymentHandler.Register` mendapat middleware yang sama, dan `Book` di service menerima `userID` lalu mengisi `Booking.UserID`. `GET /events/:id/seats` tetap terbuka: siapa saja boleh melihat kursi kosong.
+
+## Langkah 25: jalankan dan coba (1/3)
+
+Saat start, migration menambah kolom. Booking lama tidak punya pemilik:
+
+```text
+2026/12/30 10:20:28 migrate: OK    up 00012_add_booking_owner.sql (3.62ms)
+```
+
+```text
+ id | user_id | status
+----+---------+---------
+  1 |         | pending
+  2 |         | pending
+  3 |         | pending
+  4 |         | pending
+```
+
+Budi login, lalu memesan kursi 10:
 
 | Request | Status | Response |
 | --- | --- | --- |
-| `POST /auth/register` budi, `rahasia123` | 201 | `{"id":1,"email":"budi@example.com","created_at":"..."}` |
-| `POST /auth/register` budi lagi | 409 | `{"error":{"code":"email_taken","message":"email is already registered"}}` |
-| `POST /auth/register` ani, `pendek` | 400 | `{"error":{"code":"validation_failed","fields":{"password":"min=8"},...}}` |
-| `POST /auth/register` ani, `rahasiaani` | 201 | `{"id":3,"email":"ani@example.com",...}` |
-| `POST /auth/login` budi, `salah123` | 401 | `{"error":{"code":"bad_login","message":"wrong email or password"}}` |
-| `POST /auth/login` budi, `rahasia123` | 200 | `{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxI...` |
 | `POST /events/1/bookings` tanpa token | 401 | `{"error":{"code":"unauthorized","message":"login required: send a valid Bearer token"}}` |
-| `POST /events/1/bookings` token budi | 201 | `{"id":16,"event_id":1,"user_id":1,"quantity":1,"seats":[1],"status":"pending",...}` |
-| `POST /events/1/bookings` token `xxx.yyy.zzz` | 401 | `{"error":{"code":"unauthorized",...}}` |
+| `POST /events/1/bookings` token budi | 201 | `{"id":5,"event_id":1,"user_id":1,"quantity":1,"seats":[10],"status":"pending",...}` |
+| `GET /bookings/5` token budi | 200 | `{"id":5,"event_id":1,"user_id":1,...,"seats":[10],...}` |
+| `GET /events/1/seats` tanpa token | 200 | `{"event_id":1,"taken":[1,2,3,4,10]}` |
 
-Booking 16 sekarang tercatat milik user 1 (`"user_id":1`). Id 2 terlewat karena `INSERT` budi yang kedua ditolak UNIQUE.
+Booking 5 tercatat milik user 1 (`"user_id":1`).
 
-## Langkah 20: tapi masih ada kekurangan
+## Langkah 25: jalankan dan coba (2/3)
 
-Login saja tidak cukup. Ani login dengan akunnya sendiri, lalu membuka booking budi:
+Token yang salah, semua untuk `GET /bookings/5`:
+
+| Header `Authorization` | Status |
+| --- | --- |
+| tidak ada | 401 |
+| token budi, tanpa kata `Bearer ` | 401 |
+| `Bearer xxx.yyy.zzz` | 401 |
+| `Bearer` + token buatan sendiri: isi `{"sub":"1",...}`, ditandatangani dengan secret tebakan | 401 |
+| `Bearer` + token `{"alg":"none"}` tanpa tanda tangan | 401 |
+
+Semua dijawab `{"error":{"code":"unauthorized","message":"login required: send a valid Bearer token"}}`. Baris keempat paling penting: isi token bisa ditulis siapa saja (`sub` 1 = budi), tapi tanpa `auth.secret` tanda tangannya tidak cocok. Baris kelima ditolak oleh `WithValidMethods`.
+
+## Langkah 25: jalankan dan coba (3/3)
+
+Token yang kedaluwarsa. Server dijalankan dengan token berlaku 3 detik:
+
+```bash
+APP_AUTH_TOKEN_TTL=3s go run ./cmd/api
+```
+
+| Waktu | Request (token baru budi) | Status |
+| --- | --- | --- |
+| langsung setelah login | `GET /bookings/5` | 200 |
+| 4 detik kemudian | `GET /bookings/5` | 401 |
+
+Token yang sama, ditolak setelah `exp` lewat. Pembeli harus login lagi.
+
+## Langkah 25: tapi masih ada kekurangan
+
+Login saja tidak cukup. Ani login dengan akunnya sendiri (token sah), lalu membuka booking budi:
 
 | Request (token ani) | Status | Response |
 | --- | --- | --- |
-| `GET /bookings/16` | 200 | `{"id":16,"event_id":1,"user_id":1,...,"seats":[1],"status":"pending",...}` |
-| `POST /bookings/16/cancel` | 200 | `{"id":16,"event_id":1,"user_id":1,...,"seats":[],"status":"cancelled",...}` |
+| `GET /bookings/5` | 200 | `{"id":5,"event_id":1,"user_id":1,...,"seats":[10],"status":"pending",...}` |
+| `POST /bookings/5/cancel` | 200 | `{"id":5,"event_id":1,"user_id":1,...,"seats":[],"status":"cancelled",...}` |
+| `GET /bookings/1` | 200 | `{"id":1,"event_id":1,"user_id":null,...,"seats":[1],...}` |
 
-Ani **membatalkan booking budi**. Lalu tanpa token sama sekali, `POST /events` dengan `{"name":"Konser Palsu",...,"price":1,"quota":5}`:
+Ani **membatalkan booking budi**, padahal jawabannya sendiri menulis `"user_id":1`. API kita tahu **siapa** yang mengirim request, tapi belum memeriksa apakah booking itu **miliknya**.
+
+**Sekarang API kita bisa** menolak request tanpa token yang sah, dan mencatat pemilik setiap booking baru.
+
+## Langkah 26: hanya pemilik booking
+
+Di langkah ini kamu akan membuat booking hanya bisa dilihat, dibatalkan, dan dibayar oleh pemiliknya.
+
+**Masalah:** ani bisa membatalkan booking budi.
+
+**Kegunaan:** pemeriksaan **kepemilikan**: apakah booking **ini** milik user **ini**? Middleware tidak bisa menjawabnya, karena harus membaca booking-nya dulu dari database. Jadi tempatnya di service.
+
+| Request | Pemeriksa | Pertanyaan |
+| --- | --- | --- |
+| semua route booking | middleware (langkah 25) | sudah login? |
+| `GET`, `cancel`, `pay` satu booking | service (langkah ini) | booking ini miliknya? |
+
+## Langkah 26: kepemilikan di service
+
+Di `internal/service/booking.go`: tambah 15 baris, ubah 3 baris.
+
+**Lokasi:** method `BookingService.Get`, method `BookingService.Get` baru, method `BookingService.ListMine`, … · baris 30–35
+
+**Sebelum**
+
+```go:del=3-4,8
+}
+
+func (s *BookingService) Get(ctx context.Context, id int64) (model.Booking, error) {
+	return s.bookings.Get(ctx, id)
+}
+
+// Cancel: hanya booking pending yang boleh dibatalkan (lihat model.CanMove)
+func (s *BookingService) Cancel(ctx context.Context, id int64) (model.Booking, error) {
+	return s.bookings.Cancel(ctx, id)
+}
+```
+
+**Sesudah**
+
+```go:add=3-16,20-23
+}
+
+// Get: booking milik orang lain dijawab "tidak ada" (404), supaya tidak bocor apakah id itu dipakai
+func (s *BookingService) Get(ctx context.Context, userID, id int64) (model.Booking, error) {
+	b, err := s.bookings.Get(ctx, id)
+	if err != nil {
+		return model.Booking{}, err
+	}
+	if b.UserID == nil || *b.UserID != userID {
+		return model.Booking{}, model.ErrNotFound
+	}
+	return b, nil
+}
+
+func (s *BookingService) ListMine(ctx context.Context, userID int64) ([]model.Booking, error) {
+	return s.bookings.ListByUser(ctx, userID)
+}
+
+// Cancel: hanya booking pending yang boleh dibatalkan (lihat model.CanMove)
+func (s *BookingService) Cancel(ctx context.Context, userID, id int64) (model.Booking, error) {
+	if _, err := s.Get(ctx, userID, id); err != nil { // hanya pemiliknya
+		return model.Booking{}, err
+	}
+	return s.bookings.Cancel(ctx, id)
+}
+```
+
+- Booking milik orang lain dijawab **404**, bukan 403. Dengan 403, penyerang tahu bahwa booking nomor itu ada.
+- Booking lama (`user_id` `NULL`) tidak punya pemilik, jadi tidak bisa dibuka siapa pun lewat API.
+- `Cancel` memanggil `Get` dulu, jadi aturan kepemilikannya hanya ditulis sekali.
+
+## Langkah 26: Pay
+
+`Pay` di `PaymentService` mendapat pemeriksaan yang sama di langkah pertamanya:
+
+Di `internal/service/payment.go`: tambah 8 baris, ubah 2 baris.
+
+**Lokasi:** method `PaymentService.Pay` · baris 24–25
+
+**Sebelum**
+
+```go:del=3-4
+// Pay membuat pembayaran (status pending) satu kali untuk satu key. Request ulang dengan key yang sama
+// mendapat pembayaran yang sama (replayed = true). Hasilnya datang nanti lewat webhook.
+func (s *PaymentService) Pay(ctx context.Context, key string, bookingID int64) (model.Payment, bool, error) {
+	// 1. key ini pernah dipakai? kirim ulang hasil pertama
+	p, found, err := s.payments.FindByKey(ctx, key)
+	if err != nil {
+```
+
+**Sesudah**
+
+```go:add=3-12
+// Pay membuat pembayaran (status pending) satu kali untuk satu key. Request ulang dengan key yang sama
+// mendapat pembayaran yang sama (replayed = true). Hasilnya datang nanti lewat webhook.
+func (s *PaymentService) Pay(ctx context.Context, userID int64, key string, bookingID int64) (model.Payment, bool, error) {
+	// 1. hanya pemilik booking yang boleh membayarnya
+	b, err := s.bookings.Get(ctx, bookingID)
+	if err != nil {
+		return model.Payment{}, false, err
+	}
+	if b.UserID == nil || *b.UserID != userID {
+		return model.Payment{}, false, model.ErrNotFound
+	}
+	// 2. key ini pernah dipakai? kirim ulang hasil pertama
+	p, found, err := s.payments.FindByKey(ctx, key)
+	if err != nil {
+```
+
+## Langkah 26: daftar booking
+
+Route baru `GET /bookings`: daftar booking milik user yang login.
+
+```go
+func (r *BookingGorm) ListByUser(ctx context.Context, userID int64) ([]model.Booking, error) {
+	list := []model.Booking{}
+	if err := r.db.WithContext(ctx).Where("user_id = ?", userID).Order("id DESC").Find(&list).Error; err != nil {
+		return nil, err
+	}
+	// semua kursi dalam satu query (bukan satu query per booking)
+	var seats []model.Seat
+	ids := make([]int64, len(list))
+	for i, b := range list {
+		ids[i] = b.ID
+	}
+	if err := r.db.WithContext(ctx).Where("booking_id IN ?", ids).Order("seat_no").Find(&seats).Error; err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].Seats = []int{}
+		for _, s := range seats {
+			if s.BookingID == list[i].ID {
+				list[i].Seats = append(list[i].Seats, s.SeatNo)
+			}
+		}
+	}
+	return list, nil
+}
+```
+
+Kursi semua booking diambil dalam **satu** query (`WHERE booking_id IN ...`), bukan satu query per booking. Dengan 50 booking, itu 2 query, bukan 51.
+
+## Langkah 26: jalankan dan coba
+
+Budi memesan kursi 20 dan 21 (booking 6), ani memesan kursi 30 (booking 7):
+
+| Request | Status | Response |
+| --- | --- | --- |
+| `GET /bookings/6` token ani | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
+| `POST /bookings/6/cancel` token ani | 404 | `{"error":{"code":"not_found",...}}` |
+| `POST /bookings/6/pay` token ani | 404 | `{"error":{"code":"not_found",...}}` |
+| `GET /bookings/999` token ani | 404 | `{"error":{"code":"not_found",...}}` |
+| `GET /bookings/1` token budi (booking lama) | 404 | `{"error":{"code":"not_found",...}}` |
+| `GET /bookings/6` token budi | 200 | `{"id":6,"event_id":1,"user_id":1,"quantity":2,"seats":[20,21],...}` |
+| `GET /bookings` token ani | 200 | `[{"id":7,"event_id":1,"user_id":3,"quantity":1,"seats":[30],...}]` |
+| `GET /bookings` token budi | 200 | `[{"id":6,...,"seats":[20,21],...},{"id":5,...,"seats":[],"status":"cancelled",...}]` |
+
+Bandingkan baris pertama dan keempat: booking budi dan booking yang tidak ada mendapat jawaban **sama persis**. Untuk ani, booking budi seolah-olah tidak ada. Daftar budi juga memuat booking 5 yang dibatalkan ani di langkah 25: kerusakan itu sudah terjadi.
+
+## Langkah 26: tapi masih ada kekurangan
+
+Booking sudah aman. Tapi lihat route event. Tanpa token sama sekali:
+
+```bash
+curl -X POST localhost:8080/events -H 'Content-Type: application/json' \
+  -d '{"name":"Konser Palsu","starts_at":"2027-06-01T19:00:00+07:00","price":1,"quota":5}'
+```
 
 ```text
 {"id":3,"name":"Konser Palsu","starts_at":"2027-06-01T19:00:00+07:00","price":1,"quota":5,"sold":0,"version":1} [201]
 ```
 
-Siapa pun bisa membuat event. API kita tahu **siapa** user-nya, tapi belum memeriksa **apa yang boleh** ia lakukan.
+Lebih parah, ani (pembeli biasa) mengubah harga Konser Senja dari 150000 menjadi 1000:
 
-**Sekarang API kita bisa** mendaftarkan user, memberi token saat login, dan mencatat pemilik setiap booking.
+| Request | Status | Response |
+| --- | --- | --- |
+| `PUT /events/1` token ani, `"price":1000,"version":1` | 200 | `{"id":1,"name":"Konser Senja",...,"price":1000,"quota":100,"sold":7,"version":2}` |
 
-## Langkah 21: admin dan pemilik booking
+Pembeli berikutnya membayar 1000 rupiah per kursi. (Harganya kita kembalikan ke 150000, juga tanpa token, dan juga berhasil.) Siapa pun bisa membuat dan mengubah event.
 
-Di langkah ini kamu akan membatasi dua hal: hanya **admin** yang boleh membuat dan mengubah event, dan hanya **pemilik** yang boleh melihat, membatalkan, dan membayar bookingnya.
+**Sekarang API kita bisa** menjaga setiap booking hanya untuk pemiliknya.
 
-**Masalah:** ani bisa membatalkan booking budi, dan siapa pun bisa membuat event.
+## Langkah 27: admin
 
-**Kegunaan:** dua jenis pemeriksaan yang berbeda:
+Di langkah ini kamu akan membuat hanya **admin** yang boleh membuat dan mengubah event.
 
-- **Role** (peran): apakah user ini admin? Diperiksa middleware, karena berlaku untuk seluruh route.
-- **Kepemilikan**: apakah booking **ini** milik user ini? Diperiksa service, karena harus membaca booking-nya dulu.
+**Masalah:** pembeli biasa, bahkan tanpa login, bisa membuat event dan mengubah harga.
+
+**Kegunaan:** **role** (peran): user `customer` atau `admin`. Berbeda dengan kepemilikan, role berlaku untuk **seluruh route**, tidak perlu membaca data apa pun. Jadi tempatnya di middleware, tepat setelah `RequireLogin`.
 
 ```sql
 -- +goose Up
@@ -3450,72 +6050,124 @@ ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'customer'
 ALTER TABLE users DROP COLUMN role;
 ```
 
-```diff
- )
- 
--// User: akun pembeli
-+// Role user
-+const (
-+	RoleCustomer = "customer" // pembeli: hanya mengurus booking miliknya sendiri
-+	RoleAdmin    = "admin"    // pengelola: boleh membuat dan mengubah event
-+)
-+
-+// User: akun pembeli atau admin
- type User struct {
- 	ID           int64     `json:"id"`
- 	Email        string    `json:"email"`
-+	Role         string    `json:"role" gorm:"default:customer"`
- 	PasswordHash string    `json:"-"` // hash bcrypt; tidak pernah dikirim ke client
- 	CreatedAt    time.Time `json:"created_at"`
+Kolom `role` dengan nilai awal `customer`. `CHECK` menolak role selain `customer` dan `admin`.
+
+## Langkah 27: model user
+
+Di `internal/model/user.go`: tambah 7 baris, ubah 1 baris.
+
+**Lokasi:** struct `User` dan bagian `const` baru · baris 8–11
+
+**Sebelum**
+
+```go:del=3
+)
+
+// User: akun pembeli
+type User struct {
+	ID           int64     `json:"id"`
+	Email        string    `json:"email"`
+	PasswordHash string    `json:"-"` // hash bcrypt; tidak pernah dikirim ke client
+	CreatedAt    time.Time `json:"created_at"`
 ```
 
-## Langkah 21: role di dalam token
+**Sesudah**
 
-```diff
- 	"booking/internal/repository"
- )
-+
-+// claims: isi token. Role ikut disimpan, jadi middleware tidak perlu bertanya ke database.
-+type claims struct {
-+	Role string `json:"role"`
-+	jwt.RegisteredClaims
-+}
- 
- // AuthService: register, login, dan token JWT
-@@ ... @@
- 	}
- 	now := time.Now()
--	claims := jwt.RegisteredClaims{
-+	c := claims{Role: u.Role, RegisteredClaims: jwt.RegisteredClaims{
- 		Subject:   strconv.FormatInt(u.ID, 10), // id user
- 		IssuedAt:  jwt.NewNumericDate(now),
- 		ExpiresAt: jwt.NewNumericDate(now.Add(s.ttl)),
--	}
--	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
-+	}}
-+	return jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(s.secret)
- }
- 
--// ParseToken memeriksa tanda tangan dan masa berlaku token, lalu mengembalikan id user
--func (s *AuthService) ParseToken(token string) (int64, error) {
--	var claims jwt.RegisteredClaims
--	_, err := jwt.ParseWithClaims(token, &claims, func(*jwt.Token) (any, error) { return s.secret, nil },
-+// ParseToken memeriksa tanda tangan dan masa berlaku token, lalu mengembalikan id dan role user
-+func (s *AuthService) ParseToken(token string) (int64, string, error) {
-+	var c claims
-+	_, err := jwt.ParseWithClaims(token, &c, func(*jwt.Token) (any, error) { return s.secret, nil },
- 		jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
- 	if err != nil {
--		return 0, err
-+		return 0, "", err
- 	}
--	return strconv.ParseInt(claims.Subject, 10, 64)
-+	id, err := strconv.ParseInt(c.Subject, 10, 64)
-+	return id, c.Role, err
- }
+```go:add=3-9,13
+)
+
+// Role user
+const (
+	RoleCustomer = "customer" // pembeli: hanya mengurus booking miliknya sendiri
+	RoleAdmin    = "admin"    // pengelola: boleh membuat dan mengubah event
+)
+
+// User: akun pembeli atau admin
+type User struct {
+	ID           int64     `json:"id"`
+	Email        string    `json:"email"`
+	Role         string    `json:"role" gorm:"default:customer"`
+	PasswordHash string    `json:"-"` // hash bcrypt; tidak pernah dikirim ke client
+	CreatedAt    time.Time `json:"created_at"`
+```
+
+## Langkah 27: role di dalam token
+
+Di `internal/service/auth.go`: tambah 7 baris, ubah 9 baris.
+
+**Lokasi:** struct `claims` baru · sisipkan setelah baris 16
+
+**Sesudah**
+
+```go:add=3-8
+	"booking/internal/repository"
+)
+
+// claims: isi token. Role ikut disimpan, jadi middleware tidak perlu bertanya ke database.
+type claims struct {
+	Role string `json:"role"`
+	jwt.RegisteredClaims
+}
+
+// AuthService: register, login, dan token JWT
+```
+
+**Lokasi:** method `AuthService.Login` dan method `AuthService.ParseToken` · baris 55–71
+
+**Sebelum**
+
+```go:del=3,7-8,11-14,17,19
+	}
+	now := time.Now()
+	claims := jwt.RegisteredClaims{
+		Subject:   strconv.FormatInt(u.ID, 10), // id user
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(s.ttl)),
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
+}
+
+// ParseToken memeriksa tanda tangan dan masa berlaku token, lalu mengembalikan id user
+func (s *AuthService) ParseToken(token string) (int64, error) {
+	var claims jwt.RegisteredClaims
+	_, err := jwt.ParseWithClaims(token, &claims, func(*jwt.Token) (any, error) { return s.secret, nil },
+		jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(claims.Subject, 10, 64)
+}
+```
+
+**Sesudah**
+
+```go:add=3,7-8,11-14,17,19-20
+	}
+	now := time.Now()
+	c := claims{Role: u.Role, RegisteredClaims: jwt.RegisteredClaims{
+		Subject:   strconv.FormatInt(u.ID, 10), // id user
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(s.ttl)),
+	}}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(s.secret)
+}
+
+// ParseToken memeriksa tanda tangan dan masa berlaku token, lalu mengembalikan id dan role user
+func (s *AuthService) ParseToken(token string) (int64, string, error) {
+	var c claims
+	_, err := jwt.ParseWithClaims(token, &c, func(*jwt.Token) (any, error) { return s.secret, nil },
+		jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
+	if err != nil {
+		return 0, "", err
+	}
+	id, err := strconv.ParseInt(c.Subject, 10, 64)
+	return id, c.Role, err
+}
 ```
 
 Role ikut disimpan di token, jadi middleware tidak perlu membaca database di setiap request. Akibatnya: kalau role user diubah, token lamanya masih membawa role lama sampai ia login lagi.
+
+## Langkah 27: RequireAdmin
 
 ```go
 // RequireAdmin dipasang setelah RequireLogin: user yang bukan admin mendapat 403
@@ -3532,88 +6184,115 @@ func RequireAdmin() gin.HandlerFunc {
 }
 ```
 
-```diff
- }
- 
--func (h *EventHandler) Register(r *gin.Engine) {
-+// Register: membaca event boleh siapa saja; membuat dan mengubah hanya admin
-+func (h *EventHandler) Register(r *gin.Engine, login, admin gin.HandlerFunc) {
- 	r.GET("/events", h.list)
- 	r.GET("/events/:id", h.get)
--	r.POST("/events", h.create)
--	r.PUT("/events/:id", h.update)
-+	r.POST("/events", login, admin, h.create)
-+	r.PUT("/events/:id", login, admin, h.update)
- }
- 
+Di `internal/handler/event.go`: tambah 1 baris, ubah 3 baris.
+
+**Lokasi:** method `EventHandler.Register` · baris 20–24
+
+**Sebelum**
+
+```go:del=3,6-7
+}
+
+func (h *EventHandler) Register(r *gin.Engine) {
+	r.GET("/events", h.list)
+	r.GET("/events/:id", h.get)
+	r.POST("/events", h.create)
+	r.PUT("/events/:id", h.update)
+}
 ```
 
-Middleware dijalankan berurutan: `login` dulu (mengisi role), baru `admin` (memeriksanya).
+**Sesudah**
 
-## Langkah 21: kepemilikan di service
+```go:add=3-4,7-8
+}
 
-```diff
- }
- 
--func (s *BookingService) Get(ctx context.Context, id int64) (model.Booking, error) {
--	return s.bookings.Get(ctx, id)
-+// Get: booking milik orang lain dijawab "tidak ada" (404), supaya tidak bocor apakah id itu dipakai
-+func (s *BookingService) Get(ctx context.Context, userID, id int64) (model.Booking, error) {
-+	b, err := s.bookings.Get(ctx, id)
-+	if err != nil {
-+		return model.Booking{}, err
-+	}
-+	if b.UserID == nil || *b.UserID != userID {
-+		return model.Booking{}, model.ErrNotFound
-+	}
-+	return b, nil
-+}
-+
-+func (s *BookingService) ListMine(ctx context.Context, userID int64) ([]model.Booking, error) {
-+	return s.bookings.ListByUser(ctx, userID)
- }
- 
- // Cancel: hanya booking pending yang boleh dibatalkan (lihat model.CanMove)
--func (s *BookingService) Cancel(ctx context.Context, id int64) (model.Booking, error) {
-+func (s *BookingService) Cancel(ctx context.Context, userID, id int64) (model.Booking, error) {
-+	if _, err := s.Get(ctx, userID, id); err != nil { // hanya pemiliknya
-+		return model.Booking{}, err
-+	}
- 	return s.bookings.Cancel(ctx, id)
- }
+// Register: membaca event boleh siapa saja; membuat dan mengubah hanya admin
+func (h *EventHandler) Register(r *gin.Engine, login, admin gin.HandlerFunc) {
+	r.GET("/events", h.list)
+	r.GET("/events/:id", h.get)
+	r.POST("/events", login, admin, h.create)
+	r.PUT("/events/:id", login, admin, h.update)
+}
 ```
 
-- Booking milik orang lain dijawab **404**, bukan 403. Dengan 403, penyerang tahu bahwa booking nomor itu ada.
-- `Cancel` memanggil `Get` dulu, jadi aturan kepemilikannya hanya ditulis sekali.
-- `Pay` di `PaymentService` mendapat pemeriksaan yang sama di langkah pertamanya.
-- Route baru `GET /bookings`: daftar booking milik user yang login (`ListByUser` mengambil semua kursinya dalam satu query, bukan satu query per booking).
+## Langkah 27: urutan middleware
 
-## Langkah 21: jalankan dan coba
+```anim
+{
+  "title": "POST /events melewati dua middleware",
+  "layout": "flow",
+  "nodes": [
+    {"id": "req", "label": "POST /events"},
+    {"id": "login", "label": "RequireLogin", "sub": "token sah? 401"},
+    {"id": "admin", "label": "RequireAdmin", "sub": "role admin? 403"},
+    {"id": "h", "label": "create", "sub": "201"}
+  ],
+  "edges": [
+    {"from": "req", "to": "login"},
+    {"from": "login", "to": "admin", "label": "role"},
+    {"from": "admin", "to": "h"}
+  ],
+  "steps": [
+    {"nodes": ["req"], "text": "Request membuat event masuk ke route POST /events."},
+    {"nodes": ["req", "login"], "edges": ["req>login"], "text": "RequireLogin memeriksa token. Tanpa token yang sah: 401, berhenti."},
+    {"nodes": ["login", "admin"], "edges": ["login>admin"], "text": "Token sah: id dan role dititipkan ke context. RequireAdmin membaca role itu. Bukan admin: 403, berhenti."},
+    {"nodes": ["admin", "h"], "edges": ["admin>h"], "text": "Hanya admin yang sampai ke handler. Urutannya penting: RequireAdmin butuh role yang diisi RequireLogin."}
+  ]
+}
+```
 
-Setelah migration, semua user menjadi `customer`. Budi dijadikan admin lewat `psql` (`UPDATE users SET role = 'admin' WHERE email = 'budi@example.com'`):
+## Langkah 27: jalankan dan coba (1/2)
 
-| Request | Status | Response |
+Setelah migration, semua user menjadi `customer`:
+
+```text
+ id |      email       |   role
+----+------------------+----------
+  1 | budi@example.com | customer
+  3 | ani@example.com  | customer
+```
+
+Budi login (token lama), lalu dijadikan admin lewat `psql`. Role yang tidak dikenal ditolak CHECK:
+
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'budi@example.com';
+UPDATE users SET role = 'superadmin' WHERE email = 'ani@example.com';
+```
+
+```text
+UPDATE 1
+ERROR:  new row for relation "users" violates check constraint "users_role_check"
+```
+
+| Request `POST /events` "Festival Kopi" | Status | Response |
 | --- | --- | --- |
-| `POST /events` token ani | 403 | `{"error":{"code":"forbidden","message":"admin only"}}` |
-| `POST /events` tanpa token | 401 | `{"error":{"code":"unauthorized",...}}` |
-| `POST /events` token lama budi | 403 | `{"error":{"code":"forbidden","message":"admin only"}}` |
-| `POST /events` token budi setelah login lagi | 201 | `{"id":4,"name":"Festival Kopi",...,"quota":200,...}` |
+| token ani | 403 | `{"error":{"code":"forbidden","message":"admin only"}}` |
+| tanpa token | 401 | `{"error":{"code":"unauthorized",...}}` |
+| token lama budi | 403 | `{"error":{"code":"forbidden","message":"admin only"}}` |
+| token budi setelah login lagi | 201 | `{"id":4,"name":"Festival Kopi",...,"price":50000,"quota":200,"sold":0,"version":1}` |
+| `PUT /events/1` token ani, `"price":1000` | 403 | `{"error":{"code":"forbidden","message":"admin only"}}` |
 
-Baris ketiga membuktikan catatan di slide sebelumnya: token lama budi masih membawa role `customer`.
+## Langkah 27: jalankan dan coba (2/2)
 
-Ani memesan kursi 5 dan 6 (booking 17):
+Kenapa token lama budi ditolak? Isi kedua tokennya:
 
-| Request | Status | Response |
-| --- | --- | --- |
-| `GET /bookings` token ani | 200 | `[{"id":17,"event_id":1,"user_id":3,"quantity":2,"seats":[5,6],...}]` |
-| `GET /bookings/17` token budi | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
-| `POST /bookings/17/cancel` token budi | 404 | `{"error":{"code":"not_found",...}}` |
-| `POST /bookings/17/pay` token budi | 404 | `{"error":{"code":"not_found",...}}` |
-| `GET /bookings/17` token ani | 200 | `{"id":17,...,"seats":[5,6],"status":"pending",...}` |
+```text
+token lama:            {"role":"customer","sub":"1","exp":1798601739,"iat":1798600839}
+token setelah login:   {"role":"admin","sub":"1","exp":1798601739,"iat":1798600839}
+```
 
-Untuk budi, booking ani seolah-olah tidak ada. Bookingnya tetap utuh.
+Ini catatan di slide sebelumnya: role dibaca dari token, bukan dari database. Paling lama 15 menit (`token_ttl`), token lama habis sendiri.
 
-## Langkah 21: tapi masih ada kekurangan
+Admin juga **tidak** otomatis boleh membuka booking orang lain. Ani memesan kursi 40 (booking 8):
+
+```text
+$ curl localhost:8080/bookings/8 -H 'Authorization: Bearer <token admin budi>'
+{"error":{"code":"not_found","message":"not found"}} [404]
+```
+
+Role mengatur **event**. Kepemilikan dari langkah 26 tetap mengatur **booking**.
+
+## Langkah 27: tapi masih ada kekurangan
 
 Halaman detail event dibuka terus oleh calon pembeli: setiap orang yang memilih kursi memanggil `GET /events/1` berkali-kali. Kita hitung berapa kali PostgreSQL membaca tabel `events` (statistik bawaan PostgreSQL):
 
@@ -3623,43 +6302,130 @@ SELECT seq_scan + coalesce(idx_scan, 0) AS total_reads FROM pg_stat_user_tables 
 
 | Kapan | `total_reads` |
 | --- | --- |
-| sebelum | 682 |
-| setelah 200 kali `GET /events/1` | 882 |
+| sebelum | 32 |
+| setelah 200 kali `GET /events/1` | 232 |
 
 200 request = **200 kali membaca database**, untuk data yang sama persis. Saat penjualan tiket dibuka, ribuan orang membuka halaman yang sama, dan semuanya mengantre di database yang juga sedang sibuk melayani booking.
 
-**Sekarang API kita bisa** membedakan admin dan pembeli, dan menjaga setiap booking hanya untuk pemiliknya.
+(Statistik ini dikirim PostgreSQL dengan sedikit jeda, jadi sebelum setiap pengukuran kita menunggu 12 detik.)
 
-## Langkah 22: Redis cache untuk detail event
+**Sekarang API kita bisa** membedakan admin dan pembeli: hanya admin yang mengelola event.
+
+## Langkah 28: Redis cache untuk detail event
 
 Di langkah ini kamu akan menyimpan salinan detail event di **Redis**, supaya request berikutnya tidak perlu ke database.
 
 **Masalah:** setiap `GET /events/:id` membaca database.
 
-**Kegunaan:** pola **cache-aside**, sama dengan [API Toko Online](#dari-nol--slides) langkah 16 sampai 18 (penjelasan lengkap di [Caching: Cache-Aside](#caching--cache-aside)). Bedanya ada di data yang di-cache: `sold` di event berubah **setiap kali ada booking**. Karena itu:
+**Kegunaan:** **Redis** adalah database kecil yang menyimpan data di memori, jadi sangat cepat. Polanya **cache-aside**, sama dengan [API Toko Online](#dari-nol--slides) langkah 16 sampai 18 (penjelasan lengkap di [Caching: Cache-Aside](#caching--cache-aside)):
 
-- TTL dibuat **pendek** (5 detik). Paling lama 5 detik, angka `sold` di halaman event boleh sedikit tertinggal.
-- Salinan **dihapus** setiap kali `sold` berubah (booking, batal, expired) atau event diedit.
-- Yang penting: cache hanya untuk **menampilkan**. Keputusan "masih ada kursi?" tetap diambil database di dalam `UPDATE` bersyarat. Cache yang basi tidak akan pernah membuat tiket terjual melebihi kuota.
+| Langkah | Kalau ada di Redis (HIT) | Kalau tidak ada (MISS) |
+| --- | --- | --- |
+| 1 | kirim salinan dari Redis | baca dari PostgreSQL |
+| 2 | selesai, database tidak disentuh | simpan salinannya ke Redis, dengan umur (TTL) 5 detik |
+
+Kita mulai dengan versi paling sederhana: salinan hanya hilang saat umurnya habis.
+
+## Langkah 28: idenya
+
+```anim
+{
+  "title": "GET /events/1 dengan cache-aside",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "api", "label": "API"},
+    {"id": "r", "label": "Redis"},
+    {"id": "db", "label": "PostgreSQL"}
+  ],
+  "edges": [
+    {"from": "api", "to": "r", "id": "get1", "label": "GET key"},
+    {"from": "r", "to": "api", "id": "nil", "label": "kosong: MISS", "dashed": true},
+    {"from": "api", "to": "db", "id": "sel", "label": "SELECT event 1"},
+    {"from": "api", "to": "r", "id": "set", "label": "SET key, 5 detik"},
+    {"from": "api", "to": "r", "id": "get2", "label": "GET key lagi"},
+    {"from": "r", "to": "api", "id": "hit", "label": "ada: HIT", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["api", "r"], "edges": ["get1"], "token": {"edge": "get1", "label": "?"}, "text": "Request pertama: API bertanya ke Redis dengan key booking:event:v1:1."},
+    {"nodes": ["r", "api"], "edges": ["nil"], "text": "Belum ada. Ini MISS."},
+    {"nodes": ["api", "db"], "edges": ["sel"], "token": {"edge": "sel", "label": "SQL"}, "text": "API membaca event 1 dari PostgreSQL seperti biasa."},
+    {"nodes": ["api", "r"], "edges": ["set"], "token": {"edge": "set", "label": "JSON"}, "text": "Hasilnya disimpan ke Redis sebagai JSON, dengan umur 5 detik."},
+    {"nodes": ["api", "r"], "edges": ["get2"], "token": {"edge": "get2", "label": "?"}, "text": "Request berikutnya, dalam 5 detik: API bertanya ke Redis lagi."},
+    {"nodes": ["r", "api"], "edges": ["hit"], "text": "Ada. Ini HIT: jawaban langsung dari memori, PostgreSQL tidak disentuh."}
+  ]
+}
+```
+
+## Langkah 28: config Redis
 
 ```bash
 go get github.com/redis/go-redis/v9
 ```
 
-```diff
-   secret: "ganti-dengan-rahasia-jwt-yang-panjang" # di production isi lewat env APP_AUTH_SECRET
-   token_ttl: 15m # token berlaku 15 menit
-+redis:
-+  addr: "localhost:6379"
-+cache:
-+  event_ttl: 5s # pendek, karena jumlah tiket terjual terus berubah
+Di `config.yaml`: tambah 4 baris.
+
+**Lokasi:** bagian `redis:` dan bagian `cache:` · sisipkan setelah baris 14
+
+**Sesudah**
+
+```yaml:add=3-6
+  secret: "ganti-dengan-rahasia-jwt-yang-panjang" # di production isi lewat env APP_AUTH_SECRET
+  token_ttl: 15m # token berlaku 15 menit
+redis:
+  addr: "localhost:6379"
+cache:
+  event_ttl: 5s # pendek, karena jumlah tiket terjual terus berubah
 ```
 
-## Langkah 22: EventCache
+## Langkah 28: client Redis di main.go
+
+Di `cmd/api/main.go`: tambah 11 baris, ubah 1 baris.
+
+**Lokasi:** fungsi `main` · baris 48–50
+
+**Sebelum**
+
+```go:del=5
+	}
+
+	eventRepo := repository.NewEventGorm(db)
+	bookingRepo := repository.NewBookingGorm(db)
+	events := handler.NewEventHandler(service.NewEventService(eventRepo))
+	bookings := handler.NewBookingHandler(service.NewBookingService(bookingRepo, cfg.Booking))
+	payments := handler.NewPaymentHandler(service.NewPaymentService(bookingRepo, eventRepo, repository.NewPaymentGorm(db)), cfg.Payment)
+```
+
+**Sesudah**
+
+```go:add=3-13,16
+	}
+
+	rdb := redis.NewClient(&redis.Options{
+		Addr: cfg.Redis.Addr,
+		// cache hanya mempercepat: lebih baik cepat menyerah lalu ke database
+		DialTimeout: time.Second, ReadTimeout: 200 * time.Millisecond, WriteTimeout: 200 * time.Millisecond,
+	})
+	defer rdb.Close()
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		log.Fatalf("redis: %v", err)
+	}
+	cache := service.NewEventCache(rdb, cfg.Cache)
+
+	eventRepo := repository.NewEventGorm(db)
+	bookingRepo := repository.NewBookingGorm(db)
+	events := handler.NewEventHandler(service.NewEventService(eventRepo, cache))
+	bookings := handler.NewBookingHandler(service.NewBookingService(bookingRepo, cfg.Booking))
+	payments := handler.NewPaymentHandler(service.NewPaymentService(bookingRepo, eventRepo, repository.NewPaymentGorm(db)), cfg.Payment)
+```
+
+- Batas waktu dibuat pendek (200 ms). Cache hanya mempercepat: kalau Redis lambat, lebih baik cepat menyerah lalu ke database.
+- `Ping` saat start: kalau Redis tidak bisa dihubungi sama sekali, server menolak jalan, supaya salah alamat langsung ketahuan.
+
+## Langkah 28: EventCache
 
 ```go
 // EventCache: salinan detail event di Redis (pola cache-aside).
-// Umurnya pendek, dan dihapus setiap kali jumlah tiket terjual berubah.
+// Umurnya pendek: setelah EventTTL, Redis menghapusnya sendiri.
 type EventCache struct {
 	rdb *redis.Client
 	cfg config.CacheConfig
@@ -3696,6 +6462,285 @@ func (c *EventCache) Set(ctx context.Context, e model.Event) {
 		log.Printf("cache set %d: %v", e.ID, err) // cache gagal tidak membuat request gagal
 	}
 }
+```
+
+- Key memakai awalan nama app dan versi (`booking:event:v1:7`). Kalau bentuk `Event` berubah, ganti ke `v2`, dan salinan lama otomatis tidak terbaca.
+- Redis bermasalah = dianggap MISS dan dicatat di log. Request tetap dilayani dari database.
+
+## Langkah 28: memakai cache di service
+
+Di `internal/service/event.go`: tambah 10 baris, ubah 5 baris.
+
+**Lokasi:** struct `EventService` dan fungsi `NewEventService` · baris 13–17
+
+**Sebelum**
+
+```go:del=3,6-7
+// EventService: aturan bisnis event. Tidak tahu apa-apa soal HTTP.
+type EventService struct {
+	repo repository.EventRepository
+}
+
+func NewEventService(repo repository.EventRepository) *EventService {
+	return &EventService{repo: repo}
+}
+```
+
+**Sesudah**
+
+```go:add=3-4,7-8
+// EventService: aturan bisnis event. Tidak tahu apa-apa soal HTTP.
+type EventService struct {
+	repo  repository.EventRepository
+	cache *EventCache
+}
+
+func NewEventService(repo repository.EventRepository, cache *EventCache) *EventService {
+	return &EventService{repo: repo, cache: cache}
+}
+```
+
+**Lokasi:** method `EventService.Get` · baris 24–25
+
+**Sebelum**
+
+```go:del=3-4
+}
+
+func (s *EventService) Get(ctx context.Context, id int64) (model.Event, error) {
+	return s.repo.Get(ctx, id)
+}
+```
+
+**Sesudah**
+
+```go:add=3-13
+}
+
+// Get: cek Redis dulu (hit = true), kalau tidak ada baru ke database lalu disimpan ke Redis
+func (s *EventService) Get(ctx context.Context, id int64) (e model.Event, hit bool, err error) {
+	if cached, ok := s.cache.Get(ctx, id); ok {
+		return cached, true, nil
+	}
+	e, err = s.repo.Get(ctx, id)
+	if err != nil {
+		return e, false, err
+	}
+	s.cache.Set(ctx, e)
+	return e, false, nil
+}
+```
+
+## Langkah 28: header X-Cache
+
+Di `internal/handler/event.go`: tambah 5 baris, ubah 1 baris.
+
+**Lokasi:** method `EventHandler.get` · baris 42–46
+
+**Sebelum**
+
+```go:del=3
+		return
+	}
+	e, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, e)
+}
+```
+
+**Sesudah**
+
+```go:add=3,8-12
+		return
+	}
+	e, hit, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	source := "MISS" // dari database
+	if hit {
+		source = "HIT" // dari Redis
+	}
+	c.Header("X-Cache", source)
+	c.JSON(http.StatusOK, e)
+}
+```
+
+Header `X-Cache: HIT` atau `MISS` membuat kita bisa melihat dari mana jawabannya.
+
+## Langkah 28: jalankan dan coba (1/3)
+
+Redis harus jalan dulu. Dengan alamat yang salah, server menolak jalan:
+
+```text
+$ APP_REDIS_ADDR=127.0.0.1:16399 go run ./cmd/api
+redis: 2026/12/30 10:24:06 pool.go:914: redis: connection pool: failed to dial after 5 attempts: dial tcp 127.0.0.1:16399: i/o timeout
+2026/12/30 10:24:06 redis: dial tcp 127.0.0.1:16399: i/o timeout
+exit status 1
+```
+
+Dengan Redis yang benar, dua request berturut-turut:
+
+```bash
+curl -s -D - localhost:8080/events/1 | grep -E 'X-Cache|"id"'
+```
+
+```text
+X-Cache: MISS
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":8,"version":3}
+X-Cache: HIT
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":8,"version":3}
+```
+
+Isi Redis setelah request pertama:
+
+```text
+$ redis-cli GET booking:event:v1:1
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":8,"version":3}
+$ redis-cli TTL booking:event:v1:1
+5
+```
+
+`TTL` 5: Redis akan menghapusnya sendiri 5 detik lagi.
+
+## Langkah 28: jalankan dan coba (2/3)
+
+Hitungan baca database yang sama seperti langkah 27:
+
+| Kapan | `total_reads` |
+| --- | --- |
+| sebelum | 233 |
+| setelah 200 kali `GET /events/1` | 234 |
+
+200 request, hanya **1 kali** membaca database. Sisanya HIT dari Redis.
+
+## Langkah 28: jalankan dan coba (3/3)
+
+Bagaimana kalau Redis mati **saat** server berjalan? Kita matikan Redis sebentar:
+
+```text
+$ redis-cli PING
+Could not connect to Redis at 127.0.0.1:16391: Connection refused
+```
+
+```text
+X-Cache: MISS
+{"id":1,"name":"Konser Senja",...,"sold":8,"version":3}
+```
+
+```text
+2026/12/30 10:24:35 cache get 1: dial tcp 127.0.0.1:16391: connect: connection refused
+2026/12/30 10:24:35 cache set 1: dial tcp 127.0.0.1:16391: connect: connection refused
+```
+
+Pembeli tetap mendapat jawaban (dari database), dan masalahnya tercatat di log. Setelah Redis dinyalakan lagi, request berikutnya `MISS` lalu `HIT` seperti biasa, tanpa restart server.
+
+## Langkah 28: tapi masih ada kekurangan
+
+Pukul 10:24:42, salinan baru dibuat (`MISS`, `sold` 8). Detik yang sama, ani memesan kursi 50, lalu admin budi menaikkan harga menjadi 175000:
+
+| Urutan (10:24:42) | Hasil |
+| --- | --- |
+| `GET /events/1` | `MISS`, `"price":150000,...,"sold":8` |
+| ani: `POST /events/1/bookings` `{"seats":[50]}` | 201, booking 9 |
+| `GET /events/1` | `HIT`, `"price":150000,...,"sold":8` |
+| budi: `PUT /events/1` `"price":175000` | 200 `{...,"price":175000,"quota":100,"sold":9,"version":4}` |
+| `GET /events/1` | `HIT`, `"price":150000,...,"sold":8` |
+
+Jawaban `PUT` sendiri sudah menulis `"sold":9` dan harga baru, tapi halaman event masih menampilkan **harga lama dan sold lama**. Baru pukul 10:24:48, setelah umurnya habis:
+
+```text
+X-Cache: MISS
+{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":175000,"quota":100,"sold":9,"version":4}
+```
+
+Selama 5 detik, pembeli melihat harga yang salah. Memperpendek TTL mengurangi masalahnya, tapi juga mengurangi gunanya cache.
+
+**Sekarang API kita bisa** melayani detail event dari Redis, tanpa membebani database.
+
+## Langkah 29: hapus salinan saat data berubah
+
+Di langkah ini kamu akan menghapus salinan di Redis **setiap kali** event atau jumlah tiket terjualnya berubah.
+
+**Masalah:** setelah booking atau edit harga, halaman event menampilkan data lama sampai TTL habis.
+
+**Kegunaan:** yang mengubah data tahu persis kapan datanya berubah. Jadi setelah berhasil mengubah, ia langsung **membuang** salinan lama (invalidation). Request berikutnya pasti MISS dan membaca data baru. TTL tetap dipasang sebagai jaring pengaman.
+
+| Yang mengubah | Dibuang setelah |
+| --- | --- |
+| `BookingService.Book` | booking berhasil (`sold` naik) |
+| `BookingService.Cancel` | pembatalan berhasil (`sold` turun) |
+| `Expirer` | booking dilepas worker (`sold` turun) |
+| `EventService.Update` | admin mengedit event |
+
+Yang penting: cache hanya untuk **menampilkan**. Keputusan "masih ada kursi?" tetap diambil database di dalam `UPDATE` bersyarat (langkah 7). Cache yang basi tidak akan pernah membuat tiket terjual melebihi kuota.
+
+## Langkah 29: idenya
+
+```anim
+{
+  "title": "Booking membuang salinan event",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "u", "label": "ani"},
+    {"id": "api", "label": "API"},
+    {"id": "db", "label": "database"},
+    {"id": "r", "label": "Redis"}
+  ],
+  "edges": [
+    {"from": "u", "to": "api", "id": "book", "label": "pesan kursi 51"},
+    {"from": "api", "to": "db", "id": "tx", "label": "sold 9 jadi 10"},
+    {"from": "api", "to": "r", "id": "del", "label": "DEL key"},
+    {"from": "u", "to": "api", "id": "get", "label": "GET /events/1"},
+    {"from": "api", "to": "db", "id": "sel", "label": "MISS: SELECT"},
+    {"from": "api", "to": "r", "id": "set", "label": "SET sold 10"}
+  ],
+  "steps": [
+    {"nodes": ["u", "api"], "edges": ["book"], "token": {"edge": "book", "label": "51"}, "text": "Ani memesan kursi 51 di event 1. Salinan event 1 (sold 9) sedang ada di Redis."},
+    {"nodes": ["api", "db"], "edges": ["tx"], "token": {"edge": "tx", "label": "tx"}, "text": "Transaksi booking COMMIT: sold di PostgreSQL menjadi 10. Salinan di Redis sekarang basi."},
+    {"nodes": ["api", "r"], "edges": ["del"], "token": {"edge": "del", "label": "DEL"}, "text": "Tepat setelah booking berhasil, BookingService memanggil Forget: key booking:event:v1:1 dihapus."},
+    {"nodes": ["u", "api"], "edges": ["get"], "text": "Siapa pun yang membuka halaman event berikutnya..."},
+    {"nodes": ["api", "db"], "edges": ["sel"], "token": {"edge": "sel", "label": "SQL"}, "text": "...mendapat MISS, karena key sudah tidak ada. Data dibaca dari PostgreSQL: sold 10."},
+    {"nodes": ["api", "r"], "edges": ["set"], "text": "Salinan baru (sold 10) disimpan. Request sesudahnya HIT dengan angka yang benar."}
+  ]
+}
+```
+
+## Langkah 29: Forget
+
+Di `internal/service/cache.go`: tambah 11 baris, ubah 1 baris.
+
+**Lokasi:** struct `EventCache` · baris 17
+
+**Sebelum**
+
+```go:del=2
+// EventCache: salinan detail event di Redis (pola cache-aside).
+// Umurnya pendek: setelah EventTTL, Redis menghapusnya sendiri.
+type EventCache struct {
+	rdb *redis.Client
+```
+
+**Sesudah**
+
+```go:add=2
+// EventCache: salinan detail event di Redis (pola cache-aside).
+// Umurnya pendek, dan dihapus setiap kali jumlah tiket terjual berubah.
+type EventCache struct {
+	rdb *redis.Client
+```
+
+**Lokasi:** method `EventCache.Forget` baru · sisipkan setelah baris 53
+
+**Sesudah**
+
+```go:add=3-13
+	}
+}
 
 // Forget menghapus salinan event; dipanggil setiap kali sold atau isi event berubah
 func (c *EventCache) Forget(ctx context.Context, ids ...int64) {
@@ -3709,124 +6754,184 @@ func (c *EventCache) Forget(ctx context.Context, ids ...int64) {
 }
 ```
 
-- Key memakai awalan nama app dan versi (`booking:event:v1:7`). Kalau bentuk `Event` berubah, ganti ke `v2`, dan salinan lama otomatis tidak terbaca.
-- Redis bermasalah = dianggap MISS dan dicatat di log. Request tetap dilayani dari database.
+`DEL` dengan key yang tidak ada tidak error, jadi aman dipanggil kapan saja.
 
-## Langkah 22: memakai cache
+## Langkah 29: siapa yang memanggil Forget (1/3)
 
-```diff
- }
- 
--func (s *EventService) Get(ctx context.Context, id int64) (model.Event, error) {
--	return s.repo.Get(ctx, id)
-+// Get: cek Redis dulu (hit = true), kalau tidak ada baru ke database lalu disimpan ke Redis
-+func (s *EventService) Get(ctx context.Context, id int64) (e model.Event, hit bool, err error) {
-+	if cached, ok := s.cache.Get(ctx, id); ok {
-+		return cached, true, nil
-+	}
-+	e, err = s.repo.Get(ctx, id)
-+	if err != nil {
-+		return e, false, err
-+	}
-+	s.cache.Set(ctx, e)
-+	return e, false, nil
- }
- 
-@@ ... @@
- func (s *EventService) Update(ctx context.Context, id int64, in model.EventUpdate) (model.Event, error) {
- 	e := model.Event{ID: id, Name: strings.TrimSpace(in.Name), StartsAt: in.StartsAt, Price: in.Price, Quota: in.Quota, Version: in.Version}
--	err := s.repo.Update(ctx, &e)
--	return e, err
-+	if err := s.repo.Update(ctx, &e); err != nil {
-+		return e, err
-+	}
-+	s.cache.Forget(ctx, id) // isi event berubah: salinan lama dibuang
-+	return e, nil
- }
+Di `internal/service/event.go`: tambah 3 baris, ubah 2 baris.
+
+**Lokasi:** method `EventService.Update` · baris 46–47
+
+**Sebelum**
+
+```go:del=3-4
+func (s *EventService) Update(ctx context.Context, id int64, in model.EventUpdate) (model.Event, error) {
+	e := model.Event{ID: id, Name: strings.TrimSpace(in.Name), StartsAt: in.StartsAt, Price: in.Price, Quota: in.Quota, Version: in.Version}
+	err := s.repo.Update(ctx, &e)
+	return e, err
+}
 ```
 
-Handler menambah header `X-Cache: HIT` atau `MISS`, supaya kita bisa melihat dari mana jawabannya. `BookingService` memanggil `cache.Forget` setelah `Book` dan `Cancel` berhasil:
+**Sesudah**
 
-```diff
- 	expires := time.Now().Add(s.holdTTL)
- 	b := model.Booking{EventID: eventID, UserID: &userID, Status: model.StatusPending, ExpiresAt: &expires}
--	err := s.bookings.Book(ctx, &b, in.Seats)
--	return b, err
-+	if err := s.bookings.Book(ctx, &b, in.Seats); err != nil {
-+		return model.Booking{}, err
-+	}
-+	s.cache.Forget(ctx, eventID) // sold berubah
-+	return b, nil
- }
- 
-@@ ... @@
- 		return model.Booking{}, err
- 	}
--	return s.bookings.Cancel(ctx, id)
-+	b, err := s.bookings.Cancel(ctx, id)
-+	if err == nil {
-+		s.cache.Forget(ctx, b.EventID) // sold berubah
-+	}
-+	return b, err
- }
- 
+```go:add=3-7
+func (s *EventService) Update(ctx context.Context, id int64, in model.EventUpdate) (model.Event, error) {
+	e := model.Event{ID: id, Name: strings.TrimSpace(in.Name), StartsAt: in.StartsAt, Price: in.Price, Quota: in.Quota, Version: in.Version}
+	if err := s.repo.Update(ctx, &e); err != nil {
+		return e, err
+	}
+	s.cache.Forget(ctx, id) // isi event berubah: salinan lama dibuang
+	return e, nil
+}
 ```
 
-Worker juga: `ExpireDue` sekarang mengembalikan booking yang dilepas, dan `Expirer` menghapus cache event-nya. Di `main.go`, client Redis dibuat dengan batas waktu pendek, lalu di-`Ping` saat start.
+## Langkah 29: siapa yang memanggil Forget (2/3)
 
-## Langkah 22: jalankan dan coba
+Di `internal/service/booking.go`: tambah 7 baris, ubah 3 baris.
 
-```bash
-curl -s -D - localhost:8080/events/1 | grep -E 'X-Cache|"id"'
+**Lokasi:** method `BookingService.Book` · baris 26–27
+
+**Sebelum**
+
+```go:del=3-4
+	expires := time.Now().Add(s.holdTTL)
+	b := model.Booking{EventID: eventID, UserID: &userID, Status: model.StatusPending, ExpiresAt: &expires}
+	err := s.bookings.Book(ctx, &b, in.Seats)
+	return b, err
+}
 ```
 
-| Urutan | `X-Cache` | `sold` |
+**Sesudah**
+
+```go:add=3-7
+	expires := time.Now().Add(s.holdTTL)
+	b := model.Booking{EventID: eventID, UserID: &userID, Status: model.StatusPending, ExpiresAt: &expires}
+	if err := s.bookings.Book(ctx, &b, in.Seats); err != nil {
+		return model.Booking{}, err
+	}
+	s.cache.Forget(ctx, eventID) // sold berubah
+	return b, nil
+}
+```
+
+**Lokasi:** method `BookingService.Cancel` · baris 51
+
+**Sebelum**
+
+```go:del=3
+		return model.Booking{}, err
+	}
+	return s.bookings.Cancel(ctx, id)
+}
+```
+
+**Sesudah**
+
+```go:add=3-7
+		return model.Booking{}, err
+	}
+	b, err := s.bookings.Cancel(ctx, id)
+	if err == nil {
+		s.cache.Forget(ctx, b.EventID) // sold berubah
+	}
+	return b, err
+}
+```
+
+`Forget` dipanggil **setelah** perubahan berhasil, tidak sebelumnya. Kalau dibuang sebelum COMMIT, request lain bisa sempat membaca data lama dan menyimpannya lagi ke Redis.
+
+## Langkah 29: siapa yang memanggil Forget (3/3)
+
+Worker juga: `ExpireDue` sekarang mengembalikan booking yang dilepas, dan `Expirer` membuang salinan event-nya:
+
+Di `internal/worker/expirer.go`: tambah 5 baris, ubah 3 baris.
+
+**Lokasi:** method `Expirer.Run` · baris 32–36
+
+**Sebelum**
+
+```go:del=3,6-7
+			return
+		case <-ticker.C: // waktunya bekerja
+			n, err := x.bookings.ExpireDue(ctx, time.Now())
+			if err != nil {
+				log.Printf("expirer: %v", err)
+			} else if n > 0 {
+				log.Printf("expirer: released %d booking(s)", n)
+			}
+		}
+```
+
+**Sesudah**
+
+```go:add=3,6-12
+			return
+		case <-ticker.C: // waktunya bekerja
+			released, err := x.bookings.ExpireDue(ctx, time.Now())
+			if err != nil {
+				log.Printf("expirer: %v", err)
+				continue
+			}
+			if len(released) > 0 {
+				log.Printf("expirer: released %d booking(s)", len(released))
+				for _, b := range released {
+					x.cache.Forget(ctx, b.EventID) // sold event ini berubah
+				}
+			}
+		}
+```
+
+## Langkah 29: jalankan dan coba (1/2)
+
+| Urutan | `X-Cache` | Isi |
 | --- | --- | --- |
-| `GET /events/1` | MISS | 12 |
-| `GET /events/1` | HIT | 12 |
-| ani memesan kursi 7 (201) | | |
-| `GET /events/1` | MISS | 13 |
-| `GET /events/1` | HIT | 13 |
+| `GET /events/1` | MISS | `"price":175000,...,"sold":9` |
+| `GET /events/1` | HIT | `"price":175000,...,"sold":9` |
+| ani memesan kursi 51 (booking 10, 201) | | |
+| `redis-cli EXISTS booking:event:v1:1` | | `0` |
+| `GET /events/1` | MISS | `"sold":10` |
+| `GET /events/1` | HIT | `"sold":10` |
+| budi (admin) mengubah harga kembali ke 150000 (200) | | |
+| `GET /events/1` | MISS | `"price":150000,...,"sold":10,"version":5` |
+| ani membatalkan booking 10 (200) | | |
+| `GET /events/1` | MISS | `"sold":9` |
 
-Isi Redis setelah request pertama (`redis-cli GET booking:event:v1:1` dan `TTL`):
+`EXISTS` 0: key sudah dihapus tepat setelah booking. Setiap perubahan langsung terlihat, tanpa menunggu 5 detik.
 
-```text
-{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":12,"version":1}
-5
-```
+## Langkah 29: jalankan dan coba (2/2)
 
-Setelah ani memesan, `EXISTS booking:event:v1:1` menjawab `0`: key-nya sudah dihapus, jadi request berikutnya membaca `sold` 13 yang baru. Hitungan baca database:
+Cache tetap bekerja untuk data yang tidak berubah:
 
 | Kapan | `total_reads` |
 | --- | --- |
-| sebelum | 894 |
-| setelah 200 kali `GET /events/1` | 895 |
+| sebelum | 251 |
+| setelah 200 kali `GET /events/1` | 252 |
 
-200 request, hanya **1 kali** membaca database.
+Tetap **1 kali** membaca database untuk 200 request.
 
-## Langkah 22: tapi masih ada kekurangan
+## Langkah 29: tapi masih ada kekurangan
 
-Event "Festival Kopi" (id 4) punya 200 kursi. Ani menulis skrip kecil yang mengirim 100 request booking, satu kursi per request, 10 sekaligus:
+Event "Festival Kopi" (id 4) punya 200 kursi, belum ada yang terjual. Ani menulis skrip kecil yang mengirim 100 request booking, satu kursi per request, 10 sekaligus:
 
 ```bash
-seq 1 100 | xargs -P 10 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/events/4/bookings \
-  -H "Authorization: Bearer $ANI" -H 'Content-Type: application/json' -d '{"seats":[{}]}' | sort | uniq -c
+time (seq 1 100 | xargs -P 10 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/events/4/bookings \
+  -H "Authorization: Bearer $ANI" -H 'Content-Type: application/json' -d '{"seats":[{}]}' | sort | uniq -c)
 ```
 
 ```text
     100 201
-took .396859980 s
+real	0m0.550s
 ```
 
 ```text
 {"id":4,"name":"Festival Kopi",...,"quota":200,"sold":100,"version":1}
 ```
 
-Dalam **0,4 detik**, satu orang menahan **setengah** kursi konser. Semua booking sah (ia login, kursinya kosong), tapi pembeli lain tidak punya kesempatan. Inilah cara kerja calo dengan bot.
+Dalam **0,55 detik**, satu orang menahan **setengah** kursi konser. Semua booking sah (ia login, kursinya kosong), tapi pembeli lain tidak punya kesempatan. Inilah cara kerja calo dengan bot.
 
-**Sekarang API kita bisa** melayani detail event dari Redis, tanpa membebani database.
+**Sekarang API kita bisa** melayani detail event dari Redis, dan halaman event selalu menampilkan angka terbaru.
 
-## Langkah 23: rate limit per user
+## Langkah 30: rate limit per user
 
 Di langkah ini kamu akan membatasi berapa kali satu user boleh memesan per menit.
 
@@ -3834,18 +6939,57 @@ Di langkah ini kamu akan membatasi berapa kali satu user boleh memesan per menit
 
 **Kegunaan:** **rate limit**: paling banyak 10 request booking per menit per user. Kelebihannya dijawab **429 Too Many Requests**. Hitungannya disimpan di Redis (library `redis_rate`), jadi tetap benar walaupun API berjalan di beberapa server. Dasar-dasarnya sama dengan API Toko Online langkah 28 dan 34 ([Rate Limit: Middleware](#rate-limit--middleware)). Di sini limitnya **per user**, karena route booking sudah wajib login.
 
+```anim
+{
+  "title": "Jatah 10 booking per menit, per user",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "ani", "label": "bot ani"},
+    {"id": "mw", "label": "limit"},
+    {"id": "r", "label": "Redis"},
+    {"id": "budi", "label": "budi"}
+  ],
+  "edges": [
+    {"from": "ani", "to": "mw", "id": "a10", "label": "request 1-10"},
+    {"from": "mw", "to": "r", "id": "cnt", "label": "user:3 dihitung"},
+    {"from": "mw", "to": "ani", "id": "ok", "label": "10 x 201", "dashed": true},
+    {"from": "ani", "to": "mw", "id": "a90", "label": "request 11-100"},
+    {"from": "mw", "to": "ani", "id": "no", "label": "90 x 429", "dashed": true},
+    {"from": "budi", "to": "mw", "id": "b1", "label": "1 request"},
+    {"from": "mw", "to": "budi", "id": "bok", "label": "201, sisa 9", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["ani", "mw"], "edges": ["a10"], "token": {"edge": "a10", "label": "10"}, "text": "Bot ani mengirim request booking. Middleware limit berjalan setelah RequireLogin, jadi tahu ini user 3."},
+    {"nodes": ["mw", "r"], "edges": ["cnt"], "text": "Setiap request dicatat di Redis dengan key rate:booking:book:user:3."},
+    {"nodes": ["mw", "ani"], "edges": ["ok"], "text": "Sepuluh request pertama masih dalam jatah: diteruskan ke handler, 201."},
+    {"nodes": ["ani", "mw"], "edges": ["a90"], "token": {"edge": "a90", "label": "90"}, "text": "Sisanya datang di menit yang sama."},
+    {"nodes": ["mw", "ani"], "edges": ["no"], "text": "Jatah habis: 429, dengan Retry-After. Handler tidak pernah berjalan, kursinya tidak tersentuh."},
+    {"nodes": ["budi", "mw"], "edges": ["b1"], "token": {"edge": "b1", "label": "1"}, "text": "Budi memesan di saat yang sama. Key-nya berbeda: rate:booking:book:user:1."},
+    {"nodes": ["mw", "budi"], "edges": ["bok"], "text": "Jatah budi masih penuh: 201, sisa 9. Bot ani tidak mengganggu pembeli lain."}
+  ]
+}
+```
+
+## Langkah 30: config
+
 ```bash
 go get github.com/go-redis/redis_rate/v10
 ```
 
-```diff
- cache:
-   event_ttl: 5s # pendek, karena jumlah tiket terjual terus berubah
-+rate:
-+  book_per_minute: 10 # satu user paling banyak 10 request booking per menit
+Di `config.yaml`: tambah 2 baris.
+
+**Lokasi:** bagian `rate:` · sisipkan setelah baris 18
+
+**Sesudah**
+
+```yaml:add=3-4
+cache:
+  event_ttl: 5s # pendek, karena jumlah tiket terjual terus berubah
+rate:
+  book_per_minute: 10 # satu user paling banyak 10 request booking per menit
 ```
 
-## Langkah 23: middleware RateLimitPerUser
+## Langkah 30: middleware rate limit
 
 ```go
 // RateLimitPerUser: satu user paling banyak perMinute request per menit untuk route ini.
@@ -3878,29 +7022,74 @@ func RateLimitPerUser(limiter *redis_rate.Limiter, name string, perMinute int) g
 - Redis bermasalah: request tetap dilayani (**fail-open**). Rate limit melindungi, tapi tidak boleh membuat seluruh booking mati hanya karena Redis.
 - `X-RateLimit-Remaining` memberi tahu sisa jatah, `Retry-After` kapan boleh mencoba lagi.
 
+## Langkah 30: memasang middleware (1/2)
+
 Dipasang setelah `RequireLogin`, karena butuh id user:
 
-```diff
- }
- 
--// Register: memesan, melihat, dan membatalkan booking harus login (middleware auth)
--func (h *BookingHandler) Register(r *gin.Engine, auth gin.HandlerFunc) {
--	r.POST("/events/:id/bookings", auth, h.book)
-+// Register: memesan, melihat, dan membatalkan booking harus login (middleware auth).
-+// Memesan juga dibatasi per user (middleware limit).
-+func (h *BookingHandler) Register(r *gin.Engine, auth, limit gin.HandlerFunc) {
-+	r.POST("/events/:id/bookings", auth, limit, h.book)
- 	r.GET("/events/:id/seats", h.seats)
- 	r.GET("/bookings", auth, h.listMine)
+Di `internal/handler/booking.go`: tambah 1 baris, ubah 3 baris.
+
+**Lokasi:** method `BookingHandler.Register` · baris 21–23
+
+**Sebelum**
+
+```go:del=3-5
+}
+
+// Register: memesan, melihat, dan membatalkan booking harus login (middleware auth)
+func (h *BookingHandler) Register(r *gin.Engine, auth gin.HandlerFunc) {
+	r.POST("/events/:id/bookings", auth, h.book)
+	r.GET("/events/:id/seats", h.seats)
+	r.GET("/bookings", auth, h.listMine)
 ```
 
-## Langkah 23: jalankan dan coba
+**Sesudah**
 
-Skrip yang sama, untuk event "Festival Teh" (id 5, 200 kursi):
+```go:add=3-6
+}
+
+// Register: memesan, melihat, dan membatalkan booking harus login (middleware auth).
+// Memesan juga dibatasi per user (middleware limit).
+func (h *BookingHandler) Register(r *gin.Engine, auth, limit gin.HandlerFunc) {
+	r.POST("/events/:id/bookings", auth, limit, h.book)
+	r.GET("/events/:id/seats", h.seats)
+	r.GET("/bookings", auth, h.listMine)
+```
+
+## Langkah 30: memasang middleware (2/2)
+
+Di `cmd/api/main.go`: tambah 1 baris, ubah 1 baris.
+
+**Lokasi:** fungsi `main` · baris 74
+
+**Sebelum**
+
+```go:del=3
+	auth.Register(r)
+	events.Register(r, requireLogin, middleware.RequireAdmin())
+	bookings.Register(r, requireLogin)
+	payments.Register(r, requireLogin)
+	srv := &http.Server{Addr: cfg.Server.Addr, Handler: r}
+```
+
+**Sesudah**
+
+```go:add=3-4
+	auth.Register(r)
+	events.Register(r, requireLogin, middleware.RequireAdmin())
+	bookLimit := middleware.RateLimitPerUser(redis_rate.NewLimiter(rdb), "book", cfg.Rate.BookPerMinute)
+	bookings.Register(r, requireLogin, bookLimit)
+	payments.Register(r, requireLogin)
+	srv := &http.Server{Addr: cfg.Server.Addr, Handler: r}
+```
+
+## Langkah 30: jalankan dan coba (1/2)
+
+Budi (admin) membuat event "Festival Teh" (id 5, 200 kursi). Skrip ani yang sama:
 
 ```text
      10 201
      90 429
+real	0m0.207s
 ```
 
 ```text
@@ -3914,42 +7103,69 @@ HTTP/1.1 429 Too Many Requests
 Content-Type: application/json; charset=utf-8
 Retry-After: 6
 X-Ratelimit-Remaining: 0
+Date: Wed, 30 Dec 2026 03:25:26 GMT
 Content-Length: 80
 
 {"error":{"code":"rate_limited","message":"too many requests, try again later"}}
 ```
 
-Budi memesan di saat yang sama, dan tidak terpengaruh:
+Budi memesan di detik yang sama, dan tidak terpengaruh:
 
 ```text
 HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
 X-Ratelimit-Remaining: 9
 ```
 
 Key di Redis (`redis-cli --scan --pattern 'rate:*'`), satu per user. `redis_rate` menambah awalan `rate:` sendiri:
 
 ```text
-rate:booking:book:user:1
 rate:booking:book:user:3
+rate:booking:book:user:1
 ```
 
-## Langkah 23: tapi masih ada kekurangan
+## Langkah 30: jalankan dan coba (2/2)
 
-Fitur API kita sudah lengkap. Sekarang bayangkan pukul 2 pagi, database bermasalah, dan pembeli melapor "error". Kita matikan PostgreSQL sebentar, lalu dua pembeli membuka dua halaman (`GET /events/1` dan `GET /events`). Keduanya menerima:
+Ani menunggu sesuai `Retry-After` (7 detik), lalu mencoba dua kali:
+
+| Jam | Request | Status | `X-Ratelimit-Remaining` | `Retry-After` |
+| --- | --- | --- | --- | --- |
+| 10:25:33 | kursi 152 | 201 | 0 | |
+| 10:25:33 | kursi 153 | 429 | 0 | 5 |
+
+10 per menit artinya jatah terisi lagi **satu setiap 6 detik**, bukan 10 sekaligus setiap awal menit. Jadi bot tidak bisa menunggu pergantian menit lalu memborong lagi.
+
+Lalu Redis dimatikan sebentar. Ani memesan kursi 154:
 
 ```text
-{"error":{"code":"internal","message":"something went wrong"}}
+{"id":123,"event_id":5,"user_id":3,"quantity":1,"seats":[154],"status":"pending",...} [201]
+```
+
+```text
+2026/12/30 10:25:34 rate limit: dial tcp 127.0.0.1:16391: connect: connection refused
+```
+
+Fail-open: booking tetap jalan, masalah Redis tercatat di log.
+
+## Langkah 30: tapi masih ada kekurangan
+
+Fitur API kita sudah lengkap. Sekarang bayangkan pukul 2 pagi, database bermasalah, dan pembeli melapor "error". Kita matikan PostgreSQL sebentar, lalu dua pembeli membuka dua halaman (`GET /events/2` dan `GET /events`). Keduanya menerima:
+
+```text
+{"error":{"code":"internal","message":"something went wrong"}} [500]
 ```
 
 Log server:
 
 ```text
-2026/12/29 15:48:22 /home/jason/golang-development/dari-nol-wip/booking/run/step23/internal/repository/event.go:39 failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused
-2026/12/29 15:48:22 error: failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused
-[GIN] 2026/12/29 - 15:48:22 | 500 |   1.31ms |       127.0.0.1 | GET      "/events/1"
-2026/12/29 15:48:22 /home/jason/golang-development/dari-nol-wip/booking/run/step23/internal/repository/event.go:33 failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused
-2026/12/29 15:48:22 error: failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused
-[GIN] 2026/12/29 - 15:48:22 | 500 | 465.523µs |       127.0.0.1 | GET      "/events"
+2026/12/30 10:25:41 /home/jason/golang-development/dari-nol-wip/booking-v2/run/step30/internal/repository/event.go:39 failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused
+[0.770ms] [rows:0] SELECT * FROM "events" WHERE "events"."id" = 2 ORDER BY "events"."id" LIMIT 1
+2026/12/30 10:25:41 error: failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused
+[GIN] 2026/12/30 - 10:25:41 | 500 |   2.25ms |       127.0.0.1 | GET      "/events/2"
+2026/12/30 10:25:41 /home/jason/golang-development/dari-nol-wip/booking-v2/run/step30/internal/repository/event.go:33 failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused
+[0.390ms] [rows:0] SELECT * FROM "events" ORDER BY id
+2026/12/30 10:25:41 error: failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused
+[GIN] 2026/12/30 - 10:25:41 | 500 | 484.813µs |       127.0.0.1 | GET      "/events"
 ```
 
 Masalahnya:
@@ -3957,25 +7173,26 @@ Masalahnya:
 - Response ke pembeli tidak membawa nomor apa pun yang bisa ia laporkan.
 - Baris log tidak punya penanda request. Dengan ratusan request per detik, mustahil tahu baris error mana milik pembeli yang mana.
 - Tiga jenis log bercampur (GORM, `log.Printf`, Gin), masing-masing dengan bentuk sendiri, susah dicari dengan alat.
-- Setiap handler memanggil `fail(...)` sendiri. Satu handler yang lupa, error-nya hilang.
 
 **Sekarang API kita bisa** membatasi jumlah booking per user, sehingga bot tidak bisa memborong kursi.
 
-## Langkah 24: request ID, slog, dan error di satu tempat
+## Langkah 31: request ID dan slog
 
-Di langkah ini kamu akan memberi setiap request sebuah **ID**, menulis semua log dalam satu bentuk, dan menjawab semua error di **satu** middleware.
+Di langkah ini kamu akan memberi setiap request sebuah **ID**, dan menulis semua log dalam **satu bentuk** yang membawa ID itu.
 
-**Masalah:** error 500 tidak bisa dilacak ke request mana, log bercampur dalam tiga bentuk, dan setiap handler mengurus error sendiri.
+**Masalah:** error 500 tidak bisa dilacak ke request mana, dan log bercampur dalam tiga bentuk.
 
-**Kegunaan:** ini gabungan tiga perbaikan yang sudah dibahas pelan-pelan di [API Toko Online](#dari-nol--slides) langkah 21 sampai 26. Di sini kita langsung memakai hasil akhirnya:
+**Kegunaan:** caranya sama dengan [API Toko Online](#dari-nol--slides) langkah 21 sampai 24.
 
 | Bagian | Tugasnya |
 | --- | --- |
 | `middleware.RequestID` | memberi ID (dari header `X-Request-ID` atau dibuat baru), dan mengirimnya di response |
-| `middleware.Logger` + `internal/logging` | satu baris `slog` per request, dan logger yang membawa `request_id` dititipkan ke context |
-| `middleware.ErrorHandler` + `internal/apperror` | handler cukup `c.Error(err)`, middleware yang memilih status dan JSON-nya |
+| `slog` | log bawaan Go: setiap baris berbentuk `key=value`, mudah dicari dengan `grep` atau alat lain |
+| `middleware.Logger` + `internal/logging` | satu baris per request, dan logger yang membawa `request_id` dititipkan ke context |
 
-## Langkah 24: request ID dan logger
+Pembeli yang melihat error cukup melaporkan ID-nya. Kita mencari ID itu di log.
+
+## Langkah 31: request ID
 
 ```go
 // validID: ID dari client hanya dipakai kalau pendek dan aman ditulis ke log
@@ -3996,7 +7213,26 @@ func RequestID() gin.HandlerFunc {
 }
 ```
 
-ID dari client hanya dipakai kalau aman ditulis ke log (huruf, angka, `_`, `-`, paling panjang 64). Kalau tidak, dibuat baru dengan `rand.Text()` (Go 1.24 ke atas).
+ID dari client hanya dipakai kalau aman ditulis ke log (huruf, angka, `_`, `-`, paling panjang 64). Kalau tidak, dibuat baru dengan `rand.Text()` (Go 1.24 ke atas). Load balancer sering sudah membuat ID sendiri, jadi ID yang sama bisa dilacak dari load balancer sampai ke API.
+
+## Langkah 31: logger di dalam context (1/2)
+
+```go
+type ctxKey struct{}
+
+// With menitipkan logger ke context. Semua kode yang menerima ctx ini bisa memakainya.
+func With(ctx context.Context, l *slog.Logger) context.Context {
+	return context.WithValue(ctx, ctxKey{}, l)
+}
+
+// From mengambil logger dari context. Kalau tidak ada, pakai logger bawaan (slog.Default).
+func From(ctx context.Context) *slog.Logger {
+	if l, ok := ctx.Value(ctxKey{}).(*slog.Logger); ok {
+		return l
+	}
+	return slog.Default()
+}
+```
 
 ```go
 // Logger mencatat satu baris per request. Logger yang sudah membawa request_id dititipkan
@@ -4019,9 +7255,227 @@ func Logger(base *slog.Logger) gin.HandlerFunc {
 }
 ```
 
-`logging.From(ctx)` (file `internal/logging/logging.go`) mengambil logger itu kembali di mana pun ada `ctx`: di service, di worker, di handler webhook. Semua baris log dari satu request membawa `request_id` yang sama.
+## Langkah 31: logger di dalam context (2/2)
 
-## Langkah 24: ErrorHandler
+`logging.From(ctx)` mengambil logger itu kembali di mana pun ada `ctx`: di service, di worker, di handler webhook. Semua baris log dari satu request membawa `request_id` yang sama. Contohnya di `fail`:
+
+Di `internal/handler/response.go`: ubah 1 baris.
+
+**Lokasi:** fungsi `fail` · baris 80
+
+**Sebelum**
+
+```go:del=3
+		writeError(c, http.StatusBadRequest, "invalid_seat", "seat number must be between 1 and quota")
+	default:
+		log.Printf("error: %v", err) // detail hanya untuk log, client menerima pesan umum
+		writeError(c, http.StatusInternalServerError, "internal", "something went wrong")
+	}
+```
+
+**Sesudah**
+
+```go:add=3
+		writeError(c, http.StatusBadRequest, "invalid_seat", "seat number must be between 1 and quota")
+	default:
+		logging.From(c.Request.Context()).Error("request failed", "error", err) // detail hanya untuk log, client menerima pesan umum
+		writeError(c, http.StatusInternalServerError, "internal", "something went wrong")
+	}
+```
+
+## Langkah 31: main.go (1/2)
+
+Di `cmd/api/main.go`: tambah 14 baris, ubah 4 baris.
+
+**Lokasi:** fungsi `fatal` baru dan fungsi `main` · baris 29–47
+
+**Sebelum**
+
+```go:del=6,12,16,21
+)
+
+func main() {
+	cfg, err := config.Load("config.yaml")
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{
+		TranslateError: true, // error PostgreSQL -> error GORM yang bisa dicek dengan errors.Is
+	})
+	if err != nil {
+		log.Fatalf("open database: %v", err)
+	}
+	sqlDB, err := db.DB() // *sql.DB di balik GORM: pool koneksi, dipakai juga oleh goose
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	defer sqlDB.Close()
+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
+		log.Fatalf("migrate: %v", err)
+	}
+```
+
+**Sesudah**
+
+```go:add=3-8,10-13,16,20-23,26,30,35
+)
+
+// fatal: catat error lalu berhenti (dipakai saat start, sebelum server jalan)
+func fatal(msg string, err error) {
+	slog.Error(msg, "error", err)
+	os.Exit(1)
+}
+
+func main() {
+	// log key=value; juga dipasang sebagai logger bawaan, jadi log.Printf ikut lewat sini
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
+	cfg, err := config.Load("config.yaml")
+	if err != nil {
+		fatal("config", err)
+	}
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{
+		TranslateError: true, // error PostgreSQL -> error GORM yang bisa dicek dengan errors.Is
+		// log GORM lewat slog juga: hanya query error dan query yang lebih lambat dari 200ms
+		Logger: gormlogger.NewSlogLogger(logger, gormlogger.Config{
+			LogLevel: gormlogger.Warn, SlowThreshold: 200 * time.Millisecond, IgnoreRecordNotFoundError: true,
+		}),
+	})
+	if err != nil {
+		fatal("open database", err)
+	}
+	sqlDB, err := db.DB() // *sql.DB di balik GORM: pool koneksi, dipakai juga oleh goose
+	if err != nil {
+		fatal("database", err)
+	}
+	defer sqlDB.Close()
+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
+		fatal("migrate", err)
+	}
+```
+
+- `slog.SetDefault`: `log.Printf` lama (misalnya di cache) ikut ditulis lewat `slog`, jadi bentuknya sama.
+- Log GORM diarahkan ke `slog` juga, hanya query error dan query lebih lambat dari 200 ms.
+
+## Langkah 31: main.go (2/2)
+
+Di `cmd/api/main.go`: tambah 2 baris, ubah 1 baris.
+
+**Lokasi:** fungsi `main` · baris 71
+
+**Sebelum**
+
+```go:del=2
+	handler.JSONFieldNames()
+	r := gin.Default()
+	requireLogin := middleware.RequireLogin(authSvc)
+	auth.Register(r)
+```
+
+**Sesudah**
+
+```go:add=2-4
+	handler.JSONFieldNames()
+	r := gin.New()
+	// urutan penting: RequestID dulu, karena Logger butuh ID-nya
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
+	requireLogin := middleware.RequireLogin(authSvc)
+	auth.Register(r)
+```
+
+`gin.Default()` diganti `gin.New()`: tanpa logger bawaan Gin, karena kita memasang logger sendiri. `gin.Recovery()` tetap dipasang, supaya panic di handler tidak mematikan server.
+
+## Langkah 31: jalankan dan coba (1/2)
+
+```bash
+curl -i localhost:8080/events/1
+```
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+X-Cache: MISS
+X-Request-Id: A4UIGNOUONU2DFMWAUKSLNHY2F
+Date: Wed, 30 Dec 2026 03:28:44 GMT
+Content-Length: 118
+```
+
+| Header `X-Request-ID` yang dikirim | `X-Request-Id` di response |
+| --- | --- |
+| tidak ada | `A4UIGNOUONU2DFMWAUKSLNHY2F` (dibuat baru) |
+| `dari-load-balancer-42` | `dari-load-balancer-42` (dipakai) |
+| `ada spasi; rm -rf` | `EYWEFTU7KPMRGKK27FQ3KYWBFF` (ditolak, dibuat baru) |
+
+## Langkah 31: jalankan dan coba (2/2)
+
+PostgreSQL dimatikan, lalu `GET /events/2`:
+
+```text
+HTTP/1.1 500 Internal Server Error
+Content-Type: application/json; charset=utf-8
+X-Request-Id: L43J4EROWKOCI5OPXQWG36IYM2
+
+{"error":{"code":"internal","message":"something went wrong"}}
+```
+
+Log server, satu bentuk `key=value`:
+
+```text
+time=2026-12-30T10:28:44.221+07:00 level=INFO msg=request request_id=A4UIGNOUONU2DFMWAUKSLNHY2F method=GET path=/events/1 status=200 latency=2.809486ms
+time=2026-12-30T10:28:44.233+07:00 level=INFO msg=request request_id=dari-load-balancer-42 method=GET path=/events/1 status=200 latency=661.59µs
+time=2026-12-30T10:28:44.243+07:00 level=INFO msg=request request_id=EYWEFTU7KPMRGKK27FQ3KYWBFF method=GET path=/events/1 status=200 latency=1.010361ms
+time=2026-12-30T10:28:50.358+07:00 level=ERROR msg="SQL executed" trace.duration=1.124ms trace.sql="SELECT * FROM \"events\" WHERE \"events\".\"id\" = 2 ORDER BY \"events\".\"id\" LIMIT 1" trace.rows=0 trace.error="failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused"
+time=2026-12-30T10:28:50.359+07:00 level=ERROR msg="request failed" request_id=L43J4EROWKOCI5OPXQWG36IYM2 error="failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused"
+time=2026-12-30T10:28:50.359+07:00 level=INFO msg=request request_id=L43J4EROWKOCI5OPXQWG36IYM2 method=GET path=/events/2 status=500 latency=1.598094ms
+```
+
+Pembeli melaporkan `L43J4EROWKOCI5OPXQWG36IYM2`, dan `grep L43J4EROWKOCI5OPXQWG36IYM2` langsung menemukan penyebabnya: database tidak bisa dihubungi. Baris dari GORM (`SQL executed`) belum membawa `request_id`, karena GORM memakai logger-nya sendiri, tapi baris `request failed` tepat di bawahnya membawa.
+
+## Langkah 31: tapi masih ada kekurangan
+
+Route yang tidak ada:
+
+```text
+$ curl -i localhost:8080/tidak-ada
+HTTP/1.1 404 Not Found
+Content-Type: text/plain
+X-Request-Id: 6APK64OWNM7KYPCG445RH4A7KW
+Content-Length: 18
+
+404 page not found
+```
+
+Semua error lain berbentuk JSON `{"error":{...}}`, tapi yang ini **teks biasa**. Aplikasi client yang selalu membaca JSON akan gagal di sini.
+
+Lalu, di mana saja error ditulis ke response?
+
+```text
+$ grep -rn 'fail(c\|failBind(c\|writeError(c\|AbortWithStatusJSON' internal --include=*.go | grep -v 'func ' | wc -l
+40
+```
+
+40 tempat, tersebar di 7 file (`handler/auth.go`, `event.go`, `booking.go`, `payment.go`, `response.go`, `middleware/auth.go`, `ratelimit.go`). Setiap handler harus ingat memanggil `fail(...)` lalu `return`. Satu yang lupa, error-nya hilang tanpa jejak.
+
+**Sekarang API kita bisa** dilacak: setiap request punya ID, dan semua log satu bentuk.
+
+## Langkah 32: error di satu tempat
+
+Di langkah ini kamu akan menjawab semua error di **satu** middleware.
+
+**Masalah:** 40 tempat menulis error sendiri-sendiri, dan route yang tidak ada dijawab teks biasa.
+
+**Kegunaan:** handler cukup menitipkan error dengan `c.Error(err)` lalu `return`. Middleware `ErrorHandler` berjalan **setelah** handler selesai, melihat error yang dititipkan, lalu memilih status dan JSON-nya. Caranya sama dengan [API Toko Online](#dari-nol--slides) langkah 25 dan 26.
+
+| Bagian | Tugasnya |
+| --- | --- |
+| `internal/apperror` | `AppError`: error yang lahir di sisi HTTP (token salah, header kurang, id bukan angka), lengkap dengan status dan code-nya |
+| `middleware.ErrorHandler` | satu-satunya tempat yang mengubah error menjadi response |
+| `middleware.NotFound` | route yang tidak ada dijawab JSON juga |
+
+## Langkah 32: ErrorHandler
 
 ```go
 // known: error dari model, dan jawabannya untuk client. Yang cocok pertama dipakai.
@@ -4087,140 +7541,177 @@ func ErrorHandler() gin.HandlerFunc {
 ```
 
 - `known`: tabel error dari `model` dan jawabannya. Dulu isinya tersebar di `switch` panjang di `fail`. Menambah error baru = menambah satu baris.
-- `AppError` untuk error yang lahir di sisi HTTP (token salah, header kurang, id bukan angka), lengkap dengan status dan code-nya.
 - Error yang tidak dikenal: detailnya ditulis ke log **bersama request_id**, client hanya menerima pesan umum.
 
-## Langkah 24: handler jadi lebih pendek
+## Langkah 32: handler jadi lebih pendek (1/2)
 
-```diff
- 	events, err := h.svc.List(c.Request.Context())
- 	if err != nil {
--		fail(c, err)
-+		_ = c.Error(err)
- 		return
- 	}
-@@ ... @@
- 	e, hit, err := h.svc.Get(c.Request.Context(), id)
- 	if err != nil {
--		fail(c, err)
-+		_ = c.Error(err)
- 		return
- 	}
+Di `internal/handler/event.go`: ubah 2 baris.
+
+**Lokasi:** method `EventHandler.list` · baris 31
+
+**Sebelum**
+
+```go:del=3
+	events, err := h.svc.List(c.Request.Context())
+	if err != nil {
+		fail(c, err)
+		return
+	}
 ```
 
-`fail` dan `failBind` di `handler/response.go` dihapus. Yang tersisa hanya `JSONFieldNames`, `badInput`, dan `parseID`. Middleware auth juga ikut memakai jalur yang sama:
+**Sesudah**
 
-```diff
- 		id, role, err := auth.ParseToken(token)
- 		if !ok || err != nil {
--			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{
--				"code": "unauthorized", "message": "login required: send a valid Bearer token",
--			}})
-+			_ = c.Error(apperror.New(http.StatusUnauthorized, "unauthorized", "login required: send a valid Bearer token", err))
-+			c.Abort()
- 			return
- 		}
+```go:add=3
+	events, err := h.svc.List(c.Request.Context())
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
 ```
 
-Di `main.go`, log GORM diarahkan ke `slog` (`gormlogger.NewSlogLogger`, hanya query error dan query lebih lambat dari 200 ms), dan `gin.Default()` diganti `gin.New()` dengan middleware kita sendiri:
+**Lokasi:** method `EventHandler.get` · baris 44
 
-```go
-	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{
-		TranslateError: true, // error PostgreSQL -> error GORM yang bisa dicek dengan errors.Is
-		// log GORM lewat slog juga: hanya query error dan query yang lebih lambat dari 200ms
-		Logger: gormlogger.NewSlogLogger(logger, gormlogger.Config{
-			LogLevel: gormlogger.Warn, SlowThreshold: 200 * time.Millisecond, IgnoreRecordNotFoundError: true,
-		}),
-	})
+**Sebelum**
+
+```go:del=3
+	e, hit, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
 ```
 
-```go
+**Sesudah**
+
+```go:add=3
+	e, hit, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+```
+
+`fail` dan `failBind` di `handler/response.go` dihapus. Yang tersisa hanya `JSONFieldNames`, `badInput`, dan `parseID`.
+
+## Langkah 32: handler jadi lebih pendek (2/2)
+
+Middleware auth juga ikut memakai jalur yang sama:
+
+Di `internal/middleware/auth.go`: ubah 2 baris, hapus 1 baris.
+
+**Lokasi:** fungsi `RequireLogin` · baris 19–21
+
+**Sebelum**
+
+```go:del=3-5
+		id, role, err := auth.ParseToken(token)
+		if !ok || err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{
+				"code": "unauthorized", "message": "login required: send a valid Bearer token",
+			}})
+			return
+		}
+```
+
+**Sesudah**
+
+```go:add=3-4
+		id, role, err := auth.ParseToken(token)
+		if !ok || err != nil {
+			_ = c.Error(apperror.New(http.StatusUnauthorized, "unauthorized", "login required: send a valid Bearer token", err))
+			c.Abort()
+			return
+		}
+```
+
+## Langkah 32: memasang ErrorHandler
+
+Di `cmd/api/main.go`: tambah 1 baris, ubah 2 baris.
+
+**Lokasi:** fungsi `main` · baris 87–88
+
+**Sebelum**
+
+```go:del=3-4
+	handler.JSONFieldNames()
+	r := gin.New()
+	// urutan penting: RequestID dulu, karena Logger butuh ID-nya
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
+	requireLogin := middleware.RequireLogin(authSvc)
+	auth.Register(r)
+```
+
+**Sesudah**
+
+```go:add=3-5
 	handler.JSONFieldNames()
 	r := gin.New()
 	// urutan penting: RequestID dulu (Logger butuh ID-nya), ErrorHandler sebelum Recovery
 	r.Use(middleware.RequestID(), middleware.Logger(logger), middleware.ErrorHandler(), middleware.Recovery())
 	r.NoRoute(middleware.NotFound)
+	requireLogin := middleware.RequireLogin(authSvc)
+	auth.Register(r)
 ```
 
-## Langkah 24: jalankan dan coba
+`ErrorHandler` dipasang **sebelum** `Recovery`: panic yang ditangkap `Recovery` juga dijawab lewat jalur yang sama.
 
-```bash
-curl -i localhost:8080/events/1
-```
-
-```text
-HTTP/1.1 200 OK
-Content-Type: application/json; charset=utf-8
-X-Cache: MISS
-X-Request-Id: 4AUVT4SZ7W2ADWOWUN3PJTT3GL
-Content-Length: 119
-```
+## Langkah 32: jalankan dan coba
 
 | Request | Status | Response |
 | --- | --- | --- |
-| `GET /events/1` dengan `X-Request-ID: dari-load-balancer-42` | 200 | header `X-Request-Id: dari-load-balancer-42` |
 | `GET /tidak-ada` | 404 | `{"error":{"code":"not_found","message":"route not found"}}` |
-| `POST /auth/login` `{"email":"x"}` | 400 | `{"error":{"code":"validation_failed","fields":{"email":"email","password":"required"},...}}` |
+| `POST /auth/login` `{"email":"x"}` | 400 | `{"error":{"code":"validation_failed","fields":{"email":"email","password":"required"},"message":"input is not valid"}}` |
 | `GET /events/abc` | 400 | `{"error":{"code":"bad_request","message":"id must be a positive number"}}` |
+| `POST /events/1/bookings` tanpa token | 401 | `{"error":{"code":"unauthorized","message":"login required: send a valid Bearer token"}}` |
+| `POST /bookings/1/pay` token `x` | 401 | `{"error":{"code":"unauthorized",...}}` |
 
-Lalu PostgreSQL dimatikan, dan `GET /events`:
+Sekarang `GET /tidak-ada` juga JSON. Lalu PostgreSQL dimatikan, dan `GET /events`:
 
 ```text
 HTTP/1.1 500 Internal Server Error
-X-Request-Id: S26XS5LNZBG2JUFG5XP7FBJY42
+Content-Type: application/json; charset=utf-8
+X-Request-Id: F5GAHDCPDSTVIYXG7V2VEM7IUH
 
 {"error":{"code":"internal","message":"something went wrong"}}
 ```
 
-## Langkah 24: log yang bisa dilacak
-
-Log server, satu bentuk `key=value`:
-
 ```text
-time=2026-12-29T15:50:08.213+07:00 level=INFO msg=request request_id=4AUVT4SZ7W2ADWOWUN3PJTT3GL method=GET path=/events/1 status=200 latency=5.818802ms
-time=2026-12-29T15:50:08.221+07:00 level=INFO msg=request request_id=dari-load-balancer-42 method=GET path=/events/1 status=200 latency=677.829µs
-time=2026-12-29T15:50:08.358+07:00 level=ERROR msg="SQL executed" trace.duration=0.190ms trace.sql="SELECT * FROM \"events\" ORDER BY id" trace.rows=0 trace.error="FATAL: terminating connection due to administrator command (SQLSTATE 57P01)"
-time=2026-12-29T15:50:08.358+07:00 level=ERROR msg="request failed" request_id=S26XS5LNZBG2JUFG5XP7FBJY42 error="FATAL: terminating connection due to administrator command (SQLSTATE 57P01)"
-time=2026-12-29T15:50:08.358+07:00 level=INFO msg=request request_id=S26XS5LNZBG2JUFG5XP7FBJY42 method=GET path=/events status=500 latency=323.568µs
+time=2026-12-30T10:29:03.389+07:00 level=ERROR msg="request failed" request_id=F5GAHDCPDSTVIYXG7V2VEM7IUH error="failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused"
+time=2026-12-30T10:29:03.389+07:00 level=INFO msg=request request_id=F5GAHDCPDSTVIYXG7V2VEM7IUH method=GET path=/events status=500 latency=1.481277ms
 ```
 
-Pembeli melaporkan `S26XS5LNZBG2JUFG5XP7FBJY42`, dan kita langsung menemukan penyebabnya dengan `grep S26XS5LNZBG2JUFG5XP7FBJY42`: koneksi database diputus. Baris dari GORM (`SQL executed`) belum membawa `request_id`, karena GORM memakai logger-nya sendiri, tapi baris `request failed` tepat di bawahnya membawa.
+Jawaban dan log yang sama seperti langkah 31, tapi sekarang ditulis dari **satu** tempat.
 
-## Langkah 24: tapi masih ada kekurangan
+## Langkah 32: tapi masih ada kekurangan
 
 Lihat `main.go`:
 
-```bash
-wc -l cmd/api/main.go
-```
-
 ```text
+$ wc -l cmd/api/main.go
 120 cmd/api/main.go
 ```
 
-120 baris yang membuat logger, database, Redis, empat repository, lima service, empat handler, worker, router, dan server, **dengan urutan yang harus benar**. Setiap fitur baru menambah baris di sini, dan satu kesalahan urutan (misalnya service dibuat sebelum cache-nya) baru ketahuan saat program jalan.
+120 baris yang membuat logger, database, Redis, empat repository, lima service, empat handler, worker, router, dan server, **dengan urutan yang harus benar**, lalu menjalankan server dan worker, lalu mematikannya. Semua tugas itu bercampur di satu fungsi `main`, dan setiap fitur baru menambah baris di sini.
 
-**Sekarang API kita bisa** dilacak: setiap request punya ID, semua log satu bentuk, dan semua error dijawab di satu tempat.
+**Sekarang API kita bisa** menjawab semua error dengan bentuk yang sama, dari satu tempat.
 
-## Langkah 25: Wire dan App
+## Langkah 33: perakitan dan App
 
-Di langkah ini kamu akan membiarkan **Wire** menulis kode perakitan, dan memindahkan "menjalankan server + worker + shutdown" ke satu tipe `App`.
+Di langkah ini kamu akan memecah `main.go` menjadi bagian-bagian yang tugasnya jelas.
 
-**Masalah:** `main.go` 120 baris berisi perakitan manual yang mudah salah urutan.
+**Masalah:** `main.go` 120 baris mencampur pembuatan koneksi, perakitan komponen, dan menjalankan server.
 
-**Kegunaan:** caranya sama dengan [API Toko Online](#dari-nol--slides) langkah 43 sampai 45 (penjelasan lengkap di [Wire: Pengantar](#wire--pengantar)). Setiap komponen punya fungsi pembuat (**provider**), dan Wire menyusun urutan pemanggilannya. Yang baru di sini: `App` juga menjalankan **worker**, dan shutdown menunggu keduanya.
-
-Susunan baru:
+**Kegunaan:** setiap komponen punya fungsi pembuat (**provider**). Satu fungsi `InitializeApp` memanggil semuanya berurutan. Menjalankan server, worker, dan shutdown dipindah ke tipe `App`. Kita menulis perakitannya **dengan tangan** dulu, supaya terlihat apa yang nanti dikerjakan Wire.
 
 ```text
 internal/
 ├── platform/platform.go   logger, database (+ migration), Redis, rate limiter
 ├── server/router.go       middleware global + semua route
 ├── server/app.go          http.Server dengan batas waktu, App.Run: server + worker + shutdown
-└── di/wire.go             daftar provider untuk Wire (wire_gen.go dibuat otomatis)
+└── di/di.go               InitializeApp: panggil semua provider berurutan
 ```
 
-## Langkah 25: platform
+## Langkah 33: platform
 
 ```go
 // NewLogger: key=value saat debug, JSON saat release. Juga dipasang sebagai logger bawaan,
@@ -4264,9 +7755,9 @@ func NewDB(cfg config.DatabaseConfig, logger *slog.Logger) (*gorm.DB, func(), er
 ```
 
 - `server.mode` (baru di config, `debug` atau `release`): saat `release`, log ditulis sebagai JSON, mudah diolah program pengumpul log.
-- Provider yang membuka koneksi mengembalikan fungsi **cleanup** (menutup koneksi). Wire memanggil semuanya dengan urutan terbalik saat aplikasi berhenti.
+- Provider yang membuka koneksi mengembalikan fungsi **cleanup** (menutup koneksi).
 
-## Langkah 25: App
+## Langkah 33: http.Server dan App
 
 ```go
 // NewHTTPServer: http.Server dengan batas waktu, supaya client yang lambat
@@ -4291,7 +7782,14 @@ type App struct {
 func NewApp(srv *http.Server, expirer *worker.Expirer) *App {
 	return &App{HTTP: srv, Expirer: expirer}
 }
+```
 
+- Batas waktu di `http.Server`: client yang lambat atau nakal tidak bisa menahan koneksi selamanya.
+- `App` hanya menyimpan dua hal yang berjalan terus selama aplikasi hidup: server HTTP dan worker.
+
+## Langkah 33: App.Run
+
+```go
 // Run menjalankan server dan worker sampai ctx batal (Ctrl+C / SIGTERM), lalu berhenti dengan rapi:
 // berhenti menerima request baru, tunggu request yang sedang berjalan, tunggu worker selesai.
 func (a *App) Run(ctx context.Context) error {
@@ -4326,10 +7824,225 @@ func (a *App) Run(ctx context.Context) error {
 }
 ```
 
-- Batas waktu di `http.Server`: client yang lambat atau nakal tidak bisa menahan koneksi selamanya.
-- `Run` menunggu salah satu dari dua hal: sinyal berhenti, atau server gagal jalan (misalnya port terpakai). Setelah itu: `stop()` membatalkan `ctx` milik worker (tanpa ini, saat port terpakai worker tidak pernah berhenti dan `wg.Wait()` menunggu selamanya), `Shutdown`, lalu tunggu worker. Hasil asli saat port sudah dipakai: `level=ERROR msg=server error="listen tcp :18080: bind: address already in use"`, lalu program keluar dengan `exit=1`.
+- `Run` menunggu salah satu dari dua hal: sinyal berhenti, atau server gagal jalan (misalnya port terpakai).
+- Setelah itu: `stop()` membatalkan `ctx` milik worker, `Shutdown`, lalu tunggu worker. Tanpa `stop()`, saat port terpakai worker tidak pernah berhenti dan `wg.Wait()` menunggu selamanya.
 
-## Langkah 25: Wire
+## Langkah 33: urutan berhenti
+
+```anim
+{
+  "title": "App.Run: dua cara berhenti, satu urutan",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "main", "label": "main"},
+    {"id": "app", "label": "App.Run"},
+    {"id": "srv", "label": "server"},
+    {"id": "wk", "label": "worker"}
+  ],
+  "edges": [
+    {"from": "app", "to": "srv", "id": "start", "label": "ListenAndServe"},
+    {"from": "app", "to": "wk", "id": "go", "label": "wg.Go(Run)"},
+    {"from": "main", "to": "app", "id": "sig", "label": "Ctrl+C / gagal"},
+    {"from": "app", "to": "wk", "id": "stop", "label": "stop(): ctx batal"},
+    {"from": "app", "to": "srv", "id": "shut", "label": "Shutdown"},
+    {"from": "wk", "to": "app", "id": "wait", "label": "wg.Wait() lewat", "dashed": true},
+    {"from": "app", "to": "main", "id": "ret", "label": "return", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["app", "srv"], "edges": ["start"], "text": "Run menyalakan server di goroutine. Kalau gagal (misalnya port terpakai), errornya dikirim lewat channel."},
+    {"nodes": ["app", "wk"], "edges": ["go"], "text": "Worker dijalankan dengan wg.Go, memakai ctx milik App."},
+    {"nodes": ["main", "app"], "edges": ["sig"], "token": {"edge": "sig", "label": "!"}, "text": "Run menunggu salah satu: sinyal berhenti dari main, atau error dari server."},
+    {"nodes": ["app", "wk"], "edges": ["stop"], "token": {"edge": "stop", "label": "ctx"}, "text": "Apa pun penyebabnya, stop() membatalkan ctx. Worker keluar dari loop-nya: log expirer stopped."},
+    {"nodes": ["app", "srv"], "edges": ["shut"], "text": "Shutdown: berhenti menerima koneksi baru, request yang sedang jalan diselesaikan."},
+    {"nodes": ["wk", "app"], "edges": ["wait"], "text": "wg.Wait() memastikan worker benar-benar selesai, tidak terputus di tengah transaksi."},
+    {"nodes": ["app", "main"], "edges": ["ret"], "text": "Run kembali ke main. Baru setelah itu cleanup menutup Redis lalu database."}
+  ]
+}
+```
+
+## Langkah 33: InitializeApp dengan tangan
+
+```go
+// InitializeApp merakit seluruh aplikasi dengan tangan: panggil setiap provider berurutan,
+// teruskan hasilnya ke provider berikutnya. cleanup menutup koneksi yang sudah dibuka.
+func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
+	logger := platform.NewLogger(cfg.Server)
+	db, closeDB, err := platform.NewDB(cfg.Database, logger)
+	if err != nil {
+		return nil, nil, err
+	}
+	rdb, closeRedis, err := platform.NewRedis(cfg.Redis)
+	if err != nil {
+		closeDB() // database sudah terbuka: tutup dulu sebelum menyerah
+		return nil, nil, err
+	}
+	limiter := platform.NewLimiter(rdb)
+
+	// repository
+	eventRepo := repository.NewEventGorm(db)
+	bookingRepo := repository.NewBookingGorm(db)
+	paymentRepo := repository.NewPaymentGorm(db)
+	userRepo := repository.NewUserGorm(db)
+
+	// service
+	cache := service.NewEventCache(rdb, cfg.Cache)
+	authSvc := service.NewAuthService(userRepo, cfg.Auth)
+	eventSvc := service.NewEventService(eventRepo, cache)
+	bookingSvc := service.NewBookingService(bookingRepo, cache, cfg.Booking)
+	paymentSvc := service.NewPaymentService(bookingRepo, eventRepo, paymentRepo)
+
+	// handler, router, server, worker
+	r := server.NewRouter(logger, authSvc, limiter, cfg.Rate,
+		handler.NewAuthHandler(authSvc),
+		handler.NewEventHandler(eventSvc),
+		handler.NewBookingHandler(bookingSvc),
+		handler.NewPaymentHandler(paymentSvc, cfg.Payment),
+	)
+	srv := server.NewHTTPServer(cfg.Server, r)
+	expirer := worker.NewExpirer(bookingRepo, cache, cfg.Booking)
+	app := server.NewApp(srv, expirer)
+
+	cleanup := func() {
+		closeRedis() // urutan terbalik dari saat dibuka
+		closeDB()
+	}
+	return app, cleanup, nil
+}
+```
+
+- Urutannya kita yang menentukan: database sebelum repository, cache sebelum service yang memakainya.
+- Kalau Redis gagal dibuka, database yang sudah terbuka ditutup dulu (`closeDB()`), baru menyerah.
+- `cleanup` menutup koneksi dengan urutan terbalik dari saat dibuka.
+
+## Langkah 33: main.go yang baru
+
+```go
+func main() {
+	cfg, err := config.Load("config.yaml")
+	if err != nil {
+		slog.Error("config", "error", err)
+		os.Exit(1)
+	}
+	app, cleanup, err := di.InitializeApp(cfg) // dirakit dengan tangan di internal/di/di.go
+	if err != nil {
+		slog.Error("init", "error", err)
+		os.Exit(1)
+	}
+	defer cleanup() // tutup koneksi (urutannya diatur di.go)
+
+	// ctx batal saat Ctrl+C (SIGINT) atau saat platform mematikan app (SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := app.Run(ctx); err != nil {
+		slog.Error("server", "error", err)
+		cleanup()
+		os.Exit(1)
+	}
+	slog.Info("stopped")
+}
+```
+
+```text
+$ wc -l cmd/api/main.go internal/di/di.go internal/server/*.go internal/platform/*.go
+  37 cmd/api/main.go
+  57 internal/di/di.go
+  71 internal/server/app.go
+  31 internal/server/router.go
+  76 internal/platform/platform.go
+ 272 total
+```
+
+Dari 120 baris di satu file menjadi 37 baris di `main.go`. Totalnya lebih banyak, tapi setiap file punya **satu** tugas.
+
+## Langkah 33: jalankan dan coba (1/2)
+
+Server jalan, satu request, lalu Ctrl+C:
+
+```text
+time=2026-12-30T10:29:12.281+07:00 level=INFO msg=listening addr=:18080
+time=2026-12-30T10:29:12.323+07:00 level=INFO msg=request request_id=SQAZKD23JC25UYFCBZNPKGVRWT method=GET path=/events/1 status=200 latency=2.167132ms
+time=2026-12-30T10:29:12.326+07:00 level=INFO msg="shutting down"
+time=2026-12-30T10:29:12.327+07:00 level=INFO msg="expirer stopped"
+time=2026-12-30T10:29:12.327+07:00 level=INFO msg=stopped
+```
+
+Urutannya sama dengan gambar: berhenti menerima request, worker berhenti, baru program selesai. Dengan `APP_SERVER_MODE=release`, log yang sama dalam JSON:
+
+```text
+{"time":"2026-12-30T10:29:14.638235183+07:00","level":"INFO","msg":"listening","addr":":18080"}
+{"time":"2026-12-30T10:29:14.684975407+07:00","level":"INFO","msg":"request","request_id":"TJPXW6HSAIKVRFQVG72UV3OJ7R","method":"GET","path":"/events/1","status":200,"latency":468397}
+```
+
+Dengan `APP_SERVER_MODE=prod` (salah ketik), server menolak jalan:
+
+```text
+2026/12/30 10:29:15 ERROR config error="invalid config:\nserver.mode must be debug or release (got \"prod\")"
+exit=1
+```
+
+## Langkah 33: jalankan dan coba (2/2)
+
+Server kedua dijalankan saat port 18080 sudah dipakai server pertama:
+
+```text
+time=2026-12-30T10:29:17.080+07:00 level=INFO msg=listening addr=:18080
+time=2026-12-30T10:29:17.102+07:00 level=INFO msg="shutting down"
+time=2026-12-30T10:29:17.102+07:00 level=INFO msg="expirer stopped"
+time=2026-12-30T10:29:17.102+07:00 level=ERROR msg=server error="listen tcp :18080: bind: address already in use"
+exit=1
+```
+
+Server gagal, tapi worker tetap dihentikan dengan rapi (`expirer stopped`), dan program keluar dengan `exit=1`. Ini jalan kedua di gambar urutan berhenti.
+
+## Langkah 33: tapi masih ada kekurangan
+
+`di.go` ditulis dengan tangan, jadi bisa salah. Misalnya saat merapikan, baris pembuat worker tertukar dengan deklarasi kosong:
+
+```text
+49:	var expirer *worker.Expirer // lupa dibuat
+50:	app := server.NewApp(srv, expirer)
+```
+
+```text
+$ go build ./... && go vet ./... && echo build ok
+build ok
+```
+
+Compiler dan `go vet` tidak keberatan. Baru saat dijalankan:
+
+```text
+time=2026-12-30T10:30:39.482+07:00 level=INFO msg=listening addr=:18080
+panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+[signal SIGSEGV: segmentation violation code=0x1 addr=0x18 pc=0x158da24]
+
+goroutine 25 [running]:
+...
+booking/internal/worker.(*Expirer).Run(0x0, {0x19a99a0, 0x36f93742e320})
+	.../internal/worker/expirer.go:26 +0x44
+booking/internal/server.(*App).Run.func1()
+	.../internal/server/app.go:47 +0x25
+exit=2
+```
+
+`Run(0x0, ...)`: worker-nya `nil`. Program mati sesaat setelah start, dan kesalahan seperti ini hanya ketahuan kalau programnya dijalankan.
+
+**Sekarang API kita bisa** dirakit di satu tempat, dan `App` menjalankan server serta worker lalu menghentikan keduanya dengan rapi.
+
+## Langkah 34: Wire
+
+Di langkah ini kamu akan membiarkan **Wire** menulis `di.go` untuk kita.
+
+**Masalah:** perakitan dengan tangan bisa salah, dan kesalahannya baru ketahuan saat program jalan.
+
+**Kegunaan:** caranya sama dengan [API Toko Online](#dari-nol--slides) langkah 43 sampai 45 (penjelasan lengkap di [Wire: Pengantar](#wire--pengantar)). Kita hanya menulis **daftar** provider. Wire membaca jenis input dan output setiap provider, lalu menulis kode pemanggilannya dengan urutan yang benar. Bahan yang kurang ketahuan saat kode **dibuat**, bukan saat program jalan.
+
+| | `di.go` (langkah 33) | Wire (langkah ini) |
+| --- | --- | --- |
+| yang kita tulis | setiap pemanggilan, berurutan | daftar provider |
+| provider lupa | compile lolos, panic saat jalan | `wire` gagal, kode tidak dibuat |
+
+## Langkah 34: wire.go
 
 ```go
 // InitializeApp hanya daftar bahan. Perintah `wire` membaca file ini
@@ -4367,73 +8080,84 @@ func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 
 - `wire.FieldsOf`: setiap bagian `Config` menjadi bahan tersendiri, jadi provider cukup meminta bagian yang ia perlukan (`config.BookingConfig`, bukan seluruh `Config`).
 - `wire.Bind`: service meminta interface `repository.BookingRepository`, dan Wire memberinya `*repository.BookingGorm`.
+- `di.go` dihapus. `main.go` tidak berubah, karena nama fungsinya tetap `InitializeApp`.
+
+## Langkah 34: Wire mencari urutannya sendiri
+
+```anim
+{
+  "title": "Dari daftar bahan ke urutan panggil",
+  "layout": "flow",
+  "nodes": [
+    {"id": "db", "label": "NewDB", "sub": "*gorm.DB"},
+    {"id": "repo", "label": "NewBookingGorm", "sub": "repository"},
+    {"id": "svc", "label": "NewBookingService", "sub": "service"},
+    {"id": "h", "label": "NewBookingHandler", "sub": "handler"},
+    {"id": "app", "label": "NewApp", "sub": "*server.App"}
+  ],
+  "edges": [
+    {"from": "db", "to": "repo"},
+    {"from": "repo", "to": "svc"},
+    {"from": "svc", "to": "h"},
+    {"from": "h", "to": "app"}
+  ],
+  "steps": [
+    {"nodes": ["app"], "text": "InitializeApp harus mengembalikan *server.App. Wire mencari provider yang membuatnya: NewApp."},
+    {"nodes": ["h", "app"], "edges": ["h>app"], "text": "NewApp butuh *http.Server, server butuh router, router butuh handler. Wire terus mundur mencari siapa yang membuat setiap bahan."},
+    {"nodes": ["svc", "h"], "edges": ["svc>h"], "text": "NewBookingHandler butuh *service.BookingService, dibuat NewBookingService."},
+    {"nodes": ["repo", "svc"], "edges": ["repo>svc"], "text": "NewBookingService butuh interface BookingRepository. wire.Bind bilang: pakai *BookingGorm dari NewBookingGorm."},
+    {"nodes": ["db", "repo"], "edges": ["db>repo"], "text": "NewBookingGorm butuh *gorm.DB dari NewDB. Di wire_gen.go urutannya ditulis dari sini ke atas: db dulu, App terakhir."}
+  ]
+}
+```
+
+Kalau satu bahan tidak punya provider, Wire berhenti dengan error `no provider found` (dicoba di slide "tapi masih ada kekurangan").
+
+## Langkah 34: membuat wire_gen.go
 
 ```bash
 go run github.com/google/wire/cmd/wire@v0.7.0 ./internal/di
 ```
 
-Perintah ini menulis `internal/di/wire_gen.go`, berisi pemanggilan semua provider dengan urutan yang benar, termasuk membatalkan koneksi yang sudah dibuka kalau provider berikutnya gagal.
-
-## Langkah 25: main.go yang baru
-
-```go
-func main() {
-	cfg, err := config.Load("config.yaml")
-	if err != nil {
-		slog.Error("config", "error", err)
-		os.Exit(1)
-	}
-	app, cleanup, err := di.InitializeApp(cfg) // dibuat oleh Wire
-	if err != nil {
-		slog.Error("init", "error", err)
-		os.Exit(1)
-	}
-	defer cleanup() // tutup koneksi (urutannya diatur wire_gen.go)
-
-	// ctx batal saat Ctrl+C (SIGINT) atau saat platform mematikan app (SIGTERM)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	if err := app.Run(ctx); err != nil {
-		slog.Error("server", "error", err)
-		cleanup()
-		os.Exit(1)
-	}
-	slog.Info("stopped")
-}
+```text
+wire: booking/internal/di: wrote .../internal/di/wire_gen.go
 ```
 
+`wire_gen.go` berisi pemanggilan semua provider dengan urutan yang benar, termasuk menutup koneksi yang sudah dibuka kalau provider berikutnya gagal. Jalankan ulang perintah ini setiap kali `wire.go` atau provider-nya berubah.
+
 ```text
+$ wc -l cmd/api/main.go internal/di/wire.go internal/di/wire_gen.go
   37 cmd/api/main.go
+  47 internal/di/wire.go
   64 internal/di/wire_gen.go
 ```
 
-Dari 120 baris menjadi 37. Perakitannya (64 baris) ditulis Wire, dan berubah sendiri setiap kali `wire` dijalankan ulang.
+## Langkah 34: jalankan dan coba
 
-## Langkah 25: jalankan dan coba
-
-```text
-time=2026-12-29T15:53:13.089+07:00 level=INFO msg=listening addr=:18080
-time=2026-12-29T15:53:14.157+07:00 level=INFO msg=request request_id=OIOTYTS3AJLEZRTDAMZBKOVSHG method=GET path=/events/1 status=200 latency=2.458289ms
-time=2026-12-29T15:53:14.160+07:00 level=INFO msg="shutting down"
-time=2026-12-29T15:53:14.160+07:00 level=INFO msg="expirer stopped"
-time=2026-12-29T15:53:14.160+07:00 level=INFO msg=stopped
-```
-
-Server jalan, melayani request, lalu Ctrl+C: berhenti menerima request, worker berhenti, baru program selesai. Dengan `APP_SERVER_MODE=release`, log yang sama dalam JSON:
+Sekarang kesalahan yang sama seperti langkah 33: satu provider lupa ditulis. Kali ini `server.NewHTTPServer` terhapus dari `wire.Build`:
 
 ```text
-{"time":"2026-12-29T15:53:24.750679674+07:00","level":"INFO","msg":"listening","addr":":18080"}
-{"time":"2026-12-29T15:53:25.796993434+07:00","level":"INFO","msg":"request","request_id":"KUTLT2WSM5PI2ADN42EQ6NFOMA","method":"GET","path":"/events/1","status":200,"latency":3555621}
+$ go run github.com/google/wire/cmd/wire@v0.7.0 ./internal/di
+wire: .../internal/di/wire.go:19:1: inject InitializeApp: no provider found for *net/http.Server
+	needed by *booking/internal/server.App in provider "NewApp" (.../internal/server/app.go:36:6)
+wire: booking/internal/di: generate failed
+wire: at least one generate failure
+exit status 1
 ```
 
-Dengan `APP_SERVER_MODE=prod` (salah ketik), server menolak jalan:
+Wire menolak membuat kode, dan menyebut persis apa yang kurang: `*http.Server`, dibutuhkan oleh `NewApp`. Kesalahan ketahuan **sebelum** program pernah jalan.
+
+Dengan `wire.go` yang benar, server berjalan dan berhenti persis seperti langkah 33:
 
 ```text
-2026/12/29 15:53:29 ERROR config error="invalid config:\nserver.mode must be debug or release (got \"prod\")"
+time=2026-12-30T10:29:35.618+07:00 level=INFO msg=listening addr=:18080
+time=2026-12-30T10:29:35.668+07:00 level=INFO msg=request request_id=K5GVHL45UTOMCNUIZN4SGFODVQ method=GET path=/events/1 status=200 latency=2.41788ms
+time=2026-12-30T10:29:35.672+07:00 level=INFO msg="shutting down"
+time=2026-12-30T10:29:35.672+07:00 level=INFO msg="expirer stopped"
+time=2026-12-30T10:29:35.672+07:00 level=INFO msg=stopped
 ```
 
-## Langkah 25: tapi masih ada kekurangan
+## Langkah 34: tapi masih ada kekurangan
 
 Di production, **load balancer** membagi request ke beberapa server. Ia perlu tahu server mana yang sehat. Kita matikan PostgreSQL saat server jalan:
 
@@ -4445,9 +8169,9 @@ Di production, **load balancer** membagi request ke beberapa server. Ia perlu ta
 
 Prosesnya tetap hidup dan port-nya tetap terbuka, jadi load balancer terus mengirim pembeli ke server ini, dan mereka mendapat 500. Tidak ada cara bagi load balancer untuk bertanya "kamu siap?".
 
-**Sekarang API kita bisa** dirakit otomatis oleh Wire, dan `App` menjalankan server serta worker lalu menghentikan keduanya dengan rapi.
+**Sekarang API kita bisa** dirakit otomatis oleh Wire, dan perakitan yang salah ketahuan sebelum program jalan.
 
-## Langkah 26: /healthz dan /readyz
+## Langkah 35: /healthz dan /readyz
 
 Di langkah ini kamu akan membuat dua endpoint untuk load balancer dan orchestrator (misalnya Kubernetes).
 
@@ -4462,7 +8186,38 @@ Di langkah ini kamu akan membuat dua endpoint untuk load balancer dan orchestrat
 
 `/healthz` sengaja **tidak** mengecek database. Kalau database mati, me-restart semua server API tidak menolong, malah membuat semuanya restart bersamaan.
 
-## Langkah 26: HealthHandler
+## Langkah 35: saat database mati
+
+```anim
+{
+  "title": "Database mati: hidup, tapi tidak siap",
+  "layout": "sequence",
+  "nodes": [
+    {"id": "orc", "label": "k8s"},
+    {"id": "lb", "label": "balancer"},
+    {"id": "api", "label": "API"},
+    {"id": "db", "label": "database"}
+  ],
+  "edges": [
+    {"from": "orc", "to": "api", "id": "h", "label": "GET /healthz"},
+    {"from": "api", "to": "orc", "id": "h200", "label": "200 ok", "dashed": true},
+    {"from": "lb", "to": "api", "id": "r", "label": "GET /readyz"},
+    {"from": "api", "to": "db", "id": "ping", "label": "ping"},
+    {"from": "api", "to": "lb", "id": "r503", "label": "503", "dashed": true}
+  ],
+  "steps": [
+    {"nodes": ["orc", "api"], "edges": ["h"], "token": {"edge": "h", "label": "?"}, "text": "Database dimatikan. Orchestrator (di sini k8s, singkatan Kubernetes) bertanya: apakah proses API masih hidup?"},
+    {"nodes": ["api", "orc"], "edges": ["h200"], "text": "/healthz tidak mengecek database, jadi tetap 200. Proses tidak di-restart."},
+    {"nodes": ["lb", "api"], "edges": ["r"], "token": {"edge": "r", "label": "?"}, "text": "Load balancer bertanya: boleh dikirimi pembeli?"},
+    {"nodes": ["api", "db"], "edges": ["ping"], "text": "/readyz mencoba ping database dengan batas 1 detik. Gagal."},
+    {"nodes": ["api", "lb"], "edges": ["r503"], "text": "Jawabannya 503 dengan database down. Pembeli tidak dikirim ke server ini sampai database hidup lagi dan /readyz kembali 200."}
+  ]
+}
+```
+
+Hasil aslinya ada di slide "jalankan dan coba": saat PostgreSQL mati, `/healthz` `200`, `/readyz` `503`.
+
+## Langkah 35: HealthHandler
 
 ```go
 // HealthHandler menjawab pertanyaan load balancer / orchestrator:
@@ -4486,7 +8241,13 @@ func (h *HealthHandler) Register(r gin.IRouter) {
 func (h *HealthHandler) live(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
+```
 
+`live` hanya menjawab `200`, tanpa mengecek apa pun. Pertanyaannya cuma "apakah proses ini masih menjawab?".
+
+## Langkah 35: pengecekan /readyz
+
+```go
 // ready: cek ketergantungan dengan batas waktu pendek.
 // Database wajib (tanpa itu semua request gagal) -> 503.
 // Redis tidak wajib (cache dan rate limit sudah fail-open) -> tetap 200, status "degraded".
@@ -4519,13 +8280,67 @@ func (h *HealthHandler) ready(c *gin.Context) {
 ```
 
 - Database **wajib**: tanpa database hampir semua request gagal, jadi `503`.
-- Redis **tidak wajib**: cache dan rate limit sudah fail-open (langkah 22 dan 23). Server tetap bisa melayani, hanya lebih lambat, jadi tetap `200` dengan status `degraded`.
+- Redis **tidak wajib**: cache dan rate limit sudah fail-open (langkah 28 dan 30). Server tetap bisa melayani, hanya lebih lambat, jadi tetap `200` dengan status `degraded`.
 - Detail error hanya ditulis ke log. Response hanya `ok` atau `down`, supaya tidak membocorkan alamat database ke publik.
 - `context.WithTimeout(..., time.Second)`: pengecekan tidak boleh menggantung lebih dari 1 detik.
 
-`NewHealthHandler` ditambahkan ke `wire.go`, dan `health.Register(r)` ke router.
+## Langkah 35: memasang dengan Wire (1/2)
 
-## Langkah 26: jalankan dan coba
+Di `internal/di/wire.go`: tambah 1 baris.
+
+**Lokasi:** fungsi `InitializeApp` · sisipkan setelah baris 36
+
+**Sesudah**
+
+```go:add=3
+		service.NewPaymentService,
+		service.NewAuthService,
+		handler.NewHealthHandler,
+		handler.NewEventHandler,
+		handler.NewBookingHandler,
+```
+
+## Langkah 35: memasang dengan Wire (2/2)
+
+Di `internal/server/router.go`: tambah 1 baris, ubah 1 baris.
+
+**Lokasi:** fungsi `NewRouter` · baris 17
+
+**Sebelum**
+
+```go:del=3
+// NewRouter memasang middleware global lalu route setiap handler
+func NewRouter(logger *slog.Logger, authSvc *service.AuthService, limiter *redis_rate.Limiter, rate config.RateConfig,
+	auth *handler.AuthHandler, events *handler.EventHandler, bookings *handler.BookingHandler, payments *handler.PaymentHandler) *gin.Engine {
+	handler.JSONFieldNames()
+	r := gin.New()
+```
+
+**Sesudah**
+
+```go:add=3
+// NewRouter memasang middleware global lalu route setiap handler
+func NewRouter(logger *slog.Logger, authSvc *service.AuthService, limiter *redis_rate.Limiter, rate config.RateConfig,
+	health *handler.HealthHandler, auth *handler.AuthHandler, events *handler.EventHandler, bookings *handler.BookingHandler, payments *handler.PaymentHandler) *gin.Engine {
+	handler.JSONFieldNames()
+	r := gin.New()
+```
+
+**Lokasi:** fungsi `NewRouter` · sisipkan setelah baris 25
+
+**Sesudah**
+
+```go:add=3
+	requireLogin := middleware.RequireLogin(authSvc)
+	bookLimit := middleware.RateLimitPerUser(limiter, "book", rate.BookPerMinute)
+	health.Register(r)
+	auth.Register(r)
+	events.Register(r, requireLogin, middleware.RequireAdmin())
+```
+
+Satu baris di `wire.go`, lalu `wire` dijalankan ulang. Wire sendiri yang tahu `NewHealthHandler` butuh `*gorm.DB` dan `*redis.Client`, dan meneruskannya.
+
+## Langkah 35: jalankan dan coba
 
 | Keadaan | `/healthz` | `/readyz` |
 | --- | --- | --- |
@@ -4534,33 +8349,41 @@ func (h *HealthHandler) ready(c *gin.Context) {
 | PostgreSQL mati | 200 `{"status":"ok"}` | 503 `{"checks":{"database":"down","redis":"ok"},"status":"unavailable"}` |
 | PostgreSQL hidup lagi | | 200 `{"checks":{"database":"ok","redis":"ok"},"status":"ok"}` |
 
-Saat PostgreSQL mati, proses tetap dianggap hidup (tidak di-restart), tapi tidak siap (tidak dikirimi pembeli). Saat Redis mati, `GET /events/1` tetap menjawab dari database. Log-nya:
+Saat PostgreSQL mati, proses tetap dianggap hidup (tidak di-restart), tapi tidak siap (tidak dikirimi pembeli). Saat Redis mati, `GET /events/1` tetap menjawab `200` dengan `X-Cache: MISS` (dari database). Log-nya:
 
 ```text
-time=2026-12-29T15:54:52.039+07:00 level=WARN msg="readiness: redis" request_id=PNGTAY7D4I2FJVKCEYPSNJO22F error="dial tcp 127.0.0.1:16391: connect: connection refused"
-time=2026-12-29T15:54:53.618+07:00 level=ERROR msg="readiness: database" request_id=4ZFIIRCRN5NAKY6FUWAY3V6GI5 error="failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused"
+time=2026-12-30T10:29:47.652+07:00 level=WARN msg="readiness: redis" request_id=RDFFFHVUG3X4NEDANF4GRCSL66 error="dial tcp 127.0.0.1:16391: connect: connection refused"
+time=2026-12-30T10:29:49.104+07:00 level=ERROR msg="readiness: database" request_id=K2RE7SUEJA2FVF6JXCD7MSLVY4 error="failed to connect to `user=booking database=booking`: 127.0.0.1:15434 (127.0.0.1): dial error: dial tcp 127.0.0.1:15434: connect: connection refused"
 ```
 
-## Langkah 26: tapi masih ada kekurangan
+## Langkah 35: tapi masih ada kekurangan
 
 Semua percobaan di slide ini kita lakukan dengan tangan: menjalankan curl, menghitung `201` dan `409`, membaca database. Kalau suatu hari ada yang "merapikan" `Book` dan tanpa sadar mengembalikan celah race condition dari langkah 5, tidak ada yang memberi tahu:
 
-```bash
-go test ./...
-```
-
 ```text
+$ go test ./...
 ?   	booking/cmd/api	[no test files]
+?   	booking/cmd/fakepay	[no test files]
+?   	booking/internal/apperror	[no test files]
+?   	booking/internal/config	[no test files]
+?   	booking/internal/di	[no test files]
 ?   	booking/internal/handler	[no test files]
+?   	booking/internal/logging	[no test files]
+?   	booking/internal/middleware	[no test files]
+?   	booking/internal/migrations	[no test files]
+?   	booking/internal/model	[no test files]
+?   	booking/internal/payment	[no test files]
+?   	booking/internal/platform	[no test files]
 ?   	booking/internal/repository	[no test files]
+?   	booking/internal/server	[no test files]
 ?   	booking/internal/service	[no test files]
+?   	booking/internal/worker	[no test files]
 ```
 
-(dan 12 package lain, semuanya `[no test files]`). Kode yang paling berbahaya kalau rusak, yaitu perebutan kursi, tidak dijaga apa pun.
+16 package, semuanya `[no test files]`. Kode yang paling berbahaya kalau rusak, yaitu perebutan kursi, tidak dijaga apa pun.
 
 **Sekarang API kita bisa** memberi tahu load balancer kapan ia hidup, kapan ia siap, dan kapan ia berjalan tanpa Redis.
-
-## Langkah 27: test dengan database sungguhan
+## Langkah 36: test dengan database sungguhan
 
 Di langkah ini kamu akan menulis test yang menjalankan 100 booking bersamaan terhadap PostgreSQL sungguhan, persis seperti percobaan curl di langkah 5 sampai 11.
 
@@ -4574,7 +8397,7 @@ Aturannya:
 - Tanpa env itu, test **dilewati** (`SKIP`), jadi `go test ./...` tetap jalan di laptop siapa pun.
 - Setiap test membuat event sendiri, jadi test tidak saling mengganggu dan tidak perlu menghapus data.
 
-## Langkah 27: persiapan test
+## Langkah 36: persiapan test
 
 ```go
 // testDB membuka database KHUSUS tes (jangan database development/production).
@@ -4626,7 +8449,7 @@ func pending(eventID int64) *model.Booking {
 - `migrations.Up`: database test selalu punya tabel terbaru.
 - `t.Helper()`: kalau gagal, Go menunjuk baris di test yang memanggil, bukan baris di dalam helper.
 
-## Langkah 27: 100 goroutine memperebutkan 10 kursi
+## Langkah 36: 100 goroutine memperebutkan 10 kursi
 
 ```go
 // 100 request bersamaan memperebutkan 10 kursi (setiap kursi diincar 10 orang).
@@ -4675,94 +8498,173 @@ func TestBookConcurrent(t *testing.T) {
 
 `TestBookAllOrNothing` (di file yang sama) memeriksa langkah 11: memesan `[2,3]` saat kursi 2 sudah terisi harus gagal, dan kursi 3 tetap kosong.
 
-## Langkah 27: jalankan dan coba
+## Langkah 36: jalankan dan coba (1/2)
+
+Pertama tanpa env, seperti di laptop orang yang belum menyiapkan database test:
 
 ```bash
-createdb booking_test
+go test ./internal/repository/ -v -count=1
+```
+
+```text
+=== RUN   TestBookConcurrent
+    booking_test.go:64: APP_TEST_DATABASE_DSN is not set
+--- SKIP: TestBookConcurrent (0.00s)
+=== RUN   TestBookAllOrNothing
+    booking_test.go:102: APP_TEST_DATABASE_DSN is not set
+--- SKIP: TestBookAllOrNothing (0.00s)
+PASS
+ok  	booking/internal/repository	0.004s
+```
+
+Kedua test `SKIP`, tapi hasil akhirnya tetap `ok`. `-count=1` mematikan cache hasil test, jadi test benar-benar dijalankan.
+
+## Langkah 36: jalankan dan coba (2/2)
+
+Database `booking_test` dibuat (milik user `booking`), lalu env diisi:
+
+```bash
 export APP_TEST_DATABASE_DSN="postgres://booking:booking@127.0.0.1:15434/booking_test?sslmode=disable"
 go test ./internal/repository/ -v -count=1
 ```
 
 ```text
 === RUN   TestBookConcurrent
-2026/12/30 09:16:20 migrate: OK    up 00001_create_events.sql (12.33ms)
+2026/12/30 10:33:18 migrate: OK    up 00001_create_events.sql (21.06ms)
 ...
-2026/12/30 09:16:20 migrate: OK    up 00012_add_user_role.sql (2.44ms)
---- PASS: TestBookConcurrent (0.22s)
+2026/12/30 10:33:18 migrate: OK    up 00013_add_user_role.sql (2.94ms)
+--- PASS: TestBookConcurrent (0.26s)
 === RUN   TestBookAllOrNothing
---- PASS: TestBookAllOrNothing (0.01s)
+--- PASS: TestBookAllOrNothing (0.02s)
 PASS
-ok  	booking/internal/repository	0.242s
+ok  	booking/internal/repository	0.288s
 ```
 
-`-count=1` mematikan cache hasil test, jadi test benar-benar dijalankan. Dengan `go test -race` (detektor race condition di kode Go) juga lulus. Tanpa env:
+Ketiga belas migration jalan di database test, lalu 100 goroutine selesai dalam 0,26 detik. Dengan `-race` (detektor race condition di kode Go) juga lulus:
 
 ```text
---- SKIP: TestBookConcurrent (0.00s)
-    booking_test.go:64: APP_TEST_DATABASE_DSN is not set
+$ go test -race ./internal/repository/ -count=1
+ok  	booking/internal/repository	1.191s
 ```
 
-## Langkah 27: test ini benar-benar menjaga
+## Langkah 36: tanpa SetMaxOpenConns
 
-Untuk membuktikannya, di folder `try-race-test` (salinan langkah 27, bukan bagian dari langkah) `UPDATE` bersyarat di `Book` diganti dengan cara langkah 5: baca event, cek di Go, tulis `sold` baru.
+Di salinan langkah 36, baris `sqlDB.SetMaxOpenConns(20)` dihapus dari test, lalu test dijalankan tiga kali:
 
-```diff
- 	eventID, n := b.EventID, len(seats)
- 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
--		// 1. ambil n tiket, hanya kalau masih cukup dan nomor kursi terbesar tidak melebihi quota
--		res := tx.Model(&model.Event{}).
--			Where("id = ? AND sold + ? <= quota AND ? <= quota", eventID, n, slices.Max(seats)).
--			Update("sold", gorm.Expr("sold + ?", n))
--		if res.Error != nil {
--			return res.Error
-+		// "disederhanakan": baca, cek di Go, lalu tulis (seperti langkah 5)
-+		var e model.Event
-+		if err := tx.First(&e, eventID).Error; err != nil {
-+			return err
- 		}
--		if res.RowsAffected == 0 {
--			return r.whyNot(tx, eventID, slices.Max(seats))
-+		if e.Sold+n > e.Quota {
-+			return model.ErrSoldOut
-+		}
-+		if err := tx.Model(&e).Update("sold", e.Sold+n).Error; err != nil {
-+			return err
- 		}
- 		// 2. simpan booking
+```bash
+go test ./internal/repository/ -count=1 -run TestBookConcurrent
 ```
 
 ```text
---- FAIL: TestBookConcurrent (0.18s)
-    booking_test.go:96: sold=1 seats=10, want 10 and 10
+--- FAIL: TestBookConcurrent (0.24s)
+    booking_test.go:81: unexpected error: failed to connect to `user=booking database=booking_test`: 127.0.0.1:15434 (127.0.0.1): server error: FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute (SQLSTATE 53300)
+    booking_test.go:81: unexpected error: failed to connect to ...: FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute (SQLSTATE 53300)
+    booking_test.go:88: ok=10 rejected=88, want ok=10 rejected=90
 FAIL
 ```
 
-`UNIQUE` masih menjaga kursi (10 kursi terisi), tapi `sold` hanya 1: sembilan tulisan saling menimpa. Test langsung menangkapnya.
+| Percobaan | Koneksi ditolak | `rejected` |
+| --- | --- | --- |
+| 1 | 2 | 88 |
+| 2 | 1 | 89 |
+| 3 | 2 | 88 |
 
-## Langkah 27: tapi masih ada kekurangan
+PostgreSQL di percobaan ini menerima 100 koneksi, 3 di antaranya disisihkan untuk superuser. 100 goroutine tanpa batas pool meminta lebih dari sisa itu. Hasilnya berubah setiap kali dijalankan: test seperti ini disebut **flaky** (kadang lulus, kadang gagal). Dengan batas 20, goroutine lain menunggu giliran koneksi, dan test selalu lulus.
 
-Test ini menjaga repository. Bagaimana dengan **aturan bisnis** di service? Di folder `try-pay-bug` (juga salinan langkah 27) pemeriksaan batas waktu di `PaymentService.Pay` dihapus:
+## Langkah 36: test ini benar-benar menjaga
 
-```diff
- 	}
- 	// 3. booking harus masih bisa menjadi paid, dan belum lewat batas waktu
--	if !model.CanMove(b.Status, model.StatusPaid) || time.Now().After(*b.ExpiresAt) {
-+	if !model.CanMove(b.Status, model.StatusPaid) {
- 		return model.Payment{}, false, model.ErrNotPayable
- 	}
+Untuk membuktikannya, di folder `try-race-test` (salinan langkah 36, bukan bagian dari langkah) `UPDATE` bersyarat di `Book` diganti dengan cara langkah 5: baca event, cek di Go, tulis `sold` baru.
+
+Di `internal/repository/booking.go`: tambah 3 baris, ubah 6 baris, hapus 2 baris.
+
+**Lokasi:** method `BookingGorm.Book` · baris 43–51
+
+**Sebelum**
+
+```go:del=3-8,10-11
+	eventID, n := b.EventID, len(seats)
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. ambil n tiket, hanya kalau masih cukup dan nomor kursi terbesar tidak melebihi quota
+		res := tx.Model(&model.Event{}).
+			Where("id = ? AND sold + ? <= quota AND ? <= quota", eventID, n, slices.Max(seats)).
+			Update("sold", gorm.Expr("sold + ?", n))
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return r.whyNot(tx, eventID, slices.Max(seats))
+		}
+		// 2. simpan booking
 ```
 
-Artinya booking yang sudah lewat waktu tetap bisa dibayar. Hasil test:
+**Sesudah**
+
+```go:add=3-6,8-12
+	eventID, n := b.EventID, len(seats)
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// "disederhanakan": baca, cek di Go, lalu tulis (seperti langkah 5)
+		var e model.Event
+		if err := tx.First(&e, eventID).Error; err != nil {
+			return err
+		}
+		if e.Sold+n > e.Quota {
+			return model.ErrSoldOut
+		}
+		if err := tx.Model(&e).Update("sold", e.Sold+n).Error; err != nil {
+			return err
+		}
+		// 2. simpan booking
+```
 
 ```text
-ok  	booking/internal/repository	0.122s
+--- FAIL: TestBookConcurrent (0.17s)
+    booking_test.go:96: sold=3 seats=10, want 10 and 10
+FAIL
+FAIL	booking/internal/repository	0.192s
+```
+
+`UNIQUE` masih menjaga kursi (10 kursi terisi), tapi `sold` hanya 3: tulisan saling menimpa. Test langsung menangkapnya, dengan angka yang menunjukkan apa yang rusak.
+
+## Langkah 36: tapi masih ada kekurangan
+
+Test ini menjaga repository. Bagaimana dengan **aturan bisnis** di service? Di folder `try-pay-bug` (juga salinan langkah 36) pemeriksaan batas waktu di `PaymentService.Pay` dihapus:
+
+Di `internal/service/payment.go`: ubah 1 baris.
+
+**Lokasi:** method `PaymentService.Pay` · baris 42
+
+**Sebelum**
+
+```go:del=3
+	}
+	// 3. booking harus masih bisa menjadi paid, dan belum lewat batas waktu
+	if !model.CanMove(b.Status, model.StatusPaid) || time.Now().After(*b.ExpiresAt) {
+		return model.Payment{}, false, model.ErrNotPayable
+	}
+```
+
+**Sesudah**
+
+```go:add=3
+	}
+	// 3. booking harus masih bisa menjadi paid, dan belum lewat batas waktu
+	if !model.CanMove(b.Status, model.StatusPaid) {
+		return model.Payment{}, false, model.ErrNotPayable
+	}
+```
+
+Artinya booking yang sudah lewat waktu tetap bisa dibayar. Hasil test, dengan database:
+
+```text
+$ go test ./... -count=1
+ok  	booking/internal/repository	0.117s
 ```
 
 **Lulus.** Tidak ada test yang memeriksa aturan "lewat batas waktu tidak boleh dibayar", juga "hanya pemilik yang boleh membayar", "satu key untuk satu booking", atau tanda tangan webhook. Menulis integration test untuk setiap aturan itu lambat dan butuh database.
 
 **Sekarang API kita bisa** dibuktikan aman dari perebutan kursi secara otomatis, setiap kali test dijalankan.
 
-## Langkah 28: test service dengan repository palsu
+## Langkah 37: test service dengan repository palsu
 
 Di langkah ini kamu akan menguji aturan bisnis **tanpa database**, dengan repository palsu di memori.
 
@@ -4778,7 +8680,35 @@ Tiga file test baru:
 | `internal/payment/signature_test.go` | `Verify`: tanda tangan benar, secret salah, body diubah, terlalu lama |
 | `internal/service/payment_test.go` | `Pay`: pemilik, batas waktu, sudah lunas, key yang sama, key untuk booking lain |
 
-## Langkah 28: test tabel
+## Langkah 37: dua lapis test
+
+```anim
+{
+  "title": "Dua lapis test",
+  "layout": "flow",
+  "nodes": [
+    {"id": "unit", "label": "unit test", "sub": "tanpa database"},
+    {"id": "svc", "label": "service", "sub": "repository palsu"},
+    {"id": "integ", "label": "integration test", "sub": "env DSN"},
+    {"id": "repo", "label": "repository", "sub": "query asli"},
+    {"id": "db", "label": "database", "sub": "booking_test"}
+  ],
+  "edges": [
+    {"from": "unit", "to": "svc"},
+    {"from": "integ", "to": "repo"},
+    {"from": "repo", "to": "db"}
+  ],
+  "steps": [
+    {"nodes": ["unit", "svc"], "edges": ["unit>svc"], "text": "Unit test memanggil service dengan repository palsu di memori. Hasilnya keluar dalam beberapa milidetik."},
+    {"nodes": ["integ", "repo"], "edges": ["integ>repo"], "text": "Integration test memanggil repository yang asli. Tanpa env APP_TEST_DATABASE_DSN, test ini SKIP."},
+    {"nodes": ["repo", "db"], "edges": ["repo>db"], "text": "Repository menjalankan query di database booking_test, jadi UNIQUE, CHECK, dan transaksi ikut diuji."}
+  ]
+}
+```
+
+Unit test menjaga **aturan** (siapa boleh membayar, kapan). Integration test menjaga **perilaku database** (perebutan kursi). Keduanya saling melengkapi.
+
+## Langkah 37: test tabel
 
 ```go
 // Tabel berisi semua kasus penting; satu baris = satu kasus
@@ -4803,6 +8733,8 @@ func TestCanMove(t *testing.T) {
 ```
 
 Satu baris di tabel = satu kasus. Menambah kasus cukup menambah satu baris. Pola ini disebut **table-driven test**, dan paling umum di Go.
+
+## Langkah 37: subtest
 
 ```go
 func TestVerify(t *testing.T) {
@@ -4840,9 +8772,28 @@ func TestVerify(t *testing.T) {
 }
 ```
 
-`t.Run(tt.name, ...)` membuat **subtest**: setiap kasus punya nama sendiri di output, dan bisa dijalankan sendirian dengan `go test -run TestVerify/too_old`.
+`t.Run(tt.name, ...)` membuat **subtest**: setiap kasus punya nama sendiri di output, dan bisa dijalankan sendirian.
 
-## Langkah 28: repository palsu
+## Langkah 37: menjalankan satu subtest
+
+Saat satu kasus gagal, cukup jalankan kasus itu saja. Nama test dan nama subtest dipisah `/`:
+
+```bash
+go test ./internal/payment/ -run TestVerify/too_old -v -count=1
+```
+
+```text
+=== RUN   TestVerify
+=== RUN   TestVerify/too_old
+--- PASS: TestVerify (0.00s)
+    --- PASS: TestVerify/too_old (0.00s)
+PASS
+ok  	booking/internal/payment	0.002s
+```
+
+Hanya `too_old` yang jalan. Empat kasus lain (`valid`, `wrong_secret`, `body_changed`, `not_a_number`) dilewati.
+
+## Langkah 37: repository palsu
 
 ```go
 // Repository palsu di memori: tes service jadi cepat dan tidak butuh database.
@@ -4888,7 +8839,7 @@ func (f *fakePayments) CreateWithKey(_ context.Context, key string, p *model.Pay
 
 Trik **embedding interface**: `fakeBookings` berisi `repository.BookingRepository` (bernilai nil), jadi otomatis memenuhi interface itu. Kita cukup menulis method yang benar-benar dipakai `Pay`. Kalau service memanggil method lain, test langsung panic, tanda test-nya perlu diperbarui.
 
-## Langkah 28: test Pay
+## Langkah 37: test Pay
 
 ```go
 func TestPay(t *testing.T) {
@@ -4937,25 +8888,32 @@ func TestPay(t *testing.T) {
 
 Booking 10 masih bisa dibayar, booking 11 sudah lewat waktu, booking 12 sudah lunas. Baris "same key again" memakai key dari baris pertama, jadi urutan baris di tabel ini penting (tertulis di komentar).
 
-## Langkah 28: jalankan dan coba
+## Langkah 37: jalankan dan coba (1/3)
 
-Tanpa database sama sekali:
+Tanpa database sama sekali (env `APP_TEST_DATABASE_DSN` kosong):
 
 ```bash
 go test ./... -count=1
 ```
 
 ```text
-ok  	booking/internal/model	0.002s
-ok  	booking/internal/payment	0.002s
-ok  	booking/internal/repository	0.005s
-ok  	booking/internal/service	0.005s
+ok  	booking/internal/model	0.003s
+ok  	booking/internal/payment	0.003s
+ok  	booking/internal/repository	0.018s
+ok  	booking/internal/service	0.003s
 ```
 
-(`repository` lulus karena test database-nya `SKIP`.) Dengan `-v`:
+Baris `[no test files]` tidak ditampilkan. Bandingkan dengan akhir langkah 35: tadinya 16 package tanpa test, sekarang 4 package punya test. `repository` lulus karena test database-nya `SKIP`.
+
+## Langkah 37: jalankan dan coba (2/3)
+
+```bash
+go test ./internal/service/ ./internal/model/ ./internal/payment/ -v -count=1 -run 'TestPay|TestCanMove|TestVerify'
+```
 
 ```text
 === RUN   TestPay
+...
 --- PASS: TestPay (0.00s)
     --- PASS: TestPay/owner_pays (0.00s)
     --- PASS: TestPay/same_key_again (0.00s)
@@ -4964,75 +8922,573 @@ ok  	booking/internal/service	0.005s
     --- PASS: TestPay/hold_expired (0.00s)
     --- PASS: TestPay/already_paid (0.00s)
 PASS
+ok  	booking/internal/service	0.004s
+=== RUN   TestCanMove
+--- PASS: TestCanMove (0.00s)
+...
+--- PASS: TestVerify (0.00s)
+    --- PASS: TestVerify/valid (0.00s)
+    --- PASS: TestVerify/wrong_secret (0.00s)
+    --- PASS: TestVerify/body_changed (0.00s)
+    --- PASS: TestVerify/too_old (0.00s)
+    --- PASS: TestVerify/not_a_number (0.00s)
+PASS
+ok  	booking/internal/payment	0.002s
 ```
 
-Dan perubahan yang sama seperti `try-pay-bug` (pemeriksaan batas waktu dihapus), sekarang di salinan langkah 28:
+Setiap baris tabel muncul dengan namanya sendiri. Spasi di nama kasus diganti `_` oleh Go.
+
+## Langkah 37: jalankan dan coba (3/3)
+
+Perubahan yang sama seperti `try-pay-bug` (pemeriksaan batas waktu dihapus), sekarang di salinan langkah 37:
 
 ```text
+$ go test ./... -count=1
+ok  	booking/internal/model	0.003s
+ok  	booking/internal/payment	0.004s
+ok  	booking/internal/repository	0.007s
 --- FAIL: TestPay (0.00s)
     --- FAIL: TestPay/hold_expired (0.00s)
         payment_test.go:84: err = <nil>, want booking cannot be paid
 FAIL
+FAIL	booking/internal/service	0.007s
+FAIL
 ```
 
-Tertangkap dalam 6 milidetik, dengan nama kasus yang langsung menjelaskan apa yang rusak. Semua test bersama database dan `-race` juga lulus.
+Di langkah 36 bug ini lolos. Sekarang tertangkap dalam 7 milidetik, dan nama kasusnya (`hold_expired`) langsung menjelaskan aturan mana yang rusak. Semua test bersama database dan `-race` juga lulus:
+
+```text
+$ go test -race ./... -count=1
+ok  	booking/internal/model	1.014s
+ok  	booking/internal/payment	1.012s
+ok  	booking/internal/repository	1.161s
+ok  	booking/internal/service	1.017s
+```
 
 **Sekarang API kita bisa** dijaga dua lapis test: integration test untuk perilaku database, unit test untuk aturan bisnis.
+## Penutup: struktur akhir
 
-## Di mana setiap urusan tinggal
+```text
+booking/
+├── config.yaml
+├── cmd/
+│   ├── api/main.go             baca config, minta Wire merakit, jalankan App sampai Ctrl+C
+│   └── fakepay/main.go         payment gateway tiruan: mengirim webhook bertanda tangan
+└── internal/
+    ├── config/config.go        Viper: config.yaml + env APP_..., lalu Validate
+    ├── migrations/             file SQL goose (00001 sampai 00013), ikut masuk ke program
+    ├── model/                  Event, Booking, Payment, User, CanMove, sentinel error (+ test)
+    ├── apperror/apperror.go    AppError: error yang membawa status dan kode
+    ├── logging/logging.go      logger di dalam context (With dan From)
+    ├── payment/signature.go    Sign dan Verify: HMAC + timestamp (+ test)
+    ├── repository/             query GORM: UPDATE bersyarat, FOR UPDATE, SKIP LOCKED (+ test dengan database)
+    ├── service/                aturan booking, bayar, auth, cache Redis (+ test dengan repository palsu)
+    ├── handler/                route dan handler, cukup c.Error(err) saat gagal
+    ├── middleware/             request ID, logger, error, auth + role, rate limit
+    ├── worker/expirer.go       melepas kursi yang tidak dibayar
+    ├── platform/platform.go    membuka database (+ migration), Redis, limiter, logger
+    ├── server/                 router Gin, http.Server, App (server + worker + shutdown)
+    └── di/                     wire.go + wire_gen.go
+```
+
+Ada 57 file di langkah 37: 13 migration, 4 file test, dan sisanya kode Go.
+
+## Penutup: kenapa folder `internal/`
+
+Semua package kita ada di bawah `internal/`. Go punya aturan khusus untuk nama folder ini: package di dalamnya **hanya boleh di-import dari module yang sama**.
+
+Kami coba dari module lain bernama `luar`, yang meng-import `booking/internal/model` dari kode langkah 37:
+
+```bash
+go build .
+```
+
+```text
+package luar
+	main.go:6:2: use of internal package booking/internal/model not allowed
+```
+
+**Compiler** (program yang mengubah kode Go menjadi program jadi) menolaknya: `use of internal package ... not allowed`. Jadi isi `internal/` boleh kita ubah kapan saja tanpa takut merusak program orang lain. Yang memakainya hanya kode di module `booking` sendiri.
+
+## Penutup: arah dependency
+
+**Dependency** di sini artinya "package yang dipakai". Siapa meng-import siapa, dari `go list` pada kode langkah 37 (hanya package milik project). Tanda `→` artinya "meng-import":
+
+```text
+cmd/api      → config, di
+cmd/fakepay  → payment
+di           → config, platform, repository, service, handler, server, worker
+server       → config, handler, middleware, service, worker
+handler      → service, middleware, model, payment, apperror, config, logging
+middleware   → service, model, apperror, logging
+worker       → service, repository, config
+service      → repository, model, config, logging
+platform     → config, migrations
+payment      → model
+repository   → model
+model, apperror, config, logging, migrations → tidak ada
+```
+
+Arahnya selalu **ke bawah**: `cmd/api → di → server → handler → service → repository → model`. Lapisan bawah tidak pernah meng-import lapisan atas. Karena itu setiap lapisan bisa dites atau diganti sendiri, seperti repository palsu di test langkah 37.
+
+## Penutup: kalau arahnya dilanggar
+
+Untuk percobaan, di salinan kode langkah 37 kami tambahkan `import _ "booking/internal/service"` ke `repository/user.go`. Repository jadi meng-import service, padahal service sudah meng-import repository:
+
+```bash
+go build ./...
+```
+
+```text
+package booking/cmd/api
+	imports booking/internal/di from main.go
+	imports booking/internal/handler from wire_gen.go
+	imports booking/internal/middleware from booking.go
+	imports booking/internal/service from auth.go
+	imports booking/internal/repository from auth.go
+	imports booking/internal/service from user.go: import cycle not allowed
+```
+
+Baca dari atas: `service` meng-import `repository`, lalu `repository` meng-import `service` lagi. Ini disebut **import cycle** (import yang berputar). Go **tidak mengizinkan import yang berputar**. Kalau repository butuh sesuatu dari service, itu tanda kodenya ada di lapisan yang salah. Pindahkan ke `model` (misalnya sentinel error seperti `ErrSeatTaken`), yang boleh dipakai semua lapisan.
+
+## Penutup: apa ditaruh di mana
+
+| Folder | Tugasnya | Tidak boleh |
+| --- | --- | --- |
+| `handler` | baca dan validasi input, panggil service, kirim JSON, `c.Error(err)` saat gagal | query database, menulis JSON error sendiri |
+| `service` | aturan bisnis (pemilik, batas waktu, status), cache | memakai `gin.Context` atau apa pun soal HTTP |
+| `repository` | simpan dan ambil data; aturan uang dan kursi dijaga di query (`UPDATE` bersyarat, `FOR UPDATE`) | tahu soal HTTP |
+| `model` | struct data, input, `CanMove`, sentinel error | meng-import package project lain |
+| `payment` | membuat dan memeriksa tanda tangan webhook | tahu soal HTTP atau database |
+| `apperror` | tipe `AppError` | meng-import package project lain |
+| `logging` | menitipkan dan mengambil logger lewat context | meng-import package project lain |
+| `migrations` | file SQL yang mengubah tabel, urut dari nomor terkecil | kode Go selain `embed` |
+| `middleware` | kode untuk banyak route: request ID, log, error, auth, rate limit | aturan bisnis satu fitur |
+| `worker` | pekerjaan di belakang layar (melepas kursi) | menerima request HTTP |
+| `platform` | membuka koneksi: database (lalu migration), Redis, limiter, logger | route atau aturan bisnis |
+| `server` | router, `http.Server`, `App` yang menjalankan dan mematikan semuanya | logika handler |
+| `di` | merakit semuanya (Wire) | logika apa pun selain merakit |
+| `config` | membaca `config.yaml` dan env, lalu memeriksa nilainya | meng-import package project lain |
+
+## Penutup: di mana setiap urusan tinggal
 
 | Urusan | Di mana | Langkah |
 | --- | --- | --- |
 | Tiket tidak terjual melebihi kuota | `UPDATE ... WHERE sold + n <= quota` di `repository/booking.go` + `CHECK` di migration 00004 | 7, 9 |
 | Satu kursi satu pembeli | `UNIQUE (event_id, seat_no)` di migration 00005 | 10 |
 | Semua kursi atau tidak sama sekali | satu transaksi + satu `INSERT` banyak baris | 11 |
-| Tidak deadlock | urutan kunci yang sama: baris event dulu, baru kursi | 11, 14 |
+| Tidak deadlock | urutan kunci yang sama: baris event dulu, baru kursi | 11, 15 |
 | Edit event tidak saling menimpa | kolom `version` | 8 |
 | Kursi tidak ditahan selamanya | `pending` + `expires_at`, `worker/expirer.go` | 12, 13 |
-| Beberapa server, satu pekerjaan | `FOR UPDATE SKIP LOCKED` | 14 |
-| Klik dua kali bayar sekali | tabel `idempotency_keys` | 16 |
-| Webhook tidak bisa dipalsukan | `payment/signature.go` (HMAC + timestamp) | 17 |
-| Status tidak rusak | `CanMove` / `CanMovePayment` + `FOR UPDATE` + `CHECK` | 18 |
-| Satu pembayaran aktif | partial unique index, migration 00010 | 19 |
-| Siapa boleh apa | `middleware/auth.go` (role), service (pemilik) | 20, 21 |
-| Cepat dan tahan bot | `service/cache.go`, `middleware/ratelimit.go` | 22, 23 |
-| Bisa dilacak | `RequestID`, `Logger`, `ErrorHandler` | 24 |
-| Dirakit dan dijalankan | `di/wire.go`, `server/app.go`, `/healthz`, `/readyz` | 25, 26 |
-| Dijaga otomatis | `*_test.go` | 27, 28 |
+| Berhenti tanpa memutus pekerjaan | graceful shutdown server dan worker | 14, 33 |
+| Beberapa server, satu pekerjaan | `FOR UPDATE SKIP LOCKED` | 15 |
+| Klik dua kali bayar sekali | tabel `idempotency_keys` | 17 |
+| Webhook tidak bisa dipalsukan | `payment/signature.go` (HMAC, lalu timestamp) | 19, 20 |
+| Status tidak rusak | `CanMove` / `CanMovePayment` + `FOR UPDATE` + `CHECK` | 21, 22 |
+| Satu pembayaran aktif | partial unique index, migration 00010 | 23 |
+| Siapa boleh apa | `middleware/auth.go` (login, role), service (pemilik) | 25, 26, 27 |
+| Cepat dan tahan bot | `service/cache.go`, `middleware/ratelimit.go` | 28, 29, 30 |
+| Bisa dilacak | `RequestID`, `Logger`, `ErrorHandler` | 31, 32 |
+| Dirakit dan dijalankan | `server/app.go`, `di/wire.go`, `/healthz`, `/readyz` | 33, 34, 35 |
+| Dijaga otomatis | `*_test.go` | 36, 37 |
 
 Pola besarnya: **aturan yang menyangkut uang dan kursi selalu dijaga database** (`UPDATE` bersyarat, `UNIQUE`, `CHECK`, kunci baris). Kode Go membuat pesan error yang ramah, tapi tidak pernah menjadi satu-satunya penjaga.
 
-## Dari langkah 1 ke langkah 28
+## Penutup: latihan menambah fitur daftar tunggu
 
-| Percobaan | Langkah 5 | Langkah 28 |
+Bagaimana struktur ini dipakai saat menambah fitur? Contoh: **daftar tunggu**. Kalau tiket sudah habis, pembeli bisa mendaftar dengan `POST /events/:id/waitlist` dan mendapat nomor urut.
+
+Aturannya:
+
+- Harus login.
+- Hanya boleh kalau tiket **sudah habis**. Kalau masih ada, jawabannya `409 tickets_left` (pesan saja tiketnya).
+- Satu user hanya sekali per event: `409 already_waiting`.
+
+Ini **latihan tambahan**, bukan bagian dari langkah 37. Kodenya ada di `examples/booking-dari-nol/extra-waitlist`: salinan langkah 37 ditambah fitur ini. Urutannya dari bawah ke atas, sama seperti arah dependency:
+
+| No | File | Yang dilakukan |
 | --- | --- | --- |
-| 100 request bersamaan, kuota 10 | 100 berhasil, `sold` = 2 | 10 berhasil, 90 `409` |
+| 1 | `migrations/00014_create_waitlist.sql` (baru) | tabel `waitlist`, satu user sekali per event |
+| 2 | `model/waitlist.go` (baru) | struct `WaitlistEntry`, sentinel `ErrAlreadyWaiting` dan `ErrTicketsLeft` |
+| 3 | `repository/waitlist.go` (baru) | `INSERT` bersyarat, lalu hitung nomor urut |
+| 4 | `service/waitlist.go` (baru) | user yang login masuk daftar tunggu |
+| 5 | `handler/waitlist.go` (baru) | route, `c.Error` |
+| 6 | `server/router.go` | daftarkan route dengan middleware login |
+| 7 | `middleware/errors.go` | dua baris baru di tabel `known` |
+| 8 | `di/wire.go` | tambah tiga provider, lalu jalankan `wire` |
+
+## Penutup: daftar tunggu, tabel
+
+```sql
+-- +goose Up
+-- daftar tunggu event yang tiketnya habis; satu user hanya sekali per event
+CREATE TABLE waitlist (
+    id         BIGSERIAL PRIMARY KEY,
+    event_id   BIGINT NOT NULL REFERENCES events (id),
+    user_id    BIGINT NOT NULL REFERENCES users (id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (event_id, user_id)
+);
+
+-- +goose Down
+DROP TABLE waitlist;
+```
+
+`UNIQUE (event_id, user_id)` membuat PostgreSQL menolak user yang sama dua kali, sama seperti `UNIQUE` kursi di langkah 10.
+
+## Penutup: daftar tunggu, model
+
+```go
+package model
+
+import (
+	"errors"
+	"time"
+)
+
+// WaitlistEntry: satu user di daftar tunggu satu event
+type WaitlistEntry struct {
+	ID        int64     `json:"id"`
+	EventID   int64     `json:"event_id"`
+	UserID    int64     `json:"user_id"`
+	Position  int64     `json:"position" gorm:"-"` // urutan di daftar tunggu, dihitung saat dibaca
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// TableName: nama tabel dari migration 00014 (GORM menebak "waitlist_entries")
+func (WaitlistEntry) TableName() string { return "waitlist" }
+
+var (
+	ErrAlreadyWaiting = errors.New("already on the waiting list")
+	ErrTicketsLeft    = errors.New("event still has tickets left")
+)
+```
+
+- `gorm:"-"`: `Position` tidak ada di tabel. Nilainya dihitung saat dibaca.
+- `TableName`: tanpa method ini, GORM mencari tabel bernama `waitlist_entries`.
+
+## Penutup: daftar tunggu, repository
+
+```go
+// Join: masuk daftar tunggu, hanya kalau tiket event sudah habis
+func (r *WaitlistGorm) Join(ctx context.Context, w *model.WaitlistEntry) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. INSERT bersyarat: syarat "tiket habis" dicek database di perintah yang sama,
+		// seperti UPDATE bersyarat di Book (langkah 7)
+		res := tx.Exec(`INSERT INTO waitlist (event_id, user_id)
+			SELECT id, ? FROM events WHERE id = ? AND sold >= quota`, w.UserID, w.EventID)
+		if errors.Is(res.Error, gorm.ErrDuplicatedKey) { // UNIQUE (event_id, user_id)
+			return model.ErrAlreadyWaiting
+		}
+		if res.Error != nil {
+			return res.Error
+		}
+		// 2. tidak ada baris masuk: event tidak ada, atau tiketnya masih ada
+		if res.RowsAffected == 0 {
+			var n int64
+			if err := tx.Model(&model.Event{}).Where("id = ?", w.EventID).Count(&n).Error; err != nil {
+				return err
+			}
+			if n == 0 {
+				return model.ErrNotFound
+			}
+			return model.ErrTicketsLeft
+		}
+		if err := tx.Where("event_id = ? AND user_id = ?", w.EventID, w.UserID).First(w).Error; err != nil {
+			return err
+		}
+		// 3. urutan = berapa orang yang masuk lebih dulu, ditambah dirinya sendiri
+		return tx.Model(&model.WaitlistEntry{}).
+			Where("event_id = ? AND id <= ?", w.EventID, w.ID).
+			Count(&w.Position).Error
+	})
+}
+```
+
+Sama seperti `UPDATE` bersyarat di langkah 7: syarat `sold >= quota` diperiksa database **di perintah yang sama** dengan `INSERT`. Tidak ada jeda antara "cek tiket habis" dan "masuk daftar". Kalau tidak ada baris yang masuk (`RowsAffected == 0`), baru dicari tahu kenapa: event tidak ada (404) atau tiketnya masih ada (409).
+
+## Penutup: daftar tunggu, tiga kemungkinan
+
+```anim
+{
+  "title": "POST /events/:id/waitlist",
+  "layout": "graph",
+  "nodes": [
+    {"id": "ins", "label": "INSERT bersyarat", "sub": "sold >= quota"},
+    {"id": "dup", "label": "409", "sub": "already_waiting", "kind": "end"},
+    {"id": "zero", "label": "0 baris masuk", "kind": "decision"},
+    {"id": "nf", "label": "404", "sub": "not_found", "kind": "end"},
+    {"id": "left", "label": "409", "sub": "tickets_left", "kind": "end"},
+    {"id": "ok", "label": "201", "sub": "position", "kind": "end"}
+  ],
+  "edges": [
+    {"from": "ins", "to": "dup", "label": "23505"},
+    {"from": "ins", "to": "zero", "label": "0 baris"},
+    {"from": "zero", "to": "nf", "label": "event tidak ada"},
+    {"from": "zero", "to": "left", "label": "tiket masih ada"},
+    {"from": "ins", "to": "ok", "label": "1 baris"}
+  ],
+  "steps": [
+    {"nodes": ["ins"], "text": "Satu perintah INSERT ... SELECT. Barisnya hanya masuk kalau event ada dan sold >= quota."},
+    {"nodes": ["ins", "ok"], "edges": ["ins>ok"], "text": "Satu baris masuk: nomor urut dihitung, jawabannya 201."},
+    {"nodes": ["ins", "dup"], "edges": ["ins>dup"], "text": "User yang sama mendaftar lagi: UNIQUE menolak dengan kode 23505, repository mengubahnya menjadi ErrAlreadyWaiting."},
+    {"nodes": ["ins", "zero"], "edges": ["ins>zero"], "text": "Tidak ada baris yang masuk. Repository mencari tahu sebabnya."},
+    {"nodes": ["zero", "nf", "left"], "edges": ["zero>nf", "zero>left"], "text": "Event tidak ada: 404. Event ada tapi tiketnya belum habis: 409 tickets_left."}
+  ]
+}
+```
+
+## Penutup: daftar tunggu, service
+
+```go
+// WaitlistService: aturan daftar tunggu
+type WaitlistService struct {
+	waitlist repository.WaitlistRepository
+}
+
+func NewWaitlistService(waitlist repository.WaitlistRepository) *WaitlistService {
+	return &WaitlistService{waitlist: waitlist}
+}
+
+// Join: userID masuk daftar tunggu eventID. Hasilnya membawa urutannya (Position).
+func (s *WaitlistService) Join(ctx context.Context, userID, eventID int64) (model.WaitlistEntry, error) {
+	w := model.WaitlistEntry{EventID: eventID, UserID: userID}
+	if err := s.waitlist.Join(ctx, &w); err != nil {
+		return model.WaitlistEntry{}, err
+	}
+	return w, nil
+}
+```
+
+Service-nya tipis: aturan "tiket habis" dan "sekali per event" sudah dijaga database.
+
+## Penutup: daftar tunggu, handler
+
+```go
+// Register: masuk daftar tunggu harus login (middleware auth)
+func (h *WaitlistHandler) Register(r *gin.Engine, auth gin.HandlerFunc) {
+	r.POST("/events/:id/waitlist", auth, h.join)
+}
+
+func (h *WaitlistHandler) join(c *gin.Context) {
+	eventID, ok := parseID(c)
+	if !ok {
+		return
+	}
+	w, err := h.svc.Join(c.Request.Context(), middleware.UserID(c), eventID)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusCreated, w)
+}
+```
+
+Bentuknya sama dengan `BookingHandler`: baca id, panggil service dengan `middleware.UserID(c)`, kirim JSON. Saat gagal cukup `c.Error(err)` lalu `return`.
+
+## Penutup: daftar tunggu, router
+
+Route didaftarkan di router, dengan middleware login yang sama:
+
+Di `internal/server/router.go`: tambah 1 baris, ubah 1 baris.
+
+**Lokasi:** fungsi `NewRouter` · baris 17
+
+**Sebelum**
+
+```go:del=3
+// NewRouter memasang middleware global lalu route setiap handler
+func NewRouter(logger *slog.Logger, authSvc *service.AuthService, limiter *redis_rate.Limiter, rate config.RateConfig,
+	health *handler.HealthHandler, auth *handler.AuthHandler, events *handler.EventHandler, bookings *handler.BookingHandler, payments *handler.PaymentHandler) *gin.Engine {
+	handler.JSONFieldNames()
+	r := gin.New()
+```
+
+**Sesudah**
+
+```go:add=3
+// NewRouter memasang middleware global lalu route setiap handler
+func NewRouter(logger *slog.Logger, authSvc *service.AuthService, limiter *redis_rate.Limiter, rate config.RateConfig,
+	health *handler.HealthHandler, auth *handler.AuthHandler, events *handler.EventHandler, bookings *handler.BookingHandler, payments *handler.PaymentHandler, waitlist *handler.WaitlistHandler) *gin.Engine {
+	handler.JSONFieldNames()
+	r := gin.New()
+```
+
+**Lokasi:** fungsi `NewRouter` · sisipkan setelah baris 30
+
+**Sesudah**
+
+```go:add=3
+	bookings.Register(r, requireLogin, bookLimit)
+	payments.Register(r, requireLogin)
+	waitlist.Register(r, requireLogin)
+	return r
+}
+```
+
+## Penutup: daftar tunggu, tabel error
+
+Dua sentinel baru ditambahkan ke tabel `known` di `ErrorHandler`, supaya dijawab `409` dengan kode sendiri:
+
+Di `internal/middleware/errors.go`: tambah 2 baris.
+
+**Lokasi:** `var known` · sisipkan setelah baris 33
+
+**Sesudah**
+
+```go:add=3-4
+	{model.ErrInvalidTransition, http.StatusConflict, "invalid_transition", "this booking cannot change to that status"},
+	{model.ErrInvalidSeat, http.StatusBadRequest, "invalid_seat", "seat number must be between 1 and quota"},
+	{model.ErrAlreadyWaiting, http.StatusConflict, "already_waiting", "you are already on the waiting list"},
+	{model.ErrTicketsLeft, http.StatusConflict, "tickets_left", "tickets are still available, book instead"},
+}
+```
+
+Kalau lupa, kedua error itu jatuh ke baris terakhir `ErrorHandler`: `500 internal`, seperti yang terjadi pada error yang tidak dikenal di langkah 32.
+
+## Penutup: daftar tunggu, Wire
+
+Di `internal/di/wire.go`: tambah 3 baris.
+
+**Lokasi:** fungsi `InitializeApp` · sisipkan setelah baris 31
+
+**Sesudah**
+
+```go:add=3
+		repository.NewPaymentGorm, wire.Bind(new(repository.PaymentRepository), new(*repository.PaymentGorm)),
+		repository.NewUserGorm, wire.Bind(new(repository.UserRepository), new(*repository.UserGorm)),
+		repository.NewWaitlistGorm, wire.Bind(new(repository.WaitlistRepository), new(*repository.WaitlistGorm)),
+		service.NewEventCache,
+		service.NewEventService,
+```
+
+**Lokasi:** fungsi `InitializeApp` · sisipkan setelah baris 36
+
+**Sesudah**
+
+```go:add=3
+		service.NewPaymentService,
+		service.NewAuthService,
+		service.NewWaitlistService,
+		handler.NewHealthHandler,
+		handler.NewEventHandler,
+```
+
+**Lokasi:** fungsi `InitializeApp` · sisipkan setelah baris 41
+
+**Sesudah**
+
+```go:add=3
+		handler.NewPaymentHandler,
+		handler.NewAuthHandler,
+		handler.NewWaitlistHandler,
+		worker.NewExpirer,
+		server.NewRouter,
+```
+
+```bash
+go run github.com/google/wire/cmd/wire@v0.7.0 ./internal/di
+```
+
+```text
+wire: booking/internal/di: wrote .../internal/di/wire_gen.go
+```
+
+Wire menemukan sendiri urutannya. Di `wire_gen.go` yang baru ada tiga baris tambahan, lalu `waitlistHandler` diberikan ke `server.NewRouter`:
+
+```go
+	waitlistGorm := repository.NewWaitlistGorm(db)
+	waitlistService := service.NewWaitlistService(waitlistGorm)
+	waitlistHandler := handler.NewWaitlistHandler(waitlistService)
+	engine := server.NewRouter(logger, authService, limiter, rateConfig, healthHandler, authHandler, eventHandler, bookingHandler, paymentHandler, waitlistHandler)
+```
+
+## Penutup: daftar tunggu, jalankan dan coba (1/2)
+
+Tabelnya dibuat file migration baru. Tidak ada perintah tambahan: saat server start, goose menjalankan file yang belum pernah jalan:
+
+```text
+time=2026-12-30T10:38:43.664+07:00 level=INFO msg="migrate: OK    up 00014_create_waitlist.sql (17.59ms)"
+```
+
+Admin (budi, `$ADM`) membuat event dengan 2 tiket. `$ANI` adalah token ani:
+
+```bash
+curl -s -w ' [%{http_code}]\n' -X POST localhost:8080/events/6/waitlist \
+  -H "Authorization: Bearer $ANI"
+```
+
+```text
+{"error":{"code":"tickets_left","message":"tickets are still available, book instead"}} [409]
+```
+
+Tiketnya masih ada, jadi ani ditolak. Lalu budi memesan kursi 1 dan 2 (booking 124). Sekarang tiketnya habis.
+
+## Penutup: daftar tunggu, jalankan dan coba (2/2)
+
+| Percobaan | Status | Response |
+| --- | --- | --- |
+| tanpa token | 401 | `{"error":{"code":"unauthorized","message":"login required: send a valid Bearer token"}}` |
+| `$ANI` | 201 | `{"id":1,"event_id":6,"user_id":3,"position":1,"created_at":"2026-12-30T10:38:44.020132+07:00"}` |
+| `$ADM` | 201 | `{"id":2,"event_id":6,"user_id":1,"position":2,"created_at":"2026-12-30T10:38:44.03217+07:00"}` |
+| `$ANI` lagi | 409 | `{"error":{"code":"already_waiting","message":"you are already on the waiting list"}}` |
+| event 999 | 404 | `{"error":{"code":"not_found","message":"not found"}}` |
+| event `abc` | 400 | `{"error":{"code":"bad_request","message":"id must be a positive number"}}` |
+
+Yang membuktikan strukturnya bekerja: tanpa mengubah `RequireLogin`, `RequestID`, atau `Logger`, fitur baru langsung mendapat login (401), bentuk error yang sama (400, 404, 409), dan log dengan `request_id`:
+
+```text
+time=2026-12-30T10:38:44.023+07:00 level=INFO msg=request request_id=ETRUDRJWLPDV7YYKXI23RI4TVW method=POST path=/events/6/waitlist status=201 latency=4.062527ms
+```
+
+## Penutup: daftar tunggu, satu jebakan
+
+Versi pertama repository kami memakai `tx.Raw("INSERT ... RETURNING id, created_at").Scan(w)`. Hasilnya (hasil asli):
+
+```text
+{"id":1,"event_id":0,"user_id":0,"position":0,"created_at":"2026-12-30T10:38:13.300545+07:00"} [201]
+{"error":{"code":"internal","message":"something went wrong"}} [500]
+```
+
+- `Scan` mengisi ulang struct dari hasil query. Kolom yang tidak dikembalikan (`event_id`, `user_id`) menjadi 0.
+- Error duplikat dari `Raw(...).Scan` **tidak** diterjemahkan menjadi `gorm.ErrDuplicatedKey`, jadi `errors.Is` gagal dan user yang mendaftar dua kali mendapat `500`.
+
+Dengan `tx.Exec` lalu `RowsAffected` (pola yang sama dengan langkah 7), keduanya beres. Pelajarannya: setiap jalur error dicoba sungguhan, jangan hanya jalur yang berhasil.
+
+## Penutup: dari langkah 1 ke langkah 37
+
+| Percobaan | Awalnya | Langkah 37 |
+| --- | --- | --- |
+| 100 request bersamaan, kuota 10 | langkah 5: 100 berhasil, `sold` = 2 | 10 berhasil, 90 `409` |
 | 50 orang, kursi yang sama | (belum ada kursi) | 1 berhasil, 49 `409 seat_taken` |
-| kursi tidak dibayar | ditahan selamanya | dilepas worker setelah 10 menit |
-| klik bayar dua kali | (belum ada bayar) | satu pembayaran, `Idempotent-Replayed: true` |
-| webhook palsu | (belum ada webhook) | `401 bad_signature` |
-| uang masuk setelah expired | (belum ada webhook) | `refund_needed`, kursi orang lain aman |
-| bot 100 request | 100 kursi dalam 0,4 detik | 10 kursi, sisanya `429` |
-| database mati | `500` tanpa jejak | `500` dengan `X-Request-Id`, `/readyz` `503` |
-| `main.go` | 49 baris dirakit tangan (langkah 24: 120 baris) | 37 baris, perakitan oleh Wire |
+| kursi tidak dibayar | langkah 12: ditahan selamanya | dilepas worker setelah 10 menit |
+| klik bayar dua kali | langkah 16: dua pembayaran | satu pembayaran, `Idempotent-Replayed: true` |
+| webhook palsu | langkah 18: booking jadi `paid` | `401 bad_signature` |
+| webhook lama dikirim ulang | langkah 19: diterima | `401 bad_signature` (timestamp terlalu lama) |
+| uang masuk setelah expired | langkah 20: booking `paid` tanpa kursi | `refund_needed`, kursi orang lain aman |
+| siapa pun mengubah harga event | langkah 26: bisa, tanpa token | hanya admin, lainnya `401` atau `403` |
+| bot 100 request | langkah 29: 100 kursi dalam 0,55 detik | 10 kursi, sisanya `429` |
+| database mati | langkah 30: `500` tanpa jejak | `500` dengan `X-Request-Id`, `/readyz` `503` |
+| `main.go` | langkah 32: 120 baris dirakit tangan | 37 baris, perakitan oleh Wire |
 | test | tidak ada | 4 package, termasuk 100 goroutine terhadap PostgreSQL |
 
-## Langkah berikutnya
+## Penutup: langkah berikutnya
 
 API ini sudah layak dipakai sungguhan. Kalau ingin melanjutkan sebagai latihan:
 
 | Ide | Gunanya |
 | --- | --- |
+| Daftar tunggu yang dipanggil otomatis | saat booking `expired` atau `cancelled`, worker memberi tahu orang nomor 1 di `waitlist` |
 | Integrasi payment gateway sungguhan (mode sandbox) | ganti `cmd/fakepay` dengan webhook dari Midtrans atau Xendit |
 | Worker pengembalian dana | proses pembayaran `refund_needed` secara otomatis, dengan pola `SKIP LOCKED` dari langkah 14 |
 | Email tiket setelah `paid` (pola **outbox**) | catat "kirim email" di tabel dalam transaksi yang sama, lalu worker yang mengirimnya; email tidak hilang walaupun server mati |
-| Refresh token + logout | seperti API Toko Online langkah 35 |
+| Refresh token + logout | seperti [API Toko Online](#dari-nol--slides) |
 | Kategori kursi (VIP, reguler) dengan harga berbeda | tabel `seat_classes`, total dihitung per kursi |
 | Metrics dan tracing (Prometheus, OpenTelemetry) | melihat berapa booking per detik dan query mana yang lambat |
 | `/readyz` menjawab 503 saat shutdown dimulai | load balancer berhenti mengirim request sebelum server berhenti |
 
 ## Project jadi
 
-Kode langkah 28 juga bisa dibaca **file demi file**, lengkap dengan penjelasan setiap file, popup untuk setiap nama di kode, dan diagram alurnya. Buka **[Project Jadi](#booking-project--readme-md)** di menu, di bawah "API Booking Tiket".
+Kode langkah 37 juga bisa dibaca **file demi file**, lengkap dengan penjelasan setiap file, popup untuk setiap nama di kode, dan diagram alurnya. Buka **[Project Jadi](#booking-project--readme-md)** di menu, di bawah "API Booking Tiket".
 
-Di sana juga ada `docs/curl.md`: semua endpoint dengan contoh request dan response asli dari kode langkah 28.
+Di sana juga ada `docs/curl.md`: semua endpoint dengan contoh request dan response asli dari kode langkah 37.

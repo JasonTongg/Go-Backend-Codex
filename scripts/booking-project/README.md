@@ -17,7 +17,7 @@ file itself. The page takes the **first** fenced block that is not `anim` as the
 
 ```sh
 python3 scripts/booking-project/sync.py             # the highest examples/booking-dari-nol/stepNN
-python3 scripts/booking-project/sync.py step28      # or a given step folder
+python3 scripts/booking-project/sync.py step37      # or a given step folder
 ```
 
 `sync.py` copies the sources (comments translated through `scripts/booking-dari-nol/comments.en.json`

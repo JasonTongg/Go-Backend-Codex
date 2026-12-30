@@ -48,12 +48,12 @@ func main() {
 
 - Every failure exits with exit code 1, so a deploy script knows the server is not running. In step 3, a server that failed to listen (port in use) exited with exit code 0 instead.
 - `cleanup()` is called by hand before `os.Exit(1)`, because `os.Exit` ends the program right away **without** running `defer`.
-- Everything that used to be here (120 lines in step 24) moved to [platform/platform.go](#booking-project--internal-platform-platform-go), [server/router.go](#booking-project--internal-server-router-go), and `server/app.go`.
+- Everything that used to be here (120 lines in step 32) moved to [platform/platform.go](#booking-project--internal-platform-platform-go), [server/router.go](#booking-project--internal-server-router-go), and `server/app.go`.
 
-Real result in the slides (step 25), the server started with `APP_SERVER_MODE=prod` (a typo) and refused to run:
+Real result in the slides (step 33), the server started with `APP_SERVER_MODE=prod` (a typo) and refused to run:
 
 ```text
-2026/12/29 15:53:29 ERROR config error="invalid config:\nserver.mode must be debug or release (got \"prod\")"
+2026/12/30 10:30:34 ERROR config error="invalid config:\nserver.mode must be debug or release (got \"prod\")"
 ```
 
-**In the slides:** created in step 2 (wiring the event layers), PostgreSQL and migrations in step 3, Viper config and checking the `r.Run` error in step 4, bookings in steps 5 and 6, `cfg.Booking` in step 12, the worker and graceful shutdown in step 13, payments in step 15, the webhook secret in step 17, login in step 20, admins in step 21, Redis in step 22, the rate limit in step 23, `slog` and `gin.New()` in step 24, then cut down to 37 lines with Wire and `App` in step 25 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 2 (wiring the event layers), PostgreSQL and migrations in step 3, Viper config and checking the `r.Run` error in step 4, bookings in steps 5 and 6, `cfg.Booking` in step 12, the worker in step 13, graceful shutdown in step 14, payments in step 16, the webhook secret in step 19, login in step 24, admins in step 27, Redis in step 28, the rate limit in step 30, `slog` and `gin.New()` in step 31, then cut down to 37 lines with `di.go` and `App` in step 33, with the wiring written by Wire in step 34 ([Ticket Booking API: From Zero](#booking--slides)).

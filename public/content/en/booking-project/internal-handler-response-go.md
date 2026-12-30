@@ -21,7 +21,7 @@ Real results from the slides:
 
 `starts_at` in the first row is the work of `JSONFieldNames`. See [Golang Gin Validation: Built-in Rules](#gin-validation--tag-bawaan) for what `required` and `gte` mean.
 
-**In the slides:** created in step 2 with `writeError`, `failBind`, and `fail`; every new error got one `case` in `fail` (`sold_out` in step 5, `version_conflict` 8, `quota_below_sold` 9, `seat_taken` and `invalid_seat` 10, `not_payable` 15, `idempotency_key_reused` 16, `invalid_transition` 18, `payment_exists` 19, `email_taken` and `bad_login` 20); in step 24 `fail` and `failBind` moved to `middleware/errors.go`, leaving only `JSONFieldNames`, `badInput`, and `parseID` ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 2 with `writeError`, `failBind`, and `fail`; every new error got one `case` in `fail` (`sold_out` in step 5, `version_conflict` 8, `quota_below_sold` 9, `seat_taken` and `invalid_seat` 10, `not_payable` 16, `idempotency_key_reused` 17, `invalid_transition` 22, `payment_exists` 23, `email_taken` and `bad_login` 24); in step 32 `fail` and `failBind` moved to `middleware/errors.go`, leaving only `JSONFieldNames`, `badInput`, and `parseID` ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package handler

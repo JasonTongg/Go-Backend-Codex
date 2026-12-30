@@ -41,11 +41,11 @@
 }
 ```
 
-Hasil asli di slide langkah 17: curl dengan `X-Webhook-Signature: 1234abcd`, lalu `fakepay -age 10m` (webhook seolah-olah dikirim 10 menit lalu). Keduanya dijawab `401 bad_signature`, dan log server menulis alasannya: `webhook rejected: invalid webhook signature: signature mismatch` dan `webhook rejected: invalid webhook signature: timestamp too old or in the future`.
+Hasil asli di slide langkah 20: curl dengan `X-Webhook-Signature: 1234abcd`, lalu `fakepay -age 10m` (webhook seolah-olah dikirim 10 menit lalu). Keduanya dijawab `401 bad_signature`, dan log server menulis alasannya: `webhook rejected: invalid webhook signature: signature mismatch` dan `webhook rejected: invalid webhook signature: timestamp too old or in the future`.
 
 Cara handler memakainya ada di [handler/payment.go](#booking-project--internal-handler-payment-go), dan pengirim palsunya di [cmd/fakepay/main.go](#booking-project--cmd-fakepay-main-go).
 
-**Di slide:** dibuat di langkah 17 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 19 (HMAC atas body), lalu timestamp dan `hmac.Equal` di langkah 20 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package payment

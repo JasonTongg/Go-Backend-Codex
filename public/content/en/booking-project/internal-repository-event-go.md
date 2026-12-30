@@ -1,6 +1,6 @@
 **What it is for:** storing and reading events in PostgreSQL: the event list, one event, creating a new event, and an admin editing an event. The `EventRepository` interface is used by `EventService` (and by `PaymentService` to read the price); `EventGorm` is its GORM implementation.
 
-- The service only knows the `EventRepository` interface and does not care whether the data is in memory or in a database. That is why step 3 could swap in-memory storage for PostgreSQL without changing the service, and why the service test in step 28 can use a fake repository.
+- The service only knows the `EventRepository` interface and does not care whether the data is in memory or in a database. That is why step 3 could swap in-memory storage for PostgreSQL without changing the service, and why the service test in step 37 can use a fake repository.
 - `Get`: `gorm.ErrRecordNotFound` becomes `model.ErrNotFound`, so the layers above don't need to know GORM. The error middleware answers it with `404 not_found`.
 - `Update` uses **optimistic locking**: `WHERE version = ?` with the version the client read, and `version = version + 1` on every change. If two admins edit from the same data, the second one no longer silently overwrites the first one's change (a **lost update**); it is rejected.
 - `clause.Returning{}` adds `RETURNING *`, so `e` immediately holds the latest row from the database, including the new `sold` and `version`.

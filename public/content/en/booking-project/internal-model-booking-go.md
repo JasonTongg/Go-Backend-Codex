@@ -53,9 +53,9 @@ The rules in the `binding` tag of `BookingInput`, read from left to right:
 }
 ```
 
-Real result: `{"seats":[5,5]}` gets `400` with `"fields":{"seats":"unique"}`, and `{"seats":[]}` gets `"fields":{"seats":"min=1"}` (step 11). Cancelling booking 12 a second time gets `409` `{"error":{"code":"invalid_transition",...}}` (step 18). `CanMove` is covered by a table test in [model/booking_test.go](#booking-project--internal-model-booking-test-go).
+Real result: `{"seats":[5,5]}` gets `400` with `"fields":{"seats":"unique"}`, and `{"seats":[]}` gets `"fields":{"seats":"min=1"}` (step 11). Cancelling booking 12 a second time gets `409` `{"error":{"code":"invalid_transition",...}}` (step 22). `CanMove` is covered by a table test in [model/booking_test.go](#booking-project--internal-model-booking-test-go).
 
-**In the slides:** created in step 5 (`Booking` with `Quantity`, `ErrSoldOut`), `Seat`, `Seats`, `ErrSeatTaken`, and `ErrInvalidSeat` in step 10, `BookingInput` with several seats in step 11, `Status` and `ExpiresAt` in step 12, `StatusExpired` in step 13, `StatusCancelled`, `bookingFlow`, `CanMove`, and `ErrInvalidTransition` in step 18, `UserID` in step 20 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 5 (`Booking` with `Quantity`, `ErrSoldOut`), `Seat`, `Seats`, `ErrSeatTaken`, and `ErrInvalidSeat` in step 10, `BookingInput` with several seats in step 11, `Status` and `ExpiresAt` in step 12, `StatusExpired` in step 13, `bookingFlow` and `CanMove` in step 21, `StatusCancelled` and `ErrInvalidTransition` in step 22, `UserID` in step 25 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package model

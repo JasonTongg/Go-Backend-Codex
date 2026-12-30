@@ -48,7 +48,7 @@ func main() {
 	bookingRepo := repository.NewBookingGorm(db)
 	events := handler.NewEventHandler(service.NewEventService(eventRepo))
 	bookings := handler.NewBookingHandler(service.NewBookingService(bookingRepo, cfg.Booking))
-	payments := handler.NewPaymentHandler(service.NewPaymentService(bookingRepo, eventRepo, repository.NewPaymentGorm(db)), cfg.Payment)
+	payments := handler.NewPaymentHandler(service.NewPaymentService(bookingRepo, eventRepo, repository.NewPaymentGorm(db)))
 	expirer := worker.NewExpirer(bookingRepo, cfg.Booking)
 
 	handler.JSONFieldNames()

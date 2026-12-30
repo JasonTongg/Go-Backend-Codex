@@ -5,7 +5,7 @@ Every step adds only **one new thing**. So you always know why a line of code is
 Every step follows the same pattern:
 
 1. **Problem:** what the previous version is missing.
-2. **Change:** the new code. When existing code changes, there are two boxes: **Before** (lines with a red background are removed or replaced) and **After** (lines with a green background are new or changed). The sentence above them names the file and how many lines are added, changed, or removed.
+2. **Change:** the new code. When existing code changes, there are two boxes: **Before** (lines with a red background are removed or replaced) and **After** (lines with a green background are new or changed). The sentence above them names the file and how many lines are added, changed, or removed. The **Where** line names the function, method, or struct that changes, plus its line numbers in your file (the numbers before the change).
 3. **Run and try it:** the commands to check it, their real result, and which part of that result proves the code works.
 4. **But something is still missing:** we try what isn't handled yet, look at the result, then decide what the next step adds.
 5. **Now our API can ...:** a one-sentence summary.
@@ -758,6 +758,7 @@ The service is still thin for now: it only tidies the name and passes the call t
 @@diff step06/main.go step07/main.go n=1 hunks=1-4@@
 
 - Red lines in **Before** are the old code, green lines in **After** are the new code.
+- **Where** tells you which part of the code to look for, for example `function main · lines 12–15`.
 - `repo` is replaced by `svc`. The repository is created and handed straight to the service.
 - The handlers now call `svc.List` and `svc.Get` instead of `repo.List` and `repo.Get`.
 

@@ -18,10 +18,6 @@ type BookingRepository interface {
 	// b sudah berisi EventID, Status, dan ExpiresAt; Quantity dan ID diisi di sini
 	Book(ctx context.Context, b *model.Booking, seats []int) error
 	Get(ctx context.Context, id int64) (model.Booking, error)
-	// ListByUser: semua booking milik satu user, yang terbaru dulu
-	ListByUser(ctx context.Context, userID int64) ([]model.Booking, error)
-	// Cancel membatalkan booking pending dan melepas kursinya
-	Cancel(ctx context.Context, id int64) (model.Booking, error)
 	// ExpireDue melepas kursi dari booking pending yang sudah lewat expires_at
 	ExpireDue(ctx context.Context, now time.Time) (int, error)
 	// TakenSeats: nomor kursi yang sudah dipesan di satu event
@@ -100,31 +96,6 @@ func (r *BookingGorm) Get(ctx context.Context, id int64) (model.Booking, error) 
 	return b, err
 }
 
-func (r *BookingGorm) ListByUser(ctx context.Context, userID int64) ([]model.Booking, error) {
-	list := []model.Booking{}
-	if err := r.db.WithContext(ctx).Where("user_id = ?", userID).Order("id DESC").Find(&list).Error; err != nil {
-		return nil, err
-	}
-	// semua kursi dalam satu query (bukan satu query per booking)
-	var seats []model.Seat
-	ids := make([]int64, len(list))
-	for i, b := range list {
-		ids[i] = b.ID
-	}
-	if err := r.db.WithContext(ctx).Where("booking_id IN ?", ids).Order("seat_no").Find(&seats).Error; err != nil {
-		return nil, err
-	}
-	for i := range list {
-		list[i].Seats = []int{}
-		for _, s := range seats {
-			if s.BookingID == list[i].ID {
-				list[i].Seats = append(list[i].Seats, s.SeatNo)
-			}
-		}
-	}
-	return list, nil
-}
-
 func (r *BookingGorm) TakenSeats(ctx context.Context, eventID int64) ([]int, error) {
 	seats := []int{}
 	err := r.db.WithContext(ctx).Model(&model.Seat{}).
@@ -146,7 +117,7 @@ func (r *BookingGorm) ExpireDue(ctx context.Context, now time.Time) (int, error)
 			return err
 		}
 		for _, b := range due {
-			if err := release(tx, b, model.StatusExpired); err != nil {
+			if err := release(tx, b); err != nil {
 				return err
 			}
 		}
@@ -158,31 +129,9 @@ func (r *BookingGorm) ExpireDue(ctx context.Context, now time.Time) (int, error)
 	return len(due), nil
 }
 
-// Cancel: kunci booking, cek state machine, lalu lepas kursinya
-func (r *BookingGorm) Cancel(ctx context.Context, id int64) (model.Booking, error) {
-	var b model.Booking
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&b, id).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return model.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if !model.CanMove(b.Status, model.StatusCancelled) { // misalnya sudah paid atau expired
-			return model.ErrInvalidTransition
-		}
-		return release(tx, b, model.StatusCancelled)
-	})
-	if err == nil {
-		b.Status, b.Seats = model.StatusCancelled, []int{}
-	}
-	return b, err
-}
-
-// release: kembalikan tiket, hapus kursi, lalu ganti status (expired atau cancelled).
+// release: kembalikan tiket, hapus kursi, tandai expired.
 // Urutannya sama dengan Book: baris event dulu, baru kursi, supaya tidak deadlock.
-func release(tx *gorm.DB, b model.Booking, status string) error {
+func release(tx *gorm.DB, b model.Booking) error {
 	err := tx.Model(&model.Event{}).Where("id = ?", b.EventID).
 		Update("sold", gorm.Expr("sold - ?", b.Quantity)).Error
 	if err != nil {
@@ -191,5 +140,5 @@ func release(tx *gorm.DB, b model.Booking, status string) error {
 	if err := tx.Where("booking_id = ?", b.ID).Delete(&model.Seat{}).Error; err != nil {
 		return err
 	}
-	return tx.Model(&b).Update("status", status).Error
+	return tx.Model(&b).Update("status", model.StatusExpired).Error
 }

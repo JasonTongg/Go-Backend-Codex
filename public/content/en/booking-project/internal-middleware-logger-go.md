@@ -6,14 +6,14 @@
 - Every request is logged at `INFO` level, including 500s. The cause of an error is on a separate `ERROR` line from `ErrorHandler`, with the same `request_id`.
 - The log format (`key=value` or JSON) comes from `base`, the logger built by [platform/platform.go](#booking-project--internal-platform-platform-go) according to `server.mode`.
 
-Real result in step 24, `GET /events` with PostgreSQL stopped:
+Real result in step 32, `GET /events` with PostgreSQL stopped:
 
 - `time=2026-12-29T15:50:08.358+07:00 level=ERROR msg="request failed" request_id=S26XS5LNZBG2JUFG5XP7FBJY42 error="FATAL: terminating connection due to administrator command (SQLSTATE 57P01)"`
 - `time=2026-12-29T15:50:08.358+07:00 level=INFO msg=request request_id=S26XS5LNZBG2JUFG5XP7FBJY42 method=GET path=/events status=500 latency=323.568µs`
 
 The first line is written by `ErrorHandler`, the second by this middleware. The buyer reports the ID from the `X-Request-Id` header, and `grep S26XS5LNZBG2JUFG5XP7FBJY42` finds both. See [Golang Gin: Middleware](#gin--middleware).
 
-**In the slides:** created in step 24, replacing the built-in log of `gin.Default()`, which had no request marker ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 31, replacing the built-in log of `gin.Default()`, which had no request marker ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package middleware

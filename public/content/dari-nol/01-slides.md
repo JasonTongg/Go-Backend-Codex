@@ -5,7 +5,7 @@ Setiap langkah hanya menambah **satu hal baru**. Jadi kamu selalu tahu kenapa se
 Setiap langkah punya pola yang sama:
 
 1. **Masalah:** apa yang kurang dari versi sebelumnya.
-2. **Perubahan:** kode baru. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Kalimat di atasnya menyebut nama file dan berapa baris yang ditambah, diubah, atau dihapus.
+2. **Perubahan:** kode baru. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Kalimat di atasnya menyebut nama file dan berapa baris yang ditambah, diubah, atau dihapus. Baris **Lokasi** menyebut fungsi, method, atau struct yang diubah, plus nomor barisnya di file kamu (nomor baris sebelum diubah).
 3. **Jalankan dan coba:** perintah untuk mengecek, hasil aslinya, dan bagian mana dari hasil itu yang membuktikan kodenya bekerja.
 4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
 5. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
@@ -209,6 +209,8 @@ go get github.com/gin-gonic/gin
 `go get` mengunduh library dan mencatatnya di `go.mod`.
 
 Di `main.go`: tambah 2 baris, ubah 5 baris, hapus 3 baris.
+
+**Lokasi:** bagian `import` dan fungsi `main` · baris 4–17
 
 **Sebelum**
 
@@ -594,12 +596,16 @@ Solusinya adalah **mutex** (singkatan dari *mutual exclusion*), yaitu kunci untu
 
 Di `main.go`: tambah 5 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 6
+
 **Sesudah**
 
 ```go:add=2
 	"strings"
 	"sync"
 ```
+
+**Lokasi:** bagian `var` · sisipkan setelah baris 18
 
 **Sesudah**
 
@@ -609,6 +615,8 @@ var (
 	products = []Product{{ID: 1, Name: "Kopi", Price: 20000}, {ID: 2, Name: "Teh", Price: 15000}}
 ```
 
+**Lokasi:** fungsi `listProducts` · sisipkan setelah baris 35
+
 **Sesudah**
 
 ```go:add=2-3
@@ -617,6 +625,8 @@ var (
 	defer mu.RUnlock()
 	out := []Product{} // bukan nil, supaya JSON-nya [] dan bukan null
 ```
+
+**Lokasi:** fungsi `findIndex` · sisipkan setelah baris 46
 
 **Sesudah**
 
@@ -636,6 +646,8 @@ Handler lainnya:
 
 Di `main.go`: tambah 8 baris.
 
+**Lokasi:** fungsi `getProduct` · sisipkan setelah baris 62
+
 **Sesudah**
 
 ```go:add=2-3
@@ -644,6 +656,8 @@ func getProduct(c *gin.Context) {
 	defer mu.RUnlock()
 	i, ok := findIndex(c)
 ```
+
+**Lokasi:** fungsi `createProduct` · sisipkan setelah baris 75
 
 **Sesudah**
 
@@ -654,6 +668,8 @@ func getProduct(c *gin.Context) {
 	p.ID = nextID // ID ditentukan server, bukan client
 ```
 
+**Lokasi:** fungsi `updateProduct` · sisipkan setelah baris 87
+
 **Sesudah**
 
 ```go:add=2-3
@@ -662,6 +678,8 @@ func getProduct(c *gin.Context) {
 	defer mu.Unlock()
 	i, ok := findIndex(c)
 ```
+
+**Lokasi:** fungsi `deleteProduct` · sisipkan setelah baris 97
 
 **Sesudah**
 
@@ -1320,6 +1338,8 @@ Sekarang service masih tipis, karena hanya merapikan nama lalu meneruskan ke rep
 
 Di `main.go`: tambah 1 baris, ubah 5 baris.
 
+**Lokasi:** bagian `import`, `var repo` (dihapus), `var svc` baru · baris 14–17
+
 **Sebelum**
 
 ```go:del=4-5
@@ -1341,6 +1361,8 @@ var repo = repository.NewMemory()
 var svc = service.NewProductService(repository.NewMemory())
 ```
 
+**Lokasi:** fungsi `failErr` · baris 54
+
 **Sebelum**
 
 ```go:del=1
@@ -1354,6 +1376,8 @@ func failErr(c *gin.Context, err error) {
 // failErr: error dari service diubah menjadi status HTTP
 func failErr(c *gin.Context, err error) {
 ```
+
+**Lokasi:** fungsi `listProducts` · baris 70
 
 **Sebelum**
 
@@ -1370,6 +1394,8 @@ func failErr(c *gin.Context, err error) {
 	out, err := svc.List(c.Request.Context(), q)
 	if err != nil {
 ```
+
+**Lokasi:** fungsi `getProduct` · baris 93
 
 **Sebelum**
 
@@ -1388,12 +1414,15 @@ func failErr(c *gin.Context, err error) {
 ```
 
 - Baris merah di **Sebelum** adalah kode lama, baris hijau di **Sesudah** adalah kode barunya.
+- **Lokasi** menunjukkan bagian kode yang harus kamu cari, misalnya `fungsi main · baris 12–15`.
 - `repo` diganti `svc`. Repository dibuat lalu langsung diberikan ke service.
 - Handler sekarang memanggil `svc.List` dan `svc.Get`, bukan `repo.List` dan `repo.Get`.
 
 ## Langkah 7: main.go memakai service (2/2)
 
 Di `main.go`: ubah 5 baris.
+
+**Lokasi:** fungsi `createProduct` · baris 107–108
 
 **Sebelum**
 
@@ -1413,6 +1442,8 @@ Di `main.go`: ubah 5 baris.
 		failErr(c, err)
 ```
 
+**Lokasi:** fungsi `updateProduct` · baris 125–126
+
 **Sebelum**
 
 ```go:del=2-3
@@ -1430,6 +1461,8 @@ Di `main.go`: ubah 5 baris.
 	if err != nil {
 		failErr(c, err)
 ```
+
+**Lokasi:** fungsi `deleteProduct` · baris 138
 
 **Sebelum**
 
@@ -1715,6 +1748,8 @@ Di `model`, `Product` mendapat tag `gorm` supaya GORM tahu bentuk kolomnya:
 
 Di `internal/model/product.go`: tambah 1 baris, ubah 4 baris.
 
+**Lokasi:** struct `Product` · baris 5–9
+
 **Sebelum**
 
 ```go:del=3,5-7
@@ -1843,6 +1878,8 @@ Import baru di `main.go`:
 
 Di `cmd/api/main.go`: tambah 6 baris.
 
+**Lokasi:** bagian `import` · baris 4–6
+
 **Sesudah**
 
 ```go:add=2-4,6-7,10
@@ -1866,6 +1903,8 @@ import (
 ## Langkah 9: main.go membuka database (2/2)
 
 Di `cmd/api/main.go`: tambah 13 baris, ubah 2 baris.
+
+**Lokasi:** fungsi `main` · baris 12–13
 
 **Sebelum**
 
@@ -2069,6 +2108,8 @@ func Up(ctx context.Context, db *sql.DB) error {
 
 Di `cmd/api/main.go`: tambah 5 baris, ubah 3 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 3
+
 **Sesudah**
 
 ```go:add=2
@@ -2077,6 +2118,8 @@ import (
 	"log"
 	"os"
 ```
+
+**Lokasi:** bagian `import` · baris 12
 
 **Sebelum**
 
@@ -2095,6 +2138,8 @@ import (
 	"toko/internal/repository"
 	"toko/internal/service"
 ```
+
+**Lokasi:** fungsi `main` · baris 27–28
 
 **Sebelum**
 
@@ -2127,6 +2172,8 @@ import (
 Tag `gorm` di `Product` tidak dibutuhkan lagi, karena bentuk tabel sekarang ditulis di file SQL:
 
 Di `internal/model/product.go`: ubah 4 baris.
+
+**Lokasi:** struct `Product` · baris 6–10
 
 **Sebelum**
 
@@ -2254,6 +2301,8 @@ Dua field baru di `Product`:
 
 Di `internal/model/product.go`: tambah 6 baris, ubah 1 baris.
 
+**Lokasi:** bagian `import` (dihapus) dan bagian `import` baru · baris 3
+
 **Sebelum**
 
 ```go:del=3
@@ -2277,6 +2326,8 @@ import (
 // Product: data produk yang disimpan dan dikirim ke client.
 ```
 
+**Lokasi:** struct `Product` · sisipkan setelah baris 10
+
 **Sesudah**
 
 ```go:add=3-5
@@ -2293,6 +2344,8 @@ import (
 
 Di `internal/repository/gorm.go`: tambah 3 baris, ubah 2 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 7
+
 **Sesudah**
 
 ```go:add=2
@@ -2301,6 +2354,8 @@ Di `internal/repository/gorm.go`: tambah 3 baris, ubah 2 baris.
 
 	"toko/internal/model"
 ```
+
+**Lokasi:** method `gormRepo.Create` dan method `gormRepo.Update` · baris 42–46
 
 **Sebelum**
 
@@ -2412,6 +2467,8 @@ Untuk sekarang nilainya kita tulis langsung di `main.go`:
 
 Di `cmd/api/main.go`: tambah 5 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 6
+
 **Sesudah**
 
 ```go:add=3
@@ -2421,6 +2478,8 @@ Di `cmd/api/main.go`: tambah 5 baris.
 
 	"github.com/gin-gonic/gin"
 ```
+
+**Lokasi:** fungsi `main` · sisipkan setelah baris 31
 
 **Sesudah**
 
@@ -2498,6 +2557,8 @@ Query string baru `after_id`:
 
 Di `internal/model/product.go`: tambah 1 baris, ubah 3 baris.
 
+**Lokasi:** struct `ListQuery` · baris 25–28
+
 **Sebelum**
 
 ```go:del=3,5-6
@@ -2532,6 +2593,8 @@ Interface `List` mendapat parameter `afterID`:
 
 Di `internal/repository/product.go`: ubah 1 baris.
 
+**Lokasi:** interface `ProductRepository` · baris 12
+
 **Sebelum**
 
 ```go:del=3
@@ -2555,6 +2618,8 @@ type ProductRepository interface {
 Di GORM cukup satu `Where` tambahan. Daftar sudah diurutkan `Order("id")`, jadi "setelah id terakhir" selalu jelas:
 
 Di `internal/repository/gorm.go`: tambah 1 baris, ubah 1 baris.
+
+**Lokasi:** method `gormRepo.List` · baris 22–26
 
 **Sebelum**
 
@@ -2589,6 +2654,8 @@ Repository memori dan service ikut menyesuaikan:
 
 Di `internal/repository/memory.go`: ubah 2 baris.
 
+**Lokasi:** method `memoryRepo.List` · baris 25
+
 **Sebelum**
 
 ```go:del=3
@@ -2608,6 +2675,8 @@ func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit in
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 ```
+
+**Lokasi:** method `memoryRepo.List` · baris 34
 
 **Sebelum**
 
@@ -2630,6 +2699,8 @@ func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit in
 ```
 
 Di `internal/service/product.go`: ubah 1 baris.
+
+**Lokasi:** method `ProductService.List` · baris 21
 
 **Sebelum**
 
@@ -2837,6 +2908,8 @@ func Load(path string) (*Config, error) {
 
 Di `cmd/api/main.go`: tambah 3 baris, ubah 10 baris, hapus 3 baris.
 
+**Lokasi:** bagian `import` · baris 6–7
+
 **Sebelum**
 
 ```go:del=2-3
@@ -2851,12 +2924,16 @@ Di `cmd/api/main.go`: tambah 3 baris, ubah 10 baris, hapus 3 baris.
 	"log"
 ```
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 12
+
 **Sesudah**
 
 ```go:add=1
 	"toko/internal/config"
 	"toko/internal/handler"
 ```
+
+**Lokasi:** fungsi `main` · baris 20–25
 
 **Sebelum**
 
@@ -2885,6 +2962,8 @@ func main() {
 	if err != nil {
 ```
 
+**Lokasi:** fungsi `main` · baris 33–36
+
 **Sebelum**
 
 ```go:del=2-5
@@ -2907,6 +2986,8 @@ func main() {
 	// jalankan file migration yang belum pernah dijalankan
 ```
 
+**Lokasi:** fungsi `main` · baris 42
+
 **Sebelum**
 
 ```go:del=1
@@ -2920,6 +3001,8 @@ func main() {
 	repo := repository.NewGorm(db)
 	svc := service.NewProductService(repo)
 ```
+
+**Lokasi:** fungsi `main` · baris 48
 
 **Sebelum**
 
@@ -3163,6 +3246,8 @@ Tambahan config: alamat Redis, dan TTL cache:
 
 Di `config.yaml`: tambah 4 baris.
 
+**Lokasi:** bagian `redis:` dan bagian `cache:` · sisipkan setelah baris 8
+
 **Sesudah**
 
 ```yaml:add=3-6
@@ -3182,6 +3267,8 @@ Penjelasan lengkap pola cache ada di [Konsep Caching](#caching--pengantar).
 
 Di `internal/config/config.go`: tambah 12 baris.
 
+**Lokasi:** struct `Config` · sisipkan setelah baris 17
+
 **Sesudah**
 
 ```go:add=3-4
@@ -3191,6 +3278,8 @@ Di `internal/config/config.go`: tambah 12 baris.
 	Cache    CacheConfig    `mapstructure:"cache"`
 }
 ```
+
+**Lokasi:** struct `DatabaseConfig`, struct `RedisConfig` baru, struct `CacheConfig` · sisipkan setelah baris 29
 
 **Sesudah**
 
@@ -3207,6 +3296,8 @@ type CacheConfig struct {
 	TTL time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
 }
 ```
+
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 69
 
 **Sesudah**
 
@@ -3323,6 +3414,8 @@ Handler `get` menambahkan header `X-Cache` berisi `HIT` atau `MISS`, supaya kita
 
 Di `internal/handler/product.go`: tambah 5 baris, ubah 1 baris.
 
+**Lokasi:** method `ProductHandler.get` · baris 51–55
+
 **Sebelum**
 
 ```go:del=3
@@ -3362,6 +3455,8 @@ Di `main.go`, client Redis dibuat lalu diteruskan ke service. `Ping` memastikan 
 
 Di `cmd/api/main.go`: tambah 6 baris, ubah 1 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 7
+
 **Sesudah**
 
 ```go:add=2
@@ -3370,6 +3465,8 @@ Di `cmd/api/main.go`: tambah 6 baris, ubah 1 baris.
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 ```
+
+**Lokasi:** fungsi `main` · baris 42–43
 
 **Sebelum**
 
@@ -3514,6 +3611,8 @@ Normalnya Redis menjawab dalam waktu kurang dari 1 milidetik, jadi 200ms sudah s
 
 Di `config.yaml`: tambah 3 baris.
 
+**Lokasi:** bagian `redis:` · sisipkan setelah baris 10
+
 **Sesudah**
 
 ```yaml:add=3-5
@@ -3531,6 +3630,8 @@ cache:
 `RedisConfig` mendapat tiga field baru, dan `Validate` memastikan nilainya lebih dari 0:
 
 Di `internal/config/config.go`: tambah 5 baris, ubah 1 baris.
+
+**Lokasi:** struct `RedisConfig` · baris 35
 
 **Sebelum**
 
@@ -3551,6 +3652,8 @@ type RedisConfig struct {
 }
 ```
 
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 80
+
 **Sesudah**
 
 ```go:add=3-4
@@ -3565,6 +3668,8 @@ type RedisConfig struct {
 Di `main.go`, nilainya diteruskan ke `redis.Options`:
 
 Di `cmd/api/main.go`: tambah 6 baris, ubah 1 baris.
+
+**Lokasi:** fungsi `main` · baris 43
 
 **Sebelum**
 
@@ -3665,6 +3770,8 @@ Semua perubahannya ada di `product.go` milik service:
 
 Di `internal/service/product.go`: tambah 10 baris, ubah 2 baris.
 
+**Lokasi:** bagian `import` · baris 9
+
 **Sesudah**
 
 ```go:add=3,5
@@ -3676,6 +3783,8 @@ Di `internal/service/product.go`: tambah 10 baris, ubah 2 baris.
 
 	"github.com/redis/go-redis/v9"
 ```
+
+**Lokasi:** fungsi `cacheKey` dan method `ProductService.ttl` · baris 29–30
 
 **Sebelum**
 
@@ -3704,6 +3813,8 @@ func (s *ProductService) ttl() time.Duration {
 	return s.cfg.TTL + rand.N(s.cfg.TTL/10)
 }
 ```
+
+**Lokasi:** method `ProductService.Get` · baris 56
 
 **Sebelum**
 
@@ -3812,6 +3923,8 @@ TTL pendek ini masuk config:
 
 Di `config.yaml`: tambah 1 baris.
 
+**Lokasi:** bagian `cache:` · sisipkan setelah baris 15
+
 **Sesudah**
 
 ```yaml:add=3
@@ -3821,6 +3934,8 @@ cache:
 ```
 
 Di `internal/config/config.go`: tambah 2 baris, ubah 1 baris.
+
+**Lokasi:** struct `CacheConfig` · baris 42
 
 **Sebelum**
 
@@ -3838,6 +3953,8 @@ type CacheConfig struct {
 	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
 }
 ```
+
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 86
 
 **Sesudah**
 
@@ -3927,6 +4044,8 @@ Tanpa baris ini, produk baru dengan id 4 bisa tetap dijawab 404 selama 10 detik,
 Header `X-Cache` sekarang dipasang **sebelum** pengecekan error, supaya jawaban 404 juga memberi tahu apakah datangnya dari Redis:
 
 Di `internal/handler/product.go`: tambah 5 baris, hapus 5 baris.
+
+**Lokasi:** method `ProductHandler.get` · baris 52–60
 
 **Sebelum**
 
@@ -4217,6 +4336,8 @@ Di `main.go`, `gin.Default()` diganti `gin.New()` (router kosong), lalu middlewa
 
 Di `cmd/api/main.go`: tambah 3 baris, ubah 1 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 13
+
 **Sesudah**
 
 ```go:add=3
@@ -4226,6 +4347,8 @@ Di `cmd/api/main.go`: tambah 3 baris, ubah 1 baris.
 	"toko/internal/migrations"
 	"toko/internal/repository"
 ```
+
+**Lokasi:** fungsi `main` · baris 58
 
 **Sebelum**
 
@@ -4372,6 +4495,8 @@ func Logger(log *slog.Logger) gin.HandlerFunc {
 
 Di `cmd/api/main.go`: tambah 4 baris, ubah 2 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 5
+
 **Sesudah**
 
 ```go:add=3-4
@@ -4382,6 +4507,8 @@ Di `cmd/api/main.go`: tambah 4 baris, ubah 2 baris.
 
 	"github.com/gin-gonic/gin"
 ```
+
+**Lokasi:** fungsi `main` · baris 59–61
 
 **Sebelum**
 
@@ -4503,6 +4630,8 @@ func From(ctx context.Context) *slog.Logger {
 
 Di `internal/middleware/logger.go`: tambah 6 baris, ubah 1 baris, hapus 1 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 7
+
 **Sesudah**
 
 ```go:add=2-3
@@ -4511,6 +4640,8 @@ Di `internal/middleware/logger.go`: tambah 6 baris, ubah 1 baris, hapus 1 baris.
 	"toko/internal/logging"
 )
 ```
+
+**Lokasi:** fungsi `Logger` · sisipkan setelah baris 13
 
 **Sesudah**
 
@@ -4523,6 +4654,8 @@ Di `internal/middleware/logger.go`: tambah 6 baris, ubah 1 baris, hapus 1 baris.
 		c.Request = c.Request.WithContext(logging.With(c.Request.Context(), reqLog))
 		c.Next()
 ```
+
+**Lokasi:** fungsi `Logger` · baris 23
 
 **Sebelum**
 
@@ -4543,6 +4676,8 @@ Di `internal/middleware/logger.go`: tambah 6 baris, ubah 1 baris, hapus 1 baris.
 			"method", c.Request.Method,
 			"path", c.Request.URL.Path,
 ```
+
+**Lokasi:** fungsi `Logger` · baris 29
 
 **Sebelum**
 
@@ -4573,6 +4708,8 @@ Tiga `log.Printf` di service diganti dengan logger dari context:
 
 Di `internal/service/product.go`: tambah 2 baris, ubah 3 baris, hapus 1 baris.
 
+**Lokasi:** bagian `import` · baris 8
+
 **Sebelum**
 
 ```go:del=3
@@ -4592,6 +4729,8 @@ Di `internal/service/product.go`: tambah 2 baris, ubah 3 baris, hapus 1 baris.
 	"strings"
 ```
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 16
+
 **Sesudah**
 
 ```go:add=2
@@ -4600,6 +4739,8 @@ Di `internal/service/product.go`: tambah 2 baris, ubah 3 baris, hapus 1 baris.
 	"toko/internal/model"
 	"toko/internal/repository"
 ```
+
+**Lokasi:** method `ProductService.Get` · baris 66
 
 **Sebelum**
 
@@ -4620,6 +4761,8 @@ Di `internal/service/product.go`: tambah 2 baris, ubah 3 baris, hapus 1 baris.
 	}
 ```
 
+**Lokasi:** method `ProductService.save` · baris 106
+
 **Sebelum**
 
 ```go:del=3
@@ -4639,6 +4782,8 @@ func (s *ProductService) save(ctx context.Context, key string, value any, ttl ti
 	}
 }
 ```
+
+**Lokasi:** method `ProductService.forget` · baris 113
 
 **Sebelum**
 
@@ -4668,6 +4813,8 @@ func (s *ProductService) forget(ctx context.Context, id int64) {
 
 Di `cmd/api/main.go`: tambah 7 baris, hapus 2 baris.
 
+**Lokasi:** fungsi `main` · sisipkan setelah baris 27
+
 **Sesudah**
 
 ```go:add=3-9
@@ -4683,6 +4830,8 @@ Di `cmd/api/main.go`: tambah 7 baris, hapus 2 baris.
 
 	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
 ```
+
+**Lokasi:** fungsi `main` · baris 61–62
 
 **Sebelum**
 
@@ -4795,6 +4944,8 @@ func NoMethod(c *gin.Context) {
 ## Langkah 24: main.go
 
 Di `cmd/api/main.go`: tambah 3 baris, ubah 2 baris.
+
+**Lokasi:** fungsi `main` · baris 68–70
 
 **Sebelum**
 
@@ -4984,6 +5135,8 @@ Di handler, setiap `failErr(c, err)` diganti `c.Error(err)` (lihat baris merah d
 
 Di `internal/handler/product.go`: ubah 5 baris.
 
+**Lokasi:** method `ProductHandler.list` · baris 40
+
 **Sebelum**
 
 ```go:del=2
@@ -5000,21 +5153,7 @@ Di `internal/handler/product.go`: ubah 5 baris.
 		return
 ```
 
-**Sebelum**
-
-```go:del=2
-	if err != nil {
-		failErr(c, err)
-		return
-```
-
-**Sesudah**
-
-```go:add=2
-	if err != nil {
-		c.Error(err)
-		return
-```
+**Lokasi:** method `ProductHandler.get` · baris 58
 
 **Sebelum**
 
@@ -5032,6 +5171,8 @@ Di `internal/handler/product.go`: ubah 5 baris.
 		return
 ```
 
+**Lokasi:** method `ProductHandler.create` · baris 72
+
 **Sebelum**
 
 ```go:del=2
@@ -5047,6 +5188,26 @@ Di `internal/handler/product.go`: ubah 5 baris.
 		c.Error(err)
 		return
 ```
+
+**Lokasi:** method `ProductHandler.update` · baris 90
+
+**Sebelum**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**Sesudah**
+
+```go:add=2
+	if err != nil {
+		c.Error(err)
+		return
+```
+
+**Lokasi:** method `ProductHandler.delete` · baris 102
 
 **Sebelum**
 
@@ -5072,6 +5233,8 @@ Di `internal/handler/product.go`: ubah 5 baris.
 
 Di `internal/handler/response.go`: tambah 1 baris, hapus 12 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 4
+
 **Sesudah**
 
 ```go:add=2
@@ -5079,6 +5242,8 @@ Di `internal/handler/response.go`: tambah 1 baris, hapus 12 baris.
 	"fmt"
 	"net/http"
 ```
+
+**Lokasi:** bagian `import` · baris 11–12
 
 **Sebelum**
 
@@ -5095,6 +5260,8 @@ Di `internal/handler/response.go`: tambah 1 baris, hapus 12 baris.
 	"github.com/go-playground/validator/v10"
 )
 ```
+
+**Lokasi:** fungsi `failErr` (dihapus) · baris 40–49
 
 **Sebelum**
 
@@ -5126,6 +5293,8 @@ Panic juga diubah menjadi catatan di buku `c.Errors`, supaya lewat jalur yang sa
 
 Di `internal/handler/response.go`: tambah 1 baris, ubah 2 baris, hapus 1 baris.
 
+**Lokasi:** fungsi `Panic` · baris 60–64
+
 **Sebelum**
 
 ```go:del=1-2,5
@@ -5154,6 +5323,8 @@ func Panic(c *gin.Context, recovered any) {
 ## Langkah 25: urutan middleware
 
 Di `cmd/api/main.go`: tambah 4 baris, ubah 2 baris.
+
+**Lokasi:** fungsi `main` · baris 70–71
 
 **Sebelum**
 
@@ -5465,6 +5636,8 @@ Setiap catatan di buku `c.Errors` bisa diberi **label**. Gin menyebutnya `ErrorT
 
 Di `internal/handler/product.go`: ubah 3 baris.
 
+**Lokasi:** method `ProductHandler.list` · baris 35
+
 **Sebelum**
 
 ```go:del=2
@@ -5481,6 +5654,8 @@ Di `internal/handler/product.go`: ubah 3 baris.
 		return
 ```
 
+**Lokasi:** method `ProductHandler.create` · baris 67
+
 **Sebelum**
 
 ```go:del=2
@@ -5496,6 +5671,8 @@ Di `internal/handler/product.go`: ubah 3 baris.
 		c.Error(err).SetType(gin.ErrorTypeBind)
 		return
 ```
+
+**Lokasi:** method `ProductHandler.update` · baris 81
 
 **Sebelum**
 
@@ -5639,6 +5816,8 @@ go get github.com/gin-contrib/cors@v1.7.9
 
 Di `config.yaml`: tambah 3 baris.
 
+**Lokasi:** bagian `cors:` · sisipkan setelah baris 16
+
 **Sesudah**
 
 ```yaml:add=3-5
@@ -5651,6 +5830,8 @@ cors:
 
 Di `internal/config/config.go`: tambah 5 baris.
 
+**Lokasi:** struct `Config` · sisipkan setelah baris 19
+
 **Sesudah**
 
 ```go:add=3
@@ -5659,6 +5840,8 @@ Di `internal/config/config.go`: tambah 5 baris.
 	CORS     CORSConfig     `mapstructure:"cors"`
 }
 ```
+
+**Lokasi:** struct `CacheConfig` dan struct `CORSConfig` · sisipkan setelah baris 43
 
 **Sesudah**
 
@@ -5676,6 +5859,8 @@ type CORSConfig struct {
 
 Di `cmd/api/main.go`: tambah 11 baris.
 
+**Lokasi:** bagian `import` · baris 8
+
 **Sesudah**
 
 ```go:add=3,5
@@ -5687,6 +5872,8 @@ Di `cmd/api/main.go`: tambah 11 baris.
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 ```
+
+**Lokasi:** fungsi `main` · sisipkan setelah baris 74
 
 **Sesudah**
 
@@ -5809,6 +5996,8 @@ func RateLimit(limiter *redis_rate.Limiter, cfg config.RateConfig) gin.HandlerFu
 
 Di `config.yaml`: tambah 2 baris.
 
+**Lokasi:** bagian `rate:` · sisipkan setelah baris 19
+
 **Sesudah**
 
 ```yaml:add=3-4
@@ -5820,6 +6009,8 @@ rate:
 
 Di `internal/config/config.go`: tambah 6 baris.
 
+**Lokasi:** struct `Config` · sisipkan setelah baris 20
+
 **Sesudah**
 
 ```go:add=3
@@ -5828,6 +6019,8 @@ Di `internal/config/config.go`: tambah 6 baris.
 	Rate     RateConfig     `mapstructure:"rate"`
 }
 ```
+
+**Lokasi:** struct `CORSConfig` dan struct `RateConfig` · sisipkan setelah baris 48
 
 **Sesudah**
 
@@ -5840,6 +6033,8 @@ type RateConfig struct {
 	PerMinute int `mapstructure:"per_minute"`
 }
 ```
+
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 93
 
 **Sesudah**
 
@@ -5857,6 +6052,8 @@ Batas 0 atau negatif akan menolak semua request, jadi server menolak start denga
 
 Di `cmd/api/main.go`: tambah 4 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 11
+
 **Sesudah**
 
 ```go:add=3
@@ -5867,6 +6064,8 @@ Di `cmd/api/main.go`: tambah 4 baris.
 	"gorm.io/driver/postgres"
 ```
 
+**Lokasi:** fungsi `main` · sisipkan setelah baris 71
+
 **Sesudah**
 
 ```go:add=3
@@ -5876,6 +6075,8 @@ Di `cmd/api/main.go`: tambah 4 baris.
 	r.Use(
 		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
 ```
+
+**Lokasi:** fungsi `main` · baris 83–85
 
 **Sesudah**
 
@@ -6244,6 +6445,8 @@ func (h *AuthHandler) login(c *gin.Context) {
 
 Di `cmd/api/main.go`: tambah 4 baris, ubah 1 baris.
 
+**Lokasi:** fungsi `main` · baris 39
+
 **Sebelum**
 
 ```go:del=3
@@ -6266,6 +6469,8 @@ Di `cmd/api/main.go`: tambah 4 baris, ubah 1 baris.
 		log.Fatalf("open database: %v", err)
 ```
 
+**Lokasi:** fungsi `main` · sisipkan setelah baris 69
+
 **Sesudah**
 
 ```go:add=3
@@ -6275,6 +6480,8 @@ Di `cmd/api/main.go`: tambah 4 baris, ubah 1 baris.
 
 	r := gin.New()                  // kosong, tanpa middleware bawaan
 ```
+
+**Lokasi:** fungsi `main` · sisipkan setelah baris 93
 
 **Sesudah**
 
@@ -6376,6 +6583,8 @@ Di langkah ini kamu akan membuat login dengan email yang tidak terdaftar sama la
 
 Di `internal/service/auth.go`: tambah 8 baris, ubah 2 baris.
 
+**Lokasi:** struct `AuthService` · baris 18
+
 **Sebelum**
 
 ```go:del=3
@@ -6394,6 +6603,8 @@ type AuthService struct {
 	dummyHash []byte // hash bcrypt palsu, dipakai saat email tidak terdaftar
 }
 ```
+
+**Lokasi:** fungsi `NewAuthService` · baris 25
 
 **Sebelum**
 
@@ -6415,6 +6626,8 @@ func NewAuthService(users repository.UserRepository) *AuthService {
 	return &AuthService{users: users, dummyHash: dummy}
 }
 ```
+
+**Lokasi:** method `AuthService.Login` · sisipkan setelah baris 46
 
 **Sesudah**
 
@@ -6505,6 +6718,8 @@ Batas per email adalah yang paling penting: penyerang boleh berganti IP sesering
 
 Di `config.yaml`: tambah 2 baris.
 
+**Lokasi:** bagian `rate:` · sisipkan setelah baris 21
+
 **Sesudah**
 
 ```yaml:add=3-4
@@ -6515,6 +6730,8 @@ rate:
 ```
 
 Di `internal/config/config.go`: tambah 4 baris, ubah 1 baris.
+
+**Lokasi:** struct `RateConfig` · baris 53
 
 **Sebelum**
 
@@ -6533,6 +6750,8 @@ type RateConfig struct {
 	LoginEmailPerMinute int `mapstructure:"login_email_per_minute"`
 }
 ```
+
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 99
 
 **Sesudah**
 
@@ -6553,6 +6772,8 @@ Middleware `RateLimit` sekarang menerima **nama** dan jatahnya sendiri, supaya b
 
 Di `internal/middleware/ratelimit.go`: tambah 1 baris, ubah 5 baris, hapus 1 baris.
 
+**Lokasi:** bagian `import` · baris 12
+
 **Sebelum**
 
 ```go:del=2
@@ -6569,6 +6790,8 @@ Di `internal/middleware/ratelimit.go`: tambah 1 baris, ubah 5 baris, hapus 1 bar
 	"toko/internal/logging"
 )
 ```
+
+**Lokasi:** fungsi `RateLimit` · baris 18–22
 
 **Sebelum**
 
@@ -6598,6 +6821,8 @@ func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.Hand
 		if err != nil {
 			// Redis bermasalah: catat, lalu request tetap dilayani
 ```
+
+**Lokasi:** fungsi `RateLimit` · baris 29
 
 **Sebelum**
 
@@ -6653,6 +6878,8 @@ func (s *AuthService) allowLogin(ctx context.Context, email string) error {
 
 Di `internal/service/auth.go`: tambah 11 baris, ubah 5 baris.
 
+**Lokasi:** struct `AuthService` · baris 18–19
+
 **Sebelum**
 
 ```go:del=3-4
@@ -6675,6 +6902,8 @@ type AuthService struct {
 }
 ```
 
+**Lokasi:** fungsi `NewAuthService` · baris 25
+
 **Sebelum**
 
 ```go:del=3
@@ -6694,6 +6923,8 @@ func NewAuthService(users repository.UserRepository, limiter *redis_rate.Limiter
 	// dibuat sekali saat start, dengan cost yang sama seperti hash user asli
 	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
 ```
+
+**Lokasi:** fungsi `NewAuthService` · baris 31
 
 **Sebelum**
 
@@ -6717,6 +6948,8 @@ func NewAuthService(users repository.UserRepository, limiter *redis_rate.Limiter
 	}
 }
 ```
+
+**Lokasi:** method `AuthService.Login` · baris 51
 
 **Sebelum**
 
@@ -6749,6 +6982,8 @@ func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (model.User
 
 Di `internal/handler/auth.go`: tambah 1 baris, ubah 2 baris.
 
+**Lokasi:** method `AuthHandler.Register` · baris 21–24
+
 **Sebelum**
 
 ```go:del=3,6
@@ -6776,6 +7011,8 @@ func (h *AuthHandler) Register(r gin.IRouter, loginLimit gin.HandlerFunc) {
 
 Di `cmd/api/main.go`: tambah 2 baris, ubah 3 baris.
 
+**Lokasi:** fungsi `main` · baris 72
+
 **Sebelum**
 
 ```go:del=3
@@ -6796,6 +7033,8 @@ Di `cmd/api/main.go`: tambah 2 baris, ubah 3 baris.
 
 	r := gin.New()                  // kosong, tanpa middleware bawaan
 ```
+
+**Lokasi:** fungsi `main` · baris 92–97
 
 **Sebelum**
 
@@ -6980,6 +7219,8 @@ Secret dan masa berlaku token masuk ke config:
 
 Di `config.yaml`: tambah 3 baris.
 
+**Lokasi:** bagian `auth:` · sisipkan setelah baris 23
+
 **Sesudah**
 
 ```yaml:add=3-5
@@ -6998,6 +7239,8 @@ Siapa pun yang tahu secret bisa membuat token palsu, misalnya "aku user 1". Jadi
 
 Di `internal/config/config.go`: tambah 11 baris.
 
+**Lokasi:** struct `AuthConfig` baru · sisipkan setelah baris 57
+
 **Sesudah**
 
 ```go:add=3-7
@@ -7012,6 +7255,8 @@ type AuthConfig struct {
 func Load(path string) (*Config, error) {
 ```
 
+**Lokasi:** `const exampleSecret` baru · sisipkan setelah baris 77
+
 **Sesudah**
 
 ```go:add=3-5
@@ -7023,6 +7268,8 @@ const exampleSecret = "ganti-dengan-rahasia-panjang"
 
 // Validate memeriksa setiap nilai. Semua kesalahan dikumpulkan dulu,
 ```
+
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 101
 
 **Sesudah**
 
@@ -7138,6 +7385,8 @@ Middleware bisa dipasang untuk **satu route saja**, cukup ditulis sebelum handle
 
 Di `internal/handler/product.go`: tambah 1 baris, ubah 5 baris.
 
+**Lokasi:** method `ProductHandler.Register` · baris 22–23
+
 **Sebelum**
 
 ```go:del=1-2
@@ -7154,6 +7403,8 @@ func (h *ProductHandler) Register(r gin.IRouter) {
 func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
 	g := r.Group("/products")
 ```
+
+**Lokasi:** method `ProductHandler.Register` · baris 27–29
 
 **Sebelum**
 
@@ -7179,6 +7430,8 @@ Handler login sekarang mengirim token:
 
 Di `internal/handler/auth.go`: ubah 2 baris.
 
+**Lokasi:** method `AuthHandler.login` · baris 48
+
 **Sebelum**
 
 ```go:del=2
@@ -7194,6 +7447,8 @@ Di `internal/handler/auth.go`: ubah 2 baris.
 	token, err := h.svc.Login(c.Request.Context(), in)
 	if err != nil {
 ```
+
+**Lokasi:** method `AuthHandler.login` · baris 53
 
 **Sebelum**
 
@@ -7217,6 +7472,8 @@ Di `main.go`, middleware `Auth` dibuat lalu diberikan ke `Register`. CORS juga p
 
 Di `cmd/api/main.go`: tambah 2 baris, ubah 3 baris.
 
+**Lokasi:** fungsi `main` · baris 73
+
 **Sebelum**
 
 ```go:del=2
@@ -7231,6 +7488,8 @@ Di `cmd/api/main.go`: tambah 2 baris, ubah 3 baris.
 	authSvc := service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate, cfg.Auth)
 	authH := handler.NewAuthHandler(authSvc)
 ```
+
+**Lokasi:** fungsi `main` · baris 86
 
 **Sebelum**
 
@@ -7247,6 +7506,8 @@ Di `cmd/api/main.go`: tambah 2 baris, ubah 3 baris.
 			AllowHeaders: []string{"Content-Type", "Authorization"},
 			ExposeHeaders: []string{ // header yang boleh dibaca JavaScript
 ```
+
+**Lokasi:** fungsi `main` · baris 97
 
 **Sebelum**
 
@@ -7363,6 +7624,8 @@ Struct `User` mendapat field `Role`, dan nama role ditulis sekali sebagai konsta
 
 Di `internal/model/user.go`: tambah 7 baris.
 
+**Lokasi:** struct `User` dan bagian `const` baru · baris 10
+
 **Sesudah**
 
 ```go:add=3,5-10
@@ -7383,6 +7646,8 @@ const (
 Register selalu membuat customer. Client tidak bisa memilih role sendiri, karena `AuthInput` tidak punya field `role`:
 
 Di `internal/service/auth.go`: ubah 1 baris.
+
+**Lokasi:** method `AuthService.Register` · baris 55
 
 **Sebelum**
 
@@ -7497,6 +7762,8 @@ Route tulis produk mendapat dua middleware, berurutan:
 
 Di `internal/handler/product.go`: ubah 5 baris.
 
+**Lokasi:** method `ProductHandler.Register` · baris 23–24
+
 **Sebelum**
 
 ```go:del=2-3
@@ -7514,6 +7781,8 @@ func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
 func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
 	g := r.Group("/products")
 ```
+
+**Lokasi:** method `ProductHandler.Register` · baris 28–30
 
 **Sebelum**
 
@@ -7536,6 +7805,8 @@ func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
 ```
 
 Di `cmd/api/main.go`: ubah 2 baris.
+
+**Lokasi:** fungsi `main` · baris 98–99
 
 **Sebelum**
 
@@ -7728,6 +7999,8 @@ func RequireLogin() gin.HandlerFunc {
 
 Di `internal/middleware/ratelimit.go`: tambah 15 baris, ubah 4 baris.
 
+**Lokasi:** fungsi `RateLimit` · baris 15–22
+
 **Sebelum**
 
 ```go:del=3,6,9-10
@@ -7763,6 +8036,8 @@ func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int, by func(
 			// Redis bermasalah: catat, lalu request tetap dilayani
 ```
 
+**Lokasi:** fungsi `ByIP` baru dan fungsi `ByUser` baru · sisipkan setelah baris 41
+
 **Sesudah**
 
 ```go:add=3-16
@@ -7797,6 +8072,8 @@ Awalan `user:` dan `ip:` membuat dua jenis hitungan tidak pernah tertukar.
 
 Di `cmd/api/main.go`: tambah 1 baris, ubah 3 baris.
 
+**Lokasi:** fungsi `main` · baris 94
+
 **Sebelum**
 
 ```go:del=2
@@ -7813,6 +8090,8 @@ Di `cmd/api/main.go`: tambah 1 baris, ubah 3 baris.
 		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. batas per user, atau per IP untuk tamu
 	)
 ```
+
+**Lokasi:** fungsi `main` · baris 99–101
 
 **Sebelum**
 
@@ -7917,6 +8196,8 @@ Umur refresh token masuk ke config, dan harus lebih panjang dari access token:
 
 Di `config.yaml`: tambah 1 baris, ubah 1 baris.
 
+**Lokasi:** bagian `auth:` · baris 26
+
 **Sebelum**
 
 ```yaml:del=3
@@ -7936,6 +8217,8 @@ auth:
 
 Di `internal/config/config.go`: tambah 1 baris.
 
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 113
+
 **Sesudah**
 
 ```go:add=3
@@ -7949,6 +8232,8 @@ Di `internal/config/config.go`: tambah 1 baris.
 Jawaban login dan refresh sekarang punya bentuk tetap, dan body untuk refresh dan logout hanya berisi refresh token:
 
 Di `internal/model/user.go`: tambah 13 baris.
+
+**Lokasi:** struct `Tokens` baru dan struct `RefreshInput` baru · sisipkan setelah baris 24
 
 **Sesudah**
 
@@ -8303,6 +8588,8 @@ Saat waktu habis, GORM mengembalikan error yang membungkus `context.DeadlineExce
 
 Di `internal/middleware/errors.go`: tambah 3 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 3
+
 **Sesudah**
 
 ```go:add=2
@@ -8311,6 +8598,8 @@ import (
 	"errors"
 	"net/http"
 ```
+
+**Lokasi:** fungsi `ErrorHandler` · sisipkan setelah baris 41
 
 **Sesudah**
 
@@ -8332,6 +8621,8 @@ Batas waktunya diambil dari config, dan ikut dicek saat start (langkah 15):
 
 Di `config.yaml`: tambah 1 baris.
 
+**Lokasi:** bagian `server:` · sisipkan setelah baris 3
+
 **Sesudah**
 
 ```yaml:add=3
@@ -8343,6 +8634,8 @@ database:
 ```
 
 Di `internal/config/config.go`: tambah 2 baris, ubah 2 baris.
+
+**Lokasi:** struct `ServerConfig` · baris 26–27
 
 **Sebelum**
 
@@ -8363,6 +8656,8 @@ type ServerConfig struct {
 }
 ```
 
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 98
+
 **Sesudah**
 
 ```go:add=3
@@ -8376,6 +8671,8 @@ type ServerConfig struct {
 Lalu `Timeout` dipasang paling akhir (nomor 8), paling dekat dengan handler:
 
 Di `cmd/api/main.go`: tambah 1 baris.
+
+**Lokasi:** fungsi `main` · sisipkan setelah baris 95
 
 **Sesudah**
 
@@ -8511,6 +8808,8 @@ func (h *UploadHandler) single(c *gin.Context) {
 
 Di `cmd/api/main.go`: tambah 2 baris.
 
+**Lokasi:** fungsi `main` · sisipkan setelah baris 74
+
 **Sesudah**
 
 ```go:add=3
@@ -8520,6 +8819,8 @@ Di `cmd/api/main.go`: tambah 2 baris.
 
 	r := gin.New()                  // kosong, tanpa middleware bawaan
 ```
+
+**Lokasi:** fungsi `main` · sisipkan setelah baris 103
 
 **Sesudah**
 
@@ -8638,6 +8939,8 @@ Untuk banyak file, pakai `c.MultipartForm()`, yang membaca **seluruh form** seka
 
 Di `internal/handler/upload.go`: tambah 20 baris.
 
+**Lokasi:** method `UploadHandler.Register` · sisipkan setelah baris 22
+
 **Sesudah**
 
 ```go:add=3
@@ -8646,6 +8949,8 @@ func (h *UploadHandler) Register(r gin.IRouter) {
 	r.POST("/images/many", h.many)
 }
 ```
+
+**Lokasi:** method `UploadHandler.many` baru · sisipkan setelah baris 38
 
 **Sesudah**
 
@@ -8976,6 +9281,8 @@ Di langkah ini kamu akan menutup tujuh kekurangan upload dari langkah 39, sehing
 
 Di `config.yaml`: tambah 4 baris.
 
+**Lokasi:** bagian `upload:` · sisipkan setelah baris 28
+
 **Sesudah**
 
 ```yaml:add=3-6
@@ -8989,6 +9296,8 @@ upload:
 
 Di `internal/config/config.go`: tambah 9 baris.
 
+**Lokasi:** struct `Config` · sisipkan setelah baris 22
+
 **Sesudah**
 
 ```go:add=3
@@ -8997,6 +9306,8 @@ Di `internal/config/config.go`: tambah 9 baris.
 	Upload   UploadConfig   `mapstructure:"upload"`
 }
 ```
+
+**Lokasi:** struct `AuthConfig` dan struct `UploadConfig` · sisipkan setelah baris 63
 
 **Sesudah**
 
@@ -9011,6 +9322,8 @@ type UploadConfig struct {
 	MaxFiles    int    `mapstructure:"max_files"`
 }
 ```
+
+**Lokasi:** method `Config.Validate` · sisipkan setelah baris 117
 
 **Sesudah**
 
@@ -9403,6 +9716,8 @@ Error dari `FormFile` atau `MultipartForm` diubah menjadi `AppError`. Dibaca dar
 
 Di `cmd/api/main.go`: tambah 1 baris, ubah 2 baris.
 
+**Lokasi:** fungsi `main` · baris 75
+
 **Sebelum**
 
 ```go:del=3
@@ -9422,6 +9737,8 @@ Di `cmd/api/main.go`: tambah 1 baris, ubah 2 baris.
 
 	r := gin.New()                  // kosong, tanpa middleware bawaan
 ```
+
+**Lokasi:** fungsi `main` · baris 105
 
 **Sebelum**
 
@@ -9516,6 +9833,8 @@ Di langkah ini kamu akan membuat gambar yang sudah diunggah bisa dibuka lewat UR
 Gin bisa menyajikan isi satu folder dengan satu baris, `r.Static`. "Static" artinya file disajikan apa adanya, tanpa handler yang mengolahnya:
 
 Di `cmd/api/main.go`: tambah 2 baris.
+
+**Lokasi:** fungsi `main` · sisipkan setelah baris 106
 
 **Sesudah**
 
@@ -9643,6 +9962,8 @@ ALTER TABLE products DROP COLUMN image_url;
 
 Di `internal/model/product.go`: tambah 2 baris.
 
+**Lokasi:** struct `Product` · sisipkan setelah baris 13
+
 **Sesudah**
 
 ```go:add=3-4
@@ -9661,6 +9982,8 @@ Di `internal/model/product.go`: tambah 2 baris.
 Interface repository mendapat satu method baru:
 
 Di `internal/repository/product.go`: tambah 1 baris.
+
+**Lokasi:** interface `ProductRepository` · sisipkan setelah baris 16
 
 **Sesudah**
 
@@ -9783,6 +10106,8 @@ func (h *ProductHandler) image(c *gin.Context) {
 - Route-nya `g.POST("/:id/image", auth, admin, h.image)`: khusus admin, sama seperti route tulis produk lainnya.
 
 Di `cmd/api/main.go`: tambah 1 baris, ubah 3 baris.
+
+**Lokasi:** fungsi `main` · baris 70–75
 
 **Sebelum**
 
@@ -10328,6 +10653,8 @@ Bandingkan `wire_gen.go` dengan `di.go` dari langkah 43.
 
 Di `cmd/api/main.go`: ubah 1 baris.
 
+**Lokasi:** fungsi `main` · baris 23
+
 **Sebelum**
 
 ```go:del=3
@@ -10470,6 +10797,8 @@ Provider `NewHTTPServer` ditambahkan ke `wire.go`, dan `InitializeRouter` digant
 
 Di `internal/di/wire.go`: tambah 2 baris, ubah 3 baris.
 
+**Lokasi:** bagian `import` · baris 6
+
 **Sebelum**
 
 ```go:del=2
@@ -10486,6 +10815,8 @@ import (
 
 	"github.com/google/wire"
 ```
+
+**Lokasi:** fungsi `InitializeRouter` dan fungsi `InitializeServer` · baris 17–19
 
 **Sebelum**
 
@@ -10510,6 +10841,8 @@ func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
 	wire.Build(
 		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
 ```
+
+**Lokasi:** fungsi `InitializeServer` · sisipkan setelah baris 35
 
 **Sesudah**
 
@@ -10849,6 +11182,8 @@ func (h *Health) Drain() {
 
 Di `internal/server/router.go`: tambah 5 baris.
 
+**Lokasi:** fungsi `NewRouter` · sisipkan setelah baris 25
+
 **Sesudah**
 
 ```go:add=3
@@ -10858,6 +11193,8 @@ Di `internal/server/router.go`: tambah 5 baris.
 ) *gin.Engine {
 	gin.SetMode(cfg.Server.Mode)
 ```
+
+**Lokasi:** fungsi `NewRouter` · sisipkan setelah baris 30
 
 **Sesudah**
 
@@ -10896,6 +11233,8 @@ func NewApp(srv *http.Server, health *Health) *App {
 
 Di `internal/di/wire.go`: tambah 2 baris, ubah 2 baris, hapus 2 baris.
 
+**Lokasi:** bagian `import` · baris 6–7
+
 **Sebelum**
 
 ```go:del=2-3
@@ -10911,6 +11250,8 @@ import (
 import (
 	"github.com/google/wire"
 ```
+
+**Lokasi:** fungsi `InitializeServer` dan fungsi `InitializeApp` · baris 18–20
 
 **Sebelum**
 
@@ -10936,6 +11277,8 @@ func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
 ```
 
+**Lokasi:** fungsi `InitializeApp` · sisipkan setelah baris 37
+
 **Sesudah**
 
 ```go:add=3-4
@@ -10952,6 +11295,8 @@ func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 Satu pengaturan baru. Di `config.go` ia menjadi field `DrainDelay` di `ServerConfig`, dan `Validate` menolak nilai negatif:
 
 Di `config.yaml`: tambah 1 baris.
+
+**Lokasi:** bagian `server:` · sisipkan setelah baris 4
 
 **Sesudah**
 
@@ -12152,6 +12497,8 @@ Baris lama diubah, lalu tiga baris baru ditambah supaya setiap aturan punya kasu
 
 Di `internal/server/router_test.go`: tambah 6 baris, ubah 1 baris.
 
+**Lokasi:** fungsi `TestProductRoutes` · baris 102
+
 **Sebelum**
 
 ```go:del=2
@@ -12388,6 +12735,8 @@ Contoh dengan header `fr-FR,id;q=0.8` (bahasa Prancis dulu, lalu Indonesia):
 
 Di `internal/middleware/errors.go`: tambah 3 baris, ubah 2 baris, hapus 1 baris.
 
+**Lokasi:** bagian `import` · baris 7
+
 **Sebelum**
 
 ```go:del=2
@@ -12403,6 +12752,8 @@ Di `internal/middleware/errors.go`: tambah 3 baris, ubah 2 baris, hapus 1 baris.
 	"strings"
 ```
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 10
+
 **Sesudah**
 
 ```go:add=2
@@ -12411,6 +12762,8 @@ Di `internal/middleware/errors.go`: tambah 3 baris, ubah 2 baris, hapus 1 baris.
 	"github.com/go-playground/validator/v10"
 ```
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 15
+
 **Sesudah**
 
 ```go:add=2
@@ -12418,6 +12771,8 @@ Di `internal/middleware/errors.go`: tambah 3 baris, ubah 2 baris, hapus 1 baris.
 	"toko/internal/validation"
 )
 ```
+
+**Lokasi:** fungsi `ErrorHandler` · baris 20
 
 **Sebelum**
 
@@ -12434,6 +12789,8 @@ func ErrorHandler() gin.HandlerFunc {
 func ErrorHandler(uni *ut.UniversalTranslator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 ```
+
+**Lokasi:** fungsi `ErrorHandler` · baris 37–38
 
 **Sebelum**
 
@@ -12461,6 +12818,8 @@ func ErrorHandler(uni *ut.UniversalTranslator) gin.HandlerFunc {
 ## Langkah 50: ErrorHandler memakai translator (2/2)
 
 Di `internal/middleware/errors.go`: ubah 3 baris, hapus 1 baris.
+
+**Lokasi:** fungsi `fieldErrors` · baris 59–64
 
 **Sebelum**
 
@@ -12495,6 +12854,8 @@ func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
 
 Di `internal/server/router.go`: tambah 1 baris, ubah 1 baris.
 
+**Lokasi:** fungsi `NewRouter` · sisipkan setelah baris 20
+
 **Sesudah**
 
 ```go:add=3
@@ -12504,6 +12865,8 @@ Di `internal/server/router.go`: tambah 1 baris, ubah 1 baris.
 	limiter *redis_rate.Limiter,
 	authSvc *service.AuthService,
 ```
+
+**Lokasi:** fungsi `NewRouter` · baris 39
 
 **Sebelum**
 
@@ -12532,6 +12895,8 @@ Di `r.Use`, hanya baris `ErrorHandler` yang berubah.
 `validation.Setup` didaftarkan sebagai provider di `wire.go`:
 
 Di `internal/di/wire.go`: tambah 1 baris.
+
+**Lokasi:** fungsi `InitializeApp` · sisipkan setelah baris 25
 
 **Sesudah**
 
@@ -12573,6 +12938,8 @@ FAIL
 
 Di `internal/server/router_test.go`: tambah 5 baris, ubah 1 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 27
+
 **Sesudah**
 
 ```go:add=2
@@ -12580,6 +12947,8 @@ Di `internal/server/router_test.go`: tambah 5 baris, ubah 1 baris.
 	"toko/internal/validation"
 )
 ```
+
+**Lokasi:** fungsi `newTestRouter` · sisipkan setelah baris 55
 
 **Sesudah**
 
@@ -12591,6 +12960,8 @@ Di `internal/server/router_test.go`: tambah 5 baris, ubah 1 baris.
 	}
 	limiter := platform.NewLimiter(rdb)
 ```
+
+**Lokasi:** fungsi `newTestRouter` · baris 60
 
 **Sebelum**
 
@@ -12615,6 +12986,8 @@ Di `internal/server/router_test.go`: tambah 5 baris, ubah 1 baris.
 Kalimat dari paket terjemahan sedikit berbeda dengan kalimat kita, misalnya `Name is a required field`, bukan `name is required`. Kasus validasi lama jadi gagal, jadi keempat baris tabel diperbarui:
 
 Di `internal/server/router_test.go`: ubah 4 baris.
+
+**Lokasi:** fungsi `TestProductRoutes` · baris 102–108
 
 **Sebelum**
 
@@ -12806,6 +13179,8 @@ Di `Setup`, satu baris baru dipasang paling awal, sebelum kalimat terjemahan:
 
 Di `internal/validation/validation.go`: tambah 4 baris.
 
+**Lokasi:** bagian `import` · sisipkan setelah baris 4
+
 **Sesudah**
 
 ```go:add=3
@@ -12814,6 +13189,8 @@ import (
 	"reflect"
 	"strings"
 ```
+
+**Lokasi:** fungsi `Setup` · sisipkan setelah baris 24
 
 **Sesudah**
 
@@ -12835,6 +13212,8 @@ import (
 Fungsi `fieldName` ditambahkan di bawah `Setup`:
 
 Di `internal/validation/validation.go`: tambah 15 baris.
+
+**Lokasi:** fungsi `Setup` dan fungsi `fieldName` · sisipkan setelah baris 37
 
 **Sesudah**
 
@@ -12882,6 +13261,8 @@ Contoh dari project kita:
 
 Di `internal/middleware/errors.go`: ubah 2 baris, hapus 1 baris.
 
+**Lokasi:** bagian `import` · baris 7
+
 **Sebelum**
 
 ```go:del=2
@@ -12894,6 +13275,8 @@ Di `internal/middleware/errors.go`: ubah 2 baris, hapus 1 baris.
 ```go
 	"net/http"
 ```
+
+**Lokasi:** fungsi `fieldErrors` · baris 61
 
 **Sebelum**
 
@@ -12908,6 +13291,8 @@ func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
 // fieldErrors: {"name": "name is a required field", "price": "price must be greater than 0"}
 func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
 ```
+
+**Lokasi:** fungsi `fieldErrors` · baris 65
 
 **Sebelum**
 
@@ -12944,6 +13329,8 @@ Test dari langkah 50 gagal lagi, kali ini hanya karena huruf besar:
 (Enam kasus lain yang gagal dengan cara yang sama, dan baris ringkasan, dihapus supaya muat.) Di `router_test.go`, empat baris tabel dan dua body di `TestValidationLanguage` diubah ke huruf kecil. Contohnya dua body itu:
 
 Di `internal/server/router_test.go`: ubah 2 baris.
+
+**Lokasi:** fungsi `TestValidationLanguage` · baris 235–236
 
 **Sebelum**
 
@@ -13198,6 +13585,8 @@ Bentuk jawaban berubah, jadi tabel test langsung gagal:
 
 Di `internal/server/router_test.go`: ubah 1 baris.
 
+**Lokasi:** fungsi `TestProductRoutes` · baris 113
+
 **Sebelum**
 
 ```go:del=1
@@ -13441,6 +13830,8 @@ Tiga pesan di `internal/service/upload.go` yang dulu disusun dengan `fmt.Sprintf
 
 Di `internal/service/upload.go`: tambah 3 baris, ubah 6 baris.
 
+**Lokasi:** method `UploadService.Save` · baris 42–43
+
 **Sebelum**
 
 ```go:del=2-3
@@ -13460,6 +13851,8 @@ Di `internal/service/upload.go`: tambah 3 baris, ubah 6 baris.
 	}
 ```
 
+**Lokasi:** method `UploadService.check` · baris 75–76
+
 **Sebelum**
 
 ```go:del=2-3
@@ -13478,6 +13871,8 @@ Di `internal/service/upload.go`: tambah 3 baris, ubah 6 baris.
 		return "", err
 	}
 ```
+
+**Lokasi:** method `UploadService.check` · baris 88–89
 
 **Sebelum**
 
@@ -13580,6 +13975,8 @@ Jadi `Message` tidak pernah mengembalikan kalimat kosong. Paling buruk, hasilnya
 
 Di `internal/validation/validation.go`: tambah 7 baris.
 
+**Lokasi:** fungsi `Setup` · sisipkan setelah baris 40
+
 **Sesudah**
 
 ```go:add=3-9
@@ -13604,6 +14001,8 @@ Di `internal/validation/validation.go`: tambah 7 baris.
 Translator sekarang dipilih **di awal**, untuk semua cabang `switch`:
 
 Di `internal/middleware/errors.go`: tambah 5 baris, ubah 1 baris.
+
+**Lokasi:** fungsi `ErrorHandler` · baris 30
 
 **Sebelum**
 
@@ -13631,6 +14030,8 @@ Di `internal/middleware/errors.go`: tambah 5 baris, ubah 1 baris.
 ## Langkah 53: ErrorHandler (2/2)
 
 Di `internal/middleware/errors.go`: tambah 3 baris, ubah 10 baris, hapus 1 baris.
+
+**Lokasi:** fungsi `ErrorHandler` · baris 36–51
 
 **Sebelum**
 
@@ -13679,6 +14080,8 @@ Di `internal/middleware/errors.go`: tambah 3 baris, ubah 10 baris, hapus 1 baris
 		}
 ```
 
+**Lokasi:** fungsi `writeError` · baris 56–58
+
 **Sebelum**
 
 ```go:del=1-3
@@ -13717,6 +14120,8 @@ Test bahasa dari langkah 50 langsung menangkap perubahannya:
 
 Di `internal/server/router_test.go`: tambah 4 baris, ubah 4 baris.
 
+**Lokasi:** fungsi `TestValidationLanguage` · baris 240–244
+
 **Sebelum**
 
 ```go:del=3-6
@@ -13741,6 +14146,8 @@ Di `internal/server/router_test.go`: tambah 4 baris, ubah 4 baris.
 		{"ja", en, "en"},                      // tidak didukung: bahasa cadangan
 	}
 ```
+
+**Lokasi:** fungsi `TestValidationLanguage` · sisipkan setelah baris 261
 
 **Sesudah**
 
@@ -14178,6 +14585,8 @@ Route didaftarkan di router, dengan middleware login dan admin yang sama untuk `
 
 Di `internal/server/router.go`: tambah 3 baris.
 
+**Lokasi:** fungsi `NewRouter` · sisipkan setelah baris 27
+
 **Sesudah**
 
 ```go:add=3
@@ -14187,6 +14596,8 @@ Di `internal/server/router.go`: tambah 3 baris.
 	health *Health,
 ) *gin.Engine {
 ```
+
+**Lokasi:** fungsi `NewRouter` · sisipkan setelah baris 64
 
 **Sesudah**
 
@@ -14203,6 +14614,8 @@ Pesan baru `category already exists` juga harus masuk ke tabel terjemahan. Ingat
 
 Di `internal/validation/messages.go`: tambah 1 baris.
 
+**Lokasi:** `var indonesian` · sisipkan setelah baris 41
+
 **Sesudah**
 
 ```go:add=3
@@ -14217,6 +14630,8 @@ Tabelnya dibuat file migration baru. Tidak ada perintah tambahan: saat server st
 ## Penutup: kategori, Wire
 
 Di `internal/di/wire.go`: tambah 3 baris.
+
+**Lokasi:** fungsi `InitializeApp` · baris 30–35
 
 **Sesudah**
 

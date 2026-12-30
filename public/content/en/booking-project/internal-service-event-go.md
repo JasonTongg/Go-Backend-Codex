@@ -13,7 +13,7 @@
 - The cache is deleted **after** the database change succeeds. The other way round, another request could read the old data from the database and save it to Redis again before the change finished.
 - Whether the user is an admin is checked by the `RequireAdmin` middleware attached to the admin routes, not in the service.
 
-Real result from the slides, step 22 (`curl -s -D - localhost:8080/events/1`):
+Real result from the slides, step 29 (`curl -s -D - localhost:8080/events/1`):
 
 | Order | `X-Cache` | `sold` |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Real result from the slides, step 22 (`curl -s -D - localhost:8080/events/1`):
 
 After the booking, `BookingService` calls `cache.Forget`, so the next request is a MISS and reads the new `sold`. See also [service/cache.go](#booking-project--internal-service-cache-go) and [Cache-Aside in Go](#caching--cache-aside).
 
-**In the slides:** created in step 2 (every method straight to the repository), `Update` with `EventUpdate` and `version` in step 8, then the Redis cache in `Get` and `Forget` in `Update` in step 22 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 2 (every method straight to the repository), `Update` with `EventUpdate` and `version` in step 8, then the Redis cache in `Get` in step 28, and `Forget` in `Update` in step 29 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package service

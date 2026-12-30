@@ -6,7 +6,7 @@
 - `c.Set("requestID", id)` stores the ID for the `Logger` middleware. The header is set **before** `c.Next()`, because once the handler has written the body, headers can't be added any more.
 - The router installs this middleware first, so everything that runs after it already has an ID.
 
-Real result in step 24:
+Real result in step 32:
 
 | Request | Response header |
 |---|---|
@@ -14,7 +14,7 @@ Real result in step 24:
 | `GET /events/1` with `X-Request-ID: dari-load-balancer-42` | `X-Request-Id: dari-load-balancer-42` |
 | `GET /events` with PostgreSQL down (500) | `X-Request-Id: S26XS5LNZBG2JUFG5XP7FBJY42` |
 
-**In the slides:** created in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 31 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package middleware

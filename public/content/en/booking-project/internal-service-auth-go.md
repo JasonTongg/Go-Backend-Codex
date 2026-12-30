@@ -13,18 +13,18 @@
 - `jwt.WithValidMethods([]string{"HS256"})` rejects a token that claims another algorithm, and `jwt.WithExpirationRequired()` rejects a token without `exp` (such a token would be valid forever).
 - There is no refresh token or logout in this project. A token stops working when `exp` passes, then the user logs in again.
 
-Real result from the slides, step 20:
+Real result from the slides, step 25:
 
 | Request | Status | Response |
 | --- | --- | --- |
 | `POST /auth/login` budi, `salah123` | 401 | `{"error":{"code":"bad_login","message":"wrong email or password"}}` |
 | `POST /auth/login` budi, `rahasia123` | 200 | `{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxI...` |
 
-Step 21: budi is made an admin through `psql`. With his old token, `POST /events` still gets `403 forbidden` (that token still carries the role `customer`). After logging in again, it gets `201`.
+Step 27: budi is made an admin through `psql`. With his old token, `POST /events` still gets `403 forbidden` (that token still carries the role `customer`). After logging in again, it gets `201`.
 
 The full explanation is in [What Is a JWT](#jwt--pengantar), [Setup & Creating Tokens](#jwt--membuat-token), and [Verifying Tokens](#jwt--verifikasi).
 
-**In the slides:** created in step 20 (register, login, a token holding the user id), then the role was stored in the token and returned by `ParseToken` in step 21 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 24 (register, login, a token holding the user id), then the role was stored in the token and returned by `ParseToken` in step 27 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package service

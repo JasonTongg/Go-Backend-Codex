@@ -21,7 +21,7 @@ Hasil asli dari slide:
 
 `starts_at` di baris pertama adalah hasil `JSONFieldNames`. Lihat [Golang Gin Validation: Aturan Bawaan](#gin-validation--tag-bawaan) untuk arti `required` dan `gte`.
 
-**Di slide:** dibuat di langkah 2 dengan `writeError`, `failBind`, dan `fail`; setiap error baru mendapat satu `case` di `fail` (`sold_out` di langkah 5, `version_conflict` 8, `quota_below_sold` 9, `seat_taken` dan `invalid_seat` 10, `not_payable` 15, `idempotency_key_reused` 16, `invalid_transition` 18, `payment_exists` 19, `email_taken` dan `bad_login` 20); di langkah 24 `fail` dan `failBind` pindah ke `middleware/errors.go`, dan yang tersisa hanya `JSONFieldNames`, `badInput`, dan `parseID` ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 2 dengan `writeError`, `failBind`, dan `fail`; setiap error baru mendapat satu `case` di `fail` (`sold_out` di langkah 5, `version_conflict` 8, `quota_below_sold` 9, `seat_taken` dan `invalid_seat` 10, `not_payable` 16, `idempotency_key_reused` 17, `invalid_transition` 22, `payment_exists` 23, `email_taken` dan `bad_login` 24); di langkah 32 `fail` dan `failBind` pindah ke `middleware/errors.go`, dan yang tersisa hanya `JSONFieldNames`, `badInput`, dan `parseID` ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package handler

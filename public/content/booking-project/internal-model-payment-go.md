@@ -19,9 +19,9 @@
 | `ErrPaymentExists` | 409 `payment_exists` | booking sudah punya pembayaran `pending` atau `succeeded` |
 | `ErrBadSignature` | 401 `bad_signature` | tanda tangan webhook salah, atau timestamp-nya di luar batas `webhook_tolerance` |
 
-Hasil asli di langkah 18: webhook `{"payment_id":9,"status":"succeeded"}` dikirim dua kali, lalu `failed` yang terlambat. Jawabannya `"result":"updated"`, lalu `"result":"ignored"` dua kali, dan pembayaran 9 tetap `succeeded`. Pembayaran 10 yang uangnya masuk setelah booking 11 `expired` menjadi `"status":"refund_needed"`.
+Hasil asli di langkah 22: webhook `{"payment_id":9,"status":"succeeded"}` dikirim dua kali, lalu `failed` yang terlambat. Jawabannya `"result":"updated"`, lalu `"result":"ignored"` dua kali, dan pembayaran 9 tetap `succeeded`. Pembayaran 10 yang uangnya masuk setelah booking 11 `expired` menjadi `"status":"refund_needed"`.
 
-**Di slide:** dibuat di langkah 15 (`Payment`, `PaymentSucceeded`, `ErrNotPayable`), `IdempotencyKey` dan `ErrKeyReused` di langkah 16, `PaymentPending`, `PaymentFailed`, `WebhookEvent`, dan `ErrBadSignature` di langkah 17, `PaymentRefundNeeded`, `paymentFlow`, `CanMovePayment`, dan `WebhookResult` di langkah 18, `ErrPaymentExists` di langkah 19 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 16 (`Payment`, `PaymentSucceeded`, `ErrNotPayable`), `IdempotencyKey` dan `ErrKeyReused` di langkah 17, `PaymentPending`, `PaymentFailed`, dan `WebhookEvent` di langkah 18, `ErrBadSignature` di langkah 19, `PaymentRefundNeeded`, `paymentFlow`, `CanMovePayment`, dan `WebhookResult` di langkah 21, `ErrPaymentExists` di langkah 23 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package model

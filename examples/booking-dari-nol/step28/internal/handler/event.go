@@ -28,7 +28,7 @@ func (h *EventHandler) Register(r *gin.Engine, login, admin gin.HandlerFunc) {
 func (h *EventHandler) list(c *gin.Context) {
 	events, err := h.svc.List(c.Request.Context())
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, events)
@@ -41,7 +41,7 @@ func (h *EventHandler) get(c *gin.Context) {
 	}
 	e, hit, err := h.svc.Get(c.Request.Context(), id)
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
 	source := "MISS" // dari database
@@ -55,12 +55,12 @@ func (h *EventHandler) get(c *gin.Context) {
 func (h *EventHandler) create(c *gin.Context) {
 	var in model.EventInput
 	if err := c.ShouldBindJSON(&in); err != nil {
-		badInput(c, err)
+		failBind(c, err)
 		return
 	}
 	e, err := h.svc.Create(c.Request.Context(), in)
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, e)
@@ -73,12 +73,12 @@ func (h *EventHandler) update(c *gin.Context) {
 	}
 	var in model.EventUpdate
 	if err := c.ShouldBindJSON(&in); err != nil {
-		badInput(c, err)
+		failBind(c, err)
 		return
 	}
 	e, err := h.svc.Update(c.Request.Context(), id, in)
 	if err != nil {
-		_ = c.Error(err)
+		fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, e)

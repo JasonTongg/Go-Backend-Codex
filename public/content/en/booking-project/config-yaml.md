@@ -17,9 +17,9 @@
 - `event_ttl: 5s` is short on purpose, because `sold` changes with every booking. The cache is only for display; the "any seats left?" decision is still made by the database.
 - `hold_ttl: 10m`: the shorter it is, the sooner unpaid seats go back on sale, but the buyer has less time to pay.
 
-Real result in the slides: env vars are used to try things without changing the file, for example `APP_BOOKING_HOLD_TTL=20s` (step 12) and `APP_BOOKING_HOLD_TTL=10s APP_BOOKING_EXPIRE_EVERY=2s` (step 13). Without a real secret, the server stops with `payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET` (step 17).
+Real result in the slides: env vars are used to try things without changing the file, for example `APP_BOOKING_HOLD_TTL=20s` (step 12) and `APP_BOOKING_HOLD_TTL=10s APP_BOOKING_EXPIRE_EVERY=2s` (step 14). Without a real secret, the server stops with `payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET` (step 20).
 
-**In the slides:** created in step 4 (`server.addr` and `database`), `booking.hold_ttl` added in step 12, `booking.expire_every` in step 13, `payment` in step 17, `auth` in step 20, `redis` and `cache` in step 22, `rate` in step 23, `server.mode` in step 25 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 4 (`server.addr` and `database`), `booking.hold_ttl` added in step 12, `booking.expire_every` in step 13, `payment` in step 19 (`tolerance` in step 20), `auth` in step 24, `redis` and `cache` in step 28, `rate` in step 30, `server.mode` in step 33 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```yaml
 server:

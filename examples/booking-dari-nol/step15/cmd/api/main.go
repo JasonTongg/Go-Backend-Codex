@@ -48,14 +48,12 @@ func main() {
 	bookingRepo := repository.NewBookingGorm(db)
 	events := handler.NewEventHandler(service.NewEventService(eventRepo))
 	bookings := handler.NewBookingHandler(service.NewBookingService(bookingRepo, cfg.Booking))
-	payments := handler.NewPaymentHandler(service.NewPaymentService(bookingRepo, eventRepo, repository.NewPaymentGorm(db)))
 	expirer := worker.NewExpirer(bookingRepo, cfg.Booking)
 
 	handler.JSONFieldNames()
 	r := gin.Default()
 	events.Register(r)
 	bookings.Register(r)
-	payments.Register(r)
 	srv := &http.Server{Addr: cfg.Server.Addr, Handler: r}
 
 	// ctx batal saat Ctrl+C (SIGINT) atau saat platform mematikan app (SIGTERM)

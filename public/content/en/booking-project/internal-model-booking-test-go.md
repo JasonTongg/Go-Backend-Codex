@@ -37,12 +37,12 @@ The **table-driven test** pattern: each row in `tests` is one case, and one `for
 | `expired` | `paid` | not allowed | the money came too late, the seats may already belong to someone else |
 | `cancelled` | `pending` | not allowed | a finished booking doesn't come back to life |
 
-- The `expired` → `paid` row guards against the bug from step 17: a booking became `paid` **without seats** because the webhook arrived after the deadline.
+- The `expired` → `paid` row guards against the bug from step 20: a booking became `paid` **without seats** because the webhook arrived after the deadline.
 - `t.Errorf`, not `t.Fatalf`: if one row is wrong, the other rows are still checked, so every broken case shows up at once.
 - The failure message uses the format `CanMove(%q, %q) = %v, want %v`, so you see right away which case broke.
 - This test needs no database or anything besides Go, so it finishes in milliseconds.
 
-Real result in the slides (step 28), `go test ./... -count=1` without a database:
+Real result in the slides (step 37), `go test ./... -count=1` without a database:
 
 ```text
 ok  	booking/internal/model	0.003s
@@ -50,4 +50,4 @@ ok  	booking/internal/model	0.003s
 
 See [Testing Basics](#dasar-go--testing).
 
-**In the slides:** created in step 28, for the state machine from step 18 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 37, for the state machine from steps 21 and 22 ([Ticket Booking API: From Zero](#booking--slides)).

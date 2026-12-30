@@ -14,7 +14,7 @@
 - `BookingInput` berisi `seats`: 1 sampai 10 nomor kursi, tidak boleh dobel (`unique`), semuanya lebih dari 0. Input yang salah ditolak sebelum menyentuh database.
 - Setiap error diteruskan dengan `c.Error(err)`, lalu `ErrorHandler` yang menjawab: `sold_out`, `seat_taken`, `invalid_seat`, `invalid_transition`, atau `not_found`.
 
-Hasil asli di langkah 21, ani memesan kursi 5 dan 6 (booking 17):
+Hasil asli di langkah 27, ani memesan kursi 5 dan 6 (booking 17):
 
 | Request | Status | Response |
 |---|---|---|
@@ -25,7 +25,7 @@ Hasil asli di langkah 21, ani memesan kursi 5 dan 6 (booking 17):
 
 Untuk budi, booking ani seolah-olah tidak ada, dan booking itu tetap utuh.
 
-**Di slide:** dibuat di langkah 5 (`POST /events/:id/bookings`), `GET /events/:id/seats` di langkah 10, `GET /bookings/:id` di langkah 12, `POST /bookings/:id/cancel` di langkah 18, wajib login di langkah 20, `GET /bookings` dan id user untuk cek pemilik di langkah 21, rate limit di langkah 23, lalu `c.Error` di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 5 (`POST /events/:id/bookings`), `GET /events/:id/seats` di langkah 10, `GET /bookings/:id` di langkah 12, `POST /bookings/:id/cancel` di langkah 22, wajib login di langkah 25, `GET /bookings` dan id user untuk cek pemilik di langkah 26, rate limit di langkah 30, lalu `c.Error` di langkah 32 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package handler

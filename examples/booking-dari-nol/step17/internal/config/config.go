@@ -15,7 +15,6 @@ type Config struct {
 	Server   ServerConfig   `mapstructure:"server"`
 	Database DatabaseConfig `mapstructure:"database"`
 	Booking  BookingConfig  `mapstructure:"booking"`
-	Payment  PaymentConfig  `mapstructure:"payment"`
 }
 
 type ServerConfig struct {
@@ -30,11 +29,6 @@ type DatabaseConfig struct {
 type BookingConfig struct {
 	HoldTTL     time.Duration `mapstructure:"hold_ttl"` // "10m" otomatis menjadi 10 * time.Minute
 	ExpireEvery time.Duration `mapstructure:"expire_every"`
-}
-
-type PaymentConfig struct {
-	WebhookSecret    string        `mapstructure:"webhook_secret"` // kunci rahasia bersama payment gateway
-	WebhookTolerance time.Duration `mapstructure:"webhook_tolerance"`
 }
 
 // Load membaca file config, lalu env APP_... menimpa nilai yang sama.
@@ -58,9 +52,6 @@ func Load(path string) (*Config, error) {
 	return &cfg, nil
 }
 
-// exampleSecret: nilai contoh di config.yaml. Semua orang bisa membacanya, jadi tidak boleh dipakai.
-const exampleSecret = "ganti-dengan-rahasia-webhook-panjang"
-
 // Validate memeriksa setiap nilai. Semua kesalahan dikumpulkan dulu,
 // supaya bisa diperbaiki sekaligus, bukan satu per satu.
 func (c *Config) Validate() error {
@@ -75,8 +66,5 @@ func (c *Config) Validate() error {
 	check(c.Database.MaxOpenConns >= 1, "database.max_open_conns must be at least 1 (got %d)", c.Database.MaxOpenConns)
 	check(c.Booking.HoldTTL >= time.Second, "booking.hold_ttl must be at least 1s (got %s)", c.Booking.HoldTTL)
 	check(c.Booking.ExpireEvery >= time.Second, "booking.expire_every must be at least 1s (got %s)", c.Booking.ExpireEvery)
-	check(c.Payment.WebhookSecret != exampleSecret, "payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET")
-	check(len(c.Payment.WebhookSecret) >= 32, "payment.webhook_secret must be at least 32 characters (got %d)", len(c.Payment.WebhookSecret))
-	check(c.Payment.WebhookTolerance > 0, "payment.webhook_tolerance must be more than 0 (got %s)", c.Payment.WebhookTolerance)
 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
 }

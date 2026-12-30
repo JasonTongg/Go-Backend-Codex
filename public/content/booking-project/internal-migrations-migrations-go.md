@@ -9,10 +9,10 @@
 
 - Setiap file yang baru saja jalan dicetak ke log. Saat restart tanpa file baru, tidak ada baris `migrate:` sama sekali.
 - Kalau satu file gagal, `Up` mengembalikan error dan server tidak jalan.
-- `log.Printf` di sini ikut ditulis lewat `slog` (sejak langkah 25), karena `NewLogger` memasang `slog.SetDefault` sebelum `NewDB` berjalan.
+- `log.Printf` di sini ikut ditulis lewat `slog` (sejak langkah 31), karena `NewLogger` memasang `slog.SetDefault` sebelum `NewDB` berjalan.
 - File ini tidak pernah berubah lagi setelah langkah 3. Setiap perubahan tabel berikutnya cukup file `.sql` baru dengan nomor lebih besar.
 
-Hasil asli saat start pertama di langkah 3: `migrate: OK    up 00001_create_events.sql (13.09ms)`. Contoh gagal di langkah 9: `migrate: partial migration error (type:sql,version:4): ERROR: check constraint "events_sold_check" ...`, dan server tidak jalan. Di langkah 27, database test yang kosong menjalankan kedua belas file berurutan, sampai `migrate: OK    up 00012_add_user_role.sql (3.82ms)`.
+Hasil asli saat start pertama di langkah 3: `migrate: OK    up 00001_create_events.sql (13.09ms)`. Contoh gagal di langkah 9: `migrate: partial migration error (type:sql,version:4): ERROR: check constraint "events_sold_check" ...`, dan server tidak jalan. Di langkah 36, database test yang kosong menjalankan ketiga belas file berurutan, sampai `migrate: OK    up 00013_add_user_role.sql (2.94ms)`.
 
 **Di slide:** dibuat di langkah 3, dan sejak itu hanya file `.sql` di sebelahnya yang bertambah ([API Booking Tiket: Dari Nol](#booking--slides)).
 

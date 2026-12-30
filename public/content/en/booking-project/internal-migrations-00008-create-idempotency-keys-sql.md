@@ -4,11 +4,11 @@
 - `payment_id` may be `NULL`: in [repository/payment.go](#booking-project--internal-repository-payment-go), the key is stored first, then the payment, then `payment_id` is filled in. All three happen in one transaction, so no key is ever left without a payment.
 - `booking_id`: one key is for one booking only. A key reused for another booking gets `422 idempotency_key_reused`.
 
-Real result in step 16: two simultaneous clicks with the key `7f3a9c1e-klik` both got payment number 4. This table holds one row: `7f3a9c1e-klik | 3 | 4` (key, booking, payment).
+Real result in step 17: two simultaneous clicks with the key `7f3a9c1e-klik` both got payment number 4. This table holds one row: `7f3a9c1e-klik | 3 | 4` (key, booking, payment).
 
 See [service/payment.go](#booking-project--internal-service-payment-go) for the flow.
 
-**In the slides:** created in step 16 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 17 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```sql
 -- +goose Up

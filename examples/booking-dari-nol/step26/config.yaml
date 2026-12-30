@@ -1,6 +1,5 @@
 server:
   addr: ":8080"
-  mode: debug # debug: log mudah dibaca; release: log JSON untuk production
 database:
   dsn: "postgres://booking:booking@localhost:5432/booking?sslmode=disable"
   max_open_conns: 20 # paling banyak 20 koneksi ke PostgreSQL sekaligus
@@ -13,9 +12,3 @@ payment:
 auth:
   secret: "ganti-dengan-rahasia-jwt-yang-panjang" # di production isi lewat env APP_AUTH_SECRET
   token_ttl: 15m # token berlaku 15 menit
-redis:
-  addr: "localhost:6379"
-cache:
-  event_ttl: 5s # pendek, karena jumlah tiket terjual terus berubah
-rate:
-  book_per_minute: 10 # satu user paling banyak 10 request booking per menit

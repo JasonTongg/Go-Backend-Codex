@@ -30,12 +30,12 @@ func (s *PaymentService) Pay(ctx context.Context, key string, bookingID int64) (
 	if found {
 		return sameBooking(p, bookingID, true)
 	}
-	// 2. booking harus masih bisa menjadi paid, dan belum lewat batas waktu
+	// 2. booking harus masih pending dan belum lewat batas waktu
 	b, err := s.bookings.Get(ctx, bookingID)
 	if err != nil {
 		return model.Payment{}, false, err
 	}
-	if !model.CanMove(b.Status, model.StatusPaid) || time.Now().After(*b.ExpiresAt) {
+	if b.Status != model.StatusPending || time.Now().After(*b.ExpiresAt) {
 		return model.Payment{}, false, model.ErrNotPayable
 	}
 	// 3. hitung total: harga tiket x jumlah kursi
@@ -61,6 +61,6 @@ func sameBooking(p model.Payment, bookingID int64, replayed bool) (model.Payment
 }
 
 // HandleWebhook mencatat hasil pembayaran yang dikirim payment gateway
-func (s *PaymentService) HandleWebhook(ctx context.Context, ev model.WebhookEvent) (model.WebhookResult, error) {
+func (s *PaymentService) HandleWebhook(ctx context.Context, ev model.WebhookEvent) (model.Payment, error) {
 	return s.payments.Confirm(ctx, ev.PaymentID, ev.Status)
 }

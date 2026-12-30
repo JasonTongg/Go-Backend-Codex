@@ -144,7 +144,7 @@ Helpers at the top:
 - An **unknown** error goes to `default` and fails the test. So this test also catches errors other than "seat already taken" or "sold out".
 - The database content is checked too, not just the returned errors. Writes that overwrite each other (a lost update) return no error at all; the only sign is a wrong `sold` number.
 
-Real result in the slides (step 27):
+Real result in the slides (step 36):
 
 ```bash
 createdb booking_test
@@ -170,4 +170,4 @@ FAIL
 
 `UNIQUE` still guards the seats (10 seats taken), but `sold` is only 1 because the writes overwrote each other. See [repository/booking.go](#booking-project--internal-repository-booking-go), [Transaction, MVCC & Locking](#postgresql--transaction-lock), and [Testing Basics](#dasar-go--testing).
 
-**In the slides:** created in step 27 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 36 ([Ticket Booking API: From Zero](#booking--slides)).

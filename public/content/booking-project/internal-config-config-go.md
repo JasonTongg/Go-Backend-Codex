@@ -19,11 +19,11 @@
 - `exampleSecret` dan `exampleJWTSecret` harus sama persis dengan teks di `config.yaml`. Kalau contoh di file diganti, konstanta ini juga harus diganti.
 - `Load` membungkus error dengan `invalid config:` lalu baris baru, jadi setiap kesalahan tampil di barisnya sendiri.
 
-Hasil asli di langkah 4, dengan `addr: ""` di `config.yaml` dan `APP_DATABASE_MAX_OPEN_CONNS=0`: server berhenti dengan `invalid config:` dan dua baris sekaligus, `server.addr is required` dan `database.max_open_conns must be at least 1 (got 0)`, lalu `exit=1`. Di langkah 25, `APP_SERVER_MODE=prod` dijawab `server.mode must be debug or release (got "prod")`.
+Hasil asli di langkah 4, dengan `addr: ""` di `config.yaml` dan `APP_DATABASE_MAX_OPEN_CONNS=0`: server berhenti dengan `invalid config:` dan dua baris sekaligus, `server.addr is required` dan `database.max_open_conns must be at least 1 (got 0)`, lalu `exit=1`. Di langkah 33, `APP_SERVER_MODE=prod` dijawab `server.mode must be debug or release (got "prod")`.
 
 Lihat [Environment Variable](#viper--env) dan [Unmarshal ke Struct](#viper--unmarshal).
 
-**Di slide:** dibuat di langkah 4 (`Server`, `Database`, dan `Validate`), lalu setiap langkah yang menambah pengaturan juga menambah struct dan aturannya: `HoldTTL` di langkah 12, `ExpireEvery` di langkah 13, `PaymentConfig` dan cek secret di langkah 17, `AuthConfig` di langkah 20, `RedisConfig` dan `CacheConfig` di langkah 22, `RateConfig` di langkah 23, `Server.Mode` di langkah 25 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 4 (`Server`, `Database`, dan `Validate`), lalu setiap langkah yang menambah pengaturan juga menambah struct dan aturannya: `HoldTTL` di langkah 12, `ExpireEvery` di langkah 13, `PaymentConfig` dan cek secret di langkah 19 (`Tolerance` di langkah 20), `AuthConfig` di langkah 24, `RedisConfig` dan `CacheConfig` di langkah 28, `RateConfig` di langkah 30, `Server.Mode` di langkah 33 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package config

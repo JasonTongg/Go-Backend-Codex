@@ -5,17 +5,10 @@ import (
 	"time"
 )
 
-// Role user
-const (
-	RoleCustomer = "customer" // pembeli: hanya mengurus booking miliknya sendiri
-	RoleAdmin    = "admin"    // pengelola: boleh membuat dan mengubah event
-)
-
-// User: akun pembeli atau admin
+// User: akun pembeli
 type User struct {
 	ID           int64     `json:"id"`
 	Email        string    `json:"email"`
-	Role         string    `json:"role" gorm:"default:customer"`
 	PasswordHash string    `json:"-"` // hash bcrypt; tidak pernah dikirim ke client
 	CreatedAt    time.Time `json:"created_at"`
 }

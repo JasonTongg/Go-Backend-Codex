@@ -129,7 +129,7 @@ func (a *App) Run(ctx context.Context) error {
 }
 ```
 
-Real result in the slides (step 25): the server serves one request, then is stopped with Ctrl+C. The order matches the diagram: it stops accepting requests, the worker stops, and only then does the program end:
+Real result in the slides (step 34): the server serves one request, then is stopped with Ctrl+C. The order matches the diagram: it stops accepting requests, the worker stops, and only then does the program end:
 
 ```text
 time=2026-12-29T15:53:13.089+07:00 level=INFO msg=listening addr=:18080
@@ -143,4 +143,4 @@ See [Server, Graceful Shutdown & Configuration](#gin--server).
 
 Real result when port `:18080` is already used by another program: `level=INFO msg="shutting down"`, `level=INFO msg="expirer stopped"`, then `level=ERROR msg=server error="listen tcp :18080: bind: address already in use"` and the program exits with `exit=1`.
 
-**In the slides:** created in step 25: the graceful shutdown of the server and the worker, which had lived in `main.go` since step 13, moved into `App.Run`, and `http.Server` got time limits ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 33: the graceful shutdown of the server and the worker, which had lived in `main.go` since step 14, moved into `App.Run`, and `http.Server` got time limits ([Ticket Booking API: From Zero](#booking--slides)).

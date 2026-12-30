@@ -60,7 +60,7 @@ Real results from the slides:
 
 The webhooks are sent by the fake payment gateway in [cmd/fakepay/main.go](#booking-project--cmd-fakepay-main-go).
 
-**In the slides:** created in step 15 (`POST /bookings/:id/pay`, a simulated payment), `Idempotency-Key` and `Idempotent-Replayed` in step 16, the signed webhook route in step 17, the `updated`/`ignored` answer in step 18, login required in step 20, the user id for the owner check in step 21, then `apperror` and `c.Error` in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 16 (`POST /bookings/:id/pay`, a simulated payment), `Idempotency-Key` and `Idempotent-Replayed` in step 17, the webhook route in step 18, its signature in steps 19 and 20, the `updated`/`ignored` answer in step 21, login required in step 25, the user id for the owner check in step 26, then `apperror` and `c.Error` in step 32 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package handler

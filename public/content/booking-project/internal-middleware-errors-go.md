@@ -63,7 +63,7 @@
 - `Recovery`: panic di handler tetap dijawab JSON 500, bukan koneksi yang terputus, dan panic-nya dicatat dengan `request_id`. Di router ia dipasang sesudah `ErrorHandler`, jadi berjalan di dalamnya.
 - `NotFound` dipasang di `r.NoRoute`: alamat yang tidak ada juga dijawab dengan bentuk JSON yang sama.
 
-Hasil asli di langkah 24:
+Hasil asli di langkah 32:
 
 | Request | Status | Response |
 |---|---|---|
@@ -73,7 +73,7 @@ Hasil asli di langkah 24:
 
 Penyebab 500 itu hanya ada di log server: `level=ERROR msg="request failed" request_id=S26XS5LNZBG2JUFG5XP7FBJY42 error="FATAL: terminating connection due to administrator command (SQLSTATE 57P01)"`. Lihat [Golang Gin: Error Handling](#gin--error-handling).
 
-**Di slide:** dibuat di langkah 24, dari `fail` dan `failBind` yang sejak langkah 2 tinggal di `handler/response.go`; setiap `case` di `fail` kini menjadi satu baris di `known` ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 32, dari `fail` dan `failBind` yang sejak langkah 2 tinggal di `handler/response.go`; setiap `case` di `fail` kini menjadi satu baris di `known` ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package middleware

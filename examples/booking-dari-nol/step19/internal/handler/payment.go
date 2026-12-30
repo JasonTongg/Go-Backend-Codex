@@ -4,7 +4,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -59,8 +58,7 @@ func (h *PaymentHandler) webhook(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, "bad_request", "cannot read body")
 		return
 	}
-	err = payment.Verify(h.cfg.WebhookSecret, c.GetHeader("X-Webhook-Timestamp"),
-		c.GetHeader("X-Webhook-Signature"), body, time.Now(), h.cfg.WebhookTolerance)
+	err = payment.Verify(h.cfg.WebhookSecret, c.GetHeader("X-Webhook-Signature"), body)
 	if err != nil {
 		log.Printf("webhook rejected: %v", err)
 		writeError(c, http.StatusUnauthorized, "bad_signature", "invalid webhook signature")
@@ -71,11 +69,10 @@ func (h *PaymentHandler) webhook(c *gin.Context) {
 		failBind(c, err)
 		return
 	}
-	res, err := h.svc.HandleWebhook(c.Request.Context(), ev)
+	p, err := h.svc.HandleWebhook(c.Request.Context(), ev)
 	if err != nil {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, res) // 200: payment gateway tidak perlu mengirim ulang
-
+	c.JSON(http.StatusOK, p)
 }

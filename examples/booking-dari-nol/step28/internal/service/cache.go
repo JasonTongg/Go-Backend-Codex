@@ -5,16 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/redis/go-redis/v9"
 
 	"booking/internal/config"
-	"booking/internal/logging"
 	"booking/internal/model"
 )
 
 // EventCache: salinan detail event di Redis (pola cache-aside).
-// Umurnya pendek, dan dihapus setiap kali jumlah tiket terjual berubah.
+// Umurnya pendek: setelah EventTTL, Redis menghapusnya sendiri.
 type EventCache struct {
 	rdb *redis.Client
 	cfg config.CacheConfig
@@ -35,7 +35,7 @@ func (c *EventCache) Get(ctx context.Context, id int64) (model.Event, bool) {
 	data, err := c.rdb.Get(ctx, eventKey(id)).Bytes()
 	if err != nil {
 		if !errors.Is(err, redis.Nil) { // redis.Nil = key belum ada, itu normal
-			logging.From(ctx).Warn("cache get failed", "event_id", id, "error", err)
+			log.Printf("cache get %d: %v", id, err)
 		}
 		return e, false
 	}
@@ -48,17 +48,6 @@ func (c *EventCache) Set(ctx context.Context, e model.Event) {
 		err = c.rdb.Set(ctx, eventKey(e.ID), data, c.cfg.EventTTL).Err()
 	}
 	if err != nil {
-		logging.From(ctx).Warn("cache set failed", "event_id", e.ID, "error", err) // cache gagal tidak membuat request gagal
-	}
-}
-
-// Forget menghapus salinan event; dipanggil setiap kali sold atau isi event berubah
-func (c *EventCache) Forget(ctx context.Context, ids ...int64) {
-	keys := make([]string, len(ids))
-	for i, id := range ids {
-		keys[i] = eventKey(id)
-	}
-	if err := c.rdb.Del(ctx, keys...).Err(); err != nil {
-		logging.From(ctx).Warn("cache forget failed", "event_ids", ids, "error", err)
+		log.Printf("cache set %d: %v", e.ID, err) // cache gagal tidak membuat request gagal
 	}
 }

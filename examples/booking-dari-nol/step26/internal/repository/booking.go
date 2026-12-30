@@ -22,8 +22,8 @@ type BookingRepository interface {
 	ListByUser(ctx context.Context, userID int64) ([]model.Booking, error)
 	// Cancel membatalkan booking pending dan melepas kursinya
 	Cancel(ctx context.Context, id int64) (model.Booking, error)
-	// ExpireDue melepas kursi dari booking pending yang sudah lewat expires_at; hasilnya booking yang dilepas
-	ExpireDue(ctx context.Context, now time.Time) ([]model.Booking, error)
+	// ExpireDue melepas kursi dari booking pending yang sudah lewat expires_at
+	ExpireDue(ctx context.Context, now time.Time) (int, error)
 	// TakenSeats: nomor kursi yang sudah dipesan di satu event
 	TakenSeats(ctx context.Context, eventID int64) ([]int, error)
 }
@@ -135,7 +135,7 @@ func (r *BookingGorm) TakenSeats(ctx context.Context, eventID int64) ([]int, err
 // ExpireDue mengambil paling banyak 100 booking yang lewat waktu, lalu melepasnya, dalam satu transaksi.
 // FOR UPDATE SKIP LOCKED: baris yang sedang dikunci worker lain dilewati, jadi dua worker
 // tidak pernah memproses booking yang sama, dan tidak saling menunggu.
-func (r *BookingGorm) ExpireDue(ctx context.Context, now time.Time) ([]model.Booking, error) {
+func (r *BookingGorm) ExpireDue(ctx context.Context, now time.Time) (int, error) {
 	var due []model.Booking
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
@@ -153,9 +153,9 @@ func (r *BookingGorm) ExpireDue(ctx context.Context, now time.Time) ([]model.Boo
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	return due, nil
+	return len(due), nil
 }
 
 // Cancel: kunci booking, cek state machine, lalu lepas kursinya

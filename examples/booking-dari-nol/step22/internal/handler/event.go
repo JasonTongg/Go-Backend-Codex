@@ -17,12 +17,11 @@ func NewEventHandler(svc *service.EventService) *EventHandler {
 	return &EventHandler{svc: svc}
 }
 
-// Register: membaca event boleh siapa saja; membuat dan mengubah hanya admin
-func (h *EventHandler) Register(r *gin.Engine, login, admin gin.HandlerFunc) {
+func (h *EventHandler) Register(r *gin.Engine) {
 	r.GET("/events", h.list)
 	r.GET("/events/:id", h.get)
-	r.POST("/events", login, admin, h.create)
-	r.PUT("/events/:id", login, admin, h.update)
+	r.POST("/events", h.create)
+	r.PUT("/events/:id", h.update)
 }
 
 func (h *EventHandler) list(c *gin.Context) {
@@ -39,16 +38,11 @@ func (h *EventHandler) get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	e, hit, err := h.svc.Get(c.Request.Context(), id)
+	e, err := h.svc.Get(c.Request.Context(), id)
 	if err != nil {
 		fail(c, err)
 		return
 	}
-	source := "MISS" // dari database
-	if hit {
-		source = "HIT" // dari Redis
-	}
-	c.Header("X-Cache", source)
 	c.JSON(http.StatusOK, e)
 }
 

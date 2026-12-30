@@ -29,7 +29,6 @@ func CanMove(from, to string) bool {
 type Booking struct {
 	ID        int64      `json:"id"`
 	EventID   int64      `json:"event_id"`
-	UserID    *int64     `json:"user_id"`        // pemilik booking; nil untuk booking lama
 	Quantity  int        `json:"quantity"`       // jumlah tiket di pesanan ini
 	Seats     []int      `json:"seats" gorm:"-"` // nomor kursi; disimpan di tabel seats, bukan di bookings
 	Status    string     `json:"status"`

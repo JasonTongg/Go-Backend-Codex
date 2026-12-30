@@ -123,7 +123,7 @@ Datanya: booking 10 masih bisa dibayar (2 kursi, batas waktu 5 menit lagi), book
 - `t.Fatalf` kalau error-nya salah: pemeriksaan `replayed` dan `amount` setelahnya tidak ada artinya lagi. `amount` hanya dicek kalau tidak ada error.
 - Yang **tidak** dibuktikan test ini: dua klik bersamaan dengan key yang sama tetap menghasilkan satu pembayaran. Itu dijaga database (tabel `idempotency_keys`), dan `fakePayments` tidak meniru perilaku itu.
 
-Hasil asli di slide (langkah 28):
+Hasil asli di slide (langkah 37):
 
 ```text
 === RUN   TestPay
@@ -137,7 +137,7 @@ Hasil asli di slide (langkah 28):
 PASS
 ```
 
-Lalu pemeriksaan batas waktu di `Pay` dihapus. Integration test di langkah 27 tetap lulus, tapi test ini langsung menangkapnya, dengan nama kasus yang menjelaskan apa yang rusak:
+Lalu pemeriksaan batas waktu di `Pay` dihapus. Integration test di langkah 36 tetap lulus, tapi test ini langsung menangkapnya, dengan nama kasus yang menjelaskan apa yang rusak:
 
 ```text
 --- FAIL: TestPay (0.00s)
@@ -148,4 +148,4 @@ FAIL
 
 Lihat [Binding Interface](#wire--binding-interface) dan [Testing Dasar](#dasar-go--testing).
 
-**Di slide:** dibuat di langkah 28 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 37 ([API Booking Tiket: Dari Nol](#booking--slides)).

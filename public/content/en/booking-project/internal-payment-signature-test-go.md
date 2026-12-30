@@ -60,7 +60,7 @@ func TestVerify(t *testing.T) {
 - `errors.Is(err, model.ErrBadSignature)`: `Verify` wraps the reason (for example `signature mismatch`) with `%w`, but the test only needs to check the kind of error.
 - `t.Run(tt.name, ...)` creates a **subtest**: each case has its own name in the output, and can be run on its own with `go test -run TestVerify/too_old`.
 
-Real result in the slides (step 28), `go test ./... -count=1` without a database:
+Real result in the slides (step 37), `go test ./... -count=1` without a database:
 
 ```text
 ok  	booking/internal/payment	0.003s
@@ -68,4 +68,4 @@ ok  	booking/internal/payment	0.003s
 
 See [Testing Basics](#dasar-go--testing).
 
-**In the slides:** created in step 28, for the HMAC signature from step 17 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 37, for the HMAC signature from steps 19 and 20 ([Ticket Booking API: From Zero](#booking--slides)).

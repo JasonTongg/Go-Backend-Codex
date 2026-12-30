@@ -60,7 +60,7 @@ func TestVerify(t *testing.T) {
 - `errors.Is(err, model.ErrBadSignature)`: `Verify` membungkus alasannya (misalnya `signature mismatch`) dengan `%w`, tapi test cukup memeriksa jenis error-nya.
 - `t.Run(tt.name, ...)` membuat **subtest**: setiap kasus punya nama sendiri di output, dan bisa dijalankan sendirian dengan `go test -run TestVerify/too_old`.
 
-Hasil asli di slide (langkah 28), `go test ./... -count=1` tanpa database:
+Hasil asli di slide (langkah 37), `go test ./... -count=1` tanpa database:
 
 ```text
 ok  	booking/internal/payment	0.003s
@@ -68,4 +68,4 @@ ok  	booking/internal/payment	0.003s
 
 Lihat [Testing Dasar](#dasar-go--testing).
 
-**Di slide:** dibuat di langkah 28, untuk tanda tangan HMAC dari langkah 17 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 37, untuk tanda tangan HMAC dari langkah 19 dan 20 ([API Booking Tiket: Dari Nol](#booking--slides)).

@@ -74,7 +74,7 @@ func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
 - Fungsi cleanup yang dikembalikan menutup Redis (`cleanup2`) lalu database (`cleanup`): **kebalikan** dari urutan pembuatan. `main.go` menjalankannya lewat `defer cleanup()`.
 - Baris `//go:generate` membuat `go generate ./internal/di` juga bisa menjalankan Wire.
 
-Hasil asli di slide (langkah 25): `main.go` turun dari 120 baris menjadi 37, karena perakitannya (64 baris saat itu) sekarang ditulis Wire:
+Hasil asli di slide (langkah 34): `main.go` tetap 37 baris (sudah dipendekkan dengan `di.go` di langkah 33), dan perakitannya (64 baris saat itu) sekarang ditulis Wire:
 
 ```text
   37 cmd/api/main.go
@@ -83,4 +83,4 @@ Hasil asli di slide (langkah 25): `main.go` turun dari 120 baris menjadi 37, kar
 
 Lihat [Error, Cleanup & Parameter Injector](#wire--error-cleanup).
 
-**Di slide:** dibuat oleh perintah `wire` di langkah 25, lalu dibuat ulang di langkah 26 setelah `NewHealthHandler` masuk `wire.go` (baris `healthHandler := handler.NewHealthHandler(db, client)` dan parameter baru `NewRouter`) ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat oleh perintah `wire` di langkah 34, lalu dibuat ulang di langkah 35 setelah `NewHealthHandler` masuk `wire.go` (baris `healthHandler := handler.NewHealthHandler(db, client)` dan parameter baru `NewRouter`) ([API Booking Tiket: Dari Nol](#booking--slides)).

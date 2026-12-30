@@ -9,10 +9,10 @@
 
 - Every file that just ran is printed to the log. On a restart with no new file, there's no `migrate:` line at all.
 - If one file fails, `Up` returns an error and the server doesn't start.
-- `log.Printf` here is also written through `slog` (since step 25), because `NewLogger` sets `slog.SetDefault` before `NewDB` runs.
+- `log.Printf` here is also written through `slog` (since step 31), because `NewLogger` sets `slog.SetDefault` before `NewDB` runs.
 - This file never changed again after step 3. Every later table change is just a new `.sql` file with a higher number.
 
-Real result at the first start in step 3: `migrate: OK    up 00001_create_events.sql (13.09ms)`. A failure in step 9: `migrate: partial migration error (type:sql,version:4): ERROR: check constraint "events_sold_check" ...`, and the server didn't start. In step 27, the empty test database ran all twelve files in order, up to `migrate: OK    up 00012_add_user_role.sql (3.82ms)`.
+Real result at the first start in step 3: `migrate: OK    up 00001_create_events.sql (13.09ms)`. A failure in step 9: `migrate: partial migration error (type:sql,version:4): ERROR: check constraint "events_sold_check" ...`, and the server didn't start. In step 36, the empty test database ran all thirteen files in order, up to `migrate: OK    up 00013_add_user_role.sql (2.94ms)`.
 
 **In the slides:** created in step 3, and since then only the `.sql` files next to it have grown ([Ticket Booking API: From Zero](#booking--slides)).
 

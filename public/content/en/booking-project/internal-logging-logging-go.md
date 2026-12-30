@@ -9,14 +9,14 @@
 - `From` is used in `service/cache.go` (Redis trouble), `handler/health.go`, `handler/payment.go` (a rejected webhook), `middleware/ratelimit.go`, and `middleware/errors.go` (500 errors and panics).
 - When `Expirer` calls `cache.Forget`, its context does not belong to a request, so `From` returns `slog.Default()` and the line has no `request_id`. No error, just no ID.
 
-Real result in step 26, with Redis stopped and then `/readyz` called:
+Real result in step 35, with Redis stopped and then `/readyz` called:
 
 - `time=2026-12-29T15:54:52.039+07:00 level=WARN msg="readiness: redis" request_id=PNGTAY7D4I2FJVKCEYPSNJO22F error="dial tcp 127.0.0.1:16391: connect: connection refused"`
 - `time=2026-12-29T15:54:52.039+07:00 level=INFO msg=request request_id=PNGTAY7D4I2FJVKCEYPSNJO22F method=GET path=/readyz status=200 latency=422.786611ms`
 
 The first line is written by `handler/health.go` through `logging.From(ctx)`, the second by the `Logger` middleware. Both carry the same `request_id`, so they can be found together. See [Go Basics: Context](#dasar-go--context).
 
-**In the slides:** created in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 31 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package logging

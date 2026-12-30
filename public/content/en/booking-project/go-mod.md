@@ -16,10 +16,10 @@ The first `require` block holds the libraries the code imports directly:
 | `google/wire` | wiring all the objects together | 25 |
 
 - The second block (`// indirect`) holds the libraries the ones above need. In step 1, `validator` and `x/crypto` are still in this block because only Gin brings them in. `validator` moves to the first block in step 2, when `handler/response.go` imports it directly.
-- The tests in steps 27 and 28 need no extra library: Go's built-in `testing` package is enough.
+- The tests in steps 36 and 37 need no extra library: Go's built-in `testing` package is enough.
 - This file and `go.sum` (not shown, it holds hashes that make sure the libraries don't change) are written by `go get` and `go mod tidy`, so don't edit them by hand.
 
-**In the slides:** created in step 1 (`go mod init booking`, Gin), `validator` becomes a direct library in step 2, GORM and goose in step 3, Viper in step 4, bcrypt and JWT in step 20, go-redis in step 22, redis_rate in step 23, Wire in step 25 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 1 (`go mod init booking`, Gin), `validator` becomes a direct library in step 2, GORM and goose in step 3, Viper in step 4, bcrypt and JWT in step 24, go-redis in step 28, redis_rate in step 30, Wire in step 34 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 module booking

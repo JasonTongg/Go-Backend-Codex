@@ -5,9 +5,9 @@
 - CHECK only guards the **names** of statuses. Which moves are allowed (for example `paid` may not become `cancelled`) is guarded by `CanMove` and `CanMovePayment` in Go.
 - `Down` drops both constraints in reverse order.
 
-Real result in step 18: from `psql`, `UPDATE bookings SET status = 'refunded' WHERE id = 10;` was rejected with `violates check constraint "bookings_status_check"`.
+Real result in step 22: from `psql`, `UPDATE bookings SET status = 'refunded' WHERE id = 10;` was rejected with `violates check constraint "bookings_status_check"`.
 
-**In the slides:** created in step 18 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 22 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```sql
 -- +goose Up

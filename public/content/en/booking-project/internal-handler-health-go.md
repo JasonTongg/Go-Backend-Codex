@@ -11,7 +11,7 @@
 - `h.db.DB()` takes the `*sql.DB` behind GORM, then `PingContext` sends one ping to PostgreSQL.
 - Error details are only written to the log (through `logging.From`, with the `request_id`). The response only says `ok` or `down`, so the database address doesn't leak to the public.
 
-Real result in step 26:
+Real result in step 35:
 
 | Situation | `/healthz` | `/readyz` |
 |---|---|---|
@@ -22,7 +22,7 @@ Real result in step 26:
 
 With PostgreSQL down, the process still counts as alive (not restarted) but not ready (no buyers sent to it). See [Golang Gin: Server, Graceful Shutdown & Config](#gin--server).
 
-**In the slides:** created in step 26 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 35 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package handler

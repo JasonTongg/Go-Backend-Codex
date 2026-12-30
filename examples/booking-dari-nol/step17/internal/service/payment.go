@@ -19,8 +19,8 @@ func NewPaymentService(bookings repository.BookingRepository, events repository.
 	return &PaymentService{bookings: bookings, events: events, payments: payments}
 }
 
-// Pay membuat pembayaran (status pending) satu kali untuk satu key. Request ulang dengan key yang sama
-// mendapat pembayaran yang sama (replayed = true). Hasilnya datang nanti lewat webhook.
+// Pay membayar booking satu kali untuk satu key. Request ulang dengan key yang sama
+// mendapat pembayaran yang sama (replayed = true), tanpa membayar lagi.
 func (s *PaymentService) Pay(ctx context.Context, key string, bookingID int64) (model.Payment, bool, error) {
 	// 1. key ini pernah dipakai? kirim ulang hasil pertama
 	p, found, err := s.payments.FindByKey(ctx, key)
@@ -43,8 +43,8 @@ func (s *PaymentService) Pay(ctx context.Context, key string, bookingID int64) (
 	if err != nil {
 		return model.Payment{}, false, err
 	}
-	// 4. pembayaran menunggu kabar dari payment gateway; key dan pembayaran disimpan bersama
-	p = model.Payment{BookingID: b.ID, Amount: e.Price * int64(b.Quantity), Status: model.PaymentPending}
+	// 4. simulasi: anggap uangnya langsung diterima; key, pembayaran, dan status lunas disimpan bersama
+	p = model.Payment{BookingID: b.ID, Amount: e.Price * int64(b.Quantity), Status: model.PaymentSucceeded}
 	replayed, err := s.payments.CreateWithKey(ctx, key, &p)
 	if err != nil {
 		return model.Payment{}, false, err
@@ -58,9 +58,4 @@ func sameBooking(p model.Payment, bookingID int64, replayed bool) (model.Payment
 		return model.Payment{}, false, model.ErrKeyReused
 	}
 	return p, replayed, nil
-}
-
-// HandleWebhook mencatat hasil pembayaran yang dikirim payment gateway
-func (s *PaymentService) HandleWebhook(ctx context.Context, ev model.WebhookEvent) (model.Payment, error) {
-	return s.payments.Confirm(ctx, ev.PaymentID, ev.Status)
 }

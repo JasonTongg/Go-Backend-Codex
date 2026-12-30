@@ -11,11 +11,11 @@
 - The count is kept in Redis, not in memory. If the API runs on three servers, the quota is still 10 per minute, not 30.
 - Fail-open: the rate limit protects, but it must not take down all bookings just because Redis is in trouble.
 
-Real result in step 23: ani sent 100 booking requests (10 at a time) and only 10 succeeded (`10 201`, `90 429`). The next request got `HTTP/1.1 429 Too Many Requests` with the headers `Retry-After: 6` and `X-Ratelimit-Remaining: 0`, and the body `{"error":{"code":"rate_limited","message":"too many requests, try again later"}}`.
+Real result in step 30: ani sent 100 booking requests (10 at a time) and only 10 succeeded (`10 201`, `90 429`). The next request got `HTTP/1.1 429 Too Many Requests` with the headers `Retry-After: 6` and `X-Ratelimit-Remaining: 0`, and the body `{"error":{"code":"rate_limited","message":"too many requests, try again later"}}`.
 
 Budi booked at the same time and was not affected: `201` with `X-Ratelimit-Remaining: 9`. The keys in Redis: `rate:booking:book:user:1` and `rate:booking:book:user:3`. See [Library: redis_rate](#rate-limit--library) and [HTTP Middleware & 429 Responses](#rate-limit--middleware).
 
-**In the slides:** created in step 23, then switched to `apperror` and `logging.From` in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 30, then switched to `logging.From` in step 31 and `apperror` in step 32 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package middleware

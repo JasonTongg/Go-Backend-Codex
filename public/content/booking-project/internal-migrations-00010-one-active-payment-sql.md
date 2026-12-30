@@ -5,11 +5,11 @@
 - Pembayaran kedua ditolak dengan `gorm.ErrDuplicatedKey`, lalu [repository/payment.go](#booking-project--internal-repository-payment-go) menjawabnya `ErrPaymentExists` (`409 payment_exists`). Transaksinya ROLLBACK, jadi key yang dipakai juga ikut batal.
 - `Down` hanya menghapus index. Status yang sudah diubah menjadi `refund_needed` tidak dikembalikan, karena tidak tercatat status aslinya.
 
-Hasil asli di langkah 19: saat start, pembayaran 3 milik booking 2 (dobel dari langkah 15) berubah menjadi `refund_needed`. Lalu untuk booking 14, tab kedua (key `tab-b`) mendapat `409 payment_exists`. Setelah pembayaran pertama `failed`, `tab-b` dicoba lagi dan berhasil.
+Hasil asli di langkah 23: saat start, pembayaran 3 milik booking 2 (dobel dari langkah 16) berubah menjadi `refund_needed`. Lalu untuk booking 14, tab kedua (key `tab-b`) mendapat `409 payment_exists`. Setelah pembayaran pertama `failed`, `tab-b` dicoba lagi dan berhasil.
 
 Lihat [Constraint, Index & Fulltext](#postgresql--constraint-index).
 
-**Di slide:** dibuat di langkah 19 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 23 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```sql
 -- +goose Up

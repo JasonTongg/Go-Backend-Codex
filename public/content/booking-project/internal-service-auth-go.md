@@ -13,18 +13,18 @@
 - `jwt.WithValidMethods([]string{"HS256"})` menolak token yang mengaku memakai algoritma lain, dan `jwt.WithExpirationRequired()` menolak token tanpa `exp` (token seperti itu berlaku selamanya).
 - Tidak ada refresh token atau logout di project ini. Token berhenti berlaku saat `exp` lewat, lalu user login lagi.
 
-Hasil asli di slide langkah 20:
+Hasil asli di slide langkah 25:
 
 | Request | Status | Response |
 | --- | --- | --- |
 | `POST /auth/login` budi, `salah123` | 401 | `{"error":{"code":"bad_login","message":"wrong email or password"}}` |
 | `POST /auth/login` budi, `rahasia123` | 200 | `{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxI...` |
 
-Langkah 21: budi dijadikan admin lewat `psql`. Dengan token lamanya, `POST /events` tetap dijawab `403 forbidden` (token itu masih membawa role `customer`). Setelah login lagi, dijawab `201`.
+Langkah 27: budi dijadikan admin lewat `psql`. Dengan token lamanya, `POST /events` tetap dijawab `403 forbidden` (token itu masih membawa role `customer`). Setelah login lagi, dijawab `201`.
 
 Penjelasan lengkapnya ada di [Apa itu JWT](#jwt--pengantar), [Setup & Membuat Token](#jwt--membuat-token), dan [Verifikasi Token](#jwt--verifikasi).
 
-**Di slide:** dibuat di langkah 20 (register, login, token berisi id user), lalu role ikut disimpan di token dan dikembalikan `ParseToken` di langkah 21 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 24 (register, login, token berisi id user), lalu role ikut disimpan di token dan dikembalikan `ParseToken` di langkah 27 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package service

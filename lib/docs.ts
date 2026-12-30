@@ -140,6 +140,7 @@ export const href = (c: string, p?: string) => '#' + c + (p ? '--' + p : '');
 export const RENAMED: Record<string, string> = {
   'postgresql--mysql-vs-cheat-sheet': 'mysql-vs-ringkasan',
   'gin--dari-nol': 'dari-nol--slides',
+  'booking-project--internal-migrations-00012-add-user-role-sql': 'internal-migrations-00013-add-user-role-sql',
 };
 export function parseHash(hash: string): { c: string | null; p: string | null } {
   const h = decodeURIComponent(hash.replace(/^#/, ''));

@@ -12,7 +12,7 @@
 - `role` ikut disimpan di dalam token, jadi middleware tidak membaca database di setiap request. Akibatnya: role yang diubah baru terasa setelah user login lagi.
 - Middleware ini hanya memeriksa **siapa** user-nya dan apa **role**-nya. Apakah booking nomor 17 milik user ini diperiksa di [service/booking.go](#booking-project--internal-service-booking-go), karena booking-nya harus dibaca dulu.
 
-Hasil asli di langkah 21 (budi dijadikan admin lewat `psql`):
+Hasil asli di langkah 27 (budi dijadikan admin lewat `psql`):
 
 | Request | Status | Response |
 |---|---|---|
@@ -23,7 +23,7 @@ Hasil asli di langkah 21 (budi dijadikan admin lewat `psql`):
 
 Baris ketiga membuktikan catatan di atas: token lama budi masih membawa role `customer`. Lihat [Golang JWT: Middleware](#jwt--middleware).
 
-**Di slide:** dibuat di langkah 20 (`RequireLogin` dan `UserID`), `RequireAdmin` dan `role` di langkah 21, lalu memakai `apperror` dan `c.Error` di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 25 (`RequireLogin` dan `UserID`), `RequireAdmin` dan `role` di langkah 27, lalu memakai `apperror` dan `c.Error` di langkah 32 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package middleware

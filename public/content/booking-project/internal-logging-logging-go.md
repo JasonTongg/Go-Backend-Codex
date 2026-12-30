@@ -9,14 +9,14 @@
 - `From` dipakai di `service/cache.go` (Redis bermasalah), `handler/health.go`, `handler/payment.go` (webhook ditolak), `middleware/ratelimit.go`, dan `middleware/errors.go` (error 500 dan panic).
 - Saat `Expirer` memanggil `cache.Forget`, context-nya bukan milik request, jadi `From` memberi `slog.Default()` dan barisnya tanpa `request_id`. Tidak error, hanya tanpa ID.
 
-Hasil asli di langkah 26, Redis dimatikan lalu `/readyz` dipanggil:
+Hasil asli di langkah 35, Redis dimatikan lalu `/readyz` dipanggil:
 
 - `time=2026-12-29T15:54:52.039+07:00 level=WARN msg="readiness: redis" request_id=PNGTAY7D4I2FJVKCEYPSNJO22F error="dial tcp 127.0.0.1:16391: connect: connection refused"`
 - `time=2026-12-29T15:54:52.039+07:00 level=INFO msg=request request_id=PNGTAY7D4I2FJVKCEYPSNJO22F method=GET path=/readyz status=200 latency=422.786611ms`
 
 Baris pertama ditulis `handler/health.go` lewat `logging.From(ctx)`, baris kedua oleh middleware `Logger`. Keduanya membawa `request_id` yang sama, jadi bisa dicari bersama. Lihat [Dasar Golang: Context](#dasar-go--context).
 
-**Di slide:** dibuat di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 31 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package logging

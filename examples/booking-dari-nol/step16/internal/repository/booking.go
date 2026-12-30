@@ -18,6 +18,7 @@ type BookingRepository interface {
 	// b sudah berisi EventID, Status, dan ExpiresAt; Quantity dan ID diisi di sini
 	Book(ctx context.Context, b *model.Booking, seats []int) error
 	Get(ctx context.Context, id int64) (model.Booking, error)
+	SetStatus(ctx context.Context, id int64, status string) error
 	// ExpireDue melepas kursi dari booking pending yang sudah lewat expires_at
 	ExpireDue(ctx context.Context, now time.Time) (int, error)
 	// TakenSeats: nomor kursi yang sudah dipesan di satu event
@@ -94,6 +95,10 @@ func (r *BookingGorm) Get(ctx context.Context, id int64) (model.Booking, error) 
 	err = r.db.WithContext(ctx).Model(&model.Seat{}).
 		Where("booking_id = ?", id).Order("seat_no").Pluck("seat_no", &b.Seats).Error
 	return b, err
+}
+
+func (r *BookingGorm) SetStatus(ctx context.Context, id int64, status string) error {
+	return r.db.WithContext(ctx).Model(&model.Booking{ID: id}).Update("status", status).Error
 }
 
 func (r *BookingGorm) TakenSeats(ctx context.Context, eventID int64) ([]int, error) {

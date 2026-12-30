@@ -41,11 +41,11 @@
 }
 ```
 
-Real result from the slides, step 17: curl with `X-Webhook-Signature: 1234abcd`, then `fakepay -age 10m` (a webhook that looks as if it was sent 10 minutes ago). Both get `401 bad_signature`, and the server log writes the reason: `webhook rejected: invalid webhook signature: signature mismatch` and `webhook rejected: invalid webhook signature: timestamp too old or in the future`.
+Real result from the slides, step 20: curl with `X-Webhook-Signature: 1234abcd`, then `fakepay -age 10m` (a webhook that looks as if it was sent 10 minutes ago). Both get `401 bad_signature`, and the server log writes the reason: `webhook rejected: invalid webhook signature: signature mismatch` and `webhook rejected: invalid webhook signature: timestamp too old or in the future`.
 
 How the handler uses it is in [handler/payment.go](#booking-project--internal-handler-payment-go), and the fake sender is in [cmd/fakepay/main.go](#booking-project--cmd-fakepay-main-go).
 
-**In the slides:** created in step 17 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 19 (HMAC over the body), then the timestamp and `hmac.Equal` in step 20 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package payment

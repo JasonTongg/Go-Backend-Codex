@@ -11,7 +11,7 @@ const (
 	PaymentPending   = "pending"   // menunggu kabar dari payment gateway
 	PaymentSucceeded = "succeeded" // uang sudah diterima
 	PaymentFailed    = "failed"    // ditolak, misalnya saldo kurang
-	// PaymentRefundNeeded: uang masuk, tapi bookingnya sudah expired atau cancelled: uang harus dikembalikan
+	// PaymentRefundNeeded: uang masuk, tapi bookingnya sudah expired: uang harus dikembalikan
 	PaymentRefundNeeded = "refund_needed"
 )
 
@@ -59,8 +59,6 @@ var (
 	ErrNotPayable = errors.New("booking cannot be paid")
 	// ErrKeyReused: Idempotency-Key yang sama dipakai untuk booking lain
 	ErrKeyReused = errors.New("idempotency key was used for another request")
-	// ErrPaymentExists: booking ini sudah punya pembayaran yang sedang berjalan atau sudah berhasil
-	ErrPaymentExists = errors.New("booking already has an active payment")
 	// ErrBadSignature: webhook tidak bisa dibuktikan berasal dari payment gateway
 	ErrBadSignature = errors.New("invalid webhook signature")
 )

@@ -4,9 +4,9 @@
 - `ByEmail`: "tidak ada" menjadi `model.ErrNotFound`. `AuthService.Login` mengubahnya menjadi jawaban yang sama dengan password salah, supaya orang luar tidak bisa menebak email mana yang terdaftar.
 - Email disimpan dan dicari dalam huruf kecil. Yang mengecilkannya `AuthService`, bukan repository.
 
-Hasil asli di slide langkah 20: budi mendaftar dua kali, dan yang kedua dijawab 409 `{"error":{"code":"email_taken","message":"email is already registered"}}`. User berikutnya (ani) mendapat id 3, bukan 2: `INSERT` yang ditolak UNIQUE tetap memakai satu nomor dari `BIGSERIAL`.
+Hasil asli di slide langkah 25: budi mendaftar dua kali, dan yang kedua dijawab 409 `{"error":{"code":"email_taken","message":"email is already registered"}}`. User berikutnya (ani) mendapat id 3, bukan 2: `INSERT` yang ditolak UNIQUE tetap memakai satu nomor dari `BIGSERIAL`.
 
-**Di slide:** dibuat di langkah 20 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package repository

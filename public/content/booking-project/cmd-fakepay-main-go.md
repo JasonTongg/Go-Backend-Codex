@@ -59,14 +59,14 @@ func main() {
 - `-age 10m` memundurkan timestamp 10 menit. Server hanya menerima webhook yang umurnya masih di dalam `payment.webhook_tolerance` (5 menit), jadi webhook lama yang disadap tidak bisa dikirim ulang (**replay attack**).
 - Error dari `json.Marshal` dan `http.NewRequest` sengaja diabaikan (`_`), karena ini alat bantu untuk mencoba, bukan bagian dari API. Di aplikasi sungguhan, program ini diganti webhook dari payment gateway asli.
 
-Hasil asli di slide (langkah 17): webhook yang benar diterima, webhook yang terlalu lama ditolak:
+Hasil asli di slide (langkah 20): webhook yang benar diterima, webhook yang terlalu lama ditolak:
 
 | Perintah | Hasil |
 |---|---|
 | `go run ./cmd/fakepay -payment 6 -status succeeded` | `sent {"payment_id":6,"status":"succeeded"} -> 200 {"id":6,...,"status":"succeeded",...}` |
 | `fakepay -payment 6 -status failed -age 10m` | `sent {"payment_id":6,"status":"failed"} -> 401 {"error":{"code":"bad_signature",...}}` |
 
-Langkah 18: webhook yang sama dikirim dua kali, lalu `failed` yang terlambat. Hanya yang pertama mengubah data:
+Langkah 22: webhook yang sama dikirim dua kali, lalu `failed` yang terlambat. Hanya yang pertama mengubah data:
 
 ```text
 sent {"payment_id":9,"status":"succeeded"} -> 200 {"result":"updated","payment":{"id":9,...,"status":"succeeded",...}}
@@ -74,4 +74,4 @@ sent {"payment_id":9,"status":"succeeded"} -> 200 {"result":"ignored","payment":
 sent {"payment_id":9,"status":"failed"} -> 200 {"result":"ignored","payment":{"id":9,...,"status":"succeeded",...}}
 ```
 
-**Di slide:** dibuat di langkah 17, bersama tanda tangan HMAC dan handler webhook ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 19, bersama tanda tangan HMAC (handler webhook sudah ada sejak langkah 18), lalu `-age` dan timestamp di langkah 20 ([API Booking Tiket: Dari Nol](#booking--slides)).

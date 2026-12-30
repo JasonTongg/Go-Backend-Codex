@@ -19,11 +19,11 @@
 - `exampleSecret` and `exampleJWTSecret` must match the text in `config.yaml` exactly. If the example in the file changes, these constants must change too.
 - `Load` wraps the error with `invalid config:` and a new line, so each mistake shows on its own line.
 
-Real result in step 4, with `addr: ""` in `config.yaml` and `APP_DATABASE_MAX_OPEN_CONNS=0`: the server stops with `invalid config:` and two lines at once, `server.addr is required` and `database.max_open_conns must be at least 1 (got 0)`, then `exit=1`. In step 25, `APP_SERVER_MODE=prod` gets `server.mode must be debug or release (got "prod")`.
+Real result in step 4, with `addr: ""` in `config.yaml` and `APP_DATABASE_MAX_OPEN_CONNS=0`: the server stops with `invalid config:` and two lines at once, `server.addr is required` and `database.max_open_conns must be at least 1 (got 0)`, then `exit=1`. In step 33, `APP_SERVER_MODE=prod` gets `server.mode must be debug or release (got "prod")`.
 
 See [Environment Variables](#viper--env) and [Unmarshalling into Structs](#viper--unmarshal).
 
-**In the slides:** created in step 4 (`Server`, `Database`, and `Validate`), then every step that adds a setting also adds its struct and rules: `HoldTTL` in step 12, `ExpireEvery` in step 13, `PaymentConfig` and the secret checks in step 17, `AuthConfig` in step 20, `RedisConfig` and `CacheConfig` in step 22, `RateConfig` in step 23, `Server.Mode` in step 25 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 4 (`Server`, `Database`, and `Validate`), then every step that adds a setting also adds its struct and rules: `HoldTTL` in step 12, `ExpireEvery` in step 13, `PaymentConfig` and the secret checks in step 19 (`Tolerance` in step 20), `AuthConfig` in step 24, `RedisConfig` and `CacheConfig` in step 28, `RateConfig` in step 30, `Server.Mode` in step 33 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package config

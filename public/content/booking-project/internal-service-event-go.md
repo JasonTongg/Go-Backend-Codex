@@ -13,7 +13,7 @@
 - Cache dihapus **setelah** database berhasil diubah. Kalau dibalik, request lain bisa membaca data lama dari database dan menyimpannya lagi ke Redis sebelum perubahan selesai.
 - Admin atau bukan, itu diperiksa middleware `RequireAdmin` yang dipasang di route admin, bukan di service.
 
-Hasil asli di slide langkah 22 (`curl -s -D - localhost:8080/events/1`):
+Hasil asli di slide langkah 29 (`curl -s -D - localhost:8080/events/1`):
 
 | Urutan | `X-Cache` | `sold` |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Hasil asli di slide langkah 22 (`curl -s -D - localhost:8080/events/1`):
 
 Setelah booking, `BookingService` memanggil `cache.Forget`, jadi request berikutnya MISS dan membaca `sold` yang baru. Lihat juga [service/cache.go](#booking-project--internal-service-cache-go) dan [Cache-Aside di Go](#caching--cache-aside).
 
-**Di slide:** dibuat di langkah 2 (semua method langsung ke repository), `Update` dengan `EventUpdate` dan `version` di langkah 8, lalu cache Redis di `Get` dan `Forget` di `Update` di langkah 22 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 2 (semua method langsung ke repository), `Update` dengan `EventUpdate` dan `version` di langkah 8, lalu cache Redis di `Get` di langkah 28, dan `Forget` di `Update` di langkah 29 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package service

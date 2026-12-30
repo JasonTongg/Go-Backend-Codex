@@ -16,10 +16,10 @@ Blok `require` pertama berisi library yang di-import langsung oleh kode:
 | `google/wire` | merakit semua objek | 25 |
 
 - Blok kedua (`// indirect`) adalah library yang dibutuhkan library di atas. Di langkah 1, `validator` dan `x/crypto` masih ada di blok ini karena hanya dibawa Gin. `validator` pindah ke blok pertama di langkah 2, saat `handler/response.go` meng-import-nya langsung.
-- Test di langkah 27 dan 28 tidak butuh library tambahan: cukup package `testing` bawaan Go.
+- Test di langkah 36 dan 37 tidak butuh library tambahan: cukup package `testing` bawaan Go.
 - File ini dan `go.sum` (tidak ditampilkan, isinya hash untuk memastikan library tidak berubah) dibuat oleh `go get` dan `go mod tidy`, jadi jangan diubah dengan tangan.
 
-**Di slide:** dibuat di langkah 1 (`go mod init booking`, Gin), `validator` menjadi library langsung di langkah 2, GORM dan goose di langkah 3, Viper di langkah 4, bcrypt dan JWT di langkah 20, go-redis di langkah 22, redis_rate di langkah 23, Wire di langkah 25 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 1 (`go mod init booking`, Gin), `validator` menjadi library langsung di langkah 2, GORM dan goose di langkah 3, Viper di langkah 4, bcrypt dan JWT di langkah 24, go-redis di langkah 28, redis_rate di langkah 30, Wire di langkah 34 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 module booking

@@ -2163,12 +2163,12 @@
       "colorInk": "#c2410c",
       "colorDk": "#fdba74",
       "fw": "gin",
-      "summary": "Slide 28 langkah yang membangun API booking tiket acara dengan Gin, dari kode paling sederhana sampai API proper. Fokusnya masalah yang khas di sistem booking: dua orang memesan kursi terakhir bersamaan (race condition), lalu diperbaiki selangkah demi selangkah dengan transaction, SELECT FOR UPDATE, UPDATE bersyarat, optimistic locking, CHECK constraint, dan UNIQUE per kursi. Lalu hold kursi yang kedaluwarsa dengan worker SKIP LOCKED, pembayaran dengan idempotency key, webhook bertanda tangan HMAC, state machine status booking, cache, rate limit, login JWT dengan role admin, request ID dan log slog, error handling terpusat, Viper, goose, Wire, graceful shutdown, health check, dan test (termasuk test 100 request bersamaan ke PostgreSQL asli). Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
-      "short": "Membangun API booking tiket dengan Gin dari nol sampai API proper dalam 28 langkah: race condition kursi, locking, hold dan pembayaran, webhook, lalu kode jadinya file per file.",
+      "summary": "Slide 37 langkah yang membangun API booking tiket acara dengan Gin, dari kode paling sederhana sampai API proper. Fokusnya masalah yang khas di sistem booking: dua orang memesan kursi terakhir bersamaan (race condition), lalu diperbaiki selangkah demi selangkah dengan transaction, SELECT FOR UPDATE, UPDATE bersyarat, optimistic locking, CHECK constraint, dan UNIQUE per kursi. Lalu hold kursi yang kedaluwarsa dengan worker SKIP LOCKED, pembayaran dengan idempotency key, webhook bertanda tangan HMAC, state machine status booking, cache, rate limit, login JWT dengan role admin, request ID dan log slog, error handling terpusat, Viper, goose, Wire, graceful shutdown, health check, dan test (termasuk test 100 request bersamaan ke PostgreSQL asli), ditutup latihan menambah fitur daftar tunggu. Semua kode sudah dijalankan dan semua hasil adalah hasil asli.",
+      "short": "Membangun API booking tiket dengan Gin dari nol sampai API proper dalam 37 langkah: race condition kursi, locking, hold dan pembayaran, webhook, lalu kode jadinya file per file.",
       "en": {
         "title": "Ticket Booking API",
-        "short": "Building a ticket booking API with Gin from zero to a proper API in 28 steps: seat race conditions, locking, holds and payments, webhooks, then the finished code file by file.",
-        "summary": "28-step slides that build an event ticket booking API with Gin, from the simplest code to a proper API. The focus is the problems typical of a booking system: two people booking the last seat at the same time (a race condition), fixed step by step with a transaction, SELECT FOR UPDATE, a conditional UPDATE, optimistic locking, a CHECK constraint, and a UNIQUE per seat. Then seat holds that expire with a SKIP LOCKED worker, payments with an idempotency key, HMAC-signed webhooks, a booking status state machine, caching, rate limiting, a JWT login with an admin role, request IDs and slog logs, central error handling, Viper, goose, Wire, graceful shutdown, health checks, and tests (including a test of 100 concurrent requests against a real PostgreSQL). All code was run and every result is real.",
+        "short": "Building a ticket booking API with Gin from zero to a proper API in 37 steps: seat race conditions, locking, holds and payments, webhooks, then the finished code file by file.",
+        "summary": "37-step slides that build an event ticket booking API with Gin, from the simplest code to a proper API. The focus is the problems typical of a booking system: two people booking the last seat at the same time (a race condition), fixed step by step with a transaction, SELECT FOR UPDATE, a conditional UPDATE, optimistic locking, a CHECK constraint, and a UNIQUE per seat. Then seat holds that expire with a SKIP LOCKED worker, payments with an idempotency key, HMAC-signed webhooks, a booking status state machine, caching, rate limiting, a JWT login with an admin role, request IDs and slog logs, central error handling, Viper, goose, Wire, graceful shutdown, health checks, and tests (including a test of 100 concurrent requests against a real PostgreSQL), ending with an exercise that adds a waiting list feature. All code was run and every result is real.",
         "titles": {
           "slides": "From Zero to a Proper API"
         }
@@ -2215,7 +2215,6 @@
           "internal-migrations-00009-add-status-checks-sql": "internal/migrations/00009_add_status_checks.sql",
           "internal-migrations-00010-one-active-payment-sql": "internal/migrations/00010_one_active_payment.sql",
           "internal-migrations-00011-create-users-sql": "internal/migrations/00011_create_users.sql",
-          "internal-migrations-00012-add-user-role-sql": "internal/migrations/00012_add_user_role.sql",
           "internal-migrations-migrations-go": "internal/migrations/migrations.go",
           "internal-model-booking-go": "internal/model/booking.go",
           "internal-model-event-go": "internal/model/event.go",
@@ -2252,6 +2251,8 @@
           "internal-di-wire-gen-go": "internal/di/wire_gen.go",
           "cmd-api-main-go": "cmd/api/main.go",
           "cmd-fakepay-main-go": "cmd/fakepay/main.go",
+          "internal-migrations-00012-add-booking-owner-sql": "internal/migrations/00012_add_booking_owner.sql",
+          "internal-migrations-00013-add-user-role-sql": "internal/migrations/00013_add_user_role.sql",
           "internal-model-booking-test-go": "internal/model/booking_test.go",
           "internal-repository-booking-test-go": "internal/repository/booking_test.go",
           "internal-payment-signature-test-go": "internal/payment/signature_test.go",
@@ -2355,12 +2356,6 @@
           "title": "internal/migrations/00011_create_users.sql",
           "file": "content/booking-project/internal-migrations-00011-create-users-sql.md",
           "file_en": "content/en/booking-project/internal-migrations-00011-create-users-sql.md"
-        },
-        {
-          "id": "internal-migrations-00012-add-user-role-sql",
-          "title": "internal/migrations/00012_add_user_role.sql",
-          "file": "content/booking-project/internal-migrations-00012-add-user-role-sql.md",
-          "file_en": "content/en/booking-project/internal-migrations-00012-add-user-role-sql.md"
         },
         {
           "id": "internal-migrations-migrations-go",
@@ -2577,6 +2572,18 @@
           "title": "cmd/fakepay/main.go",
           "file": "content/booking-project/cmd-fakepay-main-go.md",
           "file_en": "content/en/booking-project/cmd-fakepay-main-go.md"
+        },
+        {
+          "id": "internal-migrations-00012-add-booking-owner-sql",
+          "title": "internal/migrations/00012_add_booking_owner.sql",
+          "file": "content/booking-project/internal-migrations-00012-add-booking-owner-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00012-add-booking-owner-sql.md"
+        },
+        {
+          "id": "internal-migrations-00013-add-user-role-sql",
+          "title": "internal/migrations/00013_add_user_role.sql",
+          "file": "content/booking-project/internal-migrations-00013-add-user-role-sql.md",
+          "file_en": "content/en/booking-project/internal-migrations-00013-add-user-role-sql.md"
         },
         {
           "id": "internal-model-booking-test-go",

@@ -2,14 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"sync"
-	"syscall"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/postgres"
@@ -38,7 +31,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
-	defer sqlDB.Close()
 	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
 	if err := migrations.Up(context.Background(), sqlDB); err != nil {
 		log.Fatalf("migrate: %v", err)
@@ -49,33 +41,13 @@ func main() {
 	events := handler.NewEventHandler(service.NewEventService(eventRepo))
 	bookings := handler.NewBookingHandler(service.NewBookingService(bookingRepo, cfg.Booking))
 	expirer := worker.NewExpirer(bookingRepo, cfg.Booking)
+	go expirer.Run(context.Background()) // worker jalan sendiri di goroutine, di samping server
 
 	handler.JSONFieldNames()
 	r := gin.Default()
 	events.Register(r)
 	bookings.Register(r)
-	srv := &http.Server{Addr: cfg.Server.Addr, Handler: r}
-
-	// ctx batal saat Ctrl+C (SIGINT) atau saat platform mematikan app (SIGTERM)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	var wg sync.WaitGroup
-	wg.Go(func() { expirer.Run(ctx) }) // worker berhenti sendiri saat ctx batal
-
-	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("listen: %v", err)
-		}
-	}()
-
-	<-ctx.Done() // tunggu sinyal berhenti
-	log.Println("shutting down...")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil { // tunggu request yang sedang berjalan
-		log.Printf("shutdown: %v", err)
+	if err := r.Run(cfg.Server.Addr); err != nil {
+		log.Fatalf("listen: %v", err) // contoh: port sudah dipakai program lain
 	}
-	wg.Wait() // tunggu worker selesai
-	log.Println("stopped")
 }

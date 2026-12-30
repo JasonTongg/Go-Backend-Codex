@@ -37,12 +37,12 @@ Pola **table-driven test**: setiap baris di `tests` adalah satu kasus, lalu satu
 | `expired` | `paid` | tidak | uang datang terlambat, kursinya mungkin sudah milik orang lain |
 | `cancelled` | `pending` | tidak | booking yang sudah selesai tidak hidup lagi |
 
-- Baris `expired` → `paid` menjaga bug dari langkah 17: booking menjadi `paid` **tanpa kursi** karena webhook datang setelah batas waktu.
+- Baris `expired` → `paid` menjaga bug dari langkah 20: booking menjadi `paid` **tanpa kursi** karena webhook datang setelah batas waktu.
 - `t.Errorf`, bukan `t.Fatalf`: kalau satu baris salah, baris lain tetap diperiksa, jadi semua kasus yang rusak terlihat sekaligus.
 - Pesan gagal memakai format `CanMove(%q, %q) = %v, want %v`, jadi langsung terlihat kasus mana yang rusak.
 - Test ini tidak butuh database atau apa pun selain Go, jadi selesai dalam milidetik.
 
-Hasil asli di slide (langkah 28), `go test ./... -count=1` tanpa database:
+Hasil asli di slide (langkah 37), `go test ./... -count=1` tanpa database:
 
 ```text
 ok  	booking/internal/model	0.003s
@@ -50,4 +50,4 @@ ok  	booking/internal/model	0.003s
 
 Lihat [Testing Dasar](#dasar-go--testing).
 
-**Di slide:** dibuat di langkah 28, untuk state machine dari langkah 18 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 37, untuk state machine dari langkah 21 dan 22 ([API Booking Tiket: Dari Nol](#booking--slides)).

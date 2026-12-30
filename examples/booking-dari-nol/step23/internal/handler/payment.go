@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin/binding"
 
 	"booking/internal/config"
-	"booking/internal/middleware"
 	"booking/internal/model"
 	"booking/internal/payment"
 	"booking/internal/service"
@@ -25,8 +24,8 @@ func NewPaymentHandler(svc *service.PaymentService, cfg config.PaymentConfig) *P
 	return &PaymentHandler{svc: svc, cfg: cfg}
 }
 
-func (h *PaymentHandler) Register(r *gin.Engine, auth gin.HandlerFunc) {
-	r.POST("/bookings/:id/pay", auth, h.pay)
+func (h *PaymentHandler) Register(r *gin.Engine) {
+	r.POST("/bookings/:id/pay", h.pay)
 	r.POST("/webhooks/payments", h.webhook) // dipanggil payment gateway, bukan oleh pembeli
 }
 
@@ -41,7 +40,7 @@ func (h *PaymentHandler) pay(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, "idempotency_key_required", "header Idempotency-Key (1-100 characters) is required")
 		return
 	}
-	p, replayed, err := h.svc.Pay(c.Request.Context(), middleware.UserID(c), key, id)
+	p, replayed, err := h.svc.Pay(c.Request.Context(), key, id)
 	if err != nil {
 		fail(c, err)
 		return

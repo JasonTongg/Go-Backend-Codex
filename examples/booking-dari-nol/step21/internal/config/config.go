@@ -16,7 +16,6 @@ type Config struct {
 	Database DatabaseConfig `mapstructure:"database"`
 	Booking  BookingConfig  `mapstructure:"booking"`
 	Payment  PaymentConfig  `mapstructure:"payment"`
-	Auth     AuthConfig     `mapstructure:"auth"`
 }
 
 type ServerConfig struct {
@@ -36,11 +35,6 @@ type BookingConfig struct {
 type PaymentConfig struct {
 	WebhookSecret    string        `mapstructure:"webhook_secret"` // kunci rahasia bersama payment gateway
 	WebhookTolerance time.Duration `mapstructure:"webhook_tolerance"`
-}
-
-type AuthConfig struct {
-	Secret   string        `mapstructure:"secret"` // kunci untuk menandatangani token JWT
-	TokenTTL time.Duration `mapstructure:"token_ttl"`
 }
 
 // Load membaca file config, lalu env APP_... menimpa nilai yang sama.
@@ -64,11 +58,8 @@ func Load(path string) (*Config, error) {
 	return &cfg, nil
 }
 
-// nilai contoh di config.yaml. Semua orang bisa membacanya, jadi tidak boleh dipakai.
-const (
-	exampleSecret    = "ganti-dengan-rahasia-webhook-panjang"
-	exampleJWTSecret = "ganti-dengan-rahasia-jwt-yang-panjang"
-)
+// exampleSecret: nilai contoh di config.yaml. Semua orang bisa membacanya, jadi tidak boleh dipakai.
+const exampleSecret = "ganti-dengan-rahasia-webhook-panjang"
 
 // Validate memeriksa setiap nilai. Semua kesalahan dikumpulkan dulu,
 // supaya bisa diperbaiki sekaligus, bukan satu per satu.
@@ -87,8 +78,5 @@ func (c *Config) Validate() error {
 	check(c.Payment.WebhookSecret != exampleSecret, "payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET")
 	check(len(c.Payment.WebhookSecret) >= 32, "payment.webhook_secret must be at least 32 characters (got %d)", len(c.Payment.WebhookSecret))
 	check(c.Payment.WebhookTolerance > 0, "payment.webhook_tolerance must be more than 0 (got %s)", c.Payment.WebhookTolerance)
-	check(c.Auth.Secret != exampleJWTSecret, "auth.secret is still the example from config.yaml: set APP_AUTH_SECRET")
-	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
-	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
 }

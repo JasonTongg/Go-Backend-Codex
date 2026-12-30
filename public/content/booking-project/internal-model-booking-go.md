@@ -53,9 +53,9 @@ Aturan di tag `binding` `BookingInput`, dibaca dari kiri ke kanan:
 }
 ```
 
-Hasil asli: `{"seats":[5,5]}` dijawab `400` dengan `"fields":{"seats":"unique"}`, dan `{"seats":[]}` dengan `"fields":{"seats":"min=1"}` (langkah 11). Membatalkan booking 12 untuk kedua kalinya dijawab `409` `{"error":{"code":"invalid_transition",...}}` (langkah 18). `CanMove` diuji dengan test tabel di [model/booking_test.go](#booking-project--internal-model-booking-test-go).
+Hasil asli: `{"seats":[5,5]}` dijawab `400` dengan `"fields":{"seats":"unique"}`, dan `{"seats":[]}` dengan `"fields":{"seats":"min=1"}` (langkah 11). Membatalkan booking 12 untuk kedua kalinya dijawab `409` `{"error":{"code":"invalid_transition",...}}` (langkah 22). `CanMove` diuji dengan test tabel di [model/booking_test.go](#booking-project--internal-model-booking-test-go).
 
-**Di slide:** dibuat di langkah 5 (`Booking` dengan `Quantity`, `ErrSoldOut`), `Seat`, `Seats`, `ErrSeatTaken`, dan `ErrInvalidSeat` di langkah 10, `BookingInput` dengan banyak kursi di langkah 11, `Status` dan `ExpiresAt` di langkah 12, `StatusExpired` di langkah 13, `StatusCancelled`, `bookingFlow`, `CanMove`, dan `ErrInvalidTransition` di langkah 18, `UserID` di langkah 20 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 5 (`Booking` dengan `Quantity`, `ErrSoldOut`), `Seat`, `Seats`, `ErrSeatTaken`, dan `ErrInvalidSeat` di langkah 10, `BookingInput` dengan banyak kursi di langkah 11, `Status` dan `ExpiresAt` di langkah 12, `StatusExpired` di langkah 13, `bookingFlow` dan `CanMove` di langkah 21, `StatusCancelled` dan `ErrInvalidTransition` di langkah 22, `UserID` di langkah 25 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package model

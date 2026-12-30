@@ -60,7 +60,7 @@ Hasil asli dari slide:
 
 Webhook dikirim oleh payment gateway palsu di [cmd/fakepay/main.go](#booking-project--cmd-fakepay-main-go).
 
-**Di slide:** dibuat di langkah 15 (`POST /bookings/:id/pay`, pembayaran simulasi), `Idempotency-Key` dan `Idempotent-Replayed` di langkah 16, route webhook bertanda tangan di langkah 17, jawaban `updated`/`ignored` di langkah 18, wajib login di langkah 20, id user untuk cek pemilik di langkah 21, lalu `apperror` dan `c.Error` di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 16 (`POST /bookings/:id/pay`, pembayaran simulasi), `Idempotency-Key` dan `Idempotent-Replayed` di langkah 17, route webhook di langkah 18, tanda tangan di langkah 19 dan 20, jawaban `updated`/`ignored` di langkah 21, wajib login di langkah 25, id user untuk cek pemilik di langkah 26, lalu `apperror` dan `c.Error` di langkah 32 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package handler

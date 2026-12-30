@@ -14,7 +14,7 @@
 - `BookingInput` holds `seats`: 1 to 10 seat numbers, no duplicates (`unique`), all greater than 0. Bad input is rejected before it touches the database.
 - Every error is passed on with `c.Error(err)`, and `ErrorHandler` answers it: `sold_out`, `seat_taken`, `invalid_seat`, `invalid_transition`, or `not_found`.
 
-Real result in step 21, ani booked seats 5 and 6 (booking 17):
+Real result in step 27, ani booked seats 5 and 6 (booking 17):
 
 | Request | Status | Response |
 |---|---|---|
@@ -25,7 +25,7 @@ Real result in step 21, ani booked seats 5 and 6 (booking 17):
 
 For budi, ani's booking seems not to exist, and the booking stays intact.
 
-**In the slides:** created in step 5 (`POST /events/:id/bookings`), `GET /events/:id/seats` in step 10, `GET /bookings/:id` in step 12, `POST /bookings/:id/cancel` in step 18, login required in step 20, `GET /bookings` and the user id for the owner check in step 21, the rate limit in step 23, then `c.Error` in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 5 (`POST /events/:id/bookings`), `GET /events/:id/seats` in step 10, `GET /bookings/:id` in step 12, `POST /bookings/:id/cancel` in step 22, login required in step 25, `GET /bookings` and the user id for the owner check in step 26, the rate limit in step 30, then `c.Error` in step 32 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package handler

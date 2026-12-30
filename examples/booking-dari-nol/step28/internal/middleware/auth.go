@@ -6,7 +6,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"booking/internal/apperror"
 	"booking/internal/model"
 	"booking/internal/service"
 )
@@ -17,8 +16,9 @@ func RequireLogin(auth *service.AuthService) gin.HandlerFunc {
 		token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
 		id, role, err := auth.ParseToken(token)
 		if !ok || err != nil {
-			_ = c.Error(apperror.New(http.StatusUnauthorized, "unauthorized", "login required: send a valid Bearer token", err))
-			c.Abort()
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{
+				"code": "unauthorized", "message": "login required: send a valid Bearer token",
+			}})
 			return
 		}
 		c.Set("userID", id) // dibaca handler lewat UserID(c)
@@ -31,8 +31,9 @@ func RequireLogin(auth *service.AuthService) gin.HandlerFunc {
 func RequireAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.GetString("role") != model.RoleAdmin {
-			_ = c.Error(apperror.New(http.StatusForbidden, "forbidden", "admin only", nil))
-			c.Abort()
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": gin.H{
+				"code": "forbidden", "message": "admin only",
+			}})
 			return
 		}
 		c.Next()

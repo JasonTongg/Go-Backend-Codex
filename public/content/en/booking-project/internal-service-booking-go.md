@@ -14,7 +14,7 @@
 - `Cancel` calls `Get` first, so the ownership rule is written only once. The status rule (only `pending` may be cancelled) is checked by the repository inside the transaction, with `model.CanMove`.
 - `cache.Forget` is called after `Book` and `Cancel` **succeed**, because the event's `sold` changed. The next `GET /events/:id` reads the new number from the database, not an old copy in Redis.
 
-Real result from the slides, step 21: ani books seats 5 and 6 (booking 17), then budi tries to open it.
+Real result from the slides, step 27: ani books seats 5 and 6 (booking 17), then budi tries to open it.
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Real result from the slides, step 21: ani books seats 5 and 6 (booking 17), then
 | `POST /bookings/17/cancel` budi's token | 404 | `{"error":{"code":"not_found",...}}` |
 | `GET /bookings/17` ani's token | 200 | `{"id":17,...,"seats":[5,6],"status":"pending",...}` |
 
-**In the slides:** created in step 5 (read the event, check the remaining tickets, save: the version hit by the race condition), made short in step 6 because `Book` moved into a transaction in the repository, seat numbers and `TakenSeats` in step 10, many seats in step 11, the `pending` status and `ExpiresAt` from `holdTTL` plus `Get` in step 12, `Cancel` in step 18, `userID` in step 20, the owner rule in `Get` and `Cancel` plus `ListMine` in step 21, then `cache.Forget` in step 22 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 5 (read the event, check the remaining tickets, save: the version hit by the race condition), made short in step 6 because `Book` moved into a transaction in the repository, seat numbers and `TakenSeats` in step 10, many seats in step 11, the `pending` status and `ExpiresAt` from `holdTTL` plus `Get` in step 12, `Cancel` in step 22, `userID` in step 25, the owner rule in `Get` and `Cancel` plus `ListMine` in step 26, then `cache.Forget` in step 29 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package service

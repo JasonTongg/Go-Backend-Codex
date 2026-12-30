@@ -23,7 +23,7 @@ Hasil asli dari slide:
 
 Logika cache ada di [service/event.go](#booking-project--internal-service-event-go) dan [service/cache.go](#booking-project--internal-service-cache-go). Lihat [Cache-Aside di Go](#caching--cache-aside).
 
-**Di slide:** dibuat di langkah 2 (daftar, detail, membuat, dan mengubah event), `EventUpdate` dengan `version` di langkah 8, hanya admin di langkah 21, header `X-Cache` di langkah 22, lalu `c.Error` di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 2 (daftar, detail, membuat, dan mengubah event), `EventUpdate` dengan `version` di langkah 8, hanya admin di langkah 27, header `X-Cache` di langkah 28, lalu `c.Error` di langkah 32 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package handler

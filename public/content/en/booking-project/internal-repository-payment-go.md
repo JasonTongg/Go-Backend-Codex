@@ -48,7 +48,7 @@
 }
 ```
 
-Real result from the slides, step 16: two clicks at the same time with the key `7f3a9c1e-klik` both get `{"id":4,"booking_id":3,"amount":150000,"status":"succeeded",...}` with status 201, and the `payments` table holds only one row (id 4). In step 16 the payment was still simulated, so it is `succeeded` right away. Step 18, webhooks for payment 9 (through `cmd/fakepay`):
+Real result from the slides, step 17: two clicks at the same time with the key `7f3a9c1e-klik` both get `{"id":4,"booking_id":3,"amount":150000,"status":"succeeded",...}` with status 201, and the `payments` table holds only one row (id 4). In step 17 the payment was still simulated, so it is `succeeded` right away. Step 22, webhooks for payment 9 (through `cmd/fakepay`):
 
 | Webhook | Answer |
 |---|---|
@@ -58,7 +58,7 @@ Real result from the slides, step 16: two clicks at the same time with the key `
 
 See also [Insert, Update, Delete & Upsert](#postgresql--crud) (for `ON CONFLICT`) and [Transactions, MVCC & Locking](#postgresql--transaction-lock).
 
-**In the slides:** created in step 15 (only `Create`), `FindByKey` and `CreateWithKey` in step 16 (back then it also set the booking to `paid`), a simple `Confirm` in step 17 (setting `paid` moved here, waiting for the webhook), `Confirm` with the state machine, `FOR UPDATE`, and `refund_needed` in step 18, then `ErrPaymentExists` in step 19 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 16 (only `Create`), `FindByKey` and `CreateWithKey` in step 17 (back then it also set the booking to `paid`), a simple `Confirm` in step 18 (setting `paid` moved here, waiting for the webhook), `Confirm` with the state machine, `FOR UPDATE`, and `refund_needed` in step 21, then `ErrPaymentExists` in step 23 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package repository

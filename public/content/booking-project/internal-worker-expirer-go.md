@@ -38,13 +38,13 @@
 
 Hasil asli dari slide:
 
-- Langkah 13 (kursi ditahan 10 detik, worker setiap 2 detik): setelah ditunggu 14 detik, `GET /bookings/1` menjawab `{"id":1,"event_id":1,"quantity":2,"seats":[],"status":"expired",...}` dan `GET /events/1/seats` menjawab `{"event_id":1,"taken":[]}`.
-- Langkah 14, dua server dengan 500 booking yang lewat waktu bersamaan: `A released: 355` dan `B released: 145`. 355 + 145 = 500, setiap booking dilepas tepat sekali.
-- Langkah 25, Ctrl+C: server berhenti menerima request, worker keluar, baru program selesai. Ketiga baris log ditulis pada `15:53:14.160` yang sama: `msg="shutting down"`, `msg="expirer stopped"`, lalu `msg=stopped`.
+- Langkah 14 (kursi ditahan 10 detik, worker setiap 2 detik): setelah ditunggu 14 detik, `GET /bookings/1` menjawab `{"id":1,"event_id":1,"quantity":2,"seats":[],"status":"expired",...}` dan `GET /events/1/seats` menjawab `{"event_id":1,"taken":[]}`.
+- Langkah 15, dua server dengan 500 booking yang lewat waktu bersamaan: `A released: 355` dan `B released: 145`. 355 + 145 = 500, setiap booking dilepas tepat sekali.
+- Langkah 34, Ctrl+C: server berhenti menerima request, worker keluar, baru program selesai. Ketiga baris log ditulis pada `15:53:14.160` yang sama: `msg="shutting down"`, `msg="expirer stopped"`, lalu `msg=stopped`.
 
 Lihat [PostgreSQL: Transaction, MVCC & Locking](#postgresql--transaction-lock) dan [Dasar Golang: Goroutine & Channel](#dasar-go--goroutine-channel).
 
-**Di slide:** dibuat di langkah 13 (ticker, `select`, berhenti lewat `ctx`), menghapus cache event lewat `cache.Forget` di langkah 22, lalu log `slog` di langkah 24; `SKIP LOCKED` dari langkah 14 ada di repository, file ini tidak berubah di langkah itu ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 13 (ticker, `select`, berhenti lewat `ctx`), menghapus cache event lewat `cache.Forget` di langkah 29, lalu log `slog` di langkah 31; `SKIP LOCKED` dari langkah 15 ada di repository, file ini tidak berubah di langkah itu ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package worker

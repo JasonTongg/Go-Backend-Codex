@@ -13,16 +13,16 @@
 - Redis bermasalah tidak membuat request gagal: `Get` menganggapnya MISS, `Set` dan `Forget` hanya mencatat lewat `logging.From(ctx)` (jadi baris log ikut membawa `request_id`). `redis.Nil` artinya key memang belum ada, itu normal dan tidak dicatat.
 - Isi cache yang tidak bisa dibaca sebagai JSON juga dianggap MISS (`json.Unmarshal(...) == nil`), jadi data dibaca ulang dari database.
 
-Hasil asli di slide langkah 22: setelah request pertama, `redis-cli GET booking:event:v1:1` berisi `{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":12,"version":1}`, dan `TTL`-nya `5`. Setelah ani memesan, `EXISTS booking:event:v1:1` menjawab `0`: key-nya sudah dihapus `Forget`. Hitungan baca tabel `events` di PostgreSQL:
+Hasil asli di slide langkah 29: setelah request pertama, `redis-cli GET booking:event:v1:1` berisi `{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":12,"version":1}`, dan `TTL`-nya `5`. Setelah ani memesan, `EXISTS booking:event:v1:1` menjawab `0`: key-nya sudah dihapus `Forget`. Hitungan baca tabel `events` di PostgreSQL:
 
 | Kapan | `total_reads` |
 | --- | --- |
 | sebelum | 894 |
 | setelah 200 kali `GET /events/1` | 895 |
 
-Sebelum ada cache (langkah 21), 200 request yang sama membaca database 200 kali. Lihat [Cache-Aside di Go](#caching--cache-aside), [Desain Key & TTL](#caching--key-ttl), dan [Invalidasi](#caching--invalidasi).
+Sebelum ada cache (langkah 27), 200 request yang sama membaca database 200 kali. Lihat [Cache-Aside di Go](#caching--cache-aside), [Desain Key & TTL](#caching--key-ttl), dan [Invalidasi](#caching--invalidasi).
 
-**Di slide:** dibuat di langkah 22, lalu log memakai `logging.From(ctx)` (bukan `log.Printf`) di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 28, lalu log memakai `logging.From(ctx)` (bukan `log.Printf`) di langkah 31 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package service

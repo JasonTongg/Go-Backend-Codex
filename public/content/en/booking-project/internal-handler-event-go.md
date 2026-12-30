@@ -23,7 +23,7 @@ Real results from the slides:
 
 The cache logic lives in [service/event.go](#booking-project--internal-service-event-go) and [service/cache.go](#booking-project--internal-service-cache-go). See [Cache-Aside in Go](#caching--cache-aside).
 
-**In the slides:** created in step 2 (list, details, create, and edit events), `EventUpdate` with `version` in step 8, admin only in step 21, the `X-Cache` header in step 22, then `c.Error` in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 2 (list, details, create, and edit events), `EventUpdate` with `version` in step 8, admin only in step 27, the `X-Cache` header in step 28, then `c.Error` in step 32 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package handler

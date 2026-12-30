@@ -64,8 +64,6 @@ func fail(c *gin.Context, err error) {
 		writeError(c, http.StatusConflict, "seat_taken", "seat is already taken")
 	case errors.Is(err, model.ErrNotPayable):
 		writeError(c, http.StatusConflict, "not_payable", "booking is not pending or its hold has expired")
-	case errors.Is(err, model.ErrKeyReused):
-		writeError(c, http.StatusUnprocessableEntity, "idempotency_key_reused", "this Idempotency-Key was used for another booking")
 	case errors.Is(err, model.ErrInvalidSeat):
 		writeError(c, http.StatusBadRequest, "invalid_seat", "seat number must be between 1 and quota")
 	default:

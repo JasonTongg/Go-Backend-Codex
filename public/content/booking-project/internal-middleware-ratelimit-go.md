@@ -11,11 +11,11 @@
 - Hitungannya disimpan di Redis, bukan di memori. Kalau API berjalan di tiga server, jatahnya tetap 10 per menit, bukan 30.
 - Fail-open: rate limit melindungi, tapi tidak boleh membuat seluruh booking mati hanya karena Redis bermasalah.
 
-Hasil asli di langkah 23: ani mengirim 100 request booking (10 sekaligus) dan hanya 10 yang berhasil (`10 201`, `90 429`). Request berikutnya dijawab `HTTP/1.1 429 Too Many Requests` dengan header `Retry-After: 6` dan `X-Ratelimit-Remaining: 0`, dan body `{"error":{"code":"rate_limited","message":"too many requests, try again later"}}`.
+Hasil asli di langkah 30: ani mengirim 100 request booking (10 sekaligus) dan hanya 10 yang berhasil (`10 201`, `90 429`). Request berikutnya dijawab `HTTP/1.1 429 Too Many Requests` dengan header `Retry-After: 6` dan `X-Ratelimit-Remaining: 0`, dan body `{"error":{"code":"rate_limited","message":"too many requests, try again later"}}`.
 
 Budi memesan di saat yang sama dan tidak terpengaruh: `201` dengan `X-Ratelimit-Remaining: 9`. Key di Redis: `rate:booking:book:user:1` dan `rate:booking:book:user:3`. Lihat [Library: redis_rate](#rate-limit--library) dan [Middleware HTTP & Respons 429](#rate-limit--middleware).
 
-**Di slide:** dibuat di langkah 23, lalu memakai `apperror` dan `logging.From` di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 30, lalu memakai `logging.From` di langkah 31 dan `apperror` di langkah 32 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package middleware

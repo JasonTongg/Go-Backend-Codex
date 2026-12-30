@@ -62,8 +62,6 @@ func fail(c *gin.Context, err error) {
 		writeError(c, http.StatusConflict, "sold_out", "not enough tickets left")
 	case errors.Is(err, model.ErrSeatTaken):
 		writeError(c, http.StatusConflict, "seat_taken", "seat is already taken")
-	case errors.Is(err, model.ErrNotPayable):
-		writeError(c, http.StatusConflict, "not_payable", "booking is not pending or its hold has expired")
 	case errors.Is(err, model.ErrInvalidSeat):
 		writeError(c, http.StatusBadRequest, "invalid_seat", "seat number must be between 1 and quota")
 	default:

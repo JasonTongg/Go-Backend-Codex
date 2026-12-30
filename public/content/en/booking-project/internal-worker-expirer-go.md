@@ -38,13 +38,13 @@
 
 Real results from the slides:
 
-- Step 13 (seats held for 10 seconds, the worker every 2 seconds): after waiting 14 seconds, `GET /bookings/1` answered `{"id":1,"event_id":1,"quantity":2,"seats":[],"status":"expired",...}` and `GET /events/1/seats` answered `{"event_id":1,"taken":[]}`.
-- Step 14, two servers with 500 bookings expiring at the same time: `A released: 355` and `B released: 145`. 355 + 145 = 500, every booking released exactly once.
-- Step 25, Ctrl+C: the server stops taking requests, the worker leaves, and only then does the program end. All three log lines were written at the same `15:53:14.160`: `msg="shutting down"`, `msg="expirer stopped"`, then `msg=stopped`.
+- Step 14 (seats held for 10 seconds, the worker every 2 seconds): after waiting 14 seconds, `GET /bookings/1` answered `{"id":1,"event_id":1,"quantity":2,"seats":[],"status":"expired",...}` and `GET /events/1/seats` answered `{"event_id":1,"taken":[]}`.
+- Step 15, two servers with 500 bookings expiring at the same time: `A released: 355` and `B released: 145`. 355 + 145 = 500, every booking released exactly once.
+- Step 34, Ctrl+C: the server stops taking requests, the worker leaves, and only then does the program end. All three log lines were written at the same `15:53:14.160`: `msg="shutting down"`, `msg="expirer stopped"`, then `msg=stopped`.
 
 See [PostgreSQL: Transactions, MVCC & Locking](#postgresql--transaction-lock) and [Go Basics: Goroutines & Channels](#dasar-go--goroutine-channel).
 
-**In the slides:** created in step 13 (ticker, `select`, stopping through `ctx`), deleting the event cache with `cache.Forget` in step 22, then `slog` logging in step 24; the `SKIP LOCKED` of step 14 lives in the repository, this file didn't change in that step ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 13 (ticker, `select`, stopping through `ctx`), deleting the event cache with `cache.Forget` in step 29, then `slog` logging in step 31; the `SKIP LOCKED` of step 15 lives in the repository, this file didn't change in that step ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package worker

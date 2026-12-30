@@ -21,7 +21,6 @@ func (h *BookingHandler) Register(r *gin.Engine) {
 	r.POST("/events/:id/bookings", h.book)
 	r.GET("/events/:id/seats", h.seats)
 	r.GET("/bookings/:id", h.get)
-	r.POST("/bookings/:id/cancel", h.cancel)
 }
 
 func (h *BookingHandler) book(c *gin.Context) {
@@ -48,19 +47,6 @@ func (h *BookingHandler) get(c *gin.Context) {
 		return
 	}
 	b, err := h.svc.Get(c.Request.Context(), id)
-	if err != nil {
-		fail(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, b)
-}
-
-func (h *BookingHandler) cancel(c *gin.Context) {
-	id, ok := parseID(c)
-	if !ok {
-		return
-	}
-	b, err := h.svc.Cancel(c.Request.Context(), id)
 	if err != nil {
 		fail(c, err)
 		return

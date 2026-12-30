@@ -17,9 +17,9 @@
 - `event_ttl: 5s` sengaja pendek, karena `sold` berubah setiap ada booking. Cache hanya untuk menampilkan; keputusan "masih ada kursi?" tetap diambil database.
 - `hold_ttl: 10m`: makin pendek, makin cepat kursi yang tidak dibayar kembali dijual, tapi pembeli punya waktu bayar lebih sedikit.
 
-Hasil asli di slide: env dipakai untuk mencoba tanpa mengubah file, misalnya `APP_BOOKING_HOLD_TTL=20s` (langkah 12) dan `APP_BOOKING_HOLD_TTL=10s APP_BOOKING_EXPIRE_EVERY=2s` (langkah 13). Tanpa secret asli, server berhenti dengan `payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET` (langkah 17).
+Hasil asli di slide: env dipakai untuk mencoba tanpa mengubah file, misalnya `APP_BOOKING_HOLD_TTL=20s` (langkah 12) dan `APP_BOOKING_HOLD_TTL=10s APP_BOOKING_EXPIRE_EVERY=2s` (langkah 14). Tanpa secret asli, server berhenti dengan `payment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET` (langkah 20).
 
-**Di slide:** dibuat di langkah 4 (`server.addr` dan `database`), `booking.hold_ttl` ditambah di langkah 12, `booking.expire_every` di langkah 13, `payment` di langkah 17, `auth` di langkah 20, `redis` dan `cache` di langkah 22, `rate` di langkah 23, `server.mode` di langkah 25 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 4 (`server.addr` dan `database`), `booking.hold_ttl` ditambah di langkah 12, `booking.expire_every` di langkah 13, `payment` di langkah 19 (`tolerance` di langkah 20), `auth` di langkah 24, `redis` dan `cache` di langkah 28, `rate` di langkah 30, `server.mode` di langkah 33 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```yaml
 server:

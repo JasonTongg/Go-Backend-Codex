@@ -17,12 +17,11 @@ func NewEventHandler(svc *service.EventService) *EventHandler {
 	return &EventHandler{svc: svc}
 }
 
-// Register: membaca event boleh siapa saja; membuat dan mengubah hanya admin
-func (h *EventHandler) Register(r *gin.Engine, login, admin gin.HandlerFunc) {
+func (h *EventHandler) Register(r *gin.Engine) {
 	r.GET("/events", h.list)
 	r.GET("/events/:id", h.get)
-	r.POST("/events", login, admin, h.create)
-	r.PUT("/events/:id", login, admin, h.update)
+	r.POST("/events", h.create)
+	r.PUT("/events/:id", h.update)
 }
 
 func (h *EventHandler) list(c *gin.Context) {

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"booking/internal/model"
 )
@@ -103,42 +102,34 @@ func (r *BookingGorm) TakenSeats(ctx context.Context, eventID int64) ([]int, err
 	return seats, err
 }
 
-// ExpireDue mengambil paling banyak 100 booking yang lewat waktu, lalu melepasnya, dalam satu transaksi.
-// FOR UPDATE SKIP LOCKED: baris yang sedang dikunci worker lain dilewati, jadi dua worker
-// tidak pernah memproses booking yang sama, dan tidak saling menunggu.
+// ExpireDue (versi sederhana): cari booking yang lewat waktu, lalu lepas satu per satu
 func (r *BookingGorm) ExpireDue(ctx context.Context, now time.Time) (int, error) {
 	var due []model.Booking
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
-			Where("status = ? AND expires_at < ?", model.StatusPending, now).
-			Order("event_id, id"). // event dikunci urut dari id kecil: dua worker tidak saling deadlock
-			Limit(100).Find(&due).Error
-		if err != nil {
-			return err
-		}
-		for _, b := range due {
-			if err := release(tx, b); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	err := r.db.WithContext(ctx).
+		Where("status = ? AND expires_at < ?", model.StatusPending, now).Find(&due).Error
 	if err != nil {
 		return 0, err
+	}
+	for _, b := range due {
+		if err := r.release(ctx, b); err != nil {
+			return 0, err
+		}
 	}
 	return len(due), nil
 }
 
-// release: kembalikan tiket, hapus kursi, tandai expired.
+// release: kembalikan tiket, hapus kursi, tandai expired; dalam satu transaksi.
 // Urutannya sama dengan Book: baris event dulu, baru kursi, supaya tidak deadlock.
-func release(tx *gorm.DB, b model.Booking) error {
-	err := tx.Model(&model.Event{}).Where("id = ?", b.EventID).
-		Update("sold", gorm.Expr("sold - ?", b.Quantity)).Error
-	if err != nil {
-		return err
-	}
-	if err := tx.Where("booking_id = ?", b.ID).Delete(&model.Seat{}).Error; err != nil {
-		return err
-	}
-	return tx.Model(&b).Update("status", model.StatusExpired).Error
+func (r *BookingGorm) release(ctx context.Context, b model.Booking) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := tx.Model(&model.Event{}).Where("id = ?", b.EventID).
+			Update("sold", gorm.Expr("sold - ?", b.Quantity)).Error
+		if err != nil {
+			return err
+		}
+		if err := tx.Where("booking_id = ?", b.ID).Delete(&model.Seat{}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&b).Update("status", model.StatusExpired).Error
+	})
 }

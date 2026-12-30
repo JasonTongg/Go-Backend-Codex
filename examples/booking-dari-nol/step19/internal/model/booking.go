@@ -2,28 +2,15 @@ package model
 
 import (
 	"errors"
-	"slices"
 	"time"
 )
 
 // Status booking
 const (
-	StatusPending   = "pending" // kursi ditahan, menunggu dibayar sampai ExpiresAt
-	StatusPaid      = "paid"
-	StatusExpired   = "expired"   // tidak dibayar tepat waktu; kursinya sudah dilepas
-	StatusCancelled = "cancelled" // dibatalkan pembeli; kursinya sudah dilepas
+	StatusPending = "pending" // kursi ditahan, menunggu dibayar sampai ExpiresAt
+	StatusPaid    = "paid"
+	StatusExpired = "expired" // tidak dibayar tepat waktu; kursinya sudah dilepas
 )
-
-// bookingFlow: ke status mana booking boleh pindah dari setiap status (state machine).
-// paid, expired, dan cancelled adalah status akhir: tidak bisa pindah ke mana pun.
-var bookingFlow = map[string][]string{
-	StatusPending: {StatusPaid, StatusExpired, StatusCancelled},
-}
-
-// CanMove: bolehkah booking pindah dari status from ke status to?
-func CanMove(from, to string) bool {
-	return slices.Contains(bookingFlow[from], to)
-}
 
 // Booking: satu pesanan tiket untuk satu event
 type Booking struct {
@@ -54,6 +41,4 @@ var (
 	ErrSoldOut     = errors.New("not enough tickets left")
 	ErrSeatTaken   = errors.New("seat is already taken")
 	ErrInvalidSeat = errors.New("seat does not exist")
-	// ErrInvalidTransition: perpindahan status yang tidak ada di bookingFlow, misalnya paid -> cancelled
-	ErrInvalidTransition = errors.New("status change not allowed")
 )

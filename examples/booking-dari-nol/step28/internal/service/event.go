@@ -43,9 +43,6 @@ func (s *EventService) Create(ctx context.Context, in model.EventInput) (model.E
 
 func (s *EventService) Update(ctx context.Context, id int64, in model.EventUpdate) (model.Event, error) {
 	e := model.Event{ID: id, Name: strings.TrimSpace(in.Name), StartsAt: in.StartsAt, Price: in.Price, Quota: in.Quota, Version: in.Version}
-	if err := s.repo.Update(ctx, &e); err != nil {
-		return e, err
-	}
-	s.cache.Forget(ctx, id) // isi event berubah: salinan lama dibuang
-	return e, nil
+	err := s.repo.Update(ctx, &e)
+	return e, err
 }

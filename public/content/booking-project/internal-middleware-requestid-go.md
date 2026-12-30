@@ -6,7 +6,7 @@
 - `c.Set("requestID", id)` menitipkan ID untuk middleware `Logger`. Header dipasang **sebelum** `c.Next()`, karena setelah handler menulis body, header tidak bisa ditambah lagi.
 - Di router middleware ini dipasang paling awal, supaya semua yang berjalan sesudahnya sudah punya ID.
 
-Hasil asli di langkah 24:
+Hasil asli di langkah 32:
 
 | Request | Header response |
 |---|---|
@@ -14,7 +14,7 @@ Hasil asli di langkah 24:
 | `GET /events/1` dengan `X-Request-ID: dari-load-balancer-42` | `X-Request-Id: dari-load-balancer-42` |
 | `GET /events` saat PostgreSQL mati (500) | `X-Request-Id: S26XS5LNZBG2JUFG5XP7FBJY42` |
 
-**Di slide:** dibuat di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 31 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package middleware

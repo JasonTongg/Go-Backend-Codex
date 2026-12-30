@@ -1,4 +1,4 @@
-This is the **final code of the [Ticket Booking API: From Zero](#booking--slides) slides**, exactly the result of step 28, shown file by file. Nothing added and nothing left out: if you follow the slides to the end, you get this project.
+This is the **final code of the [Ticket Booking API: From Zero](#booking--slides) slides**, exactly the result of step 37, shown file by file. Nothing added and nothing left out: if you follow the slides to the end, you get this project.
 
 The app is an event ticket booking API (concerts, theatre, seminars):
 
@@ -112,7 +112,7 @@ booking/
     ├── handler/                       ← auth, event, booking, payment, health, response
     ├── logging/logging.go             ← the per-request logger through the context
     ├── middleware/                    ← requestid, logger, errors, auth, ratelimit
-    ├── migrations/                    ← 12 SQL files + migrations.go (goose)
+    ├── migrations/                    ← 13 SQL files + migrations.go (goose)
     ├── model/                         ← Event, Booking, Payment, User, statuses, errors
     ├── payment/signature.go           ← Sign and Verify: HMAC-SHA256
     ├── platform/platform.go           ← PostgreSQL and Redis connections, logger, rate limiter
@@ -133,13 +133,13 @@ Each row is a problem that really happened in the slides (with real output), and
 | Two admins edit the same event, one change is lost | a `version` column: `UPDATE ... WHERE version = ?`, 0 rows means `version_conflict` | 8 |
 | One seat booked by two people | `UNIQUE (event_id, seat_no)` on the `seats` table | 10 |
 | Several seats at once: half saved, or a deadlock | everything in one transaction; the event row is locked first by the `UPDATE`, so bookings for one event always queue on the same row | 11 |
-| Seats held forever by people who don't pay | `expires_at` + the `Expirer` worker; `FOR UPDATE SKIP LOCKED` so several servers don't process the same booking | 12 to 14 |
-| The pay button clicked twice, charged twice | `Idempotency-Key` header: `INSERT ... ON CONFLICT DO NOTHING` into the `idempotency_keys` table in the same transaction as the payment; the same key answers with a copy of the first | 16 |
-| Anyone can call the webhook and mark a payment paid | HMAC-SHA256 of `timestamp.body` with a shared secret, checked with `hmac.Equal`, webhooks older than 5 minutes rejected | 17 |
-| Statuses jump (`paid` to `cancelled`), repeated webhooks | a `CanMove` state machine + `FOR UPDATE` + a status `CHECK` in the database; repeated webhooks are answered `ignored` | 18 |
-| Two different keys, two active payments for one booking | a partial unique index: one `pending` or `succeeded` payment per booking | 19 |
-| Event details read over and over | a 5 second Redis cache, deleted after a booking changes; Redis down = straight to the database | 22 |
-| One user floods the bookings | a per-user rate limit in Redis (10 per minute); Redis down = the request is still served | 23 |
+| Seats held forever by people who don't pay | `expires_at` + the `Expirer` worker; `FOR UPDATE SKIP LOCKED` so several servers don't process the same booking | 12 to 15 |
+| The pay button clicked twice, charged twice | `Idempotency-Key` header: `INSERT ... ON CONFLICT DO NOTHING` into the `idempotency_keys` table in the same transaction as the payment; the same key answers with a copy of the first | 17 |
+| Anyone can call the webhook and mark a payment paid | HMAC-SHA256 of `timestamp.body` with a shared secret, checked with `hmac.Equal`, webhooks older than 5 minutes rejected | 18 to 20 |
+| Statuses jump (`paid` to `cancelled`), repeated webhooks | a `CanMove` state machine + `FOR UPDATE` + a status `CHECK` in the database; repeated webhooks are answered `ignored` | 21, 22 |
+| Two different keys, two active payments for one booking | a partial unique index: one `pending` or `succeeded` payment per booking | 23 |
+| Event details read over and over | a 5 second Redis cache, deleted after a booking changes; Redis down = straight to the database | 28, 29 |
+| One user floods the bookings | a per-user rate limit in Redis (10 per minute); Redis down = the request is still served | 30 |
 
 ## How to run it
 
@@ -155,7 +155,7 @@ No need to create tables yourself: on start, the app runs the migration files th
 **2. Set both secrets.** The values in `config.yaml` are only examples, and the server refuses to run with them. Real result:
 
 ```text
-2026/12/30 09:15:51 ERROR config error="invalid config:\npayment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET\nauth.secret is still the example from config.yaml: set APP_AUTH_SECRET"
+2026/12/30 13:51:17 ERROR config error="invalid config:\npayment.webhook_secret is still the example from config.yaml: set APP_PAYMENT_WEBHOOK_SECRET\nauth.secret is still the example from config.yaml: set APP_AUTH_SECRET"
 ```
 
 ```bash
@@ -169,7 +169,7 @@ export APP_AUTH_SECRET="$(openssl rand -hex 32)"
 go run ./cmd/api
 ```
 
-With an empty database, the output has 12 `migrate: OK` lines, then `level=INFO msg=listening addr=:8080`. If PostgreSQL or Redis live somewhere else, override them with env vars instead of editing the file: `APP_DATABASE_DSN=...` and `APP_REDIS_ADDR=...`. Every key can be overridden the same way (`booking.hold_ttl` becomes `APP_BOOKING_HOLD_TTL`).
+With an empty database, the output has 13 `migrate: OK` lines, then `level=INFO msg=listening addr=:8080`. If PostgreSQL or Redis live somewhere else, override them with env vars instead of editing the file: `APP_DATABASE_DSN=...` and `APP_REDIS_ADDR=...`. Every key can be overridden the same way (`booking.hold_ttl` becomes `APP_BOOKING_HOLD_TTL`).
 
 **4. Create the first admin.** Every new account is a `customer`. After registering, make one account admin directly in the database, then log in again so the token carries the `admin` role:
 
@@ -196,7 +196,7 @@ Real result of the second one (the `[no test files]` lines removed):
 ```text
 ok  	booking/internal/model	0.002s
 ok  	booking/internal/payment	0.002s
-ok  	booking/internal/repository	0.146s
+ok  	booking/internal/repository	0.269s
 ok  	booking/internal/service	0.004s
 ```
 

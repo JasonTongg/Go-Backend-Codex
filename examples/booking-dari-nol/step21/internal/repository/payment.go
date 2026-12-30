@@ -68,13 +68,8 @@ func (r *PaymentGorm) CreateWithKey(ctx context.Context, key string, p *model.Pa
 			*p, replayed = old, true
 			return nil
 		}
-		// 2. simpan pembayaran, lalu catat di key mana pembayaran ini.
-		//    Index payments_one_active_per_booking menolak pembayaran aktif kedua untuk booking yang sama.
-		err := tx.Create(p).Error
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			return model.ErrPaymentExists // ROLLBACK: key ini juga batal, jadi boleh dipakai lagi
-		}
-		if err != nil {
+		// 2. simpan pembayaran, lalu catat di key mana pembayaran ini
+		if err := tx.Create(p).Error; err != nil {
 			return err
 		}
 		return tx.Model(&model.IdempotencyKey{Key: key}).Update("payment_id", p.ID).Error
@@ -106,7 +101,7 @@ func (r *PaymentGorm) Confirm(ctx context.Context, paymentID int64, status strin
 				return err
 			}
 			if !model.CanMove(b.Status, model.StatusPaid) {
-				status = model.PaymentRefundNeeded // booking sudah expired/cancelled: kursinya mungkin sudah milik orang lain
+				status = model.PaymentRefundNeeded // booking sudah expired: kursinya mungkin sudah milik orang lain
 			} else if err := tx.Model(&b).Update("status", model.StatusPaid).Error; err != nil {
 				return err
 			}

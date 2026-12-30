@@ -5,7 +5,7 @@ Setiap langkah hanya menambah **satu hal baru**. Jadi kamu selalu tahu kenapa se
 Setiap langkah punya pola yang sama:
 
 1. **Masalah:** apa yang kurang dari versi sebelumnya.
-2. **Perubahan:** kode baru. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Kalimat di atasnya menyebut nama file dan berapa baris yang ditambah, diubah, atau dihapus.
+2. **Perubahan:** kode baru. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Kalimat di atasnya menyebut nama file dan berapa baris yang ditambah, diubah, atau dihapus. Baris **Lokasi** menyebut fungsi, method, atau struct yang diubah, plus nomor barisnya di file kamu (nomor baris sebelum diubah).
 3. **Jalankan dan coba:** perintah untuk mengecek, hasil aslinya, dan bagian mana dari hasil itu yang membuktikan kodenya bekerja.
 4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
 5. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
@@ -758,6 +758,7 @@ Sekarang service masih tipis, karena hanya merapikan nama lalu meneruskan ke rep
 @@diff step06/main.go step07/main.go n=1 hunks=1-4@@
 
 - Baris merah di **Sebelum** adalah kode lama, baris hijau di **Sesudah** adalah kode barunya.
+- **Lokasi** menunjukkan bagian kode yang harus kamu cari, misalnya `fungsi main · baris 12–15`.
 - `repo` diganti `svc`. Repository dibuat lalu langsung diberikan ke service.
 - Handler sekarang memanggil `svc.List` dan `svc.Get`, bukan `repo.List` dan `repo.Get`.
 

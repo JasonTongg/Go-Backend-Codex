@@ -11,7 +11,7 @@
 - `h.db.DB()` mengambil `*sql.DB` di balik GORM, lalu `PingContext` mengirim satu ping ke PostgreSQL.
 - Detail error hanya ditulis ke log (lewat `logging.From`, dengan `request_id`). Response hanya berisi `ok` atau `down`, supaya alamat database tidak bocor ke publik.
 
-Hasil asli di langkah 26:
+Hasil asli di langkah 35:
 
 | Keadaan | `/healthz` | `/readyz` |
 |---|---|---|
@@ -22,7 +22,7 @@ Hasil asli di langkah 26:
 
 Saat PostgreSQL mati, proses tetap dianggap hidup (tidak di-restart) tapi tidak siap (tidak dikirimi pembeli). Lihat [Golang Gin: Server, Graceful Shutdown & Konfigurasi](#gin--server).
 
-**Di slide:** dibuat di langkah 26 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 35 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package handler

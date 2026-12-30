@@ -54,10 +54,6 @@ func fail(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, model.ErrNotFound):
 		writeError(c, http.StatusNotFound, "not_found", "not found")
-	case errors.Is(err, model.ErrEmailTaken):
-		writeError(c, http.StatusConflict, "email_taken", "email is already registered")
-	case errors.Is(err, model.ErrBadLogin):
-		writeError(c, http.StatusUnauthorized, "bad_login", "wrong email or password")
 	case errors.Is(err, model.ErrConflict):
 		writeError(c, http.StatusConflict, "version_conflict", "changed by someone else, read it again and retry")
 	case errors.Is(err, model.ErrQuotaBelowSold):

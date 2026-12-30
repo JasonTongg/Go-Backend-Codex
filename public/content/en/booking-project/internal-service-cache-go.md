@@ -13,16 +13,16 @@
 - A Redis problem does not fail the request: `Get` treats it as a MISS, `Set` and `Forget` only log it through `logging.From(ctx)` (so the log line carries the `request_id`). `redis.Nil` means the key simply isn't there yet, which is normal and not logged.
 - Cache content that can't be read as JSON is treated as a MISS too (`json.Unmarshal(...) == nil`), so the data is read again from the database.
 
-Real result from the slides, step 22: after the first request, `redis-cli GET booking:event:v1:1` holds `{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":12,"version":1}`, and its `TTL` is `5`. After ani books, `EXISTS booking:event:v1:1` answers `0`: the key was deleted by `Forget`. The count of reads of the `events` table in PostgreSQL:
+Real result from the slides, step 29: after the first request, `redis-cli GET booking:event:v1:1` holds `{"id":1,"name":"Konser Senja","starts_at":"2027-03-01T19:00:00+07:00","price":150000,"quota":100,"sold":12,"version":1}`, and its `TTL` is `5`. After ani books, `EXISTS booking:event:v1:1` answers `0`: the key was deleted by `Forget`. The count of reads of the `events` table in PostgreSQL:
 
 | When | `total_reads` |
 | --- | --- |
 | before | 894 |
 | after 200 `GET /events/1` | 895 |
 
-Before the cache (step 21), the same 200 requests read the database 200 times. See [Cache-Aside in Go](#caching--cache-aside), [Key & TTL Design](#caching--key-ttl), and [Invalidation](#caching--invalidasi).
+Before the cache (step 27), the same 200 requests read the database 200 times. See [Cache-Aside in Go](#caching--cache-aside), [Key & TTL Design](#caching--key-ttl), and [Invalidation](#caching--invalidasi).
 
-**In the slides:** created in step 22, then logging through `logging.From(ctx)` (instead of `log.Printf`) in step 24 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 28, then logging through `logging.From(ctx)` (instead of `log.Printf`) in step 31 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package service

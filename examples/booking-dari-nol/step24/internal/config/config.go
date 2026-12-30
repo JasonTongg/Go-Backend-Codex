@@ -17,9 +17,6 @@ type Config struct {
 	Booking  BookingConfig  `mapstructure:"booking"`
 	Payment  PaymentConfig  `mapstructure:"payment"`
 	Auth     AuthConfig     `mapstructure:"auth"`
-	Redis    RedisConfig    `mapstructure:"redis"`
-	Cache    CacheConfig    `mapstructure:"cache"`
-	Rate     RateConfig     `mapstructure:"rate"`
 }
 
 type ServerConfig struct {
@@ -44,18 +41,6 @@ type PaymentConfig struct {
 type AuthConfig struct {
 	Secret   string        `mapstructure:"secret"` // kunci untuk menandatangani token JWT
 	TokenTTL time.Duration `mapstructure:"token_ttl"`
-}
-
-type RedisConfig struct {
-	Addr string `mapstructure:"addr"`
-}
-
-type CacheConfig struct {
-	EventTTL time.Duration `mapstructure:"event_ttl"`
-}
-
-type RateConfig struct {
-	BookPerMinute int `mapstructure:"book_per_minute"`
 }
 
 // Load membaca file config, lalu env APP_... menimpa nilai yang sama.
@@ -105,8 +90,5 @@ func (c *Config) Validate() error {
 	check(c.Auth.Secret != exampleJWTSecret, "auth.secret is still the example from config.yaml: set APP_AUTH_SECRET")
 	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
 	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
-	check(c.Redis.Addr != "", "redis.addr is required")
-	check(c.Cache.EventTTL >= time.Second, "cache.event_ttl must be at least 1s (got %s)", c.Cache.EventTTL)
-	check(c.Rate.BookPerMinute >= 1, "rate.book_per_minute must be at least 1 (got %d)", c.Rate.BookPerMinute)
 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
 }

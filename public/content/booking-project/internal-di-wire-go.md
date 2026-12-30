@@ -3,13 +3,13 @@
 - `//go:build wireinject`: file ini tidak ikut di-compile ke program. Yang dipakai program adalah `wire_gen.go`, yang punya tanda kebalikannya (`!wireinject`).
 - `InitializeApp(cfg)` mengembalikan `*server.App`, fungsi cleanup, dan error. `return nil, nil, nil` hanya supaya file ini tetap kode Go yang valid.
 - `wire.FieldsOf(new(*config.Config), "Server", ...)`: delapan bagian `Config` menjadi bahan sendiri, jadi setiap provider cukup meminta bagian yang ia perlukan. Contoh: `worker.NewExpirer` meminta `config.BookingConfig`, bukan seluruh `Config`.
-- `wire.Bind(new(repository.BookingRepository), new(*repository.BookingGorm))`: service meminta **interface**, Wire memberinya struct GORM. Karena service bergantung pada interface, test di langkah 28 bisa memberinya repository palsu (lihat [service/payment_test.go](#booking-project--internal-service-payment-test-go)).
+- `wire.Bind(new(repository.BookingRepository), new(*repository.BookingGorm))`: service meminta **interface**, Wire memberinya struct GORM. Karena service bergantung pada interface, test di langkah 37 bisa memberinya repository palsu (lihat [service/payment_test.go](#booking-project--internal-service-payment-test-go)).
 - Urutan provider di daftar ini tidak penting. Wire melihat parameter setiap fungsi, lalu menyusun sendiri siapa dibuat lebih dulu.
 - Kalau ada bahan yang kurang atau tipe yang tidak cocok, perintah `wire` gagal sebelum program dijalankan, bukan saat server sudah melayani pembeli. Di `main.go` lama (120 baris), salah urutan baru ketahuan saat program jalan.
 
 Lihat [Apa itu Wire & Dependency Injection](#wire--pengantar), [Binding Interface](#wire--binding-interface), dan [Struct Provider, Value & FieldsOf](#wire--struct-value).
 
-**Di slide:** dibuat di langkah 25, lalu `handler.NewHealthHandler` ditambah di langkah 26 untuk `/healthz` dan `/readyz` ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 34, lalu `handler.NewHealthHandler` ditambah di langkah 35 untuk `/healthz` dan `/readyz` ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 //go:build wireinject

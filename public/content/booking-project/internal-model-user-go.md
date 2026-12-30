@@ -2,7 +2,7 @@
 
 - `PasswordHash` menyimpan hash bcrypt, bukan password asli. Tag `json:"-"` membuatnya tidak pernah ikut terkirim ke client.
 - `Role`: `RoleCustomer` untuk semua user baru; `RoleAdmin` hanya diberikan langsung di database. `middleware.RequireAdmin` membandingkan role di token dengan `RoleAdmin`.
-- `gorm:"default:customer"` di `Role`: tanpa ini, GORM mengirim teks kosong saat register, dan CHECK `users_role_check` di migration `00012` menolaknya.
+- `gorm:"default:customer"` di `Role`: tanpa ini, GORM mengirim teks kosong saat register, dan CHECK `users_role_check` di migration `00013` menolaknya.
 - `RegisterInput`: `email` harus alamat email yang valid, `password` 8 sampai 72 karakter. Batas 72 karena bcrypt hanya membaca 72 byte pertama.
 - `LoginInput` hanya mewajibkan keduanya diisi. Aturan panjang password cukup saat register; saat login, semua kesalahan dijawab sama, `401 bad_login`.
 
@@ -11,11 +11,11 @@
 | `ErrEmailTaken` | 409 `email_taken` | email sudah terdaftar (UNIQUE di tabel `users`) |
 | `ErrBadLogin` | 401 `bad_login` | email tidak terdaftar, atau password salah; sengaja tidak dibedakan |
 
-Hasil asli di langkah 20: register dengan password `pendek` dijawab `400` dengan `"fields":{"password":"min=8"}`, dan login dengan password salah dijawab `{"error":{"code":"bad_login","message":"wrong email or password"}}`.
+Hasil asli di langkah 25: register dengan password `pendek` dijawab `400` dengan `"fields":{"password":"min=8"}`, dan login dengan password salah dijawab `{"error":{"code":"bad_login","message":"wrong email or password"}}`.
 
 Lihat [Apa itu JWT](#jwt--pengantar).
 
-**Di slide:** dibuat di langkah 20 (`User`, `RegisterInput`, `LoginInput`, dan kedua error), `Role`, `RoleCustomer`, dan `RoleAdmin` di langkah 21 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 24 (`User`, `RegisterInput`, `LoginInput`, dan kedua error), `Role`, `RoleCustomer`, dan `RoleAdmin` di langkah 27 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package model

@@ -5,9 +5,9 @@
 - CHECK hanya menjaga **nama** status. Perpindahan yang boleh (misalnya `paid` tidak boleh menjadi `cancelled`) dijaga `CanMove` dan `CanMovePayment` di Go.
 - `Down` menghapus kedua constraint dengan urutan terbalik.
 
-Hasil asli di langkah 18: dari `psql`, `UPDATE bookings SET status = 'refunded' WHERE id = 10;` ditolak dengan `violates check constraint "bookings_status_check"`.
+Hasil asli di langkah 22: dari `psql`, `UPDATE bookings SET status = 'refunded' WHERE id = 10;` ditolak dengan `violates check constraint "bookings_status_check"`.
 
-**Di slide:** dibuat di langkah 18 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 22 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```sql
 -- +goose Up

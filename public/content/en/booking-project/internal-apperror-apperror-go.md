@@ -18,9 +18,9 @@
 | `middleware/auth.go` | 401 `unauthorized`, 403 `forbidden` |
 | `middleware/ratelimit.go` | 429 `rate_limited` |
 
-Real result in step 24: `GET /events/abc` is answered `400` with `{"error":{"code":"bad_request","message":"id must be a positive number"}}`.
+Real result in step 32: `GET /events/abc` is answered `400` with `{"error":{"code":"bad_request","message":"id must be a positive number"}}`.
 
-**In the slides:** created in step 24, when every error started being answered in one middleware ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 32, when every error started being answered in one middleware ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package apperror

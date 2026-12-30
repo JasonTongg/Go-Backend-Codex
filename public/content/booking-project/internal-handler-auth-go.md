@@ -6,7 +6,7 @@
 - `register` menjawab user tanpa hash password, karena field itu bertag `json:"-"` di model.
 - Route ini tidak memakai `RequireLogin`: orang harus bisa mendaftar dan login sebelum punya token.
 
-Hasil asli di langkah 20:
+Hasil asli di langkah 25:
 
 | Request | Status | Response |
 |---|---|---|
@@ -18,7 +18,7 @@ Hasil asli di langkah 20:
 
 Lihat [Golang JWT: Apa itu JWT](#jwt--pengantar).
 
-**Di slide:** dibuat di langkah 20, lalu `failBind` dan `fail` diganti `badInput` dan `c.Error` di langkah 24 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 24, lalu `failBind` dan `fail` diganti `badInput` dan `c.Error` di langkah 32 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package handler

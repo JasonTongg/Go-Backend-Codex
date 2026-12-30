@@ -14,7 +14,7 @@
 - `Cancel` memanggil `Get` dulu, jadi aturan kepemilikan hanya ditulis sekali. Aturan status (hanya `pending` yang boleh dibatalkan) diperiksa repository di dalam transaksi, dengan `model.CanMove`.
 - `cache.Forget` dipanggil setelah `Book` dan `Cancel` **berhasil**, karena `sold` event berubah. Request `GET /events/:id` berikutnya membaca angka baru dari database, bukan salinan lama di Redis.
 
-Hasil asli di slide langkah 21: ani memesan kursi 5 dan 6 (booking 17), lalu budi mencoba membukanya.
+Hasil asli di slide langkah 27: ani memesan kursi 5 dan 6 (booking 17), lalu budi mencoba membukanya.
 
 | Request | Status | Response |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Hasil asli di slide langkah 21: ani memesan kursi 5 dan 6 (booking 17), lalu bud
 | `POST /bookings/17/cancel` token budi | 404 | `{"error":{"code":"not_found",...}}` |
 | `GET /bookings/17` token ani | 200 | `{"id":17,...,"seats":[5,6],"status":"pending",...}` |
 
-**Di slide:** dibuat di langkah 5 (baca event, cek sisa tiket, simpan: versi yang kena race condition), menjadi pendek di langkah 6 karena `Book` pindah ke transaksi di repository, nomor kursi dan `TakenSeats` di langkah 10, banyak kursi di langkah 11, status `pending` dan `ExpiresAt` dari `holdTTL` serta `Get` di langkah 12, `Cancel` di langkah 18, `userID` di langkah 20, aturan pemilik di `Get` dan `Cancel` serta `ListMine` di langkah 21, lalu `cache.Forget` di langkah 22 ([API Booking Tiket: Dari Nol](#booking--slides)).
+**Di slide:** dibuat di langkah 5 (baca event, cek sisa tiket, simpan: versi yang kena race condition), menjadi pendek di langkah 6 karena `Book` pindah ke transaksi di repository, nomor kursi dan `TakenSeats` di langkah 10, banyak kursi di langkah 11, status `pending` dan `ExpiresAt` dari `holdTTL` serta `Get` di langkah 12, `Cancel` di langkah 22, `userID` di langkah 25, aturan pemilik di `Get` dan `Cancel` serta `ListMine` di langkah 26, lalu `cache.Forget` di langkah 29 ([API Booking Tiket: Dari Nol](#booking--slides)).
 
 ```go
 package service

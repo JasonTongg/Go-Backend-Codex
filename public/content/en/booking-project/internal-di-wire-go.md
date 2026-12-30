@@ -3,13 +3,13 @@
 - `//go:build wireinject`: this file is not compiled into the program. The program uses `wire_gen.go`, which has the opposite tag (`!wireinject`).
 - `InitializeApp(cfg)` returns `*server.App`, a cleanup function, and an error. `return nil, nil, nil` is only there to keep this file valid Go code.
 - `wire.FieldsOf(new(*config.Config), "Server", ...)`: eight parts of `Config` become ingredients of their own, so each provider asks only for the part it needs. Example: `worker.NewExpirer` asks for `config.BookingConfig`, not the whole `Config`.
-- `wire.Bind(new(repository.BookingRepository), new(*repository.BookingGorm))`: the service asks for an **interface**, and Wire gives it the GORM struct. Because the service depends on an interface, the test in step 28 can give it a fake repository (see [service/payment_test.go](#booking-project--internal-service-payment-test-go)).
+- `wire.Bind(new(repository.BookingRepository), new(*repository.BookingGorm))`: the service asks for an **interface**, and Wire gives it the GORM struct. Because the service depends on an interface, the test in step 37 can give it a fake repository (see [service/payment_test.go](#booking-project--internal-service-payment-test-go)).
 - The order of the providers in this list doesn't matter. Wire looks at each function's parameters and works out by itself what has to be created first.
 - If an ingredient is missing or a type doesn't match, the `wire` command fails before the program runs, not while the server is already serving buyers. In the old `main.go` (120 lines), a wrong order only showed up when the program ran.
 
 See [What Wire & Dependency Injection Are](#wire--pengantar), [Binding Interfaces](#wire--binding-interface), and [Struct Providers, Values & FieldsOf](#wire--struct-value).
 
-**In the slides:** created in step 25, then `handler.NewHealthHandler` was added in step 26 for `/healthz` and `/readyz` ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 34, then `handler.NewHealthHandler` was added in step 35 for `/healthz` and `/readyz` ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 //go:build wireinject

@@ -48,11 +48,11 @@
 }
 ```
 
-Real result from the slides, step 11: 200 pairs of requests with opposite seat orders (`[1,2]` and `[2,1]`, `[3,4]` and `[4,3]`, and so on) sent at the same time. The result is `200 201` and `200 409`, without a single deadlock. A trial version that saved the seats before adding to `sold` got `2 500` because of `deadlock detected`. Step 14: two servers, 500 `pending` bookings running out of time together. The result is `A released: 355` and `B released: 145`: every booking is released exactly once, split between the two workers.
+Real result from the slides, step 11: 200 pairs of requests with opposite seat orders (`[1,2]` and `[2,1]`, `[3,4]` and `[4,3]`, and so on) sent at the same time. The result is `200 201` and `200 409`, without a single deadlock. A trial version that saved the seats before adding to `sold` got `2 500` because of `deadlock detected`. Step 15: two servers, 500 `pending` bookings running out of time together. The result is `A released: 355` and `B released: 145`: every booking is released exactly once, split between the two workers.
 
 The basics are in [Transactions, MVCC & Locking](#postgresql--transaction-lock), [GORM: Transaction](#gorm--transaction), and [GORM: Clause](#gorm--clause). The test where 100 goroutines fight over 10 seats is in [repository/booking_test.go](#booking-project--internal-repository-booking-test-go).
 
-**In the slides:** created in step 5 (saving one booking), a transaction with `SELECT ... FOR UPDATE` in step 6, the conditional `UPDATE` and `whyNot` in step 7, the seats table with UNIQUE and `TakenSeats` in step 10, many seats in one `INSERT` in step 11, `pending` bookings and `Get` in step 12, `ExpireDue` and `release` in step 13, `SKIP LOCKED` in step 14, `SetStatus` added in step 15 and removed in step 16 (the `paid` status moved to the payment repository), `Cancel` in step 18, `ListByUser` in step 21, and `ExpireDue` returning the released bookings in step 22 ([Ticket Booking API: From Zero](#booking--slides)).
+**In the slides:** created in step 5 (saving one booking), a transaction with `SELECT ... FOR UPDATE` in step 6, the conditional `UPDATE` and `whyNot` in step 7, the seats table with UNIQUE and `TakenSeats` in step 10, many seats in one `INSERT` in step 11, `pending` bookings and `Get` in step 12, `ExpireDue` and `release` in step 13, `SKIP LOCKED` in step 15, `SetStatus` added in step 16 and removed in step 17 (the `paid` status moved to the payment repository), `Cancel` in step 22, `ListByUser` in step 26, and `ExpireDue` returning the released bookings in step 29 ([Ticket Booking API: From Zero](#booking--slides)).
 
 ```go
 package repository

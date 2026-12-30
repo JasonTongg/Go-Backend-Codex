@@ -15,12 +15,6 @@ import (
 	"booking/internal/repository"
 )
 
-// claims: isi token. Role ikut disimpan, jadi middleware tidak perlu bertanya ke database.
-type claims struct {
-	Role string `json:"role"`
-	jwt.RegisteredClaims
-}
-
 // AuthService: register, login, dan token JWT
 type AuthService struct {
 	users     repository.UserRepository
@@ -58,22 +52,21 @@ func (s *AuthService) Login(ctx context.Context, in model.LoginInput) (string, e
 		return "", model.ErrBadLogin
 	}
 	now := time.Now()
-	c := claims{Role: u.Role, RegisteredClaims: jwt.RegisteredClaims{
+	claims := jwt.RegisteredClaims{
 		Subject:   strconv.FormatInt(u.ID, 10), // id user
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(s.ttl)),
-	}}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(s.secret)
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
 }
 
-// ParseToken memeriksa tanda tangan dan masa berlaku token, lalu mengembalikan id dan role user
-func (s *AuthService) ParseToken(token string) (int64, string, error) {
-	var c claims
-	_, err := jwt.ParseWithClaims(token, &c, func(*jwt.Token) (any, error) { return s.secret, nil },
+// ParseToken memeriksa tanda tangan dan masa berlaku token, lalu mengembalikan id user
+func (s *AuthService) ParseToken(token string) (int64, error) {
+	var claims jwt.RegisteredClaims
+	_, err := jwt.ParseWithClaims(token, &claims, func(*jwt.Token) (any, error) { return s.secret, nil },
 		jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
 	if err != nil {
-		return 0, "", err
+		return 0, err
 	}
-	id, err := strconv.ParseInt(c.Subject, 10, 64)
-	return id, c.Role, err
+	return strconv.ParseInt(claims.Subject, 10, 64)
 }
