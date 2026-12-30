@@ -5,7 +5,7 @@ Setiap langkah hanya menambah **satu hal baru**. Jadi kamu selalu tahu kenapa se
 Setiap langkah punya pola yang sama:
 
 1. **Masalah:** apa yang kurang dari versi sebelumnya.
-2. **Perubahan:** kode baru, atau `diff`. Di `diff`, baris berawalan `+` adalah baris yang ditambah, dan baris berawalan `-` adalah baris yang dihapus.
+2. **Perubahan:** kode baru. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Kalimat di atasnya menyebut nama file dan berapa baris yang ditambah, diubah, atau dihapus.
 3. **Jalankan dan coba:** perintah untuk mengecek, hasil aslinya, dan bagian mana dari hasil itu yang membuktikan kodenya bekerja.
 4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
 5. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
@@ -208,32 +208,51 @@ go get github.com/gin-gonic/gin
 
 `go get` mengunduh library dan mencatatnya di `go.mod`.
 
-```diff
- package main
- 
- import (
--	"encoding/json"
--	"log"
- 	"net/http"
-+
-+	"github.com/gin-gonic/gin"
- )
- 
- func main() {
--	// "GET /ping": method dan path sekaligus (Go 1.22 ke atas)
--	http.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) {
--		w.Header().Set("Content-Type", "application/json")
--		json.NewEncoder(w).Encode(map[string]string{"message": "pong"})
-+	r := gin.Default() // sudah termasuk middleware Logger dan Recovery
-+
-+	r.GET("/ping", func(c *gin.Context) {
-+		c.JSON(http.StatusOK, gin.H{"message": "pong"})
- 	})
- 
--	log.Println("listening on :8080")
--	log.Fatal(http.ListenAndServe(":8080", nil))
-+	r.Run(":8080")
- }
+Di `main.go`: tambah 2 baris, ubah 5 baris, hapus 3 baris.
+
+**Sebelum**
+
+```go:del=4-5,10-13,16-17
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+)
+
+func main() {
+	// "GET /ping": method dan path sekaligus (Go 1.22 ke atas)
+	http.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"message": "pong"})
+	})
+
+	log.Println("listening on :8080")
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+```
+
+**Sesudah**
+
+```go:add=5-6,10-13,16
+package main
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+func main() {
+	r := gin.Default() // sudah termasuk middleware Logger dan Recovery
+
+	r.GET("/ping", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"message": "pong"})
+	})
+
+	r.Run(":8080")
+}
 ```
 
 - `gin.Default()` membuat **router**, yaitu bagian yang mencocokkan setiap request dengan handler-nya. Router ini sudah memasang dua fitur bawaan: **Logger** (mencatat setiap request) dan **Recovery** (kalau kode kita **panic**, yaitu crash di tengah jalan, server tidak ikut mati).
@@ -573,23 +592,38 @@ Solusinya adalah **mutex** (singkatan dari *mutual exclusion*), yaitu kunci untu
 
 `sync.RWMutex` adalah mutex dengan dua jenis kunci: hanya satu goroutine yang boleh **menulis** dalam satu waktu, tetapi banyak goroutine boleh **membaca** bersamaan.
 
-```diff
- 	"strings"
-+	"sync"
- 
-@@ ... @@
- var (
-+	mu       sync.RWMutex // menjaga products dan nextID
- 	products = []Product{{ID: 1, Name: "Kopi", Price: 20000}, {ID: 2, Name: "Teh", Price: 15000}}
-@@ ... @@
- 	q := strings.ToLower(c.Query("q"))
-+	mu.RLock() // RLock: banyak pembaca boleh bersamaan
-+	defer mu.RUnlock()
- 	out := []Product{} // bukan nil, supaya JSON-nya [] dan bukan null
-@@ ... @@
- // Kalau gagal, response error sudah dikirim dan ok bernilai false.
-+// Pemanggil wajib sudah memegang mu.
- func findIndex(c *gin.Context) (int, bool) {
+Di `main.go`: tambah 5 baris.
+
+**Sesudah**
+
+```go:add=2
+	"strings"
+	"sync"
+```
+
+**Sesudah**
+
+```go:add=2
+var (
+	mu       sync.RWMutex // menjaga products dan nextID
+	products = []Product{{ID: 1, Name: "Kopi", Price: 20000}, {ID: 2, Name: "Teh", Price: 15000}}
+```
+
+**Sesudah**
+
+```go:add=2-3
+	q := strings.ToLower(c.Query("q"))
+	mu.RLock() // RLock: banyak pembaca boleh bersamaan
+	defer mu.RUnlock()
+	out := []Product{} // bukan nil, supaya JSON-nya [] dan bukan null
+```
+
+**Sesudah**
+
+```go:add=2
+// Kalau gagal, response error sudah dikirim dan ok bernilai false.
+// Pemanggil wajib sudah memegang mu.
+func findIndex(c *gin.Context) (int, bool) {
 ```
 
 - `mu` adalah kunci untuk `products` dan `nextID`.
@@ -600,26 +634,42 @@ Solusinya adalah **mutex** (singkatan dari *mutual exclusion*), yaitu kunci untu
 
 Handler lainnya:
 
-```diff
- func getProduct(c *gin.Context) {
-+	mu.RLock()
-+	defer mu.RUnlock()
- 	i, ok := findIndex(c)
-@@ ... @@
- 	}
-+	mu.Lock() // Lock: hanya satu penulis, pembaca menunggu
-+	defer mu.Unlock()
- 	p.ID = nextID // ID ditentukan server, bukan client
-@@ ... @@
- 	}
-+	mu.Lock() // kunci setelah body dibaca: client lambat tidak menahan yang lain
-+	defer mu.Unlock()
- 	i, ok := findIndex(c)
-@@ ... @@
- func deleteProduct(c *gin.Context) {
-+	mu.Lock()
-+	defer mu.Unlock()
- 	i, ok := findIndex(c)
+Di `main.go`: tambah 8 baris.
+
+**Sesudah**
+
+```go:add=2-3
+func getProduct(c *gin.Context) {
+	mu.RLock()
+	defer mu.RUnlock()
+	i, ok := findIndex(c)
+```
+
+**Sesudah**
+
+```go:add=2-3
+	}
+	mu.Lock() // Lock: hanya satu penulis, pembaca menunggu
+	defer mu.Unlock()
+	p.ID = nextID // ID ditentukan server, bukan client
+```
+
+**Sesudah**
+
+```go:add=2-3
+	}
+	mu.Lock() // kunci setelah body dibaca: client lambat tidak menahan yang lain
+	defer mu.Unlock()
+	i, ok := findIndex(c)
+```
+
+**Sesudah**
+
+```go:add=2-3
+func deleteProduct(c *gin.Context) {
+	mu.Lock()
+	defer mu.Unlock()
+	i, ok := findIndex(c)
 ```
 
 - `get` hanya membaca, jadi memakai `RLock`/`RUnlock`.
@@ -1268,58 +1318,133 @@ Sekarang service masih tipis, karena hanya merapikan nama lalu meneruskan ke rep
 
 ## Langkah 7: main.go memakai service (1/2)
 
-```diff
- 	"toko/internal/repository"
-+	"toko/internal/service"
- )
- 
--// repo: tempat menyimpan produk. Slice dan mutex sekarang ada di dalamnya.
--var repo = repository.NewMemory()
-+// svc: aturan bisnis produk. Repository diberikan dari luar lewat parameter.
-+var svc = service.NewProductService(repository.NewMemory())
- 
-@@ ... @@
- 
--// failErr: error dari repository diubah menjadi status HTTP
-+// failErr: error dari service diubah menjadi status HTTP
- func failErr(c *gin.Context, err error) {
-@@ ... @@
- 	}
--	out, err := repo.List(c.Request.Context(), q.Q, q.Limit)
-+	out, err := svc.List(c.Request.Context(), q)
- 	if err != nil {
-@@ ... @@
- 	}
--	p, err := repo.Get(c.Request.Context(), id)
-+	p, err := svc.Get(c.Request.Context(), id)
- 	if err != nil {
+Di `main.go`: tambah 1 baris, ubah 5 baris.
+
+**Sebelum**
+
+```go:del=4-5
+	"toko/internal/repository"
+)
+
+// repo: tempat menyimpan produk. Slice dan mutex sekarang ada di dalamnya.
+var repo = repository.NewMemory()
 ```
 
-- Baris `-` adalah kode lama, baris `+` adalah kode baru.
+**Sesudah**
+
+```go:add=2,5-6
+	"toko/internal/repository"
+	"toko/internal/service"
+)
+
+// svc: aturan bisnis produk. Repository diberikan dari luar lewat parameter.
+var svc = service.NewProductService(repository.NewMemory())
+```
+
+**Sebelum**
+
+```go:del=1
+// failErr: error dari repository diubah menjadi status HTTP
+func failErr(c *gin.Context, err error) {
+```
+
+**Sesudah**
+
+```go:add=1
+// failErr: error dari service diubah menjadi status HTTP
+func failErr(c *gin.Context, err error) {
+```
+
+**Sebelum**
+
+```go:del=2
+	}
+	out, err := repo.List(c.Request.Context(), q.Q, q.Limit)
+	if err != nil {
+```
+
+**Sesudah**
+
+```go:add=2
+	}
+	out, err := svc.List(c.Request.Context(), q)
+	if err != nil {
+```
+
+**Sebelum**
+
+```go:del=2
+	}
+	p, err := repo.Get(c.Request.Context(), id)
+	if err != nil {
+```
+
+**Sesudah**
+
+```go:add=2
+	}
+	p, err := svc.Get(c.Request.Context(), id)
+	if err != nil {
+```
+
+- Baris merah di **Sebelum** adalah kode lama, baris hijau di **Sesudah** adalah kode barunya.
 - `repo` diganti `svc`. Repository dibuat lalu langsung diberikan ke service.
 - Handler sekarang memanggil `svc.List` dan `svc.Get`, bukan `repo.List` dan `repo.Get`.
 
 ## Langkah 7: main.go memakai service (2/2)
 
-```diff
- 	}
--	p := model.Product{Name: strings.TrimSpace(in.Name), Price: in.Price}
--	if err := repo.Create(c.Request.Context(), &p); err != nil {
-+	p, err := svc.Create(c.Request.Context(), in)
-+	if err != nil {
- 		failErr(c, err)
-@@ ... @@
- 	}
--	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
--	if err := repo.Update(c.Request.Context(), &p); err != nil {
-+	p, err := svc.Update(c.Request.Context(), id, in)
-+	if err != nil {
- 		failErr(c, err)
-@@ ... @@
- 	}
--	if err := repo.Delete(c.Request.Context(), id); err != nil {
-+	if err := svc.Delete(c.Request.Context(), id); err != nil {
- 		failErr(c, err)
+Di `main.go`: ubah 5 baris.
+
+**Sebelum**
+
+```go:del=2-3
+	}
+	p := model.Product{Name: strings.TrimSpace(in.Name), Price: in.Price}
+	if err := repo.Create(c.Request.Context(), &p); err != nil {
+		failErr(c, err)
+```
+
+**Sesudah**
+
+```go:add=2-3
+	}
+	p, err := svc.Create(c.Request.Context(), in)
+	if err != nil {
+		failErr(c, err)
+```
+
+**Sebelum**
+
+```go:del=2-3
+	}
+	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
+	if err := repo.Update(c.Request.Context(), &p); err != nil {
+		failErr(c, err)
+```
+
+**Sesudah**
+
+```go:add=2-3
+	}
+	p, err := svc.Update(c.Request.Context(), id, in)
+	if err != nil {
+		failErr(c, err)
+```
+
+**Sebelum**
+
+```go:del=2
+	}
+	if err := repo.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
+```
+
+**Sesudah**
+
+```go:add=2
+	}
+	if err := svc.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
 ```
 
 - `strings.TrimSpace` dan penyusunan `model.Product` hilang dari handler. Handler hanya membaca input, memanggil service, lalu mengirim response.
@@ -1588,21 +1713,33 @@ go get gorm.io/gorm gorm.io/driver/postgres
 
 Di `model`, `Product` mendapat tag `gorm` supaya GORM tahu bentuk kolomnya:
 
-```diff
- import "errors"
- 
--// Product: data produk yang disimpan dan dikirim ke client
-+// Product: data produk yang disimpan dan dikirim ke client.
-+// Tag gorm dipakai AutoMigrate untuk membuat kolom tabel products.
- type Product struct {
--	ID    int64  `json:"id"`
--	Name  string `json:"name"`
--	Price int64  `json:"price"`
-+	ID    int64  `json:"id" gorm:"primaryKey"`
-+	Name  string `json:"name" gorm:"size:100;not null"`
-+	Price int64  `json:"price" gorm:"not null"`
- }
- 
+Di `internal/model/product.go`: tambah 1 baris, ubah 4 baris.
+
+**Sebelum**
+
+```go:del=3,5-7
+import "errors"
+
+// Product: data produk yang disimpan dan dikirim ke client
+type Product struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+}
+```
+
+**Sesudah**
+
+```go:add=3-4,6-8
+import "errors"
+
+// Product: data produk yang disimpan dan dikirim ke client.
+// Tag gorm dipakai AutoMigrate untuk membuat kolom tabel products.
+type Product struct {
+	ID    int64  `json:"id" gorm:"primaryKey"`
+	Name  string `json:"name" gorm:"size:100;not null"`
+	Price int64  `json:"price" gorm:"not null"`
+}
 ```
 
 - `primaryKey`: `ID` adalah kolom penanda unik setiap baris.
@@ -1704,20 +1841,23 @@ func (r *gormRepo) Delete(ctx context.Context, id int64) error {
 
 Import baru di `main.go`:
 
-```diff
- 
- import (
-+	"log"
-+	"os"
-+
- 	"github.com/gin-gonic/gin"
-+	"gorm.io/driver/postgres"
-+	"gorm.io/gorm"
- 
- 	"toko/internal/handler"
-+	"toko/internal/model"
- 	"toko/internal/repository"
- 	"toko/internal/service"
+Di `cmd/api/main.go`: tambah 6 baris.
+
+**Sesudah**
+
+```go:add=2-4,6-7,10
+import (
+	"log"
+	"os"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+
+	"toko/internal/handler"
+	"toko/internal/model"
+	"toko/internal/repository"
+	"toko/internal/service"
 ```
 
 - `gorm.io/gorm` adalah GORM, dan `gorm.io/driver/postgres` adalah **driver**: penghubung GORM ke PostgreSQL.
@@ -1725,28 +1865,39 @@ Import baru di `main.go`:
 
 ## Langkah 9: main.go membuka database (2/2)
 
-```diff
- 
- func main() {
--	// rakit dari bawah ke atas: repository -> service -> handler
--	repo := repository.NewMemory()
-+	// alamat database dari env DATABASE_URL; kalau kosong, pakai default lokal
-+	dsn := os.Getenv("DATABASE_URL")
-+	if dsn == "" {
-+		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
-+	}
-+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-+	if err != nil {
-+		log.Fatalf("open database: %v", err)
-+	}
-+	// buat tabel products dari struct Product (cukup untuk belajar)
-+	if err := db.AutoMigrate(&model.Product{}); err != nil {
-+		log.Fatalf("migrate: %v", err)
-+	}
-+
-+	repo := repository.NewGorm(db) // satu-satunya rakitan yang berganti
- 	svc := service.NewProductService(repo)
- 	h := handler.NewProductHandler(svc)
+Di `cmd/api/main.go`: tambah 13 baris, ubah 2 baris.
+
+**Sebelum**
+
+```go:del=2-3
+func main() {
+	// rakit dari bawah ke atas: repository -> service -> handler
+	repo := repository.NewMemory()
+	svc := service.NewProductService(repo)
+	h := handler.NewProductHandler(svc)
+```
+
+**Sesudah**
+
+```go:add=2-16
+func main() {
+	// alamat database dari env DATABASE_URL; kalau kosong, pakai default lokal
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		log.Fatalf("open database: %v", err)
+	}
+	// buat tabel products dari struct Product (cukup untuk belajar)
+	if err := db.AutoMigrate(&model.Product{}); err != nil {
+		log.Fatalf("migrate: %v", err)
+	}
+
+	repo := repository.NewGorm(db) // satu-satunya rakitan yang berganti
+	svc := service.NewProductService(repo)
+	h := handler.NewProductHandler(svc)
 ```
 
 - `dsn` adalah **DSN** (*data source name*): satu baris teks berisi alamat database, user, password, dan nama database.
@@ -1916,52 +2067,89 @@ func Up(ctx context.Context, db *sql.DB) error {
 
 `AutoMigrate` diganti `migrations.Up`:
 
-```diff
- 
- import (
-+	"context"
- 	"log"
- 	"os"
-@@ ... @@
- 
- 	"toko/internal/handler"
--	"toko/internal/model"
-+	"toko/internal/migrations"
- 	"toko/internal/repository"
- 	"toko/internal/service"
-@@ ... @@
- 		log.Fatalf("open database: %v", err)
- 	}
--	// buat tabel products dari struct Product (cukup untuk belajar)
--	if err := db.AutoMigrate(&model.Product{}); err != nil {
-+	sqlDB, err := db.DB() // *sql.DB di balik GORM, dipakai goose
-+	if err != nil {
-+		log.Fatalf("database: %v", err)
-+	}
-+	// jalankan file migration yang belum pernah dijalankan
-+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
- 		log.Fatalf("migrate: %v", err)
- 	}
+Di `cmd/api/main.go`: tambah 5 baris, ubah 3 baris.
+
+**Sesudah**
+
+```go:add=2
+import (
+	"context"
+	"log"
+	"os"
+```
+
+**Sebelum**
+
+```go:del=2
+	"toko/internal/handler"
+	"toko/internal/model"
+	"toko/internal/repository"
+	"toko/internal/service"
+```
+
+**Sesudah**
+
+```go:add=2
+	"toko/internal/handler"
+	"toko/internal/migrations"
+	"toko/internal/repository"
+	"toko/internal/service"
+```
+
+**Sebelum**
+
+```go:del=3-4
+		log.Fatalf("open database: %v", err)
+	}
+	// buat tabel products dari struct Product (cukup untuk belajar)
+	if err := db.AutoMigrate(&model.Product{}); err != nil {
+		log.Fatalf("migrate: %v", err)
+	}
+```
+
+**Sesudah**
+
+```go:add=3-8
+		log.Fatalf("open database: %v", err)
+	}
+	sqlDB, err := db.DB() // *sql.DB di balik GORM, dipakai goose
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	// jalankan file migration yang belum pernah dijalankan
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
+		log.Fatalf("migrate: %v", err)
+	}
 ```
 
 - `db.DB()` mengambil koneksi `*sql.DB` standar Go yang ada di balik GORM. goose memakai koneksi ini.
 
 Tag `gorm` di `Product` tidak dibutuhkan lagi, karena bentuk tabel sekarang ditulis di file SQL:
 
-```diff
- 
- // Product: data produk yang disimpan dan dikirim ke client.
--// Tag gorm dipakai AutoMigrate untuk membuat kolom tabel products.
-+// Tabelnya dibuat oleh file migration di internal/migrations.
- type Product struct {
--	ID    int64  `json:"id" gorm:"primaryKey"`
--	Name  string `json:"name" gorm:"size:100;not null"`
--	Price int64  `json:"price" gorm:"not null"`
-+	ID    int64  `json:"id"`
-+	Name  string `json:"name"`
-+	Price int64  `json:"price"`
- }
- 
+Di `internal/model/product.go`: ubah 4 baris.
+
+**Sebelum**
+
+```go:del=2,4-6
+// Product: data produk yang disimpan dan dikirim ke client.
+// Tag gorm dipakai AutoMigrate untuk membuat kolom tabel products.
+type Product struct {
+	ID    int64  `json:"id" gorm:"primaryKey"`
+	Name  string `json:"name" gorm:"size:100;not null"`
+	Price int64  `json:"price" gorm:"not null"`
+}
+```
+
+**Sesudah**
+
+```go:add=2,4-6
+// Product: data produk yang disimpan dan dikirim ke client.
+// Tabelnya dibuat oleh file migration di internal/migrations.
+type Product struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+}
 ```
 
 ## Langkah 10: jalankan dan coba
@@ -2064,49 +2252,82 @@ Tidak ada kode Go yang perlu diubah untuk menjalankannya: `//go:embed *.sql` oto
 
 Dua field baru di `Product`:
 
-```diff
- package model
- 
--import "errors"
-+import (
-+	"errors"
-+	"time"
-+)
- 
- // Product: data produk yang disimpan dan dikirim ke client.
-@@ ... @@
- 	Name  string `json:"name"`
- 	Price int64  `json:"price"`
-+	// diisi otomatis oleh GORM; omitzero: kalau kosong, tidak ikut dikirim
-+	CreatedAt time.Time `json:"created_at,omitzero"`
-+	UpdatedAt time.Time `json:"updated_at,omitzero"`
- }
- 
+Di `internal/model/product.go`: tambah 6 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=3
+package model
+
+import "errors"
+
+// Product: data produk yang disimpan dan dikirim ke client.
+```
+
+**Sesudah**
+
+```go:add=3-6
+package model
+
+import (
+	"errors"
+	"time"
+)
+
+// Product: data produk yang disimpan dan dikirim ke client.
+```
+
+**Sesudah**
+
+```go:add=3-5
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+	// diisi otomatis oleh GORM; omitzero: kalau kosong, tidak ikut dikirim
+	CreatedAt time.Time `json:"created_at,omitzero"`
+	UpdatedAt time.Time `json:"updated_at,omitzero"`
+}
 ```
 
 - GORM mengenali nama `CreatedAt` dan `UpdatedAt`: keduanya diisi otomatis saat produk dibuat, dan `UpdatedAt` diperbarui setiap kali produk diubah.
 - `omitzero`: kalau waktunya kosong (repository memori tidak mengisinya), field itu tidak ikut dikirim di JSON.
 
-```diff
- 
- 	"gorm.io/gorm"
-+	"gorm.io/gorm/clause"
- 
- 	"toko/internal/model"
-@@ ... @@
- 
- func (r *gormRepo) Create(ctx context.Context, p *model.Product) error {
--	return r.db.WithContext(ctx).Create(p).Error // GORM mengisi p.ID dari database
-+	// RETURNING: p diisi lagi dari database (id, created_at, updated_at)
-+	return r.db.WithContext(ctx).Clauses(clause.Returning{}).Create(p).Error
- }
- 
- func (r *gormRepo) Update(ctx context.Context, p *model.Product) error {
--	res := r.db.WithContext(ctx).Model(p).Select("name", "price").Updates(p)
-+	// updated_at ikut diubah GORM; RETURNING mengisi p dengan isi baris terbaru
-+	res := r.db.WithContext(ctx).Model(p).Clauses(clause.Returning{}).Select("name", "price").Updates(p)
- 	if res.Error != nil {
- 		return res.Error
+Di `internal/repository/gorm.go`: tambah 3 baris, ubah 2 baris.
+
+**Sesudah**
+
+```go:add=2
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"toko/internal/model"
+```
+
+**Sebelum**
+
+```go:del=2,6
+func (r *gormRepo) Create(ctx context.Context, p *model.Product) error {
+	return r.db.WithContext(ctx).Create(p).Error // GORM mengisi p.ID dari database
+}
+
+func (r *gormRepo) Update(ctx context.Context, p *model.Product) error {
+	res := r.db.WithContext(ctx).Model(p).Select("name", "price").Updates(p)
+	if res.Error != nil {
+		return res.Error
+```
+
+**Sesudah**
+
+```go:add=2-3,7-8
+func (r *gormRepo) Create(ctx context.Context, p *model.Product) error {
+	// RETURNING: p diisi lagi dari database (id, created_at, updated_at)
+	return r.db.WithContext(ctx).Clauses(clause.Returning{}).Create(p).Error
+}
+
+func (r *gormRepo) Update(ctx context.Context, p *model.Product) error {
+	// updated_at ikut diubah GORM; RETURNING mengisi p dengan isi baris terbaru
+	res := r.db.WithContext(ctx).Model(p).Clauses(clause.Returning{}).Select("name", "price").Updates(p)
+	if res.Error != nil {
+		return res.Error
 ```
 
 - `clause.Returning{}` menambah `RETURNING *` di SQL: database mengirim balik isi baris yang baru disimpan, lalu GORM mengisinya ke `p`.
@@ -2189,21 +2410,29 @@ Di langkah ini kamu akan membatasi berapa banyak koneksi yang boleh dibuka serve
 
 Untuk sekarang nilainya kita tulis langsung di `main.go`:
 
-```diff
- 	"log"
- 	"os"
-+	"time"
- 
- 	"github.com/gin-gonic/gin"
-@@ ... @@
- 		log.Fatalf("database: %v", err)
- 	}
-+	// connection pool: batasi koneksi ke PostgreSQL
-+	sqlDB.SetMaxOpenConns(20)                  // paling banyak 20 koneksi terbuka
-+	sqlDB.SetMaxIdleConns(10)                  // 10 koneksi menganggur disimpan untuk dipakai lagi
-+	sqlDB.SetConnMaxLifetime(30 * time.Minute) // koneksi diganti baru setelah 30 menit
- 	// jalankan file migration yang belum pernah dijalankan
- 	if err := migrations.Up(context.Background(), sqlDB); err != nil {
+Di `cmd/api/main.go`: tambah 5 baris.
+
+**Sesudah**
+
+```go:add=3
+	"log"
+	"os"
+	"time"
+
+	"github.com/gin-gonic/gin"
+```
+
+**Sesudah**
+
+```go:add=3-6
+		log.Fatalf("database: %v", err)
+	}
+	// connection pool: batasi koneksi ke PostgreSQL
+	sqlDB.SetMaxOpenConns(20)                  // paling banyak 20 koneksi terbuka
+	sqlDB.SetMaxIdleConns(10)                  // 10 koneksi menganggur disimpan untuk dipakai lagi
+	sqlDB.SetConnMaxLifetime(30 * time.Minute) // koneksi diganti baru setelah 30 menit
+	// jalankan file migration yang belum pernah dijalankan
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
 ```
 
 - `SetMaxOpenConns(20)`: paling banyak 20 koneksi terbuka. Request ke-21 menunggu sampai ada koneksi yang selesai dipakai.
@@ -2267,19 +2496,31 @@ Di langkah ini kamu akan membuat `GET /products` bisa dibaca halaman demi halama
 
 Query string baru `after_id`:
 
-```diff
- }
- 
--// ListQuery: query string ?q=...&limit=...
-+// ListQuery: query string ?q=...&after_id=...&limit=...
- type ListQuery struct {
--	Q     string `form:"q"`
--	Limit int    `form:"limit,default=10" binding:"min=1,max=100"`
-+	Q       string `form:"q"`
-+	AfterID int64  `form:"after_id" binding:"min=0"` // halaman berikutnya: produk dengan id > after_id
-+	Limit   int    `form:"limit,default=10" binding:"min=1,max=100"`
- }
- 
+Di `internal/model/product.go`: tambah 1 baris, ubah 3 baris.
+
+**Sebelum**
+
+```go:del=3,5-6
+}
+
+// ListQuery: query string ?q=...&limit=...
+type ListQuery struct {
+	Q     string `form:"q"`
+	Limit int    `form:"limit,default=10" binding:"min=1,max=100"`
+}
+```
+
+**Sesudah**
+
+```go:add=3,5-7
+}
+
+// ListQuery: query string ?q=...&after_id=...&limit=...
+type ListQuery struct {
+	Q       string `form:"q"`
+	AfterID int64  `form:"after_id" binding:"min=0"` // halaman berikutnya: produk dengan id > after_id
+	Limit   int    `form:"limit,default=10" binding:"min=1,max=100"`
+}
 ```
 
 - `after_id` tidak wajib. Kalau tidak dikirim, nilainya 0, jadi daftar mulai dari produk pertama.
@@ -2289,56 +2530,121 @@ Query string baru `after_id`:
 
 Interface `List` mendapat parameter `afterID`:
 
-```diff
- // jadi tempat penyimpanannya (memori, PostgreSQL) bisa diganti tanpa mengubah service.
- type ProductRepository interface {
--	List(ctx context.Context, q string, limit int) ([]model.Product, error)
-+	List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error)
- 	Get(ctx context.Context, id int64) (model.Product, error)
- 	Create(ctx context.Context, p *model.Product) error
+Di `internal/repository/product.go`: ubah 1 baris.
+
+**Sebelum**
+
+```go:del=3
+// jadi tempat penyimpanannya (memori, PostgreSQL) bisa diganti tanpa mengubah service.
+type ProductRepository interface {
+	List(ctx context.Context, q string, limit int) ([]model.Product, error)
+	Get(ctx context.Context, id int64) (model.Product, error)
+	Create(ctx context.Context, p *model.Product) error
+```
+
+**Sesudah**
+
+```go:add=3
+// jadi tempat penyimpanannya (memori, PostgreSQL) bisa diganti tanpa mengubah service.
+type ProductRepository interface {
+	List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error)
+	Get(ctx context.Context, id int64) (model.Product, error)
+	Create(ctx context.Context, p *model.Product) error
 ```
 
 Di GORM cukup satu `Where` tambahan. Daftar sudah diurutkan `Order("id")`, jadi "setelah id terakhir" selalu jelas:
 
-```diff
- }
- 
--func (r *gormRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
-+func (r *gormRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
- 	out := []model.Product{}
- 	// WithContext: query ikut batal kalau request-nya batal
- 	err := r.db.WithContext(ctx).
- 		Where("name ILIKE ?", "%"+q+"%").
-+		Where("id > ?", afterID). // keyset: lanjut setelah id terakhir yang sudah dilihat
- 		Order("id").
- 		Limit(limit).
+Di `internal/repository/gorm.go`: tambah 1 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=3
+}
+
+func (r *gormRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
+	out := []model.Product{}
+	// WithContext: query ikut batal kalau request-nya batal
+	err := r.db.WithContext(ctx).
+		Where("name ILIKE ?", "%"+q+"%").
+		Order("id").
+		Limit(limit).
+```
+
+**Sesudah**
+
+```go:add=3,8
+}
+
+func (r *gormRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
+	out := []model.Product{}
+	// WithContext: query ikut batal kalau request-nya batal
+	err := r.db.WithContext(ctx).
+		Where("name ILIKE ?", "%"+q+"%").
+		Where("id > ?", afterID). // keyset: lanjut setelah id terakhir yang sudah dilihat
+		Order("id").
+		Limit(limit).
 ```
 
 Repository memori dan service ikut menyesuaikan:
 
-```diff
- }
- 
--func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
-+func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
- 	r.mu.RLock()
- 	defer r.mu.RUnlock()
-@@ ... @@
- 			break
- 		}
--		if strings.Contains(strings.ToLower(p.Name), needle) {
-+		if p.ID > afterID && strings.Contains(strings.ToLower(p.Name), needle) {
- 			out = append(out, p)
- 		}
+Di `internal/repository/memory.go`: ubah 2 baris.
+
+**Sebelum**
+
+```go:del=3
+}
+
+func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 ```
 
-```diff
- 
- func (s *ProductService) List(ctx context.Context, q model.ListQuery) ([]model.Product, error) {
--	return s.repo.List(ctx, q.Q, q.Limit)
-+	return s.repo.List(ctx, q.Q, q.AfterID, q.Limit)
- }
- 
+**Sesudah**
+
+```go:add=3
+}
+
+func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+```
+
+**Sebelum**
+
+```go:del=3
+			break
+		}
+		if strings.Contains(strings.ToLower(p.Name), needle) {
+			out = append(out, p)
+		}
+```
+
+**Sesudah**
+
+```go:add=3
+			break
+		}
+		if p.ID > afterID && strings.Contains(strings.ToLower(p.Name), needle) {
+			out = append(out, p)
+		}
+```
+
+Di `internal/service/product.go`: ubah 1 baris.
+
+**Sebelum**
+
+```go:del=2
+func (s *ProductService) List(ctx context.Context, q model.ListQuery) ([]model.Product, error) {
+	return s.repo.List(ctx, q.Q, q.Limit)
+}
+```
+
+**Sesudah**
+
+```go:add=2
+func (s *ProductService) List(ctx context.Context, q model.ListQuery) ([]model.Product, error) {
+	return s.repo.List(ctx, q.Q, q.AfterID, q.Limit)
+}
 ```
 
 ## Langkah 13: jalankan dan coba
@@ -2529,51 +2835,106 @@ func Load(path string) (*Config, error) {
 
 ## Langkah 14: main.go
 
-```diff
- 	"log"
--	"os"
--	"time"
- 
-@@ ... @@
- 
-+	"toko/internal/config"
- 	"toko/internal/handler"
-@@ ... @@
- func main() {
--	// alamat database dari env DATABASE_URL; kalau kosong, pakai default lokal
--	dsn := os.Getenv("DATABASE_URL")
--	if dsn == "" {
--		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
-+	cfg, err := config.Load("config.yaml")
-+	if err != nil {
-+		log.Fatalf("config: %v", err)
- 	}
--	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-+	gin.SetMode(cfg.Server.Mode)
-+
-+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
- 	if err != nil {
-@@ ... @@
- 	}
--	// connection pool: batasi koneksi ke PostgreSQL
--	sqlDB.SetMaxOpenConns(20)                  // paling banyak 20 koneksi terbuka
--	sqlDB.SetMaxIdleConns(10)                  // 10 koneksi menganggur disimpan untuk dipakai lagi
--	sqlDB.SetConnMaxLifetime(30 * time.Minute) // koneksi diganti baru setelah 30 menit
-+	// connection pool: nilainya sekarang dari config.yaml
-+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
-+	sqlDB.SetMaxIdleConns(cfg.Database.MaxIdleConns)
-+	sqlDB.SetConnMaxLifetime(cfg.Database.ConnMaxLifetime)
- 	// jalankan file migration yang belum pernah dijalankan
-@@ ... @@
- 
--	repo := repository.NewGorm(db) // satu-satunya rakitan yang berganti
-+	repo := repository.NewGorm(db)
- 	svc := service.NewProductService(repo)
-@@ ... @@
- 	h.Register(r)
--	r.Run(":8080")
-+	r.Run(cfg.Server.Addr)
- }
+Di `cmd/api/main.go`: tambah 3 baris, ubah 10 baris, hapus 3 baris.
+
+**Sebelum**
+
+```go:del=2-3
+	"log"
+	"os"
+	"time"
+```
+
+**Sesudah**
+
+```go
+	"log"
+```
+
+**Sesudah**
+
+```go:add=1
+	"toko/internal/config"
+	"toko/internal/handler"
+```
+
+**Sebelum**
+
+```go:del=2-5,7
+func main() {
+	// alamat database dari env DATABASE_URL; kalau kosong, pakai default lokal
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+```
+
+**Sesudah**
+
+```go:add=2-4,6-8
+func main() {
+	cfg, err := config.Load("config.yaml")
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	gin.SetMode(cfg.Server.Mode)
+
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
+	if err != nil {
+```
+
+**Sebelum**
+
+```go:del=2-5
+	}
+	// connection pool: batasi koneksi ke PostgreSQL
+	sqlDB.SetMaxOpenConns(20)                  // paling banyak 20 koneksi terbuka
+	sqlDB.SetMaxIdleConns(10)                  // 10 koneksi menganggur disimpan untuk dipakai lagi
+	sqlDB.SetConnMaxLifetime(30 * time.Minute) // koneksi diganti baru setelah 30 menit
+	// jalankan file migration yang belum pernah dijalankan
+```
+
+**Sesudah**
+
+```go:add=2-5
+	}
+	// connection pool: nilainya sekarang dari config.yaml
+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.Database.MaxIdleConns)
+	sqlDB.SetConnMaxLifetime(cfg.Database.ConnMaxLifetime)
+	// jalankan file migration yang belum pernah dijalankan
+```
+
+**Sebelum**
+
+```go:del=1
+	repo := repository.NewGorm(db) // satu-satunya rakitan yang berganti
+	svc := service.NewProductService(repo)
+```
+
+**Sesudah**
+
+```go:add=1
+	repo := repository.NewGorm(db)
+	svc := service.NewProductService(repo)
+```
+
+**Sebelum**
+
+```go:del=2
+	h.Register(r)
+	r.Run(":8080")
+}
+```
+
+**Sesudah**
+
+```go:add=2
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 - `config.Load("config.yaml")` membaca pengaturan. Kalau gagal, server berhenti dengan pesan error.
@@ -2800,13 +3161,17 @@ go get github.com/redis/go-redis/v9
 
 Tambahan config: alamat Redis, dan TTL cache:
 
-```diff
-   max_idle_conns: 10 # koneksi menganggur yang disimpan untuk dipakai lagi
-   conn_max_lifetime: 30m # koneksi diganti baru setelah 30 menit
-+redis:
-+  addr: "localhost:6379"
-+cache:
-+  ttl: 60s # berapa lama satu produk disimpan di Redis
+Di `config.yaml`: tambah 4 baris.
+
+**Sesudah**
+
+```yaml:add=3-6
+  max_idle_conns: 10 # koneksi menganggur yang disimpan untuk dipakai lagi
+  conn_max_lifetime: 30m # koneksi diganti baru setelah 30 menit
+redis:
+  addr: "localhost:6379"
+cache:
+  ttl: 60s # berapa lama satu produk disimpan di Redis
 ```
 
 Penjelasan lengkap pola cache ada di [Konsep Caching](#caching--pengantar).
@@ -2815,33 +3180,43 @@ Penjelasan lengkap pola cache ada di [Konsep Caching](#caching--pengantar).
 
 `config.go` mendapat dua struct baru, sesuai dua bagian baru di `config.yaml`. `Validate` dari langkah 15 juga mendapat dua aturan baru, jadi alamat Redis yang kosong atau TTL yang terlalu kecil langsung ketahuan saat start:
 
-```diff
- 	Server   ServerConfig   `mapstructure:"server"`
- 	Database DatabaseConfig `mapstructure:"database"`
-+	Redis    RedisConfig    `mapstructure:"redis"`
-+	Cache    CacheConfig    `mapstructure:"cache"`
- }
- 
-@@ ... @@
- 	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
- 	ConnMaxLifetime time.Duration `mapstructure:"conn_max_lifetime"` // "30m" otomatis menjadi 30 * time.Minute
-+}
-+
-+type RedisConfig struct {
-+	Addr string `mapstructure:"addr"`
-+}
-+
-+type CacheConfig struct {
-+	TTL time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
- }
- 
-@@ ... @@
- 		"database.max_idle_conns must be between 0 and max_open_conns (got %d)", c.Database.MaxIdleConns)
- 	check(c.Database.ConnMaxLifetime > 0, "database.conn_max_lifetime must be more than 0 (got %s)", c.Database.ConnMaxLifetime)
-+	check(c.Redis.Addr != "", "redis.addr is required")
-+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
- 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
- }
+Di `internal/config/config.go`: tambah 12 baris.
+
+**Sesudah**
+
+```go:add=3-4
+	Server   ServerConfig   `mapstructure:"server"`
+	Database DatabaseConfig `mapstructure:"database"`
+	Redis    RedisConfig    `mapstructure:"redis"`
+	Cache    CacheConfig    `mapstructure:"cache"`
+}
+```
+
+**Sesudah**
+
+```go:add=3-10
+	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
+	ConnMaxLifetime time.Duration `mapstructure:"conn_max_lifetime"` // "30m" otomatis menjadi 30 * time.Minute
+}
+
+type RedisConfig struct {
+	Addr string `mapstructure:"addr"`
+}
+
+type CacheConfig struct {
+	TTL time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
+}
+```
+
+**Sesudah**
+
+```go:add=3-4
+		"database.max_idle_conns must be between 0 and max_open_conns (got %d)", c.Database.MaxIdleConns)
+	check(c.Database.ConnMaxLifetime > 0, "database.conn_max_lifetime must be more than 0 (got %s)", c.Database.ConnMaxLifetime)
+	check(c.Redis.Addr != "", "redis.addr is required")
+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
+}
 ```
 
 ## Langkah 16: service (1/3)
@@ -2946,47 +3321,79 @@ func (s *ProductService) Delete(ctx context.Context, id int64) error {
 
 Handler `get` menambahkan header `X-Cache` berisi `HIT` atau `MISS`, supaya kita bisa melihat dari mana datanya:
 
-```diff
- 		return
- 	}
--	p, err := h.svc.Get(c.Request.Context(), id)
-+	p, hit, err := h.svc.Get(c.Request.Context(), id)
- 	if err != nil {
- 		failErr(c, err)
- 		return
- 	}
-+	status := "MISS"
-+	if hit {
-+		status = "HIT"
-+	}
-+	c.Header("X-Cache", status) // memudahkan melihat data datang dari mana
- 	c.JSON(http.StatusOK, p)
- }
+Di `internal/handler/product.go`: tambah 5 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=3
+		return
+	}
+	p, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+```
+
+**Sesudah**
+
+```go:add=3,8-12
+		return
+	}
+	p, hit, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	status := "MISS"
+	if hit {
+		status = "HIT"
+	}
+	c.Header("X-Cache", status) // memudahkan melihat data datang dari mana
+	c.JSON(http.StatusOK, p)
+}
 ```
 
 ## Langkah 16: main.go
 
 Di `main.go`, client Redis dibuat lalu diteruskan ke service. `Ping` memastikan Redis bisa dihubungi saat start:
 
-```diff
- 
- 	"github.com/gin-gonic/gin"
-+	"github.com/redis/go-redis/v9"
- 	"gorm.io/driver/postgres"
- 	"gorm.io/gorm"
-@@ ... @@
- 	}
- 
-+	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
-+	if err := rdb.Ping(context.Background()).Err(); err != nil {
-+		log.Fatalf("redis: %v", err)
-+	}
-+
- 	repo := repository.NewGorm(db)
--	svc := service.NewProductService(repo)
-+	svc := service.NewProductService(repo, rdb, cfg.Cache)
- 	h := handler.NewProductHandler(svc)
- 
+Di `cmd/api/main.go`: tambah 6 baris, ubah 1 baris.
+
+**Sesudah**
+
+```go:add=2
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+```
+
+**Sebelum**
+
+```go:del=4
+	}
+
+	repo := repository.NewGorm(db)
+	svc := service.NewProductService(repo)
+	h := handler.NewProductHandler(svc)
+```
+
+**Sesudah**
+
+```go:add=3-7,9
+	}
+
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		log.Fatalf("redis: %v", err)
+	}
+
+	repo := repository.NewGorm(db)
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
 ```
 
 ## Langkah 16: jalankan dan coba (1/2)
@@ -3105,54 +3512,84 @@ Ada tiga batas waktu yang kita atur:
 
 Normalnya Redis menjawab dalam waktu kurang dari 1 milidetik, jadi 200ms sudah sangat longgar.
 
-```diff
- redis:
-   addr: "localhost:6379"
-+  dial_timeout: 1s # batas waktu membuka koneksi
-+  read_timeout: 200ms # batas waktu menunggu jawaban Redis
-+  write_timeout: 200ms # batas waktu mengirim perintah
- cache:
-   ttl: 60s # berapa lama satu produk disimpan di Redis
+Di `config.yaml`: tambah 3 baris.
+
+**Sesudah**
+
+```yaml:add=3-5
+redis:
+  addr: "localhost:6379"
+  dial_timeout: 1s # batas waktu membuka koneksi
+  read_timeout: 200ms # batas waktu menunggu jawaban Redis
+  write_timeout: 200ms # batas waktu mengirim perintah
+cache:
+  ttl: 60s # berapa lama satu produk disimpan di Redis
 ```
 
 ## Langkah 17: config dan main.go
 
 `RedisConfig` mendapat tiga field baru, dan `Validate` memastikan nilainya lebih dari 0:
 
-```diff
- 
- type RedisConfig struct {
--	Addr string `mapstructure:"addr"`
-+	Addr         string        `mapstructure:"addr"`
-+	DialTimeout  time.Duration `mapstructure:"dial_timeout"`
-+	ReadTimeout  time.Duration `mapstructure:"read_timeout"`
-+	WriteTimeout time.Duration `mapstructure:"write_timeout"`
- }
- 
-@@ ... @@
- 	check(c.Database.ConnMaxLifetime > 0, "database.conn_max_lifetime must be more than 0 (got %s)", c.Database.ConnMaxLifetime)
- 	check(c.Redis.Addr != "", "redis.addr is required")
-+	check(c.Redis.DialTimeout > 0 && c.Redis.ReadTimeout > 0 && c.Redis.WriteTimeout > 0,
-+		"redis.dial_timeout, read_timeout, and write_timeout must be more than 0")
- 	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
- 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
+Di `internal/config/config.go`: tambah 5 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=2
+type RedisConfig struct {
+	Addr string `mapstructure:"addr"`
+}
+```
+
+**Sesudah**
+
+```go:add=2-5
+type RedisConfig struct {
+	Addr         string        `mapstructure:"addr"`
+	DialTimeout  time.Duration `mapstructure:"dial_timeout"`
+	ReadTimeout  time.Duration `mapstructure:"read_timeout"`
+	WriteTimeout time.Duration `mapstructure:"write_timeout"`
+}
+```
+
+**Sesudah**
+
+```go:add=3-4
+	check(c.Database.ConnMaxLifetime > 0, "database.conn_max_lifetime must be more than 0 (got %s)", c.Database.ConnMaxLifetime)
+	check(c.Redis.Addr != "", "redis.addr is required")
+	check(c.Redis.DialTimeout > 0 && c.Redis.ReadTimeout > 0 && c.Redis.WriteTimeout > 0,
+		"redis.dial_timeout, read_timeout, and write_timeout must be more than 0")
+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
 ```
 
 Di `main.go`, nilainya diteruskan ke `redis.Options`:
 
-```diff
- 	}
- 
--	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
-+	rdb := redis.NewClient(&redis.Options{
-+		Addr: cfg.Redis.Addr,
-+		// cache hanya mempercepat: lebih baik cepat menyerah lalu ke database
-+		DialTimeout:  cfg.Redis.DialTimeout,
-+		ReadTimeout:  cfg.Redis.ReadTimeout,
-+		WriteTimeout: cfg.Redis.WriteTimeout,
-+	})
- 	if err := rdb.Ping(context.Background()).Err(); err != nil {
- 		log.Fatalf("redis: %v", err)
+Di `cmd/api/main.go`: tambah 6 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=3
+	}
+
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		log.Fatalf("redis: %v", err)
+```
+
+**Sesudah**
+
+```go:add=3-9
+	}
+
+	rdb := redis.NewClient(&redis.Options{
+		Addr: cfg.Redis.Addr,
+		// cache hanya mempercepat: lebih baik cepat menyerah lalu ke database
+		DialTimeout:  cfg.Redis.DialTimeout,
+		ReadTimeout:  cfg.Redis.ReadTimeout,
+		WriteTimeout: cfg.Redis.WriteTimeout,
+	})
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		log.Fatalf("redis: %v", err)
 ```
 
 Service tidak berubah sama sekali: ia tetap mencatat error lalu pindah ke database. Bedanya, sekarang error itu datang jauh lebih cepat.
@@ -3226,37 +3663,66 @@ Dua perbaikannya:
 
 Semua perubahannya ada di `product.go` milik service:
 
-```diff
- 	"fmt"
- 	"log"
-+	"math/rand/v2"
- 	"strings"
-+	"time"
- 
- 	"github.com/redis/go-redis/v9"
-@@ ... @@
- }
- 
-+// cacheKey: awalan aplikasi + versi bentuk data. Kalau struct Product berubah,
-+// naikkan v1 menjadi v2, supaya isi cache yang lama tidak dibaca lagi.
- func cacheKey(id int64) string {
--	return fmt.Sprintf("product:%d", id)
-+	return fmt.Sprintf("toko:product:v1:%d", id)
-+}
-+
-+// ttl: TTL dari config ditambah acak sampai 10%, supaya key yang dibuat
-+// bersamaan tidak kedaluwarsa pada detik yang sama.
-+func (s *ProductService) ttl() time.Duration {
-+	return s.cfg.TTL + rand.N(s.cfg.TTL/10)
- }
- 
-@@ ... @@
- 	}
- 	if b, err := json.Marshal(p); err == nil {
--		if err := s.cache.Set(ctx, key, b, s.cfg.TTL).Err(); err != nil {
-+		if err := s.cache.Set(ctx, key, b, s.ttl()).Err(); err != nil {
- 			log.Printf("cache set %s: %v", key, err)
- 		}
+Di `internal/service/product.go`: tambah 10 baris, ubah 2 baris.
+
+**Sesudah**
+
+```go:add=3,5
+	"fmt"
+	"log"
+	"math/rand/v2"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+```
+
+**Sebelum**
+
+```go:del=4
+}
+
+func cacheKey(id int64) string {
+	return fmt.Sprintf("product:%d", id)
+}
+```
+
+**Sesudah**
+
+```go:add=3-4,6-12
+}
+
+// cacheKey: awalan aplikasi + versi bentuk data. Kalau struct Product berubah,
+// naikkan v1 menjadi v2, supaya isi cache yang lama tidak dibaca lagi.
+func cacheKey(id int64) string {
+	return fmt.Sprintf("toko:product:v1:%d", id)
+}
+
+// ttl: TTL dari config ditambah acak sampai 10%, supaya key yang dibuat
+// bersamaan tidak kedaluwarsa pada detik yang sama.
+func (s *ProductService) ttl() time.Duration {
+	return s.cfg.TTL + rand.N(s.cfg.TTL/10)
+}
+```
+
+**Sebelum**
+
+```go:del=3
+	}
+	if b, err := json.Marshal(p); err == nil {
+		if err := s.cache.Set(ctx, key, b, s.cfg.TTL).Err(); err != nil {
+			log.Printf("cache set %s: %v", key, err)
+		}
+```
+
+**Sesudah**
+
+```go:add=3
+	}
+	if b, err := json.Marshal(p); err == nil {
+		if err := s.cache.Set(ctx, key, b, s.ttl()).Err(); err != nil {
+			log.Printf("cache set %s: %v", key, err)
+		}
 ```
 
 ## Langkah 18: penjelasan kode
@@ -3344,26 +3810,43 @@ Cara kerjanya:
 
 TTL pendek ini masuk config:
 
-```diff
- cache:
-   ttl: 60s # berapa lama satu produk disimpan di Redis
-+  negative_ttl: 10s # berapa lama "produk tidak ada" diingat
+Di `config.yaml`: tambah 1 baris.
+
+**Sesudah**
+
+```yaml:add=3
+cache:
+  ttl: 60s # berapa lama satu produk disimpan di Redis
+  negative_ttl: 10s # berapa lama "produk tidak ada" diingat
 ```
 
-```diff
- 
- type CacheConfig struct {
--	TTL time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
-+	TTL         time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
-+	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
- }
- 
-@@ ... @@
- 		"redis.dial_timeout, read_timeout, and write_timeout must be more than 0")
- 	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
-+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
- 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
- }
+Di `internal/config/config.go`: tambah 2 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=2
+type CacheConfig struct {
+	TTL time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
+}
+```
+
+**Sesudah**
+
+```go:add=2-3
+type CacheConfig struct {
+	TTL         time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
+	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
+}
+```
+
+**Sesudah**
+
+```go:add=3
+		"redis.dial_timeout, read_timeout, and write_timeout must be more than 0")
+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
+}
 ```
 
 ## Langkah 19: service (1/2)
@@ -3443,25 +3926,42 @@ Tanpa baris ini, produk baru dengan id 4 bisa tetap dijawab 404 selama 10 detik,
 
 Header `X-Cache` sekarang dipasang **sebelum** pengecekan error, supaya jawaban 404 juga memberi tahu apakah datangnya dari Redis:
 
-```diff
- 	}
- 	p, hit, err := h.svc.Get(c.Request.Context(), id)
-+	status := "MISS"
-+	if hit {
-+		status = "HIT"
-+	}
-+	c.Header("X-Cache", status) // dipasang dulu, supaya 404 dari cache juga terlihat
- 	if err != nil {
- 		failErr(c, err)
- 		return
- 	}
--	status := "MISS"
--	if hit {
--		status = "HIT"
--	}
--	c.Header("X-Cache", status) // memudahkan melihat data datang dari mana
- 	c.JSON(http.StatusOK, p)
- }
+Di `internal/handler/product.go`: tambah 5 baris, hapus 5 baris.
+
+**Sebelum**
+
+```go:del=7-11
+	}
+	p, hit, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	status := "MISS"
+	if hit {
+		status = "HIT"
+	}
+	c.Header("X-Cache", status) // memudahkan melihat data datang dari mana
+	c.JSON(http.StatusOK, p)
+}
+```
+
+**Sesudah**
+
+```go:add=3-7
+	}
+	p, hit, err := h.svc.Get(c.Request.Context(), id)
+	status := "MISS"
+	if hit {
+		status = "HIT"
+	}
+	c.Header("X-Cache", status) // dipasang dulu, supaya 404 dari cache juga terlihat
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
 ```
 
 ## Langkah 19: jalankan dan coba (1/2)
@@ -3715,21 +4215,38 @@ Karena itu `c.Writer.Status()` (status response) hanya berguna **sesudah** `c.Ne
 
 Di `main.go`, `gin.Default()` diganti `gin.New()` (router kosong), lalu middleware dipasang sendiri dengan `r.Use`:
 
-```diff
- 	"toko/internal/config"
- 	"toko/internal/handler"
-+	"toko/internal/middleware"
- 	"toko/internal/migrations"
- 	"toko/internal/repository"
-@@ ... @@
- 	h := handler.NewProductHandler(svc)
- 
--	r := gin.Default()
-+	r := gin.New() // kosong, tanpa middleware bawaan
-+	// urutan sama dengan gin.Default(): Logger dulu, lalu Recovery
-+	r.Use(middleware.Logger(), gin.Recovery())
- 	h.Register(r)
- 	r.Run(cfg.Server.Addr)
+Di `cmd/api/main.go`: tambah 3 baris, ubah 1 baris.
+
+**Sesudah**
+
+```go:add=3
+	"toko/internal/config"
+	"toko/internal/handler"
+	"toko/internal/middleware"
+	"toko/internal/migrations"
+	"toko/internal/repository"
+```
+
+**Sebelum**
+
+```go:del=3
+	h := handler.NewProductHandler(svc)
+
+	r := gin.Default()
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
+```
+
+**Sesudah**
+
+```go:add=3-5
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New() // kosong, tanpa middleware bawaan
+	// urutan sama dengan gin.Default(): Logger dulu, lalu Recovery
+	r.Use(middleware.Logger(), gin.Recovery())
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
 ```
 
 | Cara | Middleware yang terpasang |
@@ -3853,25 +4370,43 @@ func Logger(log *slog.Logger) gin.HandlerFunc {
 
 ## Langkah 22: main.go
 
-```diff
- 	"context"
- 	"log"
-+	"log/slog"
-+	"os"
- 
- 	"github.com/gin-gonic/gin"
-@@ ... @@
- 	h := handler.NewProductHandler(svc)
- 
-+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // format key=value
-+
- 	r := gin.New() // kosong, tanpa middleware bawaan
--	// urutan sama dengan gin.Default(): Logger dulu, lalu Recovery
--	r.Use(middleware.Logger(), gin.Recovery())
-+	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
-+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
- 	h.Register(r)
- 	r.Run(cfg.Server.Addr)
+Di `cmd/api/main.go`: tambah 4 baris, ubah 2 baris.
+
+**Sesudah**
+
+```go:add=3-4
+	"context"
+	"log"
+	"log/slog"
+	"os"
+
+	"github.com/gin-gonic/gin"
+```
+
+**Sebelum**
+
+```go:del=4-5
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New() // kosong, tanpa middleware bawaan
+	// urutan sama dengan gin.Default(): Logger dulu, lalu Recovery
+	r.Use(middleware.Logger(), gin.Recovery())
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
+```
+
+**Sesudah**
+
+```go:add=3-4,6-7
+	h := handler.NewProductHandler(svc)
+
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // format key=value
+
+	r := gin.New() // kosong, tanpa middleware bawaan
+	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
 ```
 
 - `slog.NewTextHandler(os.Stdout, nil)` membuat logger yang menulis ke terminal dengan format `nama=nilai`.
@@ -3966,35 +4501,66 @@ func From(ctx context.Context) *slog.Logger {
 
 ## Langkah 23: middleware Logger
 
-```diff
- 
- 	"github.com/gin-gonic/gin"
-+
-+	"toko/internal/logging"
- )
- 
-@@ ... @@
- 	return func(c *gin.Context) {
- 		start := time.Now()
-+		// logger khusus request ini: setiap barisnya otomatis membawa request_id
-+		reqLog := log.With("request_id", c.GetString("request_id")) // diisi middleware RequestID
-+		// titipkan ke context, supaya service juga bisa memakainya (logging.From)
-+		c.Request = c.Request.WithContext(logging.With(c.Request.Context(), reqLog))
- 		c.Next()
- 
-@@ ... @@
- 			level = slog.LevelWarn
- 		}
--		log.Log(c.Request.Context(), level, "request",
-+		reqLog.Log(c.Request.Context(), level, "request",
- 			"method", c.Request.Method,
- 			"path", c.Request.URL.Path,
-@@ ... @@
- 			"status", status,
- 			"latency", time.Since(start),
--			"request_id", c.GetString("request_id"), // diisi middleware RequestID
- 		)
- 	}
+Di `internal/middleware/logger.go`: tambah 6 baris, ubah 1 baris, hapus 1 baris.
+
+**Sesudah**
+
+```go:add=2-3
+	"github.com/gin-gonic/gin"
+
+	"toko/internal/logging"
+)
+```
+
+**Sesudah**
+
+```go:add=3-6
+	return func(c *gin.Context) {
+		start := time.Now()
+		// logger khusus request ini: setiap barisnya otomatis membawa request_id
+		reqLog := log.With("request_id", c.GetString("request_id")) // diisi middleware RequestID
+		// titipkan ke context, supaya service juga bisa memakainya (logging.From)
+		c.Request = c.Request.WithContext(logging.With(c.Request.Context(), reqLog))
+		c.Next()
+```
+
+**Sebelum**
+
+```go:del=3
+			level = slog.LevelWarn
+		}
+		log.Log(c.Request.Context(), level, "request",
+			"method", c.Request.Method,
+			"path", c.Request.URL.Path,
+```
+
+**Sesudah**
+
+```go:add=3
+			level = slog.LevelWarn
+		}
+		reqLog.Log(c.Request.Context(), level, "request",
+			"method", c.Request.Method,
+			"path", c.Request.URL.Path,
+```
+
+**Sebelum**
+
+```go:del=3
+			"status", status,
+			"latency", time.Since(start),
+			"request_id", c.GetString("request_id"), // diisi middleware RequestID
+		)
+	}
+```
+
+**Sesudah**
+
+```go
+			"status", status,
+			"latency", time.Since(start),
+		)
+	}
 ```
 
 - `log.With("request_id", ...)` membuat logger baru yang **selalu** menambahkan `request_id` di setiap barisnya.
@@ -4005,40 +4571,93 @@ func From(ctx context.Context) *slog.Logger {
 
 Tiga `log.Printf` di service diganti dengan logger dari context:
 
-```diff
- 	"errors"
- 	"fmt"
--	"log"
- 	"math/rand/v2"
- 	"strings"
-@@ ... @@
- 
- 	"toko/internal/config"
-+	"toko/internal/logging"
- 	"toko/internal/model"
- 	"toko/internal/repository"
-@@ ... @@
- 		}
- 	} else if !errors.Is(err, redis.Nil) { // redis.Nil = key belum ada, itu normal
--		log.Printf("cache get %s: %v", key, err) // Redis bermasalah: tetap layani dari database
-+		// Redis bermasalah: catat, lalu tetap layani dari database
-+		logging.From(ctx).Warn("cache get failed", "key", key, "error", err)
- 	}
- 
-@@ ... @@
- func (s *ProductService) save(ctx context.Context, key string, value any, ttl time.Duration) {
- 	if err := s.cache.Set(ctx, key, value, ttl).Err(); err != nil {
--		log.Printf("cache set %s: %v", key, err)
-+		logging.From(ctx).Warn("cache set failed", "key", key, "error", err)
- 	}
- }
-@@ ... @@
- func (s *ProductService) forget(ctx context.Context, id int64) {
- 	if err := s.cache.Del(ctx, cacheKey(id)).Err(); err != nil {
--		log.Printf("cache del %d: %v", id, err)
-+		logging.From(ctx).Warn("cache delete failed", "id", id, "error", err)
- 	}
- }
+Di `internal/service/product.go`: tambah 2 baris, ubah 3 baris, hapus 1 baris.
+
+**Sebelum**
+
+```go:del=3
+	"errors"
+	"fmt"
+	"log"
+	"math/rand/v2"
+	"strings"
+```
+
+**Sesudah**
+
+```go
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"strings"
+```
+
+**Sesudah**
+
+```go:add=2
+	"toko/internal/config"
+	"toko/internal/logging"
+	"toko/internal/model"
+	"toko/internal/repository"
+```
+
+**Sebelum**
+
+```go:del=3
+		}
+	} else if !errors.Is(err, redis.Nil) { // redis.Nil = key belum ada, itu normal
+		log.Printf("cache get %s: %v", key, err) // Redis bermasalah: tetap layani dari database
+	}
+```
+
+**Sesudah**
+
+```go:add=3-4
+		}
+	} else if !errors.Is(err, redis.Nil) { // redis.Nil = key belum ada, itu normal
+		// Redis bermasalah: catat, lalu tetap layani dari database
+		logging.From(ctx).Warn("cache get failed", "key", key, "error", err)
+	}
+```
+
+**Sebelum**
+
+```go:del=3
+func (s *ProductService) save(ctx context.Context, key string, value any, ttl time.Duration) {
+	if err := s.cache.Set(ctx, key, value, ttl).Err(); err != nil {
+		log.Printf("cache set %s: %v", key, err)
+	}
+}
+```
+
+**Sesudah**
+
+```go:add=3
+func (s *ProductService) save(ctx context.Context, key string, value any, ttl time.Duration) {
+	if err := s.cache.Set(ctx, key, value, ttl).Err(); err != nil {
+		logging.From(ctx).Warn("cache set failed", "key", key, "error", err)
+	}
+}
+```
+
+**Sebelum**
+
+```go:del=3
+func (s *ProductService) forget(ctx context.Context, id int64) {
+	if err := s.cache.Del(ctx, cacheKey(id)).Err(); err != nil {
+		log.Printf("cache del %d: %v", id, err)
+	}
+}
+```
+
+**Sesudah**
+
+```go:add=3
+func (s *ProductService) forget(ctx context.Context, id int64) {
+	if err := s.cache.Del(ctx, cacheKey(id)).Err(); err != nil {
+		logging.From(ctx).Warn("cache delete failed", "id", id, "error", err)
+	}
+}
 ```
 
 - `logging.From(ctx).Warn(...)`: level `WARN`, karena Redis yang gagal tidak menggagalkan request.
@@ -4047,25 +4666,42 @@ Tiga `log.Printf` di service diganti dengan logger dari context:
 
 ## Langkah 23: main.go
 
-```diff
- 	}
- 	gin.SetMode(cfg.Server.Mode)
-+
-+	var lh slog.Handler = slog.NewTextHandler(os.Stdout, nil) // key=value, enak dibaca manusia
-+	if cfg.Server.Mode == "release" {
-+		lh = slog.NewJSONHandler(os.Stdout, nil) // JSON, mudah diolah program pengumpul log
-+	}
-+	logger := slog.New(lh)
-+	slog.SetDefault(logger) // log.Printf dan log.Fatalf ikut ditulis lewat logger ini
- 
- 	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
-@@ ... @@
- 	h := handler.NewProductHandler(svc)
- 
--	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // format key=value
--
- 	r := gin.New() // kosong, tanpa middleware bawaan
- 	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
+Di `cmd/api/main.go`: tambah 7 baris, hapus 2 baris.
+
+**Sesudah**
+
+```go:add=3-9
+	}
+	gin.SetMode(cfg.Server.Mode)
+
+	var lh slog.Handler = slog.NewTextHandler(os.Stdout, nil) // key=value, enak dibaca manusia
+	if cfg.Server.Mode == "release" {
+		lh = slog.NewJSONHandler(os.Stdout, nil) // JSON, mudah diolah program pengumpul log
+	}
+	logger := slog.New(lh)
+	slog.SetDefault(logger) // log.Printf dan log.Fatalf ikut ditulis lewat logger ini
+
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
+```
+
+**Sebelum**
+
+```go:del=3-4
+	h := handler.NewProductHandler(svc)
+
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // format key=value
+
+	r := gin.New() // kosong, tanpa middleware bawaan
+	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
+```
+
+**Sesudah**
+
+```go
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New() // kosong, tanpa middleware bawaan
+	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
 ```
 
 - Saat `server.mode` = `release`, log ditulis dalam **JSON**. Program pengumpul log (misalnya di server production) lebih mudah membaca JSON daripada teks.
@@ -4158,19 +4794,33 @@ func NoMethod(c *gin.Context) {
 
 ## Langkah 24: main.go
 
-```diff
- 	h := handler.NewProductHandler(svc)
- 
--	r := gin.New() // kosong, tanpa middleware bawaan
-+	r := gin.New()                  // kosong, tanpa middleware bawaan
-+	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
- 	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
--	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
-+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.CustomRecovery(handler.Panic))
-+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
-+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
- 	h.Register(r)
- 	r.Run(cfg.Server.Addr)
+Di `cmd/api/main.go`: tambah 3 baris, ubah 2 baris.
+
+**Sebelum**
+
+```go:del=3,5
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New() // kosong, tanpa middleware bawaan
+	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
+```
+
+**Sesudah**
+
+```go:add=3-4,6-8
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
+	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.CustomRecovery(handler.Panic))
+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
 ```
 
 | Baris | Gunanya |
@@ -4330,33 +4980,88 @@ Kenapa tidak cukup `err == model.ErrNotFound`? Error bisa **dibungkus** (dimasuk
 
 ## Langkah 25: handler cukup mencatat error
 
-Di handler, setiap `failErr(c, err)` diganti `c.Error(err)` (lihat baris `-` dan `+`):
+Di handler, setiap `failErr(c, err)` diganti `c.Error(err)` (lihat baris merah dan hijau):
 
-```diff
- 	if err != nil {
--		failErr(c, err)
-+		c.Error(err) // middleware ErrorHandler yang menjawab
- 		return
-@@ ... @@
- 	if err != nil {
--		failErr(c, err)
-+		c.Error(err)
- 		return
-@@ ... @@
- 	if err != nil {
--		failErr(c, err)
-+		c.Error(err)
- 		return
-@@ ... @@
- 	if err != nil {
--		failErr(c, err)
-+		c.Error(err)
- 		return
-@@ ... @@
- 	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
--		failErr(c, err)
-+		c.Error(err)
- 		return
+Di `internal/handler/product.go`: ubah 5 baris.
+
+**Sebelum**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**Sesudah**
+
+```go:add=2
+	if err != nil {
+		c.Error(err) // middleware ErrorHandler yang menjawab
+		return
+```
+
+**Sebelum**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**Sesudah**
+
+```go:add=2
+	if err != nil {
+		c.Error(err)
+		return
+```
+
+**Sebelum**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**Sesudah**
+
+```go:add=2
+	if err != nil {
+		c.Error(err)
+		return
+```
+
+**Sebelum**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**Sesudah**
+
+```go:add=2
+	if err != nil {
+		c.Error(err)
+		return
+```
+
+**Sebelum**
+
+```go:del=2
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
+		return
+```
+
+**Sesudah**
+
+```go:add=2
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		c.Error(err)
+		return
 ```
 
 `return` sesudahnya tetap ada, supaya handler berhenti di situ.
@@ -4365,28 +5070,52 @@ Di handler, setiap `failErr(c, err)` diganti `c.Error(err)` (lihat baris `-` dan
 
 `failErr` tidak dipakai lagi, jadi dihapus dari `response.go`, beserta import `model` yang hanya dipakai olehnya:
 
-```diff
- 	"errors"
-+	"fmt"
- 	"net/http"
-@@ ... @@
- 	"github.com/go-playground/validator/v10"
--
--	"toko/internal/model"
- )
-@@ ... @@
- 
--// failErr: error dari service diubah menjadi status HTTP
--func failErr(c *gin.Context, err error) {
--	if errors.Is(err, model.ErrNotFound) {
--		fail(c, http.StatusNotFound, "not_found", "product not found")
--		return
--	}
--	_ = c.Error(err) // detailnya hanya masuk log, tidak dikirim ke client
--	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
--}
--
- // paramID membaca :id. Kalau bukan angka, response 400 sudah dikirim.
+Di `internal/handler/response.go`: tambah 1 baris, hapus 12 baris.
+
+**Sesudah**
+
+```go:add=2
+	"errors"
+	"fmt"
+	"net/http"
+```
+
+**Sebelum**
+
+```go:del=2-3
+	"github.com/go-playground/validator/v10"
+
+	"toko/internal/model"
+)
+```
+
+**Sesudah**
+
+```go
+	"github.com/go-playground/validator/v10"
+)
+```
+
+**Sebelum**
+
+```go:del=1-10
+// failErr: error dari service diubah menjadi status HTTP
+func failErr(c *gin.Context, err error) {
+	if errors.Is(err, model.ErrNotFound) {
+		fail(c, http.StatusNotFound, "not_found", "product not found")
+		return
+	}
+	_ = c.Error(err) // detailnya hanya masuk log, tidak dikirim ke client
+	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
+}
+
+// paramID membaca :id. Kalau bukan angka, response 400 sudah dikirim.
+```
+
+**Sesudah**
+
+```go
+// paramID membaca :id. Kalau bukan angka, response 400 sudah dikirim.
 ```
 
 Import `fmt` yang baru dipakai di slide berikutnya.
@@ -4395,17 +5124,28 @@ Import `fmt` yang baru dipakai di slide berikutnya.
 
 Panic juga diubah menjadi catatan di buku `c.Errors`, supaya lewat jalur yang sama:
 
-```diff
- 
--// Panic dipanggil gin.CustomRecovery saat ada panic. Isi panic sudah dicatat
--// Recovery di log; client hanya menerima pesan umum.
-+// Panic dipanggil gin.CustomRecovery saat ada panic. Panic dicatat sebagai
-+// error biasa, lalu middleware ErrorHandler yang menjawab 500.
- func Panic(c *gin.Context, recovered any) {
-+	c.Error(fmt.Errorf("panic: %v", recovered))
- 	c.Abort() // hentikan sisa rantai
--	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
- }
+Di `internal/handler/response.go`: tambah 1 baris, ubah 2 baris, hapus 1 baris.
+
+**Sebelum**
+
+```go:del=1-2,5
+// Panic dipanggil gin.CustomRecovery saat ada panic. Isi panic sudah dicatat
+// Recovery di log; client hanya menerima pesan umum.
+func Panic(c *gin.Context, recovered any) {
+	c.Abort() // hentikan sisa rantai
+	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
+}
+```
+
+**Sesudah**
+
+```go:add=1-2,4
+// Panic dipanggil gin.CustomRecovery saat ada panic. Panic dicatat sebagai
+// error biasa, lalu middleware ErrorHandler yang menjawab 500.
+func Panic(c *gin.Context, recovered any) {
+	c.Error(fmt.Errorf("panic: %v", recovered))
+	c.Abort() // hentikan sisa rantai
+}
 ```
 
 - `fmt.Errorf("panic: %v", recovered)` membuat error dengan teks `panic: ...`.
@@ -4413,19 +5153,32 @@ Panic juga diubah menjadi catatan di buku `c.Errors`, supaya lewat jalur yang sa
 
 ## Langkah 25: urutan middleware
 
-```diff
- 	r := gin.New()                  // kosong, tanpa middleware bawaan
- 	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
--	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
--	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.CustomRecovery(handler.Panic))
-+	r.Use(
-+		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
-+		middleware.Logger(logger),         // 2. satu baris log per request
-+		middleware.ErrorHandler(),         // 3. c.Errors -> response JSON
-+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 lewat ErrorHandler
-+	)
- 	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
- 	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+Di `cmd/api/main.go`: tambah 4 baris, ubah 2 baris.
+
+**Sebelum**
+
+```go:del=3-4
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
+	// RequestID paling depan, supaya ID sudah ada saat Logger menulis log
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.CustomRecovery(handler.Panic))
+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+```
+
+**Sesudah**
+
+```go:add=3-8
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
+	r.Use(
+		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
+		middleware.Logger(logger),         // 2. satu baris log per request
+		middleware.ErrorHandler(),         // 3. c.Errors -> response JSON
+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 lewat ErrorHandler
+	)
+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
 ```
 
 Ingat, yang dipasang lebih dulu berada di **luar**, seperti lapisan bawang. Request berjalan dari kiri ke kanan, lalu jawabannya kembali dari kanan ke kiri:
@@ -4710,21 +5463,54 @@ Isi `failBind` yang lama pindah ke fungsi kecil `fieldErrors` di file yang sama,
 
 Setiap catatan di buku `c.Errors` bisa diberi **label**. Gin menyebutnya `ErrorType`. Label `gin.ErrorTypeBind` artinya "kesalahan input dari client":
 
-```diff
- 	if err := c.ShouldBindQuery(&q); err != nil {
--		failBind(c, err)
-+		c.Error(err).SetType(gin.ErrorTypeBind) // tandai: error dari binding
- 		return
-@@ ... @@
- 	if err := c.ShouldBindJSON(&in); err != nil {
--		failBind(c, err)
-+		c.Error(err).SetType(gin.ErrorTypeBind)
- 		return
-@@ ... @@
- 	if err := c.ShouldBindJSON(&in); err != nil {
--		failBind(c, err)
-+		c.Error(err).SetType(gin.ErrorTypeBind)
- 		return
+Di `internal/handler/product.go`: ubah 3 baris.
+
+**Sebelum**
+
+```go:del=2
+	if err := c.ShouldBindQuery(&q); err != nil {
+		failBind(c, err)
+		return
+```
+
+**Sesudah**
+
+```go:add=2
+	if err := c.ShouldBindQuery(&q); err != nil {
+		c.Error(err).SetType(gin.ErrorTypeBind) // tandai: error dari binding
+		return
+```
+
+**Sebelum**
+
+```go:del=2
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+```
+
+**Sesudah**
+
+```go:add=2
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.Error(err).SetType(gin.ErrorTypeBind)
+		return
+```
+
+**Sebelum**
+
+```go:del=2
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+```
+
+**Sesudah**
+
+```go:add=2
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.Error(err).SetType(gin.ErrorTypeBind)
+		return
 ```
 
 - `c.Error(err).SetType(gin.ErrorTypeBind)`: catat error dari `ShouldBind...`, lalu beri label binding.
@@ -4851,55 +5637,73 @@ go get github.com/gin-contrib/cors@v1.7.9
 
 (v1.7.10 ke atas meminta Go 1.26.10 atau lebih baru.) Daftar origin diambil dari config, supaya development dan production bisa berbeda tanpa mengubah kode:
 
-```diff
-   ttl: 60s # berapa lama satu produk disimpan di Redis
-   negative_ttl: 10s # berapa lama "produk tidak ada" diingat
-+cors:
-+  origins: # website (frontend) yang boleh memanggil API ini dari browser
-+    - "http://localhost:3000"
+Di `config.yaml`: tambah 3 baris.
+
+**Sesudah**
+
+```yaml:add=3-5
+  ttl: 60s # berapa lama satu produk disimpan di Redis
+  negative_ttl: 10s # berapa lama "produk tidak ada" diingat
+cors:
+  origins: # website (frontend) yang boleh memanggil API ini dari browser
+    - "http://localhost:3000"
 ```
 
-```diff
- 	Redis    RedisConfig    `mapstructure:"redis"`
- 	Cache    CacheConfig    `mapstructure:"cache"`
-+	CORS     CORSConfig     `mapstructure:"cors"`
- }
- 
-@@ ... @@
- 	TTL         time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
- 	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
-+}
-+
-+type CORSConfig struct {
-+	Origins []string `mapstructure:"origins"`
- }
- 
+Di `internal/config/config.go`: tambah 5 baris.
+
+**Sesudah**
+
+```go:add=3
+	Redis    RedisConfig    `mapstructure:"redis"`
+	Cache    CacheConfig    `mapstructure:"cache"`
+	CORS     CORSConfig     `mapstructure:"cors"`
+}
+```
+
+**Sesudah**
+
+```go:add=3-6
+	TTL         time.Duration `mapstructure:"ttl"` // "60s" otomatis menjadi 60 * time.Second
+	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
+}
+
+type CORSConfig struct {
+	Origins []string `mapstructure:"origins"`
+}
 ```
 
 ## Langkah 27: memasang CORS
 
-```diff
- 	"log/slog"
- 	"os"
-+	"time"
- 
-+	"github.com/gin-contrib/cors"
- 	"github.com/gin-gonic/gin"
- 	"github.com/redis/go-redis/v9"
-@@ ... @@
- 		middleware.ErrorHandler(),         // 3. c.Errors -> response JSON
- 		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 lewat ErrorHandler
-+		cors.New(cors.Config{ // 5. izin untuk frontend di domain lain
-+			AllowOrigins: cfg.CORS.Origins, // dari config.yaml
-+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
-+			AllowHeaders: []string{"Content-Type"},
-+			ExposeHeaders: []string{ // header yang boleh dibaca JavaScript
-+				"X-Request-ID",
-+			},
-+			MaxAge: 10 * time.Minute, // browser menyimpan hasil preflight
-+		}),
- 	)
- 	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
+Di `cmd/api/main.go`: tambah 11 baris.
+
+**Sesudah**
+
+```go:add=3,5
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+```
+
+**Sesudah**
+
+```go:add=3-11
+		middleware.ErrorHandler(),         // 3. c.Errors -> response JSON
+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 lewat ErrorHandler
+		cors.New(cors.Config{ // 5. izin untuk frontend di domain lain
+			AllowOrigins: cfg.CORS.Origins, // dari config.yaml
+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
+			AllowHeaders: []string{"Content-Type"},
+			ExposeHeaders: []string{ // header yang boleh dibaca JavaScript
+				"X-Request-ID",
+			},
+			MaxAge: 10 * time.Minute, // browser menyimpan hasil preflight
+		}),
+	)
+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
 ```
 
 | Field | Header response | Artinya untuk browser |
@@ -5003,62 +5807,88 @@ func RateLimit(limiter *redis_rate.Limiter, cfg config.RateConfig) gin.HandlerFu
 
 `config.yaml` mendapat `rate.per_minute: 60`, dan `config.go` mendapat `RateConfig`, ditambah satu aturan di `Validate` (langkah 15):
 
-```diff
-   origins: # website (frontend) yang boleh memanggil API ini dari browser
-     - "http://localhost:3000"
-+rate:
-+  per_minute: 60 # batas request per IP per menit
+Di `config.yaml`: tambah 2 baris.
+
+**Sesudah**
+
+```yaml:add=3-4
+  origins: # website (frontend) yang boleh memanggil API ini dari browser
+    - "http://localhost:3000"
+rate:
+  per_minute: 60 # batas request per IP per menit
 ```
 
-```diff
- 	Cache    CacheConfig    `mapstructure:"cache"`
- 	CORS     CORSConfig     `mapstructure:"cors"`
-+	Rate     RateConfig     `mapstructure:"rate"`
- }
- 
-@@ ... @@
- type CORSConfig struct {
- 	Origins []string `mapstructure:"origins"`
-+}
-+
-+type RateConfig struct {
-+	PerMinute int `mapstructure:"per_minute"`
- }
- 
-@@ ... @@
- 	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
- 	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
-+	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
- 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
- }
+Di `internal/config/config.go`: tambah 6 baris.
+
+**Sesudah**
+
+```go:add=3
+	Cache    CacheConfig    `mapstructure:"cache"`
+	CORS     CORSConfig     `mapstructure:"cors"`
+	Rate     RateConfig     `mapstructure:"rate"`
+}
+```
+
+**Sesudah**
+
+```go:add=3-6
+type CORSConfig struct {
+	Origins []string `mapstructure:"origins"`
+}
+
+type RateConfig struct {
+	PerMinute int `mapstructure:"per_minute"`
+}
+```
+
+**Sesudah**
+
+```go:add=3
+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
+	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
+}
 ```
 
 Batas 0 atau negatif akan menolak semua request, jadi server menolak start dengan nilai seperti itu.
 
 ## Langkah 28: memasang middleware
 
-```diff
- 	"github.com/gin-contrib/cors"
- 	"github.com/gin-gonic/gin"
-+	"github.com/go-redis/redis_rate/v10"
- 	"github.com/redis/go-redis/v9"
- 	"gorm.io/driver/postgres"
-@@ ... @@
- 	r := gin.New()                  // kosong, tanpa middleware bawaan
- 	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
-+	r.SetTrustedProxies(nil)        // jangan percaya X-Forwarded-For: IP client tidak bisa dipalsukan
- 	r.Use(
- 		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
-@@ ... @@
- 			ExposeHeaders: []string{ // header yang boleh dibaca JavaScript
- 				"X-Request-ID",
-+				"X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After", // dari RateLimit
- 			},
- 			MaxAge: 10 * time.Minute, // browser menyimpan hasil preflight
- 		}),
-+		middleware.RateLimit(redis_rate.NewLimiter(rdb), cfg.Rate), // 6. batas request per IP
- 	)
- 	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
+Di `cmd/api/main.go`: tambah 4 baris.
+
+**Sesudah**
+
+```go:add=3
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis_rate/v10"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/driver/postgres"
+```
+
+**Sesudah**
+
+```go:add=3
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
+	r.SetTrustedProxies(nil)        // jangan percaya X-Forwarded-For: IP client tidak bisa dipalsukan
+	r.Use(
+		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
+```
+
+**Sesudah**
+
+```go:add=3,7
+			ExposeHeaders: []string{ // header yang boleh dibaca JavaScript
+				"X-Request-ID",
+				"X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After", // dari RateLimit
+			},
+			MaxAge: 10 * time.Minute, // browser menyimpan hasil preflight
+		}),
+		middleware.RateLimit(redis_rate.NewLimiter(rdb), cfg.Rate), // 6. batas request per IP
+	)
+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
 ```
 
 `SetTrustedProxies(nil)` penting. **Proxy** adalah server perantara di depan API kita, yang meneruskan IP client asli lewat header `X-Forwarded-For`. Secara bawaan Gin percaya header itu dari siapa pun, jadi client bisa memalsukan IP-nya dan lolos dari limit. `nil` artinya "jangan percaya proxy mana pun". (Itu juga arti peringatan `You trusted all proxies` yang selama ini muncul saat server start.)
@@ -5412,27 +6242,48 @@ func (h *AuthHandler) login(c *gin.Context) {
 
 ## Langkah 29: main.go
 
-```diff
- 	slog.SetDefault(logger) // log.Printf dan log.Fatalf ikut ditulis lewat logger ini
- 
--	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
-+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{
-+		TranslateError: true, // error "duplicate key" PostgreSQL -> gorm.ErrDuplicatedKey
-+	})
- 	if err != nil {
- 		log.Fatalf("open database: %v", err)
-@@ ... @@
- 	svc := service.NewProductService(repo, rdb, cfg.Cache)
- 	h := handler.NewProductHandler(svc)
-+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db)))
- 
- 	r := gin.New()                  // kosong, tanpa middleware bawaan
-@@ ... @@
- 	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
- 	h.Register(r)
-+	authH.Register(r)
- 	r.Run(cfg.Server.Addr)
- }
+Di `cmd/api/main.go`: tambah 4 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=3
+	slog.SetDefault(logger) // log.Printf dan log.Fatalf ikut ditulis lewat logger ini
+
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
+	if err != nil {
+		log.Fatalf("open database: %v", err)
+```
+
+**Sesudah**
+
+```go:add=3-5
+	slog.SetDefault(logger) // log.Printf dan log.Fatalf ikut ditulis lewat logger ini
+
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{
+		TranslateError: true, // error "duplicate key" PostgreSQL -> gorm.ErrDuplicatedKey
+	})
+	if err != nil {
+		log.Fatalf("open database: %v", err)
+```
+
+**Sesudah**
+
+```go:add=3
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db)))
+
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+```
+
+**Sesudah**
+
+```go:add=3
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	h.Register(r)
+	authH.Register(r)
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 - `TranslateError: true` membuat GORM mengubah error PostgreSQL menjadi error GORM yang bisa diperiksa, misalnya `gorm.ErrDuplicatedKey`.
@@ -5523,33 +6374,57 @@ Di langkah ini kamu akan membuat login dengan email yang tidak terdaftar sama la
 
 ## Langkah 30: hash palsu
 
-```diff
- // AuthService: register dan login
- type AuthService struct {
--	users repository.UserRepository
-+	users     repository.UserRepository
-+	dummyHash []byte // hash bcrypt palsu, dipakai saat email tidak terdaftar
- }
- 
-@@ ... @@
- 
- func NewAuthService(users repository.UserRepository) *AuthService {
--	return &AuthService{users: users}
-+	// dibuat sekali saat start, dengan cost yang sama seperti hash user asli
-+	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
-+	if err != nil {
-+		panic(err) // hanya gagal kalau password lebih dari 72 byte
-+	}
-+	return &AuthService{users: users, dummyHash: dummy}
- }
- 
-@@ ... @@
- 	u, err := s.users.ByEmail(ctx, strings.ToLower(in.Email))
- 	if errors.Is(err, model.ErrNotFound) {
-+		// tetap jalankan bcrypt (hasilnya tidak dipakai), supaya lamanya sama dengan password salah
-+		_ = bcrypt.CompareHashAndPassword(s.dummyHash, []byte(in.Password))
- 		return model.User{}, errBadLogin // jangan beri tahu bahwa emailnya tidak terdaftar
- 	}
+Di `internal/service/auth.go`: tambah 8 baris, ubah 2 baris.
+
+**Sebelum**
+
+```go:del=3
+// AuthService: register dan login
+type AuthService struct {
+	users repository.UserRepository
+}
+```
+
+**Sesudah**
+
+```go:add=3-4
+// AuthService: register dan login
+type AuthService struct {
+	users     repository.UserRepository
+	dummyHash []byte // hash bcrypt palsu, dipakai saat email tidak terdaftar
+}
+```
+
+**Sebelum**
+
+```go:del=2
+func NewAuthService(users repository.UserRepository) *AuthService {
+	return &AuthService{users: users}
+}
+```
+
+**Sesudah**
+
+```go:add=2-7
+func NewAuthService(users repository.UserRepository) *AuthService {
+	// dibuat sekali saat start, dengan cost yang sama seperti hash user asli
+	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
+	if err != nil {
+		panic(err) // hanya gagal kalau password lebih dari 72 byte
+	}
+	return &AuthService{users: users, dummyHash: dummy}
+}
+```
+
+**Sesudah**
+
+```go:add=3-4
+	u, err := s.users.ByEmail(ctx, strings.ToLower(in.Email))
+	if errors.Is(err, model.ErrNotFound) {
+		// tetap jalankan bcrypt (hasilnya tidak dipakai), supaya lamanya sama dengan password salah
+		_ = bcrypt.CompareHashAndPassword(s.dummyHash, []byte(in.Password))
+		return model.User{}, errBadLogin // jangan beri tahu bahwa emailnya tidak terdaftar
+	}
 ```
 
 - `dummyHash` dibuat **sekali** di `NewAuthService`, saat server start. Kalau dibuat di setiap login, `GenerateFromPassword` justru menambah waktu lagi.
@@ -5628,29 +6503,46 @@ Batas per email adalah yang paling penting: penyerang boleh berganti IP sesering
 
 ## Langkah 31: config
 
-```diff
- rate:
-   per_minute: 60 # batas request per IP per menit
-+  login_per_minute: 10 # POST /auth/login, per IP
-+  login_email_per_minute: 5 # POST /auth/login, per email
+Di `config.yaml`: tambah 2 baris.
+
+**Sesudah**
+
+```yaml:add=3-4
+rate:
+  per_minute: 60 # batas request per IP per menit
+  login_per_minute: 10 # POST /auth/login, per IP
+  login_email_per_minute: 5 # POST /auth/login, per email
 ```
 
-```diff
- 
- type RateConfig struct {
--	PerMinute int `mapstructure:"per_minute"`
-+	PerMinute           int `mapstructure:"per_minute"`
-+	LoginPerMinute      int `mapstructure:"login_per_minute"`
-+	LoginEmailPerMinute int `mapstructure:"login_email_per_minute"`
- }
- 
-@@ ... @@
- 	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
- 	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
-+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
-+		"rate.login_per_minute and login_email_per_minute must be at least 1")
- 	return errors.Join(errs...) // nil kalau tidak ada kesalahan
- }
+Di `internal/config/config.go`: tambah 4 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=2
+type RateConfig struct {
+	PerMinute int `mapstructure:"per_minute"`
+}
+```
+
+**Sesudah**
+
+```go:add=2-4
+type RateConfig struct {
+	PerMinute           int `mapstructure:"per_minute"`
+	LoginPerMinute      int `mapstructure:"login_per_minute"`
+	LoginEmailPerMinute int `mapstructure:"login_email_per_minute"`
+}
+```
+
+**Sesudah**
+
+```go:add=3-4
+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
+	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
+		"rate.login_per_minute and login_email_per_minute must be at least 1")
+	return errors.Join(errs...) // nil kalau tidak ada kesalahan
+}
 ```
 
 Sama seperti `per_minute`, kedua batas baru wajib minimal 1. Kalau tidak, server menolak start.
@@ -5659,34 +6551,72 @@ Sama seperti `per_minute`, kedua batas baru wajib minimal 1. Kalau tidak, server
 
 Middleware `RateLimit` sekarang menerima **nama** dan jatahnya sendiri, supaya bisa dipakai untuk lebih dari satu batas:
 
-```diff
- 
- 	"toko/internal/apperror"
--	"toko/internal/config"
- 	"toko/internal/logging"
- )
-@@ ... @@
- // RateLimit membatasi jumlah request per IP. Hitungannya disimpan di Redis,
- // jadi tetap benar walaupun server dijalankan lebih dari satu.
--func RateLimit(limiter *redis_rate.Limiter, cfg config.RateConfig) gin.HandlerFunc {
--	limit := redis_rate.PerMinute(cfg.PerMinute)
-+// name memisahkan hitungan: "api" untuk semua request, "login" khusus login.
-+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.HandlerFunc {
-+	limit := redis_rate.PerMinute(perMinute)
- 	return func(c *gin.Context) {
--		// key "api:<IP>"; redis_rate menambah awalan "rate:", jadi di Redis: rate:api:<IP>
--		res, err := limiter.Allow(c.Request.Context(), "api:"+c.ClientIP(), limit)
-+		// key "<name>:<IP>"; redis_rate menambah awalan "rate:", contoh di Redis: rate:api:<IP>
-+		res, err := limiter.Allow(c.Request.Context(), name+":"+c.ClientIP(), limit)
- 		if err != nil {
- 			// Redis bermasalah: catat, lalu request tetap dilayani
-@@ ... @@
- 			return
- 		}
--		c.Header("X-RateLimit-Limit", strconv.Itoa(cfg.PerMinute)) // jatah per menit
-+		c.Header("X-RateLimit-Limit", strconv.Itoa(perMinute)) // jatah per menit
- 		c.Header("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
- 		if res.Allowed == 0 {
+Di `internal/middleware/ratelimit.go`: tambah 1 baris, ubah 5 baris, hapus 1 baris.
+
+**Sebelum**
+
+```go:del=2
+	"toko/internal/apperror"
+	"toko/internal/config"
+	"toko/internal/logging"
+)
+```
+
+**Sesudah**
+
+```go
+	"toko/internal/apperror"
+	"toko/internal/logging"
+)
+```
+
+**Sebelum**
+
+```go:del=3-4,6-7
+// RateLimit membatasi jumlah request per IP. Hitungannya disimpan di Redis,
+// jadi tetap benar walaupun server dijalankan lebih dari satu.
+func RateLimit(limiter *redis_rate.Limiter, cfg config.RateConfig) gin.HandlerFunc {
+	limit := redis_rate.PerMinute(cfg.PerMinute)
+	return func(c *gin.Context) {
+		// key "api:<IP>"; redis_rate menambah awalan "rate:", jadi di Redis: rate:api:<IP>
+		res, err := limiter.Allow(c.Request.Context(), "api:"+c.ClientIP(), limit)
+		if err != nil {
+			// Redis bermasalah: catat, lalu request tetap dilayani
+```
+
+**Sesudah**
+
+```go:add=3-5,7-8
+// RateLimit membatasi jumlah request per IP. Hitungannya disimpan di Redis,
+// jadi tetap benar walaupun server dijalankan lebih dari satu.
+// name memisahkan hitungan: "api" untuk semua request, "login" khusus login.
+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.HandlerFunc {
+	limit := redis_rate.PerMinute(perMinute)
+	return func(c *gin.Context) {
+		// key "<name>:<IP>"; redis_rate menambah awalan "rate:", contoh di Redis: rate:api:<IP>
+		res, err := limiter.Allow(c.Request.Context(), name+":"+c.ClientIP(), limit)
+		if err != nil {
+			// Redis bermasalah: catat, lalu request tetap dilayani
+```
+
+**Sebelum**
+
+```go:del=3
+			return
+		}
+		c.Header("X-RateLimit-Limit", strconv.Itoa(cfg.PerMinute)) // jatah per menit
+		c.Header("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
+		if res.Allowed == 0 {
+```
+
+**Sesudah**
+
+```go:add=3
+			return
+		}
+		c.Header("X-RateLimit-Limit", strconv.Itoa(perMinute)) // jatah per menit
+		c.Header("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
+		if res.Allowed == 0 {
 ```
 
 - `name` menjadi awalan key: hitungan `api:<IP>` dan `login:<IP>` terpisah di Redis.
@@ -5721,47 +6651,93 @@ func (s *AuthService) allowLogin(ctx context.Context, email string) error {
 
 `AuthService` sekarang menyimpan limiter dan jatahnya, lalu `Login` memeriksa batas itu **sebelum** apa pun:
 
-```diff
- // AuthService: register dan login
- type AuthService struct {
--	users     repository.UserRepository
--	dummyHash []byte // hash bcrypt palsu, dipakai saat email tidak terdaftar
-+	users      repository.UserRepository
-+	limiter    *redis_rate.Limiter
-+	emailLimit redis_rate.Limit // batas percobaan login per email
-+	dummyHash  []byte           // hash bcrypt palsu, dipakai saat email tidak terdaftar
- }
- 
-@@ ... @@
- var errBadLogin = apperror.New(http.StatusUnauthorized, "invalid_login", "wrong email or password", nil)
- 
--func NewAuthService(users repository.UserRepository) *AuthService {
-+func NewAuthService(users repository.UserRepository, limiter *redis_rate.Limiter, rate config.RateConfig) *AuthService {
- 	// dibuat sekali saat start, dengan cost yang sama seperti hash user asli
- 	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
-@@ ... @@
- 		panic(err) // hanya gagal kalau password lebih dari 72 byte
- 	}
--	return &AuthService{users: users, dummyHash: dummy}
-+	return &AuthService{
-+		users:      users,
-+		limiter:    limiter,
-+		emailLimit: redis_rate.PerMinute(rate.LoginEmailPerMinute),
-+		dummyHash:  dummy,
-+	}
- }
- 
-@@ ... @@
- 
- func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (model.User, error) {
--	u, err := s.users.ByEmail(ctx, strings.ToLower(in.Email))
-+	email := strings.ToLower(in.Email)
-+	if err := s.allowLogin(ctx, email); err != nil {
-+		return model.User{}, err
-+	}
-+	u, err := s.users.ByEmail(ctx, email)
- 	if errors.Is(err, model.ErrNotFound) {
- 		// tetap jalankan bcrypt (hasilnya tidak dipakai), supaya lamanya sama dengan password salah
+Di `internal/service/auth.go`: tambah 11 baris, ubah 5 baris.
+
+**Sebelum**
+
+```go:del=3-4
+// AuthService: register dan login
+type AuthService struct {
+	users     repository.UserRepository
+	dummyHash []byte // hash bcrypt palsu, dipakai saat email tidak terdaftar
+}
+```
+
+**Sesudah**
+
+```go:add=3-6
+// AuthService: register dan login
+type AuthService struct {
+	users      repository.UserRepository
+	limiter    *redis_rate.Limiter
+	emailLimit redis_rate.Limit // batas percobaan login per email
+	dummyHash  []byte           // hash bcrypt palsu, dipakai saat email tidak terdaftar
+}
+```
+
+**Sebelum**
+
+```go:del=3
+var errBadLogin = apperror.New(http.StatusUnauthorized, "invalid_login", "wrong email or password", nil)
+
+func NewAuthService(users repository.UserRepository) *AuthService {
+	// dibuat sekali saat start, dengan cost yang sama seperti hash user asli
+	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
+```
+
+**Sesudah**
+
+```go:add=3
+var errBadLogin = apperror.New(http.StatusUnauthorized, "invalid_login", "wrong email or password", nil)
+
+func NewAuthService(users repository.UserRepository, limiter *redis_rate.Limiter, rate config.RateConfig) *AuthService {
+	// dibuat sekali saat start, dengan cost yang sama seperti hash user asli
+	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
+```
+
+**Sebelum**
+
+```go:del=3
+		panic(err) // hanya gagal kalau password lebih dari 72 byte
+	}
+	return &AuthService{users: users, dummyHash: dummy}
+}
+```
+
+**Sesudah**
+
+```go:add=3-8
+		panic(err) // hanya gagal kalau password lebih dari 72 byte
+	}
+	return &AuthService{
+		users:      users,
+		limiter:    limiter,
+		emailLimit: redis_rate.PerMinute(rate.LoginEmailPerMinute),
+		dummyHash:  dummy,
+	}
+}
+```
+
+**Sebelum**
+
+```go:del=2
+func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (model.User, error) {
+	u, err := s.users.ByEmail(ctx, strings.ToLower(in.Email))
+	if errors.Is(err, model.ErrNotFound) {
+		// tetap jalankan bcrypt (hasilnya tidak dipakai), supaya lamanya sama dengan password salah
+```
+
+**Sesudah**
+
+```go:add=2-6
+func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (model.User, error) {
+	email := strings.ToLower(in.Email)
+	if err := s.allowLogin(ctx, email); err != nil {
+		return model.User{}, err
+	}
+	u, err := s.users.ByEmail(ctx, email)
+	if errors.Is(err, model.ErrNotFound) {
+		// tetap jalankan bcrypt (hasilnya tidak dipakai), supaya lamanya sama dengan password salah
 ```
 
 - `allowLogin` dipanggil sebelum mencari user dan sebelum bcrypt. Tebakan yang ditolak tidak membebani database dan CPU.
@@ -5771,42 +6747,85 @@ func (s *AuthService) allowLogin(ctx context.Context, email string) error {
 
 `Register` di handler auth menerima middleware khusus untuk route login:
 
-```diff
- }
- 
--func (h *AuthHandler) Register(r gin.IRouter) {
-+// Register mendaftarkan route /auth. loginLimit: rate limit khusus login.
-+func (h *AuthHandler) Register(r gin.IRouter, loginLimit gin.HandlerFunc) {
- 	g := r.Group("/auth")
- 	g.POST("/register", h.register)
--	g.POST("/login", h.login)
-+	g.POST("/login", loginLimit, h.login)
- }
- 
+Di `internal/handler/auth.go`: tambah 1 baris, ubah 2 baris.
+
+**Sebelum**
+
+```go:del=3,6
+}
+
+func (h *AuthHandler) Register(r gin.IRouter) {
+	g := r.Group("/auth")
+	g.POST("/register", h.register)
+	g.POST("/login", h.login)
+}
 ```
 
-```diff
- 	svc := service.NewProductService(repo, rdb, cfg.Cache)
- 	h := handler.NewProductHandler(svc)
--	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db)))
-+	limiter := redis_rate.NewLimiter(rdb) // satu limiter, dipakai beberapa batas
-+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate))
- 
- 	r := gin.New()                  // kosong, tanpa middleware bawaan
-@@ ... @@
- 			MaxAge: 10 * time.Minute, // browser menyimpan hasil preflight
- 		}),
--		middleware.RateLimit(redis_rate.NewLimiter(rdb), cfg.Rate), // 6. batas request per IP
-+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute), // 6. batas request per IP
- 	)
- 	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
- 	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
- 	h.Register(r)
--	authH.Register(r)
-+	// login: rate limit per IP yang lebih ketat dari batas umum
-+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute))
- 	r.Run(cfg.Server.Addr)
- }
+**Sesudah**
+
+```go:add=3-4,7
+}
+
+// Register mendaftarkan route /auth. loginLimit: rate limit khusus login.
+func (h *AuthHandler) Register(r gin.IRouter, loginLimit gin.HandlerFunc) {
+	g := r.Group("/auth")
+	g.POST("/register", h.register)
+	g.POST("/login", loginLimit, h.login)
+}
+```
+
+Di `cmd/api/main.go`: tambah 2 baris, ubah 3 baris.
+
+**Sebelum**
+
+```go:del=3
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db)))
+
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+```
+
+**Sesudah**
+
+```go:add=3-4
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
+	limiter := redis_rate.NewLimiter(rdb) // satu limiter, dipakai beberapa batas
+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate))
+
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+```
+
+**Sebelum**
+
+```go:del=3,8
+			MaxAge: 10 * time.Minute, // browser menyimpan hasil preflight
+		}),
+		middleware.RateLimit(redis_rate.NewLimiter(rdb), cfg.Rate), // 6. batas request per IP
+	)
+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	h.Register(r)
+	authH.Register(r)
+	r.Run(cfg.Server.Addr)
+}
+```
+
+**Sesudah**
+
+```go:add=3,8-9
+			MaxAge: 10 * time.Minute, // browser menyimpan hasil preflight
+		}),
+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute), // 6. batas request per IP
+	)
+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	h.Register(r)
+	// login: rate limit per IP yang lebih ketat dari batas umum
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute))
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 - Satu `limiter` dibuat sekali, lalu dipakai untuk ketiga batas.
@@ -5959,12 +6978,16 @@ go get github.com/golang-jwt/jwt/v5
 
 Secret dan masa berlaku token masuk ke config:
 
-```diff
-   login_per_minute: 10 # POST /auth/login, per IP
-   login_email_per_minute: 5 # POST /auth/login, per email
-+auth:
-+  secret: "ganti-dengan-rahasia-panjang" # contoh saja: isi lewat env APP_AUTH_SECRET
-+  token_ttl: 15m # token berlaku 15 menit
+Di `config.yaml`: tambah 3 baris.
+
+**Sesudah**
+
+```yaml:add=3-5
+  login_per_minute: 10 # POST /auth/login, per IP
+  login_email_per_minute: 5 # POST /auth/login, per email
+auth:
+  secret: "ganti-dengan-rahasia-panjang" # contoh saja: isi lewat env APP_AUTH_SECRET
+  token_ttl: 15m # token berlaku 15 menit
 ```
 
 Nilai `secret` di `config.yaml` hanya **contoh**. File ini ikut masuk ke Git, jadi siapa pun yang membaca repo bisa melihatnya. Secret yang asli diisi lewat env `APP_AUTH_SECRET`.
@@ -5973,32 +6996,44 @@ Nilai `secret` di `config.yaml` hanya **contoh**. File ini ikut masuk ke Git, ja
 
 Siapa pun yang tahu secret bisa membuat token palsu, misalnya "aku user 1". Jadi `Validate` dari langkah 15 mendapat tiga aturan baru:
 
-```diff
- }
- 
-+type AuthConfig struct {
-+	Secret   string        `mapstructure:"secret"`    // kunci untuk menandatangani token
-+	TokenTTL time.Duration `mapstructure:"token_ttl"` // masa berlaku token
-+}
-+
- // Load membaca file config, lalu env APP_... menimpa nilai yang sama.
- func Load(path string) (*Config, error) {
-@@ ... @@
- 	return &cfg, nil
- }
-+
-+// exampleSecret: nilai contoh di config.yaml. Semua orang bisa membacanya, jadi tidak boleh dipakai.
-+const exampleSecret = "ganti-dengan-rahasia-panjang"
- 
- // Validate memeriksa setiap nilai. Semua kesalahan dikumpulkan dulu,
-@@ ... @@
- 	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
- 	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
-+	check(c.Auth.Secret != exampleSecret, "auth.secret is still the example from config.yaml: set APP_AUTH_SECRET")
-+	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
-+	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
- 	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
- 		"rate.login_per_minute and login_email_per_minute must be at least 1")
+Di `internal/config/config.go`: tambah 11 baris.
+
+**Sesudah**
+
+```go:add=3-7
+}
+
+type AuthConfig struct {
+	Secret   string        `mapstructure:"secret"`    // kunci untuk menandatangani token
+	TokenTTL time.Duration `mapstructure:"token_ttl"` // masa berlaku token
+}
+
+// Load membaca file config, lalu env APP_... menimpa nilai yang sama.
+func Load(path string) (*Config, error) {
+```
+
+**Sesudah**
+
+```go:add=3-5
+	return &cfg, nil
+}
+
+// exampleSecret: nilai contoh di config.yaml. Semua orang bisa membacanya, jadi tidak boleh dipakai.
+const exampleSecret = "ganti-dengan-rahasia-panjang"
+
+// Validate memeriksa setiap nilai. Semua kesalahan dikumpulkan dulu,
+```
+
+**Sesudah**
+
+```go:add=3-5
+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
+	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
+	check(c.Auth.Secret != exampleSecret, "auth.secret is still the example from config.yaml: set APP_AUTH_SECRET")
+	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
+	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
+		"rate.login_per_minute and login_email_per_minute must be at least 1")
 ```
 
 | Aturan | Kenapa |
@@ -6101,60 +7136,133 @@ func unauthorized(c *gin.Context, message string) {
 
 Middleware bisa dipasang untuk **satu route saja**, cukup ditulis sebelum handler-nya. `g.POST("", auth, h.create)` artinya: jalankan `auth` dulu, baru `h.create`. GET tidak diberi `auth`, jadi tetap terbuka untuk semua orang:
 
-```diff
- 
--// Register memasang semua route produk di router
--func (h *ProductHandler) Register(r gin.IRouter) {
-+// Register memasang semua route produk di router.
-+// GET boleh untuk semua orang; POST, PUT, DELETE harus lewat middleware auth dulu.
-+func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
- 	g := r.Group("/products")
-@@ ... @@
- 	g.GET("/:id", h.get)
--	g.POST("", h.create)
--	g.PUT("/:id", h.update)
--	g.DELETE("/:id", h.delete)
-+	g.POST("", auth, h.create)
-+	g.PUT("/:id", auth, h.update)
-+	g.DELETE("/:id", auth, h.delete)
- }
+Di `internal/handler/product.go`: tambah 1 baris, ubah 5 baris.
+
+**Sebelum**
+
+```go:del=1-2
+// Register memasang semua route produk di router
+func (h *ProductHandler) Register(r gin.IRouter) {
+	g := r.Group("/products")
+```
+
+**Sesudah**
+
+```go:add=1-3
+// Register memasang semua route produk di router.
+// GET boleh untuk semua orang; POST, PUT, DELETE harus lewat middleware auth dulu.
+func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+	g := r.Group("/products")
+```
+
+**Sebelum**
+
+```go:del=2-4
+	g.GET("/:id", h.get)
+	g.POST("", h.create)
+	g.PUT("/:id", h.update)
+	g.DELETE("/:id", h.delete)
+}
+```
+
+**Sesudah**
+
+```go:add=2-4
+	g.GET("/:id", h.get)
+	g.POST("", auth, h.create)
+	g.PUT("/:id", auth, h.update)
+	g.DELETE("/:id", auth, h.delete)
+}
 ```
 
 Handler login sekarang mengirim token:
 
-```diff
- 	}
--	u, err := h.svc.Login(c.Request.Context(), in)
-+	token, err := h.svc.Login(c.Request.Context(), in)
- 	if err != nil {
-@@ ... @@
- 	}
--	c.JSON(http.StatusOK, gin.H{"message": "login ok", "user": u})
-+	c.JSON(http.StatusOK, gin.H{"token": token}) // client menyimpan token ini
- }
+Di `internal/handler/auth.go`: ubah 2 baris.
+
+**Sebelum**
+
+```go:del=2
+	}
+	u, err := h.svc.Login(c.Request.Context(), in)
+	if err != nil {
+```
+
+**Sesudah**
+
+```go:add=2
+	}
+	token, err := h.svc.Login(c.Request.Context(), in)
+	if err != nil {
+```
+
+**Sebelum**
+
+```go:del=2
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "login ok", "user": u})
+}
+```
+
+**Sesudah**
+
+```go:add=2
+	}
+	c.JSON(http.StatusOK, gin.H{"token": token}) // client menyimpan token ini
+}
 ```
 
 ## Langkah 32: main.go
 
 Di `main.go`, middleware `Auth` dibuat lalu diberikan ke `Register`. CORS juga perlu mengizinkan header `Authorization`:
 
-```diff
- 	limiter := redis_rate.NewLimiter(rdb) // satu limiter, dipakai beberapa batas
--	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate))
-+	authSvc := service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate, cfg.Auth)
-+	authH := handler.NewAuthHandler(authSvc)
- 
-@@ ... @@
- 			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
--			AllowHeaders: []string{"Content-Type"},
-+			AllowHeaders: []string{"Content-Type", "Authorization"},
- 			ExposeHeaders: []string{ // header yang boleh dibaca JavaScript
-@@ ... @@
- 	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
--	h.Register(r)
-+	// route tulis produk (POST, PUT, DELETE) wajib login
-+	h.Register(r, middleware.Auth(authSvc))
- 	// login: rate limit per IP yang lebih ketat dari batas umum
+Di `cmd/api/main.go`: tambah 2 baris, ubah 3 baris.
+
+**Sebelum**
+
+```go:del=2
+	limiter := redis_rate.NewLimiter(rdb) // satu limiter, dipakai beberapa batas
+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate))
+```
+
+**Sesudah**
+
+```go:add=2-3
+	limiter := redis_rate.NewLimiter(rdb) // satu limiter, dipakai beberapa batas
+	authSvc := service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+```
+
+**Sebelum**
+
+```go:del=2
+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
+			AllowHeaders: []string{"Content-Type"},
+			ExposeHeaders: []string{ // header yang boleh dibaca JavaScript
+```
+
+**Sesudah**
+
+```go:add=2
+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
+			AllowHeaders: []string{"Content-Type", "Authorization"},
+			ExposeHeaders: []string{ // header yang boleh dibaca JavaScript
+```
+
+**Sebelum**
+
+```go:del=2
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	h.Register(r)
+	// login: rate limit per IP yang lebih ketat dari batas umum
+```
+
+**Sesudah**
+
+```go:add=2-3
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	// route tulis produk (POST, PUT, DELETE) wajib login
+	h.Register(r, middleware.Auth(authSvc))
+	// login: rate limit per IP yang lebih ketat dari batas umum
 ```
 
 ## Langkah 32: jalankan dan coba (1/2)
@@ -6253,30 +7361,47 @@ ALTER TABLE users DROP COLUMN role;
 
 Struct `User` mendapat field `Role`, dan nama role ditulis sekali sebagai konstanta:
 
-```diff
- 	Email        string `json:"email"`
- 	PasswordHash string `json:"-"` // json:"-": tidak pernah dikirim ke client
-+	Role         string `json:"role"`
- }
-+
-+// Role user. Hanya admin yang boleh mengubah produk.
-+const (
-+	RoleCustomer = "customer" // pembeli: semua user baru
-+	RoleAdmin    = "admin"
-+)
- 
- // AuthInput: body untuk register dan login
+Di `internal/model/user.go`: tambah 7 baris.
+
+**Sesudah**
+
+```go:add=3,5-10
+	Email        string `json:"email"`
+	PasswordHash string `json:"-"` // json:"-": tidak pernah dikirim ke client
+	Role         string `json:"role"`
+}
+
+// Role user. Hanya admin yang boleh mengubah produk.
+const (
+	RoleCustomer = "customer" // pembeli: semua user baru
+	RoleAdmin    = "admin"
+)
+
+// AuthInput: body untuk register dan login
 ```
 
 Register selalu membuat customer. Client tidak bisa memilih role sendiri, karena `AuthInput` tidak punya field `role`:
 
-```diff
- 		return model.User{}, err
- 	}
--	u := model.User{Email: strings.ToLower(in.Email), PasswordHash: string(hash)}
-+	u := model.User{Email: strings.ToLower(in.Email), PasswordHash: string(hash), Role: model.RoleCustomer}
- 	if err := s.users.Create(ctx, &u); err != nil {
- 		if errors.Is(err, model.ErrEmailTaken) { // sentinel dari repository -> jawaban 409
+Di `internal/service/auth.go`: ubah 1 baris.
+
+**Sebelum**
+
+```go:del=3
+		return model.User{}, err
+	}
+	u := model.User{Email: strings.ToLower(in.Email), PasswordHash: string(hash)}
+	if err := s.users.Create(ctx, &u); err != nil {
+		if errors.Is(err, model.ErrEmailTaken) { // sentinel dari repository -> jawaban 409
+```
+
+**Sesudah**
+
+```go:add=3
+		return model.User{}, err
+	}
+	u := model.User{Email: strings.ToLower(in.Email), PasswordHash: string(hash), Role: model.RoleCustomer}
+	if err := s.users.Create(ctx, &u); err != nil {
+		if errors.Is(err, model.ErrEmailTaken) { // sentinel dari repository -> jawaban 409
 ```
 
 ## Langkah 33: role di dalam token
@@ -6370,31 +7495,64 @@ func RequireAdmin() gin.HandlerFunc {
 
 Route tulis produk mendapat dua middleware, berurutan:
 
-```diff
- // Register memasang semua route produk di router.
--// GET boleh untuk semua orang; POST, PUT, DELETE harus lewat middleware auth dulu.
--func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
-+// GET boleh untuk semua orang; POST, PUT, DELETE harus lewat middleware auth dan admin dulu.
-+func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
- 	g := r.Group("/products")
-@@ ... @@
- 	g.GET("/:id", h.get)
--	g.POST("", auth, h.create)
--	g.PUT("/:id", auth, h.update)
--	g.DELETE("/:id", auth, h.delete)
-+	g.POST("", auth, admin, h.create)
-+	g.PUT("/:id", auth, admin, h.update)
-+	g.DELETE("/:id", auth, admin, h.delete)
- }
+Di `internal/handler/product.go`: ubah 5 baris.
+
+**Sebelum**
+
+```go:del=2-3
+// Register memasang semua route produk di router.
+// GET boleh untuk semua orang; POST, PUT, DELETE harus lewat middleware auth dulu.
+func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+	g := r.Group("/products")
 ```
 
-```diff
- 	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
--	// route tulis produk (POST, PUT, DELETE) wajib login
--	h.Register(r, middleware.Auth(authSvc))
-+	// route tulis produk (POST, PUT, DELETE) wajib login, dan harus admin
-+	h.Register(r, middleware.Auth(authSvc), middleware.RequireAdmin())
- 	// login: rate limit per IP yang lebih ketat dari batas umum
+**Sesudah**
+
+```go:add=2-3
+// Register memasang semua route produk di router.
+// GET boleh untuk semua orang; POST, PUT, DELETE harus lewat middleware auth dan admin dulu.
+func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
+	g := r.Group("/products")
+```
+
+**Sebelum**
+
+```go:del=2-4
+	g.GET("/:id", h.get)
+	g.POST("", auth, h.create)
+	g.PUT("/:id", auth, h.update)
+	g.DELETE("/:id", auth, h.delete)
+}
+```
+
+**Sesudah**
+
+```go:add=2-4
+	g.GET("/:id", h.get)
+	g.POST("", auth, admin, h.create)
+	g.PUT("/:id", auth, admin, h.update)
+	g.DELETE("/:id", auth, admin, h.delete)
+}
+```
+
+Di `cmd/api/main.go`: ubah 2 baris.
+
+**Sebelum**
+
+```go:del=2-3
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	// route tulis produk (POST, PUT, DELETE) wajib login
+	h.Register(r, middleware.Auth(authSvc))
+	// login: rate limit per IP yang lebih ketat dari batas umum
+```
+
+**Sesudah**
+
+```go:add=2-3
+	r.NoMethod(handler.NoMethod) // 405 dalam bentuk JSON
+	// route tulis produk (POST, PUT, DELETE) wajib login, dan harus admin
+	h.Register(r, middleware.Auth(authSvc), middleware.RequireAdmin())
+	// login: rate limit per IP yang lebih ketat dari batas umum
 ```
 
 ## Langkah 33: admin pertama
@@ -6568,41 +7726,62 @@ func RequireLogin() gin.HandlerFunc {
 
 `RateLimit` mendapat parameter baru `by`: fungsi yang menjawab "hitungan ini milik siapa?".
 
-```diff
- )
- 
--// RateLimit membatasi jumlah request per IP. Hitungannya disimpan di Redis,
-+// RateLimit membatasi jumlah request. Hitungannya disimpan di Redis,
- // jadi tetap benar walaupun server dijalankan lebih dari satu.
- // name memisahkan hitungan: "api" untuk semua request, "login" khusus login.
--func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.HandlerFunc {
-+// by menjawab "hitungan ini milik siapa?": ByIP atau ByUser.
-+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int, by func(*gin.Context) string) gin.HandlerFunc {
- 	limit := redis_rate.PerMinute(perMinute)
- 	return func(c *gin.Context) {
--		// key "<name>:<IP>"; redis_rate menambah awalan "rate:", contoh di Redis: rate:api:<IP>
--		res, err := limiter.Allow(c.Request.Context(), name+":"+c.ClientIP(), limit)
-+		// key "<name>:<by>"; redis_rate menambah awalan "rate:", contoh di Redis: rate:api:user:1
-+		res, err := limiter.Allow(c.Request.Context(), name+":"+by(c), limit)
- 		if err != nil {
- 			// Redis bermasalah: catat, lalu request tetap dilayani
-@@ ... @@
- 	}
- }
-+
-+// ByIP: hitungan per IP client
-+func ByIP(c *gin.Context) string {
-+	return "ip:" + c.ClientIP()
-+}
-+
-+// ByUser: hitungan per user kalau sudah login (diisi Authenticate), per IP kalau tamu.
-+// User yang memakai IP yang sama (satu kantor, satu Wi-Fi) tidak saling menghabiskan jatah.
-+func ByUser(c *gin.Context) string {
-+	if id, ok := c.Get("user_id"); ok {
-+		return fmt.Sprintf("user:%d", id)
-+	}
-+	return ByIP(c)
-+}
+Di `internal/middleware/ratelimit.go`: tambah 15 baris, ubah 4 baris.
+
+**Sebelum**
+
+```go:del=3,6,9-10
+)
+
+// RateLimit membatasi jumlah request per IP. Hitungannya disimpan di Redis,
+// jadi tetap benar walaupun server dijalankan lebih dari satu.
+// name memisahkan hitungan: "api" untuk semua request, "login" khusus login.
+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.HandlerFunc {
+	limit := redis_rate.PerMinute(perMinute)
+	return func(c *gin.Context) {
+		// key "<name>:<IP>"; redis_rate menambah awalan "rate:", contoh di Redis: rate:api:<IP>
+		res, err := limiter.Allow(c.Request.Context(), name+":"+c.ClientIP(), limit)
+		if err != nil {
+			// Redis bermasalah: catat, lalu request tetap dilayani
+```
+
+**Sesudah**
+
+```go:add=3,6-7,10-11
+)
+
+// RateLimit membatasi jumlah request. Hitungannya disimpan di Redis,
+// jadi tetap benar walaupun server dijalankan lebih dari satu.
+// name memisahkan hitungan: "api" untuk semua request, "login" khusus login.
+// by menjawab "hitungan ini milik siapa?": ByIP atau ByUser.
+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int, by func(*gin.Context) string) gin.HandlerFunc {
+	limit := redis_rate.PerMinute(perMinute)
+	return func(c *gin.Context) {
+		// key "<name>:<by>"; redis_rate menambah awalan "rate:", contoh di Redis: rate:api:user:1
+		res, err := limiter.Allow(c.Request.Context(), name+":"+by(c), limit)
+		if err != nil {
+			// Redis bermasalah: catat, lalu request tetap dilayani
+```
+
+**Sesudah**
+
+```go:add=3-16
+	}
+}
+
+// ByIP: hitungan per IP client
+func ByIP(c *gin.Context) string {
+	return "ip:" + c.ClientIP()
+}
+
+// ByUser: hitungan per user kalau sudah login (diisi Authenticate), per IP kalau tamu.
+// User yang memakai IP yang sama (satu kantor, satu Wi-Fi) tidak saling menghabiskan jatah.
+func ByUser(c *gin.Context) string {
+	if id, ok := c.Get("user_id"); ok {
+		return fmt.Sprintf("user:%d", id)
+	}
+	return ByIP(c)
+}
 ```
 
 | Fungsi | Key di Redis | Dipakai untuk |
@@ -6616,20 +7795,43 @@ Awalan `user:` dan `ip:` membuat dua jenis hitungan tidak pernah tertukar.
 
 `Authenticate` dipasang sebagai middleware nomor 6, tepat sebelum rate limit. Route produk memakai `RequireLogin` sebagai ganti `Auth`:
 
-```diff
- 		}),
--		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute), // 6. batas request per IP
-+		middleware.Authenticate(authSvc),                                            // 6. siapa yang login (kalau ada token)
-+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. batas per user, atau per IP untuk tamu
- 	)
-@@ ... @@
- 	// route tulis produk (POST, PUT, DELETE) wajib login, dan harus admin
--	h.Register(r, middleware.Auth(authSvc), middleware.RequireAdmin())
-+	h.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
- 	// login: rate limit per IP yang lebih ketat dari batas umum
--	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute))
-+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
- 	r.Run(cfg.Server.Addr)
+Di `cmd/api/main.go`: tambah 1 baris, ubah 3 baris.
+
+**Sebelum**
+
+```go:del=2
+		}),
+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute), // 6. batas request per IP
+	)
+```
+
+**Sesudah**
+
+```go:add=2-3
+		}),
+		middleware.Authenticate(authSvc),                                            // 6. siapa yang login (kalau ada token)
+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. batas per user, atau per IP untuk tamu
+	)
+```
+
+**Sebelum**
+
+```go:del=2,4
+	// route tulis produk (POST, PUT, DELETE) wajib login, dan harus admin
+	h.Register(r, middleware.Auth(authSvc), middleware.RequireAdmin())
+	// login: rate limit per IP yang lebih ketat dari batas umum
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute))
+	r.Run(cfg.Server.Addr)
+```
+
+**Sesudah**
+
+```go:add=2,4
+	// route tulis produk (POST, PUT, DELETE) wajib login, dan harus admin
+	h.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	// login: rate limit per IP yang lebih ketat dari batas umum
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
+	r.Run(cfg.Server.Addr)
 ```
 
 ## Langkah 34: jalankan dan coba
@@ -6713,42 +7915,61 @@ Refresh token memakai **rotasi**: setiap kali dipakai, ia langsung tidak berlaku
 
 Umur refresh token masuk ke config, dan harus lebih panjang dari access token:
 
-```diff
- auth:
-   secret: "ganti-dengan-rahasia-panjang" # contoh saja: isi lewat env APP_AUTH_SECRET
--  token_ttl: 15m # token berlaku 15 menit
-+  token_ttl: 15m # access token berlaku 15 menit
-+  refresh_ttl: 720h # refresh token berlaku 30 hari
+Di `config.yaml`: tambah 1 baris, ubah 1 baris.
+
+**Sebelum**
+
+```yaml:del=3
+auth:
+  secret: "ganti-dengan-rahasia-panjang" # contoh saja: isi lewat env APP_AUTH_SECRET
+  token_ttl: 15m # token berlaku 15 menit
 ```
 
-```diff
- 	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
- 	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
-+	check(c.Auth.RefreshTTL > c.Auth.TokenTTL, "auth.refresh_ttl must be longer than token_ttl (got %s)", c.Auth.RefreshTTL)
- 	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
- 		"rate.login_per_minute and login_email_per_minute must be at least 1")
+**Sesudah**
+
+```yaml:add=3-4
+auth:
+  secret: "ganti-dengan-rahasia-panjang" # contoh saja: isi lewat env APP_AUTH_SECRET
+  token_ttl: 15m # access token berlaku 15 menit
+  refresh_ttl: 720h # refresh token berlaku 30 hari
+```
+
+Di `internal/config/config.go`: tambah 1 baris.
+
+**Sesudah**
+
+```go:add=3
+	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
+	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
+	check(c.Auth.RefreshTTL > c.Auth.TokenTTL, "auth.refresh_ttl must be longer than token_ttl (got %s)", c.Auth.RefreshTTL)
+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
+		"rate.login_per_minute and login_email_per_minute must be at least 1")
 ```
 
 Jawaban login dan refresh sekarang punya bentuk tetap, dan body untuk refresh dan logout hanya berisi refresh token:
 
-```diff
- }
- 
-+// Tokens: jawaban login dan refresh
-+type Tokens struct {
-+	AccessToken  string `json:"access_token"`  // JWT, dikirim di setiap request
-+	RefreshToken string `json:"refresh_token"` // hanya untuk POST /auth/refresh dan /auth/logout
-+	TokenType    string `json:"token_type"`    // selalu "Bearer"
-+	ExpiresIn    int    `json:"expires_in"`    // umur access token, dalam detik
-+}
-+
-+// RefreshInput: body untuk refresh dan logout
-+type RefreshInput struct {
-+	RefreshToken string `json:"refresh_token" binding:"required"`
-+}
-+
- // ErrEmailTaken: dikembalikan repository kalau email sudah terdaftar
- var ErrEmailTaken = errors.New("email already registered")
+Di `internal/model/user.go`: tambah 13 baris.
+
+**Sesudah**
+
+```go:add=3-15
+}
+
+// Tokens: jawaban login dan refresh
+type Tokens struct {
+	AccessToken  string `json:"access_token"`  // JWT, dikirim di setiap request
+	RefreshToken string `json:"refresh_token"` // hanya untuk POST /auth/refresh dan /auth/logout
+	TokenType    string `json:"token_type"`    // selalu "Bearer"
+	ExpiresIn    int    `json:"expires_in"`    // umur access token, dalam detik
+}
+
+// RefreshInput: body untuk refresh dan logout
+type RefreshInput struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+// ErrEmailTaken: dikembalikan repository kalau email sudah terdaftar
+var ErrEmailTaken = errors.New("email already registered")
 ```
 
 ## Langkah 35: login memberi dua token
@@ -7080,19 +8301,26 @@ Yang **tidak** ikut berhenti: kode yang tidak menerima context, misalnya `time.S
 
 Saat waktu habis, GORM mengembalikan error yang membungkus `context.DeadlineExceeded` (nomor 5). Satu cabang baru di `ErrorHandler` mengubahnya menjadi 504 (nomor 6):
 
-```diff
- 
- import (
-+	"context"
- 	"errors"
- 	"net/http"
-@@ ... @@
- 		case errors.Is(last.Err, model.ErrNotFound):
- 			writeError(c, http.StatusNotFound, "not_found", "product not found")
-+		case errors.Is(last.Err, context.DeadlineExceeded): // batas waktu Timeout habis
-+			writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
- 		default:
- 			// 4. error lain: detailnya hanya ke log, client menerima pesan umum
+Di `internal/middleware/errors.go`: tambah 3 baris.
+
+**Sesudah**
+
+```go:add=2
+import (
+	"context"
+	"errors"
+	"net/http"
+```
+
+**Sesudah**
+
+```go:add=3-4
+		case errors.Is(last.Err, model.ErrNotFound):
+			writeError(c, http.StatusNotFound, "not_found", "product not found")
+		case errors.Is(last.Err, context.DeadlineExceeded): // batas waktu Timeout habis
+			writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
+		default:
+			// 4. error lain: detailnya hanya ke log, client menerima pesan umum
 ```
 
 - `errors.Is` (langkah 25) melihat ke dalam bungkusan, jadi error dari GORM tetap dikenali sebagai `context.DeadlineExceeded`.
@@ -7102,40 +8330,61 @@ Saat waktu habis, GORM mengembalikan error yang membungkus `context.DeadlineExce
 
 Batas waktunya diambil dari config, dan ikut dicek saat start (langkah 15):
 
-```diff
-   addr: ":8080"
-   mode: debug # debug atau release
-+  request_timeout: 5s # batas waktu satu request
- database:
-   dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+Di `config.yaml`: tambah 1 baris.
+
+**Sesudah**
+
+```yaml:add=3
+  addr: ":8080"
+  mode: debug # debug atau release
+  request_timeout: 5s # batas waktu satu request
+database:
+  dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
 ```
 
-```diff
- 
- type ServerConfig struct {
--	Addr string `mapstructure:"addr"`
--	Mode string `mapstructure:"mode"`
-+	Addr           string        `mapstructure:"addr"`
-+	Mode           string        `mapstructure:"mode"`
-+	RequestTimeout time.Duration `mapstructure:"request_timeout"`
- }
- 
-@@ ... @@
- 	}
- 	check(c.Server.Addr != "", "server.addr is required")
-+	check(c.Server.RequestTimeout > 0, "server.request_timeout must be more than 0 (got %s)", c.Server.RequestTimeout)
- 	check(slices.Contains([]string{"debug", "release", "test"}, c.Server.Mode),
- 		"server.mode must be debug, release, or test (got %q)", c.Server.Mode)
+Di `internal/config/config.go`: tambah 2 baris, ubah 2 baris.
+
+**Sebelum**
+
+```go:del=2-3
+type ServerConfig struct {
+	Addr string `mapstructure:"addr"`
+	Mode string `mapstructure:"mode"`
+}
+```
+
+**Sesudah**
+
+```go:add=2-4
+type ServerConfig struct {
+	Addr           string        `mapstructure:"addr"`
+	Mode           string        `mapstructure:"mode"`
+	RequestTimeout time.Duration `mapstructure:"request_timeout"`
+}
+```
+
+**Sesudah**
+
+```go:add=3
+	}
+	check(c.Server.Addr != "", "server.addr is required")
+	check(c.Server.RequestTimeout > 0, "server.request_timeout must be more than 0 (got %s)", c.Server.RequestTimeout)
+	check(slices.Contains([]string{"debug", "release", "test"}, c.Server.Mode),
+		"server.mode must be debug, release, or test (got %q)", c.Server.Mode)
 ```
 
 Lalu `Timeout` dipasang paling akhir (nomor 8), paling dekat dengan handler:
 
-```diff
- 		middleware.Authenticate(authSvc),                                            // 6. siapa yang login (kalau ada token)
- 		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. batas per user, atau per IP untuk tamu
-+		middleware.Timeout(cfg.Server.RequestTimeout),                               // 8. batas waktu per request
- 	)
- 	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
+Di `cmd/api/main.go`: tambah 1 baris.
+
+**Sesudah**
+
+```go:add=3
+		middleware.Authenticate(authSvc),                                            // 6. siapa yang login (kalau ada token)
+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. batas per user, atau per IP untuk tamu
+		middleware.Timeout(cfg.Server.RequestTimeout),                               // 8. batas waktu per request
+	)
+	r.NoRoute(handler.NoRoute)   // 404 dalam bentuk JSON
 ```
 
 ## Langkah 36: jalankan dan coba
@@ -7260,18 +8509,26 @@ func (h *UploadHandler) single(c *gin.Context) {
 
 ## Langkah 37: main.go
 
-```diff
- 	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
- 	authH := handler.NewAuthHandler(authSvc)
-+	uploadH := handler.NewUploadHandler("uploads") // folder tujuan upload
- 
- 	r := gin.New()                  // kosong, tanpa middleware bawaan
-@@ ... @@
- 	// login: rate limit per IP yang lebih ketat dari batas umum
- 	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
-+	uploadH.Register(r)
- 	r.Run(cfg.Server.Addr)
- }
+Di `cmd/api/main.go`: tambah 2 baris.
+
+**Sesudah**
+
+```go:add=3
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler("uploads") // folder tujuan upload
+
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+```
+
+**Sesudah**
+
+```go:add=3
+	// login: rate limit per IP yang lebih ketat dari batas umum
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
+	uploadH.Register(r)
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 Handler upload dibuat dengan folder `"uploads"`, lalu route-nya didaftarkan. Folder tujuan masih ditulis langsung di kode. Nanti di langkah 40 pindah ke config.
@@ -7379,34 +8636,41 @@ Hasilnya 201 `{"file":"kopi.png","size":73}`, dan `ls uploads` hanya berisi `kop
 
 Untuk banyak file, pakai `c.MultipartForm()`, yang membaca **seluruh form** sekaligus. Route baru `POST /images/many`:
 
-```diff
- func (h *UploadHandler) Register(r gin.IRouter) {
- 	r.POST("/images", h.single)
-+	r.POST("/images/many", h.many)
- }
- 
-@@ ... @@
- 	c.JSON(http.StatusCreated, gin.H{"file": file.Filename, "size": file.Size})
- }
-+
-+// many: banyak file sekaligus, semuanya dengan nama field "images"
-+func (h *UploadHandler) many(c *gin.Context) {
-+	form, err := c.MultipartForm() // seluruh form: field teks dan file
-+	if err != nil {
-+		c.Error(apperror.New(http.StatusBadRequest, "bad_request", "body must be multipart/form-data", err))
-+		return
-+	}
-+	files := form.File["images"] // []*multipart.FileHeader
-+	names := make([]string, 0, len(files))
-+	for _, file := range files {
-+		if err := c.SaveUploadedFile(file, filepath.Join(h.dir, file.Filename)); err != nil {
-+			c.Error(err)
-+			return
-+		}
-+		names = append(names, file.Filename)
-+	}
-+	c.JSON(http.StatusCreated, gin.H{"count": len(names), "files": names})
-+}
+Di `internal/handler/upload.go`: tambah 20 baris.
+
+**Sesudah**
+
+```go:add=3
+func (h *UploadHandler) Register(r gin.IRouter) {
+	r.POST("/images", h.single)
+	r.POST("/images/many", h.many)
+}
+```
+
+**Sesudah**
+
+```go:add=3-21
+	c.JSON(http.StatusCreated, gin.H{"file": file.Filename, "size": file.Size})
+}
+
+// many: banyak file sekaligus, semuanya dengan nama field "images"
+func (h *UploadHandler) many(c *gin.Context) {
+	form, err := c.MultipartForm() // seluruh form: field teks dan file
+	if err != nil {
+		c.Error(apperror.New(http.StatusBadRequest, "bad_request", "body must be multipart/form-data", err))
+		return
+	}
+	files := form.File["images"] // []*multipart.FileHeader
+	names := make([]string, 0, len(files))
+	for _, file := range files {
+		if err := c.SaveUploadedFile(file, filepath.Join(h.dir, file.Filename)); err != nil {
+			c.Error(err)
+			return
+		}
+		names = append(names, file.Filename)
+	}
+	c.JSON(http.StatusCreated, gin.H{"count": len(names), "files": names})
+}
 ```
 
 - `form.File` adalah **map** (pasangan kunci → nilai): nama field → daftar file (`[]*multipart.FileHeader`). Semua file dikirim dengan nama field yang sama, `images`.
@@ -7710,39 +8974,53 @@ Di langkah ini kamu akan menutup tujuh kekurangan upload dari langkah 39, sehing
 
 ## Langkah 40: config
 
-```diff
-   token_ttl: 15m # access token berlaku 15 menit
-   refresh_ttl: 720h # refresh token berlaku 30 hari
-+upload:
-+  dir: uploads # folder tujuan file gambar
-+  max_file_size: 2097152 # batas satu file dalam byte (2 MiB)
-+  max_files: 5 # paling banyak file per request
+Di `config.yaml`: tambah 4 baris.
+
+**Sesudah**
+
+```yaml:add=3-6
+  token_ttl: 15m # access token berlaku 15 menit
+  refresh_ttl: 720h # refresh token berlaku 30 hari
+upload:
+  dir: uploads # folder tujuan file gambar
+  max_file_size: 2097152 # batas satu file dalam byte (2 MiB)
+  max_files: 5 # paling banyak file per request
 ```
 
-```diff
- 	Rate     RateConfig     `mapstructure:"rate"`
- 	Auth     AuthConfig     `mapstructure:"auth"`
-+	Upload   UploadConfig   `mapstructure:"upload"`
- }
- 
-@@ ... @@
- 	TokenTTL   time.Duration `mapstructure:"token_ttl"`   // masa berlaku access token
- 	RefreshTTL time.Duration `mapstructure:"refresh_ttl"` // masa berlaku refresh token
-+}
-+
-+type UploadConfig struct {
-+	Dir         string `mapstructure:"dir"`
-+	MaxFileSize int64  `mapstructure:"max_file_size"` // byte per file
-+	MaxFiles    int    `mapstructure:"max_files"`
- }
- 
-@@ ... @@
- 	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
- 	check(c.Auth.RefreshTTL > c.Auth.TokenTTL, "auth.refresh_ttl must be longer than token_ttl (got %s)", c.Auth.RefreshTTL)
-+	check(c.Upload.Dir != "", "upload.dir is required")
-+	check(c.Upload.MaxFileSize >= 1 && c.Upload.MaxFiles >= 1, "upload.max_file_size and max_files must be at least 1")
- 	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
- 		"rate.login_per_minute and login_email_per_minute must be at least 1")
+Di `internal/config/config.go`: tambah 9 baris.
+
+**Sesudah**
+
+```go:add=3
+	Rate     RateConfig     `mapstructure:"rate"`
+	Auth     AuthConfig     `mapstructure:"auth"`
+	Upload   UploadConfig   `mapstructure:"upload"`
+}
+```
+
+**Sesudah**
+
+```go:add=3-8
+	TokenTTL   time.Duration `mapstructure:"token_ttl"`   // masa berlaku access token
+	RefreshTTL time.Duration `mapstructure:"refresh_ttl"` // masa berlaku refresh token
+}
+
+type UploadConfig struct {
+	Dir         string `mapstructure:"dir"`
+	MaxFileSize int64  `mapstructure:"max_file_size"` // byte per file
+	MaxFiles    int    `mapstructure:"max_files"`
+}
+```
+
+**Sesudah**
+
+```go:add=3-4
+	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
+	check(c.Auth.RefreshTTL > c.Auth.TokenTTL, "auth.refresh_ttl must be longer than token_ttl (got %s)", c.Auth.RefreshTTL)
+	check(c.Upload.Dir != "", "upload.dir is required")
+	check(c.Upload.MaxFileSize >= 1 && c.Upload.MaxFiles >= 1, "upload.max_file_size and max_files must be at least 1")
+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
+		"rate.login_per_minute and login_email_per_minute must be at least 1")
 ```
 
 - Tiga pengaturan upload baru: folder tujuan, ukuran maksimal per file, dan jumlah file maksimal.
@@ -8123,21 +9401,47 @@ Error dari `FormFile` atau `MultipartForm` diubah menjadi `AppError`. Dibaca dar
 
 ## Langkah 40: main.go
 
-```diff
- 	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
- 	authH := handler.NewAuthHandler(authSvc)
--	uploadH := handler.NewUploadHandler("uploads") // folder tujuan upload
-+	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
- 
- 	r := gin.New()                  // kosong, tanpa middleware bawaan
-@@ ... @@
- 	// login: rate limit per IP yang lebih ketat dari batas umum
- 	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
--	uploadH.Register(r)
-+	// upload gambar produk juga wajib login, dan harus admin
-+	uploadH.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
- 	r.Run(cfg.Server.Addr)
- }
+Di `cmd/api/main.go`: tambah 1 baris, ubah 2 baris.
+
+**Sebelum**
+
+```go:del=3
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler("uploads") // folder tujuan upload
+
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+```
+
+**Sesudah**
+
+```go:add=3
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
+
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+```
+
+**Sebelum**
+
+```go:del=3
+	// login: rate limit per IP yang lebih ketat dari batas umum
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
+	uploadH.Register(r)
+	r.Run(cfg.Server.Addr)
+}
+```
+
+**Sesudah**
+
+```go:add=3-4
+	// login: rate limit per IP yang lebih ketat dari batas umum
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
+	// upload gambar produk juga wajib login, dan harus admin
+	uploadH.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 Service upload dibuat dari `cfg.Upload`, lalu diberikan ke handler. Route upload memakai `RequireLogin()` dan `RequireAdmin()`, sama seperti route tulis produk: tamu ditolak 401, customer ditolak 403.
@@ -8211,13 +9515,17 @@ Di langkah ini kamu akan membuat gambar yang sudah diunggah bisa dibuka lewat UR
 
 Gin bisa menyajikan isi satu folder dengan satu baris, `r.Static`. "Static" artinya file disajikan apa adanya, tanpa handler yang mengolahnya:
 
-```diff
- 	// upload gambar produk juga wajib login, dan harus admin
- 	uploadH.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
-+	// GET /uploads/<nama>: file dari folder upload, boleh dibaca siapa saja
-+	r.Static("/uploads", cfg.Upload.Dir)
- 	r.Run(cfg.Server.Addr)
- }
+Di `cmd/api/main.go`: tambah 2 baris.
+
+**Sesudah**
+
+```go:add=3-4
+	// upload gambar produk juga wajib login, dan harus admin
+	uploadH.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	// GET /uploads/<nama>: file dari folder upload, boleh dibaca siapa saja
+	r.Static("/uploads", cfg.Upload.Dir)
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 - `r.Static("/uploads", dir)` mendaftarkan `GET /uploads/*filepath`. `*filepath` artinya "sisa alamat apa pun". Request `/uploads/abc.png` membaca file `abc.png` dari folder upload.
@@ -8333,13 +9641,17 @@ ALTER TABLE products DROP COLUMN image_url;
 - `ADD COLUMN image_url TEXT NOT NULL DEFAULT ''` menambah kolom. Produk yang sudah ada otomatis mendapat isi kosong `''`.
 - Bagian `Down` menghapus kolomnya lagi, kalau migration ini perlu dibatalkan.
 
-```diff
- 	Name  string `json:"name"`
- 	Price int64  `json:"price"`
-+	// diisi lewat POST /products/:id/image; omitempty: kalau kosong, tidak ikut dikirim
-+	ImageURL string `json:"image_url,omitempty"`
- 	// diisi otomatis oleh GORM; omitzero: kalau kosong, tidak ikut dikirim
- 	CreatedAt time.Time `json:"created_at,omitzero"`
+Di `internal/model/product.go`: tambah 2 baris.
+
+**Sesudah**
+
+```go:add=3-4
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+	// diisi lewat POST /products/:id/image; omitempty: kalau kosong, tidak ikut dikirim
+	ImageURL string `json:"image_url,omitempty"`
+	// diisi otomatis oleh GORM; omitzero: kalau kosong, tidak ikut dikirim
+	CreatedAt time.Time `json:"created_at,omitzero"`
 ```
 
 `omitempty` membuat field `image_url` tidak ikut dikirim selama isinya kosong. Produk tanpa gambar tetap berbentuk sama seperti sebelumnya.
@@ -8348,11 +9660,15 @@ ALTER TABLE products DROP COLUMN image_url;
 
 Interface repository mendapat satu method baru:
 
-```diff
- 	Update(ctx context.Context, p *model.Product) error
- 	Delete(ctx context.Context, id int64) error
-+	UpdateImage(ctx context.Context, id int64, url string) (model.Product, error)
- }
+Di `internal/repository/product.go`: tambah 1 baris.
+
+**Sesudah**
+
+```go:add=3
+	Update(ctx context.Context, p *model.Product) error
+	Delete(ctx context.Context, id int64) error
+	UpdateImage(ctx context.Context, id int64, url string) (model.Product, error)
+}
 ```
 
 Versi GORM:
@@ -8466,21 +9782,35 @@ func (h *ProductHandler) image(c *gin.Context) {
 - `limitBody` sekarang fungsi biasa di package `handler`, jadi bisa dipakai kedua handler. `ProductHandler` hanya butuh `UploadService` untuk batas body-nya.
 - Route-nya `g.POST("/:id/image", auth, admin, h.image)`: khusus admin, sama seperti route tulis produk lainnya.
 
-```diff
- 
- 	repo := repository.NewGorm(db)
--	svc := service.NewProductService(repo, rdb, cfg.Cache)
--	h := handler.NewProductHandler(svc)
-+	uploads := service.NewUploadService(cfg.Upload)
-+	svc := service.NewProductService(repo, rdb, cfg.Cache, uploads)
-+	h := handler.NewProductHandler(svc, uploads)
- 	limiter := redis_rate.NewLimiter(rdb) // satu limiter, dipakai beberapa batas
- 	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
- 	authH := handler.NewAuthHandler(authSvc)
--	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
-+	uploadH := handler.NewUploadHandler(uploads)
- 
- 	r := gin.New()                  // kosong, tanpa middleware bawaan
+Di `cmd/api/main.go`: tambah 1 baris, ubah 3 baris.
+
+**Sebelum**
+
+```go:del=2-3,7
+	repo := repository.NewGorm(db)
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
+	limiter := redis_rate.NewLimiter(rdb) // satu limiter, dipakai beberapa batas
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
+
+	r := gin.New()                  // kosong, tanpa middleware bawaan
+```
+
+**Sesudah**
+
+```go:add=2-4,8
+	repo := repository.NewGorm(db)
+	uploads := service.NewUploadService(cfg.Upload)
+	svc := service.NewProductService(repo, rdb, cfg.Cache, uploads)
+	h := handler.NewProductHandler(svc, uploads)
+	limiter := redis_rate.NewLimiter(rdb) // satu limiter, dipakai beberapa batas
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler(uploads)
+
+	r := gin.New()                  // kosong, tanpa middleware bawaan
 ```
 
 Satu `UploadService` dipakai bersama oleh `ProductService`, `ProductHandler`, dan `UploadHandler`.
@@ -8996,13 +10326,26 @@ Bandingkan `wire_gen.go` dengan `di.go` dari langkah 43.
 
 **Yang sama:** provider yang dipanggil, dan bentuk fungsinya `InitializeRouter(cfg) (*gin.Engine, func(), error)`. Karena itu kode `main.go` tidak berubah. Yang berubah hanya komentar di baris `defer cleanup()`, karena urutan menutupnya sekarang mengikuti `wire_gen.go`:
 
-```diff
- 		os.Exit(1)
- 	}
--	defer cleanup() // tutup Redis lalu database
-+	defer cleanup() // tutup database lalu Redis (urutan dari wire_gen.go)
- 
- 	r.Run(cfg.Server.Addr)
+Di `cmd/api/main.go`: ubah 1 baris.
+
+**Sebelum**
+
+```go:del=3
+		os.Exit(1)
+	}
+	defer cleanup() // tutup Redis lalu database
+
+	r.Run(cfg.Server.Addr)
+```
+
+**Sesudah**
+
+```go:add=3
+		os.Exit(1)
+	}
+	defer cleanup() // tutup database lalu Redis (urutan dari wire_gen.go)
+
+	r.Run(cfg.Server.Addr)
 ```
 
 **Yang berbeda** (hasil akhirnya tetap sama):
@@ -9125,30 +10468,57 @@ func NewHTTPServer(srv config.ServerConfig, r *gin.Engine) *http.Server {
 
 Provider `NewHTTPServer` ditambahkan ke `wire.go`, dan `InitializeRouter` diganti `InitializeServer` yang mengembalikan `*http.Server`:
 
-```diff
- 
- import (
--	"github.com/gin-gonic/gin"
-+	"net/http"
-+
- 	"github.com/google/wire"
- 
-@@ ... @@
- )
- 
--// InitializeRouter hanya daftar bahan. Perintah `wire` membaca file ini
-+// InitializeServer hanya daftar bahan. Perintah `wire` membaca file ini
- // lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
--func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
-+func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
- 	wire.Build(
- 		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
-@@ ... @@
- 		handler.NewUploadHandler,
- 		server.NewRouter,
-+		server.NewHTTPServer,
- 	)
- 	return nil, nil, nil
+Di `internal/di/wire.go`: tambah 2 baris, ubah 3 baris.
+
+**Sebelum**
+
+```go:del=2
+import (
+	"github.com/gin-gonic/gin"
+	"github.com/google/wire"
+```
+
+**Sesudah**
+
+```go:add=2-3
+import (
+	"net/http"
+
+	"github.com/google/wire"
+```
+
+**Sebelum**
+
+```go:del=3,5
+)
+
+// InitializeRouter hanya daftar bahan. Perintah `wire` membaca file ini
+// lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
+func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
+	wire.Build(
+		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
+```
+
+**Sesudah**
+
+```go:add=3,5
+)
+
+// InitializeServer hanya daftar bahan. Perintah `wire` membaca file ini
+// lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
+func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+	wire.Build(
+		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
+```
+
+**Sesudah**
+
+```go:add=3
+		handler.NewUploadHandler,
+		server.NewRouter,
+		server.NewHTTPServer,
+	)
+	return nil, nil, nil
 ```
 
 - `NewHTTPServer` butuh `config.ServerConfig` (alamat server). Bagian itu sudah diberikan `wire.FieldsOf` sejak langkah 44, karena `NewLogger` juga memakainya.
@@ -9477,21 +10847,29 @@ func (h *Health) Drain() {
 
 ## Langkah 46: route tanpa middleware
 
-```diff
- 	auth *handler.AuthHandler,
- 	uploads *handler.UploadHandler,
-+	health *Health,
- ) *gin.Engine {
- 	gin.SetMode(cfg.Server.Mode)
-@@ ... @@
- 	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
- 	r.SetTrustedProxies(nil)        // jangan percaya X-Forwarded-For: IP client tidak bisa dipalsukan
-+	// health check didaftarkan SEBELUM r.Use, jadi tanpa middleware:
-+	// tidak kena rate limit, tidak butuh token, dan tidak memenuhi log
-+	r.GET("/healthz", health.Live)
-+	r.GET("/readyz", health.Ready)
- 	r.Use(
- 		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
+Di `internal/server/router.go`: tambah 5 baris.
+
+**Sesudah**
+
+```go:add=3
+	auth *handler.AuthHandler,
+	uploads *handler.UploadHandler,
+	health *Health,
+) *gin.Engine {
+	gin.SetMode(cfg.Server.Mode)
+```
+
+**Sesudah**
+
+```go:add=3-6
+	r.HandleMethodNotAllowed = true // method salah dijawab 405, bukan 404
+	r.SetTrustedProxies(nil)        // jangan percaya X-Forwarded-For: IP client tidak bisa dipalsukan
+	// health check didaftarkan SEBELUM r.Use, jadi tanpa middleware:
+	// tidak kena rate limit, tidak butuh token, dan tidak memenuhi log
+	r.GET("/healthz", health.Live)
+	r.GET("/readyz", health.Ready)
+	r.Use(
+		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
 ```
 
 Dua route ini didaftarkan **sebelum** `r.Use(...)`, jadi tidak melewati middleware apa pun. Load balancer bertanya setiap beberapa detik, dan semua dari IP yang sama:
@@ -9516,42 +10894,73 @@ func NewApp(srv *http.Server, health *Health) *App {
 }
 ```
 
-```diff
- 
- import (
--	"net/http"
--
- 	"github.com/google/wire"
- 
-@@ ... @@
- )
- 
--// InitializeServer hanya daftar bahan. Perintah `wire` membaca file ini
-+// InitializeApp hanya daftar bahan. Perintah `wire` membaca file ini
- // lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
--func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
-+func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
- 	wire.Build(
- 		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
-@@ ... @@
- 		server.NewRouter,
- 		server.NewHTTPServer,
-+		server.NewHealth,
-+		server.NewApp,
- 	)
- 	return nil, nil, nil
+Di `internal/di/wire.go`: tambah 2 baris, ubah 2 baris, hapus 2 baris.
+
+**Sebelum**
+
+```go:del=2-3
+import (
+	"net/http"
+
+	"github.com/google/wire"
+```
+
+**Sesudah**
+
+```go
+import (
+	"github.com/google/wire"
+```
+
+**Sebelum**
+
+```go:del=3,5
+)
+
+// InitializeServer hanya daftar bahan. Perintah `wire` membaca file ini
+// lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
+func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+	wire.Build(
+		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
+```
+
+**Sesudah**
+
+```go:add=3,5
+)
+
+// InitializeApp hanya daftar bahan. Perintah `wire` membaca file ini
+// lalu menulis wire_gen.go: kode rakitan yang memanggil semuanya berurutan.
+func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
+	wire.Build(
+		// pecah Config menjadi bagian-bagiannya; tiap provider minta yang ia perlu saja
+```
+
+**Sesudah**
+
+```go:add=3-4
+		server.NewRouter,
+		server.NewHTTPServer,
+		server.NewHealth,
+		server.NewApp,
+	)
+	return nil, nil, nil
 ```
 
 `InitializeServer` diganti `InitializeApp`, dengan dua provider baru. Setelah `wire ./internal/di`, Wire sendiri yang memberikan database dan Redis ke `NewHealth`.
 
 Satu pengaturan baru. Di `config.go` ia menjadi field `DrainDelay` di `ServerConfig`, dan `Validate` menolak nilai negatif:
 
-```diff
-   mode: debug # debug atau release
-   request_timeout: 5s # batas waktu satu request
-+  drain_delay: 5s # saat berhenti: /readyz 503 dulu selama ini, baru Shutdown
- database:
-   dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+Di `config.yaml`: tambah 1 baris.
+
+**Sesudah**
+
+```yaml:add=3
+  mode: debug # debug atau release
+  request_timeout: 5s # batas waktu satu request
+  drain_delay: 5s # saat berhenti: /readyz 503 dulu selama ini, baru Shutdown
+database:
+  dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
 ```
 
 ## Langkah 46: main.go
@@ -10741,17 +12150,28 @@ Inilah gunanya test dari langkah 47: setiap perubahan jawaban API langsung ketah
 
 Baris lama diubah, lalu tiga baris baru ditambah supaya setiap aturan punya kasus:
 
-```diff
- 		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
--			`{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
-+		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
-+			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
-+		{"limit too small", "GET", "/products?limit=0", "", "", 400,
-+			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
-+		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
-+			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
- 		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+Di `internal/server/router_test.go`: tambah 6 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=2
+		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}`},
+		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+```
+
+**Sesudah**
+
+```go:add=2-8
+		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
+		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
+		{"limit too small", "GET", "/products?limit=0", "", "", 400,
+			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
+		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
+			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
+		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
 ```
 
 - `name too short`: `min` pada teks.
@@ -10966,30 +12386,72 @@ Contoh dengan header `fr-FR,id;q=0.8` (bahasa Prancis dulu, lalu Indonesia):
 
 ## Langkah 50: ErrorHandler memakai translator (1/2)
 
-```diff
- 	"net/http"
--	"reflect"
- 	"strings"
-@@ ... @@
- 	"github.com/gin-gonic/gin"
-+	ut "github.com/go-playground/universal-translator"
- 	"github.com/go-playground/validator/v10"
-@@ ... @@
- 	"toko/internal/model"
-+	"toko/internal/validation"
- )
-@@ ... @@
- // Handler cukup memanggil c.Error(err) lalu return.
--func ErrorHandler() gin.HandlerFunc {
-+func ErrorHandler(uni *ut.UniversalTranslator) gin.HandlerFunc {
- 	return func(c *gin.Context) {
-@@ ... @@
- 		case errors.As(last.Err, &ve):
-+			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // bahasa client
- 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
--				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve),
-+				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
- 			}})
+Di `internal/middleware/errors.go`: tambah 3 baris, ubah 2 baris, hapus 1 baris.
+
+**Sebelum**
+
+```go:del=2
+	"net/http"
+	"reflect"
+	"strings"
+```
+
+**Sesudah**
+
+```go
+	"net/http"
+	"strings"
+```
+
+**Sesudah**
+
+```go:add=2
+	"github.com/gin-gonic/gin"
+	ut "github.com/go-playground/universal-translator"
+	"github.com/go-playground/validator/v10"
+```
+
+**Sesudah**
+
+```go:add=2
+	"toko/internal/model"
+	"toko/internal/validation"
+)
+```
+
+**Sebelum**
+
+```go:del=2
+// Handler cukup memanggil c.Error(err) lalu return.
+func ErrorHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+```
+
+**Sesudah**
+
+```go:add=2
+// Handler cukup memanggil c.Error(err) lalu return.
+func ErrorHandler(uni *ut.UniversalTranslator) gin.HandlerFunc {
+	return func(c *gin.Context) {
+```
+
+**Sebelum**
+
+```go:del=3
+		case errors.As(last.Err, &ve):
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve),
+			}})
+```
+
+**Sesudah**
+
+```go:add=2,4
+		case errors.As(last.Err, &ve):
+			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // bahasa client
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
+			}})
 ```
 
 - `ErrorHandler` sekarang menerima `uni`, kumpulan translator dari `Setup`.
@@ -10998,18 +12460,29 @@ Contoh dengan header `fr-FR,id;q=0.8` (bahasa Prancis dulu, lalu Indonesia):
 
 ## Langkah 50: ErrorHandler memakai translator (2/2)
 
-```diff
- 
--// fieldErrors: {"name": "name is required", "price": "price must be greater than 0"}
--func fieldErrors(ve validator.ValidationErrors) gin.H {
-+// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
-+func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
- 	fields := gin.H{}
- 	for _, fe := range ve {
--		field := strings.ToLower(fe.Field()) // "Price" -> "price"
--		fields[field] = message(field, fe)
-+		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // kalimat dalam bahasa trans
- 	}
+Di `internal/middleware/errors.go`: ubah 3 baris, hapus 1 baris.
+
+**Sebelum**
+
+```go:del=1-2,5-6
+// fieldErrors: {"name": "name is required", "price": "price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors) gin.H {
+	fields := gin.H{}
+	for _, fe := range ve {
+		field := strings.ToLower(fe.Field()) // "Price" -> "price"
+		fields[field] = message(field, fe)
+	}
+```
+
+**Sesudah**
+
+```go:add=1-2,5
+// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+	fields := gin.H{}
+	for _, fe := range ve {
+		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // kalimat dalam bahasa trans
+	}
 ```
 
 - `fe.Translate(trans)` mengambil kalimat untuk aturan yang gagal, dalam bahasa `trans`, lalu mengisi nama field dan angkanya.
@@ -11020,19 +12493,36 @@ Contoh dengan header `fr-FR,id;q=0.8` (bahasa Prancis dulu, lalu Indonesia):
 
 `ErrorHandler` dibuat di `server.NewRouter`, jadi `NewRouter` ikut menerima `uni`:
 
-```diff
- 	cfg *config.Config,
- 	logger *slog.Logger,
-+	uni *ut.UniversalTranslator,
- 	limiter *redis_rate.Limiter,
- 	authSvc *service.AuthService,
-@@ ... @@
- 		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
- 		middleware.Logger(logger),         // 2. satu baris log per request
--		middleware.ErrorHandler(),         // 3. c.Errors -> response JSON
-+		middleware.ErrorHandler(uni),      // 3. c.Errors -> response JSON
- 		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 lewat ErrorHandler
- 		cors.New(cors.Config{ // 5. izin untuk frontend di domain lain
+Di `internal/server/router.go`: tambah 1 baris, ubah 1 baris.
+
+**Sesudah**
+
+```go:add=3
+	cfg *config.Config,
+	logger *slog.Logger,
+	uni *ut.UniversalTranslator,
+	limiter *redis_rate.Limiter,
+	authSvc *service.AuthService,
+```
+
+**Sebelum**
+
+```go:del=3
+		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
+		middleware.Logger(logger),         // 2. satu baris log per request
+		middleware.ErrorHandler(),         // 3. c.Errors -> response JSON
+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 lewat ErrorHandler
+		cors.New(cors.Config{ // 5. izin untuk frontend di domain lain
+```
+
+**Sesudah**
+
+```go:add=3
+		middleware.RequestID(),            // 1. ID dulu, supaya semua log punya request_id
+		middleware.Logger(logger),         // 2. satu baris log per request
+		middleware.ErrorHandler(uni),      // 3. c.Errors -> response JSON
+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 lewat ErrorHandler
+		cors.New(cors.Config{ // 5. izin untuk frontend di domain lain
 ```
 
 Di `r.Use`, hanya baris `ErrorHandler` yang berubah.
@@ -11041,12 +12531,16 @@ Di `r.Use`, hanya baris `ErrorHandler` yang berubah.
 
 `validation.Setup` didaftarkan sebagai provider di `wire.go`:
 
-```diff
- 		platform.NewRedis,
- 		platform.NewLimiter,
-+		validation.Setup,
- 		repository.NewGorm,
- 		repository.NewGormUser,
+Di `internal/di/wire.go`: tambah 1 baris.
+
+**Sesudah**
+
+```go:add=3
+		platform.NewRedis,
+		platform.NewLimiter,
+		validation.Setup,
+		repository.NewGorm,
+		repository.NewGormUser,
 ```
 
 Setelah `wire ./internal/di`, `wire_gen.go` memanggil `Setup` sebelum router dibuat. Kalau `Setup` gagal, server tidak jalan sama sekali:
@@ -11077,22 +12571,41 @@ FAIL
 
 `not enough arguments` artinya "argumennya kurang". Baris `have` (yang diberikan) dan `want` (yang diminta) hanya berbeda di `*ut.UniversalTranslator`: `uni` belum diberikan. Di `newTestRouter`:
 
-```diff
- 	"toko/internal/service"
-+	"toko/internal/validation"
- )
-@@ ... @@
- 	logger := slog.New(slog.DiscardHandler)
-+	uni, err := validation.Setup() // kalimat error en + id, sama seperti aplikasi
-+	if err != nil {
-+		t.Fatal(err)
-+	}
- 	limiter := platform.NewLimiter(rdb)
-@@ ... @@
- 	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache, uploadSvc)
--	return server.NewRouter(cfg, logger, limiter, authSvc,
-+	return server.NewRouter(cfg, logger, uni, limiter, authSvc,
- 		handler.NewProductHandler(productSvc, uploadSvc), handler.NewAuthHandler(authSvc),
+Di `internal/server/router_test.go`: tambah 5 baris, ubah 1 baris.
+
+**Sesudah**
+
+```go:add=2
+	"toko/internal/service"
+	"toko/internal/validation"
+)
+```
+
+**Sesudah**
+
+```go:add=2-5
+	logger := slog.New(slog.DiscardHandler)
+	uni, err := validation.Setup() // kalimat error en + id, sama seperti aplikasi
+	if err != nil {
+		t.Fatal(err)
+	}
+	limiter := platform.NewLimiter(rdb)
+```
+
+**Sebelum**
+
+```go:del=2
+	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache, uploadSvc)
+	return server.NewRouter(cfg, logger, limiter, authSvc,
+		handler.NewProductHandler(productSvc, uploadSvc), handler.NewAuthHandler(authSvc),
+```
+
+**Sesudah**
+
+```go:add=2
+	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache, uploadSvc)
+	return server.NewRouter(cfg, logger, uni, limiter, authSvc,
+		handler.NewProductHandler(productSvc, uploadSvc), handler.NewAuthHandler(authSvc),
 ```
 
 `errors_test.go` mendapat tambahan yang sama: `validation.Setup()`, lalu `uni` diberikan ke `ErrorHandler`.
@@ -11101,20 +12614,34 @@ FAIL
 
 Kalimat dari paket terjemahan sedikit berbeda dengan kalimat kita, misalnya `Name is a required field`, bukan `name is required`. Kasus validasi lama jadi gagal, jadi keempat baris tabel diperbarui:
 
-```diff
- 		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
--			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}`},
- 		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
--			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"name":"Name must be at least 2 characters in length"},"message":"input is not valid"}}`},
- 		{"limit too small", "GET", "/products?limit=0", "", "", 400,
--			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"limit":"Limit must be 1 or greater"},"message":"input is not valid"}}`},
- 		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
--			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`},
- 		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+Di `internal/server/router_test.go`: ubah 4 baris.
+
+**Sebelum**
+
+```go:del=2,4,6,8
+		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
+		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
+		{"limit too small", "GET", "/products?limit=0", "", "", 400,
+			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
+		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
+			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
+		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+```
+
+**Sesudah**
+
+```go:add=2,4,6,8
+		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}`},
+		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"Name must be at least 2 characters in length"},"message":"input is not valid"}}`},
+		{"limit too small", "GET", "/products?limit=0", "", "", 400,
+			`{"error":{"code":"validation_failed","fields":{"limit":"Limit must be 1 or greater"},"message":"input is not valid"}}`},
+		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
+			`{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`},
+		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
 ```
 
 Perhatikan huruf besarnya: `Name`, `Limit`, `Email`. Kita bahas di akhir langkah ini.
@@ -11277,20 +12804,27 @@ Urutannya penting: validator menyimpan (cache) nama field per struct. Kalau `Reg
 
 Di `Setup`, satu baris baru dipasang paling awal, sebelum kalimat terjemahan:
 
-```diff
- import (
- 	"errors"
-+	"reflect"
- 	"strings"
- 
-@@ ... @@
- 	}
- 
-+	// 0. nama field diambil dari tag json/form, bukan nama Go
-+	v.RegisterTagNameFunc(fieldName)
-+
- 	// 1. dua bahasa; argumen pertama = bahasa cadangan (fallback)
- 	uni := ut.New(en.New(), en.New(), id.New())
+Di `internal/validation/validation.go`: tambah 4 baris.
+
+**Sesudah**
+
+```go:add=3
+import (
+	"errors"
+	"reflect"
+	"strings"
+```
+
+**Sesudah**
+
+```go:add=3-5
+	}
+
+	// 0. nama field diambil dari tag json/form, bukan nama Go
+	v.RegisterTagNameFunc(fieldName)
+
+	// 1. dua bahasa; argumen pertama = bahasa cadangan (fallback)
+	uni := ut.New(en.New(), en.New(), id.New())
 ```
 
 - Diberi nomor `0.` karena harus jalan sebelum langkah 1 dan 2 yang sudah ada.
@@ -11300,26 +12834,29 @@ Di `Setup`, satu baris baru dipasang paling awal, sebelum kalimat terjemahan:
 
 Fungsi `fieldName` ditambahkan di bawah `Setup`:
 
-```diff
- 	}
- 	return uni, nil
-+}
-+
-+// fieldName: nama yang dikenal client. Tag json dulu (body), lalu form (query string).
-+// Contoh: `json:"name"` -> "name", `form:"limit,default=10"` -> "limit".
-+func fieldName(f reflect.StructField) string {
-+	for _, key := range []string{"json", "form"} {
-+		name := strings.SplitN(f.Tag.Get(key), ",", 2)[0] // buang ",default=10"
-+		if name == "-" {
-+			return "" // json:"-": pakai nama Go
-+		}
-+		if name != "" {
-+			return name
-+		}
-+	}
-+	return "" // tidak ada tag: pakai nama Go
- }
- 
+Di `internal/validation/validation.go`: tambah 15 baris.
+
+**Sesudah**
+
+```go:add=3-17
+	}
+	return uni, nil
+}
+
+// fieldName: nama yang dikenal client. Tag json dulu (body), lalu form (query string).
+// Contoh: `json:"name"` -> "name", `form:"limit,default=10"` -> "limit".
+func fieldName(f reflect.StructField) string {
+	for _, key := range []string{"json", "form"} {
+		name := strings.SplitN(f.Tag.Get(key), ",", 2)[0] // buang ",default=10"
+		if name == "-" {
+			return "" // json:"-": pakai nama Go
+		}
+		if name != "" {
+			return name
+		}
+	}
+	return "" // tidak ada tag: pakai nama Go
+}
 ```
 
 ## Langkah 51: membaca fieldName
@@ -11343,20 +12880,49 @@ Contoh dari project kita:
 
 ## Langkah 51: fieldErrors tanpa tebakan
 
-```diff
- 	"net/http"
--	"strings"
- 
-@@ ... @@
- 
--// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
-+// fieldErrors: {"name": "name is a required field", "price": "price must be greater than 0"}
- func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
-@@ ... @@
- 	for _, fe := range ve {
--		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // kalimat dalam bahasa trans
-+		fields[fe.Field()] = fe.Translate(trans) // Field() sudah nama dari tag json/form
- 	}
+Di `internal/middleware/errors.go`: ubah 2 baris, hapus 1 baris.
+
+**Sebelum**
+
+```go:del=2
+	"net/http"
+	"strings"
+```
+
+**Sesudah**
+
+```go
+	"net/http"
+```
+
+**Sebelum**
+
+```go:del=1
+// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+```
+
+**Sesudah**
+
+```go:add=1
+// fieldErrors: {"name": "name is a required field", "price": "price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+```
+
+**Sebelum**
+
+```go:del=2
+	for _, fe := range ve {
+		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // kalimat dalam bahasa trans
+	}
+```
+
+**Sesudah**
+
+```go:add=2
+	for _, fe := range ve {
+		fields[fe.Field()] = fe.Translate(trans) // Field() sudah nama dari tag json/form
+	}
 ```
 
 - `fe.Field()` sudah berisi `password`, jadi `strings.ToLower` dihapus, begitu juga import `strings`.
@@ -11377,11 +12943,20 @@ Test dari langkah 50 gagal lagi, kali ini hanya karena huruf besar:
 
 (Enam kasus lain yang gagal dengan cara yang sama, dan baris ringkasan, dihapus supaya muat.) Di `router_test.go`, empat baris tabel dan dua body di `TestValidationLanguage` diubah ke huruf kecil. Contohnya dua body itu:
 
-```diff
--	en := `{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`
--	id := `{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}`
-+	en := `{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`
-+	id := `{"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}`
+Di `internal/server/router_test.go`: ubah 2 baris.
+
+**Sebelum**
+
+```go:del=1-2
+	en := `{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`
+	id := `{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}`
+```
+
+**Sesudah**
+
+```go:add=1-2
+	en := `{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`
+	id := `{"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}`
 ```
 
 ## Langkah 51: test untuk fieldName
@@ -11621,9 +13196,18 @@ Bentuk jawaban berubah, jadi tabel test langsung gagal:
 
 (Kasus validasi lain gagal dengan cara yang sama, dihapus supaya muat.) Keempat baris tabel dan dua body di `TestValidationLanguage` diubah ke bentuk baru. Contohnya baris register:
 
-```diff
--			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email must be a valid email address"},{"field":"password","rule":"min","param":"8","message":"password must be at least 8 characters in length"}],"message":"input is not valid"}}`},
+Di `internal/server/router_test.go`: ubah 1 baris.
+
+**Sebelum**
+
+```go:del=1
+			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`},
+```
+
+**Sesudah**
+
+```go:add=1
+			`{"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email must be a valid email address"},{"field":"password","rule":"min","param":"8","message":"password must be at least 8 characters in length"}],"message":"input is not valid"}}`},
 ```
 
 `email` tidak punya `param`, karena aturan `email` tidak punya nilai. `password` punya `"param":"8"`.
@@ -11855,30 +13439,63 @@ type AppError struct {
 
 Tiga pesan di `internal/service/upload.go` yang dulu disusun dengan `fmt.Sprintf`:
 
-```diff
- 	if len(files) > s.cfg.MaxFiles {
--		msg := fmt.Sprintf("at most %d files per request", s.cfg.MaxFiles)
--		return nil, apperror.New(http.StatusBadRequest, "too_many_files", msg, nil)
-+		err := apperror.New(http.StatusBadRequest, "too_many_files", "at most {0} files per request", nil)
-+		err.Params = []string{strconv.Itoa(s.cfg.MaxFiles)}
-+		return nil, err
- 	}
-@@ ... @@
- 	if f.Size > s.cfg.MaxFileSize {
--		msg := fmt.Sprintf("%s: each file must be at most %d bytes", f.Filename, s.cfg.MaxFileSize)
--		return "", apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", msg, nil)
-+		err := apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", "{0}: each file must be at most {1} bytes", nil)
-+		err.Params = []string{f.Filename, strconv.FormatInt(s.cfg.MaxFileSize, 10)}
-+		return "", err
- 	}
-@@ ... @@
- 	if !ok {
--		msg := f.Filename + ": only PNG and JPEG images are allowed"
--		return "", apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", msg, nil)
-+		err := apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", "{0}: only PNG and JPEG images are allowed", nil)
-+		err.Params = []string{f.Filename}
-+		return "", err
- 	}
+Di `internal/service/upload.go`: tambah 3 baris, ubah 6 baris.
+
+**Sebelum**
+
+```go:del=2-3
+	if len(files) > s.cfg.MaxFiles {
+		msg := fmt.Sprintf("at most %d files per request", s.cfg.MaxFiles)
+		return nil, apperror.New(http.StatusBadRequest, "too_many_files", msg, nil)
+	}
+```
+
+**Sesudah**
+
+```go:add=2-4
+	if len(files) > s.cfg.MaxFiles {
+		err := apperror.New(http.StatusBadRequest, "too_many_files", "at most {0} files per request", nil)
+		err.Params = []string{strconv.Itoa(s.cfg.MaxFiles)}
+		return nil, err
+	}
+```
+
+**Sebelum**
+
+```go:del=2-3
+	if f.Size > s.cfg.MaxFileSize {
+		msg := fmt.Sprintf("%s: each file must be at most %d bytes", f.Filename, s.cfg.MaxFileSize)
+		return "", apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", msg, nil)
+	}
+```
+
+**Sesudah**
+
+```go:add=2-4
+	if f.Size > s.cfg.MaxFileSize {
+		err := apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", "{0}: each file must be at most {1} bytes", nil)
+		err.Params = []string{f.Filename, strconv.FormatInt(s.cfg.MaxFileSize, 10)}
+		return "", err
+	}
+```
+
+**Sebelum**
+
+```go:del=2-3
+	if !ok {
+		msg := f.Filename + ": only PNG and JPEG images are allowed"
+		return "", apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", msg, nil)
+	}
+```
+
+**Sesudah**
+
+```go:add=2-4
+	if !ok {
+		err := apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", "{0}: only PNG and JPEG images are allowed", nil)
+		err.Params = []string{f.Filename}
+		return "", err
+	}
 ```
 
 - `"{0}: each file must be at most {1} bytes"` dengan `Params` `[nama file, batas]`.
@@ -11961,18 +13578,22 @@ Jadi `Message` tidak pernah mengembalikan kalimat kosong. Paling buruk, hasilnya
 
 ## Langkah 53: tabel didaftarkan di Setup
 
-```diff
- 		return nil, err
- 	}
-+
-+	// 3. pesan error kita sendiri (lihat messages.go); bahasa Inggris tidak perlu tabel
-+	for en, id := range indonesian {
-+		if err := transID.Add(en, id, false); err != nil {
-+			return nil, err
-+		}
-+	}
- 	return uni, nil
- }
+Di `internal/validation/validation.go`: tambah 7 baris.
+
+**Sesudah**
+
+```go:add=3-9
+		return nil, err
+	}
+
+	// 3. pesan error kita sendiri (lihat messages.go); bahasa Inggris tidak perlu tabel
+	for en, id := range indonesian {
+		if err := transID.Add(en, id, false); err != nil {
+			return nil, err
+		}
+	}
+	return uni, nil
+}
 ```
 
 - Langkah ke-3 di `Setup`: setiap pasangan di tabel didaftarkan ke translator `id`.
@@ -11982,16 +13603,25 @@ Jadi `Message` tidak pernah mengembalikan kalimat kosong. Paling buruk, hasilnya
 
 Translator sekarang dipilih **di awal**, untuk semua cabang `switch`:
 
-```diff
- 
--		// 3. pilih jawaban dari error terakhir; yang cocok pertama menang
-+		// 3. bahasa client dari Accept-Language, dipakai untuk SEMUA pesan
-+		trans := validation.Translator(uni, c.GetHeader("Accept-Language"))
-+		c.Header("Content-Language", trans.Locale())     // "en" atau "id"
-+		c.Writer.Header().Add("Vary", "Accept-Language") // isi jawaban berbeda per bahasa
-+
-+		// 4. pilih jawaban dari error terakhir; yang cocok pertama menang
- 		last := c.Errors.Last()
+Di `internal/middleware/errors.go`: tambah 5 baris, ubah 1 baris.
+
+**Sebelum**
+
+```go:del=1
+		// 3. pilih jawaban dari error terakhir; yang cocok pertama menang
+		last := c.Errors.Last()
+```
+
+**Sesudah**
+
+```go:add=1-6
+		// 3. bahasa client dari Accept-Language, dipakai untuk SEMUA pesan
+		trans := validation.Translator(uni, c.GetHeader("Accept-Language"))
+		c.Header("Content-Language", trans.Locale())     // "en" atau "id"
+		c.Writer.Header().Add("Vary", "Accept-Language") // isi jawaban berbeda per bahasa
+
+		// 4. pilih jawaban dari error terakhir; yang cocok pertama menang
+		last := c.Errors.Last()
 ```
 
 - `trans.Locale()` adalah kode bahasa translator yang terpilih: `"id"`, atau `"en"` untuk bahasa lain.
@@ -12000,44 +13630,72 @@ Translator sekarang dipilih **di awal**, untuk semua cabang `switch`:
 
 ## Langkah 53: ErrorHandler (2/2)
 
-```diff
- 		case errors.As(last.Err, &appErr):
--			writeError(c, appErr.Status, appErr.Code, appErr.Message)
-+			writeError(c, trans, appErr.Status, appErr.Code, appErr.Message, appErr.Params...)
- 		case errors.As(last.Err, &ve):
--			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // bahasa client
- 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
--				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
-+				"code":    "validation_failed",
-+				"message": validation.Message(trans, "input is not valid"),
-+				"fields":  fieldErrors(ve, trans),
- 			}})
- 		case last.IsType(gin.ErrorTypeBind): // JSON rusak, tipe salah, dll.
--			writeError(c, http.StatusBadRequest, "bad_request", "invalid request")
-+			writeError(c, trans, http.StatusBadRequest, "bad_request", "invalid request")
- 		case errors.Is(last.Err, model.ErrNotFound):
--			writeError(c, http.StatusNotFound, "not_found", "product not found")
-+			writeError(c, trans, http.StatusNotFound, "not_found", "product not found")
- 		case errors.Is(last.Err, context.DeadlineExceeded): // batas waktu Timeout habis
--			writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
-+			writeError(c, trans, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
- 		default:
--			// 4. error lain: detailnya hanya ke log, client menerima pesan umum
-+			// 5. error lain: detailnya hanya ke log, client menerima pesan umum
- 			logging.From(c.Request.Context()).Error("request failed", "error", last.Err) // request_id ikut otomatis
--			writeError(c, http.StatusInternalServerError, "internal", "something went wrong")
-+			writeError(c, trans, http.StatusInternalServerError, "internal", "something went wrong")
- 		}
-@@ ... @@
- 
--// writeError: semua error memakai bentuk yang sama {"error": {"code", "message"}}
--func writeError(c *gin.Context, status int, code, message string) {
--	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
-+// writeError: semua error memakai bentuk yang sama {"error": {"code", "message"}}.
-+// message ditulis dalam bahasa Inggris, lalu diterjemahkan ke bahasa client.
-+func writeError(c *gin.Context, trans ut.Translator, status int, code, message string, params ...string) {
-+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": validation.Message(trans, message, params...)}})
- }
+Di `internal/middleware/errors.go`: tambah 3 baris, ubah 10 baris, hapus 1 baris.
+
+**Sebelum**
+
+```go:del=2,4,6,9,11,13,15,17
+		case errors.As(last.Err, &appErr):
+			writeError(c, appErr.Status, appErr.Code, appErr.Message)
+		case errors.As(last.Err, &ve):
+			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // bahasa client
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
+			}})
+		case last.IsType(gin.ErrorTypeBind): // JSON rusak, tipe salah, dll.
+			writeError(c, http.StatusBadRequest, "bad_request", "invalid request")
+		case errors.Is(last.Err, model.ErrNotFound):
+			writeError(c, http.StatusNotFound, "not_found", "product not found")
+		case errors.Is(last.Err, context.DeadlineExceeded): // batas waktu Timeout habis
+			writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
+		default:
+			// 4. error lain: detailnya hanya ke log, client menerima pesan umum
+			logging.From(c.Request.Context()).Error("request failed", "error", last.Err) // request_id ikut otomatis
+			writeError(c, http.StatusInternalServerError, "internal", "something went wrong")
+		}
+```
+
+**Sesudah**
+
+```go:add=2,5-7,10,12,14,16,18
+		case errors.As(last.Err, &appErr):
+			writeError(c, trans, appErr.Status, appErr.Code, appErr.Message, appErr.Params...)
+		case errors.As(last.Err, &ve):
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code":    "validation_failed",
+				"message": validation.Message(trans, "input is not valid"),
+				"fields":  fieldErrors(ve, trans),
+			}})
+		case last.IsType(gin.ErrorTypeBind): // JSON rusak, tipe salah, dll.
+			writeError(c, trans, http.StatusBadRequest, "bad_request", "invalid request")
+		case errors.Is(last.Err, model.ErrNotFound):
+			writeError(c, trans, http.StatusNotFound, "not_found", "product not found")
+		case errors.Is(last.Err, context.DeadlineExceeded): // batas waktu Timeout habis
+			writeError(c, trans, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
+		default:
+			// 5. error lain: detailnya hanya ke log, client menerima pesan umum
+			logging.From(c.Request.Context()).Error("request failed", "error", last.Err) // request_id ikut otomatis
+			writeError(c, trans, http.StatusInternalServerError, "internal", "something went wrong")
+		}
+```
+
+**Sebelum**
+
+```go:del=1-3
+// writeError: semua error memakai bentuk yang sama {"error": {"code", "message"}}
+func writeError(c *gin.Context, status int, code, message string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+}
+```
+
+**Sesudah**
+
+```go:add=1-4
+// writeError: semua error memakai bentuk yang sama {"error": {"code", "message"}}.
+// message ditulis dalam bahasa Inggris, lalu diterjemahkan ke bahasa client.
+func writeError(c *gin.Context, trans ut.Translator, status int, code, message string, params ...string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": validation.Message(trans, message, params...)}})
+}
 ```
 
 - Setiap `writeError` sekarang menerima `trans`. Untuk `AppError`, `Params` ikut diberikan (`appErr.Params...`).
@@ -12057,25 +13715,41 @@ Test bahasa dari langkah 50 langsung menangkap perubahannya:
 
 (Kasus `id-ID,...` yang gagal dengan cara yang sama dihapus supaya muat.) Body `id` yang diharapkan diubah menjadi `"message":"input tidak valid"`. Test ini juga ikut mengecek header `Content-Language`:
 
-```diff
- 		want string
-+		resp string // header Content-Language yang diharapkan
- 	}{
--		{"en", en},
--		{"id", id},
--		{"id-ID,id;q=0.9,en;q=0.8", id}, // contoh header dari browser
--		{"ja", en},                      // tidak didukung: bahasa cadangan
-+		{"en", en, "en"},
-+		{"id", id, "id"},
-+		{"id-ID,id;q=0.9,en;q=0.8", id, "id"}, // contoh header dari browser
-+		{"ja", en, "en"},                      // tidak didukung: bahasa cadangan
- 	}
-@@ ... @@
- 			}
-+			if got := w.Header().Get("Content-Language"); got != tt.resp {
-+				t.Errorf("Content-Language = %q, want %q", got, tt.resp)
-+			}
- 		})
+Di `internal/server/router_test.go`: tambah 4 baris, ubah 4 baris.
+
+**Sebelum**
+
+```go:del=3-6
+		want string
+	}{
+		{"en", en},
+		{"id", id},
+		{"id-ID,id;q=0.9,en;q=0.8", id}, // contoh header dari browser
+		{"ja", en},                      // tidak didukung: bahasa cadangan
+	}
+```
+
+**Sesudah**
+
+```go:add=2,4-7
+		want string
+		resp string // header Content-Language yang diharapkan
+	}{
+		{"en", en, "en"},
+		{"id", id, "id"},
+		{"id-ID,id;q=0.9,en;q=0.8", id, "id"}, // contoh header dari browser
+		{"ja", en, "en"},                      // tidak didukung: bahasa cadangan
+	}
+```
+
+**Sesudah**
+
+```go:add=2-4
+			}
+			if got := w.Header().Get("Content-Language"); got != tt.resp {
+				t.Errorf("Content-Language = %q, want %q", got, tt.resp)
+			}
+		})
 ```
 
 ## Langkah 53: test pesan dengan isian (1/2)
@@ -12502,49 +14176,64 @@ Bentuknya sama dengan `ProductHandler`: baca input, panggil service, kirim JSON.
 
 Route didaftarkan di router, dengan middleware login dan admin yang sama untuk `POST`:
 
-```diff
- 	auth *handler.AuthHandler,
- 	uploads *handler.UploadHandler,
-+	categories *handler.CategoryHandler, // fitur baru: kategori
- 	health *Health,
- ) *gin.Engine {
-@@ ... @@
- 	// upload gambar produk juga wajib login, dan harus admin
- 	uploads.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
-+	// fitur baru: kategori. GET untuk semua orang, POST harus admin
-+	categories.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
- 	// GET /uploads/<nama>: file dari folder upload, boleh dibaca siapa saja
- 	r.Static("/uploads", cfg.Upload.Dir)
+Di `internal/server/router.go`: tambah 3 baris.
+
+**Sesudah**
+
+```go:add=3
+	auth *handler.AuthHandler,
+	uploads *handler.UploadHandler,
+	categories *handler.CategoryHandler, // fitur baru: kategori
+	health *Health,
+) *gin.Engine {
+```
+
+**Sesudah**
+
+```go:add=3-4
+	// upload gambar produk juga wajib login, dan harus admin
+	uploads.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	// fitur baru: kategori. GET untuk semua orang, POST harus admin
+	categories.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	// GET /uploads/<nama>: file dari folder upload, boleh dibaca siapa saja
+	r.Static("/uploads", cfg.Upload.Dir)
 ```
 
 Pesan baru `category already exists` juga harus masuk ke tabel terjemahan. Ingat kekurangan di langkah 53: kalau lupa, pesannya diam-diam tetap bahasa Inggris.
 
-```diff
- 	"{0}: each file must be at most {1} bytes":  "{0}: ukuran setiap file maksimal {1} byte",
- 	"{0}: only PNG and JPEG images are allowed": "{0}: hanya gambar PNG dan JPEG yang boleh",
-+	"category already exists":                   "kategori sudah ada", // fitur baru: kategori
- }
- 
+Di `internal/validation/messages.go`: tambah 1 baris.
+
+**Sesudah**
+
+```go:add=3
+	"{0}: each file must be at most {1} bytes":  "{0}: ukuran setiap file maksimal {1} byte",
+	"{0}: only PNG and JPEG images are allowed": "{0}: hanya gambar PNG dan JPEG yang boleh",
+	"category already exists":                   "kategori sudah ada", // fitur baru: kategori
+}
 ```
 
 Tabelnya dibuat file migration baru. Tidak ada perintah tambahan: saat server start, goose menjalankan file yang belum pernah jalan, dan log-nya menulis `migrate: OK    up 00006_create_categories.sql (34.5ms)`.
 
 ## Penutup: kategori, Wire
 
-```diff
- 		repository.NewGorm,
- 		repository.NewGormUser,
-+		repository.NewGormCategory, // fitur baru: kategori
- 		service.NewUploadService,
- 		service.NewProductService,
- 		service.NewAuthService,
-+		service.NewCategoryService,
- 		handler.NewProductHandler,
- 		handler.NewAuthHandler,
- 		handler.NewUploadHandler,
-+		handler.NewCategoryHandler,
- 		server.NewRouter,
- 		server.NewHTTPServer,
+Di `internal/di/wire.go`: tambah 3 baris.
+
+**Sesudah**
+
+```go:add=3,7,11
+		repository.NewGorm,
+		repository.NewGormUser,
+		repository.NewGormCategory, // fitur baru: kategori
+		service.NewUploadService,
+		service.NewProductService,
+		service.NewAuthService,
+		service.NewCategoryService,
+		handler.NewProductHandler,
+		handler.NewAuthHandler,
+		handler.NewUploadHandler,
+		handler.NewCategoryHandler,
+		server.NewRouter,
+		server.NewHTTPServer,
 ```
 
 ```bash

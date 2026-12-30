@@ -5,7 +5,7 @@ Setiap langkah hanya menambah **satu hal baru**. Jadi kamu selalu tahu kenapa se
 Setiap langkah punya pola yang sama:
 
 1. **Masalah:** apa yang kurang dari versi sebelumnya.
-2. **Perubahan:** kode baru, atau `diff`. Di `diff`, baris berawalan `+` adalah baris yang ditambah, dan baris berawalan `-` adalah baris yang dihapus.
+2. **Perubahan:** kode baru. Kalau kode lama diubah, ada dua kotak: **Sebelum** (baris berlatar merah dihapus atau diganti) dan **Sesudah** (baris berlatar hijau baru atau diubah). Kalimat di atasnya menyebut nama file dan berapa baris yang ditambah, diubah, atau dihapus.
 3. **Jalankan dan coba:** perintah untuk mengecek, hasil aslinya, dan bagian mana dari hasil itu yang membuktikan kodenya bekerja.
 4. **Tapi masih ada kekurangan:** kita coba hal yang belum ditangani, lihat hasilnya, lalu tentukan apa yang ditambah di langkah berikutnya.
 5. **Sekarang API kita bisa ...:** ringkasan satu kalimat.
@@ -757,7 +757,7 @@ Sekarang service masih tipis, karena hanya merapikan nama lalu meneruskan ke rep
 
 @@diff step06/main.go step07/main.go n=1 hunks=1-4@@
 
-- Baris `-` adalah kode lama, baris `+` adalah kode baru.
+- Baris merah di **Sebelum** adalah kode lama, baris hijau di **Sesudah** adalah kode barunya.
 - `repo` diganti `svc`. Repository dibuat lalu langsung diberikan ke service.
 - Handler sekarang memanggil `svc.List` dan `svc.Get`, bukan `repo.List` dan `repo.Get`.
 
@@ -2645,7 +2645,7 @@ Kenapa tidak cukup `err == model.ErrNotFound`? Error bisa **dibungkus** (dimasuk
 
 ## Langkah 25: handler cukup mencatat error
 
-Di handler, setiap `failErr(c, err)` diganti `c.Error(err)` (lihat baris `-` dan `+`):
+Di handler, setiap `failErr(c, err)` diganti `c.Error(err)` (lihat baris merah dan hijau):
 
 @@diff step24/internal/handler/product.go step25/internal/handler/product.go n=1@@
 

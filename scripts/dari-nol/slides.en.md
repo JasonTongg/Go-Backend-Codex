@@ -5,7 +5,7 @@ Every step adds only **one new thing**. So you always know why a line of code is
 Every step follows the same pattern:
 
 1. **Problem:** what the previous version is missing.
-2. **Change:** the new code, or a `diff`. In a `diff`, lines starting with `+` are added, and lines starting with `-` are removed.
+2. **Change:** the new code. When existing code changes, there are two boxes: **Before** (lines with a red background are removed or replaced) and **After** (lines with a green background are new or changed). The sentence above them names the file and how many lines are added, changed, or removed.
 3. **Run and try it:** the commands to check it, their real result, and which part of that result proves the code works.
 4. **But something is still missing:** we try what isn't handled yet, look at the result, then decide what the next step adds.
 5. **Now our API can ...:** a one-sentence summary.
@@ -757,7 +757,7 @@ The service is still thin for now: it only tidies the name and passes the call t
 
 @@diff step06/main.go step07/main.go n=1 hunks=1-4@@
 
-- `-` lines are the old code, `+` lines are the new code.
+- Red lines in **Before** are the old code, green lines in **After** are the new code.
 - `repo` is replaced by `svc`. The repository is created and handed straight to the service.
 - The handlers now call `svc.List` and `svc.Get` instead of `repo.List` and `repo.Get`.
 
@@ -2645,7 +2645,7 @@ Why not just `err == model.ErrNotFound`? An error can be **wrapped** (put inside
 
 ## Step 25: handlers just record the error
 
-In the handler, every `failErr(c, err)` is replaced by `c.Error(err)` (see the `-` and `+` lines):
+In the handler, every `failErr(c, err)` is replaced by `c.Error(err)` (see the red and green lines):
 
 @@diff step24/internal/handler/product.go step25/internal/handler/product.go n=1@@
 

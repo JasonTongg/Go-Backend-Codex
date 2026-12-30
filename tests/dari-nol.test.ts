@@ -15,7 +15,10 @@ const id = read(page.file);
 const en = read(page.file_en!);
 
 type Block = { lang: string; code: string };
-const blocks = (md: string): Block[] => [...md.matchAll(/```(\w+)\n([\s\S]*?)\n```/g)].map((m) => ({ lang: m[1], code: m[2] }));
+/* a Before/After block is fenced as ```go:add=2-4 or ```go:del=3 (scripts/dari-nol/build.py); marks = that suffix */
+type Marked = Block & { marks?: string };
+const blocks = (md: string): Marked[] =>
+  [...md.matchAll(/```(\w+)(?::((?:add|del)=[\d,-]+))?\n([\s\S]*?)\n```/g)].map((m) => ({ lang: m[1], marks: m[2], code: m[3] }));
 
 /* Drop a comment that starts outside a string literal ("//" in Go, "#" in YAML and shell). */
 function stripLine(line: string, markers: string[]) {
@@ -72,13 +75,26 @@ test('dari-nol: the English page shows exactly the same code, only the comments 
   assert.equal(b.length, a.length, 'different number of code blocks');
   a.forEach((x, i) => {
     assert.equal(b[i].lang, x.lang, `block ${i}: language`);
+    assert.equal(b[i].marks, x.marks, `block ${i}: marked lines`);
     /* text blocks (folder trees with notes, logs) are prose and are translated on purpose */
     if (x.lang === 'text' || x.lang === 'anim') return; // anim: translated captions; structure checked in anim.test.ts
     assert.equal(strip(b[i]), strip(x), `block ${i} (${x.lang}) differs beyond comments`);
   });
 });
 
-test('dari-nol: every Go/YAML block and every diff is taken from the tested code in examples/', () => {
+test('dari-nol: no +/- diff blocks: changes are shown as Before/After code', () => {
+  for (const md of [id, en]) {
+    assert.ok(!blocks(md).some((b) => b.lang === 'diff'), 'a ```diff block is left');
+    for (const b of blocks(md)) {
+      if (!b.marks) continue;
+      const n = b.code.split('\n').length;
+      for (const part of b.marks.split('=')[1].split(','))
+        for (const x of part.split('-').map(Number)) assert.ok(x >= 1 && x <= n, `mark ${x} outside a ${n}-line block`);
+    }
+  }
+});
+
+test('dari-nol: every Go/YAML block and every Before/After block is taken from the tested code in examples/', () => {
   let checked = 0;
   for (const b of blocks(id)) {
     if (b.lang === 'go' || b.lang === 'yaml') {

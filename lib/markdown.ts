@@ -96,6 +96,46 @@ export function highlightCode(code: string, lang: string): string {
   return code.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 }
 
+/* A slide's Before/After code block (built by each deck's build.py) is fenced as ```go:del=3,5-7 or ```go:add=2-4:
+   the lines to mark, 1-based. Returns those lines and puts the plain language back in the class. */
+function takeMarks(code: HTMLElement): { kind: 'add' | 'del'; lines: Set<number> } | null {
+  const m = code.className.match(/language-(\w+):(add|del)=([\d,-]+)/);
+  if (!m) return null;
+  code.className = 'language-' + m[1];
+  const lines = new Set<number>();
+  for (const part of m[3].split(',')) {
+    const [a, b = a] = part.split('-').map(Number);
+    for (let i = a; i <= b; i++) lines.add(i);
+  }
+  return { kind: m[2] as 'add' | 'del', lines };
+}
+
+/* Wraps every line of highlighted code in <span class="ln">, closing and reopening the highlighter's
+   spans at each line break so no span crosses a line; marked lines also get ln-add or ln-del. The final
+   newline is dropped, so no empty line is added at the end. Pure string work, tested in tests/marks.test.ts. */
+export function markHtml(html: string, kind: 'add' | 'del', marked: Set<number>): string {
+  const open: string[] = [];
+  let line = 1;
+  const start = () => `<span class="ln${marked.has(line) ? ' ln-' + kind : ''}">` + open.join('');
+  const end = () => '</span>'.repeat(open.length) + '</span>';
+  let out = start();
+  for (const tok of html.replace(/\n$/, '').split(/(<[^>]+>|\n)/)) {
+    if (!tok) continue;
+    if (tok === '\n') {
+      out += end() + '\n';
+      line++;
+      out += start();
+    } else if (tok.startsWith('</')) {
+      open.pop();
+      out += tok;
+    } else if (tok.startsWith('<')) {
+      open.push(tok);
+      out += tok;
+    } else out += tok;
+  }
+  return out + end();
+}
+
 /* A chapter: scrollable tables, highlighted code with a language tag and a Copy button, ids on headings. */
 export function renderDoc(md: string, copyLabel: string): { html: string; toc: TocItem[] } {
   const root = parse(md);
@@ -128,7 +168,12 @@ export function renderDoc(md: string, copyLabel: string): { html: string; toc: T
     w.className = 'pre';
     pre.replaceWith(w);
     w.append(pre);
+    const marks = takeMarks(code);
     const lang = highlight(code);
+    if (marks) {
+      code.innerHTML = markHtml(code.innerHTML, marks.kind, marks.lines);
+      w.classList.add('pre-' + marks.kind);
+    }
     if (lang && lang !== 'text') {
       const l = doc.createElement('span');
       l.className = 'lang-tag';

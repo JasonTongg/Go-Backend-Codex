@@ -402,6 +402,18 @@ body::after,
   .md .pre pre {
     @apply m-0 overflow-x-auto rounded-[10px] border border-t-[3px] border-line border-t-acc bg-code px-[18px] pt-[42px] pb-4 font-mono text-[14px] leading-[1.6] [tab-size:4];
   }
+  /* Before/After blocks in the slides (lib/markdown.ts markLines): each line spans the full width of the
+     block, padding included; removed or changed lines are red in Before, added or changed lines green in
+     After, with a coloured edge so the mark does not rely on colour alone */
+  .md .pre code .ln {
+    @apply -mx-[18px] inline-block min-w-[calc(100%+36px)] px-[18px];
+  }
+  .md .pre code .ln-del {
+    @apply bg-[color:color-mix(in_srgb,#ef4444_17%,transparent)] shadow-[inset_4px_0_#dc2626];
+  }
+  .md .pre code .ln-add {
+    @apply bg-[color:color-mix(in_srgb,#22c55e_17%,transparent)] shadow-[inset_4px_0_#16a34a];
+  }
   .md .lang-tag {
     @apply absolute top-[9px] right-[96px] font-mono text-[12px] leading-[normal] text-mute;
   }

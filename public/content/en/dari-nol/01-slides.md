@@ -5,7 +5,7 @@ Every step adds only **one new thing**. So you always know why a line of code is
 Every step follows the same pattern:
 
 1. **Problem:** what the previous version is missing.
-2. **Change:** the new code, or a `diff`. In a `diff`, lines starting with `+` are added, and lines starting with `-` are removed.
+2. **Change:** the new code. When existing code changes, there are two boxes: **Before** (lines with a red background are removed or replaced) and **After** (lines with a green background are new or changed). The sentence above them names the file and how many lines are added, changed, or removed.
 3. **Run and try it:** the commands to check it, their real result, and which part of that result proves the code works.
 4. **But something is still missing:** we try what isn't handled yet, look at the result, then decide what the next step adds.
 5. **Now our API can ...:** a one-sentence summary.
@@ -208,32 +208,51 @@ go get github.com/gin-gonic/gin
 
 `go get` downloads a library and records it in `go.mod`.
 
-```diff
- package main
- 
- import (
--	"encoding/json"
--	"log"
- 	"net/http"
-+
-+	"github.com/gin-gonic/gin"
- )
- 
- func main() {
--	// "GET /ping": method and path together (Go 1.22 and later)
--	http.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) {
--		w.Header().Set("Content-Type", "application/json")
--		json.NewEncoder(w).Encode(map[string]string{"message": "pong"})
-+	r := gin.Default() // already includes the Logger and Recovery middleware
-+
-+	r.GET("/ping", func(c *gin.Context) {
-+		c.JSON(http.StatusOK, gin.H{"message": "pong"})
- 	})
- 
--	log.Println("listening on :8080")
--	log.Fatal(http.ListenAndServe(":8080", nil))
-+	r.Run(":8080")
- }
+In `main.go`: add 2 lines, change 5 lines, remove 3 lines.
+
+**Before**
+
+```go:del=4-5,10-13,16-17
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+)
+
+func main() {
+	// "GET /ping": method and path together (Go 1.22 and later)
+	http.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"message": "pong"})
+	})
+
+	log.Println("listening on :8080")
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+```
+
+**After**
+
+```go:add=5-6,10-13,16
+package main
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+func main() {
+	r := gin.Default() // already includes the Logger and Recovery middleware
+
+	r.GET("/ping", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"message": "pong"})
+	})
+
+	r.Run(":8080")
+}
 ```
 
 - `gin.Default()` creates a **router**, the part that matches each request with its handler. This router already has two built-in features attached: **Logger** (logs every request) and **Recovery** (if our code **panics**, meaning it crashes halfway, the server doesn't die with it).
@@ -573,23 +592,38 @@ The fix is a **mutex** (short for *mutual exclusion*), a lock for data. Like the
 
 `sync.RWMutex` is a mutex with two kinds of lock: only one goroutine may **write** at a time, but many goroutines may **read** at once.
 
-```diff
- 	"strings"
-+	"sync"
- 
-@@ ... @@
- var (
-+	mu       sync.RWMutex // guards products and nextID
- 	products = []Product{{ID: 1, Name: "Kopi", Price: 20000}, {ID: 2, Name: "Teh", Price: 15000}}
-@@ ... @@
- 	q := strings.ToLower(c.Query("q"))
-+	mu.RLock() // RLock: many readers may hold it at once
-+	defer mu.RUnlock()
- 	out := []Product{} // not nil, so the JSON is [] and not null
-@@ ... @@
- // On failure the error response is already sent and ok is false.
-+// The caller must already hold mu.
- func findIndex(c *gin.Context) (int, bool) {
+In `main.go`: add 5 lines.
+
+**After**
+
+```go:add=2
+	"strings"
+	"sync"
+```
+
+**After**
+
+```go:add=2
+var (
+	mu       sync.RWMutex // guards products and nextID
+	products = []Product{{ID: 1, Name: "Kopi", Price: 20000}, {ID: 2, Name: "Teh", Price: 15000}}
+```
+
+**After**
+
+```go:add=2-3
+	q := strings.ToLower(c.Query("q"))
+	mu.RLock() // RLock: many readers may hold it at once
+	defer mu.RUnlock()
+	out := []Product{} // not nil, so the JSON is [] and not null
+```
+
+**After**
+
+```go:add=2
+// On failure the error response is already sent and ok is false.
+// The caller must already hold mu.
+func findIndex(c *gin.Context) (int, bool) {
 ```
 
 - `mu` is the lock for `products` and `nextID`.
@@ -600,26 +634,42 @@ The fix is a **mutex** (short for *mutual exclusion*), a lock for data. Like the
 
 The other handlers:
 
-```diff
- func getProduct(c *gin.Context) {
-+	mu.RLock()
-+	defer mu.RUnlock()
- 	i, ok := findIndex(c)
-@@ ... @@
- 	}
-+	mu.Lock() // Lock: one writer only, readers wait
-+	defer mu.Unlock()
- 	p.ID = nextID // the server picks the ID, not the client
-@@ ... @@
- 	}
-+	mu.Lock() // lock after reading the body: a slow client doesn't hold up others
-+	defer mu.Unlock()
- 	i, ok := findIndex(c)
-@@ ... @@
- func deleteProduct(c *gin.Context) {
-+	mu.Lock()
-+	defer mu.Unlock()
- 	i, ok := findIndex(c)
+In `main.go`: add 8 lines.
+
+**After**
+
+```go:add=2-3
+func getProduct(c *gin.Context) {
+	mu.RLock()
+	defer mu.RUnlock()
+	i, ok := findIndex(c)
+```
+
+**After**
+
+```go:add=2-3
+	}
+	mu.Lock() // Lock: one writer only, readers wait
+	defer mu.Unlock()
+	p.ID = nextID // the server picks the ID, not the client
+```
+
+**After**
+
+```go:add=2-3
+	}
+	mu.Lock() // lock after reading the body: a slow client doesn't hold up others
+	defer mu.Unlock()
+	i, ok := findIndex(c)
+```
+
+**After**
+
+```go:add=2-3
+func deleteProduct(c *gin.Context) {
+	mu.Lock()
+	defer mu.Unlock()
+	i, ok := findIndex(c)
 ```
 
 - `get` only reads, so it uses `RLock`/`RUnlock`.
@@ -1268,58 +1318,133 @@ The service is still thin for now: it only tidies the name and passes the call t
 
 ## Step 7: main.go uses the service (1/2)
 
-```diff
- 	"toko/internal/repository"
-+	"toko/internal/service"
- )
- 
--// repo: where products are stored. The slice and mutex now live inside it.
--var repo = repository.NewMemory()
-+// svc: the product business rules. The repository is handed in from outside through a parameter.
-+var svc = service.NewProductService(repository.NewMemory())
- 
-@@ ... @@
- 
--// failErr: an error from the repository becomes an HTTP status
-+// failErr: turns a service error into an HTTP status
- func failErr(c *gin.Context, err error) {
-@@ ... @@
- 	}
--	out, err := repo.List(c.Request.Context(), q.Q, q.Limit)
-+	out, err := svc.List(c.Request.Context(), q)
- 	if err != nil {
-@@ ... @@
- 	}
--	p, err := repo.Get(c.Request.Context(), id)
-+	p, err := svc.Get(c.Request.Context(), id)
- 	if err != nil {
+In `main.go`: add 1 line, change 5 lines.
+
+**Before**
+
+```go:del=4-5
+	"toko/internal/repository"
+)
+
+// repo: where products are stored. The slice and mutex now live inside it.
+var repo = repository.NewMemory()
 ```
 
-- `-` lines are the old code, `+` lines are the new code.
+**After**
+
+```go:add=2,5-6
+	"toko/internal/repository"
+	"toko/internal/service"
+)
+
+// svc: the product business rules. The repository is handed in from outside through a parameter.
+var svc = service.NewProductService(repository.NewMemory())
+```
+
+**Before**
+
+```go:del=1
+// failErr: an error from the repository becomes an HTTP status
+func failErr(c *gin.Context, err error) {
+```
+
+**After**
+
+```go:add=1
+// failErr: turns a service error into an HTTP status
+func failErr(c *gin.Context, err error) {
+```
+
+**Before**
+
+```go:del=2
+	}
+	out, err := repo.List(c.Request.Context(), q.Q, q.Limit)
+	if err != nil {
+```
+
+**After**
+
+```go:add=2
+	}
+	out, err := svc.List(c.Request.Context(), q)
+	if err != nil {
+```
+
+**Before**
+
+```go:del=2
+	}
+	p, err := repo.Get(c.Request.Context(), id)
+	if err != nil {
+```
+
+**After**
+
+```go:add=2
+	}
+	p, err := svc.Get(c.Request.Context(), id)
+	if err != nil {
+```
+
+- Red lines in **Before** are the old code, green lines in **After** are the new code.
 - `repo` is replaced by `svc`. The repository is created and handed straight to the service.
 - The handlers now call `svc.List` and `svc.Get` instead of `repo.List` and `repo.Get`.
 
 ## Step 7: main.go uses the service (2/2)
 
-```diff
- 	}
--	p := model.Product{Name: strings.TrimSpace(in.Name), Price: in.Price}
--	if err := repo.Create(c.Request.Context(), &p); err != nil {
-+	p, err := svc.Create(c.Request.Context(), in)
-+	if err != nil {
- 		failErr(c, err)
-@@ ... @@
- 	}
--	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
--	if err := repo.Update(c.Request.Context(), &p); err != nil {
-+	p, err := svc.Update(c.Request.Context(), id, in)
-+	if err != nil {
- 		failErr(c, err)
-@@ ... @@
- 	}
--	if err := repo.Delete(c.Request.Context(), id); err != nil {
-+	if err := svc.Delete(c.Request.Context(), id); err != nil {
- 		failErr(c, err)
+In `main.go`: change 5 lines.
+
+**Before**
+
+```go:del=2-3
+	}
+	p := model.Product{Name: strings.TrimSpace(in.Name), Price: in.Price}
+	if err := repo.Create(c.Request.Context(), &p); err != nil {
+		failErr(c, err)
+```
+
+**After**
+
+```go:add=2-3
+	}
+	p, err := svc.Create(c.Request.Context(), in)
+	if err != nil {
+		failErr(c, err)
+```
+
+**Before**
+
+```go:del=2-3
+	}
+	p := model.Product{ID: id, Name: strings.TrimSpace(in.Name), Price: in.Price}
+	if err := repo.Update(c.Request.Context(), &p); err != nil {
+		failErr(c, err)
+```
+
+**After**
+
+```go:add=2-3
+	}
+	p, err := svc.Update(c.Request.Context(), id, in)
+	if err != nil {
+		failErr(c, err)
+```
+
+**Before**
+
+```go:del=2
+	}
+	if err := repo.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
+```
+
+**After**
+
+```go:add=2
+	}
+	if err := svc.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
 ```
 
 - `strings.TrimSpace` and building the `model.Product` disappear from the handlers. A handler only reads the input, calls the service, then sends the response.
@@ -1588,21 +1713,33 @@ go get gorm.io/gorm gorm.io/driver/postgres
 
 In `model`, `Product` gets `gorm` tags so GORM knows the shape of its columns:
 
-```diff
- import "errors"
- 
--// Product: the product data that is stored and sent to the client
-+// Product: the product data that is stored and sent to the client.
-+// AutoMigrate uses the gorm tags to create the products table columns.
- type Product struct {
--	ID    int64  `json:"id"`
--	Name  string `json:"name"`
--	Price int64  `json:"price"`
-+	ID    int64  `json:"id" gorm:"primaryKey"`
-+	Name  string `json:"name" gorm:"size:100;not null"`
-+	Price int64  `json:"price" gorm:"not null"`
- }
- 
+In `internal/model/product.go`: add 1 line, change 4 lines.
+
+**Before**
+
+```go:del=3,5-7
+import "errors"
+
+// Product: the product data that is stored and sent to the client
+type Product struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+}
+```
+
+**After**
+
+```go:add=3-4,6-8
+import "errors"
+
+// Product: the product data that is stored and sent to the client.
+// AutoMigrate uses the gorm tags to create the products table columns.
+type Product struct {
+	ID    int64  `json:"id" gorm:"primaryKey"`
+	Name  string `json:"name" gorm:"size:100;not null"`
+	Price int64  `json:"price" gorm:"not null"`
+}
 ```
 
 - `primaryKey`: `ID` is the column that uniquely marks each row.
@@ -1704,20 +1841,23 @@ func (r *gormRepo) Delete(ctx context.Context, id int64) error {
 
 New imports in `main.go`:
 
-```diff
- 
- import (
-+	"log"
-+	"os"
-+
- 	"github.com/gin-gonic/gin"
-+	"gorm.io/driver/postgres"
-+	"gorm.io/gorm"
- 
- 	"toko/internal/handler"
-+	"toko/internal/model"
- 	"toko/internal/repository"
- 	"toko/internal/service"
+In `cmd/api/main.go`: add 6 lines.
+
+**After**
+
+```go:add=2-4,6-7,10
+import (
+	"log"
+	"os"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+
+	"toko/internal/handler"
+	"toko/internal/model"
+	"toko/internal/repository"
+	"toko/internal/service"
 ```
 
 - `gorm.io/gorm` is GORM, and `gorm.io/driver/postgres` is the **driver**: the connector between GORM and PostgreSQL.
@@ -1725,28 +1865,39 @@ New imports in `main.go`:
 
 ## Step 9: main.go opens the database (2/2)
 
-```diff
- 
- func main() {
--	// wire from the bottom up: repository -> service -> handler
--	repo := repository.NewMemory()
-+	// database address from the DATABASE_URL env; if empty, use a local default
-+	dsn := os.Getenv("DATABASE_URL")
-+	if dsn == "" {
-+		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
-+	}
-+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-+	if err != nil {
-+		log.Fatalf("open database: %v", err)
-+	}
-+	// create the products table from the Product struct (fine for learning)
-+	if err := db.AutoMigrate(&model.Product{}); err != nil {
-+		log.Fatalf("migrate: %v", err)
-+	}
-+
-+	repo := repository.NewGorm(db) // the only wiring line that changes
- 	svc := service.NewProductService(repo)
- 	h := handler.NewProductHandler(svc)
+In `cmd/api/main.go`: add 13 lines, change 2 lines.
+
+**Before**
+
+```go:del=2-3
+func main() {
+	// wire from the bottom up: repository -> service -> handler
+	repo := repository.NewMemory()
+	svc := service.NewProductService(repo)
+	h := handler.NewProductHandler(svc)
+```
+
+**After**
+
+```go:add=2-16
+func main() {
+	// database address from the DATABASE_URL env; if empty, use a local default
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		log.Fatalf("open database: %v", err)
+	}
+	// create the products table from the Product struct (fine for learning)
+	if err := db.AutoMigrate(&model.Product{}); err != nil {
+		log.Fatalf("migrate: %v", err)
+	}
+
+	repo := repository.NewGorm(db) // the only wiring line that changes
+	svc := service.NewProductService(repo)
+	h := handler.NewProductHandler(svc)
 ```
 
 - `dsn` is a **DSN** (*data source name*): one line of text holding the database address, user, password, and database name.
@@ -1916,52 +2067,89 @@ func Up(ctx context.Context, db *sql.DB) error {
 
 `AutoMigrate` is replaced by `migrations.Up`:
 
-```diff
- 
- import (
-+	"context"
- 	"log"
- 	"os"
-@@ ... @@
- 
- 	"toko/internal/handler"
--	"toko/internal/model"
-+	"toko/internal/migrations"
- 	"toko/internal/repository"
- 	"toko/internal/service"
-@@ ... @@
- 		log.Fatalf("open database: %v", err)
- 	}
--	// create the products table from the Product struct (fine for learning)
--	if err := db.AutoMigrate(&model.Product{}); err != nil {
-+	sqlDB, err := db.DB() // the *sql.DB behind GORM, used by goose
-+	if err != nil {
-+		log.Fatalf("database: %v", err)
-+	}
-+	// run the migration files that have not run yet
-+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
- 		log.Fatalf("migrate: %v", err)
- 	}
+In `cmd/api/main.go`: add 5 lines, change 3 lines.
+
+**After**
+
+```go:add=2
+import (
+	"context"
+	"log"
+	"os"
+```
+
+**Before**
+
+```go:del=2
+	"toko/internal/handler"
+	"toko/internal/model"
+	"toko/internal/repository"
+	"toko/internal/service"
+```
+
+**After**
+
+```go:add=2
+	"toko/internal/handler"
+	"toko/internal/migrations"
+	"toko/internal/repository"
+	"toko/internal/service"
+```
+
+**Before**
+
+```go:del=3-4
+		log.Fatalf("open database: %v", err)
+	}
+	// create the products table from the Product struct (fine for learning)
+	if err := db.AutoMigrate(&model.Product{}); err != nil {
+		log.Fatalf("migrate: %v", err)
+	}
+```
+
+**After**
+
+```go:add=3-8
+		log.Fatalf("open database: %v", err)
+	}
+	sqlDB, err := db.DB() // the *sql.DB behind GORM, used by goose
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	// run the migration files that have not run yet
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
+		log.Fatalf("migrate: %v", err)
+	}
 ```
 
 - `db.DB()` takes the standard Go `*sql.DB` connection behind GORM. goose uses this connection.
 
 The `gorm` tags in `Product` are no longer needed, because the table shape is now written in the SQL file:
 
-```diff
- 
- // Product: the product data that is stored and sent to the client.
--// AutoMigrate uses the gorm tags to create the products table columns.
-+// The table is created by the migration files in internal/migrations.
- type Product struct {
--	ID    int64  `json:"id" gorm:"primaryKey"`
--	Name  string `json:"name" gorm:"size:100;not null"`
--	Price int64  `json:"price" gorm:"not null"`
-+	ID    int64  `json:"id"`
-+	Name  string `json:"name"`
-+	Price int64  `json:"price"`
- }
- 
+In `internal/model/product.go`: change 4 lines.
+
+**Before**
+
+```go:del=2,4-6
+// Product: the product data that is stored and sent to the client.
+// AutoMigrate uses the gorm tags to create the products table columns.
+type Product struct {
+	ID    int64  `json:"id" gorm:"primaryKey"`
+	Name  string `json:"name" gorm:"size:100;not null"`
+	Price int64  `json:"price" gorm:"not null"`
+}
+```
+
+**After**
+
+```go:add=2,4-6
+// Product: the product data that is stored and sent to the client.
+// The table is created by the migration files in internal/migrations.
+type Product struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+}
 ```
 
 ## Step 10: run and try it
@@ -2064,49 +2252,82 @@ No Go code has to change to run it: `//go:embed *.sql` picks up this new file au
 
 Two new fields in `Product`:
 
-```diff
- package model
- 
--import "errors"
-+import (
-+	"errors"
-+	"time"
-+)
- 
- // Product: the product data that is stored and sent to the client.
-@@ ... @@
- 	Name  string `json:"name"`
- 	Price int64  `json:"price"`
-+	// filled automatically by GORM; omitzero: left out when empty
-+	CreatedAt time.Time `json:"created_at,omitzero"`
-+	UpdatedAt time.Time `json:"updated_at,omitzero"`
- }
- 
+In `internal/model/product.go`: add 6 lines, change 1 line.
+
+**Before**
+
+```go:del=3
+package model
+
+import "errors"
+
+// Product: the product data that is stored and sent to the client.
+```
+
+**After**
+
+```go:add=3-6
+package model
+
+import (
+	"errors"
+	"time"
+)
+
+// Product: the product data that is stored and sent to the client.
+```
+
+**After**
+
+```go:add=3-5
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+	// filled automatically by GORM; omitzero: left out when empty
+	CreatedAt time.Time `json:"created_at,omitzero"`
+	UpdatedAt time.Time `json:"updated_at,omitzero"`
+}
 ```
 
 - GORM recognises the names `CreatedAt` and `UpdatedAt`: both are filled automatically when a product is created, and `UpdatedAt` is refreshed every time the product changes.
 - `omitzero`: if the time is empty (the memory repository doesn't fill it), the field is left out of the JSON.
 
-```diff
- 
- 	"gorm.io/gorm"
-+	"gorm.io/gorm/clause"
- 
- 	"toko/internal/model"
-@@ ... @@
- 
- func (r *gormRepo) Create(ctx context.Context, p *model.Product) error {
--	return r.db.WithContext(ctx).Create(p).Error // GORM fills p.ID from the database
-+	// RETURNING: p is filled again from the database (id, created_at, updated_at)
-+	return r.db.WithContext(ctx).Clauses(clause.Returning{}).Create(p).Error
- }
- 
- func (r *gormRepo) Update(ctx context.Context, p *model.Product) error {
--	res := r.db.WithContext(ctx).Model(p).Select("name", "price").Updates(p)
-+	// GORM also changes updated_at; RETURNING fills p with the latest row
-+	res := r.db.WithContext(ctx).Model(p).Clauses(clause.Returning{}).Select("name", "price").Updates(p)
- 	if res.Error != nil {
- 		return res.Error
+In `internal/repository/gorm.go`: add 3 lines, change 2 lines.
+
+**After**
+
+```go:add=2
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"toko/internal/model"
+```
+
+**Before**
+
+```go:del=2,6
+func (r *gormRepo) Create(ctx context.Context, p *model.Product) error {
+	return r.db.WithContext(ctx).Create(p).Error // GORM fills p.ID from the database
+}
+
+func (r *gormRepo) Update(ctx context.Context, p *model.Product) error {
+	res := r.db.WithContext(ctx).Model(p).Select("name", "price").Updates(p)
+	if res.Error != nil {
+		return res.Error
+```
+
+**After**
+
+```go:add=2-3,7-8
+func (r *gormRepo) Create(ctx context.Context, p *model.Product) error {
+	// RETURNING: p is filled again from the database (id, created_at, updated_at)
+	return r.db.WithContext(ctx).Clauses(clause.Returning{}).Create(p).Error
+}
+
+func (r *gormRepo) Update(ctx context.Context, p *model.Product) error {
+	// GORM also changes updated_at; RETURNING fills p with the latest row
+	res := r.db.WithContext(ctx).Model(p).Clauses(clause.Returning{}).Select("name", "price").Updates(p)
+	if res.Error != nil {
+		return res.Error
 ```
 
 - `clause.Returning{}` adds `RETURNING *` to the SQL: the database sends back the contents of the row it just saved, and GORM fills them into `p`.
@@ -2189,21 +2410,29 @@ In this step you will limit how many connections the server may open to PostgreS
 
 For now we write the values straight in `main.go`:
 
-```diff
- 	"log"
- 	"os"
-+	"time"
- 
- 	"github.com/gin-gonic/gin"
-@@ ... @@
- 		log.Fatalf("database: %v", err)
- 	}
-+	// connection pool: limit the connections to PostgreSQL
-+	sqlDB.SetMaxOpenConns(20)                  // at most 20 open connections
-+	sqlDB.SetMaxIdleConns(10)                  // 10 idle connections kept for reuse
-+	sqlDB.SetConnMaxLifetime(30 * time.Minute) // a connection is replaced after 30 minutes
- 	// run the migration files that have not run yet
- 	if err := migrations.Up(context.Background(), sqlDB); err != nil {
+In `cmd/api/main.go`: add 5 lines.
+
+**After**
+
+```go:add=3
+	"log"
+	"os"
+	"time"
+
+	"github.com/gin-gonic/gin"
+```
+
+**After**
+
+```go:add=3-6
+		log.Fatalf("database: %v", err)
+	}
+	// connection pool: limit the connections to PostgreSQL
+	sqlDB.SetMaxOpenConns(20)                  // at most 20 open connections
+	sqlDB.SetMaxIdleConns(10)                  // 10 idle connections kept for reuse
+	sqlDB.SetConnMaxLifetime(30 * time.Minute) // a connection is replaced after 30 minutes
+	// run the migration files that have not run yet
+	if err := migrations.Up(context.Background(), sqlDB); err != nil {
 ```
 
 - `SetMaxOpenConns(20)`: at most 20 open connections. The 21st request waits until a connection is free.
@@ -2267,19 +2496,31 @@ In this step you will make `GET /products` readable page by page with `?after_id
 
 A new query string `after_id`:
 
-```diff
- }
- 
--// ListQuery: the query string ?q=...&limit=...
-+// ListQuery: the query string ?q=...&after_id=...&limit=...
- type ListQuery struct {
--	Q     string `form:"q"`
--	Limit int    `form:"limit,default=10" binding:"min=1,max=100"`
-+	Q       string `form:"q"`
-+	AfterID int64  `form:"after_id" binding:"min=0"` // next page: products with id > after_id
-+	Limit   int    `form:"limit,default=10" binding:"min=1,max=100"`
- }
- 
+In `internal/model/product.go`: add 1 line, change 3 lines.
+
+**Before**
+
+```go:del=3,5-6
+}
+
+// ListQuery: the query string ?q=...&limit=...
+type ListQuery struct {
+	Q     string `form:"q"`
+	Limit int    `form:"limit,default=10" binding:"min=1,max=100"`
+}
+```
+
+**After**
+
+```go:add=3,5-7
+}
+
+// ListQuery: the query string ?q=...&after_id=...&limit=...
+type ListQuery struct {
+	Q       string `form:"q"`
+	AfterID int64  `form:"after_id" binding:"min=0"` // next page: products with id > after_id
+	Limit   int    `form:"limit,default=10" binding:"min=1,max=100"`
+}
 ```
 
 - `after_id` is optional. If it isn't sent, it is 0, so the list starts at the first product.
@@ -2289,56 +2530,121 @@ A new query string `after_id`:
 
 The `List` interface gets an `afterID` parameter:
 
-```diff
- // so the storage (memory, PostgreSQL) can be swapped without changing the service.
- type ProductRepository interface {
--	List(ctx context.Context, q string, limit int) ([]model.Product, error)
-+	List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error)
- 	Get(ctx context.Context, id int64) (model.Product, error)
- 	Create(ctx context.Context, p *model.Product) error
+In `internal/repository/product.go`: change 1 line.
+
+**Before**
+
+```go:del=3
+// so the storage (memory, PostgreSQL) can be swapped without changing the service.
+type ProductRepository interface {
+	List(ctx context.Context, q string, limit int) ([]model.Product, error)
+	Get(ctx context.Context, id int64) (model.Product, error)
+	Create(ctx context.Context, p *model.Product) error
+```
+
+**After**
+
+```go:add=3
+// so the storage (memory, PostgreSQL) can be swapped without changing the service.
+type ProductRepository interface {
+	List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error)
+	Get(ctx context.Context, id int64) (model.Product, error)
+	Create(ctx context.Context, p *model.Product) error
 ```
 
 In GORM one extra `Where` is enough. The list is already sorted with `Order("id")`, so "after the last id" is always clear:
 
-```diff
- }
- 
--func (r *gormRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
-+func (r *gormRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
- 	out := []model.Product{}
- 	// WithContext: the query is cancelled when the request is
- 	err := r.db.WithContext(ctx).
- 		Where("name ILIKE ?", "%"+q+"%").
-+		Where("id > ?", afterID). // keyset: continue after the last id already seen
- 		Order("id").
- 		Limit(limit).
+In `internal/repository/gorm.go`: add 1 line, change 1 line.
+
+**Before**
+
+```go:del=3
+}
+
+func (r *gormRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
+	out := []model.Product{}
+	// WithContext: the query is cancelled when the request is
+	err := r.db.WithContext(ctx).
+		Where("name ILIKE ?", "%"+q+"%").
+		Order("id").
+		Limit(limit).
+```
+
+**After**
+
+```go:add=3,8
+}
+
+func (r *gormRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
+	out := []model.Product{}
+	// WithContext: the query is cancelled when the request is
+	err := r.db.WithContext(ctx).
+		Where("name ILIKE ?", "%"+q+"%").
+		Where("id > ?", afterID). // keyset: continue after the last id already seen
+		Order("id").
+		Limit(limit).
 ```
 
 The memory repository and the service follow along:
 
-```diff
- }
- 
--func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
-+func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
- 	r.mu.RLock()
- 	defer r.mu.RUnlock()
-@@ ... @@
- 			break
- 		}
--		if strings.Contains(strings.ToLower(p.Name), needle) {
-+		if p.ID > afterID && strings.Contains(strings.ToLower(p.Name), needle) {
- 			out = append(out, p)
- 		}
+In `internal/repository/memory.go`: change 2 lines.
+
+**Before**
+
+```go:del=3
+}
+
+func (r *memoryRepo) List(ctx context.Context, q string, limit int) ([]model.Product, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 ```
 
-```diff
- 
- func (s *ProductService) List(ctx context.Context, q model.ListQuery) ([]model.Product, error) {
--	return s.repo.List(ctx, q.Q, q.Limit)
-+	return s.repo.List(ctx, q.Q, q.AfterID, q.Limit)
- }
- 
+**After**
+
+```go:add=3
+}
+
+func (r *memoryRepo) List(ctx context.Context, q string, afterID int64, limit int) ([]model.Product, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+```
+
+**Before**
+
+```go:del=3
+			break
+		}
+		if strings.Contains(strings.ToLower(p.Name), needle) {
+			out = append(out, p)
+		}
+```
+
+**After**
+
+```go:add=3
+			break
+		}
+		if p.ID > afterID && strings.Contains(strings.ToLower(p.Name), needle) {
+			out = append(out, p)
+		}
+```
+
+In `internal/service/product.go`: change 1 line.
+
+**Before**
+
+```go:del=2
+func (s *ProductService) List(ctx context.Context, q model.ListQuery) ([]model.Product, error) {
+	return s.repo.List(ctx, q.Q, q.Limit)
+}
+```
+
+**After**
+
+```go:add=2
+func (s *ProductService) List(ctx context.Context, q model.ListQuery) ([]model.Product, error) {
+	return s.repo.List(ctx, q.Q, q.AfterID, q.Limit)
+}
 ```
 
 ## Step 13: run and try it
@@ -2529,51 +2835,106 @@ func Load(path string) (*Config, error) {
 
 ## Step 14: main.go
 
-```diff
- 	"log"
--	"os"
--	"time"
- 
-@@ ... @@
- 
-+	"toko/internal/config"
- 	"toko/internal/handler"
-@@ ... @@
- func main() {
--	// database address from the DATABASE_URL env; if empty, use a local default
--	dsn := os.Getenv("DATABASE_URL")
--	if dsn == "" {
--		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
-+	cfg, err := config.Load("config.yaml")
-+	if err != nil {
-+		log.Fatalf("config: %v", err)
- 	}
--	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-+	gin.SetMode(cfg.Server.Mode)
-+
-+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
- 	if err != nil {
-@@ ... @@
- 	}
--	// connection pool: limit the connections to PostgreSQL
--	sqlDB.SetMaxOpenConns(20)                  // at most 20 open connections
--	sqlDB.SetMaxIdleConns(10)                  // 10 idle connections kept for reuse
--	sqlDB.SetConnMaxLifetime(30 * time.Minute) // a connection is replaced after 30 minutes
-+	// connection pool: the values now come from config.yaml
-+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
-+	sqlDB.SetMaxIdleConns(cfg.Database.MaxIdleConns)
-+	sqlDB.SetConnMaxLifetime(cfg.Database.ConnMaxLifetime)
- 	// run the migration files that have not run yet
-@@ ... @@
- 
--	repo := repository.NewGorm(db) // the only wiring line that changes
-+	repo := repository.NewGorm(db)
- 	svc := service.NewProductService(repo)
-@@ ... @@
- 	h.Register(r)
--	r.Run(":8080")
-+	r.Run(cfg.Server.Addr)
- }
+In `cmd/api/main.go`: add 3 lines, change 10 lines, remove 3 lines.
+
+**Before**
+
+```go:del=2-3
+	"log"
+	"os"
+	"time"
+```
+
+**After**
+
+```go
+	"log"
+```
+
+**After**
+
+```go:add=1
+	"toko/internal/config"
+	"toko/internal/handler"
+```
+
+**Before**
+
+```go:del=2-5,7
+func main() {
+	// database address from the DATABASE_URL env; if empty, use a local default
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		dsn = "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+```
+
+**After**
+
+```go:add=2-4,6-8
+func main() {
+	cfg, err := config.Load("config.yaml")
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	gin.SetMode(cfg.Server.Mode)
+
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
+	if err != nil {
+```
+
+**Before**
+
+```go:del=2-5
+	}
+	// connection pool: limit the connections to PostgreSQL
+	sqlDB.SetMaxOpenConns(20)                  // at most 20 open connections
+	sqlDB.SetMaxIdleConns(10)                  // 10 idle connections kept for reuse
+	sqlDB.SetConnMaxLifetime(30 * time.Minute) // a connection is replaced after 30 minutes
+	// run the migration files that have not run yet
+```
+
+**After**
+
+```go:add=2-5
+	}
+	// connection pool: the values now come from config.yaml
+	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.Database.MaxIdleConns)
+	sqlDB.SetConnMaxLifetime(cfg.Database.ConnMaxLifetime)
+	// run the migration files that have not run yet
+```
+
+**Before**
+
+```go:del=1
+	repo := repository.NewGorm(db) // the only wiring line that changes
+	svc := service.NewProductService(repo)
+```
+
+**After**
+
+```go:add=1
+	repo := repository.NewGorm(db)
+	svc := service.NewProductService(repo)
+```
+
+**Before**
+
+```go:del=2
+	h.Register(r)
+	r.Run(":8080")
+}
+```
+
+**After**
+
+```go:add=2
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 - `config.Load("config.yaml")` reads the settings. If it fails, the server stops with an error message.
@@ -2800,13 +3161,17 @@ go get github.com/redis/go-redis/v9
 
 New config: the Redis address, and the cache TTL:
 
-```diff
-   max_idle_conns: 10 # idle connections kept for reuse
-   conn_max_lifetime: 30m # a connection is replaced after 30 minutes
-+redis:
-+  addr: "localhost:6379"
-+cache:
-+  ttl: 60s # how long one product stays in Redis
+In `config.yaml`: add 4 lines.
+
+**After**
+
+```yaml:add=3-6
+  max_idle_conns: 10 # idle connections kept for reuse
+  conn_max_lifetime: 30m # a connection is replaced after 30 minutes
+redis:
+  addr: "localhost:6379"
+cache:
+  ttl: 60s # how long one product stays in Redis
 ```
 
 The full explanation of cache patterns is in [Caching Concepts](#caching--pengantar).
@@ -2815,33 +3180,43 @@ The full explanation of cache patterns is in [Caching Concepts](#caching--pengan
 
 `config.go` gets two new structs, matching the two new sections in `config.yaml`. `Validate` from step 15 also gets two new rules, so an empty Redis address or a TTL that is too small is caught at start:
 
-```diff
- 	Server   ServerConfig   `mapstructure:"server"`
- 	Database DatabaseConfig `mapstructure:"database"`
-+	Redis    RedisConfig    `mapstructure:"redis"`
-+	Cache    CacheConfig    `mapstructure:"cache"`
- }
- 
-@@ ... @@
- 	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
- 	ConnMaxLifetime time.Duration `mapstructure:"conn_max_lifetime"` // "30m" becomes 30 * time.Minute automatically
-+}
-+
-+type RedisConfig struct {
-+	Addr string `mapstructure:"addr"`
-+}
-+
-+type CacheConfig struct {
-+	TTL time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
- }
- 
-@@ ... @@
- 		"database.max_idle_conns must be between 0 and max_open_conns (got %d)", c.Database.MaxIdleConns)
- 	check(c.Database.ConnMaxLifetime > 0, "database.conn_max_lifetime must be more than 0 (got %s)", c.Database.ConnMaxLifetime)
-+	check(c.Redis.Addr != "", "redis.addr is required")
-+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
- 	return errors.Join(errs...) // nil if there are no mistakes
- }
+In `internal/config/config.go`: add 12 lines.
+
+**After**
+
+```go:add=3-4
+	Server   ServerConfig   `mapstructure:"server"`
+	Database DatabaseConfig `mapstructure:"database"`
+	Redis    RedisConfig    `mapstructure:"redis"`
+	Cache    CacheConfig    `mapstructure:"cache"`
+}
+```
+
+**After**
+
+```go:add=3-10
+	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
+	ConnMaxLifetime time.Duration `mapstructure:"conn_max_lifetime"` // "30m" becomes 30 * time.Minute automatically
+}
+
+type RedisConfig struct {
+	Addr string `mapstructure:"addr"`
+}
+
+type CacheConfig struct {
+	TTL time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
+}
+```
+
+**After**
+
+```go:add=3-4
+		"database.max_idle_conns must be between 0 and max_open_conns (got %d)", c.Database.MaxIdleConns)
+	check(c.Database.ConnMaxLifetime > 0, "database.conn_max_lifetime must be more than 0 (got %s)", c.Database.ConnMaxLifetime)
+	check(c.Redis.Addr != "", "redis.addr is required")
+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
+	return errors.Join(errs...) // nil if there are no mistakes
+}
 ```
 
 ## Step 16: service (1/3)
@@ -2946,47 +3321,79 @@ func (s *ProductService) Delete(ctx context.Context, id int64) error {
 
 The `get` handler adds an `X-Cache` header holding `HIT` or `MISS`, so we can see where the data came from:
 
-```diff
- 		return
- 	}
--	p, err := h.svc.Get(c.Request.Context(), id)
-+	p, hit, err := h.svc.Get(c.Request.Context(), id)
- 	if err != nil {
- 		failErr(c, err)
- 		return
- 	}
-+	status := "MISS"
-+	if hit {
-+		status = "HIT"
-+	}
-+	c.Header("X-Cache", status) // makes it easy to see where the data came from
- 	c.JSON(http.StatusOK, p)
- }
+In `internal/handler/product.go`: add 5 lines, change 1 line.
+
+**Before**
+
+```go:del=3
+		return
+	}
+	p, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
+```
+
+**After**
+
+```go:add=3,8-12
+		return
+	}
+	p, hit, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	status := "MISS"
+	if hit {
+		status = "HIT"
+	}
+	c.Header("X-Cache", status) // makes it easy to see where the data came from
+	c.JSON(http.StatusOK, p)
+}
 ```
 
 ## Step 16: main.go
 
 In `main.go`, the Redis client is created and passed to the service. `Ping` makes sure Redis can be reached at start:
 
-```diff
- 
- 	"github.com/gin-gonic/gin"
-+	"github.com/redis/go-redis/v9"
- 	"gorm.io/driver/postgres"
- 	"gorm.io/gorm"
-@@ ... @@
- 	}
- 
-+	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
-+	if err := rdb.Ping(context.Background()).Err(); err != nil {
-+		log.Fatalf("redis: %v", err)
-+	}
-+
- 	repo := repository.NewGorm(db)
--	svc := service.NewProductService(repo)
-+	svc := service.NewProductService(repo, rdb, cfg.Cache)
- 	h := handler.NewProductHandler(svc)
- 
+In `cmd/api/main.go`: add 6 lines, change 1 line.
+
+**After**
+
+```go:add=2
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+```
+
+**Before**
+
+```go:del=4
+	}
+
+	repo := repository.NewGorm(db)
+	svc := service.NewProductService(repo)
+	h := handler.NewProductHandler(svc)
+```
+
+**After**
+
+```go:add=3-7,9
+	}
+
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		log.Fatalf("redis: %v", err)
+	}
+
+	repo := repository.NewGorm(db)
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
 ```
 
 ## Step 16: run and try it (1/2)
@@ -3105,54 +3512,84 @@ There are three time limits we set:
 
 Normally Redis answers in less than 1 millisecond, so 200ms is already very generous.
 
-```diff
- redis:
-   addr: "localhost:6379"
-+  dial_timeout: 1s # time limit for opening a connection
-+  read_timeout: 200ms # time limit for waiting for Redis to answer
-+  write_timeout: 200ms # time limit for sending a command
- cache:
-   ttl: 60s # how long one product stays in Redis
+In `config.yaml`: add 3 lines.
+
+**After**
+
+```yaml:add=3-5
+redis:
+  addr: "localhost:6379"
+  dial_timeout: 1s # time limit for opening a connection
+  read_timeout: 200ms # time limit for waiting for Redis to answer
+  write_timeout: 200ms # time limit for sending a command
+cache:
+  ttl: 60s # how long one product stays in Redis
 ```
 
 ## Step 17: config and main.go
 
 `RedisConfig` gets three new fields, and `Validate` makes sure their values are more than 0:
 
-```diff
- 
- type RedisConfig struct {
--	Addr string `mapstructure:"addr"`
-+	Addr         string        `mapstructure:"addr"`
-+	DialTimeout  time.Duration `mapstructure:"dial_timeout"`
-+	ReadTimeout  time.Duration `mapstructure:"read_timeout"`
-+	WriteTimeout time.Duration `mapstructure:"write_timeout"`
- }
- 
-@@ ... @@
- 	check(c.Database.ConnMaxLifetime > 0, "database.conn_max_lifetime must be more than 0 (got %s)", c.Database.ConnMaxLifetime)
- 	check(c.Redis.Addr != "", "redis.addr is required")
-+	check(c.Redis.DialTimeout > 0 && c.Redis.ReadTimeout > 0 && c.Redis.WriteTimeout > 0,
-+		"redis.dial_timeout, read_timeout, and write_timeout must be more than 0")
- 	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
- 	return errors.Join(errs...) // nil if there are no mistakes
+In `internal/config/config.go`: add 5 lines, change 1 line.
+
+**Before**
+
+```go:del=2
+type RedisConfig struct {
+	Addr string `mapstructure:"addr"`
+}
+```
+
+**After**
+
+```go:add=2-5
+type RedisConfig struct {
+	Addr         string        `mapstructure:"addr"`
+	DialTimeout  time.Duration `mapstructure:"dial_timeout"`
+	ReadTimeout  time.Duration `mapstructure:"read_timeout"`
+	WriteTimeout time.Duration `mapstructure:"write_timeout"`
+}
+```
+
+**After**
+
+```go:add=3-4
+	check(c.Database.ConnMaxLifetime > 0, "database.conn_max_lifetime must be more than 0 (got %s)", c.Database.ConnMaxLifetime)
+	check(c.Redis.Addr != "", "redis.addr is required")
+	check(c.Redis.DialTimeout > 0 && c.Redis.ReadTimeout > 0 && c.Redis.WriteTimeout > 0,
+		"redis.dial_timeout, read_timeout, and write_timeout must be more than 0")
+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
+	return errors.Join(errs...) // nil if there are no mistakes
 ```
 
 In `main.go`, the values are passed on to `redis.Options`:
 
-```diff
- 	}
- 
--	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
-+	rdb := redis.NewClient(&redis.Options{
-+		Addr: cfg.Redis.Addr,
-+		// the cache only speeds things up: better to give up fast and go to the database
-+		DialTimeout:  cfg.Redis.DialTimeout,
-+		ReadTimeout:  cfg.Redis.ReadTimeout,
-+		WriteTimeout: cfg.Redis.WriteTimeout,
-+	})
- 	if err := rdb.Ping(context.Background()).Err(); err != nil {
- 		log.Fatalf("redis: %v", err)
+In `cmd/api/main.go`: add 6 lines, change 1 line.
+
+**Before**
+
+```go:del=3
+	}
+
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr})
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		log.Fatalf("redis: %v", err)
+```
+
+**After**
+
+```go:add=3-9
+	}
+
+	rdb := redis.NewClient(&redis.Options{
+		Addr: cfg.Redis.Addr,
+		// the cache only speeds things up: better to give up fast and go to the database
+		DialTimeout:  cfg.Redis.DialTimeout,
+		ReadTimeout:  cfg.Redis.ReadTimeout,
+		WriteTimeout: cfg.Redis.WriteTimeout,
+	})
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		log.Fatalf("redis: %v", err)
 ```
 
 The service doesn't change at all: it still logs the error and falls back to the database. The difference is that the error now arrives much sooner.
@@ -3226,37 +3663,66 @@ The two fixes:
 
 All the changes are in the service's `product.go`:
 
-```diff
- 	"fmt"
- 	"log"
-+	"math/rand/v2"
- 	"strings"
-+	"time"
- 
- 	"github.com/redis/go-redis/v9"
-@@ ... @@
- }
- 
-+// cacheKey: app prefix + version of the data shape. When the Product struct changes,
-+// bump v1 to v2, so old cache entries are no longer read.
- func cacheKey(id int64) string {
--	return fmt.Sprintf("product:%d", id)
-+	return fmt.Sprintf("toko:product:v1:%d", id)
-+}
-+
-+// ttl: the TTL from config plus up to 10% random, so keys created
-+// at the same time do not expire in the same second.
-+func (s *ProductService) ttl() time.Duration {
-+	return s.cfg.TTL + rand.N(s.cfg.TTL/10)
- }
- 
-@@ ... @@
- 	}
- 	if b, err := json.Marshal(p); err == nil {
--		if err := s.cache.Set(ctx, key, b, s.cfg.TTL).Err(); err != nil {
-+		if err := s.cache.Set(ctx, key, b, s.ttl()).Err(); err != nil {
- 			log.Printf("cache set %s: %v", key, err)
- 		}
+In `internal/service/product.go`: add 10 lines, change 2 lines.
+
+**After**
+
+```go:add=3,5
+	"fmt"
+	"log"
+	"math/rand/v2"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+```
+
+**Before**
+
+```go:del=4
+}
+
+func cacheKey(id int64) string {
+	return fmt.Sprintf("product:%d", id)
+}
+```
+
+**After**
+
+```go:add=3-4,6-12
+}
+
+// cacheKey: app prefix + version of the data shape. When the Product struct changes,
+// bump v1 to v2, so old cache entries are no longer read.
+func cacheKey(id int64) string {
+	return fmt.Sprintf("toko:product:v1:%d", id)
+}
+
+// ttl: the TTL from config plus up to 10% random, so keys created
+// at the same time do not expire in the same second.
+func (s *ProductService) ttl() time.Duration {
+	return s.cfg.TTL + rand.N(s.cfg.TTL/10)
+}
+```
+
+**Before**
+
+```go:del=3
+	}
+	if b, err := json.Marshal(p); err == nil {
+		if err := s.cache.Set(ctx, key, b, s.cfg.TTL).Err(); err != nil {
+			log.Printf("cache set %s: %v", key, err)
+		}
+```
+
+**After**
+
+```go:add=3
+	}
+	if b, err := json.Marshal(p); err == nil {
+		if err := s.cache.Set(ctx, key, b, s.ttl()).Err(); err != nil {
+			log.Printf("cache set %s: %v", key, err)
+		}
 ```
 
 ## Step 18: the code explained
@@ -3344,26 +3810,43 @@ How it works:
 
 This short TTL goes into the config:
 
-```diff
- cache:
-   ttl: 60s # how long one product stays in Redis
-+  negative_ttl: 10s # how long "product does not exist" is remembered
+In `config.yaml`: add 1 line.
+
+**After**
+
+```yaml:add=3
+cache:
+  ttl: 60s # how long one product stays in Redis
+  negative_ttl: 10s # how long "product does not exist" is remembered
 ```
 
-```diff
- 
- type CacheConfig struct {
--	TTL time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
-+	TTL         time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
-+	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
- }
- 
-@@ ... @@
- 		"redis.dial_timeout, read_timeout, and write_timeout must be more than 0")
- 	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
-+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
- 	return errors.Join(errs...) // nil if there are no mistakes
- }
+In `internal/config/config.go`: add 2 lines, change 1 line.
+
+**Before**
+
+```go:del=2
+type CacheConfig struct {
+	TTL time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
+}
+```
+
+**After**
+
+```go:add=2-3
+type CacheConfig struct {
+	TTL         time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
+	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
+}
+```
+
+**After**
+
+```go:add=3
+		"redis.dial_timeout, read_timeout, and write_timeout must be more than 0")
+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
+	return errors.Join(errs...) // nil if there are no mistakes
+}
 ```
 
 ## Step 19: service (1/2)
@@ -3443,25 +3926,42 @@ Without this line, a new product with id 4 could still be answered with 404 for 
 
 The `X-Cache` header is now set **before** the error check, so a 404 answer also tells whether it came from Redis:
 
-```diff
- 	}
- 	p, hit, err := h.svc.Get(c.Request.Context(), id)
-+	status := "MISS"
-+	if hit {
-+		status = "HIT"
-+	}
-+	c.Header("X-Cache", status) // set first, so a 404 from the cache shows it too
- 	if err != nil {
- 		failErr(c, err)
- 		return
- 	}
--	status := "MISS"
--	if hit {
--		status = "HIT"
--	}
--	c.Header("X-Cache", status) // makes it easy to see where the data came from
- 	c.JSON(http.StatusOK, p)
- }
+In `internal/handler/product.go`: add 5 lines, remove 5 lines.
+
+**Before**
+
+```go:del=7-11
+	}
+	p, hit, err := h.svc.Get(c.Request.Context(), id)
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	status := "MISS"
+	if hit {
+		status = "HIT"
+	}
+	c.Header("X-Cache", status) // makes it easy to see where the data came from
+	c.JSON(http.StatusOK, p)
+}
+```
+
+**After**
+
+```go:add=3-7
+	}
+	p, hit, err := h.svc.Get(c.Request.Context(), id)
+	status := "MISS"
+	if hit {
+		status = "HIT"
+	}
+	c.Header("X-Cache", status) // set first, so a 404 from the cache shows it too
+	if err != nil {
+		failErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, p)
+}
 ```
 
 ## Step 19: run and try it (1/2)
@@ -3715,21 +4215,38 @@ That is why `c.Writer.Status()` (the response status) is only useful **after** `
 
 In `main.go`, `gin.Default()` is replaced by `gin.New()` (an empty router), and we attach the middleware ourselves with `r.Use`:
 
-```diff
- 	"toko/internal/config"
- 	"toko/internal/handler"
-+	"toko/internal/middleware"
- 	"toko/internal/migrations"
- 	"toko/internal/repository"
-@@ ... @@
- 	h := handler.NewProductHandler(svc)
- 
--	r := gin.Default()
-+	r := gin.New() // empty, no built-in middleware
-+	// same order as gin.Default(): Logger first, then Recovery
-+	r.Use(middleware.Logger(), gin.Recovery())
- 	h.Register(r)
- 	r.Run(cfg.Server.Addr)
+In `cmd/api/main.go`: add 3 lines, change 1 line.
+
+**After**
+
+```go:add=3
+	"toko/internal/config"
+	"toko/internal/handler"
+	"toko/internal/middleware"
+	"toko/internal/migrations"
+	"toko/internal/repository"
+```
+
+**Before**
+
+```go:del=3
+	h := handler.NewProductHandler(svc)
+
+	r := gin.Default()
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
+```
+
+**After**
+
+```go:add=3-5
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New() // empty, no built-in middleware
+	// same order as gin.Default(): Logger first, then Recovery
+	r.Use(middleware.Logger(), gin.Recovery())
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
 ```
 
 | Way | Middleware attached |
@@ -3853,25 +4370,43 @@ func Logger(log *slog.Logger) gin.HandlerFunc {
 
 ## Step 22: main.go
 
-```diff
- 	"context"
- 	"log"
-+	"log/slog"
-+	"os"
- 
- 	"github.com/gin-gonic/gin"
-@@ ... @@
- 	h := handler.NewProductHandler(svc)
- 
-+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // key=value format
-+
- 	r := gin.New() // empty, no built-in middleware
--	// same order as gin.Default(): Logger first, then Recovery
--	r.Use(middleware.Logger(), gin.Recovery())
-+	// RequestID first, so the ID exists when Logger writes the log
-+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
- 	h.Register(r)
- 	r.Run(cfg.Server.Addr)
+In `cmd/api/main.go`: add 4 lines, change 2 lines.
+
+**After**
+
+```go:add=3-4
+	"context"
+	"log"
+	"log/slog"
+	"os"
+
+	"github.com/gin-gonic/gin"
+```
+
+**Before**
+
+```go:del=4-5
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New() // empty, no built-in middleware
+	// same order as gin.Default(): Logger first, then Recovery
+	r.Use(middleware.Logger(), gin.Recovery())
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
+```
+
+**After**
+
+```go:add=3-4,6-7
+	h := handler.NewProductHandler(svc)
+
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // key=value format
+
+	r := gin.New() // empty, no built-in middleware
+	// RequestID first, so the ID exists when Logger writes the log
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
 ```
 
 - `slog.NewTextHandler(os.Stdout, nil)` creates a logger that writes to the terminal in `name=value` format.
@@ -3966,35 +4501,66 @@ func From(ctx context.Context) *slog.Logger {
 
 ## Step 23: the Logger middleware
 
-```diff
- 
- 	"github.com/gin-gonic/gin"
-+
-+	"toko/internal/logging"
- )
- 
-@@ ... @@
- 	return func(c *gin.Context) {
- 		start := time.Now()
-+		// a logger just for this request: every line carries request_id automatically
-+		reqLog := log.With("request_id", c.GetString("request_id")) // set by the RequestID middleware
-+		// store it in the context, so services can use it too (logging.From)
-+		c.Request = c.Request.WithContext(logging.With(c.Request.Context(), reqLog))
- 		c.Next()
- 
-@@ ... @@
- 			level = slog.LevelWarn
- 		}
--		log.Log(c.Request.Context(), level, "request",
-+		reqLog.Log(c.Request.Context(), level, "request",
- 			"method", c.Request.Method,
- 			"path", c.Request.URL.Path,
-@@ ... @@
- 			"status", status,
- 			"latency", time.Since(start),
--			"request_id", c.GetString("request_id"), // set by the RequestID middleware
- 		)
- 	}
+In `internal/middleware/logger.go`: add 6 lines, change 1 line, remove 1 line.
+
+**After**
+
+```go:add=2-3
+	"github.com/gin-gonic/gin"
+
+	"toko/internal/logging"
+)
+```
+
+**After**
+
+```go:add=3-6
+	return func(c *gin.Context) {
+		start := time.Now()
+		// a logger just for this request: every line carries request_id automatically
+		reqLog := log.With("request_id", c.GetString("request_id")) // set by the RequestID middleware
+		// store it in the context, so services can use it too (logging.From)
+		c.Request = c.Request.WithContext(logging.With(c.Request.Context(), reqLog))
+		c.Next()
+```
+
+**Before**
+
+```go:del=3
+			level = slog.LevelWarn
+		}
+		log.Log(c.Request.Context(), level, "request",
+			"method", c.Request.Method,
+			"path", c.Request.URL.Path,
+```
+
+**After**
+
+```go:add=3
+			level = slog.LevelWarn
+		}
+		reqLog.Log(c.Request.Context(), level, "request",
+			"method", c.Request.Method,
+			"path", c.Request.URL.Path,
+```
+
+**Before**
+
+```go:del=3
+			"status", status,
+			"latency", time.Since(start),
+			"request_id", c.GetString("request_id"), // set by the RequestID middleware
+		)
+	}
+```
+
+**After**
+
+```go
+			"status", status,
+			"latency", time.Since(start),
+		)
+	}
 ```
 
 - `log.With("request_id", ...)` makes a new logger that **always** adds `request_id` to every line.
@@ -4005,40 +4571,93 @@ func From(ctx context.Context) *slog.Logger {
 
 The three `log.Printf` calls in the service are replaced with the logger from the context:
 
-```diff
- 	"errors"
- 	"fmt"
--	"log"
- 	"math/rand/v2"
- 	"strings"
-@@ ... @@
- 
- 	"toko/internal/config"
-+	"toko/internal/logging"
- 	"toko/internal/model"
- 	"toko/internal/repository"
-@@ ... @@
- 		}
- 	} else if !errors.Is(err, redis.Nil) { // redis.Nil = the key isn't there yet, which is normal
--		log.Printf("cache get %s: %v", key, err) // Redis is in trouble: still serve from the database
-+		// Redis has a problem: log it, then still serve from the database
-+		logging.From(ctx).Warn("cache get failed", "key", key, "error", err)
- 	}
- 
-@@ ... @@
- func (s *ProductService) save(ctx context.Context, key string, value any, ttl time.Duration) {
- 	if err := s.cache.Set(ctx, key, value, ttl).Err(); err != nil {
--		log.Printf("cache set %s: %v", key, err)
-+		logging.From(ctx).Warn("cache set failed", "key", key, "error", err)
- 	}
- }
-@@ ... @@
- func (s *ProductService) forget(ctx context.Context, id int64) {
- 	if err := s.cache.Del(ctx, cacheKey(id)).Err(); err != nil {
--		log.Printf("cache del %d: %v", id, err)
-+		logging.From(ctx).Warn("cache delete failed", "id", id, "error", err)
- 	}
- }
+In `internal/service/product.go`: add 2 lines, change 3 lines, remove 1 line.
+
+**Before**
+
+```go:del=3
+	"errors"
+	"fmt"
+	"log"
+	"math/rand/v2"
+	"strings"
+```
+
+**After**
+
+```go
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"strings"
+```
+
+**After**
+
+```go:add=2
+	"toko/internal/config"
+	"toko/internal/logging"
+	"toko/internal/model"
+	"toko/internal/repository"
+```
+
+**Before**
+
+```go:del=3
+		}
+	} else if !errors.Is(err, redis.Nil) { // redis.Nil = the key isn't there yet, which is normal
+		log.Printf("cache get %s: %v", key, err) // Redis is in trouble: still serve from the database
+	}
+```
+
+**After**
+
+```go:add=3-4
+		}
+	} else if !errors.Is(err, redis.Nil) { // redis.Nil = the key isn't there yet, which is normal
+		// Redis has a problem: log it, then still serve from the database
+		logging.From(ctx).Warn("cache get failed", "key", key, "error", err)
+	}
+```
+
+**Before**
+
+```go:del=3
+func (s *ProductService) save(ctx context.Context, key string, value any, ttl time.Duration) {
+	if err := s.cache.Set(ctx, key, value, ttl).Err(); err != nil {
+		log.Printf("cache set %s: %v", key, err)
+	}
+}
+```
+
+**After**
+
+```go:add=3
+func (s *ProductService) save(ctx context.Context, key string, value any, ttl time.Duration) {
+	if err := s.cache.Set(ctx, key, value, ttl).Err(); err != nil {
+		logging.From(ctx).Warn("cache set failed", "key", key, "error", err)
+	}
+}
+```
+
+**Before**
+
+```go:del=3
+func (s *ProductService) forget(ctx context.Context, id int64) {
+	if err := s.cache.Del(ctx, cacheKey(id)).Err(); err != nil {
+		log.Printf("cache del %d: %v", id, err)
+	}
+}
+```
+
+**After**
+
+```go:add=3
+func (s *ProductService) forget(ctx context.Context, id int64) {
+	if err := s.cache.Del(ctx, cacheKey(id)).Err(); err != nil {
+		logging.From(ctx).Warn("cache delete failed", "id", id, "error", err)
+	}
+}
 ```
 
 - `logging.From(ctx).Warn(...)`: level `WARN`, because a Redis failure doesn't fail the request.
@@ -4047,25 +4666,42 @@ The three `log.Printf` calls in the service are replaced with the logger from th
 
 ## Step 23: main.go
 
-```diff
- 	}
- 	gin.SetMode(cfg.Server.Mode)
-+
-+	var lh slog.Handler = slog.NewTextHandler(os.Stdout, nil) // key=value, easy for humans to read
-+	if cfg.Server.Mode == "release" {
-+		lh = slog.NewJSONHandler(os.Stdout, nil) // JSON, easy for log collectors to process
-+	}
-+	logger := slog.New(lh)
-+	slog.SetDefault(logger) // log.Printf and log.Fatalf go through this logger too
- 
- 	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
-@@ ... @@
- 	h := handler.NewProductHandler(svc)
- 
--	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // key=value format
--
- 	r := gin.New() // empty, no built-in middleware
- 	// RequestID first, so the ID exists when Logger writes the log
+In `cmd/api/main.go`: add 7 lines, remove 2 lines.
+
+**After**
+
+```go:add=3-9
+	}
+	gin.SetMode(cfg.Server.Mode)
+
+	var lh slog.Handler = slog.NewTextHandler(os.Stdout, nil) // key=value, easy for humans to read
+	if cfg.Server.Mode == "release" {
+		lh = slog.NewJSONHandler(os.Stdout, nil) // JSON, easy for log collectors to process
+	}
+	logger := slog.New(lh)
+	slog.SetDefault(logger) // log.Printf and log.Fatalf go through this logger too
+
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
+```
+
+**Before**
+
+```go:del=3-4
+	h := handler.NewProductHandler(svc)
+
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // key=value format
+
+	r := gin.New() // empty, no built-in middleware
+	// RequestID first, so the ID exists when Logger writes the log
+```
+
+**After**
+
+```go
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New() // empty, no built-in middleware
+	// RequestID first, so the ID exists when Logger writes the log
 ```
 
 - When `server.mode` = `release`, logs are written as **JSON**. Log collectors (for example on a production server) read JSON more easily than text.
@@ -4158,19 +4794,33 @@ func NoMethod(c *gin.Context) {
 
 ## Step 24: main.go
 
-```diff
- 	h := handler.NewProductHandler(svc)
- 
--	r := gin.New() // empty, no built-in middleware
-+	r := gin.New()                  // empty, no built-in middleware
-+	r.HandleMethodNotAllowed = true // a wrong method gets 405, not 404
- 	// RequestID first, so the ID exists when Logger writes the log
--	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
-+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.CustomRecovery(handler.Panic))
-+	r.NoRoute(handler.NoRoute)   // 404 as JSON
-+	r.NoMethod(handler.NoMethod) // 405 as JSON
- 	h.Register(r)
- 	r.Run(cfg.Server.Addr)
+In `cmd/api/main.go`: add 3 lines, change 2 lines.
+
+**Before**
+
+```go:del=3,5
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New() // empty, no built-in middleware
+	// RequestID first, so the ID exists when Logger writes the log
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.Recovery())
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
+```
+
+**After**
+
+```go:add=3-4,6-8
+	h := handler.NewProductHandler(svc)
+
+	r := gin.New()                  // empty, no built-in middleware
+	r.HandleMethodNotAllowed = true // a wrong method gets 405, not 404
+	// RequestID first, so the ID exists when Logger writes the log
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.CustomRecovery(handler.Panic))
+	r.NoRoute(handler.NoRoute)   // 404 as JSON
+	r.NoMethod(handler.NoMethod) // 405 as JSON
+	h.Register(r)
+	r.Run(cfg.Server.Addr)
 ```
 
 | Line | What it does |
@@ -4330,33 +4980,88 @@ Why not just `err == model.ErrNotFound`? An error can be **wrapped** (put inside
 
 ## Step 25: handlers just record the error
 
-In the handler, every `failErr(c, err)` is replaced by `c.Error(err)` (see the `-` and `+` lines):
+In the handler, every `failErr(c, err)` is replaced by `c.Error(err)` (see the red and green lines):
 
-```diff
- 	if err != nil {
--		failErr(c, err)
-+		c.Error(err) // the ErrorHandler middleware answers
- 		return
-@@ ... @@
- 	if err != nil {
--		failErr(c, err)
-+		c.Error(err)
- 		return
-@@ ... @@
- 	if err != nil {
--		failErr(c, err)
-+		c.Error(err)
- 		return
-@@ ... @@
- 	if err != nil {
--		failErr(c, err)
-+		c.Error(err)
- 		return
-@@ ... @@
- 	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
--		failErr(c, err)
-+		c.Error(err)
- 		return
+In `internal/handler/product.go`: change 5 lines.
+
+**Before**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**After**
+
+```go:add=2
+	if err != nil {
+		c.Error(err) // the ErrorHandler middleware answers
+		return
+```
+
+**Before**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**After**
+
+```go:add=2
+	if err != nil {
+		c.Error(err)
+		return
+```
+
+**Before**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**After**
+
+```go:add=2
+	if err != nil {
+		c.Error(err)
+		return
+```
+
+**Before**
+
+```go:del=2
+	if err != nil {
+		failErr(c, err)
+		return
+```
+
+**After**
+
+```go:add=2
+	if err != nil {
+		c.Error(err)
+		return
+```
+
+**Before**
+
+```go:del=2
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		failErr(c, err)
+		return
+```
+
+**After**
+
+```go:add=2
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		c.Error(err)
+		return
 ```
 
 The `return` after it stays, so the handler stops right there.
@@ -4365,28 +5070,52 @@ The `return` after it stays, so the handler stops right there.
 
 `failErr` isn't used anymore, so it is removed from `response.go`, together with the `model` import only it used:
 
-```diff
- 	"errors"
-+	"fmt"
- 	"net/http"
-@@ ... @@
- 	"github.com/go-playground/validator/v10"
--
--	"toko/internal/model"
- )
-@@ ... @@
- 
--// failErr: turns a service error into an HTTP status
--func failErr(c *gin.Context, err error) {
--	if errors.Is(err, model.ErrNotFound) {
--		fail(c, http.StatusNotFound, "not_found", "product not found")
--		return
--	}
--	_ = c.Error(err) // the details only go to the log, never to the client
--	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
--}
--
- // paramID reads :id. If it is not a number, a 400 response is already sent.
+In `internal/handler/response.go`: add 1 line, remove 12 lines.
+
+**After**
+
+```go:add=2
+	"errors"
+	"fmt"
+	"net/http"
+```
+
+**Before**
+
+```go:del=2-3
+	"github.com/go-playground/validator/v10"
+
+	"toko/internal/model"
+)
+```
+
+**After**
+
+```go
+	"github.com/go-playground/validator/v10"
+)
+```
+
+**Before**
+
+```go:del=1-10
+// failErr: turns a service error into an HTTP status
+func failErr(c *gin.Context, err error) {
+	if errors.Is(err, model.ErrNotFound) {
+		fail(c, http.StatusNotFound, "not_found", "product not found")
+		return
+	}
+	_ = c.Error(err) // the details only go to the log, never to the client
+	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
+}
+
+// paramID reads :id. If it is not a number, a 400 response is already sent.
+```
+
+**After**
+
+```go
+// paramID reads :id. If it is not a number, a 400 response is already sent.
 ```
 
 The new `fmt` import is used on the next slide.
@@ -4395,17 +5124,28 @@ The new `fmt` import is used on the next slide.
 
 A panic also becomes an entry in the `c.Errors` notebook, so it goes the same way:
 
-```diff
- 
--// Panic is called by gin.CustomRecovery on a panic. The panic value is already logged
--// by Recovery; the client only gets a general message.
-+// Panic is called by gin.CustomRecovery on a panic. The panic is recorded as a
-+// normal error, then the ErrorHandler middleware answers 500.
- func Panic(c *gin.Context, recovered any) {
-+	c.Error(fmt.Errorf("panic: %v", recovered))
- 	c.Abort() // stop the rest of the chain
--	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
- }
+In `internal/handler/response.go`: add 1 line, change 2 lines, remove 1 line.
+
+**Before**
+
+```go:del=1-2,5
+// Panic is called by gin.CustomRecovery on a panic. The panic value is already logged
+// by Recovery; the client only gets a general message.
+func Panic(c *gin.Context, recovered any) {
+	c.Abort() // stop the rest of the chain
+	fail(c, http.StatusInternalServerError, "internal", "something went wrong")
+}
+```
+
+**After**
+
+```go:add=1-2,4
+// Panic is called by gin.CustomRecovery on a panic. The panic is recorded as a
+// normal error, then the ErrorHandler middleware answers 500.
+func Panic(c *gin.Context, recovered any) {
+	c.Error(fmt.Errorf("panic: %v", recovered))
+	c.Abort() // stop the rest of the chain
+}
 ```
 
 - `fmt.Errorf("panic: %v", recovered)` makes an error with the text `panic: ...`.
@@ -4413,19 +5153,32 @@ A panic also becomes an entry in the `c.Errors` notebook, so it goes the same wa
 
 ## Step 25: middleware order
 
-```diff
- 	r := gin.New()                  // empty, no built-in middleware
- 	r.HandleMethodNotAllowed = true // a wrong method gets 405, not 404
--	// RequestID first, so the ID exists when Logger writes the log
--	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.CustomRecovery(handler.Panic))
-+	r.Use(
-+		middleware.RequestID(),            // 1. ID first, so every log has a request_id
-+		middleware.Logger(logger),         // 2. one log line per request
-+		middleware.ErrorHandler(),         // 3. c.Errors -> JSON response
-+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 through ErrorHandler
-+	)
- 	r.NoRoute(handler.NoRoute)   // 404 as JSON
- 	r.NoMethod(handler.NoMethod) // 405 as JSON
+In `cmd/api/main.go`: add 4 lines, change 2 lines.
+
+**Before**
+
+```go:del=3-4
+	r := gin.New()                  // empty, no built-in middleware
+	r.HandleMethodNotAllowed = true // a wrong method gets 405, not 404
+	// RequestID first, so the ID exists when Logger writes the log
+	r.Use(middleware.RequestID(), middleware.Logger(logger), gin.CustomRecovery(handler.Panic))
+	r.NoRoute(handler.NoRoute)   // 404 as JSON
+	r.NoMethod(handler.NoMethod) // 405 as JSON
+```
+
+**After**
+
+```go:add=3-8
+	r := gin.New()                  // empty, no built-in middleware
+	r.HandleMethodNotAllowed = true // a wrong method gets 405, not 404
+	r.Use(
+		middleware.RequestID(),            // 1. ID first, so every log has a request_id
+		middleware.Logger(logger),         // 2. one log line per request
+		middleware.ErrorHandler(),         // 3. c.Errors -> JSON response
+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 through ErrorHandler
+	)
+	r.NoRoute(handler.NoRoute)   // 404 as JSON
+	r.NoMethod(handler.NoMethod) // 405 as JSON
 ```
 
 Remember, what is attached first sits on the **outside**, like the layers of an onion. The request travels from left to right, then the answer comes back from right to left:
@@ -4710,21 +5463,54 @@ The old body of `failBind` moves into a small function `fieldErrors` in the same
 
 Every entry in the `c.Errors` notebook can get a **label**. Gin calls it an `ErrorType`. The label `gin.ErrorTypeBind` means "an input mistake from the client":
 
-```diff
- 	if err := c.ShouldBindQuery(&q); err != nil {
--		failBind(c, err)
-+		c.Error(err).SetType(gin.ErrorTypeBind) // mark it: a binding error
- 		return
-@@ ... @@
- 	if err := c.ShouldBindJSON(&in); err != nil {
--		failBind(c, err)
-+		c.Error(err).SetType(gin.ErrorTypeBind)
- 		return
-@@ ... @@
- 	if err := c.ShouldBindJSON(&in); err != nil {
--		failBind(c, err)
-+		c.Error(err).SetType(gin.ErrorTypeBind)
- 		return
+In `internal/handler/product.go`: change 3 lines.
+
+**Before**
+
+```go:del=2
+	if err := c.ShouldBindQuery(&q); err != nil {
+		failBind(c, err)
+		return
+```
+
+**After**
+
+```go:add=2
+	if err := c.ShouldBindQuery(&q); err != nil {
+		c.Error(err).SetType(gin.ErrorTypeBind) // mark it: a binding error
+		return
+```
+
+**Before**
+
+```go:del=2
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+```
+
+**After**
+
+```go:add=2
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.Error(err).SetType(gin.ErrorTypeBind)
+		return
+```
+
+**Before**
+
+```go:del=2
+	if err := c.ShouldBindJSON(&in); err != nil {
+		failBind(c, err)
+		return
+```
+
+**After**
+
+```go:add=2
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.Error(err).SetType(gin.ErrorTypeBind)
+		return
 ```
 
 - `c.Error(err).SetType(gin.ErrorTypeBind)`: record the error from `ShouldBind...`, then give it the binding label.
@@ -4851,55 +5637,73 @@ go get github.com/gin-contrib/cors@v1.7.9
 
 (v1.7.10 and later require Go 1.26.10 or newer.) The list of origins comes from the config, so development and production can differ without changing the code:
 
-```diff
-   ttl: 60s # how long one product stays in Redis
-   negative_ttl: 10s # how long "product does not exist" is remembered
-+cors:
-+  origins: # websites (frontends) allowed to call this API from a browser
-+    - "http://localhost:3000"
+In `config.yaml`: add 3 lines.
+
+**After**
+
+```yaml:add=3-5
+  ttl: 60s # how long one product stays in Redis
+  negative_ttl: 10s # how long "product does not exist" is remembered
+cors:
+  origins: # websites (frontends) allowed to call this API from a browser
+    - "http://localhost:3000"
 ```
 
-```diff
- 	Redis    RedisConfig    `mapstructure:"redis"`
- 	Cache    CacheConfig    `mapstructure:"cache"`
-+	CORS     CORSConfig     `mapstructure:"cors"`
- }
- 
-@@ ... @@
- 	TTL         time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
- 	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
-+}
-+
-+type CORSConfig struct {
-+	Origins []string `mapstructure:"origins"`
- }
- 
+In `internal/config/config.go`: add 5 lines.
+
+**After**
+
+```go:add=3
+	Redis    RedisConfig    `mapstructure:"redis"`
+	Cache    CacheConfig    `mapstructure:"cache"`
+	CORS     CORSConfig     `mapstructure:"cors"`
+}
+```
+
+**After**
+
+```go:add=3-6
+	TTL         time.Duration `mapstructure:"ttl"` // "60s" becomes 60 * time.Second automatically
+	NegativeTTL time.Duration `mapstructure:"negative_ttl"`
+}
+
+type CORSConfig struct {
+	Origins []string `mapstructure:"origins"`
+}
 ```
 
 ## Step 27: attaching CORS
 
-```diff
- 	"log/slog"
- 	"os"
-+	"time"
- 
-+	"github.com/gin-contrib/cors"
- 	"github.com/gin-gonic/gin"
- 	"github.com/redis/go-redis/v9"
-@@ ... @@
- 		middleware.ErrorHandler(),         // 3. c.Errors -> JSON response
- 		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 through ErrorHandler
-+		cors.New(cors.Config{ // 5. permission for frontends on other domains
-+			AllowOrigins: cfg.CORS.Origins, // from config.yaml
-+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
-+			AllowHeaders: []string{"Content-Type"},
-+			ExposeHeaders: []string{ // headers JavaScript may read
-+				"X-Request-ID",
-+			},
-+			MaxAge: 10 * time.Minute, // the browser keeps the preflight result
-+		}),
- 	)
- 	r.NoRoute(handler.NoRoute)   // 404 as JSON
+In `cmd/api/main.go`: add 11 lines.
+
+**After**
+
+```go:add=3,5
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+```
+
+**After**
+
+```go:add=3-11
+		middleware.ErrorHandler(),         // 3. c.Errors -> JSON response
+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 through ErrorHandler
+		cors.New(cors.Config{ // 5. permission for frontends on other domains
+			AllowOrigins: cfg.CORS.Origins, // from config.yaml
+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
+			AllowHeaders: []string{"Content-Type"},
+			ExposeHeaders: []string{ // headers JavaScript may read
+				"X-Request-ID",
+			},
+			MaxAge: 10 * time.Minute, // the browser keeps the preflight result
+		}),
+	)
+	r.NoRoute(handler.NoRoute)   // 404 as JSON
 ```
 
 | Field | Response header | What it means to the browser |
@@ -5003,62 +5807,88 @@ func RateLimit(limiter *redis_rate.Limiter, cfg config.RateConfig) gin.HandlerFu
 
 `config.yaml` gets `rate.per_minute: 60`, and `config.go` gets `RateConfig`, plus one rule in `Validate` (step 15):
 
-```diff
-   origins: # websites (frontends) allowed to call this API from a browser
-     - "http://localhost:3000"
-+rate:
-+  per_minute: 60 # request limit per IP per minute
+In `config.yaml`: add 2 lines.
+
+**After**
+
+```yaml:add=3-4
+  origins: # websites (frontends) allowed to call this API from a browser
+    - "http://localhost:3000"
+rate:
+  per_minute: 60 # request limit per IP per minute
 ```
 
-```diff
- 	Cache    CacheConfig    `mapstructure:"cache"`
- 	CORS     CORSConfig     `mapstructure:"cors"`
-+	Rate     RateConfig     `mapstructure:"rate"`
- }
- 
-@@ ... @@
- type CORSConfig struct {
- 	Origins []string `mapstructure:"origins"`
-+}
-+
-+type RateConfig struct {
-+	PerMinute int `mapstructure:"per_minute"`
- }
- 
-@@ ... @@
- 	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
- 	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
-+	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
- 	return errors.Join(errs...) // nil if there are no mistakes
- }
+In `internal/config/config.go`: add 6 lines.
+
+**After**
+
+```go:add=3
+	Cache    CacheConfig    `mapstructure:"cache"`
+	CORS     CORSConfig     `mapstructure:"cors"`
+	Rate     RateConfig     `mapstructure:"rate"`
+}
+```
+
+**After**
+
+```go:add=3-6
+type CORSConfig struct {
+	Origins []string `mapstructure:"origins"`
+}
+
+type RateConfig struct {
+	PerMinute int `mapstructure:"per_minute"`
+}
+```
+
+**After**
+
+```go:add=3
+	check(c.Cache.TTL >= time.Second, "cache.ttl must be at least 1s (got %s)", c.Cache.TTL)
+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
+	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
+	return errors.Join(errs...) // nil if there are no mistakes
+}
 ```
 
 A limit of 0 or less would refuse every request, so the server refuses to start with such a value.
 
 ## Step 28: adding the middleware
 
-```diff
- 	"github.com/gin-contrib/cors"
- 	"github.com/gin-gonic/gin"
-+	"github.com/go-redis/redis_rate/v10"
- 	"github.com/redis/go-redis/v9"
- 	"gorm.io/driver/postgres"
-@@ ... @@
- 	r := gin.New()                  // empty, no built-in middleware
- 	r.HandleMethodNotAllowed = true // a wrong method gets 405, not 404
-+	r.SetTrustedProxies(nil)        // don't trust X-Forwarded-For: the client IP can't be faked
- 	r.Use(
- 		middleware.RequestID(),            // 1. ID first, so every log has a request_id
-@@ ... @@
- 			ExposeHeaders: []string{ // headers JavaScript may read
- 				"X-Request-ID",
-+				"X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After", // from RateLimit
- 			},
- 			MaxAge: 10 * time.Minute, // the browser keeps the preflight result
- 		}),
-+		middleware.RateLimit(redis_rate.NewLimiter(rdb), cfg.Rate), // 6. request limit per IP
- 	)
- 	r.NoRoute(handler.NoRoute)   // 404 as JSON
+In `cmd/api/main.go`: add 4 lines.
+
+**After**
+
+```go:add=3
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis_rate/v10"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/driver/postgres"
+```
+
+**After**
+
+```go:add=3
+	r := gin.New()                  // empty, no built-in middleware
+	r.HandleMethodNotAllowed = true // a wrong method gets 405, not 404
+	r.SetTrustedProxies(nil)        // don't trust X-Forwarded-For: the client IP can't be faked
+	r.Use(
+		middleware.RequestID(),            // 1. ID first, so every log has a request_id
+```
+
+**After**
+
+```go:add=3,7
+			ExposeHeaders: []string{ // headers JavaScript may read
+				"X-Request-ID",
+				"X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After", // from RateLimit
+			},
+			MaxAge: 10 * time.Minute, // the browser keeps the preflight result
+		}),
+		middleware.RateLimit(redis_rate.NewLimiter(rdb), cfg.Rate), // 6. request limit per IP
+	)
+	r.NoRoute(handler.NoRoute)   // 404 as JSON
 ```
 
 `SetTrustedProxies(nil)` matters. A **proxy** is a go-between server in front of our API, which passes on the real client IP in the `X-Forwarded-For` header. By default Gin trusts that header from anyone, so a client could fake its IP and slip past the limit. `nil` means "trust no proxy at all". (That is also what the `You trusted all proxies` warning, shown at every server start until now, means.)
@@ -5412,27 +6242,48 @@ func (h *AuthHandler) login(c *gin.Context) {
 
 ## Step 29: main.go
 
-```diff
- 	slog.SetDefault(logger) // log.Printf and log.Fatalf go through this logger too
- 
--	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
-+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{
-+		TranslateError: true, // PostgreSQL "duplicate key" error -> gorm.ErrDuplicatedKey
-+	})
- 	if err != nil {
- 		log.Fatalf("open database: %v", err)
-@@ ... @@
- 	svc := service.NewProductService(repo, rdb, cfg.Cache)
- 	h := handler.NewProductHandler(svc)
-+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db)))
- 
- 	r := gin.New()                  // empty, no built-in middleware
-@@ ... @@
- 	r.NoMethod(handler.NoMethod) // 405 as JSON
- 	h.Register(r)
-+	authH.Register(r)
- 	r.Run(cfg.Server.Addr)
- }
+In `cmd/api/main.go`: add 4 lines, change 1 line.
+
+**Before**
+
+```go:del=3
+	slog.SetDefault(logger) // log.Printf and log.Fatalf go through this logger too
+
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
+	if err != nil {
+		log.Fatalf("open database: %v", err)
+```
+
+**After**
+
+```go:add=3-5
+	slog.SetDefault(logger) // log.Printf and log.Fatalf go through this logger too
+
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{
+		TranslateError: true, // PostgreSQL "duplicate key" error -> gorm.ErrDuplicatedKey
+	})
+	if err != nil {
+		log.Fatalf("open database: %v", err)
+```
+
+**After**
+
+```go:add=3
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db)))
+
+	r := gin.New()                  // empty, no built-in middleware
+```
+
+**After**
+
+```go:add=3
+	r.NoMethod(handler.NoMethod) // 405 as JSON
+	h.Register(r)
+	authH.Register(r)
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 - `TranslateError: true` makes GORM turn PostgreSQL errors into GORM errors we can check, for example `gorm.ErrDuplicatedKey`.
@@ -5523,33 +6374,57 @@ In this step you will make a login with an unregistered email take as long as a 
 
 ## Step 30: a fake hash
 
-```diff
- // AuthService: register and login
- type AuthService struct {
--	users repository.UserRepository
-+	users     repository.UserRepository
-+	dummyHash []byte // a fake bcrypt hash, used when the email is not registered
- }
- 
-@@ ... @@
- 
- func NewAuthService(users repository.UserRepository) *AuthService {
--	return &AuthService{users: users}
-+	// made once at start, with the same cost as real user hashes
-+	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
-+	if err != nil {
-+		panic(err) // only fails when the password is longer than 72 bytes
-+	}
-+	return &AuthService{users: users, dummyHash: dummy}
- }
- 
-@@ ... @@
- 	u, err := s.users.ByEmail(ctx, strings.ToLower(in.Email))
- 	if errors.Is(err, model.ErrNotFound) {
-+		// still run bcrypt (the result is not used), so it takes as long as a wrong password
-+		_ = bcrypt.CompareHashAndPassword(s.dummyHash, []byte(in.Password))
- 		return model.User{}, errBadLogin // don't reveal that the email is not registered
- 	}
+In `internal/service/auth.go`: add 8 lines, change 2 lines.
+
+**Before**
+
+```go:del=3
+// AuthService: register and login
+type AuthService struct {
+	users repository.UserRepository
+}
+```
+
+**After**
+
+```go:add=3-4
+// AuthService: register and login
+type AuthService struct {
+	users     repository.UserRepository
+	dummyHash []byte // a fake bcrypt hash, used when the email is not registered
+}
+```
+
+**Before**
+
+```go:del=2
+func NewAuthService(users repository.UserRepository) *AuthService {
+	return &AuthService{users: users}
+}
+```
+
+**After**
+
+```go:add=2-7
+func NewAuthService(users repository.UserRepository) *AuthService {
+	// made once at start, with the same cost as real user hashes
+	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
+	if err != nil {
+		panic(err) // only fails when the password is longer than 72 bytes
+	}
+	return &AuthService{users: users, dummyHash: dummy}
+}
+```
+
+**After**
+
+```go:add=3-4
+	u, err := s.users.ByEmail(ctx, strings.ToLower(in.Email))
+	if errors.Is(err, model.ErrNotFound) {
+		// still run bcrypt (the result is not used), so it takes as long as a wrong password
+		_ = bcrypt.CompareHashAndPassword(s.dummyHash, []byte(in.Password))
+		return model.User{}, errBadLogin // don't reveal that the email is not registered
+	}
 ```
 
 - `dummyHash` is made **once** in `NewAuthService`, when the server starts. Making it at every login would add even more time with `GenerateFromPassword`.
@@ -5628,29 +6503,46 @@ The per-email limit matters most: an attacker may switch IPs as often as they li
 
 ## Step 31: config
 
-```diff
- rate:
-   per_minute: 60 # request limit per IP per minute
-+  login_per_minute: 10 # POST /auth/login, per IP
-+  login_email_per_minute: 5 # POST /auth/login, per email
+In `config.yaml`: add 2 lines.
+
+**After**
+
+```yaml:add=3-4
+rate:
+  per_minute: 60 # request limit per IP per minute
+  login_per_minute: 10 # POST /auth/login, per IP
+  login_email_per_minute: 5 # POST /auth/login, per email
 ```
 
-```diff
- 
- type RateConfig struct {
--	PerMinute int `mapstructure:"per_minute"`
-+	PerMinute           int `mapstructure:"per_minute"`
-+	LoginPerMinute      int `mapstructure:"login_per_minute"`
-+	LoginEmailPerMinute int `mapstructure:"login_email_per_minute"`
- }
- 
-@@ ... @@
- 	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
- 	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
-+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
-+		"rate.login_per_minute and login_email_per_minute must be at least 1")
- 	return errors.Join(errs...) // nil if there are no mistakes
- }
+In `internal/config/config.go`: add 4 lines, change 1 line.
+
+**Before**
+
+```go:del=2
+type RateConfig struct {
+	PerMinute int `mapstructure:"per_minute"`
+}
+```
+
+**After**
+
+```go:add=2-4
+type RateConfig struct {
+	PerMinute           int `mapstructure:"per_minute"`
+	LoginPerMinute      int `mapstructure:"login_per_minute"`
+	LoginEmailPerMinute int `mapstructure:"login_email_per_minute"`
+}
+```
+
+**After**
+
+```go:add=3-4
+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
+	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
+		"rate.login_per_minute and login_email_per_minute must be at least 1")
+	return errors.Join(errs...) // nil if there are no mistakes
+}
 ```
 
 Just like `per_minute`, both new limits must be at least 1. Otherwise the server refuses to start.
@@ -5659,34 +6551,72 @@ Just like `per_minute`, both new limits must be at least 1. Otherwise the server
 
 The `RateLimit` middleware now takes a **name** and its own allowance, so it can be used for more than one limit:
 
-```diff
- 
- 	"toko/internal/apperror"
--	"toko/internal/config"
- 	"toko/internal/logging"
- )
-@@ ... @@
- // RateLimit caps the number of requests per IP. The count lives in Redis,
- // so it stays right even with more than one server running.
--func RateLimit(limiter *redis_rate.Limiter, cfg config.RateConfig) gin.HandlerFunc {
--	limit := redis_rate.PerMinute(cfg.PerMinute)
-+// name keeps counts apart: "api" for every request, "login" just for logins.
-+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.HandlerFunc {
-+	limit := redis_rate.PerMinute(perMinute)
- 	return func(c *gin.Context) {
--		// key "api:<IP>"; redis_rate adds the prefix "rate:", so in Redis: rate:api:<IP>
--		res, err := limiter.Allow(c.Request.Context(), "api:"+c.ClientIP(), limit)
-+		// key "<name>:<IP>"; redis_rate adds the prefix "rate:", e.g. in Redis: rate:api:<IP>
-+		res, err := limiter.Allow(c.Request.Context(), name+":"+c.ClientIP(), limit)
- 		if err != nil {
- 			// Redis has a problem: log it, then still serve the request
-@@ ... @@
- 			return
- 		}
--		c.Header("X-RateLimit-Limit", strconv.Itoa(cfg.PerMinute)) // allowance per minute
-+		c.Header("X-RateLimit-Limit", strconv.Itoa(perMinute)) // allowance per minute
- 		c.Header("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
- 		if res.Allowed == 0 {
+In `internal/middleware/ratelimit.go`: add 1 line, change 5 lines, remove 1 line.
+
+**Before**
+
+```go:del=2
+	"toko/internal/apperror"
+	"toko/internal/config"
+	"toko/internal/logging"
+)
+```
+
+**After**
+
+```go
+	"toko/internal/apperror"
+	"toko/internal/logging"
+)
+```
+
+**Before**
+
+```go:del=3-4,6-7
+// RateLimit caps the number of requests per IP. The count lives in Redis,
+// so it stays right even with more than one server running.
+func RateLimit(limiter *redis_rate.Limiter, cfg config.RateConfig) gin.HandlerFunc {
+	limit := redis_rate.PerMinute(cfg.PerMinute)
+	return func(c *gin.Context) {
+		// key "api:<IP>"; redis_rate adds the prefix "rate:", so in Redis: rate:api:<IP>
+		res, err := limiter.Allow(c.Request.Context(), "api:"+c.ClientIP(), limit)
+		if err != nil {
+			// Redis has a problem: log it, then still serve the request
+```
+
+**After**
+
+```go:add=3-5,7-8
+// RateLimit caps the number of requests per IP. The count lives in Redis,
+// so it stays right even with more than one server running.
+// name keeps counts apart: "api" for every request, "login" just for logins.
+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.HandlerFunc {
+	limit := redis_rate.PerMinute(perMinute)
+	return func(c *gin.Context) {
+		// key "<name>:<IP>"; redis_rate adds the prefix "rate:", e.g. in Redis: rate:api:<IP>
+		res, err := limiter.Allow(c.Request.Context(), name+":"+c.ClientIP(), limit)
+		if err != nil {
+			// Redis has a problem: log it, then still serve the request
+```
+
+**Before**
+
+```go:del=3
+			return
+		}
+		c.Header("X-RateLimit-Limit", strconv.Itoa(cfg.PerMinute)) // allowance per minute
+		c.Header("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
+		if res.Allowed == 0 {
+```
+
+**After**
+
+```go:add=3
+			return
+		}
+		c.Header("X-RateLimit-Limit", strconv.Itoa(perMinute)) // allowance per minute
+		c.Header("X-RateLimit-Remaining", strconv.Itoa(res.Remaining))
+		if res.Allowed == 0 {
 ```
 
 - `name` becomes the key prefix: the counts `api:<IP>` and `login:<IP>` are kept apart in Redis.
@@ -5721,47 +6651,93 @@ func (s *AuthService) allowLogin(ctx context.Context, email string) error {
 
 `AuthService` now keeps the limiter and its allowance, and `Login` checks that limit **before** anything else:
 
-```diff
- // AuthService: register and login
- type AuthService struct {
--	users     repository.UserRepository
--	dummyHash []byte // a fake bcrypt hash, used when the email is not registered
-+	users      repository.UserRepository
-+	limiter    *redis_rate.Limiter
-+	emailLimit redis_rate.Limit // login attempt limit per email
-+	dummyHash  []byte           // a fake bcrypt hash, used when the email is not registered
- }
- 
-@@ ... @@
- var errBadLogin = apperror.New(http.StatusUnauthorized, "invalid_login", "wrong email or password", nil)
- 
--func NewAuthService(users repository.UserRepository) *AuthService {
-+func NewAuthService(users repository.UserRepository, limiter *redis_rate.Limiter, rate config.RateConfig) *AuthService {
- 	// made once at start, with the same cost as real user hashes
- 	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
-@@ ... @@
- 		panic(err) // only fails when the password is longer than 72 bytes
- 	}
--	return &AuthService{users: users, dummyHash: dummy}
-+	return &AuthService{
-+		users:      users,
-+		limiter:    limiter,
-+		emailLimit: redis_rate.PerMinute(rate.LoginEmailPerMinute),
-+		dummyHash:  dummy,
-+	}
- }
- 
-@@ ... @@
- 
- func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (model.User, error) {
--	u, err := s.users.ByEmail(ctx, strings.ToLower(in.Email))
-+	email := strings.ToLower(in.Email)
-+	if err := s.allowLogin(ctx, email); err != nil {
-+		return model.User{}, err
-+	}
-+	u, err := s.users.ByEmail(ctx, email)
- 	if errors.Is(err, model.ErrNotFound) {
- 		// still run bcrypt (the result is not used), so it takes as long as a wrong password
+In `internal/service/auth.go`: add 11 lines, change 5 lines.
+
+**Before**
+
+```go:del=3-4
+// AuthService: register and login
+type AuthService struct {
+	users     repository.UserRepository
+	dummyHash []byte // a fake bcrypt hash, used when the email is not registered
+}
+```
+
+**After**
+
+```go:add=3-6
+// AuthService: register and login
+type AuthService struct {
+	users      repository.UserRepository
+	limiter    *redis_rate.Limiter
+	emailLimit redis_rate.Limit // login attempt limit per email
+	dummyHash  []byte           // a fake bcrypt hash, used when the email is not registered
+}
+```
+
+**Before**
+
+```go:del=3
+var errBadLogin = apperror.New(http.StatusUnauthorized, "invalid_login", "wrong email or password", nil)
+
+func NewAuthService(users repository.UserRepository) *AuthService {
+	// made once at start, with the same cost as real user hashes
+	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
+```
+
+**After**
+
+```go:add=3
+var errBadLogin = apperror.New(http.StatusUnauthorized, "invalid_login", "wrong email or password", nil)
+
+func NewAuthService(users repository.UserRepository, limiter *redis_rate.Limiter, rate config.RateConfig) *AuthService {
+	// made once at start, with the same cost as real user hashes
+	dummy, err := bcrypt.GenerateFromPassword([]byte("bukan-password-siapa-pun"), bcrypt.DefaultCost)
+```
+
+**Before**
+
+```go:del=3
+		panic(err) // only fails when the password is longer than 72 bytes
+	}
+	return &AuthService{users: users, dummyHash: dummy}
+}
+```
+
+**After**
+
+```go:add=3-8
+		panic(err) // only fails when the password is longer than 72 bytes
+	}
+	return &AuthService{
+		users:      users,
+		limiter:    limiter,
+		emailLimit: redis_rate.PerMinute(rate.LoginEmailPerMinute),
+		dummyHash:  dummy,
+	}
+}
+```
+
+**Before**
+
+```go:del=2
+func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (model.User, error) {
+	u, err := s.users.ByEmail(ctx, strings.ToLower(in.Email))
+	if errors.Is(err, model.ErrNotFound) {
+		// still run bcrypt (the result is not used), so it takes as long as a wrong password
+```
+
+**After**
+
+```go:add=2-6
+func (s *AuthService) Login(ctx context.Context, in model.AuthInput) (model.User, error) {
+	email := strings.ToLower(in.Email)
+	if err := s.allowLogin(ctx, email); err != nil {
+		return model.User{}, err
+	}
+	u, err := s.users.ByEmail(ctx, email)
+	if errors.Is(err, model.ErrNotFound) {
+		// still run bcrypt (the result is not used), so it takes as long as a wrong password
 ```
 
 - `allowLogin` is called before looking up the user and before bcrypt. Refused guesses don't load the database or the CPU.
@@ -5771,42 +6747,85 @@ func (s *AuthService) allowLogin(ctx context.Context, email string) error {
 
 `Register` in the auth handler takes a middleware just for the login route:
 
-```diff
- }
- 
--func (h *AuthHandler) Register(r gin.IRouter) {
-+// Register adds the /auth routes. loginLimit: a rate limit just for login.
-+func (h *AuthHandler) Register(r gin.IRouter, loginLimit gin.HandlerFunc) {
- 	g := r.Group("/auth")
- 	g.POST("/register", h.register)
--	g.POST("/login", h.login)
-+	g.POST("/login", loginLimit, h.login)
- }
- 
+In `internal/handler/auth.go`: add 1 line, change 2 lines.
+
+**Before**
+
+```go:del=3,6
+}
+
+func (h *AuthHandler) Register(r gin.IRouter) {
+	g := r.Group("/auth")
+	g.POST("/register", h.register)
+	g.POST("/login", h.login)
+}
 ```
 
-```diff
- 	svc := service.NewProductService(repo, rdb, cfg.Cache)
- 	h := handler.NewProductHandler(svc)
--	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db)))
-+	limiter := redis_rate.NewLimiter(rdb) // one limiter, used by several limits
-+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate))
- 
- 	r := gin.New()                  // empty, no built-in middleware
-@@ ... @@
- 			MaxAge: 10 * time.Minute, // the browser keeps the preflight result
- 		}),
--		middleware.RateLimit(redis_rate.NewLimiter(rdb), cfg.Rate), // 6. request limit per IP
-+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute), // 6. request limit per IP
- 	)
- 	r.NoRoute(handler.NoRoute)   // 404 as JSON
- 	r.NoMethod(handler.NoMethod) // 405 as JSON
- 	h.Register(r)
--	authH.Register(r)
-+	// login: a per-IP rate limit stricter than the general one
-+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute))
- 	r.Run(cfg.Server.Addr)
- }
+**After**
+
+```go:add=3-4,7
+}
+
+// Register adds the /auth routes. loginLimit: a rate limit just for login.
+func (h *AuthHandler) Register(r gin.IRouter, loginLimit gin.HandlerFunc) {
+	g := r.Group("/auth")
+	g.POST("/register", h.register)
+	g.POST("/login", loginLimit, h.login)
+}
+```
+
+In `cmd/api/main.go`: add 2 lines, change 3 lines.
+
+**Before**
+
+```go:del=3
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db)))
+
+	r := gin.New()                  // empty, no built-in middleware
+```
+
+**After**
+
+```go:add=3-4
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
+	limiter := redis_rate.NewLimiter(rdb) // one limiter, used by several limits
+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate))
+
+	r := gin.New()                  // empty, no built-in middleware
+```
+
+**Before**
+
+```go:del=3,8
+			MaxAge: 10 * time.Minute, // the browser keeps the preflight result
+		}),
+		middleware.RateLimit(redis_rate.NewLimiter(rdb), cfg.Rate), // 6. request limit per IP
+	)
+	r.NoRoute(handler.NoRoute)   // 404 as JSON
+	r.NoMethod(handler.NoMethod) // 405 as JSON
+	h.Register(r)
+	authH.Register(r)
+	r.Run(cfg.Server.Addr)
+}
+```
+
+**After**
+
+```go:add=3,8-9
+			MaxAge: 10 * time.Minute, // the browser keeps the preflight result
+		}),
+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute), // 6. request limit per IP
+	)
+	r.NoRoute(handler.NoRoute)   // 404 as JSON
+	r.NoMethod(handler.NoMethod) // 405 as JSON
+	h.Register(r)
+	// login: a per-IP rate limit stricter than the general one
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute))
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 - One `limiter` is made once, then used for all three limits.
@@ -5959,12 +6978,16 @@ go get github.com/golang-jwt/jwt/v5
 
 The secret and the token lifetime go into the config:
 
-```diff
-   login_per_minute: 10 # POST /auth/login, per IP
-   login_email_per_minute: 5 # POST /auth/login, per email
-+auth:
-+  secret: "ganti-dengan-rahasia-panjang" # example only: set it through the env APP_AUTH_SECRET
-+  token_ttl: 15m # the token is valid for 15 minutes
+In `config.yaml`: add 3 lines.
+
+**After**
+
+```yaml:add=3-5
+  login_per_minute: 10 # POST /auth/login, per IP
+  login_email_per_minute: 5 # POST /auth/login, per email
+auth:
+  secret: "ganti-dengan-rahasia-panjang" # example only: set it through the env APP_AUTH_SECRET
+  token_ttl: 15m # the token is valid for 15 minutes
 ```
 
 The `secret` value in `config.yaml` is only an **example**. This file goes into Git, so anyone who reads the repo can see it. The real secret is set through the env var `APP_AUTH_SECRET`.
@@ -5973,32 +6996,44 @@ The `secret` value in `config.yaml` is only an **example**. This file goes into 
 
 Anyone who knows the secret can make a fake token, for example "I am user 1". So `Validate` from step 15 gets three new rules:
 
-```diff
- }
- 
-+type AuthConfig struct {
-+	Secret   string        `mapstructure:"secret"`    // the key that signs tokens
-+	TokenTTL time.Duration `mapstructure:"token_ttl"` // how long a token is valid
-+}
-+
- // Load reads the config file, then APP_... env vars override the same keys.
- func Load(path string) (*Config, error) {
-@@ ... @@
- 	return &cfg, nil
- }
-+
-+// exampleSecret: the example value in config.yaml. Anyone can read it, so it must not be used.
-+const exampleSecret = "ganti-dengan-rahasia-panjang"
- 
- // Validate checks every value. All mistakes are collected first,
-@@ ... @@
- 	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
- 	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
-+	check(c.Auth.Secret != exampleSecret, "auth.secret is still the example from config.yaml: set APP_AUTH_SECRET")
-+	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
-+	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
- 	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
- 		"rate.login_per_minute and login_email_per_minute must be at least 1")
+In `internal/config/config.go`: add 11 lines.
+
+**After**
+
+```go:add=3-7
+}
+
+type AuthConfig struct {
+	Secret   string        `mapstructure:"secret"`    // the key that signs tokens
+	TokenTTL time.Duration `mapstructure:"token_ttl"` // how long a token is valid
+}
+
+// Load reads the config file, then APP_... env vars override the same keys.
+func Load(path string) (*Config, error) {
+```
+
+**After**
+
+```go:add=3-5
+	return &cfg, nil
+}
+
+// exampleSecret: the example value in config.yaml. Anyone can read it, so it must not be used.
+const exampleSecret = "ganti-dengan-rahasia-panjang"
+
+// Validate checks every value. All mistakes are collected first,
+```
+
+**After**
+
+```go:add=3-5
+	check(c.Cache.NegativeTTL > 0, "cache.negative_ttl must be more than 0 (got %s)", c.Cache.NegativeTTL)
+	check(c.Rate.PerMinute >= 1, "rate.per_minute must be at least 1 (got %d)", c.Rate.PerMinute)
+	check(c.Auth.Secret != exampleSecret, "auth.secret is still the example from config.yaml: set APP_AUTH_SECRET")
+	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
+	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
+		"rate.login_per_minute and login_email_per_minute must be at least 1")
 ```
 
 | Rule | Why |
@@ -6101,60 +7136,133 @@ func unauthorized(c *gin.Context, message string) {
 
 Middleware can be attached to **a single route**, just by writing it before the handler. `g.POST("", auth, h.create)` means: run `auth` first, then `h.create`. GET doesn't get `auth`, so it stays open to everyone:
 
-```diff
- 
--// Register mounts every product route on the router
--func (h *ProductHandler) Register(r gin.IRouter) {
-+// Register adds all product routes to the router.
-+// GET is open to everyone; POST, PUT, DELETE must pass the auth middleware first.
-+func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
- 	g := r.Group("/products")
-@@ ... @@
- 	g.GET("/:id", h.get)
--	g.POST("", h.create)
--	g.PUT("/:id", h.update)
--	g.DELETE("/:id", h.delete)
-+	g.POST("", auth, h.create)
-+	g.PUT("/:id", auth, h.update)
-+	g.DELETE("/:id", auth, h.delete)
- }
+In `internal/handler/product.go`: add 1 line, change 5 lines.
+
+**Before**
+
+```go:del=1-2
+// Register mounts every product route on the router
+func (h *ProductHandler) Register(r gin.IRouter) {
+	g := r.Group("/products")
+```
+
+**After**
+
+```go:add=1-3
+// Register adds all product routes to the router.
+// GET is open to everyone; POST, PUT, DELETE must pass the auth middleware first.
+func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+	g := r.Group("/products")
+```
+
+**Before**
+
+```go:del=2-4
+	g.GET("/:id", h.get)
+	g.POST("", h.create)
+	g.PUT("/:id", h.update)
+	g.DELETE("/:id", h.delete)
+}
+```
+
+**After**
+
+```go:add=2-4
+	g.GET("/:id", h.get)
+	g.POST("", auth, h.create)
+	g.PUT("/:id", auth, h.update)
+	g.DELETE("/:id", auth, h.delete)
+}
 ```
 
 The login handler now sends the token:
 
-```diff
- 	}
--	u, err := h.svc.Login(c.Request.Context(), in)
-+	token, err := h.svc.Login(c.Request.Context(), in)
- 	if err != nil {
-@@ ... @@
- 	}
--	c.JSON(http.StatusOK, gin.H{"message": "login ok", "user": u})
-+	c.JSON(http.StatusOK, gin.H{"token": token}) // the client stores this token
- }
+In `internal/handler/auth.go`: change 2 lines.
+
+**Before**
+
+```go:del=2
+	}
+	u, err := h.svc.Login(c.Request.Context(), in)
+	if err != nil {
+```
+
+**After**
+
+```go:add=2
+	}
+	token, err := h.svc.Login(c.Request.Context(), in)
+	if err != nil {
+```
+
+**Before**
+
+```go:del=2
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "login ok", "user": u})
+}
+```
+
+**After**
+
+```go:add=2
+	}
+	c.JSON(http.StatusOK, gin.H{"token": token}) // the client stores this token
+}
 ```
 
 ## Step 32: main.go
 
 In `main.go`, the `Auth` middleware is created and passed to `Register`. CORS also has to allow the `Authorization` header:
 
-```diff
- 	limiter := redis_rate.NewLimiter(rdb) // one limiter, used by several limits
--	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate))
-+	authSvc := service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate, cfg.Auth)
-+	authH := handler.NewAuthHandler(authSvc)
- 
-@@ ... @@
- 			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
--			AllowHeaders: []string{"Content-Type"},
-+			AllowHeaders: []string{"Content-Type", "Authorization"},
- 			ExposeHeaders: []string{ // headers JavaScript may read
-@@ ... @@
- 	r.NoMethod(handler.NoMethod) // 405 as JSON
--	h.Register(r)
-+	// product write routes (POST, PUT, DELETE) need login
-+	h.Register(r, middleware.Auth(authSvc))
- 	// login: a per-IP rate limit stricter than the general one
+In `cmd/api/main.go`: add 2 lines, change 3 lines.
+
+**Before**
+
+```go:del=2
+	limiter := redis_rate.NewLimiter(rdb) // one limiter, used by several limits
+	authH := handler.NewAuthHandler(service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate))
+```
+
+**After**
+
+```go:add=2-3
+	limiter := redis_rate.NewLimiter(rdb) // one limiter, used by several limits
+	authSvc := service.NewAuthService(repository.NewGormUser(db), limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+```
+
+**Before**
+
+```go:del=2
+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
+			AllowHeaders: []string{"Content-Type"},
+			ExposeHeaders: []string{ // headers JavaScript may read
+```
+
+**After**
+
+```go:add=2
+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE"},
+			AllowHeaders: []string{"Content-Type", "Authorization"},
+			ExposeHeaders: []string{ // headers JavaScript may read
+```
+
+**Before**
+
+```go:del=2
+	r.NoMethod(handler.NoMethod) // 405 as JSON
+	h.Register(r)
+	// login: a per-IP rate limit stricter than the general one
+```
+
+**After**
+
+```go:add=2-3
+	r.NoMethod(handler.NoMethod) // 405 as JSON
+	// product write routes (POST, PUT, DELETE) need login
+	h.Register(r, middleware.Auth(authSvc))
+	// login: a per-IP rate limit stricter than the general one
 ```
 
 ## Step 32: run and try it (1/2)
@@ -6253,30 +7361,47 @@ ALTER TABLE users DROP COLUMN role;
 
 The `User` struct gets a `Role` field, and the role names are written once as constants:
 
-```diff
- 	Email        string `json:"email"`
- 	PasswordHash string `json:"-"` // json:"-": never sent to the client
-+	Role         string `json:"role"`
- }
-+
-+// User roles. Only admins may change products.
-+const (
-+	RoleCustomer = "customer" // buyer: every new user
-+	RoleAdmin    = "admin"
-+)
- 
- // AuthInput: the body for register and login
+In `internal/model/user.go`: add 7 lines.
+
+**After**
+
+```go:add=3,5-10
+	Email        string `json:"email"`
+	PasswordHash string `json:"-"` // json:"-": never sent to the client
+	Role         string `json:"role"`
+}
+
+// User roles. Only admins may change products.
+const (
+	RoleCustomer = "customer" // buyer: every new user
+	RoleAdmin    = "admin"
+)
+
+// AuthInput: the body for register and login
 ```
 
 Register always makes a customer. The client can't pick its own role, because `AuthInput` has no `role` field:
 
-```diff
- 		return model.User{}, err
- 	}
--	u := model.User{Email: strings.ToLower(in.Email), PasswordHash: string(hash)}
-+	u := model.User{Email: strings.ToLower(in.Email), PasswordHash: string(hash), Role: model.RoleCustomer}
- 	if err := s.users.Create(ctx, &u); err != nil {
- 		if errors.Is(err, model.ErrEmailTaken) { // sentinel from the repository -> a 409 answer
+In `internal/service/auth.go`: change 1 line.
+
+**Before**
+
+```go:del=3
+		return model.User{}, err
+	}
+	u := model.User{Email: strings.ToLower(in.Email), PasswordHash: string(hash)}
+	if err := s.users.Create(ctx, &u); err != nil {
+		if errors.Is(err, model.ErrEmailTaken) { // sentinel from the repository -> a 409 answer
+```
+
+**After**
+
+```go:add=3
+		return model.User{}, err
+	}
+	u := model.User{Email: strings.ToLower(in.Email), PasswordHash: string(hash), Role: model.RoleCustomer}
+	if err := s.users.Create(ctx, &u); err != nil {
+		if errors.Is(err, model.ErrEmailTaken) { // sentinel from the repository -> a 409 answer
 ```
 
 ## Step 33: the role inside the token
@@ -6370,31 +7495,64 @@ func RequireAdmin() gin.HandlerFunc {
 
 The product write routes get two middlewares, in order:
 
-```diff
- // Register adds all product routes to the router.
--// GET is open to everyone; POST, PUT, DELETE must pass the auth middleware first.
--func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
-+// GET is open to everyone; POST, PUT, DELETE must pass the auth and admin middleware first.
-+func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
- 	g := r.Group("/products")
-@@ ... @@
- 	g.GET("/:id", h.get)
--	g.POST("", auth, h.create)
--	g.PUT("/:id", auth, h.update)
--	g.DELETE("/:id", auth, h.delete)
-+	g.POST("", auth, admin, h.create)
-+	g.PUT("/:id", auth, admin, h.update)
-+	g.DELETE("/:id", auth, admin, h.delete)
- }
+In `internal/handler/product.go`: change 5 lines.
+
+**Before**
+
+```go:del=2-3
+// Register adds all product routes to the router.
+// GET is open to everyone; POST, PUT, DELETE must pass the auth middleware first.
+func (h *ProductHandler) Register(r gin.IRouter, auth gin.HandlerFunc) {
+	g := r.Group("/products")
 ```
 
-```diff
- 	r.NoMethod(handler.NoMethod) // 405 as JSON
--	// product write routes (POST, PUT, DELETE) need login
--	h.Register(r, middleware.Auth(authSvc))
-+	// product write routes (POST, PUT, DELETE) need login, and must be admin
-+	h.Register(r, middleware.Auth(authSvc), middleware.RequireAdmin())
- 	// login: a per-IP rate limit stricter than the general one
+**After**
+
+```go:add=2-3
+// Register adds all product routes to the router.
+// GET is open to everyone; POST, PUT, DELETE must pass the auth and admin middleware first.
+func (h *ProductHandler) Register(r gin.IRouter, auth, admin gin.HandlerFunc) {
+	g := r.Group("/products")
+```
+
+**Before**
+
+```go:del=2-4
+	g.GET("/:id", h.get)
+	g.POST("", auth, h.create)
+	g.PUT("/:id", auth, h.update)
+	g.DELETE("/:id", auth, h.delete)
+}
+```
+
+**After**
+
+```go:add=2-4
+	g.GET("/:id", h.get)
+	g.POST("", auth, admin, h.create)
+	g.PUT("/:id", auth, admin, h.update)
+	g.DELETE("/:id", auth, admin, h.delete)
+}
+```
+
+In `cmd/api/main.go`: change 2 lines.
+
+**Before**
+
+```go:del=2-3
+	r.NoMethod(handler.NoMethod) // 405 as JSON
+	// product write routes (POST, PUT, DELETE) need login
+	h.Register(r, middleware.Auth(authSvc))
+	// login: a per-IP rate limit stricter than the general one
+```
+
+**After**
+
+```go:add=2-3
+	r.NoMethod(handler.NoMethod) // 405 as JSON
+	// product write routes (POST, PUT, DELETE) need login, and must be admin
+	h.Register(r, middleware.Auth(authSvc), middleware.RequireAdmin())
+	// login: a per-IP rate limit stricter than the general one
 ```
 
 ## Step 33: the first admin
@@ -6568,41 +7726,62 @@ func RequireLogin() gin.HandlerFunc {
 
 `RateLimit` gets a new parameter `by`: a function that answers "whose count is this?".
 
-```diff
- )
- 
--// RateLimit caps the number of requests per IP. The count lives in Redis,
-+// RateLimit limits the number of requests. The count is kept in Redis,
- // so it stays right even with more than one server running.
- // name keeps counts apart: "api" for every request, "login" just for logins.
--func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.HandlerFunc {
-+// by answers "whose count is this?": ByIP or ByUser.
-+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int, by func(*gin.Context) string) gin.HandlerFunc {
- 	limit := redis_rate.PerMinute(perMinute)
- 	return func(c *gin.Context) {
--		// key "<name>:<IP>"; redis_rate adds the prefix "rate:", e.g. in Redis: rate:api:<IP>
--		res, err := limiter.Allow(c.Request.Context(), name+":"+c.ClientIP(), limit)
-+		// key "<name>:<by>"; redis_rate adds the prefix "rate:", e.g. in Redis: rate:api:user:1
-+		res, err := limiter.Allow(c.Request.Context(), name+":"+by(c), limit)
- 		if err != nil {
- 			// Redis has a problem: log it, then still serve the request
-@@ ... @@
- 	}
- }
-+
-+// ByIP: a count per client IP
-+func ByIP(c *gin.Context) string {
-+	return "ip:" + c.ClientIP()
-+}
-+
-+// ByUser: a count per user when logged in (set by Authenticate), per IP for guests.
-+// Users on the same IP (one office, one Wi-Fi) do not use up each other's allowance.
-+func ByUser(c *gin.Context) string {
-+	if id, ok := c.Get("user_id"); ok {
-+		return fmt.Sprintf("user:%d", id)
-+	}
-+	return ByIP(c)
-+}
+In `internal/middleware/ratelimit.go`: add 15 lines, change 4 lines.
+
+**Before**
+
+```go:del=3,6,9-10
+)
+
+// RateLimit caps the number of requests per IP. The count lives in Redis,
+// so it stays right even with more than one server running.
+// name keeps counts apart: "api" for every request, "login" just for logins.
+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int) gin.HandlerFunc {
+	limit := redis_rate.PerMinute(perMinute)
+	return func(c *gin.Context) {
+		// key "<name>:<IP>"; redis_rate adds the prefix "rate:", e.g. in Redis: rate:api:<IP>
+		res, err := limiter.Allow(c.Request.Context(), name+":"+c.ClientIP(), limit)
+		if err != nil {
+			// Redis has a problem: log it, then still serve the request
+```
+
+**After**
+
+```go:add=3,6-7,10-11
+)
+
+// RateLimit limits the number of requests. The count is kept in Redis,
+// so it stays right even with more than one server running.
+// name keeps counts apart: "api" for every request, "login" just for logins.
+// by answers "whose count is this?": ByIP or ByUser.
+func RateLimit(limiter *redis_rate.Limiter, name string, perMinute int, by func(*gin.Context) string) gin.HandlerFunc {
+	limit := redis_rate.PerMinute(perMinute)
+	return func(c *gin.Context) {
+		// key "<name>:<by>"; redis_rate adds the prefix "rate:", e.g. in Redis: rate:api:user:1
+		res, err := limiter.Allow(c.Request.Context(), name+":"+by(c), limit)
+		if err != nil {
+			// Redis has a problem: log it, then still serve the request
+```
+
+**After**
+
+```go:add=3-16
+	}
+}
+
+// ByIP: a count per client IP
+func ByIP(c *gin.Context) string {
+	return "ip:" + c.ClientIP()
+}
+
+// ByUser: a count per user when logged in (set by Authenticate), per IP for guests.
+// Users on the same IP (one office, one Wi-Fi) do not use up each other's allowance.
+func ByUser(c *gin.Context) string {
+	if id, ok := c.Get("user_id"); ok {
+		return fmt.Sprintf("user:%d", id)
+	}
+	return ByIP(c)
+}
 ```
 
 | Function | Key in Redis | Used for |
@@ -6616,20 +7795,43 @@ The prefixes `user:` and `ip:` keep the two kinds of count from ever mixing up.
 
 `Authenticate` is attached as middleware number 6, right before the rate limit. The product routes use `RequireLogin` instead of `Auth`:
 
-```diff
- 		}),
--		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute), // 6. request limit per IP
-+		middleware.Authenticate(authSvc),                                            // 6. who is logged in (if there is a token)
-+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. a limit per user, or per IP for guests
- 	)
-@@ ... @@
- 	// product write routes (POST, PUT, DELETE) need login, and must be admin
--	h.Register(r, middleware.Auth(authSvc), middleware.RequireAdmin())
-+	h.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
- 	// login: a per-IP rate limit stricter than the general one
--	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute))
-+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
- 	r.Run(cfg.Server.Addr)
+In `cmd/api/main.go`: add 1 line, change 3 lines.
+
+**Before**
+
+```go:del=2
+		}),
+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute), // 6. request limit per IP
+	)
+```
+
+**After**
+
+```go:add=2-3
+		}),
+		middleware.Authenticate(authSvc),                                            // 6. who is logged in (if there is a token)
+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. a limit per user, or per IP for guests
+	)
+```
+
+**Before**
+
+```go:del=2,4
+	// product write routes (POST, PUT, DELETE) need login, and must be admin
+	h.Register(r, middleware.Auth(authSvc), middleware.RequireAdmin())
+	// login: a per-IP rate limit stricter than the general one
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute))
+	r.Run(cfg.Server.Addr)
+```
+
+**After**
+
+```go:add=2,4
+	// product write routes (POST, PUT, DELETE) need login, and must be admin
+	h.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	// login: a per-IP rate limit stricter than the general one
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
+	r.Run(cfg.Server.Addr)
 ```
 
 ## Step 34: run and try it
@@ -6713,42 +7915,61 @@ Refresh tokens use **rotation**: each time one is used, it stops working right a
 
 The refresh token lifetime goes into the config, and it must be longer than the access token's:
 
-```diff
- auth:
-   secret: "ganti-dengan-rahasia-panjang" # example only: set it through the env APP_AUTH_SECRET
--  token_ttl: 15m # the token is valid for 15 minutes
-+  token_ttl: 15m # an access token is valid for 15 minutes
-+  refresh_ttl: 720h # a refresh token is valid for 30 days
+In `config.yaml`: add 1 line, change 1 line.
+
+**Before**
+
+```yaml:del=3
+auth:
+  secret: "ganti-dengan-rahasia-panjang" # example only: set it through the env APP_AUTH_SECRET
+  token_ttl: 15m # the token is valid for 15 minutes
 ```
 
-```diff
- 	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
- 	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
-+	check(c.Auth.RefreshTTL > c.Auth.TokenTTL, "auth.refresh_ttl must be longer than token_ttl (got %s)", c.Auth.RefreshTTL)
- 	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
- 		"rate.login_per_minute and login_email_per_minute must be at least 1")
+**After**
+
+```yaml:add=3-4
+auth:
+  secret: "ganti-dengan-rahasia-panjang" # example only: set it through the env APP_AUTH_SECRET
+  token_ttl: 15m # an access token is valid for 15 minutes
+  refresh_ttl: 720h # a refresh token is valid for 30 days
+```
+
+In `internal/config/config.go`: add 1 line.
+
+**After**
+
+```go:add=3
+	check(len(c.Auth.Secret) >= 32, "auth.secret must be at least 32 characters (got %d)", len(c.Auth.Secret))
+	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
+	check(c.Auth.RefreshTTL > c.Auth.TokenTTL, "auth.refresh_ttl must be longer than token_ttl (got %s)", c.Auth.RefreshTTL)
+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
+		"rate.login_per_minute and login_email_per_minute must be at least 1")
 ```
 
 The answer to login and refresh now has a fixed shape, and the body for refresh and logout holds only the refresh token:
 
-```diff
- }
- 
-+// Tokens: the answer to login and refresh
-+type Tokens struct {
-+	AccessToken  string `json:"access_token"`  // JWT, sent with every request
-+	RefreshToken string `json:"refresh_token"` // only for POST /auth/refresh and /auth/logout
-+	TokenType    string `json:"token_type"`    // always "Bearer"
-+	ExpiresIn    int    `json:"expires_in"`    // access token lifetime, in seconds
-+}
-+
-+// RefreshInput: the body for refresh and logout
-+type RefreshInput struct {
-+	RefreshToken string `json:"refresh_token" binding:"required"`
-+}
-+
- // ErrEmailTaken: returned by the repository when the email is already registered
- var ErrEmailTaken = errors.New("email already registered")
+In `internal/model/user.go`: add 13 lines.
+
+**After**
+
+```go:add=3-15
+}
+
+// Tokens: the answer to login and refresh
+type Tokens struct {
+	AccessToken  string `json:"access_token"`  // JWT, sent with every request
+	RefreshToken string `json:"refresh_token"` // only for POST /auth/refresh and /auth/logout
+	TokenType    string `json:"token_type"`    // always "Bearer"
+	ExpiresIn    int    `json:"expires_in"`    // access token lifetime, in seconds
+}
+
+// RefreshInput: the body for refresh and logout
+type RefreshInput struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+// ErrEmailTaken: returned by the repository when the email is already registered
+var ErrEmailTaken = errors.New("email already registered")
 ```
 
 ## Step 35: login hands out two tokens
@@ -7080,19 +8301,26 @@ What does **not** stop: code that doesn't take a context, for example `time.Slee
 
 When the time runs out, GORM returns an error that wraps `context.DeadlineExceeded` (number 5). One new branch in `ErrorHandler` turns it into a 504 (number 6):
 
-```diff
- 
- import (
-+	"context"
- 	"errors"
- 	"net/http"
-@@ ... @@
- 		case errors.Is(last.Err, model.ErrNotFound):
- 			writeError(c, http.StatusNotFound, "not_found", "product not found")
-+		case errors.Is(last.Err, context.DeadlineExceeded): // the Timeout time limit ran out
-+			writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
- 		default:
- 			// 4. any other error: details only go to the log, the client gets a general message
+In `internal/middleware/errors.go`: add 3 lines.
+
+**After**
+
+```go:add=2
+import (
+	"context"
+	"errors"
+	"net/http"
+```
+
+**After**
+
+```go:add=3-4
+		case errors.Is(last.Err, model.ErrNotFound):
+			writeError(c, http.StatusNotFound, "not_found", "product not found")
+		case errors.Is(last.Err, context.DeadlineExceeded): // the Timeout time limit ran out
+			writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
+		default:
+			// 4. any other error: details only go to the log, the client gets a general message
 ```
 
 - `errors.Is` (step 25) looks inside the wrapping, so GORM's error is still recognised as `context.DeadlineExceeded`.
@@ -7102,40 +8330,61 @@ When the time runs out, GORM returns an error that wraps `context.DeadlineExceed
 
 The time limit comes from the config, and is checked at start too (step 15):
 
-```diff
-   addr: ":8080"
-   mode: debug # debug or release
-+  request_timeout: 5s # time limit for one request
- database:
-   dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+In `config.yaml`: add 1 line.
+
+**After**
+
+```yaml:add=3
+  addr: ":8080"
+  mode: debug # debug or release
+  request_timeout: 5s # time limit for one request
+database:
+  dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
 ```
 
-```diff
- 
- type ServerConfig struct {
--	Addr string `mapstructure:"addr"`
--	Mode string `mapstructure:"mode"`
-+	Addr           string        `mapstructure:"addr"`
-+	Mode           string        `mapstructure:"mode"`
-+	RequestTimeout time.Duration `mapstructure:"request_timeout"`
- }
- 
-@@ ... @@
- 	}
- 	check(c.Server.Addr != "", "server.addr is required")
-+	check(c.Server.RequestTimeout > 0, "server.request_timeout must be more than 0 (got %s)", c.Server.RequestTimeout)
- 	check(slices.Contains([]string{"debug", "release", "test"}, c.Server.Mode),
- 		"server.mode must be debug, release, or test (got %q)", c.Server.Mode)
+In `internal/config/config.go`: add 2 lines, change 2 lines.
+
+**Before**
+
+```go:del=2-3
+type ServerConfig struct {
+	Addr string `mapstructure:"addr"`
+	Mode string `mapstructure:"mode"`
+}
+```
+
+**After**
+
+```go:add=2-4
+type ServerConfig struct {
+	Addr           string        `mapstructure:"addr"`
+	Mode           string        `mapstructure:"mode"`
+	RequestTimeout time.Duration `mapstructure:"request_timeout"`
+}
+```
+
+**After**
+
+```go:add=3
+	}
+	check(c.Server.Addr != "", "server.addr is required")
+	check(c.Server.RequestTimeout > 0, "server.request_timeout must be more than 0 (got %s)", c.Server.RequestTimeout)
+	check(slices.Contains([]string{"debug", "release", "test"}, c.Server.Mode),
+		"server.mode must be debug, release, or test (got %q)", c.Server.Mode)
 ```
 
 Then `Timeout` is attached last (number 8), closest to the handler:
 
-```diff
- 		middleware.Authenticate(authSvc),                                            // 6. who is logged in (if there is a token)
- 		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. a limit per user, or per IP for guests
-+		middleware.Timeout(cfg.Server.RequestTimeout),                               // 8. a time limit per request
- 	)
- 	r.NoRoute(handler.NoRoute)   // 404 as JSON
+In `cmd/api/main.go`: add 1 line.
+
+**After**
+
+```go:add=3
+		middleware.Authenticate(authSvc),                                            // 6. who is logged in (if there is a token)
+		middleware.RateLimit(limiter, "api", cfg.Rate.PerMinute, middleware.ByUser), // 7. a limit per user, or per IP for guests
+		middleware.Timeout(cfg.Server.RequestTimeout),                               // 8. a time limit per request
+	)
+	r.NoRoute(handler.NoRoute)   // 404 as JSON
 ```
 
 ## Step 36: run and try it
@@ -7260,18 +8509,26 @@ func (h *UploadHandler) single(c *gin.Context) {
 
 ## Step 37: main.go
 
-```diff
- 	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
- 	authH := handler.NewAuthHandler(authSvc)
-+	uploadH := handler.NewUploadHandler("uploads") // target folder for uploads
- 
- 	r := gin.New()                  // empty, no built-in middleware
-@@ ... @@
- 	// login: a per-IP rate limit stricter than the general one
- 	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
-+	uploadH.Register(r)
- 	r.Run(cfg.Server.Addr)
- }
+In `cmd/api/main.go`: add 2 lines.
+
+**After**
+
+```go:add=3
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler("uploads") // target folder for uploads
+
+	r := gin.New()                  // empty, no built-in middleware
+```
+
+**After**
+
+```go:add=3
+	// login: a per-IP rate limit stricter than the general one
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
+	uploadH.Register(r)
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 The upload handler is created with the folder `"uploads"`, then its routes are registered. The target folder is still written straight in the code. It moves to the config in step 40.
@@ -7379,34 +8636,41 @@ The result is 201 `{"file":"kopi.png","size":73}`, and `ls uploads` only holds `
 
 For many files, use `c.MultipartForm()`, which reads the **whole form** at once. A new route, `POST /images/many`:
 
-```diff
- func (h *UploadHandler) Register(r gin.IRouter) {
- 	r.POST("/images", h.single)
-+	r.POST("/images/many", h.many)
- }
- 
-@@ ... @@
- 	c.JSON(http.StatusCreated, gin.H{"file": file.Filename, "size": file.Size})
- }
-+
-+// many: many files at once, all with the field name "images"
-+func (h *UploadHandler) many(c *gin.Context) {
-+	form, err := c.MultipartForm() // the whole form: text fields and files
-+	if err != nil {
-+		c.Error(apperror.New(http.StatusBadRequest, "bad_request", "body must be multipart/form-data", err))
-+		return
-+	}
-+	files := form.File["images"] // []*multipart.FileHeader
-+	names := make([]string, 0, len(files))
-+	for _, file := range files {
-+		if err := c.SaveUploadedFile(file, filepath.Join(h.dir, file.Filename)); err != nil {
-+			c.Error(err)
-+			return
-+		}
-+		names = append(names, file.Filename)
-+	}
-+	c.JSON(http.StatusCreated, gin.H{"count": len(names), "files": names})
-+}
+In `internal/handler/upload.go`: add 20 lines.
+
+**After**
+
+```go:add=3
+func (h *UploadHandler) Register(r gin.IRouter) {
+	r.POST("/images", h.single)
+	r.POST("/images/many", h.many)
+}
+```
+
+**After**
+
+```go:add=3-21
+	c.JSON(http.StatusCreated, gin.H{"file": file.Filename, "size": file.Size})
+}
+
+// many: many files at once, all with the field name "images"
+func (h *UploadHandler) many(c *gin.Context) {
+	form, err := c.MultipartForm() // the whole form: text fields and files
+	if err != nil {
+		c.Error(apperror.New(http.StatusBadRequest, "bad_request", "body must be multipart/form-data", err))
+		return
+	}
+	files := form.File["images"] // []*multipart.FileHeader
+	names := make([]string, 0, len(files))
+	for _, file := range files {
+		if err := c.SaveUploadedFile(file, filepath.Join(h.dir, file.Filename)); err != nil {
+			c.Error(err)
+			return
+		}
+		names = append(names, file.Filename)
+	}
+	c.JSON(http.StatusCreated, gin.H{"count": len(names), "files": names})
+}
 ```
 
 - `form.File` is a **map** (key → value pairs): field name → list of files (`[]*multipart.FileHeader`). Every file is sent with the same field name, `images`.
@@ -7710,39 +8974,53 @@ In this step you will close the seven upload gaps from step 39, so uploads are r
 
 ## Step 40: config
 
-```diff
-   token_ttl: 15m # an access token is valid for 15 minutes
-   refresh_ttl: 720h # a refresh token is valid for 30 days
-+upload:
-+  dir: uploads # target folder for image files
-+  max_file_size: 2097152 # limit for one file in bytes (2 MiB)
-+  max_files: 5 # most files per request
+In `config.yaml`: add 4 lines.
+
+**After**
+
+```yaml:add=3-6
+  token_ttl: 15m # an access token is valid for 15 minutes
+  refresh_ttl: 720h # a refresh token is valid for 30 days
+upload:
+  dir: uploads # target folder for image files
+  max_file_size: 2097152 # limit for one file in bytes (2 MiB)
+  max_files: 5 # most files per request
 ```
 
-```diff
- 	Rate     RateConfig     `mapstructure:"rate"`
- 	Auth     AuthConfig     `mapstructure:"auth"`
-+	Upload   UploadConfig   `mapstructure:"upload"`
- }
- 
-@@ ... @@
- 	TokenTTL   time.Duration `mapstructure:"token_ttl"`   // access token lifetime
- 	RefreshTTL time.Duration `mapstructure:"refresh_ttl"` // refresh token lifetime
-+}
-+
-+type UploadConfig struct {
-+	Dir         string `mapstructure:"dir"`
-+	MaxFileSize int64  `mapstructure:"max_file_size"` // bytes per file
-+	MaxFiles    int    `mapstructure:"max_files"`
- }
- 
-@@ ... @@
- 	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
- 	check(c.Auth.RefreshTTL > c.Auth.TokenTTL, "auth.refresh_ttl must be longer than token_ttl (got %s)", c.Auth.RefreshTTL)
-+	check(c.Upload.Dir != "", "upload.dir is required")
-+	check(c.Upload.MaxFileSize >= 1 && c.Upload.MaxFiles >= 1, "upload.max_file_size and max_files must be at least 1")
- 	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
- 		"rate.login_per_minute and login_email_per_minute must be at least 1")
+In `internal/config/config.go`: add 9 lines.
+
+**After**
+
+```go:add=3
+	Rate     RateConfig     `mapstructure:"rate"`
+	Auth     AuthConfig     `mapstructure:"auth"`
+	Upload   UploadConfig   `mapstructure:"upload"`
+}
+```
+
+**After**
+
+```go:add=3-8
+	TokenTTL   time.Duration `mapstructure:"token_ttl"`   // access token lifetime
+	RefreshTTL time.Duration `mapstructure:"refresh_ttl"` // refresh token lifetime
+}
+
+type UploadConfig struct {
+	Dir         string `mapstructure:"dir"`
+	MaxFileSize int64  `mapstructure:"max_file_size"` // bytes per file
+	MaxFiles    int    `mapstructure:"max_files"`
+}
+```
+
+**After**
+
+```go:add=3-4
+	check(c.Auth.TokenTTL > 0, "auth.token_ttl must be more than 0 (got %s)", c.Auth.TokenTTL)
+	check(c.Auth.RefreshTTL > c.Auth.TokenTTL, "auth.refresh_ttl must be longer than token_ttl (got %s)", c.Auth.RefreshTTL)
+	check(c.Upload.Dir != "", "upload.dir is required")
+	check(c.Upload.MaxFileSize >= 1 && c.Upload.MaxFiles >= 1, "upload.max_file_size and max_files must be at least 1")
+	check(c.Rate.LoginPerMinute >= 1 && c.Rate.LoginEmailPerMinute >= 1,
+		"rate.login_per_minute and login_email_per_minute must be at least 1")
 ```
 
 - Three new upload settings: the target folder, the maximum size per file, and the maximum number of files.
@@ -8123,21 +9401,47 @@ An error from `FormFile` or `MultipartForm` is turned into an `AppError`. Read f
 
 ## Step 40: main.go
 
-```diff
- 	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
- 	authH := handler.NewAuthHandler(authSvc)
--	uploadH := handler.NewUploadHandler("uploads") // target folder for uploads
-+	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
- 
- 	r := gin.New()                  // empty, no built-in middleware
-@@ ... @@
- 	// login: a per-IP rate limit stricter than the general one
- 	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
--	uploadH.Register(r)
-+	// product image uploads also need login, and must be admin
-+	uploadH.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
- 	r.Run(cfg.Server.Addr)
- }
+In `cmd/api/main.go`: add 1 line, change 2 lines.
+
+**Before**
+
+```go:del=3
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler("uploads") // target folder for uploads
+
+	r := gin.New()                  // empty, no built-in middleware
+```
+
+**After**
+
+```go:add=3
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
+
+	r := gin.New()                  // empty, no built-in middleware
+```
+
+**Before**
+
+```go:del=3
+	// login: a per-IP rate limit stricter than the general one
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
+	uploadH.Register(r)
+	r.Run(cfg.Server.Addr)
+}
+```
+
+**After**
+
+```go:add=3-4
+	// login: a per-IP rate limit stricter than the general one
+	authH.Register(r, middleware.RateLimit(limiter, "login", cfg.Rate.LoginPerMinute, middleware.ByIP))
+	// product image uploads also need login, and must be admin
+	uploadH.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 The upload service is built from `cfg.Upload`, then given to the handler. The upload routes use `RequireLogin()` and `RequireAdmin()`, just like the product write routes: guests get 401, customers get 403.
@@ -8211,13 +9515,17 @@ In this step you will make uploaded images openable through a URL.
 
 Gin can serve a folder's content with one line, `r.Static`. "Static" means the files are served as they are, with no handler processing them:
 
-```diff
- 	// product image uploads also need login, and must be admin
- 	uploadH.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
-+	// GET /uploads/<name>: files from the upload folder, readable by anyone
-+	r.Static("/uploads", cfg.Upload.Dir)
- 	r.Run(cfg.Server.Addr)
- }
+In `cmd/api/main.go`: add 2 lines.
+
+**After**
+
+```go:add=3-4
+	// product image uploads also need login, and must be admin
+	uploadH.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	// GET /uploads/<name>: files from the upload folder, readable by anyone
+	r.Static("/uploads", cfg.Upload.Dir)
+	r.Run(cfg.Server.Addr)
+}
 ```
 
 - `r.Static("/uploads", dir)` registers `GET /uploads/*filepath`. `*filepath` means "whatever the rest of the address is". A request for `/uploads/abc.png` reads the file `abc.png` from the upload folder.
@@ -8333,13 +9641,17 @@ ALTER TABLE products DROP COLUMN image_url;
 - `ADD COLUMN image_url TEXT NOT NULL DEFAULT ''` adds the column. Existing products automatically get the empty value `''`.
 - The `Down` part drops the column again, if this migration ever has to be undone.
 
-```diff
- 	Name  string `json:"name"`
- 	Price int64  `json:"price"`
-+	// set through POST /products/:id/image; omitempty: left out when empty
-+	ImageURL string `json:"image_url,omitempty"`
- 	// filled automatically by GORM; omitzero: left out when empty
- 	CreatedAt time.Time `json:"created_at,omitzero"`
+In `internal/model/product.go`: add 2 lines.
+
+**After**
+
+```go:add=3-4
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+	// set through POST /products/:id/image; omitempty: left out when empty
+	ImageURL string `json:"image_url,omitempty"`
+	// filled automatically by GORM; omitzero: left out when empty
+	CreatedAt time.Time `json:"created_at,omitzero"`
 ```
 
 `omitempty` leaves the `image_url` field out as long as it is empty. A product without an image keeps the same shape as before.
@@ -8348,11 +9660,15 @@ ALTER TABLE products DROP COLUMN image_url;
 
 The repository interface gets one new method:
 
-```diff
- 	Update(ctx context.Context, p *model.Product) error
- 	Delete(ctx context.Context, id int64) error
-+	UpdateImage(ctx context.Context, id int64, url string) (model.Product, error)
- }
+In `internal/repository/product.go`: add 1 line.
+
+**After**
+
+```go:add=3
+	Update(ctx context.Context, p *model.Product) error
+	Delete(ctx context.Context, id int64) error
+	UpdateImage(ctx context.Context, id int64, url string) (model.Product, error)
+}
 ```
 
 The GORM version:
@@ -8466,21 +9782,35 @@ func (h *ProductHandler) image(c *gin.Context) {
 - `limitBody` is now a plain function in the `handler` package, so both handlers can use it. `ProductHandler` only needs `UploadService` for its body limit.
 - The route is `g.POST("/:id/image", auth, admin, h.image)`: admin only, like the other product write routes.
 
-```diff
- 
- 	repo := repository.NewGorm(db)
--	svc := service.NewProductService(repo, rdb, cfg.Cache)
--	h := handler.NewProductHandler(svc)
-+	uploads := service.NewUploadService(cfg.Upload)
-+	svc := service.NewProductService(repo, rdb, cfg.Cache, uploads)
-+	h := handler.NewProductHandler(svc, uploads)
- 	limiter := redis_rate.NewLimiter(rdb) // one limiter, used by several limits
- 	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
- 	authH := handler.NewAuthHandler(authSvc)
--	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
-+	uploadH := handler.NewUploadHandler(uploads)
- 
- 	r := gin.New()                  // empty, no built-in middleware
+In `cmd/api/main.go`: add 1 line, change 3 lines.
+
+**Before**
+
+```go:del=2-3,7
+	repo := repository.NewGorm(db)
+	svc := service.NewProductService(repo, rdb, cfg.Cache)
+	h := handler.NewProductHandler(svc)
+	limiter := redis_rate.NewLimiter(rdb) // one limiter, used by several limits
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler(service.NewUploadService(cfg.Upload))
+
+	r := gin.New()                  // empty, no built-in middleware
+```
+
+**After**
+
+```go:add=2-4,8
+	repo := repository.NewGorm(db)
+	uploads := service.NewUploadService(cfg.Upload)
+	svc := service.NewProductService(repo, rdb, cfg.Cache, uploads)
+	h := handler.NewProductHandler(svc, uploads)
+	limiter := redis_rate.NewLimiter(rdb) // one limiter, used by several limits
+	authSvc := service.NewAuthService(repository.NewGormUser(db), rdb, limiter, cfg.Rate, cfg.Auth)
+	authH := handler.NewAuthHandler(authSvc)
+	uploadH := handler.NewUploadHandler(uploads)
+
+	r := gin.New()                  // empty, no built-in middleware
 ```
 
 One `UploadService` is shared by `ProductService`, `ProductHandler`, and `UploadHandler`.
@@ -8996,13 +10326,26 @@ Compare `wire_gen.go` with `di.go` from step 43.
 
 **The same:** the providers that are called, and the function's shape `InitializeRouter(cfg) (*gin.Engine, func(), error)`. That is why the code of `main.go` doesn't change. Only the comment on the `defer cleanup()` line changes, because the closing order now follows `wire_gen.go`:
 
-```diff
- 		os.Exit(1)
- 	}
--	defer cleanup() // close Redis, then the database
-+	defer cleanup() // close the database, then Redis (order from wire_gen.go)
- 
- 	r.Run(cfg.Server.Addr)
+In `cmd/api/main.go`: change 1 line.
+
+**Before**
+
+```go:del=3
+		os.Exit(1)
+	}
+	defer cleanup() // close Redis, then the database
+
+	r.Run(cfg.Server.Addr)
+```
+
+**After**
+
+```go:add=3
+		os.Exit(1)
+	}
+	defer cleanup() // close the database, then Redis (order from wire_gen.go)
+
+	r.Run(cfg.Server.Addr)
 ```
 
 **Different** (the end result is still the same):
@@ -9125,30 +10468,57 @@ func NewHTTPServer(srv config.ServerConfig, r *gin.Engine) *http.Server {
 
 The `NewHTTPServer` provider is added to `wire.go`, and `InitializeRouter` is replaced by `InitializeServer`, which returns an `*http.Server`:
 
-```diff
- 
- import (
--	"github.com/gin-gonic/gin"
-+	"net/http"
-+
- 	"github.com/google/wire"
- 
-@@ ... @@
- )
- 
--// InitializeRouter is just a list of ingredients. The `wire` command reads this file
-+// InitializeServer is just a list of ingredients. The `wire` command reads this file
- // and writes wire_gen.go: the wiring code that calls everything in order.
--func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
-+func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
- 	wire.Build(
- 		// split Config into its parts; each provider asks only for what it needs
-@@ ... @@
- 		handler.NewUploadHandler,
- 		server.NewRouter,
-+		server.NewHTTPServer,
- 	)
- 	return nil, nil, nil
+In `internal/di/wire.go`: add 2 lines, change 3 lines.
+
+**Before**
+
+```go:del=2
+import (
+	"github.com/gin-gonic/gin"
+	"github.com/google/wire"
+```
+
+**After**
+
+```go:add=2-3
+import (
+	"net/http"
+
+	"github.com/google/wire"
+```
+
+**Before**
+
+```go:del=3,5
+)
+
+// InitializeRouter is just a list of ingredients. The `wire` command reads this file
+// and writes wire_gen.go: the wiring code that calls everything in order.
+func InitializeRouter(cfg *config.Config) (*gin.Engine, func(), error) {
+	wire.Build(
+		// split Config into its parts; each provider asks only for what it needs
+```
+
+**After**
+
+```go:add=3,5
+)
+
+// InitializeServer is just a list of ingredients. The `wire` command reads this file
+// and writes wire_gen.go: the wiring code that calls everything in order.
+func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+	wire.Build(
+		// split Config into its parts; each provider asks only for what it needs
+```
+
+**After**
+
+```go:add=3
+		handler.NewUploadHandler,
+		server.NewRouter,
+		server.NewHTTPServer,
+	)
+	return nil, nil, nil
 ```
 
 - `NewHTTPServer` needs `config.ServerConfig` (the server address). `wire.FieldsOf` has provided that part since step 44, because `NewLogger` uses it too.
@@ -9477,21 +10847,29 @@ func (h *Health) Drain() {
 
 ## Step 46: routes without middleware
 
-```diff
- 	auth *handler.AuthHandler,
- 	uploads *handler.UploadHandler,
-+	health *Health,
- ) *gin.Engine {
- 	gin.SetMode(cfg.Server.Mode)
-@@ ... @@
- 	r.HandleMethodNotAllowed = true // a wrong method gets 405, not 404
- 	r.SetTrustedProxies(nil)        // don't trust X-Forwarded-For: the client IP can't be faked
-+	// health checks are registered BEFORE r.Use, so without middleware:
-+	// no rate limit, no token needed, and they do not flood the log
-+	r.GET("/healthz", health.Live)
-+	r.GET("/readyz", health.Ready)
- 	r.Use(
- 		middleware.RequestID(),            // 1. ID first, so every log has a request_id
+In `internal/server/router.go`: add 5 lines.
+
+**After**
+
+```go:add=3
+	auth *handler.AuthHandler,
+	uploads *handler.UploadHandler,
+	health *Health,
+) *gin.Engine {
+	gin.SetMode(cfg.Server.Mode)
+```
+
+**After**
+
+```go:add=3-6
+	r.HandleMethodNotAllowed = true // a wrong method gets 405, not 404
+	r.SetTrustedProxies(nil)        // don't trust X-Forwarded-For: the client IP can't be faked
+	// health checks are registered BEFORE r.Use, so without middleware:
+	// no rate limit, no token needed, and they do not flood the log
+	r.GET("/healthz", health.Live)
+	r.GET("/readyz", health.Ready)
+	r.Use(
+		middleware.RequestID(),            // 1. ID first, so every log has a request_id
 ```
 
 These two routes are registered **before** `r.Use(...)`, so they go through no middleware at all. The load balancer asks every few seconds, always from the same IP:
@@ -9516,42 +10894,73 @@ func NewApp(srv *http.Server, health *Health) *App {
 }
 ```
 
-```diff
- 
- import (
--	"net/http"
--
- 	"github.com/google/wire"
- 
-@@ ... @@
- )
- 
--// InitializeServer is just a list of ingredients. The `wire` command reads this file
-+// InitializeApp is only a list of ingredients. The `wire` command reads this file
- // and writes wire_gen.go: the wiring code that calls everything in order.
--func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
-+func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
- 	wire.Build(
- 		// split Config into its parts; each provider asks only for what it needs
-@@ ... @@
- 		server.NewRouter,
- 		server.NewHTTPServer,
-+		server.NewHealth,
-+		server.NewApp,
- 	)
- 	return nil, nil, nil
+In `internal/di/wire.go`: add 2 lines, change 2 lines, remove 2 lines.
+
+**Before**
+
+```go:del=2-3
+import (
+	"net/http"
+
+	"github.com/google/wire"
+```
+
+**After**
+
+```go
+import (
+	"github.com/google/wire"
+```
+
+**Before**
+
+```go:del=3,5
+)
+
+// InitializeServer is just a list of ingredients. The `wire` command reads this file
+// and writes wire_gen.go: the wiring code that calls everything in order.
+func InitializeServer(cfg *config.Config) (*http.Server, func(), error) {
+	wire.Build(
+		// split Config into its parts; each provider asks only for what it needs
+```
+
+**After**
+
+```go:add=3,5
+)
+
+// InitializeApp is only a list of ingredients. The `wire` command reads this file
+// and writes wire_gen.go: the wiring code that calls everything in order.
+func InitializeApp(cfg *config.Config) (*server.App, func(), error) {
+	wire.Build(
+		// split Config into its parts; each provider asks only for what it needs
+```
+
+**After**
+
+```go:add=3-4
+		server.NewRouter,
+		server.NewHTTPServer,
+		server.NewHealth,
+		server.NewApp,
+	)
+	return nil, nil, nil
 ```
 
 `InitializeServer` is replaced by `InitializeApp`, with two new providers. After `wire ./internal/di`, Wire itself gives the database and Redis to `NewHealth`.
 
 One new setting. In `config.go` it becomes the field `DrainDelay` in `ServerConfig`, and `Validate` rejects negative values:
 
-```diff
-   mode: debug # debug or release
-   request_timeout: 5s # time limit for one request
-+  drain_delay: 5s # on stop: /readyz returns 503 for this long first, then Shutdown
- database:
-   dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
+In `config.yaml`: add 1 line.
+
+**After**
+
+```yaml:add=3
+  mode: debug # debug or release
+  request_timeout: 5s # time limit for one request
+  drain_delay: 5s # on stop: /readyz returns 503 for this long first, then Shutdown
+database:
+  dsn: "postgres://toko:toko@localhost:5432/toko?sslmode=disable"
 ```
 
 ## Step 46: main.go
@@ -10741,17 +12150,28 @@ This is what the step 47 tests are for: every change in the API's answers shows 
 
 The old row is changed, and three new rows are added so that every rule has a case:
 
-```diff
- 		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
--			`{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
-+		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
-+			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
-+		{"limit too small", "GET", "/products?limit=0", "", "", 400,
-+			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
-+		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
-+			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
- 		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+In `internal/server/router_test.go`: add 6 lines, change 1 line.
+
+**Before**
+
+```go:del=2
+		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"required","price":"gt=0"},"message":"input is not valid"}}`},
+		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+```
+
+**After**
+
+```go:add=2-8
+		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
+		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
+		{"limit too small", "GET", "/products?limit=0", "", "", 400,
+			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
+		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
+			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
+		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
 ```
 
 - `name too short`: `min` on text.
@@ -10966,30 +12386,72 @@ An example with the header `fr-FR,id;q=0.8` (French first, then Indonesian):
 
 ## Step 50: ErrorHandler uses the translator (1/2)
 
-```diff
- 	"net/http"
--	"reflect"
- 	"strings"
-@@ ... @@
- 	"github.com/gin-gonic/gin"
-+	ut "github.com/go-playground/universal-translator"
- 	"github.com/go-playground/validator/v10"
-@@ ... @@
- 	"toko/internal/model"
-+	"toko/internal/validation"
- )
-@@ ... @@
- // A handler just calls c.Error(err) and returns.
--func ErrorHandler() gin.HandlerFunc {
-+func ErrorHandler(uni *ut.UniversalTranslator) gin.HandlerFunc {
- 	return func(c *gin.Context) {
-@@ ... @@
- 		case errors.As(last.Err, &ve):
-+			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // the client's language
- 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
--				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve),
-+				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
- 			}})
+In `internal/middleware/errors.go`: add 3 lines, change 2 lines, remove 1 line.
+
+**Before**
+
+```go:del=2
+	"net/http"
+	"reflect"
+	"strings"
+```
+
+**After**
+
+```go
+	"net/http"
+	"strings"
+```
+
+**After**
+
+```go:add=2
+	"github.com/gin-gonic/gin"
+	ut "github.com/go-playground/universal-translator"
+	"github.com/go-playground/validator/v10"
+```
+
+**After**
+
+```go:add=2
+	"toko/internal/model"
+	"toko/internal/validation"
+)
+```
+
+**Before**
+
+```go:del=2
+// A handler just calls c.Error(err) and returns.
+func ErrorHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+```
+
+**After**
+
+```go:add=2
+// A handler just calls c.Error(err) and returns.
+func ErrorHandler(uni *ut.UniversalTranslator) gin.HandlerFunc {
+	return func(c *gin.Context) {
+```
+
+**Before**
+
+```go:del=3
+		case errors.As(last.Err, &ve):
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve),
+			}})
+```
+
+**After**
+
+```go:add=2,4
+		case errors.As(last.Err, &ve):
+			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // the client's language
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
+			}})
 ```
 
 - `ErrorHandler` now receives `uni`, the collection of translators from `Setup`.
@@ -10998,18 +12460,29 @@ An example with the header `fr-FR,id;q=0.8` (French first, then Indonesian):
 
 ## Step 50: ErrorHandler uses the translator (2/2)
 
-```diff
- 
--// fieldErrors: {"name": "name is required", "price": "price must be greater than 0"}
--func fieldErrors(ve validator.ValidationErrors) gin.H {
-+// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
-+func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
- 	fields := gin.H{}
- 	for _, fe := range ve {
--		field := strings.ToLower(fe.Field()) // "Price" -> "price"
--		fields[field] = message(field, fe)
-+		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // a sentence in the language of trans
- 	}
+In `internal/middleware/errors.go`: change 3 lines, remove 1 line.
+
+**Before**
+
+```go:del=1-2,5-6
+// fieldErrors: {"name": "name is required", "price": "price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors) gin.H {
+	fields := gin.H{}
+	for _, fe := range ve {
+		field := strings.ToLower(fe.Field()) // "Price" -> "price"
+		fields[field] = message(field, fe)
+	}
+```
+
+**After**
+
+```go:add=1-2,5
+// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+	fields := gin.H{}
+	for _, fe := range ve {
+		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // a sentence in the language of trans
+	}
 ```
 
 - `fe.Translate(trans)` takes the sentence for the failed rule, in the language of `trans`, and fills in the field name and the number.
@@ -11020,19 +12493,36 @@ An example with the header `fr-FR,id;q=0.8` (French first, then Indonesian):
 
 `ErrorHandler` is created in `server.NewRouter`, so `NewRouter` also receives `uni`:
 
-```diff
- 	cfg *config.Config,
- 	logger *slog.Logger,
-+	uni *ut.UniversalTranslator,
- 	limiter *redis_rate.Limiter,
- 	authSvc *service.AuthService,
-@@ ... @@
- 		middleware.RequestID(),            // 1. ID first, so every log has a request_id
- 		middleware.Logger(logger),         // 2. one log line per request
--		middleware.ErrorHandler(),         // 3. c.Errors -> JSON response
-+		middleware.ErrorHandler(uni),      // 3. c.Errors -> JSON response
- 		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 through ErrorHandler
- 		cors.New(cors.Config{ // 5. permission for frontends on other domains
+In `internal/server/router.go`: add 1 line, change 1 line.
+
+**After**
+
+```go:add=3
+	cfg *config.Config,
+	logger *slog.Logger,
+	uni *ut.UniversalTranslator,
+	limiter *redis_rate.Limiter,
+	authSvc *service.AuthService,
+```
+
+**Before**
+
+```go:del=3
+		middleware.RequestID(),            // 1. ID first, so every log has a request_id
+		middleware.Logger(logger),         // 2. one log line per request
+		middleware.ErrorHandler(),         // 3. c.Errors -> JSON response
+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 through ErrorHandler
+		cors.New(cors.Config{ // 5. permission for frontends on other domains
+```
+
+**After**
+
+```go:add=3
+		middleware.RequestID(),            // 1. ID first, so every log has a request_id
+		middleware.Logger(logger),         // 2. one log line per request
+		middleware.ErrorHandler(uni),      // 3. c.Errors -> JSON response
+		gin.CustomRecovery(handler.Panic), // 4. panic -> c.Error -> 500 through ErrorHandler
+		cors.New(cors.Config{ // 5. permission for frontends on other domains
 ```
 
 In `r.Use`, only the `ErrorHandler` line changes.
@@ -11041,12 +12531,16 @@ In `r.Use`, only the `ErrorHandler` line changes.
 
 `validation.Setup` is registered as a provider in `wire.go`:
 
-```diff
- 		platform.NewRedis,
- 		platform.NewLimiter,
-+		validation.Setup,
- 		repository.NewGorm,
- 		repository.NewGormUser,
+In `internal/di/wire.go`: add 1 line.
+
+**After**
+
+```go:add=3
+		platform.NewRedis,
+		platform.NewLimiter,
+		validation.Setup,
+		repository.NewGorm,
+		repository.NewGormUser,
 ```
 
 After `wire ./internal/di`, `wire_gen.go` calls `Setup` before the router is built. If `Setup` fails, the server doesn't start at all:
@@ -11077,22 +12571,41 @@ FAIL
 
 `not enough arguments` means an argument is missing. The `have` line (what was passed) and the `want` line (what is asked for) differ only in `*ut.UniversalTranslator`: `uni` isn't passed yet. In `newTestRouter`:
 
-```diff
- 	"toko/internal/service"
-+	"toko/internal/validation"
- )
-@@ ... @@
- 	logger := slog.New(slog.DiscardHandler)
-+	uni, err := validation.Setup() // error sentences en + id, same as the app
-+	if err != nil {
-+		t.Fatal(err)
-+	}
- 	limiter := platform.NewLimiter(rdb)
-@@ ... @@
- 	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache, uploadSvc)
--	return server.NewRouter(cfg, logger, limiter, authSvc,
-+	return server.NewRouter(cfg, logger, uni, limiter, authSvc,
- 		handler.NewProductHandler(productSvc, uploadSvc), handler.NewAuthHandler(authSvc),
+In `internal/server/router_test.go`: add 5 lines, change 1 line.
+
+**After**
+
+```go:add=2
+	"toko/internal/service"
+	"toko/internal/validation"
+)
+```
+
+**After**
+
+```go:add=2-5
+	logger := slog.New(slog.DiscardHandler)
+	uni, err := validation.Setup() // error sentences en + id, same as the app
+	if err != nil {
+		t.Fatal(err)
+	}
+	limiter := platform.NewLimiter(rdb)
+```
+
+**Before**
+
+```go:del=2
+	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache, uploadSvc)
+	return server.NewRouter(cfg, logger, limiter, authSvc,
+		handler.NewProductHandler(productSvc, uploadSvc), handler.NewAuthHandler(authSvc),
+```
+
+**After**
+
+```go:add=2
+	productSvc := service.NewProductService(repository.NewMemory(), rdb, cfg.Cache, uploadSvc)
+	return server.NewRouter(cfg, logger, uni, limiter, authSvc,
+		handler.NewProductHandler(productSvc, uploadSvc), handler.NewAuthHandler(authSvc),
 ```
 
 `errors_test.go` gets the same addition: `validation.Setup()`, then `uni` is passed to `ErrorHandler`.
@@ -11101,20 +12614,34 @@ FAIL
 
 The translation package's sentences differ a little from ours, for example `Name is a required field` instead of `name is required`. The old validation cases fail, so the four table rows are updated:
 
-```diff
- 		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
--			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}`},
- 		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
--			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"name":"Name must be at least 2 characters in length"},"message":"input is not valid"}}`},
- 		{"limit too small", "GET", "/products?limit=0", "", "", 400,
--			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"limit":"Limit must be 1 or greater"},"message":"input is not valid"}}`},
- 		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
--			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`},
- 		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+In `internal/server/router_test.go`: change 4 lines.
+
+**Before**
+
+```go:del=2,4,6,8
+		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"name is required","price":"price must be greater than 0"},"message":"input is not valid"}}`},
+		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"name must be at least 2 characters"},"message":"input is not valid"}}`},
+		{"limit too small", "GET", "/products?limit=0", "", "", 400,
+			`{"error":{"code":"validation_failed","fields":{"limit":"limit must be at least 1"},"message":"input is not valid"}}`},
+		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
+			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters"},"message":"input is not valid"}}`},
+		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
+```
+
+**After**
+
+```go:add=2,4,6,8
+		{"create with invalid input", "POST", "/products", `{"name":"","price":-5}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"Name is a required field","price":"Price must be greater than 0"},"message":"input is not valid"}}`},
+		{"name too short", "POST", "/products", `{"name":"S","price":18000}`, tok, 400,
+			`{"error":{"code":"validation_failed","fields":{"name":"Name must be at least 2 characters in length"},"message":"input is not valid"}}`},
+		{"limit too small", "GET", "/products?limit=0", "", "", 400,
+			`{"error":{"code":"validation_failed","fields":{"limit":"Limit must be 1 or greater"},"message":"input is not valid"}}`},
+		{"register with invalid input", "POST", "/auth/register", `{"email":"budi","password":"123"}`, "", 400,
+			`{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`},
+		{"create with broken JSON", "POST", "/products", `{bad`, tok, 400,
 ```
 
 Notice the capital letters: `Name`, `Limit`, `Email`. We come back to them at the end of this step.
@@ -11277,20 +12804,27 @@ The order matters: the validator stores (caches) field names per struct. If `Reg
 
 In `Setup`, one new line goes first, before the translated sentences:
 
-```diff
- import (
- 	"errors"
-+	"reflect"
- 	"strings"
- 
-@@ ... @@
- 	}
- 
-+	// 0. field names come from the json/form tag, not the Go name
-+	v.RegisterTagNameFunc(fieldName)
-+
- 	// 1. two languages; the first argument = the backup language (fallback)
- 	uni := ut.New(en.New(), en.New(), id.New())
+In `internal/validation/validation.go`: add 4 lines.
+
+**After**
+
+```go:add=3
+import (
+	"errors"
+	"reflect"
+	"strings"
+```
+
+**After**
+
+```go:add=3-5
+	}
+
+	// 0. field names come from the json/form tag, not the Go name
+	v.RegisterTagNameFunc(fieldName)
+
+	// 1. two languages; the first argument = the backup language (fallback)
+	uni := ut.New(en.New(), en.New(), id.New())
 ```
 
 - It's numbered `0.` because it must run before the existing steps 1 and 2.
@@ -11300,26 +12834,29 @@ In `Setup`, one new line goes first, before the translated sentences:
 
 The `fieldName` function is added below `Setup`:
 
-```diff
- 	}
- 	return uni, nil
-+}
-+
-+// fieldName: the name the client knows. The json tag first (body), then form (query string).
-+// Example: `json:"name"` -> "name", `form:"limit,default=10"` -> "limit".
-+func fieldName(f reflect.StructField) string {
-+	for _, key := range []string{"json", "form"} {
-+		name := strings.SplitN(f.Tag.Get(key), ",", 2)[0] // drop ",default=10"
-+		if name == "-" {
-+			return "" // json:"-": use the Go name
-+		}
-+		if name != "" {
-+			return name
-+		}
-+	}
-+	return "" // no tag: use the Go name
- }
- 
+In `internal/validation/validation.go`: add 15 lines.
+
+**After**
+
+```go:add=3-17
+	}
+	return uni, nil
+}
+
+// fieldName: the name the client knows. The json tag first (body), then form (query string).
+// Example: `json:"name"` -> "name", `form:"limit,default=10"` -> "limit".
+func fieldName(f reflect.StructField) string {
+	for _, key := range []string{"json", "form"} {
+		name := strings.SplitN(f.Tag.Get(key), ",", 2)[0] // drop ",default=10"
+		if name == "-" {
+			return "" // json:"-": use the Go name
+		}
+		if name != "" {
+			return name
+		}
+	}
+	return "" // no tag: use the Go name
+}
 ```
 
 ## Step 51: reading fieldName
@@ -11343,20 +12880,49 @@ Examples from our project:
 
 ## Step 51: fieldErrors without guessing
 
-```diff
- 	"net/http"
--	"strings"
- 
-@@ ... @@
- 
--// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
-+// fieldErrors: {"name": "name is a required field", "price": "price must be greater than 0"}
- func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
-@@ ... @@
- 	for _, fe := range ve {
--		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // a sentence in the language of trans
-+		fields[fe.Field()] = fe.Translate(trans) // Field() is already the name from the json/form tag
- 	}
+In `internal/middleware/errors.go`: change 2 lines, remove 1 line.
+
+**Before**
+
+```go:del=2
+	"net/http"
+	"strings"
+```
+
+**After**
+
+```go
+	"net/http"
+```
+
+**Before**
+
+```go:del=1
+// fieldErrors: {"name": "Name is a required field", "price": "Price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+```
+
+**After**
+
+```go:add=1
+// fieldErrors: {"name": "name is a required field", "price": "price must be greater than 0"}
+func fieldErrors(ve validator.ValidationErrors, trans ut.Translator) gin.H {
+```
+
+**Before**
+
+```go:del=2
+	for _, fe := range ve {
+		fields[strings.ToLower(fe.Field())] = fe.Translate(trans) // a sentence in the language of trans
+	}
+```
+
+**After**
+
+```go:add=2
+	for _, fe := range ve {
+		fields[fe.Field()] = fe.Translate(trans) // Field() is already the name from the json/form tag
+	}
 ```
 
 - `fe.Field()` already holds `password`, so `strings.ToLower` is removed, and so is the `strings` import.
@@ -11377,11 +12943,20 @@ The step 50 tests fail again, this time only because of capital letters:
 
 (Six more cases that fail the same way, and the summary lines, were removed to fit.) In `router_test.go`, four table rows and the two bodies in `TestValidationLanguage` are changed to lower case. For example, those two bodies:
 
-```diff
--	en := `{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`
--	id := `{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}`
-+	en := `{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`
-+	id := `{"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}`
+In `internal/server/router_test.go`: change 2 lines.
+
+**Before**
+
+```go:del=1-2
+	en := `{"error":{"code":"validation_failed","fields":{"email":"Email must be a valid email address","password":"Password must be at least 8 characters in length"},"message":"input is not valid"}}`
+	id := `{"error":{"code":"validation_failed","fields":{"email":"Email harus berupa alamat email yang valid","password":"panjang minimal Password adalah 8 karakter"},"message":"input is not valid"}}`
+```
+
+**After**
+
+```go:add=1-2
+	en := `{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`
+	id := `{"error":{"code":"validation_failed","fields":{"email":"email harus berupa alamat email yang valid","password":"panjang minimal password adalah 8 karakter"},"message":"input is not valid"}}`
 ```
 
 ## Step 51: a test for fieldName
@@ -11621,9 +13196,18 @@ The shape of the answer changed, so the test table fails right away:
 
 (The other validation cases fail the same way and were removed to fit.) The four table rows and the two bodies in `TestValidationLanguage` are changed to the new shape. For example, the register row:
 
-```diff
--			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`},
-+			`{"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email must be a valid email address"},{"field":"password","rule":"min","param":"8","message":"password must be at least 8 characters in length"}],"message":"input is not valid"}}`},
+In `internal/server/router_test.go`: change 1 line.
+
+**Before**
+
+```go:del=1
+			`{"error":{"code":"validation_failed","fields":{"email":"email must be a valid email address","password":"password must be at least 8 characters in length"},"message":"input is not valid"}}`},
+```
+
+**After**
+
+```go:add=1
+			`{"error":{"code":"validation_failed","fields":[{"field":"email","rule":"email","message":"email must be a valid email address"},{"field":"password","rule":"min","param":"8","message":"password must be at least 8 characters in length"}],"message":"input is not valid"}}`},
 ```
 
 `email` has no `param`, because the `email` rule has no value. `password` has `"param":"8"`.
@@ -11855,30 +13439,63 @@ type AppError struct {
 
 Three messages in `internal/service/upload.go` that used to be built with `fmt.Sprintf`:
 
-```diff
- 	if len(files) > s.cfg.MaxFiles {
--		msg := fmt.Sprintf("at most %d files per request", s.cfg.MaxFiles)
--		return nil, apperror.New(http.StatusBadRequest, "too_many_files", msg, nil)
-+		err := apperror.New(http.StatusBadRequest, "too_many_files", "at most {0} files per request", nil)
-+		err.Params = []string{strconv.Itoa(s.cfg.MaxFiles)}
-+		return nil, err
- 	}
-@@ ... @@
- 	if f.Size > s.cfg.MaxFileSize {
--		msg := fmt.Sprintf("%s: each file must be at most %d bytes", f.Filename, s.cfg.MaxFileSize)
--		return "", apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", msg, nil)
-+		err := apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", "{0}: each file must be at most {1} bytes", nil)
-+		err.Params = []string{f.Filename, strconv.FormatInt(s.cfg.MaxFileSize, 10)}
-+		return "", err
- 	}
-@@ ... @@
- 	if !ok {
--		msg := f.Filename + ": only PNG and JPEG images are allowed"
--		return "", apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", msg, nil)
-+		err := apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", "{0}: only PNG and JPEG images are allowed", nil)
-+		err.Params = []string{f.Filename}
-+		return "", err
- 	}
+In `internal/service/upload.go`: add 3 lines, change 6 lines.
+
+**Before**
+
+```go:del=2-3
+	if len(files) > s.cfg.MaxFiles {
+		msg := fmt.Sprintf("at most %d files per request", s.cfg.MaxFiles)
+		return nil, apperror.New(http.StatusBadRequest, "too_many_files", msg, nil)
+	}
+```
+
+**After**
+
+```go:add=2-4
+	if len(files) > s.cfg.MaxFiles {
+		err := apperror.New(http.StatusBadRequest, "too_many_files", "at most {0} files per request", nil)
+		err.Params = []string{strconv.Itoa(s.cfg.MaxFiles)}
+		return nil, err
+	}
+```
+
+**Before**
+
+```go:del=2-3
+	if f.Size > s.cfg.MaxFileSize {
+		msg := fmt.Sprintf("%s: each file must be at most %d bytes", f.Filename, s.cfg.MaxFileSize)
+		return "", apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", msg, nil)
+	}
+```
+
+**After**
+
+```go:add=2-4
+	if f.Size > s.cfg.MaxFileSize {
+		err := apperror.New(http.StatusRequestEntityTooLarge, "file_too_large", "{0}: each file must be at most {1} bytes", nil)
+		err.Params = []string{f.Filename, strconv.FormatInt(s.cfg.MaxFileSize, 10)}
+		return "", err
+	}
+```
+
+**Before**
+
+```go:del=2-3
+	if !ok {
+		msg := f.Filename + ": only PNG and JPEG images are allowed"
+		return "", apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", msg, nil)
+	}
+```
+
+**After**
+
+```go:add=2-4
+	if !ok {
+		err := apperror.New(http.StatusUnsupportedMediaType, "unsupported_type", "{0}: only PNG and JPEG images are allowed", nil)
+		err.Params = []string{f.Filename}
+		return "", err
+	}
 ```
 
 - `"{0}: each file must be at most {1} bytes"` with `Params` `[file name, limit]`.
@@ -11961,18 +13578,22 @@ So `Message` never returns an empty sentence. At worst, the result is the Englis
 
 ## Step 53: the table is registered in Setup
 
-```diff
- 		return nil, err
- 	}
-+
-+	// 3. our own error messages (see messages.go); English needs no table
-+	for en, id := range indonesian {
-+		if err := transID.Add(en, id, false); err != nil {
-+			return nil, err
-+		}
-+	}
- 	return uni, nil
- }
+In `internal/validation/validation.go`: add 7 lines.
+
+**After**
+
+```go:add=3-9
+		return nil, err
+	}
+
+	// 3. our own error messages (see messages.go); English needs no table
+	for en, id := range indonesian {
+		if err := transID.Add(en, id, false); err != nil {
+			return nil, err
+		}
+	}
+	return uni, nil
+}
 ```
 
 - Step 3 in `Setup`: every pair in the table is registered with the `id` translator.
@@ -11982,16 +13603,25 @@ So `Message` never returns an empty sentence. At worst, the result is the Englis
 
 The translator is now picked **at the start**, for every branch of the `switch`:
 
-```diff
- 
--		// 3. pick the answer from the last error; the first match wins
-+		// 3. the client's language from Accept-Language, used for ALL messages
-+		trans := validation.Translator(uni, c.GetHeader("Accept-Language"))
-+		c.Header("Content-Language", trans.Locale())     // "en" or "id"
-+		c.Writer.Header().Add("Vary", "Accept-Language") // the response body differs per language
-+
-+		// 4. pick the answer from the last error; the first match wins
- 		last := c.Errors.Last()
+In `internal/middleware/errors.go`: add 5 lines, change 1 line.
+
+**Before**
+
+```go:del=1
+		// 3. pick the answer from the last error; the first match wins
+		last := c.Errors.Last()
+```
+
+**After**
+
+```go:add=1-6
+		// 3. the client's language from Accept-Language, used for ALL messages
+		trans := validation.Translator(uni, c.GetHeader("Accept-Language"))
+		c.Header("Content-Language", trans.Locale())     // "en" or "id"
+		c.Writer.Header().Add("Vary", "Accept-Language") // the response body differs per language
+
+		// 4. pick the answer from the last error; the first match wins
+		last := c.Errors.Last()
 ```
 
 - `trans.Locale()` is the language code of the chosen translator: `"id"`, or `"en"` for any other language.
@@ -12000,44 +13630,72 @@ The translator is now picked **at the start**, for every branch of the `switch`:
 
 ## Step 53: ErrorHandler (2/2)
 
-```diff
- 		case errors.As(last.Err, &appErr):
--			writeError(c, appErr.Status, appErr.Code, appErr.Message)
-+			writeError(c, trans, appErr.Status, appErr.Code, appErr.Message, appErr.Params...)
- 		case errors.As(last.Err, &ve):
--			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // the client's language
- 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
--				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
-+				"code":    "validation_failed",
-+				"message": validation.Message(trans, "input is not valid"),
-+				"fields":  fieldErrors(ve, trans),
- 			}})
- 		case last.IsType(gin.ErrorTypeBind): // broken JSON, wrong type, etc.
--			writeError(c, http.StatusBadRequest, "bad_request", "invalid request")
-+			writeError(c, trans, http.StatusBadRequest, "bad_request", "invalid request")
- 		case errors.Is(last.Err, model.ErrNotFound):
--			writeError(c, http.StatusNotFound, "not_found", "product not found")
-+			writeError(c, trans, http.StatusNotFound, "not_found", "product not found")
- 		case errors.Is(last.Err, context.DeadlineExceeded): // the Timeout time limit ran out
--			writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
-+			writeError(c, trans, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
- 		default:
--			// 4. any other error: details only go to the log, the client gets a general message
-+			// 5. any other error: details go only to the log, the client gets a general message
- 			logging.From(c.Request.Context()).Error("request failed", "error", last.Err) // request_id is included automatically
--			writeError(c, http.StatusInternalServerError, "internal", "something went wrong")
-+			writeError(c, trans, http.StatusInternalServerError, "internal", "something went wrong")
- 		}
-@@ ... @@
- 
--// writeError: every error has the same shape {"error": {"code", "message"}}
--func writeError(c *gin.Context, status int, code, message string) {
--	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
-+// writeError: every error has the same shape {"error": {"code", "message"}}.
-+// message is written in English, then translated into the client's language.
-+func writeError(c *gin.Context, trans ut.Translator, status int, code, message string, params ...string) {
-+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": validation.Message(trans, message, params...)}})
- }
+In `internal/middleware/errors.go`: add 3 lines, change 10 lines, remove 1 line.
+
+**Before**
+
+```go:del=2,4,6,9,11,13,15,17
+		case errors.As(last.Err, &appErr):
+			writeError(c, appErr.Status, appErr.Code, appErr.Message)
+		case errors.As(last.Err, &ve):
+			trans := validation.Translator(uni, c.GetHeader("Accept-Language")) // the client's language
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "validation_failed", "message": "input is not valid", "fields": fieldErrors(ve, trans),
+			}})
+		case last.IsType(gin.ErrorTypeBind): // broken JSON, wrong type, etc.
+			writeError(c, http.StatusBadRequest, "bad_request", "invalid request")
+		case errors.Is(last.Err, model.ErrNotFound):
+			writeError(c, http.StatusNotFound, "not_found", "product not found")
+		case errors.Is(last.Err, context.DeadlineExceeded): // the Timeout time limit ran out
+			writeError(c, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
+		default:
+			// 4. any other error: details only go to the log, the client gets a general message
+			logging.From(c.Request.Context()).Error("request failed", "error", last.Err) // request_id is included automatically
+			writeError(c, http.StatusInternalServerError, "internal", "something went wrong")
+		}
+```
+
+**After**
+
+```go:add=2,5-7,10,12,14,16,18
+		case errors.As(last.Err, &appErr):
+			writeError(c, trans, appErr.Status, appErr.Code, appErr.Message, appErr.Params...)
+		case errors.As(last.Err, &ve):
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code":    "validation_failed",
+				"message": validation.Message(trans, "input is not valid"),
+				"fields":  fieldErrors(ve, trans),
+			}})
+		case last.IsType(gin.ErrorTypeBind): // broken JSON, wrong type, etc.
+			writeError(c, trans, http.StatusBadRequest, "bad_request", "invalid request")
+		case errors.Is(last.Err, model.ErrNotFound):
+			writeError(c, trans, http.StatusNotFound, "not_found", "product not found")
+		case errors.Is(last.Err, context.DeadlineExceeded): // the Timeout time limit ran out
+			writeError(c, trans, http.StatusGatewayTimeout, "timeout", "server took too long to respond")
+		default:
+			// 5. any other error: details go only to the log, the client gets a general message
+			logging.From(c.Request.Context()).Error("request failed", "error", last.Err) // request_id is included automatically
+			writeError(c, trans, http.StatusInternalServerError, "internal", "something went wrong")
+		}
+```
+
+**Before**
+
+```go:del=1-3
+// writeError: every error has the same shape {"error": {"code", "message"}}
+func writeError(c *gin.Context, status int, code, message string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+}
+```
+
+**After**
+
+```go:add=1-4
+// writeError: every error has the same shape {"error": {"code", "message"}}.
+// message is written in English, then translated into the client's language.
+func writeError(c *gin.Context, trans ut.Translator, status int, code, message string, params ...string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": validation.Message(trans, message, params...)}})
+}
 ```
 
 - Every `writeError` now receives `trans`. For an `AppError`, its `Params` are passed along too (`appErr.Params...`).
@@ -12057,25 +13715,41 @@ The language test from step 50 catches the change right away:
 
 (The `id-ID,...` case that fails the same way was removed to fit.) The expected `id` body is changed to `"message":"input tidak valid"`. The test now also checks the `Content-Language` header:
 
-```diff
- 		want string
-+		resp string // the expected Content-Language header
- 	}{
--		{"en", en},
--		{"id", id},
--		{"id-ID,id;q=0.9,en;q=0.8", id}, // an example header from a browser
--		{"ja", en},                      // not supported: the backup language
-+		{"en", en, "en"},
-+		{"id", id, "id"},
-+		{"id-ID,id;q=0.9,en;q=0.8", id, "id"}, // an example header from a browser
-+		{"ja", en, "en"},                      // not supported: the backup language
- 	}
-@@ ... @@
- 			}
-+			if got := w.Header().Get("Content-Language"); got != tt.resp {
-+				t.Errorf("Content-Language = %q, want %q", got, tt.resp)
-+			}
- 		})
+In `internal/server/router_test.go`: add 4 lines, change 4 lines.
+
+**Before**
+
+```go:del=3-6
+		want string
+	}{
+		{"en", en},
+		{"id", id},
+		{"id-ID,id;q=0.9,en;q=0.8", id}, // an example header from a browser
+		{"ja", en},                      // not supported: the backup language
+	}
+```
+
+**After**
+
+```go:add=2,4-7
+		want string
+		resp string // the expected Content-Language header
+	}{
+		{"en", en, "en"},
+		{"id", id, "id"},
+		{"id-ID,id;q=0.9,en;q=0.8", id, "id"}, // an example header from a browser
+		{"ja", en, "en"},                      // not supported: the backup language
+	}
+```
+
+**After**
+
+```go:add=2-4
+			}
+			if got := w.Header().Get("Content-Language"); got != tt.resp {
+				t.Errorf("Content-Language = %q, want %q", got, tt.resp)
+			}
+		})
 ```
 
 ## Step 53: testing messages with placeholders (1/2)
@@ -12502,49 +14176,64 @@ The shape is the same as `ProductHandler`: read the input, call the service, sen
 
 The routes are registered in the router, with the same login and admin middleware for `POST`:
 
-```diff
- 	auth *handler.AuthHandler,
- 	uploads *handler.UploadHandler,
-+	categories *handler.CategoryHandler, // new feature: categories
- 	health *Health,
- ) *gin.Engine {
-@@ ... @@
- 	// product image uploads also need login, and must be admin
- 	uploads.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
-+	// new feature: categories. GET for everyone, POST must be admin
-+	categories.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
- 	// GET /uploads/<name>: files from the upload folder, readable by anyone
- 	r.Static("/uploads", cfg.Upload.Dir)
+In `internal/server/router.go`: add 3 lines.
+
+**After**
+
+```go:add=3
+	auth *handler.AuthHandler,
+	uploads *handler.UploadHandler,
+	categories *handler.CategoryHandler, // new feature: categories
+	health *Health,
+) *gin.Engine {
+```
+
+**After**
+
+```go:add=3-4
+	// product image uploads also need login, and must be admin
+	uploads.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	// new feature: categories. GET for everyone, POST must be admin
+	categories.Register(r, middleware.RequireLogin(), middleware.RequireAdmin())
+	// GET /uploads/<name>: files from the upload folder, readable by anyone
+	r.Static("/uploads", cfg.Upload.Dir)
 ```
 
 The new message `category already exists` must also go into the translation table. Remember the shortcoming in step 53: if you forget, the message quietly stays in English.
 
-```diff
- 	"{0}: each file must be at most {1} bytes":  "{0}: ukuran setiap file maksimal {1} byte",
- 	"{0}: only PNG and JPEG images are allowed": "{0}: hanya gambar PNG dan JPEG yang boleh",
-+	"category already exists":                   "kategori sudah ada", // new feature: categories
- }
- 
+In `internal/validation/messages.go`: add 1 line.
+
+**After**
+
+```go:add=3
+	"{0}: each file must be at most {1} bytes":  "{0}: ukuran setiap file maksimal {1} byte",
+	"{0}: only PNG and JPEG images are allowed": "{0}: hanya gambar PNG dan JPEG yang boleh",
+	"category already exists":                   "kategori sudah ada", // new feature: categories
+}
 ```
 
 The table is created by a new migration file. No extra command is needed: when the server starts, goose runs the files that haven't run yet, and the log says `migrate: OK    up 00006_create_categories.sql (34.5ms)`.
 
 ## Wrap-up: categories, Wire
 
-```diff
- 		repository.NewGorm,
- 		repository.NewGormUser,
-+		repository.NewGormCategory, // new feature: categories
- 		service.NewUploadService,
- 		service.NewProductService,
- 		service.NewAuthService,
-+		service.NewCategoryService,
- 		handler.NewProductHandler,
- 		handler.NewAuthHandler,
- 		handler.NewUploadHandler,
-+		handler.NewCategoryHandler,
- 		server.NewRouter,
- 		server.NewHTTPServer,
+In `internal/di/wire.go`: add 3 lines.
+
+**After**
+
+```go:add=3,7,11
+		repository.NewGorm,
+		repository.NewGormUser,
+		repository.NewGormCategory, // new feature: categories
+		service.NewUploadService,
+		service.NewProductService,
+		service.NewAuthService,
+		service.NewCategoryService,
+		handler.NewProductHandler,
+		handler.NewAuthHandler,
+		handler.NewUploadHandler,
+		handler.NewCategoryHandler,
+		server.NewRouter,
+		server.NewHTTPServer,
 ```
 
 ```bash
