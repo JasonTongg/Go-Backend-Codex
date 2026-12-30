@@ -225,7 +225,15 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
   const tool = 'inline-flex h-8 flex-none cursor-pointer items-center gap-[6px] rounded-[7px] border px-[10px] font-sans text-[13px] leading-none';
 
   return (
-    <div ref={box} className={cx('pj mx-auto flex min-h-[360px] max-w-[1400px] gap-4', full.on ? FULL : height)} style={col.style}>
+    /* full screen: the README and the explanation use the whole width too (normally 820px, paragraphs 70ch) */
+    <div
+      ref={box}
+      className={cx(
+        'pj mx-auto flex min-h-[360px] gap-4',
+        full.on ? cx(FULL, '[&_.md]:max-w-none [&_.md_li]:max-w-none [&_.md_p]:max-w-none') : cx('max-w-[1400px]', height),
+      )}
+      style={col.style}
+    >
       {/* folders and files, beside the code on wide screens */}
       <aside className={cx(BOX, wideOnly, 'w-[260px] flex-none flex-col overflow-hidden')}>{treeBox}</aside>
 

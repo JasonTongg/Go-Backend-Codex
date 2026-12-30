@@ -215,7 +215,7 @@ export function SlideDeck({
     last = i === n - 1;
 
   return (
-    <div ref={box} className={cx('mx-auto flex min-h-[380px] max-w-[1100px] flex-col', full.on ? FULL : height)} style={col.style}>
+    <div ref={box} className={cx('mx-auto flex min-h-[380px] flex-col', full.on ? FULL : cx('max-w-[1100px]', height))} style={col.style}>
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-bg shadow-[0_14px_34px_-22px_var(--shadow)]">
         {/* progress */}
         <div className="h-[4px] flex-none bg-[color:color-mix(in_srgb,var(--acc)_16%,var(--bg))]" aria-hidden>
