@@ -8,12 +8,15 @@
    The slide you were on is kept per chapter for the session; a search result or ask answer that points at
    a heading opens the slide holding it (DocPage's pendingH). */
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject, type TouchEvent } from 'react';
-import { ArrowLeft, ArrowRight, ListOrdered, Maximize2, Minimize2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ListOrdered, Maximize2, MessageCircleQuestionMark, Minimize2, X } from 'lucide-react';
+import { A } from '@/lib/i18n';
+import { SlideAsk } from './SlideAsk';
 import { T, type Lang } from '@/lib/i18n';
 import { colTitle, hasGin, href, pgTitle, type Fw, type Page } from '@/lib/docs';
 import { renderDoc, renderInline } from '@/lib/markdown';
 import { mountAnim } from '@/lib/anim';
 import { findSlide, resumeAt, splitSlides, type Spot } from '@/lib/slides';
+import { markRead, pageKey, setLast } from '@/lib/progress';
 import { cx } from './cx';
 import { FULL, useFullscreen } from './useFullscreen';
 
@@ -97,6 +100,21 @@ export function SlideDeck({
     setResumed(k > 0 ? k : null);
   }, [slides, n, pg, jumpTick, pendingH]);
 
+  /* progress: the share of slides reached, and this deck as the place to continue from */
+  useEffect(() => {
+    if (!n) return;
+    setLast(pageKey(pg));
+    markRead(pageKey(pg), (i + 1) / n);
+  }, [i, n, pg]);
+
+  /* which way the last move went, so the new slide slides in from that side (.slide-next / .slide-prev
+     in globals.css); none for the first slide shown */
+  const lastI = useRef<number | null>(null);
+  const dir = lastI.current === null || lastI.current === i ? '' : i > lastI.current ? 'slide-next' : 'slide-prev';
+  useEffect(() => {
+    lastI.current = i;
+  }, [i]);
+
   /* a new slide starts at its top */
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -141,6 +159,26 @@ export function SlideDeck({
       removeEventListener('keydown', onKey, true);
     };
   }, [menu]);
+
+  /* "Tanya tentang slide ini" (components/SlideAsk.tsx): closes on Esc, and when another chapter opens */
+  const [asking, setAsking] = useState(false);
+  const askBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setAsking(false);
+  }, [pg]);
+  useEffect(() => {
+    if (!asking) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setAsking(false);
+      askBtn.current?.focus();
+    };
+    addEventListener('keydown', onKey, true);
+    return () => {
+      removeEventListener('keydown', onKey, true);
+    };
+  }, [asking]);
 
   /* full screen: the button in the header, or F */
   const box = useRef<HTMLDivElement>(null);
@@ -246,6 +284,23 @@ export function SlideDeck({
             <span aria-hidden>·</span>
             <span className="min-w-0 flex-1 truncate">{title}</span>
             <button
+              ref={askBtn}
+              type="button"
+              aria-expanded={asking}
+              title={A[lang].sTitle}
+              onClick={() => {
+                setMenu(false);
+                setAsking((v) => !v);
+              }}
+              className={cx(
+                '-my-1 inline-flex h-8 flex-none cursor-pointer items-center gap-[6px] rounded-md border px-[10px] font-sans text-[13px] font-semibold transition-colors duration-100 motion-reduce:transition-none',
+                asking ? 'border-acc bg-acc text-tile-ink' : 'border-line bg-bg text-ink hover:border-acc hover:text-acc-ink',
+              )}
+            >
+              <MessageCircleQuestionMark className="h-4 w-4" aria-hidden />
+              <span className="max-phone:hidden">{A[lang].sBtn}</span>
+            </button>
+            <button
               type="button"
               aria-pressed={full.on}
               aria-label={full.on ? t.unfull : t.full}
@@ -285,7 +340,7 @@ export function SlideDeck({
               <p className="mt-0 mb-5 rounded-lg border border-line px-[14px] py-[10px] text-[14px] text-mute">{t.fwNote(fw === 'gin' ? 'Gin' : 'Fiber')}</p>
             )}
             {slide ? (
-              <div key={i} className="md" onClick={onCopy} dangerouslySetInnerHTML={{ __html: html }} />
+              <div key={i} className={cx('md', dir)} onClick={onCopy} dangerouslySetInnerHTML={{ __html: html }} />
             ) : failed ? (
               <div className="md">
                 <p>{t.pageErr}</p>
@@ -344,6 +399,8 @@ export function SlideDeck({
         )}
 
         {/* previous / list / next */}
+        {asking && <SlideAsk lang={lang} pg={pg} slide={slide} onClose={() => setAsking(false)} />}
+
         <nav aria-label={t.slideNav} className="flex flex-none items-center gap-2 border-t border-line px-3 py-[10px]">
           {first ? (
             prevPg ? (
@@ -371,7 +428,10 @@ export function SlideDeck({
             aria-label={n ? t.slideOf(i + 1, n) + ' — ' + t.slideList : t.slideList}
             title={t.slideList}
             disabled={!n}
-            onClick={() => setMenu((v) => !v)}
+            onClick={() => {
+              setAsking(false);
+              setMenu((v) => !v);
+            }}
             className={cx(NAV, 'mx-auto min-w-[112px] font-mono', menu ? 'border border-acc bg-acc/22 text-acc-ink' : ghost)}
           >
             <ListOrdered className="h-4 w-4" aria-hidden />

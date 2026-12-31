@@ -87,3 +87,39 @@ export function resumeAt(slides: Slide[], spot: Spot | null): number {
   }
   return Math.min(spot.i, n - 1);
 }
+
+/* the inline `code` names on a slide (outside code blocks) that are worth asking about: no paths, file
+   names, numbers, flags, JSON or long phrases */
+const GO_WORDS = new Set('defer go chan range make append map struct interface func goroutine nil package import const var type panic recover'.split(' '));
+export function slideTerms(md: string): string[] {
+  /* drop code blocks, and spans written with double backticks (``json:"id"``), so pairs of single
+     backticks line up */
+  const text = md.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, '').replace(/``[^`\n]+``/g, '');
+  const out: string[] = [];
+  for (const m of text.matchAll(/`([^`\n]{2,32})`/g)) {
+    /* a call is asked about by its name: failBind(c, err) -> failBind */
+    const x = m[1].trim().replace(/^([\w.*&]+)\(.*\)$/, '$1');
+    /* must start like code; short ALL-CAPS words are log levels or HTTP methods, not things to look up */
+    if (!/^[A-Za-z_*&<[]/.test(x) || /^[A-Z]{2,7}$/.test(x)) continue;
+    /* and look like code: punctuation, a capital or a digit, or a Go keyword (not a plain word) */
+    if (!/[._()=<>*&[\]A-Z0-9]/.test(x) && !GO_WORDS.has(x)) continue;
+    if (/^\d/.test(x) || /^[\d\s.,:%-]+$/.test(x) || /^-/.test(x) || /[/\\{}"']/.test(x) || /\.(go|ya?ml|sql|md|json|mod)$/.test(x)) continue;
+    if (x.split(/\s+/).length > 3) continue;
+    if (!out.includes(x)) out.push(x);
+  }
+  return out;
+}
+
+/* Whether a search hit is about a term (all of the term's words in its section heading or chapter title), not
+   just mentioning it: only those become sample questions. */
+export function about(term: string, heading: string, title: string): boolean {
+  /* whole words: "get" is not about "getter", "return" not about "RETURNING"; a file name ("main.go")
+     is code to copy, not an explanation */
+  if (/\.(go|ya?ml|sql|md)\b/i.test(heading + ' ' + title)) return false;
+  const hay = new Set((heading + ' ' + title).toLowerCase().split(/[^a-z0-9]+/));
+  const words = term
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3);
+  return words.length > 0 && words.every((w) => hay.has(w));
+}

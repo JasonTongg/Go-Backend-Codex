@@ -1,6 +1,6 @@
 'use client';
 /* The three main views: home (all collections), a collection's chapter list, and a chapter. */
-import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { A, T, type Lang } from '@/lib/i18n';
 import { colShort, colTitle, groups, hasGin, href, initial, kids, navTitle, norm, pageText, pgTitle, topLevel, type Col, type Fw, type Page } from '@/lib/docs';
@@ -8,7 +8,8 @@ import { renderDoc, renderInline } from '@/lib/markdown';
 import { mountGuide } from '@/lib/guide';
 import { mountAnim } from '@/lib/anim';
 import SearchBox from './SearchBox';
-import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MessageCircleQuestionMark, RotateCw, X } from 'lucide-react';
+import { colShare, markRead, pageKey, resetProgress, setLast, useProgress, type Progress } from '@/lib/progress';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, ListTree, MessageCircleQuestionMark, RotateCw, X } from 'lucide-react';
 import { cx } from './cx';
 import { SlideDeck } from './SlideDeck';
 
@@ -90,6 +91,121 @@ const DOC_PANE = 'mx-auto grid max-w-[760px] grid-cols-[minmax(0,1fr)]';
 const CRUMB = 'mb-2 flex items-center gap-2 text-[14px] text-mute';
 const GROUP = 'mx-auto mb-[14px] max-w-[1040px] font-sans text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-mute uppercase';
 
+/* The home page's backdrop: bits of Go floating at different depths. Nearer ones (larger d) move more
+   when the page scrolls (a scroll-driven animation, .px-t in globals.css) and when the mouse moves over
+   the top section (--px/--py, set here). Decoration only; none of it moves for less motion. */
+const BITS: { t: string; x: number; y: number; d: number }[] = [
+  { t: 'func', x: 62, y: 6, d: 3 },
+  { t: ':=', x: 84, y: 18, d: 5 },
+  { t: '{ }', x: 74, y: 52, d: 2 },
+  { t: 'go', x: 93, y: 62, d: 4 },
+  { t: '<-ch', x: 58, y: 78, d: 2 },
+  { t: 'err != nil', x: 70, y: 30, d: 1 },
+  { t: 'GET /products', x: 80, y: 86, d: 3 },
+  { t: 'ctx', x: 96, y: 36, d: 2 },
+  { t: '[]byte', x: 52, y: 44, d: 1 },
+  { t: 'SELECT *', x: 88, y: 4, d: 1 },
+];
+function Parallax({ box }: { box: RefObject<HTMLElement | null> }) {
+  useEffect(() => {
+    const el = box.current;
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let raf = 0;
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      const r = el.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * 2 - 1,
+        y = ((e.clientY - r.top) / r.height) * 2 - 1;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        el.style.setProperty('--px', x.toFixed(3));
+        el.style.setProperty('--py', y.toFixed(3));
+      });
+    };
+    const onLeave = () => {
+      el.style.setProperty('--px', '0');
+      el.style.setProperty('--py', '0');
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerleave', onLeave);
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+    };
+  }, [box]);
+  return (
+    <div className="px-layer pointer-events-none absolute inset-0 -z-10 overflow-hidden max-phone:hidden" aria-hidden>
+      <span className="px-blob" />
+      {BITS.map((b) => (
+        <span
+          key={b.t}
+          className="px-bit"
+          style={{ left: b.x + '%', top: b.y + '%', '--d': b.d, fontSize: 12 + b.d * 3 + 'px', opacity: 0.12 + b.d * 0.05 } as CSSProperties}
+        >
+          <span className="px-t">{b.t}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/* a thin progress bar in the collection's colour */
+export function Bar({ pct, className }: { pct: number; className?: string }) {
+  return (
+    <span className={cx('block h-[6px] overflow-hidden rounded-full bg-[color:color-mix(in_srgb,var(--acc)_18%,var(--bg))]', className)} aria-hidden>
+      <span className="block h-full rounded-full bg-acc transition-[width] duration-500 motion-reduce:transition-none" style={{ width: pct + '%' }} />
+    </span>
+  );
+}
+
+/* "Continue learning": the chapter the reader had open last, with how far the collection has come */
+function Continue({ lang, cols, pages, p }: { lang: Lang; cols: Col[]; pages: Page[]; p: Progress }) {
+  const t = T[lang];
+  const last = p.last ? pages.find((x) => pageKey(x) === p.last!.key) : undefined;
+  if (!last) return null;
+  const col = last.col;
+  const cs = colShare(p, col, kids(cols, col.id));
+  const parent = col.parent ? cols.find((c) => c.id === col.parent) : undefined;
+  return (
+    <div className="mx-auto mb-10 max-w-[1040px]" style={col.style}>
+      <a
+        href={href(col.id, last.id)}
+        className="cont-card group flex items-center gap-5 rounded-[14px] border border-acc bg-[color:color-mix(in_srgb,var(--acc)_12%,var(--bg))] p-5 text-ink no-underline shadow-[0_10px_30px_-18px_var(--acc)] transition-[translate,box-shadow] duration-200 hover:-translate-y-[2px] hover:shadow-[0_16px_34px_-16px_var(--acc)] motion-reduce:transition-none max-phone:flex-col max-phone:items-stretch"
+      >
+        <span className="grid h-12 w-12 flex-none place-items-center rounded-[12px] bg-acc font-display text-[20px] font-bold text-tile-ink max-phone:hidden">
+          {initial(parent || col, lang)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <small className="block text-[13px] font-semibold tracking-[.06em] text-acc-ink uppercase">{t.contLast}</small>
+          <b className="mt-1 block truncate font-display text-[19px] font-semibold">
+            {parent ? colTitle(parent, lang) + ' · ' + navTitle(col, lang) : colTitle(col, lang)}
+          </b>
+          <span className="block truncate text-[14px] text-mute">{pgTitle(last, lang)}</span>
+          <span className="mt-3 flex items-center gap-3">
+            <Bar pct={cs.pct} className="flex-1" />
+            <span className="flex-none font-mono text-[12px] text-mute">{t.pct(cs.pct)}</span>
+          </span>
+        </span>
+        <span className="inline-flex h-11 flex-none items-center justify-center gap-2 rounded-[10px] bg-acc px-5 text-[15px] font-semibold text-tile-ink">
+          {t.cont}
+          <ArrowRight className="h-4 w-4 transition-[translate] duration-150 group-hover:translate-x-[3px] motion-reduce:transition-none" aria-hidden />
+        </span>
+      </a>
+      <p className="mt-2 mb-0 flex flex-wrap items-center justify-end gap-x-3 text-[13px] text-mute">
+        <span>{t.progressNote}</span>
+        <button
+          type="button"
+          className="cursor-pointer border-0 bg-transparent p-0 font-sans text-[13px] text-mute underline hover:text-ink"
+          onClick={() => confirm(t.resetQ) && resetProgress()}
+        >
+          {t.resetP}
+        </button>
+      </p>
+    </div>
+  );
+}
+
 export function Home({
   lang, cols, pages, ready, onAsk, searchRef,
 }: {
@@ -97,12 +213,15 @@ export function Home({
 }) {
   const t = T[lang];
   const { toTop } = useContext(PaneCtx);
+  const prog = useProgress();
+  const hero = useRef<HTMLElement>(null);
   useEffect(() => {
     toTop();
   }, [toTop]);
   return (
     <>
-      <section className="mx-auto mt-6 mb-12 max-w-[1040px]">
+      <section ref={hero} className="hero relative isolate mx-auto mt-6 mb-12 max-w-[1040px]">
+        <Parallax box={hero} />
         <h1
           className="mt-0 mb-3 font-display text-[clamp(34px,5vw,48px)] leading-[1.08] font-bold tracking-[-0.02em] [&_em]:bg-[linear-gradient(transparent_58%,var(--brand-p)_58%_92%,transparent_92%)] [&_em]:px-[.08em] [&_em]:not-italic"
           dangerouslySetInnerHTML={{ __html: t.siteHtml }}
@@ -118,15 +237,18 @@ export function Home({
           <span>{A[lang].open}</span>
         </button>
       </section>
+      <Continue lang={lang} cols={cols} pages={pages} p={prog} />
       {groups(topLevel(cols), lang).map((g, gi) => (
         <Fragment key={g.key}>
           <h2 className={cx(GROUP, gi === 0 ? 'mt-0' : 'mt-9')}>{g.name}</h2>
           <div className="mx-auto grid max-w-[1040px] grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
-            {g.cols.map((col) => (
+            {g.cols.map((col, ci) => {
+              const cs = colShare(prog, col, kids(cols, col.id));
+              return (
               <a
                 key={col.id}
                 className="col-card group relative flex min-h-[190px] flex-col overflow-hidden rounded-[14px] border border-[color:color-mix(in_srgb,var(--acc)_45%,var(--line))] bg-[color:color-mix(in_srgb,var(--acc)_9%,var(--bg))] p-6 text-ink no-underline transition-[border-color,translate] duration-150 before:absolute before:inset-x-0 before:top-0 before:h-[6px] before:bg-acc hover:-translate-y-[2px] hover:border-acc hover:shadow-[0_8px_24px_color-mix(in_srgb,var(--acc)_35%,transparent)] motion-reduce:transition-none"
-                style={col.style}
+                style={{ ...col.style, '--i': ci } as CSSProperties}
                 href={col.kind !== 'project' && col.pages.length === 1 && !kids(cols, col.id).length ? href(col.id, col.pages[0].id) : href(col.id)}
               >
                 <span className="col-tile mb-4 grid h-11 w-11 place-items-center rounded-[11px] bg-acc font-display text-[18px] leading-none font-bold text-tile-ink">
@@ -134,12 +256,19 @@ export function Home({
                 </span>
                 <h2 className="mt-0 mb-[6px] font-display text-[22px] leading-[1.2] font-semibold">{colTitle(col, lang)}</h2>
                 <p className="m-0 text-[15px] leading-[1.5] text-mute">{colShort(col, lang)}</p>
-                <span className="mt-auto flex items-center gap-1 pt-5 text-[14px] font-semibold text-acc-ink">
+                {cs.done > 0 && (
+                  <span className="mt-4 flex items-center gap-3" title={t.pct(cs.pct)}>
+                    <Bar pct={cs.pct} className="flex-1" />
+                    <span className="flex-none font-mono text-[12px] text-mute">{cs.pct}%</span>
+                  </span>
+                )}
+                <span className={cx('mt-auto flex items-center gap-1 text-[14px] font-semibold text-acc-ink', cs.done > 0 ? 'pt-3' : 'pt-5')}>
                   {col.kind === 'project' ? t.files(col.pages.length) : t.ch(col.pages.length + kids(cols, col.id).length)}
                   <ArrowRight className="h-4 w-4 transition-[translate] duration-150 group-hover:translate-x-[3px] motion-reduce:transition-none" aria-hidden />
                 </span>
               </a>
-            ))}
+              );
+            })}
           </div>
         </Fragment>
       ))}
@@ -148,9 +277,28 @@ export function Home({
 }
 
 /* sub: collections shown inside this one (manifest `parent`), listed after its own chapters */
+/* how much of one chapter is done: a tick when finished, else a percentage once started */
+export function Done({ lang, v }: { lang: Lang; v: number }) {
+  const t = T[lang];
+  if (v >= 0.999)
+    return (
+      <span className="grid h-5 w-5 place-items-center rounded-full bg-acc text-tile-ink" title={t.readDone}>
+        <Check className="h-3 w-3" strokeWidth={3} aria-label={t.readDone} />
+      </span>
+    );
+  if (v > 0) return <span className="font-mono text-[12px] text-mute" title={t.readPart(Math.round(v * 100))}>{Math.round(v * 100)}%</span>;
+  return null;
+}
+
 export function Overview({ lang, col, pages, sub = [] }: { lang: Lang; col: Col; pages: Page[]; sub?: Col[] }) {
   const t = T[lang];
   const { split, toTop } = useContext(PaneCtx);
+  const prog = useProgress();
+  const own = pages.filter((x) => x.col === col);
+  const cs = colShare(prog, col, sub);
+  /* continue: the chapter of this collection (or one inside it) opened last, else the first one not finished */
+  const lastPg = prog.last ? pages.find((x) => pageKey(x) === prog.last!.key && (x.col === col || sub.includes(x.col))) : undefined;
+  const nextPg = lastPg || own.find((x) => (prog.read[pageKey(x)] ?? 0) < 0.999);
   useEffect(() => {
     toTop();
   }, [col.id, toTop]);
@@ -164,8 +312,25 @@ export function Overview({ lang, col, pages, sub = [] }: { lang: Lang; col: Col;
         </div>
         <h1 className={H1}>{colTitle(col, lang)}</h1>
         <p>{colShort(col, lang)}</p>
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-line px-4 py-3">
+          <span className="min-w-[200px] flex-1">
+            <span className="mb-2 block text-[14px] text-mute">
+              {t.chDone(Math.floor(cs.done + 1e-6), cs.total)} · {t.pct(cs.pct)}
+            </span>
+            <Bar pct={cs.pct} />
+          </span>
+          {nextPg && (
+            <a
+              className="group inline-flex h-10 items-center gap-2 rounded-[10px] bg-acc px-4 text-[14px] font-semibold text-tile-ink no-underline hover:brightness-110"
+              href={href(nextPg.col.id, nextPg.id)}
+            >
+              {cs.done > 0 ? t.cont : t.startHere}
+              <ArrowRight className="h-4 w-4 transition-[translate] duration-150 group-hover:translate-x-[3px] motion-reduce:transition-none" aria-hidden />
+            </a>
+          )}
+        </div>
         <ol className="mx-0 mt-7 mb-0 list-none border-t border-line p-0">
-          {pages.filter((x) => x.col === col).map((x) => (
+          {own.map((x) => (
             <li key={x.id}>
               <a
                 className="group grid grid-cols-[44px_1fr_auto] items-center border-b border-line px-1 py-[13px] font-medium text-ink no-underline hover:text-acc-ink"
@@ -173,7 +338,10 @@ export function Overview({ lang, col, pages, sub = [] }: { lang: Lang; col: Col;
               >
                 <span className="font-mono text-[13px] leading-[normal] font-semibold text-acc-ink">{num(x.n)}</span>
                 {pgTitle(x, lang)}
-                <ChevronRight className="h-4 w-4 text-mute group-hover:text-acc-ink" aria-hidden />
+                <span className="flex items-center gap-3">
+                  <Done lang={lang} v={prog.read[pageKey(x)] ?? 0} />
+                  <ChevronRight className="h-4 w-4 text-mute group-hover:text-acc-ink" aria-hidden />
+                </span>
               </a>
             </li>
           ))}
@@ -183,11 +351,12 @@ export function Overview({ lang, col, pages, sub = [] }: { lang: Lang; col: Col;
                 className="group grid grid-cols-[44px_1fr_auto] items-center border-b border-line px-1 py-[13px] font-medium text-ink no-underline hover:text-acc-ink"
                 href={href(k.id)}
               >
-                <span className="font-mono text-[13px] leading-[normal] font-semibold text-acc-ink">
-                  {num(pages.filter((x) => x.col === col).length + i + 1)}
-                </span>
+                <span className="font-mono text-[13px] leading-[normal] font-semibold text-acc-ink">{num(own.length + i + 1)}</span>
                 {navTitle(k, lang)}
-                <ChevronRight className="h-4 w-4 text-mute group-hover:text-acc-ink" aria-hidden />
+                <span className="flex items-center gap-3">
+                  <Done lang={lang} v={colShare(prog, k).pct / 100} />
+                  <ChevronRight className="h-4 w-4 text-mute group-hover:text-acc-ink" aria-hidden />
+                </span>
               </a>
             </li>
           ))}
@@ -358,6 +527,28 @@ export function DocPage({
     });
   };
 
+  /* progress: this chapter is where "continue learning" goes; it counts as read once its end (the
+     previous/next links under the text) has been on screen. A slide chapter tracks this itself. */
+  const end = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (pg.slides) return;
+    setLast(pageKey(pg));
+  }, [pg]);
+  useEffect(() => {
+    const el = end.current;
+    if (!doc || pg.slides || !el) return;
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) {
+        markRead(pageKey(pg));
+        io.disconnect();
+      }
+    });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+    };
+  }, [doc, pg]);
+
   /* a chapter marked "slides" in the manifest: one ## section at a time (components/SlideDeck.tsx) */
   if (pg.slides)
     return (
@@ -405,7 +596,7 @@ export function DocPage({
             )}
           </div>
         )}
-        <nav className="mt-12 grid grid-cols-2 gap-3 max-phone:grid-cols-[minmax(0,1fr)]">
+        <nav ref={end} className="mt-12 grid grid-cols-2 gap-3 max-phone:grid-cols-[minmax(0,1fr)]">
           {prev && (
             <a className={PN} href={href(col.id, prev.id)}>
               <small className={PN_SMALL}>

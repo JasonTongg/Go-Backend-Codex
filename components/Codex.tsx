@@ -2,6 +2,7 @@
 /* The whole docs app. Routing is on the URL hash (#caching--pengantar) so it works on any static host.
    Split view puts two pages side by side: the hash then holds both, left|right (#redis--pengantar|mysql--join). */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { A, T, type Lang } from '@/lib/i18n';
 import {
   buildDocs, colTitle, forFw, paint, groups, href, joinHash, kids, loadManifest, loadTexts, navTitle, pageText, parseHash, pgTitle, setNavigate, splitHash,
@@ -10,7 +11,9 @@ import {
 } from '@/lib/docs';
 import SearchBox from './SearchBox';
 import AskPanel from './AskPanel';
-import { DocPage, Home, MSG, Overview, PaneCtx, Retry, saveSpot } from './Views';
+import { DocsCtx } from './DocsCtx';
+import { DocPage, Done, Home, MSG, Overview, PaneCtx, Retry, saveSpot } from './Views';
+import { colShare, pageKey, useProgress } from '@/lib/progress';
 import { ArrowLeftRight, Columns2, House, Menu, MessageCircleQuestionMark, Moon, Sun, X } from 'lucide-react';
 import { Logo } from './Logo';
 import { FwSwitch } from './FwSwitch';
@@ -101,6 +104,9 @@ export default function Codex() {
   const [drawer, setDrawer] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [openCols, setOpenCols] = useState<Set<string>>(new Set());
+  /* the hash on screen, for telling whether a hash change opens another chapter (null before the first) */
+  const shownHash = useRef<string | null>(null);
+  const prog = useProgress();
   const [jumpTick, setJumpTick] = useState({ L: 0, R: 0 });
   const [active, setActive] = useState<Side>('L');
   const activeRef = useRef<Side>('L');
@@ -162,7 +168,28 @@ export default function Codex() {
           return;
         }
       }
-      setHash(location.hash);
+      const next = location.hash;
+      /* Another chapter or collection animates in (the View Transitions API, see ::view-transition in
+         globals.css). Not in split view, not between files of one project (its file list stays put),
+         not for less motion, and not where the browser lacks it. */
+      const a = splitHash(shownHash.current ?? ''),
+        b = splitHash(next);
+      const from = parseHash('#' + a.l),
+        to = parseHash('#' + b.l);
+      const animate =
+        shownHash.current !== null &&
+        typeof document.startViewTransition === 'function' &&
+        a.r === null &&
+        b.r === null &&
+        (from.c !== to.c || from.p !== to.p) &&
+        !(from.c === to.c && document.querySelector('.pj')) &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      shownHash.current = next;
+      if (animate) {
+        document.startViewTransition(() => {
+          flushSync(() => setHash(next));
+        });
+      } else setHash(next);
     };
     readHash();
     addEventListener('hashchange', readHash);
@@ -374,6 +401,11 @@ export default function Codex() {
     setAskOpen(true);
   };
 
+  /* for a slide's "Tanya" panel (components/DocsCtx.ts): the same pages Tanya searches */
+  const docsInfo = useMemo(
+    () => (shown ? { pages: shown.pages, cols: shown.cols, ready, go: (t: string, h: string | null) => goRef.current(t, h) } : null),
+    [shown, ready],
+  );
   const goFromAsk = useCallback(
     (target: string, heading: string | null) => {
       const side: Side = splitHash(location.hash).r === null ? 'L' : activeRef.current;
@@ -386,6 +418,8 @@ export default function Codex() {
     },
     [go],
   );
+  const goRef = useRef(goFromAsk);
+  goRef.current = goFromAsk;
 
   const view = (rt: Route, pend: RefObject<string | null>, tick: number, side: Side) => {
     const { c, p } = find(rt);
@@ -464,7 +498,7 @@ export default function Codex() {
   };
 
   return (
-    <>
+    <DocsCtx.Provider value={docsInfo}>
       <header className="topbar sticky top-[env(safe-area-inset-top,0px)] z-30 flex h-[60px] items-center gap-[10px] border-b border-line bg-bg/75 backdrop-blur-md pr-[max(16px,env(safe-area-inset-right,0px))] pl-[max(16px,env(safe-area-inset-left,0px))] after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:bg-[linear-gradient(90deg,#7fd3ee_0_20%,#ff9b8f_20%_36%,#93b0ff_36%_52%,#7fe0b5_52%_68%,#bfa2ff_68%_84%,#ffb877_84%_100%)] max-phone:gap-[6px] max-narrow:gap-1 max-narrow:pr-[max(8px,env(safe-area-inset-right,0px))] max-narrow:pl-[max(8px,env(safe-area-inset-left,0px))]">
         <button
           className="hidden h-10 w-10 flex-none cursor-pointer place-items-center rounded-[9px] border border-line bg-bg hover:border-brand hover:text-brand max-tablet:grid max-narrow:h-9 max-narrow:w-9"
@@ -534,7 +568,7 @@ export default function Codex() {
       <div className="grid grid-cols-[320px_minmax(0,1fr)] max-tablet:grid-cols-[minmax(0,1fr)]">
         <nav
           className={cx(
-            'sticky top-[calc(60px_+_env(safe-area-inset-top,0px))] h-[calc(100vh_-_104px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))] overflow-auto border-r border-line bg-transparent pt-4 pr-3 pb-10 pl-[max(12px,env(safe-area-inset-left,0px))]',
+            'side-nav sticky top-[calc(60px_+_env(safe-area-inset-top,0px))] h-[calc(100vh_-_104px_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px))] overflow-auto border-r border-line bg-transparent pt-4 pr-3 pb-10 pl-[max(12px,env(safe-area-inset-left,0px))]',
             'max-tablet:fixed max-tablet:bottom-[calc(44px_+_env(safe-area-inset-bottom,0px))] max-tablet:bg-bg max-tablet:left-0 max-tablet:z-25 max-tablet:h-auto max-tablet:w-[min(330px,88vw)] max-tablet:transition-transform max-tablet:duration-200 motion-reduce:transition-none',
             drawer ? 'max-tablet:translate-x-0' : 'max-tablet:-translate-x-[105%]',
           )}
@@ -601,7 +635,7 @@ export default function Codex() {
                               <a
                                 href={href(c.id, x.id)}
                                 className={cx(
-                                  'ml-3 grid grid-cols-[24px_1fr] gap-1 px-2 py-[6px] text-[14px] leading-[1.4] no-underline',
+                                  'ml-3 grid grid-cols-[24px_1fr_auto] items-start gap-1 px-2 py-[6px] text-[14px] leading-[1.4] no-underline',
                                   cur
                                     ? 'border-l-[3px] border-acc-ink bg-acc/26 font-semibold text-acc-ink'
                                     : 'border-l border-line text-mute hover:bg-hover hover:text-ink',
@@ -609,6 +643,9 @@ export default function Codex() {
                               >
                                 <span className="font-mono text-[12px] leading-[1.65] opacity-75">{String(x.n).padStart(2, '0')}</span>
                                 {pgTitle(x, lang)}
+                                <span className="pt-[1px] [&>span.grid]:h-4 [&>span.grid]:w-4">
+                                  <Done lang={lang} v={prog.read[pageKey(x)] ?? 0} />
+                                </span>
                               </a>
                             </li>
                           );
@@ -618,7 +655,7 @@ export default function Codex() {
                             <a
                               href={href(k.id)}
                               className={cx(
-                                'ml-3 grid grid-cols-[24px_1fr] gap-1 px-2 py-[6px] text-[14px] leading-[1.4] no-underline',
+                                'ml-3 grid grid-cols-[24px_1fr_auto] items-start gap-1 px-2 py-[6px] text-[14px] leading-[1.4] no-underline',
                                 k.id === route.c
                                   ? 'border-l-[3px] border-acc-ink bg-acc/26 font-semibold text-acc-ink'
                                   : 'border-l border-line text-mute hover:bg-hover hover:text-ink',
@@ -626,6 +663,9 @@ export default function Codex() {
                             >
                               <span className="font-mono text-[12px] leading-[1.65] opacity-75">{String(c.pages.length + i + 1).padStart(2, '0')}</span>
                               {navTitle(k, lang)}
+                              <span className="pt-[1px] [&>span.grid]:h-4 [&>span.grid]:w-4">
+                                <Done lang={lang} v={colShare(prog, k).pct / 100} />
+                              </span>
                             </a>
                           </li>
                         ))}
@@ -675,7 +715,7 @@ export default function Codex() {
         ) : (
           <main
             className={cx(
-              'pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pl-[max(5vw,16px)]',
+              'vt-main pr-[max(5vw,16px,env(safe-area-inset-right,0px))] pl-[max(5vw,16px)]',
               /* an example project and a slide chapter fill the screen (ProjectView, SlideDeck): small padding */
               find(routeL).c?.kind === 'project' || find(routeL).p?.slides
                 ? 'pt-4 pb-[calc(16px_+_44px_+_env(safe-area-inset-bottom,0px))] max-phone:pr-[max(8px,env(safe-area-inset-right,0px))] max-phone:pl-2'
@@ -699,6 +739,6 @@ export default function Codex() {
           onGo={goFromAsk}
         />
       )}
-    </>
+    </DocsCtx.Provider>
   );
 }

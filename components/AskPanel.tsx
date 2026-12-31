@@ -16,7 +16,7 @@ const GO = 'mt-[10px] inline-flex items-center gap-[6px] rounded-lg bg-brand px-
 const HIT = 'mx-0 mt-0 mb-[6px] block rounded-lg border border-l-[3px] border-line border-l-acc px-[10px] py-[9px] text-ink no-underline hover:bg-hover';
 const NONE = 'mx-0 mt-0 mb-[22px] rounded-[10px] bg-hover px-[14px] py-3 text-[14px]';
 
-type Entry = {
+export type Entry = {
   id: number;
   q: string;
   ts: string[];
@@ -46,6 +46,80 @@ function SecLink({ r, className, children }: { r: Hit; className: string; childr
   );
 }
 
+/* One question answered from the docs. `skip` leaves out hits that aren't worth showing (e.g. the
+   slide the question was asked from). */
+export function askEntry(
+  id: number, question: string, lang: Lang, ctx: { pages: Page[]; cols: Col[]; ready: boolean },
+  here: { c: string | null; p: string | null }, skip?: (h: Hit) => boolean,
+): Entry {
+  const e: Entry = { id, q: question, ts: qterms(question, lang), state: 'loading' };
+  if (!ctx.ready) return e;
+  const all = retrieve(question, { lang, pages: ctx.pages, cols: ctx.cols }, here).filter((h) => !skip?.(h));
+  if (!all.length) e.state = 'none';
+  else {
+    const best = all[0];
+    const { md, cut } = clip(best.s.body, 1800);
+    Object.assign(e, { state: 'hit', best, html: renderAnswer(md), cut, more: others(all) });
+  }
+  return e;
+}
+
+/* The answer to one question: the best matching section (rendered), then a few more places to look */
+export function Answer({ lang, e }: { lang: Lang; e: Entry }) {
+  const a = A[lang];
+  return (
+    <div>
+      {e.state === 'loading' && <p className={NONE}>{a.loading}</p>}
+      {e.state === 'none' && <p className={NONE}>{a.none}</p>}
+      {e.state === 'hit' && e.best && (
+        <>
+          <div
+            className="mx-0 mt-0 mb-3 rounded-xl border border-t-[3px] border-[color:color-mix(in_srgb,var(--acc)_50%,var(--line))] border-t-acc bg-[color:color-mix(in_srgb,var(--acc)_6%,var(--bg))] p-[14px]"
+            style={e.best.p.col.style}
+          >
+            <p
+              className={cx(
+                'mx-0 mt-0 mb-2 inline-block rounded-full px-2 py-[2px] text-[12px] font-semibold',
+                e.best.strong ? 'bg-brand text-bg' : 'border border-line bg-hover text-mute',
+              )}
+            >
+              {e.best.strong ? a.best : a.maybe}
+            </p>
+            {!e.best.strong && <p className={cx(HINT, 'mx-0 mt-0 mb-2')}>{a.weak}</p>}
+            <div className="mx-0 mt-0 mb-2 flex flex-wrap items-center gap-x-[6px] gap-y-1 text-[13px] text-mute" style={e.best.p.col.style}>
+              <i className="h-[9px] w-[9px] flex-none rounded-[2px] bg-acc" />
+              <b className="font-semibold text-acc-ink">{colTitle(e.best.p.col, lang)}</b>
+              <ChevronRight className="h-3 w-3" aria-hidden />
+              <span>{pgTitle(e.best.p, lang)}</span>
+            </div>
+            <h4 className="mx-0 mt-0 mb-2 font-display text-[16px] leading-[1.3] font-semibold">{secTitle(e.best, lang)}</h4>
+            <div className="md answer mx-0 mt-0 mb-2 text-[15px] wrap-anywhere" dangerouslySetInnerHTML={{ __html: e.html || '' }} />
+            {e.cut && <p className={cx(HINT, 'mx-0 mt-2 mb-0')}>{a.cut}</p>}
+            <SecLink r={e.best} className={GO}>
+              {a.open2}
+              <ArrowRight className="h-4 w-4" aria-hidden />
+            </SecLink>
+          </div>
+          {!!e.more?.length && (
+            <div className="mx-0 mt-0 mb-[22px]">
+              <p className="mx-0 mt-0 mb-[6px] text-[13px] font-semibold text-mute">{a.others}</p>
+              {e.more.map((r, k) => (
+                <SecLink key={k} r={r} className={HIT}>
+                  <small className="block text-[12px] leading-[1.45] font-semibold text-acc-ink">
+                    {colTitle(r.p.col, lang)} › {pgTitle(r.p, lang)}
+                  </small>
+                  <b className="block text-[14px] font-semibold">{secTitle(r, lang)}</b>
+                  <small className="block text-[12px] leading-[1.45] text-mute">{snip(r.s.body, e.ts)}</small>
+                </SecLink>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function AskPanel({ lang, open, ready, pages, cols, here, onClose, onGo }: Props) {
   const a = A[lang];
   const [log, setLog] = useState<Entry[]>([]);
@@ -66,16 +140,7 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
     const question = text.trim();
     if (!question) return;
     setQ('');
-    const e: Entry = { id: nextId.current++, q: question, ts: qterms(question, lang), state: 'loading' };
-    if (ready) {
-      const all = retrieve(question, { lang, pages, cols }, here);
-      if (!all.length) e.state = 'none';
-      else {
-        const best = all[0];
-        const { md, cut } = clip(best.s.body, 1800);
-        Object.assign(e, { state: 'hit', best, html: renderAnswer(md), cut, more: others(all) });
-      }
-    }
+    const e = askEntry(nextId.current++, question, lang, { pages, cols, ready }, here);
     setLog((l) => [...l, e]);
   };
 
@@ -125,55 +190,7 @@ export default function AskPanel({ lang, open, ready, pages, cols, here, onClose
               ref={i === log.length - 1 ? last : undefined}>
               {e.q}
             </div>
-            <div>
-              {e.state === 'loading' && <p className={NONE}>{a.loading}</p>}
-              {e.state === 'none' && <p className={NONE}>{a.none}</p>}
-              {e.state === 'hit' && e.best && (
-                <>
-                  <div
-                    className="mx-0 mt-0 mb-3 rounded-xl border border-t-[3px] border-[color:color-mix(in_srgb,var(--acc)_50%,var(--line))] border-t-acc bg-[color:color-mix(in_srgb,var(--acc)_6%,var(--bg))] p-[14px]"
-                    style={e.best.p.col.style}
-                  >
-                    <p
-                      className={cx(
-                        'mx-0 mt-0 mb-2 inline-block rounded-full px-2 py-[2px] text-[12px] font-semibold',
-                        e.best.strong ? 'bg-brand text-bg' : 'border border-line bg-hover text-mute',
-                      )}
-                    >
-                      {e.best.strong ? a.best : a.maybe}
-                    </p>
-                    {!e.best.strong && <p className={cx(HINT, 'mx-0 mt-0 mb-2')}>{a.weak}</p>}
-                    <div className="mx-0 mt-0 mb-2 flex flex-wrap items-center gap-x-[6px] gap-y-1 text-[13px] text-mute" style={e.best.p.col.style}>
-                      <i className="h-[9px] w-[9px] flex-none rounded-[2px] bg-acc" />
-                      <b className="font-semibold text-acc-ink">{colTitle(e.best.p.col, lang)}</b>
-                      <ChevronRight className="h-3 w-3" aria-hidden />
-                      <span>{pgTitle(e.best.p, lang)}</span>
-                    </div>
-                    <h4 className="mx-0 mt-0 mb-2 font-display text-[16px] leading-[1.3] font-semibold">{secTitle(e.best, lang)}</h4>
-                    <div className="md answer mx-0 mt-0 mb-2 text-[15px] wrap-anywhere" dangerouslySetInnerHTML={{ __html: e.html || '' }} />
-                    {e.cut && <p className={cx(HINT, 'mx-0 mt-2 mb-0')}>{a.cut}</p>}
-                    <SecLink r={e.best} className={GO}>
-                      {a.open2}
-                      <ArrowRight className="h-4 w-4" aria-hidden />
-                    </SecLink>
-                  </div>
-                  {!!e.more?.length && (
-                    <div className="mx-0 mt-0 mb-[22px]">
-                      <p className="mx-0 mt-0 mb-[6px] text-[13px] font-semibold text-mute">{a.others}</p>
-                      {e.more.map((r, k) => (
-                        <SecLink key={k} r={r} className={HIT}>
-                          <small className="block text-[12px] leading-[1.45] font-semibold text-acc-ink">
-                            {colTitle(r.p.col, lang)} › {pgTitle(r.p, lang)}
-                          </small>
-                          <b className="block text-[14px] font-semibold">{secTitle(r, lang)}</b>
-                          <small className="block text-[12px] leading-[1.45] text-mute">{snip(r.s.body, e.ts)}</small>
-                        </SecLink>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+            <Answer lang={lang} e={e} />
           </div>
         ))}
       </div>

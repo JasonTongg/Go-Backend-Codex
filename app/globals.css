@@ -1079,3 +1079,160 @@ body::after,
   background: transparent;
   padding: 0;
 }
+
+/* ---------- Motion. Everything here is decoration and stays still for prefers-reduced-motion. ---------- */
+@keyframes codex-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes codex-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes codex-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes slide-next {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+@keyframes slide-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.98);
+  }
+}
+@keyframes px-scroll {
+  to {
+    transform: translateY(calc(var(--d) * -46px));
+  }
+}
+@keyframes px-float {
+  50% {
+    transform: translate(18px, 14px) scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* another chapter or collection: the page area slides up into place (Codex.tsx starts the transition);
+     the rest of the window (header, sidebar) switches without a fade */
+  .vt-main {
+    view-transition-name: codex-main;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+  ::view-transition-old(codex-main) {
+    animation: codex-out 150ms ease-in both;
+  }
+  ::view-transition-new(codex-main) {
+    animation: codex-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  /* sidebar dropdowns: the chapter list drops in; where the browser can animate to height:auto, opening
+     and closing also grow and shrink smoothly */
+  .side-nav details[open] > ol {
+    animation: codex-drop 220ms ease-out;
+  }
+  @supports (interpolate-size: allow-keywords) {
+    .side-nav details {
+      interpolate-size: allow-keywords;
+    }
+    .side-nav details::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      transition:
+        block-size 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        content-visibility 260ms allow-discrete;
+    }
+    .side-nav details[open]::details-content {
+      block-size: auto;
+    }
+  }
+
+  /* a slide comes in from the side you moved to; a project file fades in. `backwards`, not `both`: no
+     transform stays behind afterwards (it would trap position:fixed popups) */
+  .slide-next {
+    animation: slide-next 300ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .slide-prev {
+    animation: slide-prev 300ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .fade-in {
+    animation: fade-in 220ms ease-out backwards;
+  }
+
+  /* home: the cards rise in one after another; where the browser supports scroll-driven animations,
+     each card rises as it scrolls into view instead */
+  .col-card,
+  .cont-card {
+    animation: card-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 50ms);
+  }
+  @supports (animation-timeline: view()) {
+    .col-card {
+      animation: card-in linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+      animation-delay: 0s;
+    }
+  }
+
+  /* home: the parallax backdrop (Views.tsx Parallax) */
+  .hero .px-bit {
+    translate: calc(var(--px, 0) * var(--d) * -9px) calc(var(--py, 0) * var(--d) * -7px);
+    transition: translate 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @supports (animation-timeline: scroll()) {
+    .hero .px-t {
+      animation: px-scroll linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 600px;
+    }
+  }
+  .hero .px-blob {
+    animation: px-float 14s ease-in-out infinite;
+  }
+}
+
+.hero .px-bit {
+  position: absolute;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--brand);
+}
+.hero .px-t {
+  display: inline-block;
+}
+.hero .px-blob {
+  position: absolute;
+  top: -10%;
+  right: -6%;
+  width: min(520px, 60%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--brand) 22%, transparent), transparent);
+  filter: blur(8px);
+}

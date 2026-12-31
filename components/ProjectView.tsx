@@ -16,6 +16,7 @@ import { useSymTip } from './SymTip';
 import { PaneCtx } from './Views';
 import { cx } from './cx';
 import { FULL, useFullscreen } from './useFullscreen';
+import { markRead, pageKey, setLast } from '@/lib/progress';
 
 function FileIcon({ name }: { name: string }) {
   if (/\.go$/.test(name)) return <FileCode className="h-4 w-4 flex-none text-[color:var(--pj-go)]" aria-hidden />;
@@ -34,6 +35,12 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
   const full = useFullscreen(box, !split || active);
   const nodes = useMemo(() => tree(pages), [pages]);
   const cur = pg || pages.find((p) => /^readme\.md$/i.test(p.title)) || pages[0];
+  /* progress: a file counts as read once opened; the project is where "continue learning" goes */
+  useEffect(() => {
+    if (!cur) return;
+    setLast(pageKey(cur));
+    markRead(pageKey(cur));
+  }, [cur]);
   const [open, setOpen] = useState<Set<string>>(() => new Set(folders(nodes)));
   /* the file list when folded (up to 1180px, or split view); always shown otherwise.
      It stays open while you move between files: only its own button closes it. */
@@ -301,7 +308,7 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
           {!file ? (
             <p className="m-0 p-5 text-[14px] text-mute">{failed ? t.pageErr : t.loadingPage}</p>
           ) : file.preview ? (
-            <div key={cur.id} className="min-h-0 flex-1 overflow-auto px-[clamp(16px,3vw,32px)] py-5">
+            <div key={cur.id} className="fade-in min-h-0 flex-1 overflow-auto px-[clamp(16px,3vw,32px)] py-5">
               <div ref={mdBox} className="md mx-auto max-w-[820px]" onClick={onMdClick} dangerouslySetInnerHTML={{ __html: file.preview }} />
             </div>
           ) : (
@@ -309,7 +316,7 @@ export function ProjectView({ lang, fw, col, pages, pg }: { lang: Lang; fw: Fw; 
               <div
                 key={cur.id}
                 {...tip.bind}
-                className={cx('pj-code min-h-0 flex-1 overflow-auto bg-code font-mono text-[13.5px] leading-[1.6]', notes && 'max-phone:hidden')}
+                className={cx('pj-code fade-in min-h-0 flex-1 overflow-auto bg-code font-mono text-[13.5px] leading-[1.6]', notes && 'max-phone:hidden')}
               >
                 <div className="flex min-w-max py-3">
                   <pre aria-hidden className="sticky left-0 m-0 flex-none border-r border-line bg-code pr-3 pl-4 text-right text-mute/70 select-none">
